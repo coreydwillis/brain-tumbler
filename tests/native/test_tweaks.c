@@ -1,5 +1,5 @@
 /*
- * Runs native/shared/tweaks.lua in Lua 4.0 against stand-ins for the game's objects.
+ * Runs shared/tweaks/tweaks.lua in Lua 4.0 against stand-ins for the game's objects.
  * Started by scripts/test_tweaks.sh. No game files are needed.
  */
 #include <stdio.h>
@@ -145,6 +145,55 @@ static const char MIND[] =
     "expect(count('powers') == 0, 'a giant Raz has no powers') PsyLauncherTick() PsyLauncherTick()\n"
     "expect(count('got Bacon') == 1 and count('got DowsingRod') == 0 and count('got Brainer') == 0, 'items for the real world wait')\n";
 
+static const char ENEMIES_BEFORE[] =
+    "GetPhysicsConstant = nil PHYSICS_GRAVITY = 1 PHYSICS_RUNJUMPUPVEL = 2 PHYSICS_PC_RUN = 3 PHYSICS_ENHANCED_GRAVITY = 4\n"
+    "function GetPhysicsConstant(id) if id == 3 then return 600 end return 0 end\n"
+    "physics = {} function SetPhysicsConstant(e, id, value) physics[id] = value end\n"
+    "function SetPhysicsFlag(e, id, value) enhanced = value end\n"
+    "function SetPlayerMovementScale(value) moves = value end\n"
+    "function SetSkeletonScale(e, x, y, z) e.size = x end function SetScale() note('both sizes') end\n"
+    "function SetEntityAnimSpeedScale(e, value) e.anim = value end\n"
+    "boss = add('global.enemies.Tank', {Name = 'tank', HP = 5, maxHP = 10, speed = 4, modes = {a = {rTarget = 1, iChaseSpeedScale = 2}},\n"
+    "  setHealthBar = function(self, hp, most) self.bar = hp .. '/' .. most end, takeDamage = function(self, n) self.HP = self.HP - n end})\n"
+    "function hit(self) self.hits = (self.hits or 0) + 1 end\n"
+    "censor.Name = 'censor' censor.rTarget = raz censor.stateName = 'AttackRaz' censor.setState = function(self, s) self.stateName = s end\n"
+    "censor.onNewMoveMelee = hit bear.Name = 'bear' bear.rTarget = raz npc = add('ca.characters.Lili', {Name = 'Lili', rTarget = raz})\n";
+
+static const char ENEMIES_CHECK[] =
+    "expect(boss.maxHP == 20 and boss.HP == 10 and boss.bar == '10/20', 'boss health is doubled once')\n"
+    "expect(boss.speed == 6 and boss.modes.a.iChaseSpeedScale == 3 and boss.anim == 1.5, 'boss speed is changed once')\n"
+    "boss:takeDamage(3) expect(boss.HP == 7, 'damage to scaled health is unchanged')\n"
+    "for i = 1, 4 do censor:onNewMoveMelee() end expect(censor.hits == 2, 'enemies without health take twice the hits')\n"
+    "expect(not censor.rTarget and censor.stateName == 'Idle' and not boss.modes.a.rTarget, 'enemies leave Raz alone')\n"
+    "expect(bear:checkMelee() == 0 and bear.rTarget == raz and not bear.bIsInvulnerable, 'a calm bear can be hurt')\n"
+    "expect(npc.rTarget == raz and not npc.anim, 'friends are unchanged')\n"
+    "raz:adjustHealth(-4) expect(raz.health == 12, 'nothing hurts Raz')\n"
+    "expect(physics[1] == -750 and physics[2] == 637.5 and physics[3] == 1200 and enhanced == 0, 'gravity and speed')\n"
+    "expect(moves == 2 and raz.anim == 2 and raz.size == 0.55 and count('both sizes') == 0, 'speed and size')\n";
+
+static const char PUT_BACK[] =
+    "expect(physics[1] == -750 and raz.size == 0.55 and boss.speed == 6, 'changed')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun()\n"
+    "expect(physics[1] == -1500 and physics[2] == 500 and physics[3] == 600 and enhanced == 1 and moves == 1, 'gravity and speed are put back')\n"
+    "expect(raz.size == 1 and raz.anim == 1, 'size is put back')\n"
+    "expect(boss.speed == 4 and boss.anim == 1 and boss.modes.a.iChaseSpeedScale == 2, 'enemy speed is put back')\n"
+    "physics = {} raz.size = 9 PsyLauncherRun() expect(not physics[1] and raz.size == 9, 'and then left alone')\n";
+
+static const char ONE_HIT[] =
+    "raz:adjustHealth(-1) expect(raz.health < 0, 'one hit') raz.health = 1 raz:adjustHealth(1) expect(raz.health == 2, 'healing works')\n"
+    "expect(not scans, 'enemies are not looked at')\n";
+
+/* PsyCoopDX changes the list while a level runs. */
+static const char CHANGE[] =
+    "expect(squirrel.onPsiBlast == PsyLauncherIgnore and bear.bIsInvulnerable == 1, 'protected')\n"
+    "function PsyLauncherBeforeChange(e) note('changing ' .. e.Type) end\n"
+    "PsyLauncherTweaks = ',calm_predators,' PsyLauncherRun()\n"
+    "expect(squirrel.onPsiBlast == die and squirrel.Telekinesis == 9 and not squirrel.ImmuneToMelee, 'a squirrel is put back')\n"
+    "expect(not bear.bIsInvulnerable and bear.onPsiBlast == die and bear:checkMelee() == 0, 'a bear is calm but not safe')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun() expect(bear:checkMelee() == 1, 'a bear is put back')\n"
+    "expect(count('changing global.enemies.Bear') == 2, 'the other app hears about changes')\n"
+    "PsyLauncherTweaks = ',fix_all,' PsyLauncherRun() expect(mindBoyd.tDefaultResponse.HedgeTrimmers, 'every fix')\n";
+
 static const char MULTIPLAYER_CHECK[] =
     "expect(raz.stats.dartLives == 2 and getn(log) == 0 and not scans, 'multiplayer is left alone')\n";
 
@@ -204,9 +253,16 @@ int main(void) {
     if (strcmp(g_psy_tweaks, ",ab,") != 0) g_failures++;
 
     scenario("all options", all, NULL, ALL_ON);
-    scenario("half damage", "half_damage", NULL, HALF);
-    scenario("no damage", "no_damage", NULL, NONE);
+    scenario("half damage", "damage_50", NULL, HALF);
+    scenario("no damage", "damage_0", NULL, NONE);
     scenario("high rank", all, HIGH_RANK, HIGH_RANK_CHECK);
+    scenario("enemies and body", "peaceful_enemies,enemy_health_200,enemy_speed_150,gravity_50,player_speed_200,player_size_55",
+             ENEMIES_BEFORE, ENEMIES_CHECK);
+    scenario("one hit", "one_hit_ko", NULL, ONE_HIT);
+    scenario("harder hits", "damage_150", NULL,
+             "raz:adjustHealth(-1) raz:adjustHealth(-1) expect(raz.health == 9, 'one and a half each')\n");
+    scenario("changes during a level", "peaceful_predators,protect_animals", NULL, CHANGE);
+    scenario("body and enemies put back", "enemy_speed_150,gravity_50,player_speed_200,player_size_55", ENEMIES_BEFORE, PUT_BACK);
     scenario("unlocks", "unlock_powers,unlock_items", UNLOCK_BEFORE, UNLOCK);
     scenario("unlocks in a mind", "unlock_powers,unlock_items", MIND_BEFORE, MIND);
     scenario("multiplayer", "unlock_powers,unlock_items,unlimited_lives,protect_animals", "__psycoop_helpers_loaded = 1", MULTIPLAYER_CHECK);

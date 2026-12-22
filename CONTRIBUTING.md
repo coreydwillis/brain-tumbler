@@ -22,4 +22,5 @@ Thank you for helping improve Psychonauts Launcher.
 
 - **No game content** - Never include copyrighted game files, textures, audio, or scripts.
 - **Only talk to GitHub releases** - The launcher uses the network to check for, download, and verify updates and PsyCoopDX. Nothing else.
+- **Same options in multiplayer** - Cheats, gameplay options, and game fixes go into both the launcher and PsyCoopDX. See [shared/tweaks](shared/tweaks/README.md).
 - **Clear documentation** - Write short, plain sentences. Use bold for buttons and settings. Avoid em or en dashes.

@@ -55,7 +55,7 @@ static int   g_no_motion_blur = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_cam_no_auto_level_patched = 0;
 
-/* Gameplay options and original-game fixes (native/shared/tweaks.lua) */
+/* Gameplay options and original-game fixes (shared/tweaks/tweaks.lua) */
 static PsyLua g_lua = {};
 static bool   g_tweaks_failed = false;
 static DWORD  g_tweaks_last_ms = 0;
@@ -219,7 +219,7 @@ static void load_config_once() {
         _snwprintf_s(ini_path, MAX_PATH, _TRUNCATE, L"%s\\psygraphics.ini", dir);
         FILE *fp = nullptr;
         if (_wfopen_s(&fp, ini_path, L"r") == 0 && fp) {
-            char line[512];
+            char line[640];
             while (fgets(line, sizeof(line), fp)) {
                 char *eq = strchr(line, '=');
                 if (!eq) continue;
@@ -246,14 +246,14 @@ static void load_config_once() {
         "PSY_TWEAKS",
     };
     for (size_t i = 0; i < sizeof(env_keys) / sizeof(env_keys[0]); i++) {
-        char buf[256];
+        char buf[512];
         DWORD n = GetEnvironmentVariableA(env_keys[i], buf, sizeof(buf));
         if (n > 0 && n < sizeof(buf)) {
             apply_kv(env_keys[i], buf);
         }
     }
 
-    char msg[768];
+    char msg[1024];
     _snprintf_s(
         msg, sizeof(msg), _TRUNCATE,
         "[psygraphics-win] loaded lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d cam_no_autolevel=%d tweaks=%s\n",

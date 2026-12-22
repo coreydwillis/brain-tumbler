@@ -31,7 +31,7 @@ from ..core.fixes import (  # noqa: E402
     system_openal_32bit_available,
 )
 from ..core.gameplay import (  # noqa: E402
-    DAMAGE_LEVELS,
+    PERCENT_CHOICES,
     GameplaySettings,
     build_tweak_list,
     load_gameplay_settings,
@@ -779,6 +779,24 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         gameplay_page.add(animals_group)
 
+        self.percent_rows: dict[str, Adw.ComboRow] = {}
+        difficulty_group = Adw.PreferencesGroup(title="Difficulty")
+        self.enemies_attack_row = self._add_tweak_row(
+            difficulty_group,
+            "Enemies Attack",
+            "When off, enemies leave Raz alone and nothing hurts him. A boss fight may need this on.",
+        )
+        self._add_percent_row(difficulty_group, "enemy_health", "Enemy Health", "How many hits enemies and bosses take.")
+        self._add_percent_row(difficulty_group, "enemy_speed", "Enemy Speed", "How fast enemies move and attack.")
+        self.one_hit_ko_row = self._add_tweak_row(difficulty_group, "One-Hit KO", "Any hit knocks Raz out.")
+        gameplay_page.add(difficulty_group)
+
+        body_group = Adw.PreferencesGroup(title="Speed and Size")
+        self._add_percent_row(body_group, "gravity", "Gravity", "How fast Raz falls. Lower gravity also means higher jumps.")
+        self._add_percent_row(body_group, "player_speed", "Player Speed", "How fast Raz runs, rolls, and grinds.")
+        self._add_percent_row(body_group, "player_size", "Player Size", "How big Raz is.")
+        gameplay_page.add(body_group)
+
         cheats_group = Adw.PreferencesGroup(title="Cheats")
         self.powers_row = self._add_tweak_row(
             cheats_group,
@@ -790,14 +808,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             "Unlock All Items",
             "Raz gets every shop item and tool, but no story items. They stay in your save.",
         )
-        self.damage_row = _make_combo_row(
-            "Damage Taken",
-            [label for _, label in DAMAGE_LEVELS],
-            subtitle="How much health Raz loses when he gets hurt.",
+        self._add_percent_row(
+            cheats_group, "damage_taken", "Damage Taken", "How much health Raz loses when he gets hurt."
         )
-        self.damage_row.set_sensitive(self.has_graphics_mod)
-        self.damage_row.connect("notify::selected", lambda *_: self._save_gameplay())
-        cheats_group.add(self.damage_row)
         self.regen_row = self._add_tweak_row(
             cheats_group,
             "Regenerate Health",
@@ -937,6 +950,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         row.connect("notify::active", lambda *_: self._save_gameplay())
         group.add(row)
         return row
+
+    def _add_percent_row(self, group: Adw.PreferencesGroup, name: str, title: str, subtitle: str) -> None:
+        """A list of percentages for something that the native library changes while the game runs."""
+        choices = PERCENT_CHOICES[name]
+        row = _make_combo_row(title, [label for _, label in choices], subtitle=subtitle)
+        row.set_selected([value for value, _ in choices].index(100))
+        row.set_sensitive(self.has_graphics_mod)
+        row.connect("notify::selected", lambda *_: self._save_gameplay())
+        group.add(row)
+        self.percent_rows[name] = row
 
     def _build_banner(self) -> Gtk.Widget:
         banner = Gtk.Box(spacing=16, css_classes=["psy-banner"])
@@ -1159,7 +1182,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             g = self.gameplay
             self.hostile_animals_row.set_active(g.hostile_camp_animals)
             self.protect_animals_row.set_active(g.protect_animals)
-            self.damage_row.set_selected([k for k, _ in DAMAGE_LEVELS].index(g.damage_taken))
+            self.enemies_attack_row.set_active(g.enemies_attack)
+            self.one_hit_ko_row.set_active(g.one_hit_ko)
+            for name, row in self.percent_rows.items():
+                row.set_selected([value for value, _ in PERCENT_CHOICES[name]].index(getattr(g, name)))
             self.regen_row.set_active(g.regenerate_health)
             self.lives_row.set_active(g.unlimited_lives)
             self.ammo_row.set_active(g.unlimited_ammo)
@@ -1367,12 +1393,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.gameplay = GameplaySettings(
             hostile_camp_animals=self.hostile_animals_row.get_active(),
             protect_animals=self.protect_animals_row.get_active(),
-            damage_taken=DAMAGE_LEVELS[self.damage_row.get_selected()][0],
+            enemies_attack=self.enemies_attack_row.get_active(),
+            one_hit_ko=self.one_hit_ko_row.get_active(),
             regenerate_health=self.regen_row.get_active(),
             unlimited_lives=self.lives_row.get_active(),
             unlimited_ammo=self.ammo_row.get_active(),
             unlock_powers=self.powers_row.get_active(),
             unlock_items=self.items_row.get_active(),
+            **{
+                name: PERCENT_CHOICES[name][row.get_selected()][0]
+                for name, row in self.percent_rows.items()
+            },
         )
         for name, row in self.bug_fix_rows.items():
             setattr(self.fixes, name, row.get_active())

@@ -6,12 +6,15 @@ from typing import Any
 
 from .fixes import ModernizationFixes
 
-DAMAGE_LEVELS: tuple[tuple[str, str], ...] = (
-    ("normal", "Normal"),
-    ("half", "Half"),
-    ("none", "None"),
-)
-_VALID_DAMAGE_LEVELS = {k for k, _ in DAMAGE_LEVELS}
+# Percentages of the original game. The choices are the same in PsyCoopDX (shared/tweaks/options.json).
+PERCENT_CHOICES: dict[str, tuple[tuple[int, str], ...]] = {
+    "damage_taken": ((0, "None"), (50, "0.5x"), (100, "1x"), (150, "1.5x"), (200, "2x"), (300, "3x"), (400, "4x")),
+    "enemy_health": ((50, "0.5x"), (100, "1x"), (150, "1.5x"), (200, "2x"), (300, "3x"), (500, "5x")),
+    "enemy_speed": ((75, "0.75x"), (100, "1x"), (125, "1.25x"), (150, "1.5x"), (200, "2x")),
+    "gravity": ((50, "Moon"), (75, "Low"), (100, "Normal"), (150, "Heavy")),
+    "player_speed": ((75, "Slow"), (100, "Normal"), (125, "Fast"), (150, "Turbo"), (200, "Hyper")),
+    "player_size": ((55, "Tiny"), (75, "Small"), (100, "Normal"), (135, "Big"), (165, "Giant")),
+}
 
 
 @dataclass
@@ -20,7 +23,14 @@ class GameplaySettings:
 
     hostile_camp_animals: bool = True
     protect_animals: bool = False
-    damage_taken: str = "normal"
+    enemies_attack: bool = True
+    enemy_health: int = 100
+    enemy_speed: int = 100
+    one_hit_ko: bool = False
+    gravity: int = 100
+    player_speed: int = 100
+    player_size: int = 100
+    damage_taken: int = 100
     regenerate_health: bool = False
     unlimited_lives: bool = False
     unlimited_ammo: bool = False
@@ -35,16 +45,21 @@ class GameplaySettings:
         d = cls()
         if not isinstance(raw, dict):
             return d
-        damage = str(raw.get("damage_taken", d.damage_taken)).strip().lower()
+        percents = {
+            name: raw[name] if raw.get(name) in [value for value, _ in choices] else getattr(d, name)
+            for name, choices in PERCENT_CHOICES.items()
+        }
         return cls(
             hostile_camp_animals=bool(raw.get("hostile_camp_animals", d.hostile_camp_animals)),
             protect_animals=bool(raw.get("protect_animals", d.protect_animals)),
-            damage_taken=damage if damage in _VALID_DAMAGE_LEVELS else d.damage_taken,
+            enemies_attack=bool(raw.get("enemies_attack", d.enemies_attack)),
+            one_hit_ko=bool(raw.get("one_hit_ko", d.one_hit_ko)),
             regenerate_health=bool(raw.get("regenerate_health", d.regenerate_health)),
             unlimited_lives=bool(raw.get("unlimited_lives", d.unlimited_lives)),
             unlimited_ammo=bool(raw.get("unlimited_ammo", d.unlimited_ammo)),
             unlock_powers=bool(raw.get("unlock_powers", d.unlock_powers)),
             unlock_items=bool(raw.get("unlock_items", d.unlock_items)),
+            **percents,
         )
 
 
@@ -55,13 +70,19 @@ def load_gameplay_settings(cfg: dict[str, Any]) -> GameplaySettings:
 def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> str:
     """Return the PSY_TWEAKS value, which is empty when the game should run unchanged.
 
-    The names are the ones that native/shared/tweaks.lua checks.
+    The names are the ones that shared/tweaks/tweaks.lua checks.
     """
     tweaks = (
         ("peaceful_predators", not gameplay.hostile_camp_animals),
         ("protect_animals", gameplay.protect_animals),
-        ("half_damage", gameplay.damage_taken == "half"),
-        ("no_damage", gameplay.damage_taken == "none"),
+        ("peaceful_enemies", not gameplay.enemies_attack),
+        ("one_hit_ko", gameplay.one_hit_ko),
+        (f"damage_{gameplay.damage_taken}", gameplay.damage_taken != 100),
+        (f"enemy_health_{gameplay.enemy_health}", gameplay.enemy_health != 100),
+        (f"enemy_speed_{gameplay.enemy_speed}", gameplay.enemy_speed != 100),
+        (f"gravity_{gameplay.gravity}", gameplay.gravity != 100),
+        (f"player_speed_{gameplay.player_speed}", gameplay.player_speed != 100),
+        (f"player_size_{gameplay.player_size}", gameplay.player_size != 100),
         ("regenerate_health", gameplay.regenerate_health),
         ("unlimited_lives", gameplay.unlimited_lives),
         ("unlimited_ammo", gameplay.unlimited_ammo),

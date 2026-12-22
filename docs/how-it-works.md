@@ -149,13 +149,27 @@ These are on the **Gameplay** tab. They're all off by default, so the game plays
 | **Hostile Animals at Camp** (on by default) | Turned off, bears and cougars stay at camp but don't attack Raz, and nothing he does hurts them. | `peaceful_predators` |
 | **Protect Harmless Animals** | Raz can't attack animals, as in *Psychonauts 2*. Squirrels, small birds, and seagulls ignore punches, PSI Blast, Telekinesis, and Pyrokinesis. The squirrel that holds an acorn isn't included, because Raz has to take it. The Holiday Dinner achievement needs this off. | `protect_animals` |
 
+Percentages are added to the name, such as `gravity_50`.
+
+| Option | What it does | Name |
+| :--- | :--- | :--- |
+| **Enemies Attack** (on by default) | Turned off, enemies and bosses don't go after Raz, and nothing hurts him. A boss fight that waits for an attack may not go on until it's turned back on. | `peaceful_enemies` |
+| **Enemy Health** | 0.5x to 5x. Enemies that count hits instead of health take more or fewer hits. | `enemy_health_200` |
+| **Enemy Speed** | 0.75x to 2x, for movement and attacks. | `enemy_speed_150` |
+| **One-Hit KO** | Any hit knocks Raz out. | `one_hit_ko` |
+| **Gravity** | Moon (50%) to Heavy (150%). Jumps change too, but by less. | `gravity_50` |
+| **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
+| **Player Size** | 55% to 165%. | `player_size_55` |
+
+These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](https://github.com/coreydwillis/psycoopdx). [shared/tweaks](https://github.com/coreydwillis/psychonauts-launcher/tree/main/shared/tweaks) keeps the two the same.
+
 ### Cheats
 
 | Option | What it does | Name |
 | :--- | :--- | :--- |
 | **Unlock All Abilities** | Turns on every PSI power in each level, like the game's own cheat. It isn't saved, so turning it off brings back the powers Raz has earned. | `unlock_powers` |
 | **Unlock All Items** | Gives Raz the Cobweb Duster, Mental Magnet, PSI-Ball Colorizer, smelling salts, bacon, and three Dream Fluffs. The Dowsing Rod and the mind door come in the first level outside a mind. Story items aren't included. Items stay in the save after you turn this off. | `unlock_items` |
-| **Damage Taken** | Half or none. Health is counted in whole points, so with **Half** a hit of 1 point counts every second time. | `half_damage`, `no_damage` |
+| **Damage Taken** | None to 4x. Health is counted in whole points, so at 0.5x a hit of 1 point counts every second time. | `damage_50` |
 | **Regenerate Health** | Starts the healing timer that the game itself uses at a high rank. | `regenerate_health` |
 | **Unlimited Lives** | Refills the astral projection layers. | `unlimited_lives` |
 | **Unlimited PSI Blast and Confusion** | Refills the ammo. | `unlimited_ammo` |
@@ -175,9 +189,9 @@ The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Ps
 
 ### How they work
 
-The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `native/shared/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, and macOS. No game file or save is changed directly, and with nothing turned on the script never runs.
+The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `shared/tweaks/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, and macOS. No game file or save is changed directly, and with nothing turned on the script never runs.
 
-In multiplayer the script does nothing, because the host picks the rules in PsyCoopDX.
+In multiplayer the launcher's script does nothing. PsyCoopDX runs its own copy of it, with the rules that the host picked.
 
 The library finds the game's Lua functions by name on Linux and macOS, and by their code on Windows. If it can't find them, `psygraphics.log` says `lua=0`, and these options have no effect.
 

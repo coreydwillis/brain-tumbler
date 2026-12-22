@@ -21,7 +21,7 @@ typedef struct PsyLua {
 #define PSY_LUA_TNIL 1
 
 /* ",name,name," or empty when every tweak is off. */
-static char g_psy_tweaks[256] = "";
+static char g_psy_tweaks[512] = "";
 
 /* Copies a "name,name" list. Only lowercase letters, digits, '_' and ',' are kept, so the
  * value can't close the Lua string that it is placed in. */

@@ -281,6 +281,34 @@
         [
           "psychonauts_launcher/ui/window.py",
           "Unlock All Items"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Enemies Attack\""
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"One-Hit KO\""
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Enemy Health\""
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Enemy Speed\""
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Gravity\""
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Player Speed\""
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Player Size\""
         ]
       ],
       "macos": [
@@ -315,6 +343,34 @@
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
           "Unlock All Items"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Enemies Attack\""
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"One-Hit KO\""
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Enemy Health\""
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Enemy Speed\""
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Gravity\""
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Player Speed\""
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Player Size\""
         ]
       ],
       "windows": [
@@ -349,6 +405,34 @@
         [
           "platforms/windows/launcher/LauncherForm.cs",
           "Unlock All Items"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enemies Attack\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"One-Hit KO\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enemy Health\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enemy Speed\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Gravity\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Player Speed\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Player Size\""
         ]
       ]
     },

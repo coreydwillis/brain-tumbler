@@ -8,7 +8,8 @@
 | `platforms/macos/` | Native SwiftUI app (`Package.swift`, `build.sh`) |
 | `platforms/windows/` | Native C# Fluent WinForms launcher, Setup installer, and `build.ps1` |
 | `platforms/shared/product.json` | Shared product name, version, and IDs used by every platform build |
-| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`). `shared/tweaks.lua` holds the gameplay options and game fixes for all three. |
+| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`). `shared/psytweaks.h` runs the gameplay options and game fixes on all three. |
+| `shared/tweaks/` | The gameplay options, cheats, and game fixes, which PsyCoopDX has a copy of. Read its [README](https://github.com/coreydwillis/psychonauts-launcher/blob/main/shared/tweaks/README.md) before changing one. |
 | `packaging/` | Flatpak (`flatpak.sh`), Debian/Ubuntu/Mint (`deb.sh`), and Arch Linux (`arch.sh`, `arch/PKGBUILD`) build scripts, desktop file, and AppStream metadata |
 | `parity/` | Cross-platform feature parity contract (`features.json`) and parity checker tests |
 | `scripts/` | Helper scripts (`build_linux_graphics.sh`, `check_parity.py`, `check_snapshots.py`, `embed_tweaks.py`, `generate_icons.py`, UI test scripts) |
@@ -35,13 +36,13 @@ python3 scripts/check_parity.py
 
 ### Gameplay options and game fixes
 
-After changing `native/shared/tweaks.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
+After changing `shared/tweaks/tweaks.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
 
 ```bash
 ./scripts/test_tweaks.sh ../psychonauts-decomp/src/lua
 ```
 
-This doesn't replace trying a change in the real game. A new option needs the same name in `core/gameplay.py`, `LauncherCore.cs`, `PsychonautsLauncherApp.swift`, and `tweaks.lua`.
+This doesn't replace trying a change in the real game. A new option needs the same name in `core/gameplay.py`, `LauncherCore.cs`, `PsychonautsLauncherApp.swift`, `tweaks.lua`, and `options.json`, and it has to go into PsyCoopDX too. See [The Rule](https://github.com/coreydwillis/psychonauts-launcher/blob/main/shared/tweaks/README.md#the-rule).
 
 ## Building
 

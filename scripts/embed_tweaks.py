@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Turn native/shared/tweaks.lua into the C string that the game hooks compile in."""
+"""Turn shared/tweaks/tweaks.lua into the C string that the game hooks compile in."""
 
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "native" / "shared" / "tweaks.lua"
+SOURCE = ROOT / "shared" / "tweaks" / "tweaks.lua"
 HEADER = ROOT / "native" / "shared" / "tweaks_lua.h"
 
 
 def render(lua: str) -> str:
     """Return the header text, without the Lua comments and blank lines."""
     out = [
-        "/* Generated from tweaks.lua by scripts/embed_tweaks.py. Do not edit. */",
+        "/* Generated from shared/tweaks/tweaks.lua by scripts/embed_tweaks.py. Do not edit. */",
         "static const char PSY_TWEAKS_LUA[] =",
     ]
     for line in lua.splitlines():

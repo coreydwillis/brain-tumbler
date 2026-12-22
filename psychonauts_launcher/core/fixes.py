@@ -21,7 +21,7 @@ class ModernizationFixes:
     disable_smart_camera: bool = True
     fix_controller_spin: bool = True
 
-    # Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
+    # Bugs in the original game's scripts, fixed while it runs (shared/tweaks/tweaks.lua)
     fix_raz_lines: bool = False
     fix_boyd_items: bool = False
     fix_fred_props: bool = False

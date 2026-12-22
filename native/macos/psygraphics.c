@@ -140,7 +140,7 @@ static GLuint g_gl_draw_fbo = 0;
 static int    g_gl_a2c_active = 0;
 static int    g_gl_dlsym_wrapped = 0;
 
-/* Gameplay options and original-game fixes (native/shared/tweaks.lua) */
+/* Gameplay options and original-game fixes (shared/tweaks/tweaks.lua) */
 static PsyLua g_lua;
 static void **sym_ScriptVM = NULL;
 static fn_GetGlobalState sym_GetGlobalState = NULL;
@@ -1106,7 +1106,7 @@ static void psygraphics_init(void) {
     }
 #endif
 
-    char buf[512];
+    char buf[1024];
     snprintf(
         buf, sizeof(buf),
         "[psygraphics-macos] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d(%d) hooks[rf=%d cbt=%d lod=%d cull=%d frz=%d farz=%d fov=%d pfx=%d] tweaks=%s lua=%d\n",

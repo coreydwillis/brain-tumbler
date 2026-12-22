@@ -139,7 +139,7 @@ static float g_gl_alpha_ref = 0.0f;
 static unsigned int g_gl_draw_fbo = 0;
 static int g_gl_a2c_active = 0;
 
-/* Gameplay options and original-game fixes (native/shared/tweaks.lua) */
+/* Gameplay options and original-game fixes (shared/tweaks/tweaks.lua) */
 static PsyLua g_lua;
 static void **sym_ScriptVM = NULL;
 static fn_GetGlobalState sym_GetGlobalState = NULL;
