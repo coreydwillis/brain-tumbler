@@ -7852,8 +7852,9 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         if on == 1 then
             if __psycoop_menu_cam then return end
             local p = Global and Global.player
+            local alive = p and (not IsDead or IsDead(p) ~= 1)
             local is_chase = (not GetCamera) or (GetCamera() == 2)
-            if p and is_chase and SetChaseCameraStatic and SetChaseCameraFree and GetPosition and GetCameraPosition then
+            if alive and is_chase and SetChaseCameraStatic and SetChaseCameraFree and GetPosition and GetCameraPosition then
                 local px, py, pz = GetPosition(p)
                 local cx0, cy0, cz0 = GetCameraPosition()
                 if px and py and pz and cx0 and cy0 and cz0 then
