@@ -129,6 +129,6 @@ Psychonauts Launcher was written with the help of AI coding assistants under the
 
 ## License
 
-Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
+Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 *Psychonauts* is the property of [Double Fine Productions](https://www.doublefine.com/) / Xbox Game Studios. This is an independent fan project and contains no game files.
