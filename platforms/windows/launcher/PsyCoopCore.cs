@@ -1403,7 +1403,7 @@ namespace PsyCoopDX
             foreach (var item in list)
             {
                 var rel = item as IDictionary<string, object>;
-                if (rel == null || MiniJson.Bool(rel, "draft")) continue;
+                if (rel == null || MiniJson.Bool(rel, "draft") || MiniJson.Bool(rel, "prerelease")) continue;
                 var tag = (MiniJson.Str(rel, "tag_name", "") ?? "").Trim();
                 if (string.IsNullOrEmpty(tag)) continue;
                 var ver = ParseSemver(tag);

@@ -2765,7 +2765,8 @@ bool CoopNetworkManager::kick_player(const std::string& query,
         std::string ban_key;
         if (relay_enabled_) {
             ban_key = "relay:";
-            for (unsigned char c : tname) ban_key.push_back(static_cast<char>(std::tolower(c)));
+            // The name they asked for is what they'll send again, not the "(2)" shown in the room
+            for (unsigned char c : peer_requested_names_[target]) ban_key.push_back(static_cast<char>(std::tolower(c)));
         } else {
             ban_key = peer_endpoints_[target].ip;
         }
@@ -2787,6 +2788,10 @@ bool CoopNetworkManager::kick_player(const std::string& query,
     adapter.play_sound_cue("AlertDefault");
     const std::string verb = ban ? "banned" : "kicked";
     send_chat(tname + " was " + verb + " by Host (" + final_reason + ").");
+    // Online players have no lasting identity, so a ban there only knows their name
+    if (ban && relay_enabled_) {
+        adapter.show_hud_message("[psycoopdx] Online bans go by name. Use /lock on to stop new joins.");
+    }
     return true;
 }
 
@@ -4361,6 +4366,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const bool same_connection = !is_new_join && client_nonce != 0 && client_nonce == peer_client_nonces_[assigned];
             if (!same_connection) {
                 players[assigned].display_name = unique_player_name(safe_name, assigned);
+                peer_requested_names_[assigned] = safe_name;
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
                 legacy_pending_[assigned].clear();
                 legacy_overflow_[assigned] = false;
