@@ -21,7 +21,7 @@ namespace PsyCoopDX
         public int Port = 27777;
         public string PlayerName = "Raz";
         public string Character = "raz";
-        public string Gamemode = "coop";
+        public string Gamemode = "freeroam";
         public string StartLevel = "CAMA";
         public bool SkipIntro = true;
         public bool KeepCutscenes = false;

@@ -49,7 +49,7 @@ Set your name and character (100 playable characters) at the middle door, **Prof
 ## 3. How to Host a Game
 
 1. Walk to the right door, **Host a Game**.
-2. Choose the **Game Mode**. Left and Right step through them, and Enter opens the full list (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`). **Start In** picks the world the same way. Free-Roam Hangout starts with peaceful enemies and animals, which you can change in **Rules**.
+2. Choose the **Game Mode**. Left and Right step through them, and Enter opens the full list (`Free-Roam Hangout`, `Co-op Campaign`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`). **Start In** picks the world the same way. Free-Roam Hangout is the default: people can gather there, and you can switch to another mode at any time from the `F2` menu. It starts with peaceful enemies and animals, which you can change in **Rules**.
 3. Set **Who Can Join**:
    - **Anyone Online** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`, and shows it in the public list.
    - **Friends I Invite**: online with a room code, but not in the public list.

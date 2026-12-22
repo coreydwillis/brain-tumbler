@@ -540,7 +540,8 @@ private:
         } else if (panel_ == Panel::Modes) {
             const auto& modes = GameModeManager::builtin_modes();
             const std::size_t cur = mode_index(cfg_.gamemode);
-            for (std::size_t i = 0; i < modes.size(); ++i) {
+            for (std::size_t row = 0; row < modes.size(); ++row) {
+                const std::size_t i = GameModeManager::mode_at_row(row);
                 out.push_back({modes[i].name, i == cur ? "PICKED" : "", Action::PickMode, i});
             }
         } else if (panel_ == Panel::Worlds) {
@@ -698,6 +699,12 @@ private:
         if (!cfg_.enemies_attack_set) cfg_.enemies_attack = false;
         if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = false;
         if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = true;
+    }
+
+    void make_normal() {
+        if (!cfg_.enemies_attack_set) cfg_.enemies_attack = true;
+        if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = true;
+        if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = false;
     }
 
     // Free-Roam Hangout is peaceful: no enemy or animal attacks. Leaving it puts back the rules from
@@ -900,7 +907,7 @@ private:
             return;
         case Action::CycleMode:
             panel_ = Panel::Modes;
-            selected_ = static_cast<int>(mode_index(cfg_.gamemode));
+            selected_ = static_cast<int>(GameModeManager::row_of_mode(mode_index(cfg_.gamemode)));
             error_.clear();
             break;
         case Action::CycleWorld:
@@ -1293,7 +1300,11 @@ private:
         // A file from another version can name things this one doesn't have. Keep what's known.
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
         if (CharacterRegistry::find_by_short_name(c.character)) cfg_.character = c.character;
-        if (GameModeManager::mode_from_name(c.gamemode)) cfg_.gamemode = c.gamemode;
+        if (GameModeManager::mode_from_name(c.gamemode)) {
+            // The Hangout's peaceful rules belong to the launch settings' mode, not to the saved one
+            if (is_hangout_mode(cfg_.gamemode) && !is_hangout_mode(c.gamemode)) make_normal();
+            cfg_.gamemode = c.gamemode;
+        }
         if (WorldRegistry::builtins()[world_index(c.start_level)].code == c.start_level) cfg_.start_level = c.start_level;
         cfg_.server_name = c.server_name;
         cfg_.keep_cutscenes = c.keep_cutscenes;
@@ -1556,7 +1567,7 @@ private:
             out_menu.title = "CHOOSE A GAME MODE";
             const auto& modes = GameModeManager::builtin_modes();
             const int i = std::clamp(selected_, 0, static_cast<int>(modes.size()) - 1);
-            out_menu.subtitle = modes[static_cast<std::size_t>(i)].blurb;
+            out_menu.subtitle = modes[GameModeManager::mode_at_row(static_cast<std::size_t>(i))].blurb;
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Worlds) {
             out_menu.title = "CHOOSE A WORLD";

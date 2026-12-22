@@ -1937,6 +1937,7 @@ struct GameModeFxState {
     int last_countdown_sec = -1;
     bool last_lava_active = false;
     std::int64_t last_lava_phase = -1;
+    std::string last_lava_surface;
     std::int64_t last_potato_fuse = -1;
     std::string last_team_cp_sig;
     std::int64_t last_bosses_cleared = 0;
@@ -2009,6 +2010,10 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_countdown_sec = -1;
         fx.last_lava_active = false;
         fx.last_lava_phase = -1;
+        if (!fx.last_lava_surface.empty()) {
+            fx.last_lava_surface.clear();
+            adapter.execute_game_lua("if __psycoop_clear_lava then __psycoop_clear_lava() end");
+        }
         fx.last_potato_fuse = -1;
         if (!fx.last_team_cp_sig.empty()) {
             fx.last_team_cp_sig.clear();
@@ -2096,6 +2101,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
         if (level_changed) {
             fx.last_synced_level = cur_lvl_for_sync;
+            fx.last_lava_surface.clear();
             fx.sky_drop_active = false;
             fx.objective_beacon_active = false;
             fx.active_beacon_slot = 0;
@@ -2424,6 +2430,24 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.objective_beacon_active = false;
         fx.active_beacon_slot = 0;
         adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
+    }
+
+    // 1d. The lava's surface, at the height that eliminates players
+    std::string lava_surface;
+    if (in_arena_lvl && mode == GameMode::FloorIsLava && rs == RoundState::Active) {
+        const double lava_y = read_sync_double(gst, "lavaY", 0.0);
+        if (std::isfinite(lava_y) && std::fabs(lava_y) < 1.0e6) {
+            char lua_buf[128];
+            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_set_lava then __psycoop_set_lava(%.2f, %d) end",
+                          lava_y, read_sync_bool(gst, "lavaActive") ? 1 : 0);
+            lava_surface = lua_buf;
+        }
+    }
+    // Sent again with the 3-second resync, in case the script wasn't ready the first time
+    if (lava_surface != fx.last_lava_surface || (!lava_surface.empty() && fx.resync_tick_counter == 0)) {
+        adapter.execute_game_lua(lava_surface.empty() ? "if __psycoop_clear_lava then __psycoop_clear_lava() end"
+                                                      : lava_surface.c_str());
+        fx.last_lava_surface = lava_surface;
     }
 
     // 2. Apply/clear psychic aura on remote puppets for Seeker / IT / Censor / Psychic Crown holder
@@ -3786,6 +3810,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
     end
 
     function __psycoop_tick_pings()
+        if __psycoop_tick_lava then __psycoop_tick_lava() end
         if __psycoop_tick_hub_portal then __psycoop_tick_hub_portal() end
         if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_tick_items_and_cu then __psycoop_tick_items_and_cu() end
@@ -5383,6 +5408,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
+            __psycoop_lava_ent = nil
+            __psycoop_lava_y = nil
             __psycoop_sky_drop = 0
             __psycoop_sky_drop_ticks = 0
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
@@ -7980,6 +8007,83 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     end
 )lua";
 
+// Floor Is Lava's surface. The game has no lava model that every map loads, so this is the thought
+// bubble, which every map does load, squashed into a wide red sheet that follows the camera.
+constexpr const char* kSharedLuaHelperChunkLava = R"lua(
+    -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
+    function __psycoop_set_lava(y, hot)
+        if not __psycoop_lava_y then
+            __psycoop_lava_show_y = y - 120
+            __psycoop_lava_tries = 0
+        end
+        __psycoop_lava_y = y
+        __psycoop_lava_hot = hot
+        __psycoop_lava_paint = 0
+    end
+
+    function __psycoop_clear_lava()
+        __psycoop_safe_kill(__psycoop_lava_ent)
+        __psycoop_lava_ent = nil
+        __psycoop_lava_y = nil
+    end
+
+    function __psycoop_make_lava()
+        local ent = __psycoop_spawn_fx_prop('PsyCoopLava', 'characters/thoughtbubble.plb')
+        if not ent then return nil end
+        if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+        -- Measure the model at its normal size, then make it 120 m across and 12 cm thick
+        local ex, ey, ez
+        if GetBoundingBox then
+            local cx, cy, cz
+            cx, cy, cz, ex, ey, ez = GetBoundingBox(ent)
+        end
+        if not ex or ex < 5 or ex > 500 then ex = 60 end
+        if not ey or ey < 5 or ey > 500 then ey = 60 end
+        if not ez or ez < 5 or ez > 500 then ez = 60 end
+        if SetScale then SetScale(ent, 6000 / ex, 6 / ey, 6000 / ez) end
+        return ent
+    end
+
+    function __psycoop_tick_lava()
+        if not __psycoop_lava_y or not SetScale or not SetPosition then return end
+        if (__psycoop_level_age or 0) < 30 then return end
+        local ent = __psycoop_lava_ent
+        if not ent or (IsDead and IsDead(ent) == 1) then
+            if __psycoop_lava_tries >= 5 then return end
+            __psycoop_lava_tries = __psycoop_lava_tries + 1
+            ent = __psycoop_make_lava()
+            __psycoop_lava_ent = ent
+            if not ent then return end
+            __psycoop_lava_paint = 0
+            __psycoop_set_ent_visible(ent, 1)
+        end
+        -- Rise into place between waves. While it can hurt, it is exactly where the host says.
+        local gap = __psycoop_lava_y - __psycoop_lava_show_y
+        if __psycoop_lava_hot == 1 or (gap < 0.5 and gap > -0.5) then
+            __psycoop_lava_show_y = __psycoop_lava_y
+        else
+            __psycoop_lava_show_y = __psycoop_lava_show_y + gap * 0.05
+        end
+        local x, y, z
+        if GetCameraPosition then x, y, z = GetCameraPosition() end
+        if not x and Global and Global.player and GetPosition then x, y, z = GetPosition(Global.player) end
+        if not x then return end
+        -- The sheet is 6 units thick above its middle
+        SetPosition(ent, x, __psycoop_lava_show_y - 6, z)
+        if __psycoop_lava_paint <= 0 then
+            __psycoop_lava_paint = 60
+            if __psycoop_lava_hot == 1 then
+                if SetEntityColor then SetEntityColor(ent, 1.0, 0.10, 0.0) end
+                if SetEntityAlpha then SetEntityAlpha(ent, 0.9, 0) end
+            else
+                if SetEntityColor then SetEntityColor(ent, 0.8, 0.15, 0.05) end
+                if SetEntityAlpha then SetEntityAlpha(ent, 0.45, 0) end
+            end
+        end
+        __psycoop_lava_paint = __psycoop_lava_paint - 1
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_client_check_local_hit()
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
@@ -8673,6 +8777,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4a,
     kSharedLuaHelperChunkMenu,
+    kSharedLuaHelperChunkLava,
     kSharedLuaHelperChunk4b,
 };
 

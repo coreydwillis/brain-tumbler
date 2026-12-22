@@ -145,6 +145,9 @@ public:
     void set_setting(CoopNetworkManager& net, SettingId id, float value);
 
     static const std::array<GameModeInfo, 15>& builtin_modes();   // in GameMode order
+    // The order lists show them in: Free-Roam Hangout first, then GameMode order. Row to GameMode and back.
+    static std::size_t mode_at_row(std::size_t row) { return (row + builtin_modes().size() - 1) % builtin_modes().size(); }
+    static std::size_t row_of_mode(std::size_t mode) { return (mode + 1) % builtin_modes().size(); }
     // Built-in modes, then the host's mod modes. Works on guests too.
     std::vector<GameModeInfo> list_modes(const CoopNetworkManager& net) const;
     // The mode's display name, including a mod's.

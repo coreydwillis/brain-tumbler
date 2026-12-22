@@ -184,7 +184,7 @@ public struct CoopLaunchConfig: Sendable {
     public var dedicatedServer: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
-                playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
+                playerName: String = "Raz", character: String = "raz", gamemode: String = "freeroam",
                 skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
                 relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
                 serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true,
@@ -355,16 +355,16 @@ public enum PsyCoopCatalog {
 
     public static let gamemodes: [GameModeOption] = [
         .init(
-            id: "coop",
-            displayName: "Co-op Campaign (Shared World & Progression)",
-            badge: "CO-OP CAMPAIGN",
-            summary: "Explore Whispering Rock or split across Mental Worlds with shared PSI powers, collectibles, breakables, Option+4 Psychic Rally (+2 health), and team Discovery Feed."
-        ),
-        .init(
             id: "freeroam",
             displayName: "Free-Roam Hangout (Open Sandbox)",
             badge: "FREE-ROAM",
             summary: "Chill open sandbox with all 8 PSI powers, key items, Collective Unconscious doors, and 48 maps unlocked! Drop portals (/townportal), emote (B), or take photos (/photo)."
+        ),
+        .init(
+            id: "coop",
+            displayName: "Co-op Campaign (Shared World & Progression)",
+            badge: "CO-OP CAMPAIGN",
+            summary: "Explore Whispering Rock or split across Mental Worlds with shared PSI powers, collectibles, breakables, Option+4 Psychic Rally (+2 health), and team Discovery Feed."
         ),
         .init(
             id: "hide_and_seek",
