@@ -25,6 +25,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -126,6 +127,16 @@ public:
     bool is_portal_picker_open() const { return portal_picker_open_; }
     // Where Invite on Discord goes. Without it, the row says Discord is off.
     void set_discord(DiscordPresence* discord) { discord_ = discord; }
+    void set_clipboard_writer(std::function<bool(const std::string&)> fn) { write_clipboard_ = std::move(fn); }
+
+    // Copies the room's invite, with the password in it if the host chose that. The password never goes
+    // on screen or into the log.
+    void copy_invite(CoopNetworkManager& net, EngineAdapter& adapter) {
+        const bool password = !net.invite_password().empty();
+        copy_text(net.online_invite_with_password(),
+                  password ? "Invite copied, with the password in it. Paste it to a friend." : "Invite copied. Paste it to a friend.",
+                  net.online_invite() + (password ? " (tell them the password too)" : ""), adapter);
+    }
     bool is_char_picker_open() const { return char_picker_open_; }
     bool is_mode_picker_open() const { return mode_picker_open_; }
     int menu_page() const { return menu_page_; }
@@ -1329,16 +1340,14 @@ private:
                 }
                 break;
             case MenuActionId::CopyInvite:
-                copy_text(net.online_invite(true), net.invite_password().empty() ? "Invite copied. Paste it to a friend."
-                                                                               : "Invite copied, with the password in it. Paste it to a friend.",
-                          adapter);
+                copy_invite(net, adapter);
                 break;
             case MenuActionId::ToggleInvitePassword:
                 net.set_invites_include_password(!net.invites_include_password());
                 adapter.play_sound_cue("MenuLetterToggle");
                 break;
             case MenuActionId::CopyCode:
-                copy_text(net.room_code(), "Room code copied: " + net.room_code(), adapter);
+                copy_text(net.room_code(), "Room code copied: " + net.room_code(), net.room_code(), adapter);
                 break;
             case MenuActionId::ShowInvite:
                 gm.handle_chat_command(net, &adapter, "/invite");
@@ -1532,9 +1541,10 @@ private:
         }
     }
 
-    static void copy_text(const std::string& text, const std::string& done, EngineAdapter& adapter) {
-        const bool ok = !text.empty() && copy_to_clipboard(text);
-        adapter.show_hud_message("[psycoopdx] " + (ok ? done : "Couldn't use the clipboard. Send this instead: " + text));
+    // `shown` goes on screen, and so into the log, when copying didn't work
+    void copy_text(const std::string& text, const std::string& done, const std::string& shown, EngineAdapter& adapter) {
+        const bool ok = !text.empty() && write_clipboard_(text);
+        adapter.show_hud_message("[psycoopdx] " + (ok ? done : "Couldn't use the clipboard. Send this instead: " + shown));
         adapter.play_sound_cue(ok ? "MenuSelect" : "AlertDefault");
     }
 
@@ -2226,6 +2236,7 @@ private:
     }
 
     DiscordPresence* discord_ = nullptr;
+    std::function<bool(const std::string&)> write_clipboard_ = copy_to_clipboard;
     bool chat_open_ = false;
     bool password_prompt_open_ = false;
     bool menu_open_ = false;
