@@ -159,8 +159,8 @@ enum Starter {
 
     /// Starts the game on its menu with the settings the old launcher saved, so its players keep
     /// their name, character and server. `join` is an invite or psycoop:// link the game joins once
-    /// the menu loads. Nil once the game is starting, otherwise why it couldn't.
-    static func startGame(appURL: URL, join: String?, checkedUpdates: Bool) -> String? {
+    /// the menu loads. Returns the running game process, or why it couldn't start.
+    static func startGame(appURL: URL, join: String?, checkedUpdates: Bool) -> Result<Process, Error> {
         let d = UserDefaults.standard
         let name = (d.string(forKey: "psycoop.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(d.string(forKey: "psycoop.hostPort") ?? "") ?? 27777
@@ -238,10 +238,9 @@ enum Starter {
         text("coopSaveSlot") { cfg.coopSaveSlot = $0 }
         cfg.joinInvite = join ?? ""
         do {
-            try GameLauncher.launch(appURL: appURL, config: cfg)
-            return nil
+            return .success(try GameLauncher.launch(appURL: appURL, config: cfg))
         } catch {
-            return error.localizedDescription
+            return .failure(error)
         }
     }
 
