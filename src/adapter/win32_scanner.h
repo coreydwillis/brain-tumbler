@@ -500,7 +500,8 @@ inline std::optional<std::size_t> find_away_box_jump(const std::uint8_t* image, 
     for (std::size_t i = 0; i + sizeof(kSite) + 4 <= size; ++i) {
         if (std::memcmp(image + i, kSite, sizeof(kSite)) != 0) continue;
         std::uint32_t va = 0;
-        std::memcpy(&va, image + i + sizeof(kSite), sizeof(va));
+        const std::size_t key_at = i + sizeof(kSite); // where the pushed address is
+        std::memcpy(&va, &image[key_at], sizeof(va));
         if (va < image_va || size < sizeof(kKey) || va - image_va > size - sizeof(kKey)) continue;
         if (std::memcmp(image + (va - image_va), kKey, sizeof(kKey)) != 0) continue;
         if (found) return std::nullopt;
