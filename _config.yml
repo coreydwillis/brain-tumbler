@@ -93,6 +93,8 @@ exclude:
   - tests/
   - include/
   - launcher/
+  - psychonauts-launcher/
+  - shared/
   - platforms/
   - packaging/
   - parity/
