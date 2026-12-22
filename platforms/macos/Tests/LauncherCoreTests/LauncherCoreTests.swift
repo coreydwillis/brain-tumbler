@@ -57,7 +57,8 @@ final class LauncherCoreTests: XCTestCase {
         ]
         """.data(using: .utf8)!
 
-        let upd = try Updates.parseLatestRelease(from: json, currentTag: "v0.6.0-alpha.1")
+        XCTAssertNil(try Updates.parseLatestRelease(from: json, currentTag: "v0.6.0-alpha.1"))
+        let upd = try Updates.parseLatestRelease(from: json, currentTag: "v0.6.0-alpha.1", includePrereleases: true)
         XCTAssertNotNil(upd)
         XCTAssertEqual(upd?.tag, "v0.7.0-alpha.1")
         XCTAssertEqual(upd?.assetName, "PsyCoopDX_0.7.0_macOS.dmg")
