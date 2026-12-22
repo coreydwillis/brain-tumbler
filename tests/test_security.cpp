@@ -3382,12 +3382,12 @@ int main() {
         PSY_CHECK(cnet.is_connected());
 
         // Switch to Free-Roam Hangout via /hangout -> unlocks powers, items, Hub Portal, all 48 maps,
-        // auto-enables Peaceful Mode (enemies_attack == false), and equips Free-Roam 3-slot kit
+        // auto-enables Peaceful Mode + animal-friendly wildlife rules, and equips Free-Roam 3-slot kit
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/hangout"));
         PSY_CHECK(hgm.current_mode(hnet) == GameMode::FreeRoam);
         PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items() &&
                   hnet.hub_warp_portal() && hnet.are_all_areas_unlocked());
-        PSY_CHECK(!hnet.enemies_attack());
+        PSY_CHECK(!hnet.enemies_attack() && !hnet.attack_passive_animals() && hnet.peaceful_aggressive_animals());
         for (int i = 0; i < 8; ++i) {
             hnet.tick(had, 0.04f);
             cnet.tick(cad, 0.04f);
