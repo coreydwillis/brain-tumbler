@@ -5,6 +5,7 @@
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdlib>
@@ -13,7 +14,12 @@
 #include <string>
 #include <thread>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -94,6 +100,24 @@ void test_activity_json() {
     assert(contains(build_discord_set_activity_json(st, 1, "1"), "\"size\":[16,16]"));
 
     assert(build_discord_clear_activity_json(9, "bye") == "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":9},\"nonce\":\"bye\"}");
+}
+
+void test_join_event() {
+    assert(build_discord_subscribe_join_json("join") == "{\"cmd\":\"SUBSCRIBE\",\"evt\":\"ACTIVITY_JOIN\",\"nonce\":\"join\"}");
+    const auto event = [](const std::string& secret) {
+        return "{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"" + secret + "\"},\"evt\": \"ACTIVITY_JOIN\",\"nonce\":null}";
+    };
+    const std::string invite = "psycoop://psynet.example.com:27779/CAMP-482#ABCDEFGHJKMNPQRS";
+    assert(discord_join_invite_from_event(event(invite)) == invite);
+    assert(discord_join_invite_from_event(event("psycoop:\\/\\/a.example.com:1\\/AB")) == "psycoop://a.example.com:1/AB");
+    assert(discord_join_invite_from_event(event("https://evil.example.com")).empty());
+    assert(discord_join_invite_from_event(event("psycoop://" + std::string(200, 'a'))).empty());
+    assert(discord_join_invite_from_event(event("psycoop://a\\u0000b")).empty());
+    assert(discord_join_invite_from_event("{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"secret\":\"" + invite + "\"}}").empty());
+    assert(discord_join_invite_from_event("{\"cmd\":\"SUBSCRIBE\",\"evt\":\"ACTIVITY_JOIN\"}").empty());
+    for (const char* bad : {"", "{", "{\"cmd\"", "{\"cmd\":\"DISPATCH\",\"evt\":\"ACTIVITY_JOIN\",\"secret\":\"psycoop://a"}) {
+        assert(discord_join_invite_from_event(bad).empty());
+    }
 }
 
 void test_framing() {
@@ -249,7 +273,77 @@ void test_compute_state() {
     server.stop();
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+// A fake Discord desktop app on its named pipe: it takes the handshake and answers with a Join. Skipped
+// when the real one is running, so the test never touches the player's Discord.
+void test_live_pipe() {
+    for (const auto& path : discord_ipc_candidate_paths()) {
+        if (WaitNamedPipeA(path.c_str(), 1) || GetLastError() != ERROR_FILE_NOT_FOUND) {
+            std::cout << "test_discord_presence: Discord is running, so the live pipe check was skipped\n";
+            return;
+        }
+    }
+    const std::string path = discord_ipc_candidate_paths().front();
+    HANDLE pipe = CreateNamedPipeA(path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                   PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1, 4096, 4096, 0, nullptr);
+    assert(pipe != INVALID_HANDLE_VALUE);
+    bool subscribed = false;
+    std::string activity;
+    std::atomic<bool> done{false};
+    std::thread fake([&] {
+        struct Finish {
+            std::atomic<bool>& flag;
+            ~Finish() { flag = true; }
+        } finish{done};
+        if (!ConnectNamedPipe(pipe, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) return;
+        const auto send_json = [&](const std::string& json) {
+            const auto f = encode_discord_frame(DiscordOpcode::Frame, json);
+            DWORD wrote = 0;
+            WriteFile(pipe, f.data(), static_cast<DWORD>(f.size()), &wrote, nullptr);
+        };
+        std::vector<std::uint8_t> buf;
+        std::uint8_t tmp[2048];
+        DWORD got = 0;
+        while (activity.empty() && ReadFile(pipe, tmp, sizeof(tmp), &got, nullptr) && got > 0) {
+            buf.insert(buf.end(), tmp, tmp + got);
+            DiscordOpcode op{};
+            std::string json;
+            bool bad = false;
+            while (decode_discord_frame(buf, op, json, bad)) {
+                if (op == DiscordOpcode::Handshake) send_json("{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"v\":1}}");
+                if (contains(json, "\"SUBSCRIBE\"")) {
+                    subscribed = true;
+                    send_json("{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"psycoop://psynet.example.com:27779/CAMP-1\"},\"evt\":\"ACTIVITY_JOIN\"}");
+                }
+                if (contains(json, "SET_ACTIVITY")) activity = json;
+            }
+        }
+    });
+    DiscordPresenceSettings ds;
+    ds.app_id = "123456789012345678";
+    DiscordPresence dp;
+    dp.configure(ds);
+    DiscordPresenceState st;
+    st.details = "Floor Is Lava";
+    dp.submit(st);
+    std::optional<std::string> joined;
+    for (int i = 0; i < 100 && !joined; ++i) {
+        joined = dp.take_join_invite();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    // Don't wait forever for a connection or message that never comes
+    for (int i = 0; i < 100 && !done; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    while (!done) {
+        CancelSynchronousIo(fake.native_handle());
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    fake.join();
+    dp.shutdown();
+    CloseHandle(pipe);
+    assert(subscribed && joined && *joined == "psycoop://psynet.example.com:27779/CAMP-1");
+    assert(contains(activity, "\"details\":\"Floor Is Lava\""));
+}
+#else
 // A fake Discord desktop app on a Unix socket in a private XDG_RUNTIME_DIR.
 void test_live_ipc() {
     char tmpl[] = "/tmp/psydiscordXXXXXX";
@@ -292,6 +386,11 @@ void test_live_ipc() {
         assert(send(c, ping.data(), ping.size(), 0) == static_cast<ssize_t>(ping.size()));
         std::string json;
         while (read_frame(op, json)) {
+            if (op == DiscordOpcode::Frame && contains(json, "\"SUBSCRIBE\"")) {
+                const auto join = encode_discord_frame(DiscordOpcode::Frame,
+                    "{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"psycoop://psynet.example.com:27779/CAMP-1\"},\"evt\":\"ACTIVITY_JOIN\"}");
+                assert(send(c, join.data(), join.size(), 0) == static_cast<ssize_t>(join.size()));
+            }
             if (op == DiscordOpcode::Frame && contains(json, "SET_ACTIVITY")) {
                 activity = json;
                 break;
@@ -314,6 +413,12 @@ void test_live_ipc() {
     st.party_max = 16;
     st.join_secret = "psycoop://psynet.example.com:27779/LAVA-1";
     dp.submit(st);
+    std::optional<std::string> joined;
+    for (int i = 0; i < 100 && !joined; ++i) {
+        joined = dp.take_join_invite();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    assert(joined && *joined == "psycoop://psynet.example.com:27779/CAMP-1" && !dp.take_join_invite());
 
     fake.join();
     dp.shutdown();
@@ -333,10 +438,13 @@ void test_live_ipc() {
 int main() {
     test_pure_helpers();
     test_activity_json();
+    test_join_event();
     test_framing();
     test_mode_labels();
     test_compute_state();
-#ifndef _WIN32
+#ifdef _WIN32
+    test_live_pipe();
+#else
     test_live_ipc();
 #endif
     std::cout << "test_discord_presence: all checks passed\n";

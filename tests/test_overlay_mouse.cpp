@@ -1,11 +1,16 @@
 #include "adapter/lua_bridge_script.h"
+#include "adapter/game_menu_probe.h"
+#include "ui/ingame_overlay_controller.h"
+#include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
+#include "ui/pad_input.h"
 
 extern "C" {
 #include "lauxlib.h"
 #include "lualib.h"
 }
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <thread>
@@ -115,7 +120,7 @@ void test_linux() {
     PSY_CHECK(!filter_sdl12_event(mouse, blur)); // the game still hears about it
     PSY_CHECK(!mouse.app_focused()); // the brain menu stops hiding keys
     const MouseInput lost = mouse.take();
-    PSY_CHECK(lost.cancelled && !lost.held);
+    PSY_CHECK(lost.lost_focus && !lost.cancelled && !lost.held);
     mouse.set_capturing(false);
     PSY_CHECK(!filter_sdl12_event(mouse, blur) && !mouse.take().cancelled); // the wheel isn't open
     PSY_CHECK(!filter_sdl12_event(mouse, key_down));
@@ -157,7 +162,93 @@ void test_never_stuck() {
     PSY_CHECK(!mouse.capturing());
     mouse.focus_lost(); // the wheel still closes once frames resume
     mouse.set_capturing(true);
-    PSY_CHECK(mouse.take().cancelled);
+    const MouseInput in = mouse.take();
+    PSY_CHECK(in.lost_focus && !in.cancelled); // a panel stays open, since it wasn't a right click
+}
+
+void test_scroll() {
+    OverlayMouse mouse;
+    mouse.set_capturing(true);
+    const std::uint8_t up[12] = {5, 0, 4}, down[12] = {5, 0, 5};
+    PSY_CHECK(filter_sdl12_event(mouse, down) && filter_sdl12_event(mouse, down) && filter_sdl12_event(mouse, up));
+    PSY_CHECK(mouse.take().scroll == 1);
+    PSY_CHECK(filter_ns_event(mouse, 22, 0, 3.0, false, false) && mouse.take().scroll == -1);
+    std::uint8_t wheel[20] = {8}; // DIMOFS_Z, then -120
+    const std::int32_t back = -120;
+    std::memcpy(wheel + 4, &back, 4);
+    PSY_CHECK(filter_dinput_mouse_events(mouse, wheel, 20, 1) == 0 && mouse.take().scroll == 1);
+}
+
+void test_pads() {
+    PSY_CHECK(pad_stick(0, -30000) == kPadUp && pad_stick(30000, 9000) == kPadRight && pad_stick(9000, 9000) == 0);
+    PSY_CHECK(pad_hat(1) == kPadUp && pad_hat(6) == (kPadRight | kPadDown));
+
+    // XInput: held when the panel opens keeps working, new presses stay hidden until let go
+    XInputFilter xinput;
+    std::uint32_t packet = 10;
+    XInputFilter::Gamepad pad{0x1000, 200, 0, 0, 32000, 0, 0};
+    PSY_CHECK(XInputFilter::read(pad) == (kPadA | kPadUp));
+    xinput.apply(false, packet, pad);
+    PSY_CHECK(packet == 10 && pad.buttons == 0x1000 && pad.ly == 32000);
+    pad.buttons = 0x1010; // A still held, and Start
+    xinput.apply(true, packet, pad);
+    PSY_CHECK(packet != 10 && pad.buttons == 0x1000 && pad.ly == 0 && pad.left_trigger == 0);
+    packet = 11;
+    pad = {0x0010, 0, 0, 0, 0, 0, 0};
+    xinput.apply(false, packet, pad); // the panel closed with Start still down
+    PSY_CHECK(pad.buttons == 0);
+    const std::uint32_t before = packet;
+    packet = 11;
+    pad = {0, 0, 0, 0, 0, 0, 0};
+    xinput.apply(false, packet, pad);
+    PSY_CHECK(packet != before);
+    pad.buttons = 0x0010;
+    xinput.apply(false, packet, pad);
+    PSY_CHECK(pad.buttons == 0x0010);
+
+    // SDL 1.2: one button at a time, and axes that rest at -32768
+    PadButtonFilter buttons;
+    PSY_CHECK(buttons.apply_one(false, 7, true) && buttons.apply_one(true, 7, true) && !buttons.apply_one(true, 0, true));
+    PSY_CHECK(!buttons.apply_one(false, 0, true) && !buttons.apply_one(false, 0, false) && buttons.apply_one(false, 0, true));
+    PadAxisFilter axes;
+    PSY_CHECK(axes.apply(false, 2, -32768) == -32768 && axes.apply(true, 2, 20000) == -32768);
+    PSY_CHECK(axes.apply(false, 0, 30000) == 30000 && axes.apply(true, 0, 100) == 100 && axes.apply(true, 0, -30000) == 100);
+    std::uint8_t press[8] = {10, 0, 1, 1}, release[8] = {11, 0, 1, 0}, push[8] = {7, 0, 0, 0, 0x30, 0x75}, rest[8] = {7, 0, 0};
+    PSY_CHECK(filter_sdl12_pad_event(true, press) && !filter_sdl12_pad_event(true, release) && !filter_sdl12_pad_event(false, press));
+    PSY_CHECK(filter_sdl12_pad_event(true, push) && !filter_sdl12_pad_event(true, rest));
+}
+
+// Made-up code in the same shape as the game's
+void test_game_menu_probe() {
+    std::vector<std::uint8_t> exe(0x1000, 0xCC);
+    const auto put = [&](std::vector<std::uint8_t>& to, std::size_t at, std::initializer_list<int> bytes) {
+        for (const int b : bytes) to[at++] = static_cast<std::uint8_t>(b);
+    };
+    PSY_CHECK(!find_win32_game_menu(exe.data(), 0x400000, exe.size()));
+    std::memcpy(&exe[0x800], "DebugToggleInGameMenu", 22);
+    put(exe, 0x100, {0x68, 0x00, 0x08, 0x40, 0x00, 0x68, 0x00, 0x02, 0x40, 0x00, 0xB9}); // push name, push function
+    put(exe, 0x200, {0x55, 0x8B, 0xEC, 0xA1, 0x20, 0x0C, 0x40, 0x00, 0x8B, 0x88, 0x64, 0x8C, 0x00, 0x00, 0xE8});
+    const auto found = find_win32_game_menu(exe.data(), 0x400000, exe.size());
+    PSY_CHECK(found && found->game_app_slot == 0x400C20 && found->menu_offset == 0x8C64);
+
+    // A wrapper that calls the real function, which sits before it
+    std::memmove(&exe[0x180], &exe[0x200], 15);
+    std::fill(exe.begin() + 0x200, exe.begin() + 0x20F, static_cast<std::uint8_t>(0x90));
+    put(exe, 0x204, {0xE8, 0x77, 0xFF, 0xFF, 0xFF}); // 0x209 - 0x89 = 0x180
+    const auto before = find_win32_game_menu(exe.data(), 0x400000, exe.size());
+    PSY_CHECK(before && before->game_app_slot == 0x400C20 && before->menu_offset == 0x8C64);
+
+    std::vector<std::uint8_t> text(0x200, 0x90);
+    const auto call = [&](std::size_t at, int offset) {
+        put(text, at, {0x48, 0x8B, 0xB8, offset & 255, offset >> 8, 0, 0, 0xE8});
+        const std::int32_t rel = 0x1F0 - static_cast<std::int32_t>(at + 12);
+        std::memcpy(&text[at + 8], &rel, 4);
+    };
+    call(0x20, 0x9100);
+    PSY_CHECK(find_macos_game_menu_offset(text.data(), 0x5000, text.size(), 0x51F0) == 0); // one call isn't enough
+    call(0x60, 0x9100);
+    call(0xA0, 0x9200);
+    PSY_CHECK(find_macos_game_menu_offset(text.data(), 0x5000, text.size(), 0x51F0) == 0x9100);
 }
 
 // The wheel pauses the player with the game's own on/off flag. It must put back what it found.
@@ -190,6 +281,51 @@ void test_control_lock() {
 
 } // namespace
 
+// The state goes in the pill, so the row's own text doesn't repeat it
+static void test_menu_rows() {
+    const auto row = [](const char* label) {
+        const QuickMenuRow r = quick_menu_row(label);
+        return r.text + "|" + r.tag;
+    };
+    PSY_CHECK(row("Psychic Compass Radar: ON") == "Psychic Compass Radar|ON");
+    PSY_CHECK(row("Player Collision: OFF (Pass-Through)") == "Player Collision (Pass-Through)|OFF");
+    PSY_CHECK(row("Lili Zanotto  (ACTIVE)") == "Lili Zanotto|ACTIVE");
+    PSY_CHECK(row("Co-op Areas: Free-Roam ON (Restore Gates)") == "Co-op Areas: Free-Roam (Restore Gates)|ON");
+    PSY_CHECK(row("Play: ONLINE") == "Play: ONLINE|");
+    PSY_CHECK(row("Server Gravity: 100%") == "Server Gravity: 100%|");
+    PSY_CHECK(quick_menu_row("Friendly Fire (PvP): ON").tone == QuickMenuRow::Tone::OnRisky);
+}
+
+// A D-pad held while a panel closes stays hidden until it's let go
+static void test_hat_filter() {
+    PadButtonFilter hat;
+    PSY_CHECK(hat.apply_hat(false, 1) == 1 && hat.apply_hat(true, 1) == 1); // held from before keeps working
+    PSY_CHECK(hat.apply_hat(true, 4) == 0 && hat.apply_hat(false, 4) == 0);
+    PSY_CHECK(hat.apply_hat(false, 0) == 0 && hat.apply_hat(false, 4) == 4);
+}
+
+// The hints name what the player used last
+static void test_hint_device() {
+    HintDevice hints;
+    const std::string line = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
+    const auto after = [&](const OverlayKeySnapshot& keys) {
+        hints.update(keys);
+        return hints.text(line);
+    };
+    OverlayKeySnapshot pad;
+    pad.pad = kPadA;
+    PSY_CHECK(after({}) == line);
+    PSY_CHECK(after(pad) == "D-PAD SELECT | D-PAD L/R PAGE | A PICK | B BACK");
+    PSY_CHECK(after({}) != line); // letting go isn't using something else
+    OverlayKeySnapshot wheel;
+    wheel.mouse.scroll = 1;
+    PSY_CHECK(after(wheel) == line);
+    after(pad);
+    OverlayKeySnapshot right_click;
+    right_click.mouse.cancelled = true;
+    PSY_CHECK(after(right_click) == line);
+}
+
 int main() {
     test_control_lock();
     test_pointer();
@@ -197,5 +333,11 @@ int main() {
     test_linux();
     test_macos();
     test_never_stuck();
+    test_scroll();
+    test_pads();
+    test_game_menu_probe();
+    test_menu_rows();
+    test_hint_device();
+    test_hat_filter();
     std::cout << "test_overlay_mouse: ok\n";
 }

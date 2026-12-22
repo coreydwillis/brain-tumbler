@@ -1,11 +1,11 @@
 #pragma once
 
-// Mouse input for the emote wheel, shared by the Windows, Linux and macOS hooks. The brain menu's
-// panels use the same hiding, so keys like Esc reach only the panel and not the game behind it.
+// Mouse input for the emote wheel and the panels, shared by the Windows, Linux and macOS hooks. It
+// also decides when to hide input, so keys like Esc reach only the panel and not the game behind it.
 //
 // The game takes over the mouse (the cursor never moves), so the wheel can't use a cursor
 // position. Each platform hook passes the game's own mouse events through here instead. While
-// the wheel is open, the hook also hides new presses and movement from the game. Releases always
+// the wheel or a panel is open, the hook also hides new presses and movement from the game. Releases always
 // reach the game, so it never thinks a button or key is still held.
 
 #include <array>
@@ -23,6 +23,8 @@ struct MouseInput {
     float dy = 0.0f; // down is positive
     bool clicked = false;   // left button went down
     bool cancelled = false; // right button went down
+    bool lost_focus = false; // another window came in front
+    int scroll = 0;         // wheel steps, down is positive
     bool held = false;      // left button is down now
 };
 
@@ -53,13 +55,17 @@ public:
         if (down && capturing()) cancelled_.store(true, std::memory_order_relaxed);
     }
 
+    void scroll(int steps) {
+        if (capturing()) scroll_.fetch_add(steps, std::memory_order_relaxed);
+    }
+
     // Closes the wheel. Button and key releases may never arrive once another window is in front.
     void focus_lost() {
         focused_.store(false, std::memory_order_relaxed);
         held_.store(false, std::memory_order_relaxed);
         hidden_keys_.fill(false);
         // Not capturing(): the wheel is still open if the game has only stopped drawing.
-        if (capturing_.load(std::memory_order_acquire)) cancelled_.store(true, std::memory_order_relaxed);
+        if (capturing_.load(std::memory_order_acquire)) lost_focus_.store(true, std::memory_order_relaxed);
     }
 
     void focus_gained() { focused_.store(true, std::memory_order_relaxed); }
@@ -85,6 +91,8 @@ public:
         in.dy = static_cast<float>(dy_.exchange(0, std::memory_order_relaxed));
         in.clicked = clicked_.exchange(false, std::memory_order_relaxed);
         in.cancelled = cancelled_.exchange(false, std::memory_order_relaxed);
+        in.lost_focus = lost_focus_.exchange(false, std::memory_order_relaxed);
+        in.scroll = scroll_.exchange(0, std::memory_order_relaxed);
         in.held = held_.load(std::memory_order_relaxed);
         return in;
     }
@@ -102,6 +110,8 @@ private:
     std::atomic<int> dy_{0};
     std::atomic<bool> clicked_{false};
     std::atomic<bool> cancelled_{false};
+    std::atomic<bool> lost_focus_{false};
+    std::atomic<int> scroll_{0};
     std::atomic<bool> held_{false};
     std::array<bool, 512> hidden_keys_{}; // more than SDL 1.2 or macOS has
 };
@@ -159,6 +169,7 @@ inline std::uint32_t filter_dinput_mouse_events(OverlayMouse& mouse, std::uint8_
         const bool down = (data & 0x80u) != 0;
         if (offset == 0) mouse.move(static_cast<std::int32_t>(data), 0);
         else if (offset == 4) mouse.move(0, static_cast<std::int32_t>(data));
+        else if (offset == 8) mouse.scroll(static_cast<std::int32_t>(data) > 0 ? -1 : 1);
         else if (offset == 12) mouse.left_button(down);
         else if (offset == 13) mouse.right_button(down);
         if (hide && (!button || down)) continue;
@@ -217,6 +228,7 @@ inline bool filter_sdl12_event(OverlayMouse& mouse, const std::uint8_t* event) {
     case 6: // SDL_MOUSEBUTTONUP
         if (event[2] == 1) mouse.left_button(event[0] == 5);
         if (event[2] == 3) mouse.right_button(event[0] == 5);
+        if (event[0] == 5 && (event[2] == 4 || event[2] == 5)) mouse.scroll(event[2] == 4 ? -1 : 1); // the wheel
         return hide && event[0] == 5;
     default:
         return false;
@@ -233,6 +245,9 @@ inline bool filter_ns_event(OverlayMouse& mouse, std::uint64_t type, double dx, 
     case 3: mouse.right_button(true); return hide;  // right down
     case 5: case 6: case 7: case 27:                // moved, or dragged with any button
         mouse.move(static_cast<int>(std::lround(dx)), static_cast<int>(std::lround(dy)));
+        return hide;
+    case 22: // scroll wheel, with the distance in dy. Trackpads send many small ones.
+        if (dy >= 0.5 || dy <= -0.5) mouse.scroll(dy > 0 ? -1 : 1);
         return hide;
     case 10: return mouse.key_down(key, hide && !command_held, repeat);
     case 11: mouse.key_up(key); return false;

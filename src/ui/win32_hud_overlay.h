@@ -978,7 +978,12 @@ private:
             int qw = std::min(w - kMargin * 4, std::max(460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
             // Docked menus keep to the left 42% of the screen, so the middle stays clear
             if (qmenu.dock_left) qw = std::min(qw, w * 42 / 100);
-            const int qh = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 + 8;
+            // Group titles, when the whole list fits with them. A list that scrolls only gets lines.
+            constexpr int kTitleHeight = 18;
+            const int titles_h = qmenu.section_titles() * kTitleHeight;
+            const int rows_h = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 - 2;
+            const bool show_titles = titles_h > 0 && qtotal == qmax && rows_h + titles_h <= h - 64;
+            const int qh = rows_h + (show_titles ? titles_h : 0);
             const int qx = qmenu.dock_left ? std::max(kMargin * 2, w * 4 / 100) : (w - qw) / 2;
             const int qy0 = std::max(56, (h - qh) / 2);
             const int qright = qx + qw - kPad;
@@ -1010,7 +1015,20 @@ private:
             const int qlist_top = y;
             const int qtext_right = (qtotal > qmax) ? (qright - 12) : qright;
             for (std::size_t idx = qstart; idx < qend; ++idx) {
-                if (idx > qstart && idx < qmenu.section_breaks.size() && !qmenu.section_breaks[idx].empty()) {
+                const bool new_group = idx < qmenu.section_breaks.size() && !qmenu.section_breaks[idx].empty();
+                if (new_group && show_titles && qmenu.section_breaks[idx].size() > 1) {
+                    const std::string& group = qmenu.section_breaks[idx];
+                    if (small_font_) SelectObject(target_dc, small_font_);
+                    SIZE gsz{};
+                    GetTextExtentPoint32A(target_dc, group.c_str(), static_cast<int>(group.size()), &gsz);
+                    draw_shadow_text(target_dc, qx + kPad + 4, y + 3, group, accent_rgb, qtext_right);
+                    if (font_) SelectObject(target_dc, font_);
+                    RECT sdiv{qx + kPad + 10 + static_cast<int>(gsz.cx), y + 10, qtext_right, y + 11};
+                    HBRUSH sdbr = CreateSolidBrush(RGB(54, 78, 106));
+                    FillRect(target_dc, &sdiv, sdbr);
+                    DeleteObject(sdbr);
+                    y += kTitleHeight;
+                } else if (new_group && idx > qstart) {
                     RECT sdiv{qx + kPad, y - 1, qtext_right, y};
                     HBRUSH sdbr = CreateSolidBrush(RGB(54, 78, 106));
                     FillRect(target_dc, &sdiv, sdbr);
@@ -1035,6 +1053,7 @@ private:
                 }
 
                 int row_right = qtext_right - 2;
+                bool pill_shown = false;
                 auto draw_win_pill = [&](const std::string& ptxt, COLORREF fg, COLORREF bg_fill, COLORREF bdr) {
                     if (small_font_) SelectObject(target_dc, small_font_);
                     SIZE psz{};
@@ -1054,6 +1073,7 @@ private:
                         DeleteObject(ppen);
                         draw_shadow_text(target_dc, pr.left + 5, y + 2, ptxt, fg, pr.right - 2);
                         row_right = pr.left - 6;
+                        pill_shown = true;
                     }
                     if (font_) SelectObject(target_dc, font_);
                 };
@@ -1064,29 +1084,23 @@ private:
                                   sel ? accent_rgb : RGB(62, 86, 118));
                 }
                 const std::string& lbl = qmenu.items[idx];
-                const bool is_danger = (lbl.find("Friendly Fire") != std::string::npos ||
-                                        lbl.find("One-Hit KO") != std::string::npos);
-                if (lbl.find(": LOCKED") != std::string::npos) {
-                    draw_win_pill("LOCKED", RGB(255, 92, 92), RGB(56, 20, 24), RGB(220, 74, 74));
-                } else if (lbl.find(": READY") != std::string::npos) {
-                    draw_win_pill("READY", RGB(166, 255, 82), RGB(26, 52, 26), RGB(126, 224, 68));
-                } else if (lbl.find("(ACTIVE)") != std::string::npos) {
-                    draw_win_pill("ACTIVE", RGB(255, 218, 72), RGB(54, 44, 18), RGB(226, 184, 54));
-                } else if (lbl.find(": ON") != std::string::npos || lbl.find("Free-Roam ON") != std::string::npos) {
-                    if (is_danger) {
-                        draw_win_pill("ON", RGB(255, 112, 82), RGB(56, 26, 22), RGB(226, 88, 66));
-                    } else {
-                        draw_win_pill("ON", RGB(144, 255, 108), RGB(22, 48, 26), RGB(112, 216, 84));
-                    }
-                } else if (lbl.find(": OFF") != std::string::npos) {
-                    draw_win_pill("OFF", RGB(154, 174, 198), RGB(24, 30, 44), RGB(76, 92, 116));
+                const QuickMenuRow row_view = quick_menu_row(lbl);
+                pill_shown = false;
+                switch (row_view.tone) {
+                    case QuickMenuRow::Tone::Locked: draw_win_pill(row_view.tag, RGB(255, 92, 92), RGB(56, 20, 24), RGB(220, 74, 74)); break;
+                    case QuickMenuRow::Tone::Ready: draw_win_pill(row_view.tag, RGB(166, 255, 82), RGB(26, 52, 26), RGB(126, 224, 68)); break;
+                    case QuickMenuRow::Tone::Active: draw_win_pill(row_view.tag, RGB(255, 218, 72), RGB(54, 44, 18), RGB(226, 184, 54)); break;
+                    case QuickMenuRow::Tone::OnRisky: draw_win_pill(row_view.tag, RGB(255, 112, 82), RGB(56, 26, 22), RGB(226, 88, 66)); break;
+                    case QuickMenuRow::Tone::On: draw_win_pill(row_view.tag, RGB(144, 255, 108), RGB(22, 48, 26), RGB(112, 216, 84)); break;
+                    case QuickMenuRow::Tone::Off: draw_win_pill(row_view.tag, RGB(154, 174, 198), RGB(24, 30, 44), RGB(76, 92, 116)); break;
+                    case QuickMenuRow::Tone::None: break;
                 }
 
                 const COLORREF col = is_confirm ? RGB(255, 96, 96)
                                                 : (sel ? RGB(255, 255, 255) : RGB(214, 228, 244));
-                const std::string num_pfx = (qmenu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
-                const std::string row = (sel ? "> " : "  ") + num_pfx + lbl;
-                draw_shadow_text(target_dc, qx + kPad + 6, y, row, col, row_right);
+                const std::string num_pfx = (qmenu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "";
+                const std::string row = num_pfx + (pill_shown ? row_view.text : lbl);
+                draw_shadow_text(target_dc, qx + kPad + 10, y, row, col, row_right);
                 y += kLineHeight;
             }
             if (qtotal > qmax) {

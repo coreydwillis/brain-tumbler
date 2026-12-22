@@ -12,7 +12,8 @@ The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak)
 
 It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and the menu shows it in Options and mentions it once on the brain.
 
-- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it.
+- [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
+- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it. If the game is already running, it joins from there. See [Discord Invites](discord.md).
 - If Psychonauts isn't found, it asks you to choose its folder (Windows, Linux) or app (macOS) and remembers it.
 - If the game still can't start, a message says why.
 
@@ -63,7 +64,21 @@ The menus and the HUD size themselves to the screen. They're laid out for 1280x7
 
 ## Controls
 
-Up and Down (or W and S) pick, Enter confirms, Esc goes back. While a panel is open, keys you press go only to the menu, so Esc doesn't also reach the game's own menu and Enter doesn't pick a door behind the panel. A key you were already holding when the panel opened still reaches the game until you let it go, and the hiding stops by itself if the game stops drawing frames. The mouse is kept from the game the same way. When the game's own menu or another window is in front, nothing is hidden. Left and Right (or A and D) change a Host setting, a Rule or UI Scale, or move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
+The panels on the brain and the ones during play (the `F2` menu, the character, gamemode and portal lists) take the same input:
+
+| Action | Keyboard | Mouse | Controller |
+| :--- | :--- | :--- | :--- |
+| Move | Up and Down, or W and S | Wheel | D-pad or left stick |
+| Pick | Enter or Space | Left click | A |
+| Back or close | Esc | Right click | B |
+| Change a setting, turn a page, or move ten characters | Left and Right, or A and D | | D-pad or left stick |
+| A list's extra action: a random character, or the kind of portal | Tab | | Y |
+
+The mouse picks the highlighted row, not the one under the pointer, because the game hides the pointer. The line at the bottom of a panel shows controller buttons once you use a controller. Room codes, names and passwords still need a keyboard, and so does opening the `F2` menu, chat or the emote wheel.
+
+**Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way PsyCoopDX can't hide.
+
+**The game's own pause menu comes first.** When you open it, any open panel closes, nothing is hidden from the game, and the multiplayer HUD hides until you close it.
 
 ## Saved Choices
 
@@ -79,10 +94,10 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 
 ## Not Built Yet
 
-- Controller and mouse input in the panels
+- An on-screen keyboard, and opening the `F2` menu from a controller ([#139](https://github.com/coreydwillis/psycoopdx/issues/139))
 - Ping, recent and favorite rooms in the online list ([#140](https://github.com/coreydwillis/psycoopdx/issues/140))
 - Each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
-- A Discord Join while the game is already running, and the other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
+- The other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
 - Dedicated servers ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
 
 ## How It Works

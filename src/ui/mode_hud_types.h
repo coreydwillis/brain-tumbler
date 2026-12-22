@@ -103,6 +103,50 @@ struct EmoteWheelOverlayState {
     bool operator!=(const EmoteWheelOverlayState& o) const { return !(*this == o); }
 };
 
+// A menu row as both overlays draw it: its text, and the state shown in a pill at the right.
+// "Friendly Fire: ON" becomes "Friendly Fire" with an ON pill, so the state isn't written twice.
+struct QuickMenuRow {
+    enum class Tone { None, On, OnRisky, Off, Ready, Locked, Active };
+    std::string text;
+    std::string tag;
+    Tone tone = Tone::None;
+};
+
+inline QuickMenuRow quick_menu_row(const std::string& label) {
+    struct Mark {
+        const char* text;
+        const char* tag;
+        QuickMenuRow::Tone tone;
+    };
+    static constexpr Mark kMarks[] = {
+        {": LOCKED", "LOCKED", QuickMenuRow::Tone::Locked}, {": READY", "READY", QuickMenuRow::Tone::Ready},
+        {"(ACTIVE)", "ACTIVE", QuickMenuRow::Tone::Active}, {": ON", "ON", QuickMenuRow::Tone::On},
+        {"Free-Roam ON", "ON", QuickMenuRow::Tone::On},     {": OFF", "OFF", QuickMenuRow::Tone::Off},
+    };
+    QuickMenuRow row;
+    row.text = label;
+    for (const Mark& m : kMarks) {
+        std::size_t at = label.find(m.text);
+        if (at == std::string::npos) continue;
+        const std::string mark = m.text;
+        const std::string rest = label.substr(at + mark.size());
+        if (!rest.empty() && rest[0] >= 'A' && rest[0] <= 'Z') continue; // ": ONLINE" isn't ON
+        row.tag = m.tag;
+        row.tone = m.tone;
+        const bool risky = label.find("Friendly Fire") != std::string::npos || label.find("One-Hit KO") != std::string::npos;
+        if (risky && row.tone == QuickMenuRow::Tone::On) row.tone = QuickMenuRow::Tone::OnRisky;
+        // Only a state on its own can go, at the end or before a note: "Friendly Fire: OFF (Safe)"
+        if (mark[0] == 'F') at += 9; // "Free-Roam" itself stays
+        if (rest.empty() || rest.rfind(" (", 0) == 0) {
+            row.text = label.substr(0, at);
+            while (!row.text.empty() && row.text.back() == ' ') row.text.pop_back();
+            row.text += rest;
+        }
+        break;
+    }
+    return row;
+}
+
 struct QuickMenuOverlayState {
     bool open = false;
     std::string title;
@@ -112,11 +156,19 @@ struct QuickMenuOverlayState {
     bool show_row_numbers = true;
     std::vector<std::string> items;
     std::vector<std::string> shortcuts;
+    // The title drawn above a row that starts a new group, or "-" for just a line. Empty otherwise.
     std::vector<std::string> section_breaks;
     // Draws the menu at the left edge without darkening the screen, so the 3D character the game
     // shows in the middle stays in view beside it. Used by Choose a Character.
     bool dock_left = false;
     EmoteWheelOverlayState emote_wheel;
+
+    // How many group titles the menu shows
+    int section_titles() const {
+        int n = 0;
+        for (std::size_t i = 0; i < section_breaks.size() && i < items.size(); ++i) n += section_breaks[i].size() > 1 ? 1 : 0;
+        return n;
+    }
 
     bool operator==(const QuickMenuOverlayState& o) const {
         return open == o.open && title == o.title && subtitle == o.subtitle &&

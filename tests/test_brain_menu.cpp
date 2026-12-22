@@ -295,6 +295,36 @@ void test_held_key_and_player() {
     p.frames(4);
     PSY_CHECK(!p.menu.is_open() && !p.menu.hides_game_keys());
 
+    // The game's own menu buttons work too: D-pad or stick, A to pick and B to go back. So do the
+    // mouse wheel, and a right click to go back. A direction held from walking there doesn't count.
+    const auto pad = [&](std::uint32_t buttons) {
+        OverlayKeySnapshot k;
+        k.pad = buttons;
+        p.frame(k);
+        p.frame();
+    };
+    p.game.run("Global.levelScript.currentDoor = " + std::to_string(kHostDoor) + "; Global.levelScript:onItemSelected(1)");
+    OverlayKeySnapshot walking;
+    walking.pad = kPadA | kPadDown;
+    for (int i = 0; i < 20; ++i) p.frame(walking);
+    PSY_CHECK(p.menu.is_open() && p.list.selected_index == 0 && p.started.empty());
+    p.frames(2);
+    pad(kPadDown);
+    PSY_CHECK(p.list.selected_index == 1 && p.list.footer_hint.find("A PICK | B BACK") != std::string::npos);
+    OverlayKeySnapshot wheel;
+    wheel.mouse.scroll = 1;
+    p.frame(wheel);
+    PSY_CHECK(p.list.selected_index == 2);
+    pad(kPadB);
+    p.frames(4);
+    PSY_CHECK(!p.menu.is_open());
+    p.open_door(kHostDoor);
+    OverlayKeySnapshot right_click;
+    right_click.mouse.cancelled = true;
+    p.frame(right_click);
+    p.frames(4);
+    PSY_CHECK(!p.menu.is_open());
+
     const auto& all = CharacterRegistry::builtins();
     p.open_door(kPlayerDoor);
     // Choose a Character sits at the left, so the 3D character shows beside it
@@ -523,6 +553,124 @@ void test_join_from_invite() {
     PSY_CHECK(q.started.empty());
     PSY_CHECK(std::find(q.game.hud.begin(), q.game.hud.end(),
                         "[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.") != q.game.hud.end());
+}
+
+void test_join_while_running() {
+    const auto said = [](const Player& p, const std::string& text) {
+        return std::any_of(p.game.hud.begin(), p.game.hud.end(),
+                           [&](const std::string& s) { return s.find(text) != std::string::npos; });
+    };
+    const std::string invite = "psycoop://127.0.0.1:27967/CAMP-482";
+
+    // On the brain, with a panel open: it closes and the join starts
+    Player p(base_config(27968));
+    p.open_door(kHostDoor);
+    PSY_CHECK(p.menu.is_open());
+    p.menu.request_join(invite);
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.list.title == "JOINING");
+    // The same invite again changes nothing. Another one replaces it.
+    p.menu.request_join(invite);
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 1 && said(p, "already in that room"));
+    p.menu.request_join("psycoop://127.0.0.1:27967/CAMP-483");
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 2 && p.started[1].room_code == "CAMP-483");
+    p.menu.request_join("nonsense!");
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 2 && said(p, "Couldn't read that invite"));
+
+    // In a level: back to the main menu, then the join. Nothing happens while a level loads.
+    Player q(base_config(27969));
+    q.open_door(kHostDoor);
+    q.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(q.net.role() == NetworkRole::Host);
+    q.game.level.clear();
+    q.menu.request_join(invite);
+    q.frames(3);
+    PSY_CHECK(q.net.role() == NetworkRole::Host && q.started.size() == 1);
+    q.game.level = "CASA";
+    q.game.warped.clear();
+    q.frames(2);
+    PSY_CHECK(q.net.role() == NetworkRole::Disconnected && q.game.warped == "STMU" && q.started.size() == 1);
+    q.game.level = "STMU";
+    q.game.run("new_level(1)");
+    q.frames(4);
+    PSY_CHECK(q.started.size() == 2 && q.started[1].mode == "client" && q.started[1].room_code == "CAMP-482");
+
+    // A host with someone in the game has to ask twice
+    Player host(base_config(27970));
+    host.open_door(kHostDoor);
+    host.press(&OverlayKeySnapshot::enter);
+    host.game.level = "CASA";
+    host.frames(3);
+    MenuGame friend_game;
+    friend_game.level = "CASA";
+    CoopNetworkManager friend_net;
+    PSY_CHECK(friend_net.start_client("127.0.0.1", 27970, "Lili"));
+    for (int i = 0; i < 300 && !friend_net.is_connected(); ++i) {
+        host.frame();
+        friend_net.tick(friend_game, 0.06f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    PSY_CHECK(friend_net.is_connected());
+    host.menu.request_join(invite);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host && said(host, "Press Join again"));
+    // The same click arriving through a starter too isn't a second press, in either order
+    host.menu.request_join(invite, true);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
+    const std::string other = "psycoop://127.0.0.1:27967/CAMP-484";
+    host.menu.request_join(other, true);
+    for (int i = 0; i < 200; ++i) { // Discord's own message can be 12 seconds behind
+        host.frame();
+        friend_net.tick(friend_game, 0.06f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    PSY_CHECK(friend_net.is_connected());
+    host.menu.request_join(other);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
+    host.menu.request_join(invite);
+    host.frames(2);
+    host.menu.request_join(invite, true);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
+    host.menu.request_join(invite);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Disconnected);
+    friend_net.stop();
+
+    // An invite a second start left: taken once, and an old one is dropped
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_join_request.txt").string();
+    const auto leave = [&](const std::string& text) {
+        FILE* f = std::fopen(file.c_str(), "wb");
+        std::fputs(text.c_str(), f);
+        std::fclose(f);
+    };
+    leave(invite + "\n");
+    std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now() - std::chrono::minutes(5));
+    PSY_CHECK(take_join_request(file).empty() && !std::filesystem::exists(file));
+    // One left while the game was still starting is joined
+    leave(invite + "\n");
+    CoopConfig menu_cfg = base_config(27971);
+    menu_cfg.mode = "menu";
+    Player late(base_config(27971));
+    late.menu.set_join_request_file(file);
+    late.menu.configure(menu_cfg, [&](const CoopConfig& c) { late.started.push_back(c); return false; });
+    PSY_CHECK(!std::filesystem::exists(file));
+    late.frames(3);
+    PSY_CHECK(late.started.size() == 1 && late.started[0].room_code == "CAMP-482");
+    // A starter asking whether a game is running gets its answer, and nothing else happens
+    leave("psycoop://menu\n");
+    late.frames(20);
+    PSY_CHECK(!std::filesystem::exists(file) && late.started.size() == 1 && !said(late, "Couldn't read"));
+    Player r(base_config(27972));
+    r.menu.set_join_request_file(file);
+    leave(invite + "\n");
+    r.frames(20);
+    PSY_CHECK(!std::filesystem::exists(file) && r.started.size() == 1 && r.started[0].room_code == "CAMP-482");
 }
 
 void test_seeker_start_map() {
@@ -1064,6 +1212,7 @@ int main() {
     test_boss_rush_start();
     test_private_ip_from_launcher();
     test_join_from_invite();
+    test_join_while_running();
     test_seeker_start_map();
     test_no_dedicated_from_menu();
     test_options_and_help();

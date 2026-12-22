@@ -13,6 +13,7 @@
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
+#include "ui/pad_input.h"
 
 #include <algorithm>
 #include <array>
@@ -21,7 +22,9 @@
 #include <cstdio>
 #include <cctype>
 #include <cstddef>
+#include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace psycoop {
@@ -49,7 +52,41 @@ struct OverlayKeySnapshot {
     std::array<bool, 26> letters{}; // a..z
     std::array<bool, 10> digits{};  // 0..9
     MouseInput mouse;
-    bool focused = true; // false while another window or the game's own menu is in front
+    std::uint32_t pad = 0;  // PadButton bits held on any controller
+    bool focused = true;    // false while another window or the game's own menu is in front
+    bool game_menu = false; // the game's own pause menu or journal is open
+
+    // What the panels act on. Lists also take W, A, S and D, and Space, like the game's menus.
+    bool nav_up() const { return up || letters['w' - 'a'] || (pad & kPadUp) != 0; }
+    bool nav_down() const { return down || letters['s' - 'a'] || (pad & kPadDown) != 0; }
+    bool nav_left() const { return left || letters['a' - 'a'] || (pad & kPadLeft) != 0; }
+    bool nav_right() const { return right || letters['d' - 'a'] || (pad & kPadRight) != 0; }
+    bool nav() const { return nav_up() || nav_down() || nav_left() || nav_right(); }
+    bool pick() const { return enter || space || (pad & kPadA) != 0; }
+    bool back() const { return escape || (pad & kPadB) != 0; }
+};
+
+// Shows a panel's hints for the controller while that's what the player is using.
+class HintDevice {
+public:
+    void update(const OverlayKeySnapshot& keys) {
+        if (keys.pad != 0) pad_ = true;
+        else if (keys.enter || keys.space || keys.escape || keys.tab || keys.nav() || keys.mouse.clicked ||
+                 keys.mouse.cancelled || keys.mouse.scroll != 0) pad_ = false;
+    }
+    std::string text(std::string hint) const {
+        if (!pad_) return hint;
+        static constexpr std::pair<const char*, const char*> kSwaps[] = {
+            {"LEFT/RIGHT", "D-PAD L/R"}, {"UP/DOWN", "D-PAD"}, {"MOUSE/ARROWS", "D-PAD"}, {"CLICK/ENTER", "A"}, {"ENTER", "A"},
+            {"ESC/B", "B"}, {"ESC", "B"}, {"TAB", "Y"}};
+        for (const auto& [from, to] : kSwaps) {
+            if (const auto at = hint.find(from); at != std::string::npos) hint.replace(at, std::strlen(from), to);
+        }
+        return hint;
+    }
+
+private:
+    bool pad_ = false;
 };
 
 // The characters typed since the last snapshot, on a US keyboard layout
@@ -106,13 +143,22 @@ public:
               ChatOverlayState& out_chat,
               QuickMenuOverlayState& out_menu,
               LuaModHost* mods = nullptr) {
-        const bool enter_pressed = keys.enter && !prev_.enter;
-        const bool esc_pressed = keys.escape && !prev_.escape;
+        panel_focused_ = keys.focused;
+        const bool was_open = is_chat_open() || is_menu_open();
+        hints_.update(keys);
+        // The game's own menu came up, such as from Start on a controller. Only one menu at a time.
+        if (keys.game_menu) close_panels();
+        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_;
+        // Enter and A send or confirm typed text. In lists, Space and a left click pick too.
+        const bool pad_a = (keys.pad & ~prev_.pad & kPadA) != 0;
+        const bool enter_pressed = (keys.enter && !prev_.enter) || pad_a ||
+                                   (list_open && ((keys.space && !prev_.space) || keys.mouse.clicked));
+        const bool esc_pressed = (keys.back() && !prev_.back()) || (list_open && keys.mouse.cancelled);
 
         // The click or key that closes the wheel is still down for a moment. Keep the player still
         // until it's released, so it doesn't also punch or jump. It never lasts longer than this.
         if (emote_release_sec_ > 0.0f) {
-            const bool held = keys.mouse.held || keys.enter || keys.space || keys.escape || keys.letters['b' - 'a'];
+            const bool held = keys.mouse.held || keys.pick() || keys.back() || keys.letters['b' - 'a'];
             emote_release_sec_ = held ? emote_release_sec_ - dt_seconds : 0.0f;
         }
 
@@ -172,23 +218,33 @@ public:
         const bool f2_pressed = keys.f2 && !prev_.f2;
         const bool f3_pressed = keys.f3 && !prev_.f3;
         const bool slash_pressed = !keys.alt && keys.slash && !prev_.slash;
-        const bool tab_pressed = keys.tab && !prev_.tab;
+        const bool tab_pressed = (keys.tab && !prev_.tab) || (keys.pad & ~prev_.pad & kPadY) != 0;
         // Holding a key scrolls the menus and pickers. In chat it's one step through the history.
-        const bool up_edge = keys.up && !prev_.up;
-        const bool down_edge = keys.down && !prev_.down;
-        const bool up_again = repeat_key(keys.up, up_edge, dt_seconds, up_held_sec_);
-        const bool down_again = repeat_key(keys.down, down_edge, dt_seconds, down_held_sec_);
-        const bool up_pressed = chat_open_ ? up_edge : up_again;
-        const bool down_pressed = chat_open_ ? down_edge : down_again;
-        const bool left_pressed = keys.left && !prev_.left;
-        const bool right_pressed = keys.right && !prev_.right;
+        const bool typing = chat_open_;
+        // A direction still held from walking when a panel opened doesn't move its cursor.
+        const std::uint32_t nav_held = (keys.nav_up() ? kPadUp : 0u) | (keys.nav_down() ? kPadDown : 0u) |
+                                       (keys.nav_left() ? kPadLeft : 0u) | (keys.nav_right() ? kPadRight : 0u);
+        nav_wait_ = is_menu_open() ? nav_wait_ & nav_held : nav_held;
+        const auto nav = [&](bool plain, std::uint32_t way) { return typing ? plain : (nav_held & ~nav_wait_ & way) != 0; };
+        const bool up_now = nav(keys.up, kPadUp);
+        const bool down_now = nav(keys.down, kPadDown);
+        const bool left_now = nav(keys.left, kPadLeft);
+        const bool right_now = nav(keys.right, kPadRight);
+        const bool up_edge = up_now && !up_was_;
+        const bool down_edge = down_now && !down_was_;
+        const bool up_again = repeat_key(up_now, up_edge, dt_seconds, up_held_sec_);
+        const bool down_again = repeat_key(down_now, down_edge, dt_seconds, down_held_sec_);
+        const bool up_pressed = chat_open_ ? up_edge : up_again || (list_open && keys.mouse.scroll < 0);
+        const bool down_pressed = chat_open_ ? down_edge : down_again || (list_open && keys.mouse.scroll > 0);
+        const bool left_pressed = left_now && !left_was_;
+        const bool right_pressed = right_now && !right_was_;
+        up_was_ = up_now;
+        down_was_ = down_now;
+        left_was_ = left_now;
+        right_was_ = right_now;
         const bool space_pressed = keys.space && !prev_.space;
         const bool b_pressed = !keys.alt && keys.letters['b' - 'a'] && !prev_.letters['b' - 'a'];
         const bool e_pressed = !keys.alt && keys.letters['e' - 'a'] && !prev_.letters['e' - 'a'];
-        const bool w_pressed = !keys.alt && keys.letters['w' - 'a'] && !prev_.letters['w' - 'a'];
-        const bool s_pressed = !keys.alt && keys.letters['s' - 'a'] && !prev_.letters['s' - 'a'];
-        const bool a_pressed = !keys.alt && keys.letters['a' - 'a'] && !prev_.letters['a' - 'a'];
-        const bool d_pressed = !keys.alt && keys.letters['d' - 'a'] && !prev_.letters['d' - 'a'];
 
         if (chat_open_) {
             if (esc_pressed || f3_pressed) {
@@ -232,7 +288,7 @@ public:
                 portal_category_ = (portal_category_ + 1) % 5;
                 portal_selected_ = 0;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if (space_pressed) {
+            } else if (tab_pressed) {
                 if (net.role() == NetworkRole::Host) {
                     portal_action_mode_ = (portal_action_mode_ + 1) % 3;
                 } else {
@@ -309,7 +365,7 @@ public:
         } else if (emote_wheel_open_) {
             const int aimed = emote_pointer_.move(keys.mouse.dx, keys.mouse.dy, CoopNetworkManager::kEmoteWheelCount,
                                                   emote_wheel_selected_);
-            if (!keys.focused || adapter.is_in_cutscene() || adapter.get_current_level_code() != emote_wheel_level_) {
+            if (!keys.focused || keys.mouse.lost_focus || adapter.is_in_cutscene() || adapter.get_current_level_code() != emote_wheel_level_) {
                 close_emote_wheel();
             } else if (esc_pressed || b_pressed || keys.mouse.cancelled) {
                 close_emote_wheel();
@@ -319,9 +375,9 @@ public:
                 close_emote_wheel();
                 net.send_wheel_emote(emote_wheel_selected_, adapter);
                 GameModeManager::award_merit(net, net.local_global_index(), MeritId::CampLegend, &adapter);
-            } else if (right_pressed || d_pressed || down_pressed || s_pressed) {
+            } else if (right_pressed || down_pressed) {
                 spin_emote_wheel(1, adapter);
-            } else if (left_pressed || a_pressed || up_pressed || w_pressed) {
+            } else if (left_pressed || up_pressed) {
                 spin_emote_wheel(CoopNetworkManager::kEmoteWheelCount - 1, adapter);
             } else if (aimed != emote_wheel_selected_) {
                 emote_wheel_selected_ = aimed;
@@ -431,17 +487,37 @@ public:
                 portal_picker_open_ = true;
                 portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
                 portal_selected_ = 0;
-                portal_action_mode_ = 1; // Solo Jump default inside Hub Portal; Space toggles Drop Portal / Party Warp
+                portal_action_mode_ = 1; // Solo Jump default inside Hub Portal; Tab changes it: Drop Portal / Party Warp
                 adapter.play_sound_cue("MenuPopup");
             }
         }
 
+        // The key that closed a panel is still down. The same as after the wheel: the player stays put
+        // until it's up, so Space doesn't also jump and a click doesn't also punch.
+        if (was_open && !locks_controls() && (keys.mouse.clicked || keys.mouse.held || keys.pick() || keys.back())) {
+            emote_release_sec_ = kEmoteReleaseSec;
+        }
         prev_ = keys;
         out_chat = build_chat_state(net, mods);
         out_menu = build_menu_state(net, gm);
+        out_chat.hint_line = hints_.text(std::move(out_chat.hint_line));
+        out_menu.footer_hint = hints_.text(std::move(out_menu.footer_hint));
+        out_menu.emote_wheel.footer_hint = hints_.text(std::move(out_menu.emote_wheel.footer_hint));
     }
 
+    // Whether to keep new key, mouse and controller presses from the game. While a panel is open, Esc
+    // would also open the pause menu behind it, and Enter or a click would act in the level.
+    bool hides_game_keys() const { return panel_focused_ && (is_chat_open() || is_menu_open()); }
+
 private:
+    void close_panels() {
+        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = false;
+        leave_confirm_armed_ = false;
+        input_.clear();
+        reset_tab_cycle();
+        history_cursor_ = -1;
+    }
+
     void open_emote_wheel(EngineAdapter& adapter) {
         if (adapter.is_in_cutscene()) return;
         emote_wheel_open_ = true;
@@ -2002,17 +2078,10 @@ private:
             st.show_row_numbers = false;
             const auto& chars = CharacterRegistry::builtins();
             const auto& cur = CharacterRegistry::find_by_id(net.local_character());
-            int cur_pos = 1;
-            for (std::size_t i = 0; i < chars.size(); ++i) {
-                if (chars[i].id == net.local_character()) {
-                    cur_pos = static_cast<int>(i) + 1;
-                    break;
-                }
-            }
-            st.title = "PLAYABLE CHARACTERS (" + std::to_string(chars.size()) + " VERIFIED)";
-            st.subtitle = "Active: " + cur.display_name + " (" + std::to_string(cur_pos) + "/" +
-                          std::to_string(chars.size()) + ")  |  /char <id> or /char random";
-            st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER MORPH | ESC CLOSE";
+            st.title = "CHOOSE A CHARACTER";
+            const int shown = std::clamp(char_picker_selected_, 0, std::max(0, static_cast<int>(chars.size()) - 1)) + 1;
+            st.subtitle = "Playing " + cur.display_name + "  |  " + std::to_string(shown) + " of " + std::to_string(chars.size());
+            st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER PICK | ESC CLOSE";
             st.selected_index = chars.empty()
                                     ? 0
                                     : std::clamp(char_picker_selected_, 0, static_cast<int>(chars.size()) - 1);
@@ -2059,8 +2128,8 @@ private:
                           WorldRegistry::category_label(cat) + " >";
             st.show_row_numbers = false;
             st.footer_hint = is_host
-                                 ? "LEFT/RIGHT CATEGORY | UP/DOWN PICK | SPACE DROP/SOLO/PARTY | ENTER GO | ESC CLOSE"
-                                 : "LEFT/RIGHT CATEGORY | UP/DOWN PICK | SPACE DROP PORTAL/SOLO | ENTER GO | ESC CLOSE";
+                                 ? "LEFT/RIGHT CATEGORY | UP/DOWN PICK | TAB DROP/SOLO/PARTY | ENTER GO | ESC CLOSE"
+                                 : "LEFT/RIGHT CATEGORY | UP/DOWN PICK | TAB DROP PORTAL/SOLO | ENTER GO | ESC CLOSE";
             st.selected_index = worlds.empty()
                                     ? 0
                                     : std::clamp(portal_selected_, 0, static_cast<int>(worlds.size()) - 1);
@@ -2120,11 +2189,15 @@ private:
         st.shortcuts.reserve(actions.size());
         st.section_breaks.reserve(actions.size());
         int last_place = -1;
+        bool groups = false; // a page with one group doesn't need its title
+        for (const auto& a : actions) groups = groups || menu_place(a.id) != menu_place(actions.front().id);
         for (const auto& a : actions) {
             st.items.push_back(a.label);
             st.shortcuts.push_back(a.shortcut);
             const int place = menu_place(a.id);
-            st.section_breaks.push_back(place != last_place && last_place != -1 ? menu_section_title(place) : "");
+            const std::string title = menu_section_title(place);
+            const bool starts = groups && place != last_place;
+            st.section_breaks.push_back(!starts ? "" : (title.empty() && last_place != -1 ? "-" : title));
             last_place = place;
         }
         return st;
@@ -2159,6 +2232,13 @@ private:
     std::size_t tab_index_ = 0;
     std::vector<std::string> history_;
     int history_cursor_ = -1;
+    std::uint32_t nav_wait_ = 0; // directions still held from before a panel opened
+    bool up_was_ = false;
+    bool down_was_ = false;
+    bool left_was_ = false;
+    bool right_was_ = false;
+    bool panel_focused_ = false; // whether the last tick had keys from the game window
+    HintDevice hints_;
     OverlayKeySnapshot prev_{};
     float backspace_hold_sec_ = 0.0f;
     float backspace_repeat_accum_ = 0.0f;

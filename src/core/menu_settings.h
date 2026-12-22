@@ -7,6 +7,7 @@
 
 #include "core/config.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -56,6 +57,37 @@ inline std::string menu_settings_dir() {
 inline std::string menu_settings_path() {
     const std::string dir = menu_settings_dir();
     return dir.empty() ? std::string() : (std::filesystem::path(dir) / "in-game-menu.ini").string();
+}
+
+// A second start with an invite leaves it here for the game that's already running, which takes the
+// file and deletes it. The starter sees it go and doesn't start another copy.
+inline std::string join_request_path() {
+    const std::string dir = menu_settings_dir();
+    return dir.empty() ? std::string() : (std::filesystem::path(dir) / "join-request.txt").string();
+}
+
+// The invite in the file, which is deleted. Empty when there's none, when it's more than a minute old
+// (no starter waits that long), or when it couldn't be moved (it would be joined again and again).
+inline std::string take_join_request(const std::string& path) {
+    if (path.empty()) return {};
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec) || ec) return {};
+    // Moved aside first, so an invite that arrives meanwhile isn't deleted unread
+    const std::string taken = path + ".taken";
+    std::filesystem::remove(taken, ec);
+    std::filesystem::rename(path, taken, ec);
+    if (ec) return {};
+    const auto written = std::filesystem::last_write_time(taken, ec);
+    const bool old = ec || std::filesystem::file_time_type::clock::now() - written > std::chrono::seconds(60);
+    std::string invite;
+    if (!old) {
+        std::ifstream in(taken, std::ios::binary);
+        char buf[512] = {};
+        in.read(buf, sizeof(buf));
+        invite.assign(buf, static_cast<std::size_t>(in.gcount()));
+    }
+    std::filesystem::remove(taken, ec);
+    return trim_copy(invite.substr(0, invite.find_first_of("\r\n")));
 }
 
 // Keeps only printable text, without the characters the settings file uses, and at most `max` bytes

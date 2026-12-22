@@ -158,6 +158,9 @@ public:
     using StartFn = std::function<bool(const CoopConfig&)>;
 
     static constexpr float kPollSec = 0.1f;
+    static constexpr float kRequestPollSec = 1.0f;
+    static constexpr float kJoinAgainSec = 30.0f;
+    static constexpr float kEchoSec = 40.0f; // a starter waits up to 15 seconds for Discord, then 20 for the game
     static constexpr float kJumpTimeoutSec = 10.0f;  // the jump takes about 5 seconds
     static constexpr float kLanGameSec = 6.0f;       // forget a LAN game this long after its last beacon
     static constexpr float kOnlineRefreshSec = 5.0f;
@@ -171,6 +174,8 @@ public:
     void set_settings_file(std::string path) { settings_file_ = std::move(path); }
     // Where the starter writes what it found when it checked for updates. Empty shows nothing.
     void set_update_status_file(std::string path) { update_file_ = std::move(path); }
+    // Where a second start leaves an invite for this game. Empty never looks.
+    void set_join_request_file(std::string path) { join_request_file_ = std::move(path); }
     // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
     void set_default_directory(std::string spec) { default_directory_ = std::move(spec); }
     // Called when quitting to the main menu leaves a session, before the network stops, so the game
@@ -205,7 +210,28 @@ public:
                 bad_invite_ = !pending_join_;
             }
             cfg_.join_invite.clear();
+            // One a second start left while this game was still loading
+            if (std::string invite = take_join_request(join_request_file_); !invite.empty()) request_join(invite, true);
         }
+    }
+
+    // Joins a room from an invite that arrives while the game runs: a Join in Discord, or an invite
+    // link opened during play. It leaves the current game first. A host with other players has to
+    // press Join twice, because it closes their game too.
+    //
+    // One Join in Discord can arrive twice, straight from Discord and from a starter that Discord also
+    // opened (`from_starter`), so the same invite from the other source is dropped once.
+    void request_join(const std::string& invite, bool from_starter = false) {
+        if (invite == "psycoop://menu") return; // a starter asking whether a game is running
+        if (invite == last_request_ && from_starter != last_from_starter_ && !echo_dropped_ && last_request_sec_ < kEchoSec) {
+            echo_dropped_ = true;
+            return;
+        }
+        echo_dropped_ = false;
+        last_request_ = invite;
+        last_from_starter_ = from_starter;
+        last_request_sec_ = 0.0f;
+        requested_ = invite;
     }
 
     bool enabled() const { return enabled_; }
@@ -252,6 +278,15 @@ public:
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
         if (!enabled_) return;
+        hints_.update(keys);
+        join_again_sec_ = std::max(0.0f, join_again_sec_ - dt);
+        request_poll_sec_ += dt;
+        if (request_poll_sec_ >= kRequestPollSec) {
+            request_poll_sec_ = 0.0f;
+            if (std::string invite = take_join_request(join_request_file_); !invite.empty()) request_join(invite, true);
+        }
+        last_request_sec_ += dt;
+        if (requested_) handle_join_request(net, adapter);
         bool offline = net.role() == NetworkRole::Disconnected;
         const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
         if (level != "STMU") {
@@ -299,9 +334,10 @@ public:
             state_ = State::Connecting; // trying again with a password
         }
 
-        if (pending_join_ && offline && !password && state_ == State::Idle && !is_open() && adapter.is_lua_ready()) {
+        if (pending_join_ && offline && (!password || replaces_password_) && state_ == State::Idle && !is_open() && adapter.is_lua_ready()) {
             const JoinTarget target = *pending_join_;
             pending_join_.reset();
+            replaces_password_ = false;
             join(target, target.room_code.empty() ? target.host : target.room_code, adapter);
         }
 
@@ -338,7 +374,7 @@ public:
         }
 
         if (state_ == State::Connecting) {
-            if (ready && pressed(keys.escape, prev_.escape)) {
+            if (ready && (pressed(keys.back(), prev_.back()) || keys.mouse.cancelled)) {
                 net.stop();
                 state_ = State::Idle;
                 release_keys_ = true;
@@ -359,6 +395,8 @@ public:
             if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
+        out_chat.hint_line = hints_.text(std::move(out_chat.hint_line));
+        out_menu.footer_hint = hints_.text(std::move(out_menu.footer_hint));
         update_preview(dt, adapter);
         prev_ = keys;
         focused_ = keys.focused;
@@ -393,7 +431,7 @@ private:
 
     static bool pressed(bool now, bool before) { return now && !before; }
     static bool any_action_key(const OverlayKeySnapshot& k) {
-        return k.enter || k.space || k.escape || k.letters['e' - 'a'];
+        return k.pick() || k.back() || k.letters['e' - 'a'] || k.mouse.held || k.nav();
     }
 
     void open_door(int door, EngineAdapter& adapter) {
@@ -527,8 +565,10 @@ private:
     }
 
     void handle_keys(const OverlayKeySnapshot& keys, float dt, EngineAdapter& adapter) {
-        const bool confirm = pressed(keys.enter, prev_.enter);
-        const bool back = pressed(keys.escape, prev_.escape);
+        // Enter and A confirm typed text. In lists, Space and a left click pick too.
+        const bool list_pick = panel_ != Panel::Typing && (pressed(keys.space, prev_.space) || keys.mouse.clicked);
+        const bool confirm = pressed(keys.enter, prev_.enter) || (keys.pad & ~prev_.pad & kPadA) != 0 || list_pick;
+        const bool back = pressed(keys.back(), prev_.back()) || keys.mouse.cancelled;
         if (panel_ == Panel::Typing) {
             if (back) {
                 if (field_ == Field::Code) code_text_ = typed_;
@@ -546,14 +586,10 @@ private:
         const std::vector<Row> list = rows();
         const int total = static_cast<int>(list.size());
         selected_ = std::clamp(selected_, 0, total - 1);
-        constexpr std::size_t kW = 'w' - 'a';
-        constexpr std::size_t kS = 's' - 'a';
-        constexpr std::size_t kA = 'a' - 'a';
-        constexpr std::size_t kD = 'd' - 'a';
-        const bool up = repeat(keys.up || keys.letters[kW], prev_.up || prev_.letters[kW], dt, up_sec_);
-        const bool down = repeat(keys.down || keys.letters[kS], prev_.down || prev_.letters[kS], dt, down_sec_);
-        const bool left = pressed(keys.left || keys.letters[kA], prev_.left || prev_.letters[kA]);
-        const bool right = pressed(keys.right || keys.letters[kD], prev_.right || prev_.letters[kD]);
+        const bool up = repeat(keys.nav_up(), prev_.nav_up(), dt, up_sec_) || keys.mouse.scroll < 0;
+        const bool down = repeat(keys.nav_down(), prev_.nav_down(), dt, down_sec_) || keys.mouse.scroll > 0;
+        const bool left = pressed(keys.nav_left(), prev_.nav_left());
+        const bool right = pressed(keys.nav_right(), prev_.nav_right());
         const Row& row = list[static_cast<std::size_t>(selected_)];
         if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Rules) {
             back_to_host(adapter);
@@ -581,7 +617,7 @@ private:
             step(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
             step_ui_scale(right ? 1 : -1, adapter);
-        } else if (confirm || pressed(keys.space, prev_.space)) {
+        } else if (confirm) {
             run(row, adapter);
         }
     }
@@ -961,11 +997,58 @@ private:
         begin(cfg, shown, "Couldn't find " + target.host + ".", adapter);
     }
 
+    void handle_join_request(CoopNetworkManager& net, EngineAdapter& adapter) {
+        const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
+        // Wait for a level that's loading, or the jump into one, to finish
+        if (level.empty() || (level == "STMU" && (state_ == State::Jumping || state_ == State::Entering))) return;
+        const auto target = parse_join_target(*requested_, cfg_.relay_host, cfg_.relay_port);
+        requested_.reset();
+        if (!target) {
+            adapter.show_hud_message("[psycoopdx] Couldn't read that invite.");
+            return;
+        }
+        const bool offline = net.role() == NetworkRole::Disconnected;
+        if (!offline && !target->room_code.empty() && target->room_code == session_room_ && target->host == session_host_) {
+            adapter.show_hud_message(net.role() == NetworkRole::Host ? "[psycoopdx] That invite is for your own room."
+                                                                     : "[psycoopdx] You're already in that room.");
+            return;
+        }
+        if (net.role() == NetworkRole::Host) {
+            int players = 0;
+            for (std::size_t i = 0; i < kMaxPlayers; ++i) players += net.is_mode_player(i) ? 1 : 0;
+            const std::string room = target->host + "/" + target->room_code;
+            if (players > 1 && (join_again_sec_ <= 0.0f || join_again_room_ != room)) {
+                join_again_sec_ = kJoinAgainSec;
+                join_again_room_ = room;
+                adapter.show_hud_message("[psycoopdx] Joining closes your game for everyone in it. Press Join again to do it.");
+                return;
+            }
+        }
+        join_again_sec_ = 0.0f;
+        close_panel();
+        error_.clear();
+        state_ = State::Idle;
+        if (!offline && on_leave_session_) on_leave_session_();
+        if (level == "STMU") {
+            if (!offline && was_in_world_) net.leave_at_main_menu(adapter);
+            else if (!offline) net.stop();
+            was_in_world_ = false;
+        } else {
+            if (offline) adapter.warp_to_level("STMU");
+            else net.leave_multiplayer(adapter); // loads the main menu
+            adapter.show_hud_message("[psycoopdx] Going to the main menu to join your friend's room.");
+        }
+        pending_join_ = target; // joined from the brain
+        replaces_password_ = true;
+    }
+
     void begin(const CoopConfig& cfg, const std::string& shown, const std::string& failure, EngineAdapter& adapter) {
         joining_ = shown.size() > 40 ? shown.substr(0, 40) + "..." : shown;
         if (start_ && start_(cfg)) {
             close_panel();
             error_.clear();
+            session_host_ = uses_relay(cfg) ? cfg.relay_host : std::string();
+            session_room_ = uses_relay(cfg) ? cfg.room_code : std::string();
             state_ = State::Connecting;
             adapter.play_sound_cue("MenuPopup");
         } else {
@@ -1254,7 +1337,7 @@ private:
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].first;
-            out_menu.subtitle = "Esc goes back";
+            out_menu.subtitle = "How to play, hotkeys and chat commands";
             out_menu.footer_hint = "UP/DOWN SCROLL | ESC BACK";
         } else if (panel_ == Panel::Rules) {
             out_menu.title = "HOST A GAME / RULES";
@@ -1302,8 +1385,8 @@ private:
         if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const std::size_t first = panel_ == Panel::JoinOnline ? kFirstOnlineRow : kFirstLobbyRow;
             out_menu.section_breaks.assign(list.size(), "");
-            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "Games" : "";
-            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "Back";
+            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "GAMES" : "";
+            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "-";
         }
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
@@ -1347,6 +1430,18 @@ private:
     std::vector<LanGame> lan_games_;
     std::optional<JoinTarget> pending_join_; // from the invite the game was started with
     bool bad_invite_ = false;
+    std::string join_request_file_;
+    std::optional<std::string> requested_; // an invite that arrived while the game runs
+    std::string last_request_;             // to notice the same Join arriving twice
+    bool last_from_starter_ = false;
+    bool echo_dropped_ = false;
+    float last_request_sec_ = 0.0f;
+    float request_poll_sec_ = 0.0f;
+    float join_again_sec_ = 0.0f;          // a host can press Join again this long to close the game
+    std::string join_again_room_;
+    bool replaces_password_ = false;       // the pending join drops the password question on screen
+    std::string session_host_;             // the PsyNet room this session is in, if any
+    std::string session_room_;
     std::future<OnlineLobbyList> online_query_;
     OnlineLobbyList online_games_;
     std::string online_search_; // not saved: a new session starts with every game
@@ -1361,6 +1456,7 @@ private:
     bool was_offline_ = true;
     float turn_deg_ = 0.0f;
     int sent_turn_deg_ = -1;
+    HintDevice hints_;
     OverlayKeySnapshot prev_{};
     bool focused_ = false; // whether the last tick had keys from the game window
 };
