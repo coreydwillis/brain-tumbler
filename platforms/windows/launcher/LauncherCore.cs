@@ -1009,8 +1009,8 @@ namespace PsychonautsLauncher
             };
             string[] lines;
             try { lines = File.ReadAllLines(path); }
-            catch (IOException) { return new ControlSettingsData(); }
-            catch (UnauthorizedAccessException) { return new ControlSettingsData(); }
+            catch (IOException) { return c; }
+            catch (UnauthorizedAccessException) { return c; }
 
             var section = "";
             foreach (var raw in lines)
