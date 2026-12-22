@@ -584,6 +584,42 @@ void GameModeManager::replace_missing_seeker(CoopNetworkManager& net, float dt_s
                   ", because nobody chasing was left in the arena.");
 }
 
+// The game's own exits are turned off by each player's game during a round. This brings in anyone who
+// is somewhere else anyway: a player who joined late, or whose version still has working exits.
+void GameModeManager::keep_players_on_map(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    const std::string arena = net.locked_map();
+    if (arena != on_map_arena_) {
+        on_map_arena_ = arena;
+        on_map_mask_ = 0;
+        off_map_sec_.fill(0.0f);
+    }
+    if (arena.empty()) return;
+    // A camp map by night is the same map
+    const auto base = [](const std::string& level) { return level.substr(0, level.find("_NIGHT")); };
+    const auto& players = net.session().network_players();
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const std::uint32_t bit = 1u << i;
+        const std::string& level = players[i].level_code;
+        if (!mode_player(net, i)) on_map_mask_ &= ~bit;
+        // Hide & Seek's Seekers can wait on another map while everyone hides
+        const bool waiting = mode_ == GameMode::HideAndSeek && round_state(net) == RoundState::Hiding && is_player_seeker(net, i);
+        const bool here = base(level) == base(arena);
+        if (here) on_map_mask_ |= bit;
+        if (!mode_player(net, i) || waiting || here || level.empty() || level == "STMU" || level == "MENU" ||
+            level == "INIT" || level == "ST00") {
+            off_map_sec_[i] = 0.0f;
+            continue;
+        }
+        // A player who is still loading in shows their old map, so give them time before asking again
+        off_map_sec_[i] += dt_seconds;
+        if (off_map_sec_[i] < ((on_map_mask_ & bit) ? 2.0f : 30.0f)) continue;
+        off_map_sec_[i] = 0.0f;
+        on_map_mask_ &= ~bit;
+        net.warp_player_to_level(i, arena, adapter);
+        net.send_chat(players[i].display_name + " was brought back to the round.");
+    }
+}
+
 // Leaving the arena is not a way to outlast everyone, and one missing player must not hold up the rest.
 void GameModeManager::drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds) {
     constexpr float kAwayLimitSec = 45.0f;   // long enough to load in
@@ -2720,6 +2756,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can warp everyone (use /goto <world> for yourself).");
             return true;
         }
+        if (!net.locked_map().empty()) {
+            if (adapter) {
+                adapter->play_sound_cue("MenuCancel");
+                adapter->show_hud_message("[psycoopdx] This round stays on its map. Use /stopround first.");
+            }
+            return true;
+        }
         std::string level;
         if (iss >> level) {
             if (auto resolved = WorldRegistry::resolve_level_code(level)) {
@@ -3859,6 +3902,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
     }
 
     enforce_round_roster(net);
+    keep_players_on_map(net, dt_seconds, adapter);
     drop_players_who_left_arena(net, dt_seconds);
     replace_missing_seeker(net, dt_seconds);
 

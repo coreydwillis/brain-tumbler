@@ -157,6 +157,8 @@ public:
     float unstuck_cooldown_remaining() const { return unstuck_cooldown_sec_; }
     void set_unstuck_cooldown_sec(float seconds) { unstuck_cooldown_duration_sec_ = seconds; }
     bool is_teleport_blocked_by_mode(std::string* out_mode_label = nullptr) const;
+    // The map a round keeps its players on, or empty when they can go anywhere.
+    std::string locked_map() const;
     std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;
     bool kick_player(const std::string& query, const std::string& reason, EngineAdapter& adapter, bool ban = false);
     std::size_t clear_bans(EngineAdapter* adapter = nullptr);
