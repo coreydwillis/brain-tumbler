@@ -102,6 +102,8 @@ The mouse picks the highlighted row, not the one under the pointer, because the 
 
 **Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way PsyCoopDX can't hide.
 
+**Alt-tabbing doesn't pause multiplayer.** On Windows, the game's "While you were away" box is turned off while you're in a session, so you come straight back to the game. Single player still shows it. Linux and macOS builds are unchanged.
+
 **The game's own pause menu comes first.** When you open it, any open panel closes, nothing is hidden from the game, and the multiplayer HUD hides until you close it.
 
 ## Saved Choices

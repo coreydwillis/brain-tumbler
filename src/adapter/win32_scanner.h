@@ -487,4 +487,19 @@ inline Win32LuaOffsets detect_win32_offsets_in_image(const std::uint8_t* image_b
     return detect_shifted_win32_offsets_in_image(image_bytes, image_base, image_size);
 }
 
+// The jump that skips the "While you were away, your game was automatically paused" box when the
+// game window has focus. Returns the offset of its 0x75 byte, only if the code is there once.
+inline std::optional<std::size_t> find_away_box_jump(const std::uint8_t* code, std::size_t len) {
+    // movzx edx,[ebp-5]; test edx,edx; jne; push 0; push 0; push 2; push "/GLPC025TO/"
+    static constexpr std::uint8_t kSite[] = {0x0F, 0xB6, 0x55, 0xFB, 0x85, 0xD2, 0x75, 0x2E,
+                                             0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x02, 0x68};
+    std::optional<std::size_t> found;
+    for (std::size_t i = 0; i + sizeof(kSite) <= len; ++i) {
+        if (std::memcmp(code + i, kSite, sizeof(kSite)) != 0) continue;
+        if (found) return std::nullopt;
+        found = i + 6;
+    }
+    return found;
+}
+
 } // namespace psycoop

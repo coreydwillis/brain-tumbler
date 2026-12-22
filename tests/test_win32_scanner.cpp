@@ -186,6 +186,15 @@ int main() {
     std::vector<std::uint8_t> non_steam(0x00380000u, 0x00);
     assert(!detect_win32_offsets_in_image(non_steam.data(), 0x00400000u, non_steam.size()).is_complete());
 
+    // 8. The away-pause box is patched only where its code appears exactly once
+    std::vector<std::uint8_t> code = {0x90, 0x0F, 0xB6, 0x55, 0xFB, 0x85, 0xD2, 0x75, 0x2E,
+                                      0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x02, 0x68, 0x14, 0xB7, 0x70, 0x00};
+    assert(find_away_box_jump(code.data(), code.size()) == std::size_t{7});
+    assert(!find_away_box_jump(code.data(), 10));
+    const std::vector<std::uint8_t> once = code;
+    code.insert(code.end(), once.begin(), once.end());
+    assert(!find_away_box_jump(code.data(), code.size()));
+
     std::cout << "All test_win32_scanner assertions passed!\n";
     return 0;
 }
