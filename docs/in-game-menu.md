@@ -34,11 +34,11 @@ From left to right:
 | Door | In single player | In multiplayer |
 | :--- | :--- | :--- |
 | 1 | New Game | Join a Game |
-| 2 | Continue | Character & Options |
+| 2 | Continue | Profile |
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the settings you used last. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
+- **Host** starts from the settings you used last, grouped into **Match** and **Room** sections. Press Enter on **Game Mode** to open the full **Choose a Game Mode** list (with live descriptions for each mode), or Enter on **Start In** to open the categorized **Choose a World** list (Left and Right page ten worlds at a time); Left and Right on the Host screen still quick-cycle the highlighted setting. Selecting **Free-Roam Hangout** automatically defaults to a friendly, peaceful world (no enemy attacks, protected passive animals, and peaceful aggressive animals), while still respecting explicit changes in **Rules** or `psycoopdx.ini`. In the panel you can also set story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. The panel's top line says how the selected mode is won.
 - **Rules**, at the bottom of Host, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
   | Group | Rules |
@@ -51,10 +51,10 @@ From left to right:
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
   - On a room, Left and Right move ten rooms at a time.
-- **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
+- **Profile** has **Choose a Character**, **Your Name**, **Options** and **Help**.
   - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Install vX Next Start** when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
-- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the panel is open the camera comes closer, and goes back when you leave the panel. It stays as high as usual, because the curve of the brain hides the character from a low camera. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
+- **Choose a Character** opens a dedicated character list docked to the left of the screen while a level manual camera frames the turning character cleanly to the right (zero brain-sphere tilt). Stop on a character for a quarter of a second to preview it; Left and Right page ten characters at a time. Your chosen character stays on the brain after you pick it and stays visible through the door jump.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 
