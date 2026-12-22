@@ -174,7 +174,7 @@ def choose_game(current: Path | None = None) -> Path | None:
 
         def refresh(force: bool = False) -> None:
             """Looks for the game again. Keeps the player's choice while that copy is still there."""
-            copies = merge_copies(find_game_copies(), picked[0] if picked else None)
+            copies = merge_copies(find_game_copies(), game_copy(picked[0].path) if picked else None)
             if copies == listed[0] and not force:
                 return
             listed[0] = copies
