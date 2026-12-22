@@ -59,7 +59,9 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 10. Floor Is Lava (`floor_is_lava` / `lava`)
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts. Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
 - A red sheet shows how high the lava is. It is faint between waves, when it rises to the height of the next one, and bright while it can eliminate you.
-- Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, up to about 4.6 m above where the first round started, and the last Psychonaut standing wins **+150 pts**.
+- Anyone below the lava during a wave is out and can `/spectate`. Surviving a wave gives **+30 pts**, and the last Psychonaut standing wins **+150 pts**. If the lava takes everyone who is left at once, whoever was highest wins.
+- **It fits the map:** the lava rises in even steps and stops just under the highest place players can get to, with about a quarter of the round left. The host's game judges that from the highest collectible within 80 m. If someone stands somewhere higher, the lava follows, and it remembers that place for later rounds with the same gravity, speed and size, until the session ends. With nothing to go by, such as on a dedicated server, it stops 4.6 m up until someone climbs higher.
+- **Knock players in:** punches, slams and PSI powers push other players back without hurting them. Knocking someone into the lava gives **+40 pts**. The host's own PvP setting comes back after the round.
 
 ### 11. Psychic Freeze Tag (`freeze_tag` / `freeze`)
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
@@ -99,7 +101,7 @@ The host can change these with `/modeset <name> <value>` or on the **Host** page
 | `potato_fuse` | Hot Potato | First fuse, in seconds | 15 | 8 to 30 |
 | `potato_shrink` | Hot Potato | Seconds the fuse loses each wave | 2.5 | 0 to 5 |
 | `koth_move` | King of the Mind | Seconds before the beacon moves | 30 | 10 to 90 |
-| `lava_rise` | Floor Is Lava | How far the lava rises each wave | 65 | 20 to 150 |
+| `lava_rise` | Floor Is Lava | How far the lava rises each wave (0 fits the map) | 0 | 0 to 600 |
 | `lava_rest` | Floor Is Lava | Seconds before each wave | 6 | 3 to 15 |
 | `lava_time` | Floor Is Lava | Seconds the lava stays | 5 | 3 to 15 |
 | `zone_start` | Battle Royale | Safe zone size at the start | 2800 | 1000 to 6000 |
@@ -118,7 +120,7 @@ A mod can add its own game modes. They appear in the mode list with the built-in
 - **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
 - **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
-- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of all seven. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.
+- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of all seven. A mutator can't change during a Bounty Hunt, Battle Royale or Floor Is Lava round, which manage PvP themselves.
 - **Round length and score goal:** Bounty Hunt follows the host's round time (45 to 360 s) and score goal (100 to 1000 PTS), and Battle Royale follows the round time (60 to 360 s after the sky drop).
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life

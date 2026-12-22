@@ -698,6 +698,14 @@ public:
         return read_global_string(L, "__psycoop_boss_hud_info");
     }
 
+    std::string read_highest_collectible() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        do_string(L, "if __psycoop_scan_heights then __psycoop_scan_heights() end");
+        return read_global_string(L, "__psycoop_highest_item");
+    }
+
     std::string read_koth_map_spots() const override {
         lua_State* L = active_lua_state();
         if (!L) return {};
