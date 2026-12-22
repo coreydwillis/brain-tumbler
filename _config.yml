@@ -6,7 +6,7 @@ repo_url: "https://github.com/coreydwillis/psychonauts-launcher"
 releases_url: "https://github.com/coreydwillis/psychonauts-launcher/releases/latest"
 icon: "/assets/icon.svg"
 social_image: "/docs/images/launcher-display-dark.png"
-footer: "Psychonauts Launcher is GPL-3.0-or-later. Unofficial fan project, no game files included"
+footer: "Psychonauts Launcher is MIT licensed. Unofficial fan project, no game files included"
 
 # Sidebar links, in order.
 nav:
