@@ -1583,6 +1583,8 @@ namespace PsychonautsLauncher
         // Downloads a release's installer and checks it against the SHA-256 GitHub published for it
         internal static void DownloadVerified(ReleaseUpdateInfo upd, string setupPath)
         {
+            if (!Regex.IsMatch(upd.Sha256 ?? "", "^[0-9a-f]{64}$"))
+                throw new InvalidOperationException(upd.Tag + " has no checksum to verify the download, so it won't be installed.");
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var wc = new WebClient())
             {
@@ -1590,17 +1592,14 @@ namespace PsychonautsLauncher
                 wc.DownloadFile(upd.AssetUrl, setupPath);
             }
 
-            if (!string.IsNullOrEmpty(upd.Sha256))
+            using (var sha = SHA256.Create())
+            using (var fs = File.OpenRead(setupPath))
             {
-                using (var sha = SHA256.Create())
-                using (var fs = File.OpenRead(setupPath))
+                var actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                if (!string.Equals(actual, upd.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    var actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
-                    if (!string.Equals(actual, upd.Sha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        try { File.Delete(setupPath); } catch (Exception) { }
-                        throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
-                    }
+                    try { File.Delete(setupPath); } catch (Exception) { }
+                    throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
                 }
             }
         }

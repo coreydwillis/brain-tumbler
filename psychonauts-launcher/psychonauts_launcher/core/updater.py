@@ -254,6 +254,8 @@ def _download_asset(
 ) -> None:
     if not update.asset_url or not is_trusted_github_url(update.asset_url):
         raise RuntimeError(f"No trusted downloadable update asset found for {update.tag}.")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", update.sha256):
+        raise RuntimeError(f"{update.tag} has no checksum to verify the download, so it won't be installed.")
     if on_progress:
         on_progress(f"Downloading {app_name} {update.tag}…")
     req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
@@ -269,7 +271,7 @@ def _download_asset(
                 raise RuntimeError("Update download exceeded maximum allowed size.")
             digest.update(chunk)
             out.write(chunk)
-    if update.sha256 and digest.hexdigest() != update.sha256.lower():
+    if digest.hexdigest() != update.sha256.lower():
         dest.unlink(missing_ok=True)
         raise RuntimeError("The download doesn't match the file GitHub published, so it wasn't installed.")
 

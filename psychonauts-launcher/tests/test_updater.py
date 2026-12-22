@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 from psychonauts_launcher.core.updater import (
+    _download_asset,
     ReleaseUpdate,
     _build_windows_updater_script,
     _safe_extract_zip,
@@ -141,6 +142,12 @@ class TestUpdater(unittest.TestCase):
         self.assertIn('type="vcs-browser"', metainfo)
         self.assertIn('type="bugtracker"', metainfo)
         self.assertIn('type="homepage"', metainfo)
+
+    def test_update_without_a_checksum_is_refused(self) -> None:
+        for sha256 in ("", "abc123", "z" * 64):
+            upd = ReleaseUpdate("v9.0.0", "", "", "", "x.dmg", "https://github.com/x/x.dmg", sha256=sha256)
+            with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(RuntimeError, "no checksum"):
+                _download_asset(upd, Path(tmp) / "x.dmg")
 
 
 if __name__ == "__main__":

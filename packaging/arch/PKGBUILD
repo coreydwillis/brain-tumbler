@@ -14,11 +14,12 @@ optdepends=(
     'gamescope: optional compositor for fullscreen scaling'
 )
 options=('!strip' '!debug')
-source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+# Packages the checkout it's in, so nothing is downloaded
+source=()
+sha256sums=()
 
 package() {
-    local src_root="${PSYCOOP_LOCAL_SRC:-${srcdir}/${pkgname}-${pkgver}}"
+    local src_root="${PSYCOOP_LOCAL_SRC:-${startdir}/../..}"
     local id="io.github.coreydwillis.PsyCoopDX"
 
     install -dm755 "${pkgdir}/usr/bin"
