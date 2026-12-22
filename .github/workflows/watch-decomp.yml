@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check DrDecki/psychonauts-decomp for updates
+      - name: Check the psychonauts-decomp repos for updates
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -42,7 +42,7 @@ jobs:
         uses: peter-evans/create-pull-request@v8
         with:
           commit-message: "chore(upstream): sync psychonauts-decomp findings"
-          title: "chore(upstream): sync DrDecki/psychonauts-decomp findings"
+          title: "chore(upstream): sync psychonauts-decomp findings"
           branch: "chore/sync-psychonauts-decomp"
           body-path: /tmp/decomp_report.md
           labels: upstream-sync
