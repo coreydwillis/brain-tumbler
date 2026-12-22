@@ -9,6 +9,20 @@ enum LauncherTab: String, CaseIterable, Identifiable {
     case controls = "Camera & Controls"
 
     var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .display: return "display"
+        case .controls: return "gamecontroller"
+        }
+    }
+
+    var shortcut: KeyEquivalent {
+        switch self {
+        case .display: return "1"
+        case .controls: return "2"
+        }
+    }
 }
 
 struct DisplaySettingsData: Codable, Equatable {
@@ -1590,6 +1604,35 @@ struct ProminentPlayButton: View {
     }
 }
 
+/// `--snapshot FOLDER` saves a picture of each tab and quits. The checks on GitHub use it.
+@MainActor
+enum Snapshot {
+    static var folder: URL? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count else { return nil }
+        return URL(fileURLWithPath: args[i + 1], isDirectory: true)
+    }
+
+    static func take(into folder: URL, show: (LauncherTab) -> Void) async {
+        for tab in LauncherTab.allCases {
+            show(tab)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let content = NSApp.windows.first(where: { $0.isVisible })?.contentView else { exit(1) }
+            let view = content.superview ?? content // with the title bar
+            guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+            view.cacheDisplay(in: view.bounds, to: picture)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try picture.representation(using: .png, properties: [:])?
+                    .write(to: folder.appendingPathComponent("macos-\(tab).png"))
+            } catch {
+                exit(1)
+            }
+        }
+        exit(0)
+    }
+}
+
 struct ContentView: View {
     private let displayInfo = MacDisplayModes.buildOptions()
 
@@ -1635,180 +1678,25 @@ struct ContentView: View {
         return "\(s.screen_width)×\(s.screen_height) · \(mode) · \(profileNote)"
     }
 
-    private var sectionMenu: some View {
-        Menu("Go to Section") {
-            Button("Display & Launch") { activeTab = .display }
-                .keyboardShortcut("1", modifiers: .command)
-            Button("Camera & Controls") { activeTab = .controls }
-                .keyboardShortcut("2", modifiers: .command)
-        }
-    }
-
+    // The same frame as on Windows and Linux: a banner with the menu, tabs down the left side, and a
+    // bottom bar with the status and Play.
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Form {
-                if let upd = availableUpdate {
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.accentColor)
-                            Text("Psychonauts Launcher \(upd.tag) is available.")
-                                .font(.subheadline.weight(.medium))
-                            Spacer()
-                            if upd.canSelfInstall {
-                                Button(isUpdating ? "Updating…" : "Install Update") {
-                                    installUpdate(upd)
-                                }
-                                .disabled(isUpdating)
-                                .buttonStyle(.borderedProminent)
-                            } else if let url = URL(string: upd.htmlURL) {
-                                Link("View Release", destination: url)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-
-                // Hero Header Card
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 16) {
-                            if let appIcon = NSApp.applicationIconImage {
-                                Image(nsImage: appIcon)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(width: 56, height: 56)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack(spacing: 8) {
-                                    Text("Psychonauts Launcher")
-                                        .font(.title2.weight(.bold))
-                                    StatusPill(text: "Experimental", tint: .orange)
-                                }
-                                Text("Pre-launch display, graphics, camera, and control configurator for Psychonauts (2005).")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                HStack(spacing: 6) {
-                                    StatusPill(
-                                        text: validGame ? "Game Ready" : "Select Game Folder",
-                                        tint: validGame ? .green : .orange
-                                    )
-                                    StatusPill(
-                                        text: profilesFound > 0
-                                            ? "\(profilesFound) Profile\(profilesFound == 1 ? "" : "s") Synced"
-                                            : "Auto-Sync Ready",
-                                        tint: .accentColor
-                                    )
-                                    if !enhancedGraphics.isDefault {
-                                        StatusPill(
-                                            text: "Enhanced Graphics",
-                                            tint: .purple
-                                        )
-                                    }
-                                    if let rec = displayInfo.recommended {
-                                        StatusPill(
-                                            text: "Display \(rec.0)×\(rec.1)",
-                                            tint: .secondary
-                                        )
-                                    }
-                                }
-                                .padding(.top, 2)
-                            }
-                        }
-
-                        Picker("Section", selection: $activeTab) {
-                            ForEach(LauncherTab.allCases) { tab in
-                                Text(tab.rawValue).tag(tab)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
-                    .padding(.vertical, 6)
-                }
-
-                // Experimental macOS notice
-                Section {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.orange)
-                            .padding(.top, 1)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Experimental macOS Build")
-                                .font(.subheadline.weight(.semibold))
-                            Text("The macOS version of Psychonauts Launcher is experimental and most settings are not applying right now.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-
-                if activeTab == .display {
-                    displayTabSections
-                } else {
-                    controlsTabSections
-                }
-            }
-            .formStyle(.grouped)
-
-            if let msg = toastMessage {
-                Text(msg)
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                    .padding(.bottom, 14)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            banner
+            HStack(spacing: 0) {
+                sidebar
                 Divider()
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(validGame ? Color.green : Color.orange)
-                                .frame(width: 8, height: 8)
-                            Text(validGame ? "Ready to Play" : "Game Folder Required")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        Text(launchBarSubtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 12)
-
-                    ProminentPlayButton(isEnabled: validGame, title: multiplayer ? "Play Multiplayer" : "Play Psychonauts") {
-                        saveImmediate()
-                        play()
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(.bar)
+                page
             }
-        }
-        .toolbar {
-            sectionMenu
-            Menu("Reset") {
-                Button("Restore Recommended Defaults") { restoreDefaults() }
-                Button("Reset to Original Game Defaults") { restoreGameDefaults() }
-                Divider()
-                Button("Reset Enhanced Graphics Only") { resetEnhancedGraphics() }
-            }
-            Button("Check Updates") { checkUpdates(manual: true) }
+            Divider()
+            playBar
         }
         .onAppear {
             load()
+            if let folder = Snapshot.folder {
+                Task { await Snapshot.take(into: folder) { activeTab = $0 } }
+                return
+            }
             checkUpdates(manual: false)
             checkMod()
         }
@@ -1856,6 +1744,186 @@ struct ContentView: View {
             profileWatchTimer?.invalidate()
             profileWatchTimer = nil
         }
+    }
+
+    private var banner: some View {
+        HStack(spacing: 16) {
+            if let appIcon = NSApp.applicationIconImage {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 56, height: 56)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("PSYCHONAUTS (2005)")
+                    .font(.caption)
+                HStack(spacing: 8) {
+                    Text("Psychonauts Launcher")
+                        .font(.title2.weight(.bold))
+                    StatusPill(text: "Experimental", tint: .orange)
+                }
+                Text("Display, graphics, camera, and controls configurator - v\(MacLauncherCore.currentVersion)")
+                    .font(.subheadline)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            Menu("Menu") {
+                Button("Check for Updates") { checkUpdates(manual: true) }
+                Button("Restore Recommended Defaults") { restoreDefaults() }
+                Button("Reset to Original Game Defaults") { restoreGameDefaults() }
+                Button("Open Settings Folder") {
+                    let folder = MacLauncherCore.launcherConfigURL.deletingLastPathComponent()
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(folder)
+                }
+            }
+            .fixedSize()
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color.accentColor.opacity(0.3), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ))
+                .background(Color(white: 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .environment(\.colorScheme, .dark)
+        .padding(12)
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 4) {
+            ForEach(LauncherTab.allCases) { tab in
+                Button {
+                    activeTab = tab
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: tab.icon)
+                            .frame(width: 20)
+                        Text(tab.rawValue)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(alignment: .leading) {
+                        if activeTab == tab {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.primary.opacity(0.09))
+                            Capsule()
+                                .fill(Color.accentColor)
+                                .frame(width: 3, height: 16)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(tab.shortcut, modifiers: .command)
+                .accessibilityAddTraits(activeTab == tab ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .frame(width: 220)
+    }
+
+    private var page: some View {
+        ZStack(alignment: .bottom) {
+            Form {
+                if let upd = availableUpdate {
+                    Section {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Color.accentColor)
+                            Text("Psychonauts Launcher \(upd.tag) is available.")
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            if upd.canSelfInstall {
+                                Button(isUpdating ? "Updating…" : "Install Update") {
+                                    installUpdate(upd)
+                                }
+                                .disabled(isUpdating)
+                                .buttonStyle(.borderedProminent)
+                            } else if let url = URL(string: upd.htmlURL) {
+                                Link("View Release", destination: url)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
+                // Experimental macOS notice
+                Section {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.orange)
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Experimental macOS Build")
+                                .font(.subheadline.weight(.semibold))
+                            Text("The macOS version of Psychonauts Launcher is experimental and most settings are not applying right now.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                }
+
+                if activeTab == .display {
+                    displayTabSections
+                } else {
+                    controlsTabSections
+                }
+            }
+            .formStyle(.grouped)
+            .id(activeTab) // each tab opens at its top
+
+            if let msg = toastMessage {
+                Text(msg)
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                    .padding(.bottom, 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+
+    private var playBar: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(validGame ? Color.green : Color.orange)
+                        .frame(width: 8, height: 8)
+                    Text(validGame ? "Ready to Play" : "Game Folder Required")
+                        .font(.subheadline.weight(.semibold))
+                }
+                Text(launchBarSubtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 12)
+
+            ProminentPlayButton(isEnabled: validGame, title: multiplayer ? "Play Multiplayer" : "Play Psychonauts") {
+                saveImmediate()
+                play()
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.bar)
     }
 
     @ViewBuilder
@@ -2542,7 +2610,8 @@ struct ContentView: View {
 struct PsychonautsLauncherApp: App {
     var body: some Scene {
         WindowGroup("Psychonauts Launcher") {
-            ContentView().frame(minWidth: 680, minHeight: 740)
+            ContentView().frame(minWidth: 840, minHeight: 600)
         }
+        .defaultSize(width: 960, height: 760)
     }
 }

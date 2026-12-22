@@ -89,7 +89,7 @@ namespace PsychonautsLauncher
         bool modBusy;
 
         // Bottom buttons
-        FluentButton btnPlay, btnCheckUpdates;
+        FluentButton btnPlay;
 
         bool loading = true;
         int currentPage;
@@ -266,7 +266,7 @@ namespace PsychonautsLauncher
         void BuildBottomBar()
         {
             statusLabel.Location = new Point(M, 22);
-            statusLabel.MaximumSize = new Size(310, 0);
+            statusLabel.MaximumSize = new Size(560, 0);
             bottom.Controls.Add(statusLabel);
 
             btnPlay = Theme.Button("Play Psychonauts", true, Theme.GlyphPlay).Fit(170);
@@ -274,24 +274,6 @@ namespace PsychonautsLauncher
             btnPlay.Location = new Point(W - M - btnPlay.Width, 16);
             btnPlay.Click += (o, e) => LaunchGame();
             bottom.Controls.Add(btnPlay);
-
-            btnCheckUpdates = Theme.Button("Check Updates", false, Theme.GlyphRefresh).Fit(138);
-            btnCheckUpdates.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnCheckUpdates.Location = new Point(btnPlay.Left - 8 - btnCheckUpdates.Width, 16);
-            btnCheckUpdates.Click += (o, e) => CheckUpdatesAsync(true);
-            bottom.Controls.Add(btnCheckUpdates);
-
-            var btnRecommended = Theme.Button("Recommended").Fit(126);
-            btnRecommended.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnRecommended.Location = new Point(btnCheckUpdates.Left - 8 - btnRecommended.Width, 16);
-            btnRecommended.Click += (o, e) => ApplyRecommendedDefaults();
-            bottom.Controls.Add(btnRecommended);
-
-            var btnGameDefaults = Theme.Button("Game Defaults").Fit(126);
-            btnGameDefaults.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnGameDefaults.Location = new Point(btnRecommended.Left - 8 - btnGameDefaults.Width, 16);
-            btnGameDefaults.Click += (o, e) => ApplyGameDefaults();
-            bottom.Controls.Add(btnGameDefaults);
         }
 
         void AddPage(string title, string glyph, string snapName, Surface page)
@@ -457,7 +439,7 @@ namespace PsychonautsLauncher
             modCard.Controls.Add(btnInstallMod);
             y += 72;
 
-            y = AddHeading(page, "Display Settings", y);
+            y = AddHeading(page, "Display", y);
             y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
                 new[] { "1280 x 720 (720p)", "1280 x 800 (16:10 / Handheld)", "1920 x 1080 (1080p)", "2560 x 1440 (1440p)", "3840 x 2160 (4K)", "Custom" },
                 out cbResolution);
@@ -509,7 +491,7 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Advanced Shading", "Modern lighting and shader effects", out tgShading);
 
             y += 10;
-            y = AddHeading(page, "Enhanced Graphics (Direct3D 9)", y);
+            y = AddHeading(page, "Enhanced Graphics", y);
             var info = new InfoBar
             {
                 Bounds = new Rectangle(4, y, CardW, 52),
@@ -561,7 +543,7 @@ namespace PsychonautsLauncher
             page.Controls.Add(resetBtn);
             y += 48;
 
-            y = AddHeading(page, "Psychonauts Install Folder", y);
+            y = AddHeading(page, "Game Folder", y);
             var dirCard = AddCard(page, y, 64);
             tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
@@ -581,7 +563,7 @@ namespace PsychonautsLauncher
             dirCard.Controls.Add(btnBrowse);
             y += 74;
 
-            y = AddHeading(page, "Windows Compatibility Fixes", y);
+            y = AddHeading(page, "Windows Compatibility", y);
             y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
             y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
             y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
