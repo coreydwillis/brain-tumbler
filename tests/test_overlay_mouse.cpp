@@ -279,6 +279,49 @@ void test_control_lock() {
     lua_close(L);
 }
 
+// During a round, the game's own exits lead back to the same map, near where the player was
+void test_locked_map() {
+    const std::string script = R"(
+        strfind, strupper, loaded = string.find, string.upper, nil
+        saved, Global, __psycoop_level, __psycoop_level_age = {}, {player = {}}, "CAMA", 100
+        function LoadNewLevel(name) loaded = name end
+        function __psycoop_call_exact(f, a) return f(a[1]) end
+        function __psycoop_hud_msg(m) msg = m end
+        function __psycoop_teleport_local(x, y, z) px, py, pz = x, y, z end
+        px, py, pz = 0, 0, 0
+        function GetPosition() return px, py, pz end
+        function stand(x) px, py = x, x / 100 for i = 1, 6 do __psycoop_tick_exits() end end
+    )" + [] {   // Lua 5.4 has no arg table in functions that take "..."
+        std::string s = kSharedLuaHelperChunkExits;
+        const std::string from = "LoadNewLevel = function(...)";
+        const auto at = s.find(from);
+        PSY_CHECK(at != std::string::npos);
+        return s.insert(at + from.size(), " local arg = {...}");
+    }() + R"(
+        LoadNewLevel("CAGP") assert(loaded == "CAGP")                -- no round, no lock
+        stand(5000) __psycoop_locked_map = "CAMA"
+        for x = 0, 2000, 100 do stand(x) end
+        LoadNewLevel("cagp") assert(loaded == "CAMA")
+        assert(saved.Global.psycoopBackX >= 900 and saved.Global.psycoopBackX <= 1500)
+        px, __psycoop_level_age, __psycoop_trail = -9000, 10, {}
+        __psycoop_tick_exits() assert(px == -9000)                   -- still loading
+        __psycoop_level_age = 100
+        __psycoop_tick_exits() assert(px >= 900 and msg and not saved.Global.psycoopBackMap)
+        LoadNewLevel("STMU") assert(loaded == "STMU")                -- quitting still works
+        __psycoop_own_warp = 1 LoadNewLevel("MMI1") assert(loaded == "MMI1")   -- the host's own warps too
+        __psycoop_own_warp = 0 __psycoop_trail = {}
+        LoadNewLevel("CASA") assert(loaded == "CAMA" and not saved.Global.psycoopBackMap)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    lua_settop(L, 0);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 // In Floor Is Lava a hit pushes without hurting, and players who are out can't do it
 void test_lava_push() {
     const std::string chunk = kSharedLuaHelperChunk3;
@@ -431,6 +474,7 @@ int main() {
     test_control_lock();
     test_lava_sheet();
     test_lava_push();
+    test_locked_map();
     test_pointer();
     test_windows();
     test_linux();

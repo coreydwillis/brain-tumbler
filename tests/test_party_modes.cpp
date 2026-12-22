@@ -30,6 +30,7 @@ struct Game final : EngineAdapter {
     std::string boss;
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
+    std::string locked;            // the last map lock sent
     bool ready = true;
     PlayerState state{};
 
@@ -47,6 +48,7 @@ struct Game final : EngineAdapter {
     std::string read_koth_map_spots() const override { return spots; }
     std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
+        if (code.find("__psycoop_locked_map = ") == 0) locked = code;
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
         return true;
     }
@@ -802,6 +804,56 @@ void test_lava_climb() {
     }
 }
 
+// A round keeps its players on its map
+void test_locked_map() {
+    Lobby lobby;
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    std::array<GameModeFxState, 4> fx;
+    const auto lock = [&](std::size_t i) {
+        tick_gamemode_effects(lobby.net[i], gm, lobby.game[i], fx[i]);
+        return lobby.game[i].locked;
+    };
+    REQUIRE(host.locked_map().empty() && lock(1).empty());
+    gm.start_floor_is_lava(host, &lobby.game[0], "", 300.0f);
+    lobby.run();
+    REQUIRE(lock(0) == "__psycoop_locked_map = 'CAMA'" && lock(1) == lock(0));
+    REQUIRE(!lobby.net[1].return_to_main_hub(lobby.game[1]) && !lobby.net[1].goto_world("milkman", lobby.game[1]));
+    gm.handle_chat_command(host, &lobby.game[0], "/warp milkman");
+    REQUIRE(lobby.game[0].level == "CAMA");
+
+    // Someone who gets out anyway is brought back, the host too
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    lobby.game[2].level = "MMI1";
+    lobby.run();
+    gm.tick(host, 1.0f, &lobby.game[0]);
+    lobby.run();
+    REQUIRE(lobby.game[2].level == "MMI1");
+    gm.tick(host, 1.1f, &lobby.game[0]);
+    lobby.run();
+    REQUIRE(lobby.game[2].level == "CAMA" && !lobby.flag(2, "isCaught"));
+    lobby.game[0].level = "MMI1";
+    lobby.run();
+    gm.tick(host, 2.1f, &lobby.game[0]);
+    REQUIRE(lobby.game[0].level == "CAMA");
+    // The same map by night is not somewhere else, and the main menu is left alone
+    lobby.game[2].level = "CAMA_NIGHT";
+    lobby.game[3].level = "STMU";
+    lobby.run();
+    gm.tick(host, 2.1f, &lobby.game[0]);
+    lobby.run();
+    REQUIRE(lobby.game[2].level == "CAMA_NIGHT" && lobby.game[3].level == "STMU");
+
+    gm.stop_round(host, nullptr);
+    lobby.run();
+    REQUIRE(host.locked_map().empty() && lock(1) == "__psycoop_locked_map = ''");
+    // Modes that travel stay open
+    gm.set_mode(host, GameMode::BossRush);
+    gm.start_boss_rush(host, nullptr);
+    REQUIRE(host.locked_map().empty());
+    gm.stop_round(host, nullptr);
+}
+
 void test_round_starts(Lobby& lobby) {
     auto& host = lobby.net[0];
     {   // Lava: everyone finishes up high, and the next round still starts from the ground
@@ -1031,6 +1083,7 @@ int main() {
     test_hangout_to_story();
     test_lava_surface();
     test_lava_climb();
+    test_locked_map();
     Lobby lobby;
     test_roles_and_ties(lobby);
     test_race_course(lobby);

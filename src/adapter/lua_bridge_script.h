@@ -1941,6 +1941,7 @@ struct GameModeFxState {
     bool last_lava_active = false;
     std::int64_t last_lava_phase = -1;
     std::string last_lava_surface;
+    std::string last_locked_map;
     std::int64_t last_potato_fuse = -1;
     std::string last_team_cp_sig;
     std::int64_t last_bosses_cleared = 0;
@@ -2017,6 +2018,10 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (!fx.last_lava_surface.empty()) {
             fx.last_lava_surface.clear();
             adapter.execute_game_lua("if __psycoop_clear_lava then __psycoop_clear_lava() end");
+        }
+        if (!fx.last_locked_map.empty()) {
+            fx.last_locked_map.clear();
+            adapter.execute_game_lua("__psycoop_locked_map = ''");
         }
         fx.last_potato_fuse = -1;
         if (!fx.last_team_cp_sig.empty()) {
@@ -2463,6 +2468,13 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         adapter.execute_game_lua(lava_surface.empty() ? "if __psycoop_clear_lava then __psycoop_clear_lava() end"
                                                       : lava_surface.c_str());
         fx.last_lava_surface = lava_surface;
+    }
+
+    // 1e. The game's own exits don't work during a round. A Seeker waiting on another map is moved by the host.
+    const std::string locked_map = (rs == RoundState::Hiding && me_seeker) ? std::string() : net.locked_map();
+    if (locked_map != fx.last_locked_map || (!locked_map.empty() && fx.resync_tick_counter == 0)) {
+        adapter.execute_game_lua("__psycoop_locked_map = '" + locked_map + "'");
+        fx.last_locked_map = locked_map;
     }
 
     // 2. Apply/clear psychic aura on remote puppets for Seeker / IT / Censor / Psychic Crown holder
@@ -3826,6 +3838,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
+        if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_hub_portal then __psycoop_tick_hub_portal() end
         if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_tick_items_and_cu then __psycoop_tick_items_and_cu() end
@@ -4015,7 +4028,9 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             __psycoop_night_level = nil
             __psycoop_night_base = nil
         end
+        __psycoop_own_warp = 1
         LoadNewLevel(levelCode)
+        __psycoop_own_warp = 0
     end
 
     function __psycoop_apply_spawn_offset(slot)
@@ -5425,6 +5440,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_ping_ticks = {}
             __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
+            __psycoop_trail = {}
             __psycoop_sky_drop = 0
             __psycoop_sky_drop_ticks = 0
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
@@ -8044,6 +8060,85 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     end
 )lua";
 
+// Keeps players on the round's map. A script that leaves a map has often faded the screen and taken the
+// controls away by the time it asks for the next one, so ignoring it could leave the player stuck. It
+// gets the round's map instead, and the player goes back to where they were before the exit.
+constexpr const char* kSharedLuaHelperChunkExits = R"lua(
+    if __psycoop_locked_map == nil then __psycoop_locked_map = "" end
+    if __psycoop_own_warp == nil then __psycoop_own_warp = 0 end
+    if __psycoop_trail == nil then __psycoop_trail = {} end
+
+    function __psycoop_norm_map(m)
+        if type(m) ~= "string" then return "" end
+        if strupper then m = strupper(m) end
+        if gsub then m = gsub(m, "_NIGHT$", "") end
+        return m
+    end
+
+    if LoadNewLevel and not __psycoop_orig_load_level then
+        __psycoop_orig_load_level = LoadNewLevel
+        LoadNewLevel = function(...)
+            local lock = __psycoop_locked_map or ""
+            local to = arg[1]
+            if type(to) == "string" and strupper then to = strupper(to) end
+            -- The main menu (STMU) is always open, so anyone can quit
+            local lockNorm = __psycoop_norm_map(lock)
+            local toNorm = __psycoop_norm_map(to)
+            if lockNorm ~= "" and __psycoop_own_warp ~= 1 and type(to) == "string" and
+               toNorm ~= lockNorm and not (strfind and strfind(to, "STMU", 1, 1)) then
+                local cur = __psycoop_level or ""
+                local curNorm = __psycoop_norm_map(cur)
+                local target = (curNorm == lockNorm and cur ~= "") and cur or lock
+                local back = __psycoop_trail[3] or __psycoop_trail[2]
+                if back and saved and curNorm == lockNorm then
+                    if not saved.Global then saved.Global = {} end
+                    saved.Global.psycoopBackMap = target
+                    saved.Global.psycoopBackX = back.x
+                    saved.Global.psycoopBackY = back.y
+                    saved.Global.psycoopBackZ = back.z
+                end
+                arg[1] = target
+            end
+            return __psycoop_call_exact(__psycoop_orig_load_level, arg)
+        end
+    end
+
+    -- Remembers the last three places the player stood, each at least 3 m from the one before
+    function __psycoop_tick_exits()
+        if not Global or not Global.player or not GetPosition or (__psycoop_level_age or 0) < 40 then return end
+        local g = saved and saved.Global
+        if g and g.psycoopBackMap then
+            if __psycoop_norm_map(g.psycoopBackMap) == __psycoop_norm_map(__psycoop_level) and g.psycoopBackX and g.psycoopBackY and g.psycoopBackZ then
+                __psycoop_teleport_local(g.psycoopBackX, g.psycoopBackY + 20, g.psycoopBackZ)
+                __psycoop_hud_msg("[psycoopdx] You can't leave the map during this round.")
+            end
+            g.psycoopBackMap = nil
+            g.psycoopBackX = nil
+            g.psycoopBackY = nil
+            g.psycoopBackZ = nil
+            return
+        end
+        if (__psycoop_locked_map or "") == "" then return end
+        local x, y, z = GetPosition(Global.player)
+        if not x then return end
+        if y ~= __psycoop_trail_y then
+            __psycoop_trail_y = y
+            __psycoop_trail_still = 0
+            return
+        end
+        __psycoop_trail_still = (__psycoop_trail_still or 0) + 1
+        if __psycoop_trail_still < 3 then return end
+        local last = __psycoop_trail[1]
+        if last then
+            local dx, dy, dz = x - last.x, y - last.y, z - last.z
+            if dx * dx + dy * dy + dz * dz < 90000 then return end
+        end
+        __psycoop_trail[3] = __psycoop_trail[2]
+        __psycoop_trail[2] = last
+        __psycoop_trail[1] = {x = x, y = y, z = z}
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_client_check_local_hit()
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
@@ -8667,6 +8762,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk4a,
     kSharedLuaHelperChunkMenu,
     kSharedLuaHelperChunkLava,
+    kSharedLuaHelperChunkExits,
     kSharedLuaHelperChunk4b,
 };
 

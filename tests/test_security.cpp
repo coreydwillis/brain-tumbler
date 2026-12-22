@@ -775,7 +775,7 @@ int main() {
             PSY_CHECK(!overlay.is_portal_picker_open());
             PSY_CHECK(pad.last_warped == "BBA1");
 
-            // Now inside BBA1, return_to_main_hub must ALWAYS warp back to CAMA (even if Hide & Seek is active)
+            // Now inside BBA1, return_to_main_hub warps back to CAMA when no round is on
             hnet.tick(pad, 0.05f);
             PSY_CHECK(hnet.return_to_main_hub(pad));
             PSY_CHECK(pad.last_warped == "CAMA");

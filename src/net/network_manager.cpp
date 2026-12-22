@@ -2140,7 +2140,23 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Psychic Battle Royale";
         return true;
     }
+    if (mode == "figment_hunt" || mode == "figmenthunt" || mode == "figment" || mode == "figments") {
+        if (out_mode_label) *out_mode_label = "Figment Hunt";
+        return true;
+    }
     return false;
+}
+
+std::string CoopNetworkManager::locked_map() const {
+    const auto& gst = session_.global_sync_table();
+    const auto text = [&](const char* key) {
+        const auto v = gst.get(key);
+        return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+    };
+    // A mod's game mode may need more than one map
+    if (!connected_ || !is_teleport_blocked_by_mode() || text("gamemode").rfind("mod_", 0) == 0) return {};
+    const std::string arena = text("arenaLevel");
+    return is_safe_level_name(arena) && !is_intro_or_menu_level(arena) ? arena : std::string();
 }
 
 std::uint8_t CoopNetworkManager::find_connected_player_by_name(const std::string& query, bool exclude_self) const {
@@ -2365,6 +2381,12 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
 bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
     if (!connected_) {
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before returning to the Main Hub.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] You can't leave the map during " + blocked_mode + " rounds!");
         return false;
     }
     pending_cu_entry_ = false;
