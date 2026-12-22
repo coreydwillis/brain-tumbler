@@ -170,11 +170,14 @@ public:
     bool pump(int timeout_ms) {
         if (!is_open()) return false;
         std::uint8_t buf[4096];
+        // If Discord hangs up after sending something, that's handled first. The next pump closes.
+        bool received = false;
 #ifdef _WIN32
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         for (;;) {
             DWORD avail = 0;
             if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &avail, nullptr)) {
+                if (received) return true;
                 close();
                 return false;
             }
@@ -186,6 +189,7 @@ public:
                     return false;
                 }
                 inbox_.insert(inbox_.end(), buf, buf + got);
+                received = true;
                 continue;
             }
             if (std::chrono::steady_clock::now() >= deadline) return true;
@@ -211,10 +215,12 @@ public:
             const ssize_t n = ::recv(fd_, buf, sizeof(buf), 0);
             if (n <= 0) {
                 if (n < 0 && errno == EINTR) continue;
+                if (received) return true;
                 close();
                 return false;
             }
             inbox_.insert(inbox_.end(), buf, buf + n);
+            received = true;
             if (inbox_.size() > kMaxFrameBytes * 4) {
                 close();
                 return false;
