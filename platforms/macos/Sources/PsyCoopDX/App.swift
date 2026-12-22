@@ -59,9 +59,10 @@ enum PsyCoopDXMain {
         // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
         // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
         // installs it.
-        if join == nil && !discordLaunch && chosenGame == nil && Starter.updateIfWanted() { exit(0) }
+        let checkUpdates = join == nil && !discordLaunch && chosenGame == nil
+        if checkUpdates && Starter.updateIfWanted() { exit(0) }
         guard let appURL = gameApp(chosen: chosenGame) else { exit(1) }
-        if let error = Starter.startGame(appURL: appURL, join: join) {
+        if let error = Starter.startGame(appURL: appURL, join: join, checkedUpdates: checkUpdates) {
             alert("Couldn't start Psychonauts", error)
             exit(1)
         }
