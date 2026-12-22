@@ -1598,6 +1598,9 @@ enum MacLauncherCore {
         guard isTrustedGitHubURL(upd.assetURL), let url = URL(string: upd.assetURL) else {
             throw NSError(domain: "PsychonautsLauncher", code: 2, userInfo: [NSLocalizedDescriptionKey: "No trusted DMG asset found."])
         }
+        guard upd.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
+            throw NSError(domain: "PsychonautsLauncher", code: 6, userInfo: [NSLocalizedDescriptionKey: "\(upd.tag) has no checksum to verify the download, so it wasn't installed."])
+        }
         let fm = FileManager.default
         let tmpDir = fm.temporaryDirectory.appendingPathComponent("psychonauts-launcher-update-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
@@ -1610,11 +1613,9 @@ enum MacLauncherCore {
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw NSError(domain: "PsychonautsLauncher", code: 4, userInfo: [NSLocalizedDescriptionKey: "The download from GitHub failed. Try again later."])
         }
-        if !upd.sha256.isEmpty {
-            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard actual == upd.sha256 else {
-                throw NSError(domain: "PsychonautsLauncher", code: 5, userInfo: [NSLocalizedDescriptionKey: "The download doesn't match the file GitHub published, so it wasn't installed."])
-            }
+        let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard actual == upd.sha256 else {
+            throw NSError(domain: "PsychonautsLauncher", code: 5, userInfo: [NSLocalizedDescriptionKey: "The download doesn't match the file GitHub published, so it wasn't installed."])
         }
         let dmgURL = tmpDir.appendingPathComponent("update.dmg")
         try data.write(to: dmgURL)
