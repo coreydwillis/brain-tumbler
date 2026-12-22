@@ -217,7 +217,7 @@ Settings are passed as `PSY_GFX_*` environment variables. On Windows they are al
 
 ## Automatic Updates
 
-The launcher checks the GitHub Releases API for this repository in the background. Drafts are skipped. Prereleases are included and ordered as alpha, then beta, then rc, then stable. Downloads only come from GitHub's own hosts over HTTPS.
+The launcher checks the GitHub Releases API for this repository in the background. Drafts and pre-releases are skipped, so an update is offered only once a release is marked official. Downloads only come from GitHub's own hosts over HTTPS.
 
 | Platform | How updates install |
 | :--- | :--- |

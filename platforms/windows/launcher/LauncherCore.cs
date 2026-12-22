@@ -1383,7 +1383,7 @@ namespace PsychonautsLauncher
 
         public static ReleaseUpdateInfo CheckForUpdate()
         {
-            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, true);
+            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, false);
         }
 
         // The newest release of a repository after `newerThan`, with its Windows installer, or null
