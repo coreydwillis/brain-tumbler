@@ -57,7 +57,7 @@
   <releases>
     <release version="1.9.1" date="2026-12-21">
       <description>
-        <p>Keeps the camera above the brain in Choose a Character, so the character isn't hidden behind it. Shows the version on the brain. Updates wait until you press U to install them.</p>
+        <p>Keeps the camera above the brain in Choose a Character so the character stays visible. Shows the version on the brain and lets players choose when to install updates. Fixes the macOS multiplayer startup crash.</p>
       </description>
     </release>
     <release version="1.9.0" date="2026-12-21">
