@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <thread>
@@ -902,6 +903,22 @@ void test_hangout_to_story() {
         host.stop();
     }
     REQUIRE(rank("slot1") == 24 && rank("slot2") >= 0);
+    // Neither does a Campaign whose save can't be read, or one with no slot chosen
+    const auto broken = CoopSaveStore::slot_path(dir, "slot3");
+    std::ofstream(broken) << "from a newer version\n";
+    for (const char* slot : {"slot1", "slot3", ""}) {
+        CoopNetworkManager host;
+        Game game;
+        host.set_lan_broadcast_enabled(false);
+        host.configure_coop_options(false, false, slot, dir.string());
+        host.set_gamemode("coop");
+        REQUIRE(host.start_host(0, "Host"));
+        REQUIRE(host.save_coop_progress(&game, false) == (std::string(slot) == "slot1"));
+        host.stop();
+    }
+    std::string line;
+    REQUIRE(std::getline(std::ifstream(broken), line) && line == "from a newer version");
+    REQUIRE(rank("slot1") == 24);
     std::filesystem::remove_all(dir, ec);
 }
 
