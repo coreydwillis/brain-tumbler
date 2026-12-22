@@ -1043,7 +1043,9 @@ private:
                 if (def.mode != mode) continue;
                 char value[32];
                 std::snprintf(value, sizeof(value), "%g", static_cast<double>(gm.setting(static_cast<GameModeManager::SettingId>(i))));
-                items.push_back({MenuActionId::ModeSetting, def.label, std::string(value) + def.unit, i});
+                const bool on_off = def.min == 0.0f && def.max == 1.0f;
+                items.push_back({MenuActionId::ModeSetting, def.label,
+                                 on_off ? std::string(value[0] == '0' ? "OFF" : "ON") : std::string(value) + def.unit, i});
             }
             items.push_back({MenuActionId::CycleMode, "Next Mode", kModeKey});
             items.push_back({MenuActionId::RollRandomMode, "Random Party Mode", ""});

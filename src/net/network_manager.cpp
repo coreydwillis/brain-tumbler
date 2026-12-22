@@ -3176,6 +3176,24 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     broadcast_from_host(w.bytes());
 }
 
+void CoopNetworkManager::move_player_to(std::uint8_t target_index, const Vec3& position, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host || target_index >= kMaxPlayers) return;
+    const auto& target = session_.network_players()[target_index];
+    if (!target.connected || target.level_code.empty()) return;
+    if (target_index == local_global_index_) {
+        if (adapter) adapter->teleport_local_player(position);
+        return;
+    }
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+    w.write_string(target.level_code);
+    w.write_bool(true);
+    w.write_vec3(position);
+    w.write_u8(target_index);
+    w.finalize_header();
+    send_packet_to_peer(target_index, w.bytes());
+}
+
 void CoopNetworkManager::warp_player_to_level(std::uint8_t target_index,
                                               const std::string& level_code,
                                               EngineAdapter* adapter) {
@@ -5059,7 +5077,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.play_sound_cue("CensorPortalSwoosh");
             if (has_pos && level == last_local_level_) {
                 adapter.teleport_local_player(dest);
-                adapter.show_hud_message("[psycoopdx] Summoned beside Host!");
+                adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[psycoopdx] Moved to the start line!"
+                                                                       : "[psycoopdx] Summoned beside Host!");
             } else {
                 pending_cu_entry_ = false;
                 pending_cu_attempts_ = 0;
