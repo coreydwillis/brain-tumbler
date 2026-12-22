@@ -192,7 +192,7 @@ def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatp
 def check_for_update(
     current_tag: str = f"v{VERSION}",
     *,
-    include_prereleases: bool = True,
+    include_prereleases: bool = False,
 ) -> ReleaseUpdate | None:
     """Queries GitHub Releases for a newer version of Psychonauts Launcher."""
     req = urllib.request.Request(

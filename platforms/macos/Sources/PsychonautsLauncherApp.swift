@@ -918,7 +918,14 @@ enum MacLauncherCore {
             let d1 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             return d0 < d1
         }) {
-            controls = readControlsFromProfile(newest)
+            var seeded = readControlsFromProfile(newest)
+            if fixes.uninvert_camera {
+                seeded.modern_cam_horiz = true
+                seeded.modern_cam_vert = true
+                seeded.invert_fp_vert = false
+            }
+            if fixes.disable_smart_camera { seeded.auto_center_camera = false }
+            controls = seeded
         } else {
             controls = ControlSettingsData()
         }
@@ -1376,7 +1383,7 @@ enum MacLauncherCore {
     }
 
     static func checkForUpdate() async throws -> ReleaseUpdate? {
-        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: true)
+        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: false)
     }
 
     /// The newest release of a repository after `newerThan`, with its disk image, or nil
