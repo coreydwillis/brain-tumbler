@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.1" date="2026-12-21">
+      <description>
+        <p>On Windows, the game no longer shows controller prompts when no controller is connected. The launcher now has the same tabs and layout on Windows, macOS and Linux.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-21">
       <description>
         <p>Adds a Play in Multiplayer switch, and installs and updates the PsyCoopDX multiplayer mod from the launcher. Downloads are checked against GitHub's checksum before they're installed.</p>
