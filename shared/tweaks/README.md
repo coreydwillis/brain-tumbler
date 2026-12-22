@@ -1,6 +1,6 @@
 # Shared Cheats, Tweaks and Fixes
 
-The launcher (single player) and PsyCoopDX (multiplayer) have the same cheats, gameplay options and bug fixes. This folder is what keeps them the same. Both repositories have an identical copy.
+The launcher (single player) and PsyCoopDX (multiplayer) have the same cheats, gameplay options and bug fixes. They both use this folder, which keeps them the same.
 
 | File | What it is |
 | :--- | :--- |
@@ -11,9 +11,10 @@ The launcher (single player) and PsyCoopDX (multiplayer) have the same cheats, g
 
 An option, cheat or fix goes into both apps. A repair to one goes here, so both get it.
 
-1. Change `tweaks.lua` and `options.json` in [psychonauts-launcher](https://github.com/coreydwillis/psychonauts-launcher), and add the option to the launcher on Windows, Linux and macOS. The tests fail if one is missing.
-2. Copy this folder into PsyCoopDX and run `python3 scripts/sync_tweaks.py` there.
-3. Add the option to PsyCoopDX's host rules. Its tests fail until every option in `options.json` is there.
+1. Change `tweaks.lua` and `options.json`.
+2. Run `python3 scripts/sync_tweaks.py` and `python3 psychonauts-launcher/scripts/embed_tweaks.py`, which put the code into each app.
+3. Add the option to the launcher on Windows, Linux and macOS. The tests fail if one is missing.
+4. Add the option to PsyCoopDX's host rules. The tests fail until every option in `options.json` is there.
 
 A new fix needs no new option in PsyCoopDX, because its **Fix Known Bugs** turns on all of them.
 

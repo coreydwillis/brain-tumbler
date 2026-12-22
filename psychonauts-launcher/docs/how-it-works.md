@@ -161,7 +161,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |
 
-These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](https://github.com/coreydwillis/psycoopdx). [shared/tweaks](https://github.com/coreydwillis/psychonauts-launcher/tree/main/shared/tweaks) keeps the two the same.
+These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](https://github.com/coreydwillis/psycoopdx). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
 
 ### Cheats
 
