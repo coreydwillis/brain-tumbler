@@ -36,6 +36,8 @@
 - **Fix the camera.** Turn off inverted look controls, stop the camera from auto-swinging behind Raz, and fix the famous "camera spins forever" bug with modern controllers.
 - **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation (DualShock 4 and DualSense), Nintendo Switch, and Steam Deck controllers. Includes hot-plug and multi-slot support, optional Switch A/B and X/Y button swap, matching in-game button prompt packs, and full per-button rebinding.
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
+- **Play your way.** Remove the bears and cougars from camp, protect the harmless animals, take less damage, or get unlimited lives and ammo.
+- **Fix bugs in the original game.** Give Raz back the lines that other characters say for him, and more, on the **Fixes** tab.
 - **Play online with friends.** Turn on **Play in Multiplayer** to start the [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) multiplayer mod with the same settings. The launcher can download and install it for you.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
@@ -80,7 +82,8 @@ Then open **Psychonauts Launcher** from your app menu. If you use [Nebula](https
 
 1. **Open Psychonauts Launcher.** It looks for your game automatically. If it doesn't find it, choose the folder where *Psychonauts* is installed.
 2. **Pick your settings.** Start with your screen resolution. If you play with a controller, open the **Camera & Controls** tab to pick the **Modern Controller** layout, choose a button prompt pack (Xbox, PlayStation, Nintendo Switch, or Original), and toggle Switch A/B and X/Y button swap if needed.
-3. **Click Play.** Your settings are saved, so next time you can just click **Play**.
+3. **Change the rules, if you like.** The **Gameplay** and **Fixes** tabs have optional tweaks and bug fixes. They're for single player and off by default.
+4. **Click Play.** Your settings are saved, so next time you can just click **Play**.
 
 ### Play Online
 

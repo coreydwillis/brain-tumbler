@@ -27,6 +27,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <time.h>
+#include "../shared/psysymbols.h"
+#include "../shared/psytweaks.h"
 
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
@@ -83,6 +87,7 @@ typedef void *(*fn_GameApp_GetCurrentCamera)(void *app);
 typedef void *(*fn_GameApp_GetSceneManager)(void *app);
 typedef void  (*fn_GameApp_SetAnisotropyLevel)(void *app, float level);
 typedef void *(*fn_ESceneManager_GetCurrentScene)(void *mgr);
+typedef void *(*fn_GetGlobalState)(void *vm);
 typedef float (*fn_ECamera_GetViewportFarZ)(void *cam);
 typedef void  (*fn_ECamera_SetViewportFarZ)(void *cam, float farz);
 typedef float (*fn_ECamera_GetFieldOfView)(void *cam);
@@ -98,7 +103,7 @@ typedef uint32_t (*fn_CreateBitmapTexture)(
 static int   g_initialized = 0;
 static int   g_is_psychonauts = 0;
 
-/* Configuration parsed from PSY_GFX_* and PSY_CAM_* environment variables */
+/* Configuration parsed from PSY_GFX_*, PSY_CAM_* and PSY_TWEAKS environment variables */
 static int   g_lod_mode = LOD_DEFAULT;
 static float g_draw_dist_scale = 1.0f;
 static int   g_fog_mode = FOG_DEFAULT;
@@ -134,6 +139,13 @@ static float  g_gl_alpha_ref = 0.0f;
 static GLuint g_gl_draw_fbo = 0;
 static int    g_gl_a2c_active = 0;
 static int    g_gl_dlsym_wrapped = 0;
+
+/* Gameplay options and original-game fixes (native/shared/tweaks.lua) */
+static PsyLua g_lua;
+static void **sym_ScriptVM = NULL;
+static fn_GetGlobalState sym_GetGlobalState = NULL;
+static int g_tweaks_failed = 0;
+static struct timespec g_tweaks_last;
 
 /* Resolved Psychonauts engine symbols */
 static void **sym_gGameApp = NULL;
@@ -591,8 +603,41 @@ static void apply_frame_enhancements(void *self_app) {
     }
 }
 
+static void resolve_tweaks(void) {
+    if (!psytweaks_enabled()) return;
+    sym_ScriptVM       = (void **)psy_find_symbol("_ZN9EScriptVM12m_spScriptVME");
+    sym_GetGlobalState = (fn_GetGlobalState)psy_find_symbol("_ZN9EScriptVM14GetGlobalStateEv");
+    g_lua.gettop    = (int (*)(void *))psy_find_symbol("lua_gettop");
+    g_lua.settop    = (void (*)(void *, int))psy_find_symbol("lua_settop");
+    g_lua.getglobal = (void (*)(void *, const char *))psy_find_symbol("lua_getglobal");
+    g_lua.type      = (int (*)(void *, int))psy_find_symbol("lua_type");
+    g_lua.dostring  = (int (*)(void *, const char *))psy_find_symbol("lua_dostring");
+}
+
+/* Runs the tweaks about once a second. Only the main thread may use Lua, because the loading
+ * screen can draw from another thread while a level's scripts are being set up. */
+static void run_tweaks(void) {
+    if (!psytweaks_enabled() || g_tweaks_failed || !is_valid_ptr(sym_ScriptVM) || !sym_GetGlobalState) return;
+    if (!pthread_main_np()) return;
+
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    double since = (double)(now.tv_sec - g_tweaks_last.tv_sec) + (double)(now.tv_nsec - g_tweaks_last.tv_nsec) / 1e9;
+    if (since >= 0.0 && since < 1.0) return;
+    g_tweaks_last = now;
+
+    void *vm = *sym_ScriptVM;
+    void *L = is_valid_ptr(vm) ? sym_GetGlobalState(vm) : NULL;
+    if (!is_valid_ptr(L)) return;
+    if (psytweaks_run(&g_lua, L) < 0) {
+        g_tweaks_failed = 1;
+        write_diag_log("[psygraphics-macos] tweaks turned off: the script did not run\n", 0);
+    }
+}
+
 static void hook_RenderFrame(void *self) {
     apply_frame_enhancements(self);
+    run_tweaks();
     if (orig_RenderFrame) {
         orig_RenderFrame(self);
     }
@@ -947,7 +992,10 @@ static void psygraphics_init(void) {
     v = getenv("PSY_CAM_NO_AUTO_LEVEL");
     if (v && *v) g_cam_no_auto_level = (atoi(v) != 0) ? 1 : 0;
 
+    psytweaks_configure(getenv("PSY_TWEAKS"));
+
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
+    if (!sym_gGameApp && psytweaks_enabled()) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
     if (!sym_gGameApp) {
         g_is_psychonauts = 0;
         return;
@@ -964,6 +1012,8 @@ static void psygraphics_init(void) {
     sym_SetViewportFarZ    = (fn_ECamera_SetViewportFarZ)dlsym(RTLD_DEFAULT, "_ZN7ECamera15SetViewportFarZEf");
     sym_GetFieldOfView     = (fn_ECamera_GetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14GetFieldOfViewEv");
     sym_SetFieldOfView     = (fn_ECamera_SetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14SetFieldOfViewEffff");
+
+    resolve_tweaks();
 
     /* Install engine hooks */
     void *p_rf = dlsym(RTLD_DEFAULT, "_ZN7GameApp11RenderFrameEv");
@@ -1059,7 +1109,7 @@ static void psygraphics_init(void) {
     char buf[512];
     snprintf(
         buf, sizeof(buf),
-        "[psygraphics-macos] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d(%d) hooks[rf=%d cbt=%d lod=%d cull=%d frz=%d farz=%d fov=%d pfx=%d]\n",
+        "[psygraphics-macos] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d(%d) hooks[rf=%d cbt=%d lod=%d cull=%d frz=%d farz=%d fov=%d pfx=%d] tweaks=%s lua=%d\n",
         (int)getpid(), g_lod_mode, g_draw_dist_scale, g_fog_mode, g_af_level, g_mip_bias,
         g_fov_override, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
         g_no_bloom, g_no_motion_blur, g_no_distortion,
@@ -1071,7 +1121,8 @@ static void psygraphics_init(void) {
         orig_FreezeProcessFrame != NULL ? 1 : 0,
         orig_SetViewportFarZ != NULL ? 1 : 0,
         orig_SetFieldOfView != NULL ? 1 : 0,
-        g_postfx_patched
+        g_postfx_patched,
+        psytweaks_enabled() ? g_psy_tweaks : "off", (g_lua.dostring && sym_ScriptVM) ? 1 : 0
     );
     write_diag_log(buf, 0);
 }
@@ -1082,6 +1133,7 @@ static CGLError psy_CGLFlushDrawable(CGLContextObj ctx) {
         /* Fallback when inline RenderFrame hook is unavailable (e.g. Hardened Runtime RX restriction) */
         if (orig_RenderFrame == NULL && g_flush_count >= 5) {
             apply_frame_enhancements(NULL);
+            run_tweaks();
         }
     }
     return CGLFlushDrawable(ctx);

@@ -317,10 +317,12 @@ def build_linux_graphics_env(
     existing_ld_preload: str | None = None,
     no_auto_level_camera: bool = False,
     fix_wayland_textinput: bool = False,
+    tweaks: str = "",
 ) -> dict[str, str]:
     """Build environment variables to activate libpsygraphics.so on Linux."""
     needs_gfx = enh is not None and enh.needs_native_hook()
-    if not sys.platform.startswith("linux") or (not needs_gfx and not no_auto_level_camera and not fix_wayland_textinput):
+    needed = needs_gfx or no_auto_level_camera or fix_wayland_textinput or bool(tweaks)
+    if not sys.platform.startswith("linux") or not needed:
         return {}
     so_path = stage_linux_graphics_library(data_dir=data_dir)
     if so_path is None:
@@ -331,6 +333,8 @@ def build_linux_graphics_env(
         env["PSY_CAM_NO_AUTO_LEVEL"] = "1"
     if fix_wayland_textinput:
         env["PSY_WAYLAND_FIX_TEXTINPUT"] = "1"
+    if tweaks:
+        env["PSY_TWEAKS"] = tweaks
 
     preload = str(so_path)
     existing = (existing_ld_preload if existing_ld_preload is not None else os.environ.get("LD_PRELOAD", "")).strip()
@@ -367,7 +371,11 @@ def _is_our_windows_proxy(dll_path: Path) -> bool:
         return False
 
 
-def sync_windows_d3d9_proxy(game_dir: Path | str | None, enh: EnhancedGraphicsSettings | None) -> bool:
+def sync_windows_d3d9_proxy(
+    game_dir: Path | str | None,
+    enh: EnhancedGraphicsSettings | None,
+    tweaks: str = "",
+) -> bool:
     """Install or remove the Windows d3d9.dll proxy and psygraphics.ini inside game_dir.
 
     Never overwrites or removes a third-party d3d9.dll (such as ReShade or dgVoodoo2).
@@ -381,7 +389,7 @@ def sync_windows_d3d9_proxy(game_dir: Path | str | None, enh: EnhancedGraphicsSe
     dst_dll = gdir / "d3d9.dll"
     dst_ini = gdir / "psygraphics.ini"
 
-    if enh is None or not enh.needs_native_hook():
+    if (enh is None or not enh.needs_native_hook()) and not tweaks:
         if dst_dll.is_file() and _is_our_windows_proxy(dst_dll):
             try:
                 dst_dll.unlink()
@@ -410,8 +418,10 @@ def sync_windows_d3d9_proxy(game_dir: Path | str | None, enh: EnhancedGraphicsSe
         ):
             shutil.copy2(src_dll, dst_dll)
         lines = ["[EnhancedGraphics]"]
-        for k, v in build_graphics_env_vars(enh).items():
+        for k, v in build_graphics_env_vars(enh or EnhancedGraphicsSettings()).items():
             lines.append(f"{k}={v}")
+        if tweaks:
+            lines.append(f"PSY_TWEAKS={tweaks}")
         dst_ini.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return True
     except OSError:

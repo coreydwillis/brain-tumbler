@@ -33,6 +33,18 @@ for attempt in {1..30}; do
             echo "Ctrl+2 didn't change the tab"
             exit 1
         fi
+        # Ctrl+3 and Ctrl+4 open the other two
+        last=captures/linux-controls.png
+        for tab in 3:gameplay 4:fixes; do
+            xdotool key "ctrl+${tab%%:*}"
+            sleep 2
+            import -window "$window" "captures/linux-${tab#*:}.png"
+            if cmp -s "$last" "captures/linux-${tab#*:}.png"; then
+                echo "Ctrl+${tab%%:*} didn't change the tab"
+                exit 1
+            fi
+            last="captures/linux-${tab#*:}.png"
+        done
         # A narrow window moves the tabs to the bottom
         xdotool windowsize "$window" 560 760
         sleep 2

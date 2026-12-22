@@ -9,6 +9,8 @@ This page is for the curious. It explains exactly what Psychonauts Launcher chan
 - [Display and Graphics Quality](#display-and-graphics-quality)
 - [Camera and Controls](#camera-and-controls)
 - [Finding Your Game](#finding-your-game)
+- [Gameplay Options](#gameplay-options)
+- [Original Game Fixes](#original-game-fixes)
 - [Compatibility Fixes](#compatibility-fixes)
 - [The Graphics Enhancer](#the-graphics-enhancer)
 - [Automatic Updates](#automatic-updates)
@@ -46,7 +48,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -138,7 +140,40 @@ If your bindings don't match any layout, the launcher shows **Custom**. Rebindin
 
 If your game is somewhere else, pick the folder manually. On Linux you can also pass `--game-dir PATH`.
 
+## Gameplay Options
+
+These are on the **Gameplay** tab. They're all off by default, so the game plays as it did in 2005.
+
+| Option | What it does | Name |
+| :--- | :--- | :--- |
+| **Hostile Animals at Camp** (on by default) | Turned off, bears and cougars are removed from Whispering Rock as they appear. | `no_predators` |
+| **Protect Harmless Animals** | Squirrels, small birds, and seagulls ignore punches, PSI Blast, Telekinesis, and Pyrokinesis. The squirrel that holds an acorn isn't included, because Raz has to take it. The Holiday Dinner achievement needs this off. | `protect_animals` |
+| **Damage Taken** | Half or none. Health is counted in whole points, so with **Half** a hit of 1 point counts every second time. | `half_damage`, `no_damage` |
+| **Regenerate Health** | Starts the healing timer that the game itself uses at a high rank. | `regenerate_health` |
+| **Unlimited Lives** | Refills the astral projection layers. | `unlimited_lives` |
+| **Unlimited PSI Blast and Confusion** | Refills the ammo. | `unlimited_ammo` |
+
+## Original Game Fixes
+
+These are bugs in the game's own scripts. They're on the **Fixes** tab, and off by default until they've had more play-testing.
+
+| Fix | The bug | Name |
+| :--- | :--- | :--- |
+| **Raz Speaks His Own Lines** | When Raz shows an item to Boyd the milkman or Dr. Loboto, the other character says Raz's replies. Their lines are stored in a plain list, but the game expects a list of groups and loses the speaker. [Also described on The Cutting Room Floor](https://www.tcrf.net/Bugs:Psychonauts). | `fix_raz_lines` |
+| **Fred's Missing Comments** | Fred has comments about his gnome, teddy bear, and gurney wheel, but the game looks them up under the wrong names. | `fix_fred_props` |
+| **Butcher's Leftover Flames** | Turning off the Butcher's cleaver fire checks a variable that doesn't exist, so it lights the fire again. | `fix_cleaver_fire` |
+
+### How they work
+
+The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `native/shared/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, and macOS. No game file or save is changed directly, and with nothing turned on the script never runs.
+
+In multiplayer the script does nothing, because the host picks the rules in PsyCoopDX.
+
+The library finds the game's Lua functions by name on Linux and macOS, and by their code on Windows. If it can't find them, `psygraphics.log` says `lua=0`, and these options have no effect.
+
 ## Compatibility Fixes
+
+These are on the **Fixes** tab too.
 
 ### Linux and Steam Deck
 
@@ -180,7 +215,7 @@ The graphics enhancer is an optional native library that loads into the game and
 | macOS | `libpsygraphics.dylib` (universal) | `DYLD_INSERT_LIBRARIES` |
 | Windows | `psygraphics_d3d9.dll`, installed as `d3d9.dll` in the game folder | Direct3D 9 proxy DLL that forwards to the real system `d3d9.dll` |
 
-Settings are passed as `PSY_GFX_*` environment variables. On Windows they are also written to `psygraphics.ini` in the game folder, so the enhancer works even when the game is started from Steam or GOG.
+Settings are passed as `PSY_GFX_*` environment variables, plus `PSY_TWEAKS` for the [gameplay options](#gameplay-options) and [game fixes](#original-game-fixes). On Windows they are also written to `psygraphics.ini` in the game folder, so the enhancer works even when the game is started from Steam or GOG.
 
 ### Options
 
@@ -212,7 +247,7 @@ Settings are passed as `PSY_GFX_*` environment variables. On Windows they are al
 ### Safety
 
 - On Windows, the launcher only installs or removes a `d3d9.dll` that contains its own `PSYGRAPHICS_D3D9_PROXY_V1` marker. A `d3d9.dll` from another mod (such as ReShade or DXVK) is never overwritten or deleted.
-- When every enhancer option is back at default on Windows, the DLL and `psygraphics.ini` are removed from the game folder.
+- When every enhancer option is back at default and no gameplay option or game fix is on, the DLL and `psygraphics.ini` are removed from the game folder.
 - Each platform writes a log: `~/.local/share/Psychonauts/psygraphics.log` (Linux), `~/Library/Application Support/Psychonauts/psygraphics.log` (macOS), or `<game>\psygraphics.log` (Windows).
 
 ## Automatic Updates

@@ -21,6 +21,11 @@ class ModernizationFixes:
     disable_smart_camera: bool = True
     fix_controller_spin: bool = True
 
+    # Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
+    fix_raz_lines: bool = False
+    fix_fred_props: bool = False
+    fix_cleaver_fire: bool = False
+
     # Linux-specific
     linux_use_system_openal: bool = False
     linux_audio_driver: str = "auto"  # "auto" | "pulse" | "alsa" (SDL 1.2 driver names)
@@ -47,6 +52,9 @@ class ModernizationFixes:
             uninvert_camera=bool(data.get("uninvert_camera", defaults.uninvert_camera)),
             disable_smart_camera=bool(data.get("disable_smart_camera", defaults.disable_smart_camera)),
             fix_controller_spin=bool(data.get("fix_controller_spin", defaults.fix_controller_spin)),
+            fix_raz_lines=bool(data.get("fix_raz_lines", defaults.fix_raz_lines)),
+            fix_fred_props=bool(data.get("fix_fred_props", defaults.fix_fred_props)),
+            fix_cleaver_fire=bool(data.get("fix_cleaver_fire", defaults.fix_cleaver_fire)),
             linux_use_system_openal=bool(data.get("linux_use_system_openal", defaults.linux_use_system_openal)),
             linux_audio_driver=audio,
             windows_high_dpi_fix=bool(data.get("windows_high_dpi_fix", defaults.windows_high_dpi_fix)),

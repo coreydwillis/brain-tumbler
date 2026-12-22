@@ -7,6 +7,8 @@ import SwiftUI
 enum LauncherTab: String, CaseIterable, Identifiable {
     case display = "Display & Launch"
     case controls = "Camera & Controls"
+    case gameplay = "Gameplay"
+    case fixes = "Fixes"
 
     var id: String { rawValue }
 
@@ -14,6 +16,8 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         switch self {
         case .display: return "display"
         case .controls: return "gamecontroller"
+        case .gameplay: return "slider.horizontal.3"
+        case .fixes: return "wrench.and.screwdriver"
         }
     }
 
@@ -21,6 +25,8 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         switch self {
         case .display: return "1"
         case .controls: return "2"
+        case .gameplay: return "3"
+        case .fixes: return "4"
         }
     }
 }
@@ -43,6 +49,40 @@ struct ModernizationFixesData: Codable, Equatable {
     var fix_controller_spin: Bool = true
     var macos_disable_retina_hidpi: Bool = false
     var macos_disable_steam_overlay: Bool = true
+    // Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
+    var fix_raz_lines: Bool = false
+    var fix_fred_props: Bool = false
+    var fix_cleaver_fire: Bool = false
+}
+
+/// Single-player options. The defaults are the original game.
+struct GameplayData: Equatable {
+    static let damageLevels = ["normal", "half", "none"]
+
+    var hostile_camp_animals: Bool = true
+    var protect_animals: Bool = false
+    var damage_taken: String = "normal"
+    var regenerate_health: Bool = false
+    var unlimited_lives: Bool = false
+    var unlimited_ammo: Bool = false
+
+    /// The PSY_TWEAKS value, which is empty when the game should run unchanged.
+    /// The names are the ones that native/shared/tweaks.lua checks.
+    func tweakList(fixes: ModernizationFixesData) -> String {
+        let options: [(String, Bool)] = [
+            ("no_predators", !hostile_camp_animals),
+            ("protect_animals", protect_animals),
+            ("half_damage", damage_taken == "half"),
+            ("no_damage", damage_taken == "none"),
+            ("regenerate_health", regenerate_health),
+            ("unlimited_lives", unlimited_lives),
+            ("unlimited_ammo", unlimited_ammo),
+            ("fix_raz_lines", fixes.fix_raz_lines),
+            ("fix_fred_props", fixes.fix_fred_props),
+            ("fix_cleaver_fire", fixes.fix_cleaver_fire),
+        ]
+        return options.filter { $0.1 }.map { $0.0 }.joined(separator: ",")
+    }
 }
 
 struct EnhancedGraphicsData: Codable, Equatable {
@@ -838,6 +878,7 @@ enum MacLauncherCore {
         fixes: ModernizationFixesData,
         controls: ControlSettingsData,
         enhancedGraphics: EnhancedGraphicsData,
+        gameplay: GameplayData,
         gameDir: String,
         extraArgs: String,
         multiplayer: Bool,
@@ -850,6 +891,7 @@ enum MacLauncherCore {
         var fixes = ModernizationFixesData()
         var loadedControls: ControlSettingsData? = nil
         var enhancedGraphics = EnhancedGraphicsData()
+        var gameplay = GameplayData()
 
         if let data = try? Data(contentsOf: launcherConfigURL),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -862,6 +904,19 @@ enum MacLauncherCore {
                 if let v = f["fix_controller_spin"] as? Bool { fixes.fix_controller_spin = v }
                 if let v = f["macos_disable_retina_hidpi"] as? Bool { fixes.macos_disable_retina_hidpi = v }
                 if let v = f["macos_disable_steam_overlay"] as? Bool { fixes.macos_disable_steam_overlay = v }
+                if let v = f["fix_raz_lines"] as? Bool { fixes.fix_raz_lines = v }
+                if let v = f["fix_fred_props"] as? Bool { fixes.fix_fred_props = v }
+                if let v = f["fix_cleaver_fire"] as? Bool { fixes.fix_cleaver_fire = v }
+            }
+            if let g = json["gameplay"] as? [String: Any] {
+                if let v = g["hostile_camp_animals"] as? Bool { gameplay.hostile_camp_animals = v }
+                if let v = g["protect_animals"] as? Bool { gameplay.protect_animals = v }
+                if let v = g["damage_taken"] as? String, GameplayData.damageLevels.contains(v) {
+                    gameplay.damage_taken = v
+                }
+                if let v = g["regenerate_health"] as? Bool { gameplay.regenerate_health = v }
+                if let v = g["unlimited_lives"] as? Bool { gameplay.unlimited_lives = v }
+                if let v = g["unlimited_ammo"] as? Bool { gameplay.unlimited_ammo = v }
             }
             if let cDict = json["controls"] as? [String: Any],
                let cData = try? JSONSerialization.data(withJSONObject: cDict),
@@ -931,7 +986,7 @@ enum MacLauncherCore {
         }
 
         let names = listProfileNames(gameDir: gameDir)
-        return (settings, fixes, controls, enhancedGraphics, gameDir, extraArgs, multiplayer, inis.count, names)
+        return (settings, fixes, controls, enhancedGraphics, gameplay, gameDir, extraArgs, multiplayer, inis.count, names)
     }
 
     static func saveAll(
@@ -939,6 +994,7 @@ enum MacLauncherCore {
         fixes: ModernizationFixesData,
         controls: ControlSettingsData,
         enhancedGraphics: EnhancedGraphicsData,
+        gameplay: GameplayData,
         gameDir: String,
         extraArgs: String,
         multiplayer: Bool
@@ -960,7 +1016,18 @@ enum MacLauncherCore {
                 "fix_controller_spin": syncedFixes.fix_controller_spin,
                 "macos_disable_retina_hidpi": syncedFixes.macos_disable_retina_hidpi,
                 "macos_disable_steam_overlay": syncedFixes.macos_disable_steam_overlay,
+                "fix_raz_lines": syncedFixes.fix_raz_lines,
+                "fix_fred_props": syncedFixes.fix_fred_props,
+                "fix_cleaver_fire": syncedFixes.fix_cleaver_fire,
             ],
+            "gameplay": [
+                "hostile_camp_animals": gameplay.hostile_camp_animals,
+                "protect_animals": gameplay.protect_animals,
+                "damage_taken": gameplay.damage_taken,
+                "regenerate_health": gameplay.regenerate_health,
+                "unlimited_lives": gameplay.unlimited_lives,
+                "unlimited_ammo": gameplay.unlimited_ammo,
+            ] as [String: Any],
             "controls": [
                 "modern_cam_horiz": controls.modern_cam_horiz,
                 "modern_cam_vert": controls.modern_cam_vert,
@@ -1285,6 +1352,7 @@ enum MacLauncherCore {
         fixes: ModernizationFixesData,
         controls: ControlSettingsData,
         enhancedGraphics: EnhancedGraphicsData,
+        gameplay: GameplayData,
         extraArgs: String
     ) throws -> pid_t {
         _ = try saveAll(
@@ -1292,6 +1360,7 @@ enum MacLauncherCore {
             fixes: fixes,
             controls: controls,
             enhancedGraphics: enhancedGraphics,
+            gameplay: gameplay,
             gameDir: gameDir,
             extraArgs: extraArgs,
             multiplayer: false
@@ -1320,7 +1389,8 @@ enum MacLauncherCore {
             env["SteamNoOverlayUIDrawing"] = "1"
             env.removeValue(forKey: "DYLD_INSERT_LIBRARIES")
         }
-        let needsNativeHook = !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch
+        let tweaks = gameplay.tweakList(fixes: fixes)
+        let needsNativeHook = !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch || !tweaks.isEmpty
         if needsNativeHook,
            let dylibURL = Bundle.main.resourceURL?.appendingPathComponent("libpsygraphics.dylib"),
            FileManager.default.fileExists(atPath: dylibURL.path) {
@@ -1329,6 +1399,9 @@ enum MacLauncherCore {
             }
             if !controls.auto_level_camera_pitch {
                 env["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+            }
+            if !tweaks.isEmpty {
+                env["PSY_TWEAKS"] = tweaks
             }
             if let existing = env["DYLD_INSERT_LIBRARIES"], !existing.isEmpty {
                 env["DYLD_INSERT_LIBRARIES"] = "\(dylibURL.path):\(existing)"
@@ -1649,6 +1722,7 @@ struct ContentView: View {
     @State private var fixes = ModernizationFixesData()
     @State private var controls = ControlSettingsData()
     @State private var enhancedGraphics = EnhancedGraphicsData()
+    @State private var gameplay = GameplayData()
     @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1280"
     @State private var customHeightText = "800"
@@ -1729,6 +1803,7 @@ struct ContentView: View {
         .onChange(of: fixes) { _, _ in scheduleAutoSave() }
         .onChange(of: controls) { _, _ in scheduleAutoSave() }
         .onChange(of: enhancedGraphics) { _, _ in scheduleAutoSave() }
+        .onChange(of: gameplay) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
         .onChange(of: multiplayer) { _, _ in scheduleAutoSave() }
@@ -1770,7 +1845,7 @@ struct ContentView: View {
                         .font(.title2.weight(.bold))
                     StatusPill(text: "Experimental", tint: .orange)
                 }
-                Text("Display, graphics, camera, and controls configurator - v\(MacLauncherCore.currentVersion)")
+                Text("Display, controls, gameplay, and fixes - v\(MacLauncherCore.currentVersion)")
                     .font(.subheadline)
                     .lineLimit(1)
             }
@@ -1885,10 +1960,11 @@ struct ContentView: View {
                     .padding(.vertical, 3)
                 }
 
-                if activeTab == .display {
-                    displayTabSections
-                } else {
-                    controlsTabSections
+                switch activeTab {
+                case .display: displayTabSections
+                case .controls: controlsTabSections
+                case .gameplay: gameplayTabSections
+                case .fixes: fixesTabSections
                 }
             }
             .formStyle(.grouped)
@@ -2090,11 +2166,6 @@ struct ContentView: View {
             }
         }
 
-        Section("macOS Compatibility") {
-            Toggle("Disable Retina HiDPI Scaling (Optional, enable if cursor is offset)", isOn: $fixes.macos_disable_retina_hidpi)
-            Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
-        }
-
         Section("Game") {
             HStack {
                 TextField("Psychonauts Folder or .app", text: $gameDir)
@@ -2104,6 +2175,73 @@ struct ContentView: View {
             Text("Settings: \(MacLauncherCore.displaySettingsURL.path)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private func toggle(_ title: String, _ detail: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title)
+            Text(detail)
+        }
+    }
+
+    @ViewBuilder
+    private var gameplayTabSections: some View {
+        Section {
+            toggle("Hostile Animals at Camp",
+                   "Turn off to remove the bears and cougars from Whispering Rock.",
+                   isOn: $gameplay.hostile_camp_animals)
+            toggle("Protect Harmless Animals",
+                   "Squirrels, birds, and seagulls can't be hurt. The Holiday Dinner achievement needs this off.",
+                   isOn: $gameplay.protect_animals)
+        } header: {
+            Text("Animals")
+        } footer: {
+            Text("Gameplay options are for single player. In multiplayer, the host picks the rules.")
+        }
+
+        Section("Raz") {
+            Picker(selection: $gameplay.damage_taken) {
+                Text("Normal").tag("normal")
+                Text("Half").tag("half")
+                Text("None").tag("none")
+            } label: {
+                Text("Damage Taken")
+                Text("How much health Raz loses when he gets hurt.")
+            }
+            toggle("Regenerate Health",
+                   "Raz slowly heals, as he does at a high rank.",
+                   isOn: $gameplay.regenerate_health)
+            toggle("Unlimited Lives",
+                   "Raz is never thrown out of a mind for running out of lives.",
+                   isOn: $gameplay.unlimited_lives)
+            toggle("Unlimited PSI Blast and Confusion",
+                   "Ammo refills by itself.",
+                   isOn: $gameplay.unlimited_ammo)
+        }
+    }
+
+    @ViewBuilder
+    private var fixesTabSections: some View {
+        Section {
+            toggle("Raz Speaks His Own Lines",
+                   "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him.",
+                   isOn: $fixes.fix_raz_lines)
+            toggle("Fred's Missing Comments",
+                   "Fred talks about his gnome, teddy bear, and gurney wheel when you use them.",
+                   isOn: $fixes.fix_fred_props)
+            toggle("Butcher's Leftover Flames",
+                   "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
+                   isOn: $fixes.fix_cleaver_fire)
+        } header: {
+            Text("Original Game Bugs")
+        } footer: {
+            Text("Fixed while the game runs, in single player. The game's files aren't changed.")
+        }
+
+        Section("macOS Compatibility") {
+            Toggle("Disable Retina HiDPI Scaling (Optional, enable if cursor is offset)", isOn: $fixes.macos_disable_retina_hidpi)
+            Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
         }
     }
 
@@ -2309,6 +2447,7 @@ struct ContentView: View {
         fixes = loaded.fixes
         controls = loaded.controls
         enhancedGraphics = loaded.enhancedGraphics
+        gameplay = loaded.gameplay
         gameDir = loaded.gameDir
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
@@ -2369,6 +2508,7 @@ struct ContentView: View {
         }
         fixes = ModernizationFixesData()
         enhancedGraphics = EnhancedGraphicsData()
+        gameplay = GameplayData()
         controls = ControlSettingsData(
             keyboard_bindings: ControlPresets.modernKeyboard,
             gamepad_bindings: ControlPresets.modernGamepad
@@ -2396,6 +2536,7 @@ struct ContentView: View {
             macos_disable_steam_overlay: false
         )
         enhancedGraphics = EnhancedGraphicsData()
+        gameplay = GameplayData()
         controls = ControlSettingsData(
             modern_cam_horiz: false,
             modern_cam_vert: false,
@@ -2441,6 +2582,7 @@ struct ContentView: View {
                 fixes: fixes,
                 controls: controls,
                 enhancedGraphics: enhancedGraphics,
+                gameplay: gameplay,
                 gameDir: gameDir,
                 extraArgs: extraArgs,
                 multiplayer: multiplayer
@@ -2549,6 +2691,7 @@ struct ContentView: View {
                 fixes: fixes,
                 controls: controls,
                 enhancedGraphics: enhancedGraphics,
+                gameplay: gameplay,
                 extraArgs: extraArgs
             )
             showToast("Launching Psychonauts…")

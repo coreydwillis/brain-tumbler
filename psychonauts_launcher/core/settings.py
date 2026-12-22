@@ -19,6 +19,7 @@ from .controller_prompts import (
     build_sdl_gamecontroller_config,
 )
 from .controls import ControlSettings, read_controls_from_profile_ini
+from .gameplay import GameplaySettings, build_tweak_list, load_gameplay_settings
 from .graphics import (
     EnhancedGraphicsSettings,
     build_graphics_env_vars,
@@ -404,6 +405,7 @@ def launch_psychonauts(
     fixes: ModernizationFixes | None = None,
     controls: ControlSettings | None = None,
     enhanced_graphics: EnhancedGraphicsSettings | None = None,
+    gameplay: GameplaySettings | None = None,
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
     os_name = current_os()
@@ -416,6 +418,10 @@ def launch_psychonauts(
         enhanced_graphics
         if enhanced_graphics is not None
         else load_enhanced_graphics(cfg)
+    )
+    tweaks = build_tweak_list(
+        gameplay if gameplay is not None else load_gameplay_settings(cfg),
+        active_fixes,
     )
 
     # Apply universal profile .ini modernization fixes & control bindings before launching
@@ -446,8 +452,9 @@ def launch_psychonauts(
         for k in os_env_unset:
             env.pop(k, None)
         env.update(os_env_set)
-        if sync_windows_d3d9_proxy(game_dir, active_gfx):
+        if sync_windows_d3d9_proxy(game_dir, active_gfx, tweaks):
             env.update(build_graphics_env_vars(active_gfx))
+            env["PSY_TWEAKS"] = tweaks
         proc = subprocess.Popen(
             cmd,
             cwd=str(game_dir),
@@ -557,6 +564,7 @@ def launch_psychonauts(
             existing_ld_preload=env_overrides.get("LD_PRELOAD") or os.environ.get("LD_PRELOAD", ""),
             no_auto_level_camera=no_auto_level,
             fix_wayland_textinput=using_wayland,
+            tweaks=tweaks,
         )
         if gfx_env:
             if enable_gs and "--" in raw_cmd:

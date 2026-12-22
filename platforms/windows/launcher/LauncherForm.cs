@@ -77,8 +77,15 @@ namespace PsychonautsLauncher
         readonly Dictionary<string, FluentCombo> kbCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
-        // Compatibility & Game
+        // Gameplay
+        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo;
+        FluentCombo cbDamage;
+
+        // Fixes
+        ToggleSwitch tgRazLines, tgFredProps, tgCleaverFire;
         ToggleSwitch tgHighDpi, tgCompatMode, tgLimitCpu;
+
+        // Game
         TextField tbGameDir, tbExtraArgs;
 
         // Multiplayer (PsyCoopDX)
@@ -232,7 +239,7 @@ namespace PsychonautsLauncher
             hero.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             hero.Paint += (o, e) => Banner.Paint(e.Graphics, hero.ClientRectangle, Theme.Window,
                 ProductInfo.Kicker, ProductInfo.Name,
-                "Display, graphics, camera, and controls configurator - v" + ProductInfo.Version);
+                "Display, controls, gameplay, and fixes - v" + ProductInfo.Version);
             Controls.Add(hero);
             var menuButton = Theme.Button("Menu", false, Theme.GlyphChevronDown).Fit(90);
             menuButton.Location = new Point(hero.Width - menuButton.Width - 12, 24);
@@ -261,6 +268,8 @@ namespace PsychonautsLauncher
             BuildBottomBar();
             AddPage("Display & Launch", Theme.GlyphDisplay, "display", BuildDisplayPage());
             AddPage("Camera & Controls", Theme.GlyphGamepad, "controls", BuildControlsPage());
+            AddPage("Gameplay", Theme.GlyphPuzzle, "gameplay", BuildGameplayPage());
+            AddPage("Fixes", Theme.GlyphSettings, "fixes", BuildFixesPage());
         }
 
         void BuildBottomBar()
@@ -563,12 +572,6 @@ namespace PsychonautsLauncher
             dirCard.Controls.Add(btnBrowse);
             y += 74;
 
-            y = AddHeading(page, "Windows Compatibility", y);
-            y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
-            y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
-            y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
-
-            y += 8;
             y = AddHeading(page, "Extra Launch Arguments", y);
             var argsCard = AddCard(page, y, 64);
             tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -721,6 +724,54 @@ namespace PsychonautsLauncher
             return page;
         }
 
+        int AddNote(Surface page, int y, string text)
+        {
+            page.Controls.Add(new InfoBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 52),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Severity = Severity.Info,
+                Text = text,
+            });
+            return y + 60;
+        }
+
+        Surface BuildGameplayPage()
+        {
+            var page = NewPage();
+            int y = AddNote(page, 4, "Gameplay options are for single player. In multiplayer, the host picks the rules.");
+
+            y = AddHeading(page, "Animals", y);
+            y = AddToggleRow(page, y, "Hostile Animals at Camp", "Turn off to remove the bears and cougars from Whispering Rock", out tgHostileAnimals);
+            y = AddToggleRow(page, y, "Protect Harmless Animals", "They can't be hurt. The Holiday Dinner achievement needs this off", out tgProtectAnimals);
+
+            y += 8;
+            y = AddHeading(page, "Raz", y);
+            y = AddComboRow(page, y, "Damage Taken", "How much health Raz loses when he gets hurt",
+                new[] { "Normal", "Half", "None" }, out cbDamage);
+            y = AddToggleRow(page, y, "Regenerate Health", "Raz slowly heals, as he does at a high rank", out tgRegenHealth);
+            y = AddToggleRow(page, y, "Unlimited Lives", "Raz is never thrown out of a mind for running out of lives", out tgUnlimitedLives);
+            y = AddToggleRow(page, y, "Unlimited PSI Blast and Confusion", "Ammo refills by itself", out tgUnlimitedAmmo);
+            return page;
+        }
+
+        Surface BuildFixesPage()
+        {
+            var page = NewPage();
+            int y = AddHeading(page, "Original Game Bugs", 4);
+            y = AddNote(page, y, "Fixed while the game runs, in single player. The game's files aren't changed.");
+            y = AddToggleRow(page, y, "Raz Speaks His Own Lines", "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him", out tgRazLines);
+            y = AddToggleRow(page, y, "Fred's Missing Comments", "Fred talks about his gnome, teddy bear, and gurney wheel", out tgFredProps);
+            y = AddToggleRow(page, y, "Butcher's Leftover Flames", "The cleaver flames go out when the Butcher leaves", out tgCleaverFire);
+
+            y += 8;
+            y = AddHeading(page, "Windows Compatibility", y);
+            y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
+            y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
+            y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
+            return page;
+        }
+
         void OnBindingChanged(string actionKey, FluentCombo combo, Dictionary<string, string> map, Dictionary<string, FluentCombo> combos, KeyChoice[] options)
         {
             if (loading || combo.SelectedIndex < 0 || combo.SelectedIndex >= options.Length) return;
@@ -842,6 +893,15 @@ namespace PsychonautsLauncher
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
 
+            tgHostileAnimals.Checked = st.Gameplay.HostileCampAnimals;
+            tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
+            cbDamage.SelectedIndex = Math.Max(0, Array.IndexOf(GameplayData.DamageLevels, st.Gameplay.DamageTaken));
+            tgRegenHealth.Checked = st.Gameplay.RegenerateHealth;
+            tgUnlimitedLives.Checked = st.Gameplay.UnlimitedLives;
+            tgUnlimitedAmmo.Checked = st.Gameplay.UnlimitedAmmo;
+            tgRazLines.Checked = st.Fixes.FixRazLines;
+            tgFredProps.Checked = st.Fixes.FixFredProps;
+            tgCleaverFire.Checked = st.Fixes.FixCleaverFire;
             tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
@@ -854,7 +914,7 @@ namespace PsychonautsLauncher
             UpdateStatusBars(st.ValidGame, st.ProfilesFound, st.ProfileNames);
         }
 
-        void Collect(out DisplaySettingsData s, out ModernizationFixesData f, out ControlSettingsData c, out EnhancedGraphicsData eg)
+        void Collect(out DisplaySettingsData s, out ModernizationFixesData f, out ControlSettingsData c, out EnhancedGraphicsData eg, out GameplayData g)
         {
             int w, h;
             if (!int.TryParse(tbWidth.Text.Trim(), out w)) w = 1920;
@@ -877,6 +937,18 @@ namespace PsychonautsLauncher
                 WindowsHighDpiFix = tgHighDpi.Checked,
                 WindowsCompatMode = tgCompatMode.Checked,
                 WindowsLimitCpuCores = tgLimitCpu.Checked,
+                FixRazLines = tgRazLines.Checked,
+                FixFredProps = tgFredProps.Checked,
+                FixCleaverFire = tgCleaverFire.Checked,
+            };
+            g = new GameplayData
+            {
+                HostileCampAnimals = tgHostileAnimals.Checked,
+                ProtectAnimals = tgProtectAnimals.Checked,
+                DamageTaken = GameplayData.DamageLevels[Math.Max(0, cbDamage.SelectedIndex)],
+                RegenerateHealth = tgRegenHealth.Checked,
+                UnlimitedLives = tgUnlimitedLives.Checked,
+                UnlimitedAmmo = tgUnlimitedAmmo.Checked,
             };
             c = new ControlSettingsData
             {
@@ -923,12 +995,12 @@ namespace PsychonautsLauncher
         void SaveImmediate()
         {
             if (loading || !AutomaticChecks) return;
-            DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
-            Collect(out s, out f, out c, out eg);
+            DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
+            Collect(out s, out f, out c, out eg, out g);
             try
             {
                 bool valid; int total; List<string> names;
-                LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), tgMultiplayer.Checked, out valid, out total, out names);
+                LauncherCore.SaveAll(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), tgMultiplayer.Checked, out valid, out total, out names);
                 UpdateStatusBars(valid, total, names);
                 statusLabel.Text = valid ? "Saved. Ready to Play" : "Saved. Game Folder Required";
             }
@@ -974,8 +1046,8 @@ namespace PsychonautsLauncher
 
         void SyncProfiles(bool showStatus)
         {
-            DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
-            Collect(out s, out f, out c, out eg);
+            DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
+            Collect(out s, out f, out c, out eg, out g);
             int total;
             LauncherCore.ApplyProfileFixes(c, f.FixControllerSpin, tbGameDir.Text.Trim(), out total);
             UpdateStatusBars(LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()), total, LauncherCore.ListProfileNames(tbGameDir.Text.Trim()));
@@ -1017,6 +1089,7 @@ namespace PsychonautsLauncher
             foreach (var kv in LauncherCore.ModernGpPreset) gpBindings[kv.Key] = kv.Value;
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
+            SetOriginalGameplay();
             tgHighDpi.Checked = true;
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
@@ -1059,6 +1132,7 @@ namespace PsychonautsLauncher
             foreach (var kv in LauncherCore.ClassicGpPreset) gpBindings[kv.Key] = kv.Value;
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
+            SetOriginalGameplay();
             tgHighDpi.Checked = false;
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
@@ -1067,6 +1141,19 @@ namespace PsychonautsLauncher
             loading = false;
             SaveImmediate();
             statusLabel.Text = "Reset to original Psychonauts (2005) defaults.";
+        }
+
+        void SetOriginalGameplay()
+        {
+            tgHostileAnimals.Checked = true;
+            tgProtectAnimals.Checked = false;
+            cbDamage.SelectedIndex = 0;
+            tgRegenHealth.Checked = false;
+            tgUnlimitedLives.Checked = false;
+            tgUnlimitedAmmo.Checked = false;
+            tgRazLines.Checked = false;
+            tgFredProps.Checked = false;
+            tgCleaverFire.Checked = false;
         }
 
         void ResetGraphicsDefaults()
@@ -1101,14 +1188,14 @@ namespace PsychonautsLauncher
         {
             try
             {
-                DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
-                Collect(out s, out f, out c, out eg);
+                DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
+                Collect(out s, out f, out c, out eg, out g);
                 if (tgMultiplayer.Checked)
                 {
                     PlayMultiplayer();
                     return;
                 }
-                LauncherCore.LaunchGame(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
+                LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
                 statusLabel.Text = "Psychonauts launched.";
             }
             catch (Exception ex)

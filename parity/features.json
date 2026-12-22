@@ -247,6 +247,142 @@
           "public static void Launch("
         ]
       ]
+    },
+    "gameplay options": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Hostile Animals at Camp"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Protect Harmless Animals"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Damage Taken"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Regenerate Health"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Unlimited Lives"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Unlimited PSI Blast and Confusion"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Hostile Animals at Camp"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Protect Harmless Animals"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Damage Taken"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Regenerate Health"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Unlimited Lives"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Unlimited PSI Blast and Confusion"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Hostile Animals at Camp"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Protect Harmless Animals"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Damage Taken"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Regenerate Health"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlimited Lives"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlimited PSI Blast and Confusion"
+        ]
+      ]
+    },
+    "game fixes": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Original Game Bugs"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Raz Speaks His Own Lines"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Fred's Missing Comments"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Butcher's Leftover Flames"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Original Game Bugs"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Raz Speaks His Own Lines"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Fred's Missing Comments"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Butcher's Leftover Flames"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Original Game Bugs"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Raz Speaks His Own Lines"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Fred's Missing Comments"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Butcher's Leftover Flames"
+        ]
+      ]
     }
   }
 }

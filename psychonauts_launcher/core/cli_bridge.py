@@ -20,6 +20,7 @@ from .fixes import (
     find_profile_inis,
     list_profile_names,
 )
+from .gameplay import GameplaySettings, load_gameplay_settings
 from .settings import (
     DisplaySettings,
     current_os,
@@ -62,6 +63,7 @@ def _cmd_load(_args: argparse.Namespace) -> Any:
     return {
         "settings": asdict(s),
         "fixes": fixes.to_dict(),
+        "gameplay": load_gameplay_settings(cfg).to_dict(),
         "controls": controls.to_dict(),
         "control_catalog": {
             "actions": [
@@ -117,6 +119,11 @@ def _cmd_save(args: argparse.Namespace) -> Any:
             if "disable_smart_camera" in payload["fixes"]:
                 saved_controls.auto_center_camera = not bool(payload["fixes"]["disable_smart_camera"])
             cfg["controls"] = saved_controls.to_dict()
+
+    if isinstance(payload.get("gameplay"), dict):
+        merged_gameplay = load_gameplay_settings(cfg).to_dict()
+        merged_gameplay.update(payload["gameplay"])
+        cfg["gameplay"] = GameplaySettings.from_dict(merged_gameplay).to_dict()
 
     cfg["fixes"] = merged_fixes.to_dict()
     save_launcher_config(cfg)
