@@ -11,6 +11,7 @@
 #include <guiddef.h>
 #include <xinput.h>
 #include <atomic>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -63,7 +64,7 @@ static void apply_ctrl_kv(const char *key, const char *val) {
     }
 }
 
-static void load_config_once() {
+static void load_config() {
     if (g_cfg_loaded) return;
     g_cfg_loaded = true;
 
@@ -106,7 +107,13 @@ static void load_config_once() {
     }
 }
 
-static bool load_real_xinput() {
+/* The game may call in from several threads. Whoever comes second waits until the settings are complete. */
+static void load_config_once() {
+    static std::once_flag once;
+    std::call_once(once, load_config);
+}
+
+static bool find_real_xinput() {
     if (g_real_xinput) return true;
     wchar_t sys_dir[MAX_PATH];
     UINT n = GetSystemDirectoryW(sys_dir, MAX_PATH);
@@ -133,6 +140,12 @@ static bool load_real_xinput() {
     p_XInputGetKeystroke              = (fn_XInputGetKeystroke)GetProcAddress(g_real_xinput, "XInputGetKeystroke");
     p_XInputGetDSoundAudioDeviceGuids = (fn_XInputGetDSoundAudioDeviceGuids)GetProcAddress(g_real_xinput, "XInputGetDSoundAudioDeviceGuids");
     return p_XInputGetState != nullptr;
+}
+
+static bool load_real_xinput() {
+    static std::once_flag once;
+    std::call_once(once, [] { find_real_xinput(); });
+    return g_real_xinput != nullptr;
 }
 
 static bool has_active_input(const XINPUT_GAMEPAD &gp) {
@@ -176,7 +189,7 @@ static const DWORD kWatchMs = 1000;
 static const DWORD kSetFlagRva = 0x2A57;
 static volatile unsigned char *g_pad_flag = nullptr;
 static std::atomic<bool> g_pad_seen{false};   /* a real controller was there at some point this session */
-static DWORD g_last_scan = 0;
+static std::atomic<DWORD> g_last_scan{0};
 
 static bool find_connected_slot(XINPUT_STATE *pState) {
     for (DWORD s = 0; s < XUSER_MAX_COUNT; s++) {
@@ -292,8 +305,8 @@ extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, XINPUT_STATE *pS
     /* Active slot disconnected. Asking about empty slots is slow, so after the first look this only
      * looks again once a second. */
     const DWORD now = GetTickCount();
-    if (g_last_scan == 0 || now - g_last_scan >= kWatchMs) {
-        g_last_scan = now ? now : 1;
+    DWORD last = g_last_scan;
+    if ((last == 0 || now - last >= kWatchMs) && g_last_scan.compare_exchange_strong(last, now ? now : 1)) {
         if (find_connected_slot(pState)) {
             g_pad_seen = true;
             filter_and_remap_state(pState);
