@@ -5413,7 +5413,8 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
             end
             __psycoop_tick_spawn_offset(p)
             if __psycoop_local_avatar then
-                local in_cs = (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
+                -- Keep the chosen character visible during the brain menu's JumpToDoor cutscene.
+                local in_cs = (__psycoop_level ~= "STMU") and (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
                 if in_cs then
                     __psycoop_set_ent_visible(__psycoop_local_avatar, 0)
                     __psycoop_set_ent_visible(p, 1)
@@ -7844,20 +7845,21 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     __psycoop_menu_turn = 0
     __psycoop_menu_turning = 0
 
-    -- Choose a Character aims the chase camera directly at the character (framed to the right of
-    -- the left-hand picker panel) while the panel is open, and restores the brain's walking camera
-    -- afterwards. on: 1 or 0.
+    -- Choose a Character switches to a separate chase camera slot aimed directly at the character
+    -- (framed to the right of the left-hand picker panel) so the brain's own walking camera is
+    -- untouched and comes right back when the panel closes. on: 1 or 0.
     __psycoop_menu_cam = nil
     function __psycoop_brain_menu_camera(on)
         if on == 1 then
             if __psycoop_menu_cam then return end
             local p = Global and Global.player
             local alive = p and (not IsDead or IsDead(p) ~= 1)
-            local is_chase = (not GetCamera) or (GetCamera() == 2)
-            if alive and is_chase and SetChaseCameraStatic and SetChaseCameraFree and GetPosition and GetCameraPosition then
+            if alive and GetCurrentCamera and SetCurrentCamera and SetCamera
+               and SetChaseCameraStatic and GetPosition and GetCameraPosition then
+                local prev = GetCurrentCamera()
                 local px, py, pz = GetPosition(p)
                 local cx0, cy0, cz0 = GetCameraPosition()
-                if px and py and pz and cx0 and cy0 and cz0 then
+                if prev and px and py and pz and cx0 and cy0 and cz0 then
                     local sq = sqrt or (math and math.sqrt)
                     local dx = cx0 - px
                     local dz = cz0 - pz
@@ -7878,6 +7880,7 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
                             end
                         end
                     end
+                    local fov = GetCameraFieldOfView and GetCameraFieldOfView() or nil
                     local dist = 360
                     local side = 110
                     local tx = px - rx * side
@@ -7886,7 +7889,11 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
                     local cx = px + fx * dist - rx * side
                     local cy = py + 145
                     local cz = pz + fz * dist - rz * side
-                    __psycoop_menu_cam = "static"
+                    local slot = (prev == 2) and 3 or 2
+                    __psycoop_menu_cam = {kind = "slot", prev = prev}
+                    SetCurrentCamera(slot)
+                    SetCamera(2, 1)
+                    if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
                     SetChaseCameraStatic(cx, cy, cz, tx, ty, tz, 0)
                     return
                 end
@@ -7894,15 +7901,15 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
             if not (GetChaseCameraRadius and SetChaseCameraRadius) then return end
             local rad = GetChaseCameraRadius()
             if not rad then return end
-            __psycoop_menu_cam = rad
+            __psycoop_menu_cam = {kind = "rad", rad = rad}
             SetChaseCameraRadius(rad * 0.6)
         elseif __psycoop_menu_cam then
             local saved = __psycoop_menu_cam
             __psycoop_menu_cam = nil
-            if saved == "static" then
-                if SetChaseCameraFree then SetChaseCameraFree(0) end
-            elseif SetChaseCameraRadius then
-                SetChaseCameraRadius(saved)
+            if saved.kind == "slot" then
+                if SetCurrentCamera then SetCurrentCamera(saved.prev) end
+            elseif saved.kind == "rad" and SetChaseCameraRadius then
+                SetChaseCameraRadius(saved.rad)
             end
         end
     end
