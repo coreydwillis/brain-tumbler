@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <guiddef.h>
 #include <xinput.h>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,7 +39,7 @@ static bool  g_cfg_loaded = false;
 static int   g_hotplug_enabled = 1;
 static int   g_swap_abxy = 0;
 static int   g_trigger_deadzone = 12;
-static volatile DWORD g_active_slot = 0;
+static std::atomic<DWORD> g_active_slot{0};   /* also written by the watcher thread */
 
 static void get_game_dir_w(wchar_t *out, size_t out_sz) {
     DWORD n = GetModuleFileNameW(nullptr, out, (DWORD)out_sz);
@@ -174,7 +175,7 @@ static void filter_and_remap_state(XINPUT_STATE *pState) {
 static const DWORD kWatchMs = 1000;
 static const DWORD kSetFlagRva = 0x2A57;
 static volatile unsigned char *g_pad_flag = nullptr;
-static volatile LONG g_pad_seen = 0;   /* a real controller was there at some point this session */
+static std::atomic<bool> g_pad_seen{false};   /* a real controller was there at some point this session */
 static DWORD g_last_scan = 0;
 
 static bool find_connected_slot(XINPUT_STATE *pState) {
@@ -219,7 +220,7 @@ static volatile unsigned char *find_pad_flag(unsigned char *base) {
 static void watch_once(int *misses) {
     if (find_connected_slot(nullptr)) {
         *misses = 0;
-        InterlockedExchange(&g_pad_seen, 1);
+        g_pad_seen = true;
         if (g_pad_flag) *g_pad_flag = 1;
     } else if (++*misses >= 2 && g_pad_flag) {
         *g_pad_flag = 0;
@@ -235,9 +236,8 @@ static DWORD WINAPI watch_controllers(LPVOID) {
 }
 
 static void start_watching_once() {
-    static bool started = false;
-    if (started || !g_hotplug_enabled) return;
-    started = true;
+    static std::atomic<bool> started{false};
+    if (!g_hotplug_enabled || started.exchange(true)) return; /* one thread, whoever calls first */
     g_pad_flag = find_pad_flag((unsigned char *)GetModuleHandleW(nullptr));
     if (!g_pad_flag) return;
     /* The thread runs until the game exits, so this DLL must stay loaded that long too, even if the game
@@ -270,7 +270,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, XINPUT_STATE *pS
     DWORD cur_res = p_XInputGetState(active, &cur_state);
 
     if (cur_res == ERROR_SUCCESS) {
-        InterlockedExchange(&g_pad_seen, 1);
+        g_pad_seen = true;
         /* If the current slot is idle, check whether another slot has active input */
         if (!has_active_input(cur_state.Gamepad)) {
             for (DWORD s = 0; s < XUSER_MAX_COUNT; s++) {
@@ -295,7 +295,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, XINPUT_STATE *pS
     if (g_last_scan == 0 || now - g_last_scan >= kWatchMs) {
         g_last_scan = now ? now : 1;
         if (find_connected_slot(pState)) {
-            InterlockedExchange(&g_pad_seen, 1);
+            g_pad_seen = true;
             filter_and_remap_state(pState);
             return ERROR_SUCCESS;
         }
@@ -315,7 +315,7 @@ extern "C" DWORD WINAPI Proxy_XInputSetState(DWORD dwUserIndex, XINPUT_VIBRATION
     if (!load_real_xinput() || !p_XInputSetState) {
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     DWORD r = p_XInputSetState(slot, pVibration);
     if (r != ERROR_SUCCESS && dwUserIndex == 0 && g_hotplug_enabled && g_pad_seen) {
         return ERROR_SUCCESS;
@@ -357,7 +357,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetBatteryInformation(DWORD dwUserIndex, BYT
     if (!load_real_xinput() || !p_XInputGetBatteryInformation) {
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     return p_XInputGetBatteryInformation(slot, devType, pBatteryInformation);
 }
 
@@ -366,7 +366,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetKeystroke(DWORD dwUserIndex, DWORD dwRese
     if (!load_real_xinput() || !p_XInputGetKeystroke) {
         return ERROR_EMPTY;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     return p_XInputGetKeystroke(slot, dwReserved, pKeystroke);
 }
 
@@ -377,7 +377,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetDSoundAudioDeviceGuids(DWORD dwUserIndex,
         if (pDSoundCaptureGuid) memset(pDSoundCaptureGuid, 0, sizeof(GUID));
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     return p_XInputGetDSoundAudioDeviceGuids(slot, pDSoundRenderGuid, pDSoundCaptureGuid);
 }
 
