@@ -1,4 +1,5 @@
 #include "net/network_manager.h"
+#include "net/invite_password.h"
 #include "net/content_filter.h"
 #include "net/public_name.h"
 #include "mods/character_registry.h"
@@ -770,10 +771,17 @@ void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
 
 std::string CoopNetworkManager::online_invite() const {
     if (!relay_enabled_ || role_ != NetworkRole::Host || !relay_registered_ || relay_room_code_.empty()) return {};
-    std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
+    const std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
     const std::string fp = psynet_.fingerprint();
-    if (!fp.empty()) invite += "#" + fp;
-    return invite;
+    return fp.empty() ? invite : invite + "#" + fp;
+}
+
+std::string CoopNetworkManager::online_invite_with_password() const {
+    std::string invite = online_invite();
+    const std::string password = invite_password();
+    if (invite.empty() || password.empty()) return invite;
+    if (invite.find('#') == std::string::npos) invite += "#";
+    return invite + "." + encode_invite_password(password);
 }
 
 void CoopNetworkManager::configure_relay(const std::string& relay_host,
@@ -3988,7 +3996,12 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     if (cmd == "REGISTERED" && role_ == NetworkRole::Host && parts.size() >= 3) {
         if (!relay_registered_) {
             relay_registered_ = true;
-            adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2]);
+            adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2] +
+#ifdef __APPLE__
+                                     ". Press OPT+2 to invite friends.");
+#else
+                                     ". Press F2 to invite friends.");
+#endif
         }
     } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client && !connected_) {
         if (!host_reconnecting_) {

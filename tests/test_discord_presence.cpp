@@ -1,6 +1,8 @@
 // Discord Rich Presence and invites: JSON, framing, invite secret, and a live fake Discord on POSIX.
+#include "ui/ingame_overlay_controller.h"
 #include "mods/gamemode_manager.h"
 #include "net/discord_presence.h"
+#include "net/invite_password.h"
 #include "adapter/engine_adapter.h"
 #include "net/network_manager.h"
 #include "net/relay_server.h"
@@ -120,6 +122,35 @@ void test_join_event() {
     }
 }
 
+// What Discord's app really answered to these, on 21 December 2026
+void test_invite_window() {
+    assert(build_discord_open_invite_json(9, "4") ==
+           "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"args\":{\"type\":1,\"pid\":9},\"nonce\":\"4\"}");
+    const auto hidden = discord_invite_result_from_reply(
+        "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":{\"code\":5006,\"message\":\"No eligible activity for application.\"},\"evt\":\"ERROR\"}");
+    assert(hidden && *hidden == DiscordInviteResult::Hidden);
+    const auto failed = discord_invite_result_from_reply("{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":{\"code\":4000},\"evt\":\"ERROR\"}");
+    assert(failed && *failed == DiscordInviteResult::Failed);
+    const auto opened = discord_invite_result_from_reply("{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":null,\"evt\":null}");
+    assert(opened && *opened == DiscordInviteResult::Opened);
+    assert(!discord_invite_result_from_reply("{\"cmd\":\"SET_ACTIVITY\",\"evt\":\"ERROR\"}"));
+
+    for (const std::string pw : {"a", "ab", "abc", "Whispering Rock! 99", "p#w.d/@:|", "\xC3\xA9t\xC3\xA9"}) {
+        const std::string text = encode_invite_password(pw);
+        assert(text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos);
+        const auto back = decode_invite_password(text);
+        assert(back && *back == pw);
+    }
+    for (const std::string bad : {"", "!", "A", "AAAA", "YR"}) assert(!decode_invite_password(bad)); // control bytes, stray bits
+    assert(!decode_invite_password(encode_invite_password(std::string(65, 'x'))));
+
+    DiscordPresence off; // never connected: it fails straight away
+    assert(off.link() == DiscordLink::Off);
+    off.open_invite_window();
+    const auto r = off.take_invite_result();
+    assert(r && *r == DiscordInviteResult::Failed && !off.take_invite_result());
+}
+
 void test_framing() {
     const auto f = encode_discord_frame(DiscordOpcode::Frame, "{\"a\":1}");
     assert(f.size() == 8 + 7);
@@ -163,7 +194,8 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string&) override {}
-    void show_hud_message(const std::string&) override {}
+    void show_hud_message(const std::string& m) override { shown = m; }
+    std::string shown;
     bool execute_game_lua(const std::string&) override { return true; }
 };
 }  // namespace
@@ -242,6 +274,59 @@ void test_compute_state() {
     assert(hs.start_unix > 0);
     // The party id stays the same for the whole session
     assert(online.compute_state(host, gm, "CASB").party_id == hs.party_id);
+
+    // Someone who joins the room is in the same Discord party as the host
+    {
+        CoopNetworkManager friend_net;
+        assert(friend_net.start_client_via_relay("127.0.0.1", relay.local_port(), "CAMP-482", "Lili"));
+        for (int i = 0; i < 1000 && !friend_net.is_connected(); ++i) {
+            relay.poll_once();
+            host.tick(ad, 0.02f);
+            friend_net.tick(ad, 0.02f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        assert(friend_net.is_connected());
+        DiscordPresence theirs;
+        theirs.configure(ds);
+        const auto joined = theirs.compute_state(friend_net, gm, "CASA");
+        assert(joined.party_id == hs.party_id && joined.join_secret == hs.join_secret);
+        friend_net.stop();
+        for (int i = 0; i < 100; ++i) {
+            relay.poll_once();
+            host.tick(ad, 0.02f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+
+    // The password goes in only when the host chose that. Then only invited people can join, and
+    // /invite still doesn't show it.
+    {
+        host.set_invite_password("Whispering Rock! 99", false);
+        assert(online.compute_state(host, gm, "CASA").join_secret == hs.join_secret && host.online_invite_with_password() == host.online_invite());
+        host.set_invites_include_password(true);
+        const auto with = online.compute_state(host, gm, "CASA");
+        const std::string tail = "." + encode_invite_password("Whispering Rock! 99");
+        assert(with.join_secret == hs.join_secret + tail && !with.party_public);
+        assert(host.online_invite_with_password() == host.online_invite() + tail && !contains(host.online_invite(), "."  + tail.substr(1)));
+        // Copying puts the password on the clipboard only. What's shown also goes to the log.
+        InGameOverlayController overlay;
+        std::string copied;
+        for (const bool works : {true, false}) {
+            overlay.set_clipboard_writer([&](const std::string& text) { copied = text; return works; });
+            ad.shown.clear();
+            overlay.copy_invite(host, ad);
+            assert(copied == host.online_invite() + tail);
+            assert(!ad.shown.empty() && !contains(ad.shown, tail) && !contains(ad.shown, "Whispering"));
+            assert(contains(ad.shown, host.online_invite()) == !works);
+        }
+        // One too long for Discord is left out, so friends type it
+        host.set_invite_password(std::string(64, 'x'), true);
+        const auto cut = online.compute_state(host, gm, "CASA");
+        assert(cut.join_secret == hs.join_secret && cut.party_public);
+        host.set_invite_password("", true);
+        assert(online.compute_state(host, gm, "CASA").join_secret == hs.join_secret);
+    }
+    assert(hs.details == "Co-op Campaign - Waiting for players");
 
     // Private rooms still get Invite to Join, but not the public Join button on profiles
     ds.public_listing = false;
@@ -393,6 +478,12 @@ void test_live_ipc() {
             }
             if (op == DiscordOpcode::Frame && contains(json, "SET_ACTIVITY")) {
                 activity = json;
+            }
+            if (op == DiscordOpcode::Frame && contains(json, "OPEN_OVERLAY_ACTIVITY_INVITE")) {
+                assert(!activity.empty()); // Discord has the room before it's asked to invite to it
+                const auto reply = encode_discord_frame(DiscordOpcode::Frame,
+                    "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":{\"code\":5006},\"evt\":\"ERROR\"}");
+                assert(send(c, reply.data(), reply.size(), 0) == static_cast<ssize_t>(reply.size()));
                 break;
             }
         }
@@ -419,6 +510,14 @@ void test_live_ipc() {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     assert(joined && *joined == "psycoop://psynet.example.com:27779/CAMP-1" && !dp.take_join_invite());
+    assert(dp.link() == DiscordLink::Connected);
+    dp.open_invite_window();
+    std::optional<DiscordInviteResult> answer;
+    for (int i = 0; i < 200 && !answer; ++i) {
+        answer = dp.take_invite_result();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    assert(answer && *answer == DiscordInviteResult::Hidden);
 
     fake.join();
     dp.shutdown();
@@ -439,6 +538,7 @@ int main() {
     test_pure_helpers();
     test_activity_json();
     test_join_event();
+    test_invite_window();
     test_framing();
     test_mode_labels();
     test_compute_state();

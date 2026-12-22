@@ -1,5 +1,8 @@
 // Runs the brain menu's game script in Lua 5.4 against a stand-in for the game's own menu level, and
 // hosts and joins for real on this computer.
+#include "ui/clipboard.h"
+#include <fstream>
+#include <string>
 #include "adapter/lua_bridge_script.h"
 #include "net/relay_server.h"
 #include "core/session_start.h"
@@ -43,22 +46,23 @@ constexpr const char* kLevel = R"lua(
     turned = {8, 90, -5} -- Raz leans with the curve of the brain
     function GetOrientation(e) return turned[1], turned[2], turned[3] end
     function SetOrientation(e, x, y, z) turned = {x, y, z} end
-    cam_alt, cam_rad, cam_slot, cam_type, cam_pos, cam_ori = 50, 400, 0, 2, nil, nil
+    -- Each slot has its own camera. As in the game, type 0 is the fly camera, and while the current
+    -- camera is that, scripts can't aim it or switch away from it.
+    cams = {[0] = {t = 2, pos = {10, 500, 430}, ori = {0, 0, 0}, fov = 104}}
+    for i = 1, 3 do cams[i] = {t = 0, pos = {0, 0, 0}, ori = {0, 0, 0}, fov = 60} end
+    cam_slot = 0
     function sqrt(x) return x ^ 0.5 end
+    alpha = 1
+    function SetEntityAlpha(e, a) alpha = a end
     function GetCurrentCamera() return cam_slot end
-    function SetCurrentCamera(idx) cam_slot = idx end
-    function SetCamera(t, force) cam_type = t end
-    function GetCamera() return cam_type end
+    function SetCurrentCamera(idx) if cams[cam_slot].t ~= 0 then cam_slot = idx end end
+    function SetCamera(t, force) if cams[cam_slot].t ~= 0 or force == 1 then cams[cam_slot].t = t end end
     function GetPosition(e) return 10, 200, 30 end
-    function GetCameraPosition() return 10, 500, 430 end
-    function GetCameraViewVector() return 0, 0, -1 end
-    function GetCameraRightVector() return 1, 0, 0 end
-    function SetCameraPosition(cx, cy, cz) cam_pos = {cx, cy, cz} end
-    function SetCameraOrientation(rx, ry, rz) cam_ori = {rx, ry, rz} end
-    function GetChaseCameraAltitude() return cam_alt end
-    function SetChaseCameraAltitude(a) cam_alt = a end
-    function GetChaseCameraRadius() return cam_rad end
-    function SetChaseCameraRadius(r) cam_rad = r end
+    function GetCameraPosition() local c = cams[cam_slot].pos return c[1], c[2], c[3] end
+    function SetCameraPosition(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].pos = {x, y, z} end end
+    function SetCameraOrientation(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].ori = {x, y, z} end end
+    function GetCameraFieldOfView() return cams[cam_slot].fov end
+    function SetCameraFieldOfView(f) if cams[cam_slot].t ~= 0 then cams[cam_slot].fov = f end end
     function new_level(saved_game)
         triggers = {tv_door1 = 1, tv_door4 = 1}
         local ls = {Doors = {[1] = {}, [4] = {}}, DoorCrackedIdleAnim = {"a", "b", "c", "d"}, bStartPressed = 1}
@@ -160,6 +164,7 @@ struct Player {
         cfg.mode = "menu";
         cfg.update_checked = checked_updates;
         game.run("new_level(" + std::to_string(saved_game) + ")");
+        menu.set_clipboard_reader([] { return std::string(); });
         menu.set_settings_file(settings);
         menu.set_update_status_file(status);
         menu.set_default_directory(directory);
@@ -245,6 +250,28 @@ void test_join_text() {
     PSY_CHECK(at(code)->room_code == code);
 }
 
+void test_invite_with_password() {
+    const std::string fp = "ABCDEFGHJKMNPQRS";
+    const std::string pw = "." + encode_invite_password("camp #1");
+    for (const std::string& text : {"psycoop://psynet.example.com:4000/CAMP-482#" + fp + pw, "CAMP-482@psynet.example.com:4000#" + fp + pw}) {
+        const auto t = parse_join_target(text, "", 0);
+        PSY_CHECK(t && t->room_code == "CAMP-482" && t->port == 4000 && t->fingerprint == fp && t->password == "camp #1");
+    }
+    const auto no_fp = parse_join_target("CAMP-482@psynet.example.com#" + pw, "", 0);
+    PSY_CHECK(no_fp && no_fp->fingerprint.empty() && no_fp->password == "camp #1");
+    PSY_CHECK(parse_join_target("CAMP-482@psynet.example.com#" + fp, "", 0)->password.empty());
+    // A broken password or fingerprint isn't joined as if it were whole
+    PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#" + fp + ".!!", "", 0));
+    PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#" + fp + ".", "", 0));
+    PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#ABC" + pw, "", 0));
+
+    // The invite's password is used to join, and the player isn't asked
+    Player p(base_config(27971));
+    p.menu.request_join("psycoop://127.0.0.1:9/CAMP-482#" + fp + pw);
+    p.frames(3);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.started[0].lobby_password == "camp #1");
+}
+
 void test_doors() {
     for (int saved_game : {0, 1}) {
         Player p(base_config(27950), saved_game);
@@ -286,6 +313,21 @@ void test_doors() {
         p.open_door(kHostDoor);
         PSY_CHECK(p.menu.is_open());
     }
+}
+
+// Whether the camera in use shows the character (at 10, 200, 30, middle at 295) straight ahead at the
+// right distance, and the same way to the right each time. A camera looks along its own -z, and the
+// game turns it by pitch, then yaw.
+bool framed(MenuGame& game) {
+    const auto num = [&](const std::string& e) { return std::stod(game.get("cams[cam_slot]." + e)); };
+    const double rad = 3.14159265358979 / 180.0;
+    const double pitch = num("ori[1]") * rad, yaw = num("ori[2]") * rad;
+    const double dx = 10 - num("pos[1]"), dy = 295 - num("pos[2]"), dz = 30 - num("pos[3]");
+    const double back = dx * std::sin(yaw) + dz * std::cos(yaw);
+    const double ahead = dy * std::sin(pitch) - back * std::cos(pitch);
+    const double up = dy * std::cos(pitch) + back * std::sin(pitch);
+    const double right = dx * std::cos(yaw) - dz * std::sin(yaw);
+    return std::abs(ahead - 360) < 3 && std::abs(right - 155) < 3 && std::abs(up) < 3;
 }
 
 void test_held_key_and_player() {
@@ -354,26 +396,42 @@ void test_held_key_and_player() {
     p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.selected_index == 1);
     PSY_CHECK(p.list.subtitle == "Showing " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
-    // Scrolling past doesn't load each model. Stopping on one shows it, turning.
-    PSY_CHECK(p.game.shown.back() == CharacterId::Raz);
+    // Scrolling past doesn't load each model. Stopping on one fades the old one out and it in, turning.
+    PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("alpha") == "1.0");
+    double lowest = 1.0;
+    for (int i = 0; i < 20 && p.game.shown.back() == CharacterId::Raz; ++i) {
+        const double before = std::stod(p.game.get("alpha"));
+        lowest = std::min(lowest, before);
+        p.frame();
+    }
+    PSY_CHECK(p.game.shown.back() == all[1].id && lowest > 0.0 && lowest < 0.7);
+    PSY_CHECK(std::stod(p.game.get("alpha")) == 0.0); // the new one starts clear, not solid
     p.frames(6);
-    PSY_CHECK(p.game.shown.back() == all[1].id);
+    PSY_CHECK(p.game.get("alpha") == "1.0");
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
-    // Level manual camera (type 0, zero pitch/roll) on a separate slot, framing the character on the right
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_type") == "0");
-    PSY_CHECK(p.game.get("cam_ori and cam_ori[1]") == "0" && p.game.get("cam_ori and cam_ori[3]") == "0");
-    PSY_CHECK(p.game.get("cam_pos and cam_pos[1]") == "205.0" && p.game.get("cam_pos and cam_pos[2]") == "295" &&
-              p.game.get("cam_pos and cam_pos[3]") == "350.0");
+    // A scripted camera (type 1) on its own slot, never the fly camera (type 0). It faces the
+    // character from nearer, level, with the character to the right of the list.
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cams[2].t") == "1" && p.game.get("cams[2].fov") == "104");
+    PSY_CHECK(p.game.get("cams[2].ori[3]") == "0" && framed(p.game));
+    PSY_CHECK(p.game.get("cams[0].t") == "2" && p.game.get("cams[0].pos[3]") == "430"); // the brain's own is untouched
+    // The same from every side the brain's camera can be on
+    for (int deg = 0; deg < 360; deg += 10) {
+        const double a = deg * 3.14159265358979 / 180.0;
+        p.game.run("__psycoop_brain_menu_camera(0) cams[0].pos = {" + std::to_string(10 + 400 * std::sin(a)) + ", 500, " +
+                   std::to_string(30 + 400 * std::cos(a)) + "} __psycoop_brain_menu_camera(1)");
+        PSY_CHECK(framed(p.game));
+    }
+    p.game.run("__psycoop_brain_menu_camera(0) cams[0].pos = {10, 500, 430} __psycoop_brain_menu_camera(1)");
     // The level script set up again with the panel open: slot 0 comes back, then slot 2 frames the character again
     p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
     PSY_CHECK(p.game.get("cam_slot") == "0");
     p.frames(2);
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_pos and cam_pos[2]") == "295");
+    PSY_CHECK(p.game.get("cam_slot") == "2" && framed(p.game));
     // Esc returns to Profile, restores the picked character and slot 0
     p.press(&OverlayKeySnapshot::escape);
-    p.frames(4);
+    p.frames(8);
     PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 0);
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("turned[2]") == "90");
     PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
@@ -386,7 +444,7 @@ void test_held_key_and_player() {
     PSY_CHECK(p.list.title == "PROFILE" && p.list.shortcuts[0] == all[1].display_name && p.menu.character() == all[1].short_name);
     p.frames(2);
     PSY_CHECK(p.game.get("cam_slot") == "0"); // the brain's untouched walking camera is back
-    p.frames(2);
+    p.frames(8);
     PSY_CHECK(p.game.shown.back() == all[1].id); // and it stays on the brain
 
     // Re-opening Choose a Character starts on the picked character
@@ -421,13 +479,18 @@ void test_online_choices() {
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
     p.open_door(kHostDoor);
-    // Start, Mode, Story, Online, Room Name, Password, Rules, Back. The story starts at camp, so there's
-    // no world to pick. No room code: a local game.
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[3] == "Play Online" && p.list.shortcuts[3] == "OFF");
-    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+    // Start, Mode, Story, Rules, Who Can Join, Room Name, Password, Back. The story starts at camp, so
+    // there's no world to pick. No room code: a local game.
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[3] == "Rules" && p.list.items[4] == "Who Can Join: My Network Only");
+    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.subtitle.find("Local only") == 0); // the top line explains the highlighted row
+    p.press(&OverlayKeySnapshot::left);
+    PSY_CHECK(p.list.items[4] == "Who Can Join: Friends I Invite");
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.items[4] == "Who Can Join: My Network Only");
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 9 && p.list.shortcuts[3] == "ON" && p.list.items[4] == "Show in Public List");
-    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[4] == "Who Can Join: Anyone Online");
+    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
 
@@ -437,7 +500,7 @@ void test_online_choices() {
     online.play_online = true;
     Player q(online);
     q.open_door(kHostDoor);
-    PSY_CHECK(q.list.items[3] == "Play Online" && q.list.shortcuts[3] == "ON");
+    PSY_CHECK(q.list.items[4] == "Who Can Join: Anyone Online");
 }
 
 void test_host_settings() {
@@ -453,7 +516,7 @@ void test_host_settings() {
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
-        PSY_CHECK(p.list.items[3] == "Play Online"); // Story Cutscenes is only for the story
+        PSY_CHECK(p.list.items[3] == "Rules"); // Story Cutscenes is only for the story
         p.press(&OverlayKeySnapshot::left);
         p.press(&OverlayKeySnapshot::left);
         PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout");
@@ -461,10 +524,9 @@ void test_host_settings() {
         p.press(&OverlayKeySnapshot::left);
         PSY_CHECK(p.list.items[2] == "Start In: " + WorldRegistry::builtins().back().display_name);
         p.press(&OverlayKeySnapshot::down);
-        p.press(&OverlayKeySnapshot::enter); // Play Online
         p.press(&OverlayKeySnapshot::down);
-        p.press(&OverlayKeySnapshot::enter); // not in the public list
-        PSY_CHECK(p.list.shortcuts[3] == "ON" && p.list.shortcuts[4] == "OFF");
+        p.press(&OverlayKeySnapshot::left); // online, not in the public list
+        PSY_CHECK(p.list.items[4] == "Who Can Join: Friends I Invite");
         p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[5] == "Room Name: Raz's Lobby");
         p.press(&OverlayKeySnapshot::enter);
@@ -478,9 +540,15 @@ void test_host_settings() {
         p.type("pw");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[6] == "SET");
+        // With a password on an online room, invites can carry it. Off unless the host turns it on.
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[7] == "Invites Include Password" && p.list.shortcuts[7] == "OFF");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[7] == "ON" && p.menu.choices().invite_password);
+        p.press(&OverlayKeySnapshot::up);
 
         // Rules follow the mode: Free-Roam has no round length
-        p.press(&OverlayKeySnapshot::down);
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "HOST A GAME / RULES" && p.list.items[0] == "Friendly Fire" && p.list.shortcuts[0] == "OFF");
         PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Round Length") == p.list.items.end());
@@ -496,17 +564,17 @@ void test_host_settings() {
         PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[static_cast<std::size_t>(p.list.selected_index)] == "Rules");
 
         // Hide & Seek shows its own rules
-        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::up);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::right);
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
-        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::down);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.items[0] == "Round Length" && p.list.shortcuts[0] == "3:00" && p.list.items[1] == "Hiding Countdown");
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.list.shortcuts[0] == "4:00");
         p.press(&OverlayKeySnapshot::escape);
-        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::up);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::left);
         p.press(&OverlayKeySnapshot::left);
         PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout");
@@ -515,8 +583,9 @@ void test_host_settings() {
         // A new launch remembers everything but the password
         Player p(cfg, 1, file);
         p.open_door(kHostDoor);
-        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" && p.list.shortcuts[3] == "ON" &&
-                  p.list.shortcuts[4] == "OFF" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE");
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" &&
+                  p.list.items[4] == "Who Can Join: Friends I Invite" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE" &&
+                  p.list.items[7] == "Back" && p.menu.choices().invite_password);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" &&
                   p.started[0].start_level == WorldRegistry::builtins().back().code && p.started[0].server_name == "camp" &&
@@ -916,7 +985,7 @@ void test_private_ip_from_launcher() {
     p.open_door(kPlayerDoor);
     for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items[4] == "Keep My IP Private" && p.list.shortcuts[4] == "ON");
+    PSY_CHECK(p.list.items[5] == "Keep My IP Private" && p.list.shortcuts[5] == "ON");
     PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
     set_relay_only(false);
     std::remove(file.c_str());
@@ -959,26 +1028,28 @@ void test_options_and_help() {
         PSY_CHECK(p.list.items[0] == "Psychic Compass Radar" && p.list.shortcuts[0] == "ON");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[0] == "OFF" && !p.menu.choices().show_radar);
-        for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[4] == "Keep My IP Private");
-        p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
+        PSY_CHECK(p.list.section_breaks[0] == "SCREEN" && p.list.section_breaks[3] == "DISCORD" && p.list.section_breaks[5] == "NETWORK");
 
         // UI Scale: 100% is the automatic size, Left and Right step it, Enter goes up
-        p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[5] == "UI Scale" && p.list.shortcuts[5] == "100% (Auto)" && p.menu.ui_scale() == 100);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[2] == "UI Scale" && p.list.shortcuts[2] == "100% (Auto)" && p.menu.ui_scale() == 100);
         PSY_CHECK(p.list.footer_hint.find("LEFT/RIGHT CHANGE") != std::string::npos);
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.shortcuts[5] == "110%" && p.menu.ui_scale() == 110);
+        PSY_CHECK(p.list.shortcuts[2] == "110%" && p.menu.ui_scale() == 110);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.menu.ui_scale() == 125);
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::left);
         PSY_CHECK(p.menu.ui_scale() == 100);
         for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::left);
-        PSY_CHECK(p.list.shortcuts[5] == "200%"); // wraps from the smallest to the biggest
+        PSY_CHECK(p.list.shortcuts[2] == "200%"); // wraps from the smallest to the biggest
         p.press(&OverlayKeySnapshot::left);
         p.press(&OverlayKeySnapshot::left);
-        PSY_CHECK(p.menu.ui_scale() == 150 && p.list.selected_index == 5);
+        PSY_CHECK(p.menu.ui_scale() == 150 && p.list.selected_index == 2);
+
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[5] == "Keep My IP Private");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
 
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
@@ -1158,12 +1229,12 @@ void test_join_browser() {
 
     p.open_door(kJoinDoor);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
-    PSY_CHECK(p.list.items == (std::vector<std::string>{"Local Servers", "Join by Code", "Search: Everything",
+    PSY_CHECK(p.list.items == (std::vector<std::string>{"Switch to Local Games", "Join by Code", "Search: Everything",
                                                         "Show: All Games", "Sort: Most Players", "Back"}));
     wait_for_list("No public games right now.");
 
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.items.front() == "Online Servers");
+    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.items.front() == "Switch to Online Games");
     LanDiscovery broadcaster;
     PSY_CHECK(broadcaster.open_broadcaster());
     DiscoveredLobby local;
@@ -1178,8 +1249,19 @@ void test_join_browser() {
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.chat.open && p.chat.prompt_title == "JOIN BY CODE");
+    PSY_CHECK(p.chat.input_text.empty());
     p.press(&OverlayKeySnapshot::escape);
     PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.selected_index == 1);
+    for (const char* other : {"my secret note", "someone@example.com", "CAMP"}) {
+        p.menu.set_clipboard_reader([other] { return std::string(other); });
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.input_text.empty());
+        p.press(&OverlayKeySnapshot::escape);
+    }
+    p.menu.set_clipboard_reader([] { return std::string("CAMP-9@psynet.example.com:27779#ABCDEFGHJKMNPQRS\r\n"); });
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.input_text == "CAMP-9@psynet.example.com:27779#ABCDEFGHJKMNPQRS");
+    p.press(&OverlayKeySnapshot::escape);
 
     p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
@@ -1487,8 +1569,49 @@ void test_ui_scale() {
     std::remove(ini.c_str());
 }
 
+#ifdef __linux__
+// Copying runs on the game's thread, so a clipboard tool that hangs must not stop the game
+void test_copy_time_limit() {
+    const auto dir = std::filesystem::temp_directory_path() / "psycoopdx-clipboard-test";
+    std::filesystem::create_directories(dir);
+    const auto tool = dir / "wl-copy";
+    const auto write_tool = [&](const std::string& body) {
+        std::ofstream(tool) << "#!/bin/sh\n" << body << "\n";
+        std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
+    };
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    const char* wayland = std::getenv("WAYLAND_DISPLAY");
+    const std::string old_wayland = wayland ? wayland : "";
+    setenv("PATH", (dir.string() + ":" + old_path).c_str(), 1);
+    setenv("WAYLAND_DISPLAY", "psycoop-test", 1);
+    const auto seconds = [](bool expect) {
+        const auto start = std::chrono::steady_clock::now();
+        PSY_CHECK(copy_to_clipboard("CAMP-482@psynet.example.com:4000") == expect);
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    };
+
+    // Keeps a copy of itself running to own the clipboard, as the real one does
+    write_tool("cat > '" + (dir / "got").string() + "'; (sleep 5) & exit 0");
+    PSY_CHECK(seconds(true) < 3.0);
+    std::string got;
+    std::ifstream in(dir / "got");
+    std::getline(in, got);
+    PSY_CHECK(got == "CAMP-482@psynet.example.com:4000");
+    write_tool("cat > /dev/null; exec sleep 20");
+    PSY_CHECK(seconds(false) < 8.0);
+
+    setenv("PATH", old_path.c_str(), 1);
+    if (wayland) setenv("WAYLAND_DISPLAY", old_wayland.c_str(), 1);
+    else unsetenv("WAYLAND_DISPLAY");
+}
+#endif
+
 int main() {
+#ifdef __linux__
+    test_copy_time_limit();
+#endif
     test_join_text();
+    test_invite_with_password();
     test_doors();
     test_held_key_and_player();
     test_online_choices();

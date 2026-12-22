@@ -101,6 +101,7 @@ inline const std::vector<MenuRule>& menu_option_rules() {
         {"Compact HUD", "compact_hud", &CoopConfig::compact_hud, nullptr, nullptr, {}, {}},
         {"Discord Status", "discord_presence", &CoopConfig::discord_presence, nullptr, nullptr, {}, {}},
         {"Discord Join Buttons", "discord_invites", &CoopConfig::discord_invites, nullptr, nullptr, {}, {}},
+        {"Invites Include Password", "invite_password", &CoopConfig::invite_password, nullptr, nullptr, {}, {}},
         {"UI Scale", "ui_scale", nullptr, &CoopConfig::ui_scale, nullptr, ui_scale_choices(), {}},
     };
     return kOptions;
@@ -112,6 +113,16 @@ inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
         if (m == mode_id) return true;
     }
     return false;
+}
+
+// The group a rule is shown under
+inline const char* rule_group(const MenuRule& r) {
+    const std::string key = r.key;
+    if (key == "dedicated_host") return "HOST";
+    if (key.rfind("enem", 0) == 0 || key.find("animals") != std::string::npos) return "ENEMIES";
+    if (key == "gravity_pct" || key.rfind("player_s", 0) == 0) return "SPEED AND SIZE";
+    if (!r.modes.empty() && key != "coop_revive" && key != "shared_healing") return "THIS MODE";
+    return "PLAYERS";
 }
 
 inline std::string rule_value(const MenuRule& r, const CoopConfig& cfg) {

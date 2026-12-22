@@ -5,7 +5,7 @@
 // No Discord SDK is shipped or loaded. The game talks to the Discord desktop app through its
 // documented local pipe (discord-ipc-0..9) and sets an activity with a party and a join secret.
 // Friends then get Discord's own "Join" and "Invite to Join" buttons. The join secret is the
-// room's normal online invite (psycoop://host:port/ROOM), with no password in it, and the
+// room's normal online invite (psycoop://host:port/ROOM), with the password only when the host asks for it, and the
 // launchers hand it to their usual invite parser when Discord delivers it.
 //
 // All socket work runs on one background thread, so a slow or missing Discord never stalls a frame.
@@ -72,10 +72,13 @@ bool is_valid_discord_app_id(const std::string& id);
 // The invite Discord hands to a friend who presses Join. Matches the launchers' parser.
 // Returns empty when the host or room code wouldn't survive that parser.
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
-                                      const std::string& room_code, const std::string& fingerprint = {});
+                                      const std::string& room_code, const std::string& fingerprint = {},
+                                      const std::string& password = "");
 
 // A fresh random party id for one session (never derived from the room code).
 std::string build_discord_party_id();
+// The party id for an online room, the same for everyone in it
+std::string discord_room_party_id(const std::string& room, const std::string& host_fingerprint);
 
 std::string build_discord_handshake_json(const std::string& app_id);
 std::string build_discord_set_activity_json(const DiscordPresenceState& st, long pid,
@@ -112,6 +115,15 @@ struct DiscordPresenceSettings {
     bool public_listing = true;
 };
 
+// How the connection to the Discord app stands
+enum class DiscordLink { Off, Waiting, Connected };
+// What came of asking Discord to open its invite window. Hidden: the player is invisible in Discord or
+// doesn't share their activity, so Discord won't invite anyone.
+enum class DiscordInviteResult { Opened, Hidden, Failed };
+// Reads Discord's answer to that. Empty for any other message.
+std::optional<DiscordInviteResult> discord_invite_result_from_reply(const std::string& json);
+std::string build_discord_open_invite_json(long pid, const std::string& nonce);
+
 class DiscordPresence {
 public:
     DiscordPresence() = default;
@@ -136,6 +148,15 @@ public:
     std::optional<std::string> take_join_invite();
     void shutdown();
 
+    // Connected or not, each time that changes, for the log
+    std::optional<DiscordLink> take_link_change();
+    DiscordLink link() const { return enabled_ ? link_.load() : DiscordLink::Off; }
+    bool invites_on() const { return settings_.presence && settings_.invites; }
+    // Asks Discord to open its window for inviting friends and channels to this room. The answer comes
+    // from take_invite_result() a moment later.
+    void open_invite_window();
+    std::optional<DiscordInviteResult> take_invite_result();
+
 private:
     void worker_loop(const std::string& app_id);
     std::optional<std::string> join_invite_; // guarded by mu_
@@ -151,6 +172,10 @@ private:
     std::condition_variable cv_;
     std::optional<DiscordPresenceState> pending_;
     bool stop_ = false;
+    bool invite_wanted_ = false;                       // guarded by mu_
+    std::optional<DiscordInviteResult> invite_result_; // guarded by mu_
+    std::atomic<DiscordLink> link_{DiscordLink::Waiting};
+    DiscordLink told_link_ = DiscordLink::Off;
     std::thread worker_;
 };
 

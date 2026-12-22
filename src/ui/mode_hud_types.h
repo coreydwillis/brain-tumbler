@@ -147,6 +147,9 @@ inline QuickMenuRow quick_menu_row(const std::string& label) {
     return row;
 }
 
+// A badge that only says ON or OFF is drawn as the same pill a label's own state gets
+inline bool is_state_badge(const std::string& badge) { return badge == "ON" || badge == "OFF"; }
+
 struct QuickMenuOverlayState {
     bool open = false;
     std::string title;
@@ -161,6 +164,11 @@ struct QuickMenuOverlayState {
     // Draws the menu at the left edge without darkening the screen, so the 3D character the game
     // shows in the middle stays in view beside it. Used by Choose a Character.
     bool dock_left = false;
+    // The pages Left and Right move between, drawn as a row of tabs under the title
+    std::vector<std::string> tabs;
+    int tab_index = 0;
+    // Keeps the panel's width and top edge the same on every page and row, so it doesn't jump around
+    bool steady = false;
     EmoteWheelOverlayState emote_wheel;
 
     // How many group titles the menu shows
@@ -176,6 +184,7 @@ struct QuickMenuOverlayState {
                selected_index == o.selected_index && show_row_numbers == o.show_row_numbers &&
                items == o.items && shortcuts == o.shortcuts &&
                section_breaks == o.section_breaks && dock_left == o.dock_left &&
+               tabs == o.tabs && tab_index == o.tab_index && steady == o.steady &&
                emote_wheel == o.emote_wheel;
     }
     bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }

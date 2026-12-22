@@ -2105,14 +2105,13 @@ int main() {
         overlay.tick(kf2, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(menu_st.open);
         OverlayKeySnapshot kpage_m{};
-        kpage_m.right = true; // Characters are on the second page
+        kpage_m.right = true; // Characters are on the third page
         overlay.tick(kpage_m, 0.04f, hnet, gm, had, chat_st, menu_st);
-        PSY_CHECK(overlay.menu_page() == 1 && !overlay.is_char_picker_open());
-        OverlayKeySnapshot kdown_m{};
-        kdown_m.down = true;
-        overlay.tick(kdown_m, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(kpage_m, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.menu_page() == 2 && !overlay.is_char_picker_open());
         OverlayKeySnapshot kenter_m{};
-        kenter_m.enter = true; // Item 2 = Browse All Characters
+        kenter_m.enter = true; // Choose a Character is first
         overlay.tick(kenter_m, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
         PSY_CHECK(menu_st.open && menu_st.items.size() == 100);

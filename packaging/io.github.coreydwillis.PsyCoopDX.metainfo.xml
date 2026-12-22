@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.9.6" date="2026-12-21">
+      <description>
+        <p>Fixes Choose a Character switching to the game's fly camera in 1.9.5. The camera now stays still on the character you're looking at. Reorganizes the F2 menu into tabs, with a line that explains each row. Adds an Invite tab with Invite on Discord, Copy Invite and Copy Room Code. Hosting has one Who Can Join setting instead of two, Join by Code fills in an invite you copied, invites can include the room's password if the host chooses, and characters fade out and in as you look through them.</p>
+      </description>
+    </release>
     <release version="1.9.5" date="2026-12-21">
       <description>
         <p>Adds dedicated Game Mode and categorized World picker lists to the in-game Host menu, groups Host/Profile/Options/Rules/Help menus with clear section dividers across all platforms, makes Free-Roam Hangout peaceful and animal-friendly by default, switches Choose a Character to a level manual camera framed cleanly to the right of the menu, and fixes emote animations cutting off early so they play to completion unless cancelled by movement or actions.</p>

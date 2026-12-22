@@ -7860,105 +7860,78 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     __psycoop_menu_turn = 0
     __psycoop_menu_turning = 0
 
-    -- Choose a Character switches to a separate manual camera slot (type 0) with zero pitch/roll
-    -- so the brain's spherical tilt never leans the character, and frames the character cleanly
-    -- to the right of the left-hand picker panel. The brain's walking camera stays untouched on
-    -- its own slot and returns immediately when the panel closes. on: 1 or 0.
+    -- Choose a Character shows the character close up, to the right of the list, through a scripted
+    -- camera on a slot of its own. The brain's walking camera is left alone and is back as soon as
+    -- the panel closes. on: 1 or 0.
+    -- The camera type must be kCAMERA_SCRIPT (1), as the game's own title shot uses. Type 0 is the
+    -- developers' fly camera: while it is on, the game ignores every camera call from a script, so
+    -- it can be neither aimed nor switched off again.
+    -- It looks along the same line as the walking camera, only from nearer: that line is known to
+    -- be clear, while from a lower camera the curve of the brain hides whoever stands on it.
     __psycoop_menu_cam = nil
     function __psycoop_brain_menu_camera(on)
         if on == 1 then
             if __psycoop_menu_cam then return end
             local p = Global and Global.player
-            local alive = p and (not IsDead or IsDead(p) ~= 1)
-            if alive and GetCurrentCamera and SetCurrentCamera and SetCamera
-               and SetCameraPosition and SetCameraOrientation
-               and GetPosition and GetCameraPosition then
-                local prev = GetCurrentCamera()
-                local px, py, pz = GetPosition(p)
-                local cx0, cy0, cz0 = GetCameraPosition()
-                if prev and px and py and pz and cx0 and cy0 and cz0 then
-                    local sq = sqrt or (math and math.sqrt)
-                    local to_x = px - cx0
-                    local to_z = pz - cz0
-                    local ax = (to_x < 0) and (-to_x) or to_x
-                    local az = (to_z < 0) and (-to_z) or to_z
-                    local yaw = 0.0
-                    if ax >= 0.001 or az >= 0.001 then
-                        if az >= ax then
-                            local t = ax / az
-                            yaw = t * (45.0 - (t - 1.0) * (14.0 + 3.83 * t))
-                        else
-                            local t = az / ax
-                            yaw = 90.0 - t * (45.0 - (t - 1.0) * (14.0 + 3.83 * t))
-                        end
-                        if to_z < 0 then yaw = 180.0 - yaw end
-                        if to_x < 0 then yaw = -yaw end
-                        if yaw < 0 then yaw = yaw + 360.0 end
-                    end
-                    local fov = GetCameraFieldOfView and GetCameraFieldOfView() or nil
-                    local slot = (prev == 2) and 3 or 2
-                    __psycoop_menu_cam = {kind = "slot", prev = prev}
-                    SetCurrentCamera(slot)
-                    SetCamera(0, 1)
-                    if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
-                    SetCameraOrientation(0, yaw, 0)
-                    local vx, vz = 0, -1
-                    if GetCameraViewVector then
-                        local vvx, _, vvz = GetCameraViewVector()
-                        if vvx and vvz then
-                            if (vvx * to_x + vvz * to_z) < 0 then
-                                yaw = yaw + 180
-                                if yaw >= 360 then yaw = yaw - 360 end
-                                SetCameraOrientation(0, yaw, 0)
-                                vvx, _, vvz = GetCameraViewVector()
-                            end
-                            local vd = sq and sq(vvx * vvx + vvz * vvz) or 0
-                            if vd > 0.001 then
-                                vx = vvx / vd
-                                vz = vvz / vd
-                            end
-                        end
-                    else
-                        local d = sq and sq(to_x * to_x + to_z * to_z) or 0
-                        if d > 1 then
-                            vx = to_x / d
-                            vz = to_z / d
-                        end
-                    end
-                    local rx, rz = 0, 0
-                    if GetCameraRightVector then
-                        local rvx, _, rvz = GetCameraRightVector()
-                        if rvx and rvz then
-                            local rd = sq and sq(rvx * rvx + rvz * rvz) or 0
-                            if rd > 0.001 then
-                                rx = rvx / rd
-                                rz = rvz / rd
-                            end
-                        end
-                    end
-                    local dist = 320
-                    local side = 195
-                    local cx = px - vx * dist + rx * side
-                    local cy = py + 95
-                    local cz = pz - vz * dist + rz * side
-                    SetCameraPosition(cx, cy, cz)
-                    return
-                end
+            if not p or (IsDead and IsDead(p) == 1) then return end
+            if not (sqrt and GetCurrentCamera and SetCurrentCamera and SetCamera and SetCameraPosition
+               and SetCameraOrientation and GetPosition and GetCameraPosition) then return end
+            local prev = GetCurrentCamera()
+            local px, py, pz = GetPosition(p)
+            local cx, cy, cz = GetCameraPosition()
+            if not (prev and px and py and pz and cx and cy and cz) then return end
+            -- From the walking camera to the middle of the character
+            local dx, dy, dz = px - cx, py + 95 - cy, pz - cz
+            local flat = sqrt(dx * dx + dz * dz)
+            local far = sqrt(flat * flat + dy * dy)
+            if flat < 50 then return end -- straight overhead: no way round to tell
+            -- atan in degrees for 0 to 1, good to a fraction of a degree
+            local atan01 = function(v) return v * (45 - (v - 1) * (14 + 3.83 * v)) end
+            local angle = function(o, a, f) -- of a right triangle with sides o and a, both 0 or more
+                if o <= a then return f(o / a) end
+                return 90 - f(a / o)
             end
-            if not (GetChaseCameraRadius and SetChaseCameraRadius) then return end
-            local rad = GetChaseCameraRadius()
-            if not rad then return end
-            __psycoop_menu_cam = {kind = "rad", rad = rad}
-            SetChaseCameraRadius(rad * 0.6)
+            local ax, ay, az = dx, dy, dz
+            if ax < 0 then ax = -ax end
+            if ay < 0 then ay = -ay end
+            if az < 0 then az = -az end
+            -- At yaw 0 a camera looks along -z, and it turns towards -x as yaw grows
+            local yaw = angle(ax, az, atan01)
+            if dz > 0 then yaw = 180 - yaw end
+            if dx > 0 then yaw = 360 - yaw end
+            local pitch = angle(ay, flat, atan01)
+            if dy < 0 then pitch = -pitch end
+            -- At the game's usual field of view this shows about 350 units from top to bottom, with
+            -- the character midway between the middle and the right edge
+            local dist, side = 360, 155
+            if dist > far * 0.9 then
+                side = side * far * 0.9 / dist
+                dist = far * 0.9
+            end
+            local fov = GetCameraFieldOfView and GetCameraFieldOfView()
+            __psycoop_menu_cam = {prev = prev}
+            SetCurrentCamera((prev == 2) and 3 or 2)
+            SetCamera(1, 1)
+            if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
+            SetCameraOrientation(pitch, yaw, 0)
+            -- Back from the character along the line of sight, then left, which puts them on the right
+            SetCameraPosition(px - dx / far * dist + dz / flat * side, py + 95 - dy / far * dist,
+                              pz - dz / far * dist - dx / flat * side)
         elseif __psycoop_menu_cam then
-            local saved = __psycoop_menu_cam
+            local prev = __psycoop_menu_cam.prev
             __psycoop_menu_cam = nil
-            if saved.kind == "slot" then
-                if SetCurrentCamera then SetCurrentCamera(saved.prev) end
-            elseif saved.kind == "rad" and SetChaseCameraRadius then
-                SetChaseCameraRadius(saved.rad)
-            end
+            SetCurrentCamera(prev)
         end
+    end
+
+    -- How solid the character on the brain is, 0 to 100, for fading between characters
+    function __psycoop_brain_menu_fade(pct)
+        if not SetEntityAlpha or not Global or not Global.player then return end
+        if __psycoop_local_avatar then
+            SetEntityAlpha(__psycoop_local_avatar, pct / 100, 0)
+            pct = 100 -- Raz is hidden, and must be solid when he comes back
+        end
+        SetEntityAlpha(Global.player, pct / 100, 0)
     end
 
     function __psycoop_brain_menu_turn(deg)
