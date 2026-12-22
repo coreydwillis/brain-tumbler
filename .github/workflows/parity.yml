@@ -31,6 +31,14 @@ jobs:
         run: swift build --package-path platforms/macos
       - name: Test the launcher core
         run: swift test --package-path platforms/macos
+      - name: Check the clipboard time limit
+        shell: bash
+        run: |
+          grep -qF "/usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbcopy" src/ui/clipboard.cpp
+          [ "$(printf hello | /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/cat)" = hello ]
+          start=$SECONDS
+          if /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/sleep 20; then exit 1; fi
+          [ $((SECONDS - start)) -lt 6 ]
 
   linux-sources:
     runs-on: ubuntu-24.04
