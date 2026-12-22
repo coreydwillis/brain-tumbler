@@ -82,6 +82,12 @@ std::string build_discord_set_activity_json(const DiscordPresenceState& st, long
                                             const std::string& nonce);
 std::string build_discord_clear_activity_json(long pid, const std::string& nonce);
 
+// Asks Discord to send ACTIVITY_JOIN when the player presses Join on a friend's game.
+std::string build_discord_subscribe_join_json(const std::string& nonce);
+// The room invite (psycoop://...) in an ACTIVITY_JOIN event. Empty for any other frame, or for a
+// secret that isn't a psycoop:// invite.
+std::string discord_join_invite_from_event(const std::string& json);
+
 // Frame: little-endian u32 opcode, u32 length, then JSON.
 std::vector<std::uint8_t> encode_discord_frame(DiscordOpcode op, const std::string& json);
 
@@ -126,10 +132,13 @@ public:
                                        const std::string& level_code);
 
     void submit(const DiscordPresenceState& st);
+    // The invite from the last Join the player pressed in Discord, once.
+    std::optional<std::string> take_join_invite();
     void shutdown();
 
 private:
-    void worker_loop();
+    void worker_loop(const std::string& app_id);
+    std::optional<std::string> join_invite_; // guarded by mu_
 
     DiscordPresenceSettings settings_{};
     bool enabled_ = false;

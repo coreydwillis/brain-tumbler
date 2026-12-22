@@ -13,7 +13,7 @@ The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak)
 It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and the menu shows it in Options and mentions it once on the brain.
 
 - [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
-- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it.
+- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it. If the game is already running, it joins from there. See [Discord Invites](discord.md).
 - If Psychonauts isn't found, it asks you to choose its folder (Windows, Linux) or app (macOS) and remembers it.
 - If the game still can't start, a message says why.
 

@@ -131,6 +131,45 @@ namespace PsyCoopDX
             return string.Equals((link ?? "").Trim().TrimEnd('/'), "psycoop://menu", StringComparison.OrdinalIgnoreCase);
         }
 
+        // Gives an invite to the game when it's already running, instead of starting a second copy. The
+        // game takes the file and deletes it (src/core/menu_settings.h). Null when no game is running,
+        // empty once it took the invite, otherwise why it didn't.
+        public static string GiveToRunningGame(string invite)
+        {
+            return GiveToRunningGame(invite, SettingsDir, IsGameRunning(), TimeSpan.FromSeconds(20));
+        }
+
+        static bool IsGameRunning()
+        {
+            var found = System.Diagnostics.Process.GetProcessesByName("Psychonauts");
+            foreach (var p in found) p.Dispose();
+            return found.Length > 0;
+        }
+
+        public static string GiveToRunningGame(string invite, string dir, bool running, TimeSpan timeout)
+        {
+            if (!running) return null;
+            var path = Path.Combine(dir, "join-request.txt");
+            var temp = path + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(temp, invite.Trim() + "\n", new UTF8Encoding(false));
+                File.Delete(path);
+                File.Move(temp, path);
+                // A level that's loading takes it once it's done
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (clock.Elapsed < timeout)
+                {
+                    if (!File.Exists(path)) return "";
+                    Thread.Sleep(100);
+                }
+                File.Delete(path);
+            }
+            catch (Exception) { }
+            return "Psychonauts is already running, but it didn't take the invite. Close the game, then open the invite again.";
+        }
+
         // The invite Discord hands over when a friend pressed Join and Discord started PsyCoopDX.
         // Null if none arrives in time.
         public static string WaitForDiscordInvite(TimeSpan timeout)
