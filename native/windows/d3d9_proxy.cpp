@@ -14,6 +14,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../shared/psytweaks.h"
+
 /* Marker inspected by Psychonauts Launcher before installing/removing d3d9.dll */
 extern "C" __declspec(dllexport) const char PSYGRAPHICS_PROXY_SIGNATURE[] = "PSYGRAPHICS_D3D9_PROXY_V1";
 
@@ -52,6 +54,14 @@ static int   g_no_bloom = 0;
 static int   g_no_motion_blur = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_cam_no_auto_level_patched = 0;
+
+/* Gameplay options and original-game fixes (native/shared/tweaks.lua) */
+static PsyLua g_lua = {};
+static bool   g_tweaks_failed = false;
+static DWORD  g_tweaks_last_ms = 0;
+static DWORD  g_main_thread_id = 0;
+/* GameApp member that holds the script engine's lua_State */
+static const size_t OFF_LUA_STATE = 0x9a3c;
 
 static int   g_blur_tex_upscaled = 0;
 static int   g_shadow_tex_upscaled = 0;
@@ -192,6 +202,8 @@ static void apply_kv(const char *key, const char *val) {
         g_no_motion_blur = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_CAM_NO_AUTO_LEVEL") == 0) {
         g_cam_no_auto_level = (atoi(val) != 0) ? 1 : 0;
+    } else if (_stricmp(key, "PSY_TWEAKS") == 0) {
+        psytweaks_configure(val);
     }
 }
 
@@ -207,7 +219,7 @@ static void load_config_once() {
         _snwprintf_s(ini_path, MAX_PATH, _TRUNCATE, L"%s\\psygraphics.ini", dir);
         FILE *fp = nullptr;
         if (_wfopen_s(&fp, ini_path, L"r") == 0 && fp) {
-            char line[256];
+            char line[512];
             while (fgets(line, sizeof(line), fp)) {
                 char *eq = strchr(line, '=');
                 if (!eq) continue;
@@ -225,28 +237,30 @@ static void load_config_once() {
         }
     }
 
-    /* 2. Allow PSY_GFX_* / PSY_CAM_* environment variables to override INI values */
+    /* 2. Allow PSY_GFX_* / PSY_CAM_* / PSY_TWEAKS environment variables to override INI values */
     static const char *env_keys[] = {
         "PSY_GFX_LOD", "PSY_GFX_DRAW_DIST", "PSY_GFX_FOG", "PSY_GFX_AF",
         "PSY_GFX_MSAA", "PSY_GFX_MIP_BIAS", "PSY_GFX_FOV", "PSY_GFX_BLUR_QUALITY",
         "PSY_GFX_SHADOW_RES", "PSY_GFX_ALPHA_TO_COV", "PSY_GFX_TRILINEAR",
         "PSY_GFX_NO_BLOOM", "PSY_GFX_NO_MOTION_BLUR", "PSY_CAM_NO_AUTO_LEVEL",
+        "PSY_TWEAKS",
     };
     for (size_t i = 0; i < sizeof(env_keys) / sizeof(env_keys[0]); i++) {
-        char buf[64];
+        char buf[256];
         DWORD n = GetEnvironmentVariableA(env_keys[i], buf, sizeof(buf));
         if (n > 0 && n < sizeof(buf)) {
             apply_kv(env_keys[i], buf);
         }
     }
 
-    char msg[512];
+    char msg[768];
     _snprintf_s(
         msg, sizeof(msg), _TRUNCATE,
-        "[psygraphics-win] loaded lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d cam_no_autolevel=%d\n",
+        "[psygraphics-win] loaded lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d cam_no_autolevel=%d tweaks=%s\n",
         g_lod_mode, g_draw_dist_scale, g_fog_mode, g_af_level, g_msaa_samples, g_mip_bias,
         g_fov_override, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
-        g_no_bloom, g_no_motion_blur, g_cam_no_auto_level
+        g_no_bloom, g_no_motion_blur, g_cam_no_auto_level,
+        psytweaks_enabled() ? g_psy_tweaks : "off"
     );
     write_diag_log(msg, true);
 }
@@ -297,6 +311,38 @@ static uintptr_t find_lua_binding_impl(
         }
     }
     return (uintptr_t)fn_va;
+}
+
+/*
+ * Finds the Lua 4.0 functions. lua_gettop's whole body is known, and the others sit at fixed
+ * distances from it in the GOG and Steam builds. Anything unexpected leaves the tweaks off.
+ */
+static void resolve_lua(const uint8_t *text_base, size_t text_size) {
+    /* push ebp; mov ebp,esp; mov eax,[ebp+8]; mov ecx,[ebp+8]; mov eax,[eax];
+       sub eax,[ecx+0x10]; sar eax,3; pop ebp; ret */
+    static const uint8_t gettop_code[] = {
+        0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08, 0x8b, 0x4d, 0x08, 0x8b, 0x00,
+        0x2b, 0x41, 0x10, 0xc1, 0xf8, 0x03, 0x5d, 0xc3,
+    };
+    static const uint8_t prologue[] = {0x55, 0x8b, 0xec};
+    static const size_t OFF_SETTOP = 0x20, OFF_TYPE = 0x160, OFF_GETGLOBAL = 0x9a0, OFF_DOSTRING = 0x1d80;
+
+    const uint8_t *top = find_bytes(text_base, text_size, gettop_code, sizeof(gettop_code));
+    if (!top || (size_t)(top - text_base) + OFF_DOSTRING + sizeof(prologue) > text_size) return;
+    size_t after = (size_t)(top - text_base) + sizeof(gettop_code);
+    if (find_bytes(text_base + after, text_size - after, gettop_code, sizeof(gettop_code))) return;
+    if (memcmp(top + OFF_SETTOP, prologue, sizeof(prologue)) != 0 ||
+        memcmp(top + OFF_TYPE, prologue, sizeof(prologue)) != 0 ||
+        memcmp(top + OFF_GETGLOBAL, prologue, sizeof(prologue)) != 0 ||
+        memcmp(top + OFF_DOSTRING, prologue, sizeof(prologue)) != 0) {
+        return;
+    }
+    uintptr_t base = (uintptr_t)top;
+    g_lua.gettop = (int (*)(void *))base;
+    g_lua.settop = (void (*)(void *, int))(base + OFF_SETTOP);
+    g_lua.type = (int (*)(void *, int))(base + OFF_TYPE);
+    g_lua.getglobal = (void (*)(void *, const char *))(base + OFF_GETGLOBAL);
+    g_lua.dostring = (int (*)(void *, const char *))(base + OFF_DOSTRING);
 }
 
 static void resolve_engine_once() {
@@ -436,6 +482,10 @@ static void resolve_engine_once() {
                 }
             }
         }
+    }
+
+    if (psytweaks_enabled()) {
+        resolve_lua(text_base, text_size);
     }
 
     /* 5. Optional: Patch ECamera::UpdateChaseCamera to hold vertical pitch (PSY_CAM_NO_AUTO_LEVEL) */
@@ -644,13 +694,33 @@ static void apply_engine_enhancements() {
             char msg[512];
             _snprintf_s(
                 msg, sizeof(msg), _TRUNCATE,
-                "[psygraphics-win] engine active: gGameApp=%p sceneMgr=0x%x freezeMgr=0x%x cam=%p farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f) camPatch=%d\n",
+                "[psygraphics-win] engine active: gGameApp=%p sceneMgr=0x%x freezeMgr=0x%x cam=%p farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f) camPatch=%d lua=%d\n",
                 (void *)g_game_app_ptr, (unsigned)g_off_scene_mgr, (unsigned)g_off_freeze_mgr,
                 cam, g_last_applied_farz, g_last_cull_max, g_last_cull_min,
-                g_last_thaw_sq, g_last_freeze_sq, g_cam_no_auto_level_patched
+                g_last_thaw_sq, g_last_freeze_sq, g_cam_no_auto_level_patched,
+                g_lua.dostring ? 1 : 0
             );
             write_diag_log(msg, false);
         }
+    }
+}
+
+/* Runs the tweaks about once a second. The loading screen presents from another thread while a
+ * level's scripts are being set up, so only the thread that made the device may use Lua. */
+static void run_tweaks() {
+    if (!psytweaks_enabled() || g_tweaks_failed || !g_lua.dostring || !g_engine_resolved) return;
+    if (GetCurrentThreadId() != g_main_thread_id) return;
+    DWORD now = GetTickCount();
+    if (now - g_tweaks_last_ms < 1000) return;
+    g_tweaks_last_ms = now;
+
+    void *app = *g_game_app_ptr;
+    if (!is_valid_ptr(app)) return;
+    void *L = *(void **)((char *)app + OFF_LUA_STATE);
+    if (!is_valid_ptr(L)) return;
+    if (psytweaks_run(&g_lua, L) < 0) {
+        g_tweaks_failed = true;
+        write_diag_log("[psygraphics-win] tweaks turned off: the script did not run\n", false);
     }
 }
 
@@ -717,6 +787,7 @@ static HRESULT STDMETHODCALLTYPE hook_Present(
     g_present_count++;
     if (g_present_count >= 5) {
         apply_engine_enhancements();
+        run_tweaks();
     }
     if (!g_logged_present) {
         g_logged_present = true;
@@ -901,6 +972,7 @@ static HRESULT STDMETHODCALLTYPE hook_CreateDevice(
     if (g_msaa_samples > 0 && pp) {
         apply_msaa_params(d3d, adapter, dev_type, pp);
     }
+    g_main_thread_id = GetCurrentThreadId();
     HRESULT hr = orig_CreateDevice(d3d, adapter, dev_type, focus_wnd, behavior, pp, out_dev);
     if (SUCCEEDED(hr) && out_dev && *out_dev) {
         IDirect3DDevice9 *dev = *out_dev;

@@ -33,6 +33,41 @@ namespace PsychonautsLauncher
         public bool WindowsHighDpiFix = true;
         public bool WindowsCompatMode = false;
         public bool WindowsLimitCpuCores = false;
+        // Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
+        public bool FixRazLines = false;
+        public bool FixFredProps = false;
+        public bool FixCleaverFire = false;
+    }
+
+    // Single-player options. The defaults are the original game.
+    sealed class GameplayData
+    {
+        public static readonly string[] DamageLevels = { "normal", "half", "none" };
+
+        public bool HostileCampAnimals = true;
+        public bool ProtectAnimals = false;
+        public string DamageTaken = "normal";
+        public bool RegenerateHealth = false;
+        public bool UnlimitedLives = false;
+        public bool UnlimitedAmmo = false;
+
+        // The PSY_TWEAKS value, which is empty when the game should run unchanged.
+        // The names are the ones that native/shared/tweaks.lua checks.
+        public string TweakList(ModernizationFixesData fixes)
+        {
+            var on = new List<string>();
+            if (!HostileCampAnimals) on.Add("no_predators");
+            if (ProtectAnimals) on.Add("protect_animals");
+            if (DamageTaken == "half") on.Add("half_damage");
+            if (DamageTaken == "none") on.Add("no_damage");
+            if (RegenerateHealth) on.Add("regenerate_health");
+            if (UnlimitedLives) on.Add("unlimited_lives");
+            if (UnlimitedAmmo) on.Add("unlimited_ammo");
+            if (fixes.FixRazLines) on.Add("fix_raz_lines");
+            if (fixes.FixFredProps) on.Add("fix_fred_props");
+            if (fixes.FixCleaverFire) on.Add("fix_cleaver_fire");
+            return string.Join(",", on);
+        }
     }
 
     sealed class ControlSettingsData
@@ -126,6 +161,7 @@ namespace PsychonautsLauncher
         public ModernizationFixesData Fixes = new ModernizationFixesData();
         public ControlSettingsData Controls = new ControlSettingsData();
         public EnhancedGraphicsData EnhancedGraphics = new EnhancedGraphicsData();
+        public GameplayData Gameplay = new GameplayData();
         public string GameDir = "";
         public string ExtraArgs = "";
         public bool Multiplayer;
@@ -634,13 +670,13 @@ namespace PsychonautsLauncher
             return -1;
         }
 
-        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh, bool noAutoLevelCamera = false)
+        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh, bool noAutoLevelCamera = false, string tweaks = "")
         {
             if (!IsValidGameDir(gameDir)) return false;
             var dstDll = Path.Combine(gameDir, "d3d9.dll");
             var dstIni = Path.Combine(gameDir, "psygraphics.ini");
 
-            if (enh.IsDefault && !noAutoLevelCamera)
+            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "")
             {
                 if (File.Exists(dstDll) && IsOurProxyDll(dstDll))
                 {
@@ -667,6 +703,8 @@ namespace PsychonautsLauncher
                 foreach (var kv in enh.BuildEnvVars())
                     sb.AppendLine(kv.Key + "=" + kv.Value);
                 sb.AppendLine("PSY_CAM_NO_AUTO_LEVEL=" + (noAutoLevelCamera ? "1" : "0"));
+                if (tweaks != "")
+                    sb.AppendLine("PSY_TWEAKS=" + tweaks);
                 File.WriteAllText(dstIni, sb.ToString(), new UTF8Encoding(false));
                 return true;
             }
@@ -1074,6 +1112,7 @@ namespace PsychonautsLauncher
             var fixes = new ModernizationFixesData();
             var controls = new ControlSettingsData();
             var enh = new EnhancedGraphicsData();
+            var gameplay = new GameplayData();
 
             bool configExisted = File.Exists(ConfigPath);
             bool savedControls = false;
@@ -1098,6 +1137,21 @@ namespace PsychonautsLauncher
                             fixes.WindowsHighDpiFix = MiniJson.Bool(f, "windows_high_dpi_fix", fixes.WindowsHighDpiFix);
                             fixes.WindowsCompatMode = MiniJson.Bool(f, "windows_compat_mode", fixes.WindowsCompatMode);
                             fixes.WindowsLimitCpuCores = MiniJson.Bool(f, "windows_limit_cpu_cores", fixes.WindowsLimitCpuCores);
+                            fixes.FixRazLines = MiniJson.Bool(f, "fix_raz_lines", fixes.FixRazLines);
+                            fixes.FixFredProps = MiniJson.Bool(f, "fix_fred_props", fixes.FixFredProps);
+                            fixes.FixCleaverFire = MiniJson.Bool(f, "fix_cleaver_fire", fixes.FixCleaverFire);
+                        }
+
+                        var g = MiniJson.Dict(root, "gameplay");
+                        if (g != null)
+                        {
+                            gameplay.HostileCampAnimals = MiniJson.Bool(g, "hostile_camp_animals", gameplay.HostileCampAnimals);
+                            gameplay.ProtectAnimals = MiniJson.Bool(g, "protect_animals", gameplay.ProtectAnimals);
+                            var damage = (MiniJson.Str(g, "damage_taken", gameplay.DamageTaken) ?? "").Trim().ToLowerInvariant();
+                            if (GameplayData.DamageLevels.Contains(damage)) gameplay.DamageTaken = damage;
+                            gameplay.RegenerateHealth = MiniJson.Bool(g, "regenerate_health", gameplay.RegenerateHealth);
+                            gameplay.UnlimitedLives = MiniJson.Bool(g, "unlimited_lives", gameplay.UnlimitedLives);
+                            gameplay.UnlimitedAmmo = MiniJson.Bool(g, "unlimited_ammo", gameplay.UnlimitedAmmo);
                         }
 
                         var c = MiniJson.Dict(root, "controls");
@@ -1182,6 +1236,7 @@ namespace PsychonautsLauncher
                 Fixes = fixes,
                 Controls = controls,
                 EnhancedGraphics = enh,
+                Gameplay = gameplay,
                 GameDir = gameDir,
                 ExtraArgs = extraArgs,
                 Multiplayer = multiplayer,
@@ -1207,6 +1262,7 @@ namespace PsychonautsLauncher
             ModernizationFixesData fixes,
             ControlSettingsData controls,
             EnhancedGraphicsData enh,
+            GameplayData gameplay,
             string gameDir,
             string extraArgs,
             bool multiplayer,
@@ -1230,6 +1286,19 @@ namespace PsychonautsLauncher
                         { "windows_high_dpi_fix", fixes.WindowsHighDpiFix },
                         { "windows_compat_mode", fixes.WindowsCompatMode },
                         { "windows_limit_cpu_cores", fixes.WindowsLimitCpuCores },
+                        { "fix_raz_lines", fixes.FixRazLines },
+                        { "fix_fred_props", fixes.FixFredProps },
+                        { "fix_cleaver_fire", fixes.FixCleaverFire },
+                    }
+                },
+                { "gameplay", new Dictionary<string, object>
+                    {
+                        { "hostile_camp_animals", gameplay.HostileCampAnimals },
+                        { "protect_animals", gameplay.ProtectAnimals },
+                        { "damage_taken", gameplay.DamageTaken },
+                        { "regenerate_health", gameplay.RegenerateHealth },
+                        { "unlimited_lives", gameplay.UnlimitedLives },
+                        { "unlimited_ammo", gameplay.UnlimitedAmmo },
                     }
                 },
                 { "controls", new Dictionary<string, object>
@@ -1270,7 +1339,7 @@ namespace PsychonautsLauncher
 
             WriteReplacing(ConfigPath, MiniJson.Write(configObj));
             SaveDisplaySettings(settings, gameDir);
-            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch);
+            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, gameplay.TweakList(fixes));
             SyncXInputProxy(gameDir, controls);
             ApplyControllerPromptPack(gameDir, controls.ControllerPrompts);
             ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out profilesFound);
@@ -1304,13 +1373,14 @@ namespace PsychonautsLauncher
             ModernizationFixesData fixes,
             ControlSettingsData controls,
             EnhancedGraphicsData enh,
+            GameplayData gameplay,
             string gameDir,
             string extraArgs)
         {
             bool valid;
             int total;
             List<string> names;
-            SaveAll(settings, fixes, controls, enh, gameDir, extraArgs, false, out valid, out total, out names);
+            SaveAll(settings, fixes, controls, enh, gameplay, gameDir, extraArgs, false, out valid, out total, out names);
             if (!valid)
                 throw new InvalidOperationException("Choose your Psychonauts install folder first.");
 
@@ -1329,12 +1399,15 @@ namespace PsychonautsLauncher
             if (compat.Count > 0)
                 psi.EnvironmentVariables["__COMPAT_LAYER"] = string.Join(" ", compat);
 
-            if (!enh.IsDefault || !controls.AutoLevelCameraPitch)
+            var tweaks = gameplay.TweakList(fixes);
+            if (!enh.IsDefault || !controls.AutoLevelCameraPitch || tweaks != "")
             {
                 foreach (var kv in enh.BuildEnvVars())
                     psi.EnvironmentVariables[kv.Key] = kv.Value;
                 if (!controls.AutoLevelCameraPitch)
                     psi.EnvironmentVariables["PSY_CAM_NO_AUTO_LEVEL"] = "1";
+                if (tweaks != "")
+                    psi.EnvironmentVariables["PSY_TWEAKS"] = tweaks;
             }
             if (controls.ControllerHotplugFix || controls.ControllerSwapAbxy)
             {

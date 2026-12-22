@@ -29,6 +29,12 @@ from ..core.fixes import (  # noqa: E402
     list_profile_names,
     system_openal_32bit_available,
 )
+from ..core.gameplay import (  # noqa: E402
+    DAMAGE_LEVELS,
+    GameplaySettings,
+    build_tweak_list,
+    load_gameplay_settings,
+)
 from ..core.graphics import (  # noqa: E402
     AF_LEVELS,
     BLUR_QUALITY_LEVELS,
@@ -166,6 +172,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.settings = load_display_settings()
         self.fixes = load_modernization_fixes(self.cfg)
         self.enhanced_graphics = load_enhanced_graphics(self.cfg)
+        self.gameplay = load_gameplay_settings(self.cfg)
         self.has_graphics_mod = find_linux_graphics_library() is not None
         self.controls = load_control_settings(
             self.cfg,
@@ -540,54 +547,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         display_page.add(enh_group)
 
-        # ---- Game & Linux Compatibility group ----
-        game_group = Adw.PreferencesGroup(title="Game &amp; Linux Compatibility")
+        # ---- Game group ----
+        game_group = Adw.PreferencesGroup(title="Game")
 
         choose_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
         choose_btn.connect("clicked", lambda *_: self._choose_game_dir())
         self.game_dir_row = Adw.ActionRow(title="Psychonauts Install Folder")
         self.game_dir_row.add_suffix(choose_btn)
         game_group.add(self.game_dir_row)
-
-        self.gamescope_row = Adw.SwitchRow(
-            title="Use Gamescope (Fixes Fullscreen &amp; HiDPI Zoom)",
-            subtitle=(
-                "Runs Psychonauts inside Gamescope so fullscreen, scaling, and mouse alignment work cleanly on Wayland/Bazzite."
-                if self.has_gamescope
-                else "Gamescope was not detected on this system."
-            ),
-            sensitive=self.has_gamescope,
-        )
-        self.gamescope_row.connect("notify::active", lambda *_: self._save_launcher_opts())
-        game_group.add(self.gamescope_row)
-
-        self.openal_row = Adw.SwitchRow(
-            title="Prefer System OpenAL (Optional Audio Workaround)",
-            subtitle=(
-                "Only enable if you hear silent or crackling audio. Backs up bundled libopenal.so.1 and raises OpenAL-Soft's source limit."
-                if self.has_system_openal
-                else "32-bit system libopenal.so.1 not detected; keeping bundled audio library."
-            ),
-            sensitive=self.has_system_openal,
-        )
-        self.openal_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
-        game_group.add(self.openal_row)
-
-        self.audio_driver_row = _make_combo_row(
-            "SDL Audio Driver",
-            ["Auto", "PulseAudio", "ALSA"],
-            subtitle="Leave on Auto unless you have audio issues (uses SDL 1.2 driver names).",
-        )
-        self.audio_driver_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
-        game_group.add(self.audio_driver_row)
-
-        self.driver_row = _make_combo_row(
-            "SDL Video Driver",
-            ["Auto", "X11 (XWayland)", "Wayland"],
-            subtitle="Applies when Gamescope is off. Use X11 if fullscreen or mouse input behaves oddly.",
-        )
-        self.driver_row.connect("notify::selected", lambda *_: self._save_launcher_opts())
-        game_group.add(self.driver_row)
 
         self.args_row = Adw.EntryRow(title="Extra Launch Arguments")
         self.args_row.connect("changed", lambda *_: self._save_launcher_opts())
@@ -764,6 +731,125 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.gp_rows[action_key] = row
         controls_page.add(gp_group)
 
+        # =====================================================================
+        # TAB 3: Gameplay
+        # =====================================================================
+        gameplay_page = Adw.PreferencesPage()
+        self._add_tab(gameplay_page, "gameplay", "Gameplay", "applications-games-symbolic")
+
+        animals_group = Adw.PreferencesGroup(
+            title="Animals",
+            description="Gameplay options are for single player. In multiplayer, the host picks the rules.",
+        )
+        self.hostile_animals_row = self._add_tweak_row(
+            animals_group,
+            "Hostile Animals at Camp",
+            "Turn off to remove the bears and cougars from Whispering Rock.",
+        )
+        self.protect_animals_row = self._add_tweak_row(
+            animals_group,
+            "Protect Harmless Animals",
+            "Squirrels, birds, and seagulls can't be hurt. The Holiday Dinner achievement needs this off.",
+        )
+        gameplay_page.add(animals_group)
+
+        raz_group = Adw.PreferencesGroup(title="Raz")
+        self.damage_row = _make_combo_row(
+            "Damage Taken",
+            [label for _, label in DAMAGE_LEVELS],
+            subtitle="How much health Raz loses when he gets hurt.",
+        )
+        self.damage_row.set_sensitive(self.has_graphics_mod)
+        self.damage_row.connect("notify::selected", lambda *_: self._save_gameplay())
+        raz_group.add(self.damage_row)
+        self.regen_row = self._add_tweak_row(
+            raz_group,
+            "Regenerate Health",
+            "Raz slowly heals, as he does at a high rank.",
+        )
+        self.lives_row = self._add_tweak_row(
+            raz_group,
+            "Unlimited Lives",
+            "Raz is never thrown out of a mind for running out of lives.",
+        )
+        self.ammo_row = self._add_tweak_row(
+            raz_group,
+            "Unlimited PSI Blast and Confusion",
+            "Ammo refills by itself.",
+        )
+        gameplay_page.add(raz_group)
+
+        # =====================================================================
+        # TAB 4: Fixes
+        # =====================================================================
+        fixes_page = Adw.PreferencesPage()
+        self._add_tab(fixes_page, "fixes", "Fixes", "applications-utilities-symbolic")
+
+        bugs_group = Adw.PreferencesGroup(
+            title="Original Game Bugs",
+            description="Fixed while the game runs, in single player. The game's files aren't changed.",
+        )
+        self.raz_lines_row = self._add_tweak_row(
+            bugs_group,
+            "Raz Speaks His Own Lines",
+            "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him.",
+        )
+        self.fred_props_row = self._add_tweak_row(
+            bugs_group,
+            "Fred's Missing Comments",
+            "Fred talks about his gnome, teddy bear, and gurney wheel when you use them.",
+        )
+        self.cleaver_fire_row = self._add_tweak_row(
+            bugs_group,
+            "Butcher's Leftover Flames",
+            "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
+        )
+        fixes_page.add(bugs_group)
+
+        compat_group = Adw.PreferencesGroup(title="Linux Compatibility")
+
+        self.gamescope_row = Adw.SwitchRow(
+            title="Use Gamescope (Fixes Fullscreen &amp; HiDPI Zoom)",
+            subtitle=(
+                "Runs Psychonauts inside Gamescope so fullscreen, scaling, and mouse alignment work cleanly on Wayland/Bazzite."
+                if self.has_gamescope
+                else "Gamescope was not detected on this system."
+            ),
+            sensitive=self.has_gamescope,
+        )
+        self.gamescope_row.connect("notify::active", lambda *_: self._save_launcher_opts())
+        compat_group.add(self.gamescope_row)
+
+        self.openal_row = Adw.SwitchRow(
+            title="Prefer System OpenAL (Optional Audio Workaround)",
+            subtitle=(
+                "Only enable if you hear silent or crackling audio. Backs up bundled libopenal.so.1 and raises OpenAL-Soft's source limit."
+                if self.has_system_openal
+                else "32-bit system libopenal.so.1 not detected; keeping bundled audio library."
+            ),
+            sensitive=self.has_system_openal,
+        )
+        self.openal_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
+        compat_group.add(self.openal_row)
+
+        self.audio_driver_row = _make_combo_row(
+            "SDL Audio Driver",
+            ["Auto", "PulseAudio", "ALSA"],
+            subtitle="Leave on Auto unless you have audio issues (uses SDL 1.2 driver names).",
+        )
+        self.audio_driver_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
+        compat_group.add(self.audio_driver_row)
+
+        self.driver_row = _make_combo_row(
+            "SDL Video Driver",
+            ["Auto", "X11 (XWayland)", "Wayland"],
+            subtitle="Applies when Gamescope is off. Use X11 if fullscreen or mouse input behaves oddly.",
+        )
+        self.driver_row.connect("notify::selected", lambda *_: self._save_launcher_opts())
+        compat_group.add(self.driver_row)
+
+        fixes_page.add(compat_group)
+
         self._populate_ui()
         self._check_updates_async(manual=False)
         self._check_mod_async()
@@ -792,6 +878,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         return _handler
 
+    def _add_tweak_row(self, group: Adw.PreferencesGroup, title: str, subtitle: str) -> Adw.SwitchRow:
+        """A switch for something that the native library changes while the game runs."""
+        row = Adw.SwitchRow(title=title, subtitle=subtitle, sensitive=self.has_graphics_mod)
+        row.connect("notify::active", lambda *_: self._save_gameplay())
+        group.add(row)
+        return row
+
     def _build_banner(self) -> Gtk.Widget:
         banner = Gtk.Box(spacing=16, css_classes=["psy-banner"])
         icon = self._build_hero_icon()
@@ -802,7 +895,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         words.append(Gtk.Label(label=APP_NAME, xalign=0, css_classes=["title-2"]))
         words.append(
             Gtk.Label(
-                label=f"Display, graphics, camera, and controls configurator - v{VERSION}",
+                label=f"Display, controls, gameplay, and fixes - v{VERSION}",
                 xalign=0,
                 ellipsize=Pango.EllipsizeMode.END,
             )
@@ -872,6 +965,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         for trigger, run in (
             ("<Control>1", lambda: self._show_tab(0)),
             ("<Control>2", lambda: self._show_tab(1)),
+            ("<Control>3", lambda: self._show_tab(2)),
+            ("<Control>4", lambda: self._show_tab(3)),
             ("<Control>Tab", lambda: self._next_tab(1)),
             ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
         ):
@@ -1008,6 +1103,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             audio_idx = {"auto": 0, "pulse": 1, "alsa": 2}.get(f.linux_audio_driver, 0)
             self.audio_driver_row.set_selected(audio_idx)
 
+            g = self.gameplay
+            self.hostile_animals_row.set_active(g.hostile_camp_animals)
+            self.protect_animals_row.set_active(g.protect_animals)
+            self.damage_row.set_selected([k for k, _ in DAMAGE_LEVELS].index(g.damage_taken))
+            self.regen_row.set_active(g.regenerate_health)
+            self.lives_row.set_active(g.unlimited_lives)
+            self.ammo_row.set_active(g.unlimited_ammo)
+            self.raz_lines_row.set_active(f.fix_raz_lines)
+            self.fred_props_row.set_active(f.fix_fred_props)
+            self.cleaver_fire_row.set_active(f.fix_cleaver_fire)
+
             self._refresh_binding_rows()
 
             profiles = find_profile_inis(data_dir=display_settings_path().parent, game_dir=gdir or None)
@@ -1062,6 +1168,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             parts.append("Gamescope")
         if self.has_graphics_mod and self.enhanced_graphics.needs_native_hook():
             parts.append("Enhanced Graphics")
+        if self.has_graphics_mod and not self.cfg.get("multiplayer") and build_tweak_list(self.gameplay, self.fixes):
+            parts.append("Gameplay Changes")
         parts.append(self._profile_note)
         self.status_detail.set_label(" · ".join(parts))
 
@@ -1168,6 +1276,25 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
         self._refresh_dynamic_subtitles()
+        self._update_status()
+
+    def _save_gameplay(self) -> None:
+        if self._loading:
+            return
+        self.gameplay = GameplaySettings(
+            hostile_camp_animals=self.hostile_animals_row.get_active(),
+            protect_animals=self.protect_animals_row.get_active(),
+            damage_taken=DAMAGE_LEVELS[self.damage_row.get_selected()][0],
+            regenerate_health=self.regen_row.get_active(),
+            unlimited_lives=self.lives_row.get_active(),
+            unlimited_ammo=self.ammo_row.get_active(),
+        )
+        self.fixes.fix_raz_lines = self.raz_lines_row.get_active()
+        self.fixes.fix_fred_props = self.fred_props_row.get_active()
+        self.fixes.fix_cleaver_fire = self.cleaver_fire_row.get_active()
+        self.cfg["gameplay"] = self.gameplay.to_dict()
+        self.cfg["fixes"] = self.fixes.to_dict()
+        save_launcher_config(self.cfg)
         self._update_status()
 
     @staticmethod
@@ -1340,6 +1467,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.settings = DisplaySettings()
         self.fixes = ModernizationFixes()
         self.enhanced_graphics = EnhancedGraphicsSettings()
+        self.gameplay = GameplaySettings()
         self.controls = ControlSettings()
         self.controls.apply_keyboard_preset("modern")
         self.controls.apply_gamepad_preset("modern")
@@ -1347,6 +1475,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["fixes"] = self.fixes.to_dict()
         self.cfg["controls"] = self.controls.to_dict()
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
+        self.cfg["gameplay"] = self.gameplay.to_dict()
         save_launcher_config(self.cfg)
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         gdir = self.cfg.get("game_dir") or None
@@ -1366,6 +1495,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _restore_game_defaults(self) -> None:
         self.settings = DisplaySettings()
         self.enhanced_graphics = EnhancedGraphicsSettings()
+        self.gameplay = GameplaySettings()
         self.fixes = ModernizationFixes(
             uninvert_camera=False,
             disable_smart_camera=False,
@@ -1393,6 +1523,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["fixes"] = self.fixes.to_dict()
         self.cfg["controls"] = self.controls.to_dict()
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
+        self.cfg["gameplay"] = self.gameplay.to_dict()
         save_launcher_config(self.cfg)
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         gdir = self.cfg.get("game_dir") or None
@@ -1424,6 +1555,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._save_launcher_opts()
         self._save_controls_and_fixes()
         self._save_enhanced_graphics()
+        self._save_gameplay()
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
@@ -1442,6 +1574,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 fixes=self.fixes,
                 controls=self.controls,
                 enhanced_graphics=self.enhanced_graphics,
+                gameplay=self.gameplay,
             )
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))

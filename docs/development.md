@@ -8,10 +8,10 @@
 | `platforms/macos/` | Native SwiftUI app (`Package.swift`, `build.sh`) |
 | `platforms/windows/` | Native C# Fluent WinForms launcher, Setup installer, and `build.ps1` |
 | `platforms/shared/product.json` | Shared product name, version, and IDs used by every platform build |
-| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`) |
+| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`). `shared/tweaks.lua` holds the gameplay options and game fixes for all three. |
 | `packaging/` | Flatpak (`flatpak.sh`), Debian/Ubuntu/Mint (`deb.sh`), and Arch Linux (`arch.sh`, `arch/PKGBUILD`) build scripts, desktop file, and AppStream metadata |
 | `parity/` | Cross-platform feature parity contract (`features.json`) and parity checker tests |
-| `scripts/` | Helper scripts (`build_linux_graphics.sh`, `check_parity.py`, `check_snapshots.py`, `generate_icons.py`, UI test scripts) |
+| `scripts/` | Helper scripts (`build_linux_graphics.sh`, `check_parity.py`, `check_snapshots.py`, `embed_tweaks.py`, `generate_icons.py`, UI test scripts) |
 | `tests/` | Python unit tests |
 
 See [How It Works](how-it-works.md) for what each part does.
@@ -32,6 +32,16 @@ Requires Python 3, PyGObject, GTK4, and libadwaita:
 python3 -m unittest discover -s tests -v
 python3 scripts/check_parity.py
 ```
+
+### Gameplay options and game fixes
+
+After changing `native/shared/tweaks.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
+
+```bash
+./scripts/test_tweaks.sh ../psychonauts-decomp/src/lua
+```
+
+This doesn't replace trying a change in the real game. A new option needs the same name in `core/gameplay.py`, `LauncherCore.cs`, `PsychonautsLauncherApp.swift`, and `tweaks.lua`.
 
 ## Building
 
@@ -104,7 +114,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 ## Continuous Integration
 
 - **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Windows, builds the Windows Setup, checks the controller proxy, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
-- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests on Linux, builds the macOS app, takes a picture of each tab on macOS and Linux, validates the Flatpak manifest, and runs Windows UI checks.
+- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests and the gameplay script on Linux, builds the macOS app, takes a picture of each tab on macOS and Linux, validates the Flatpak manifest, and runs Windows UI checks.
 - **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Every release is published as a pre-release. After testing it, edit the release on GitHub and untick **Set as a pre-release** to offer it to players.
 
 ## Environment Variables
