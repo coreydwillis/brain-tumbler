@@ -186,14 +186,19 @@ int main() {
     std::vector<std::uint8_t> non_steam(0x00380000u, 0x00);
     assert(!detect_win32_offsets_in_image(non_steam.data(), 0x00400000u, non_steam.size()).is_complete());
 
-    // 8. The away-pause box is patched only where its code appears exactly once
-    std::vector<std::uint8_t> code = {0x90, 0x0F, 0xB6, 0x55, 0xFB, 0x85, 0xD2, 0x75, 0x2E,
-                                      0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x02, 0x68, 0x14, 0xB7, 0x70, 0x00};
-    assert(find_away_box_jump(code.data(), code.size()) == std::size_t{7});
-    assert(!find_away_box_jump(code.data(), 10));
-    const std::vector<std::uint8_t> once = code;
-    code.insert(code.end(), once.begin(), once.end());
-    assert(!find_away_box_jump(code.data(), code.size()));
+    // 8. The away-pause box is patched only where its code appears exactly once and opens that message
+    const std::vector<std::uint8_t> site = {0x0F, 0xB6, 0x55, 0xFB, 0x85, 0xD2, 0x75, 0x2E, 0x6A, 0x00,
+                                            0x6A, 0x00, 0x6A, 0x02, 0x68, 0x40, 0x00, 0x40, 0x00}; // push 0x400040
+    std::vector<std::uint8_t> image(0x80, 0x90);
+    std::memcpy(image.data() + 1, site.data(), site.size());
+    std::memcpy(image.data() + 0x40, "/GLPC025TO/", 12);
+    assert(find_away_box_jump(image.data(), image.size(), 0x400000u) == std::size_t{7});
+    assert(!find_away_box_jump(image.data(), image.size(), 0x500000u)); // points outside the image
+    image[0x41] = 'X';
+    assert(!find_away_box_jump(image.data(), image.size(), 0x400000u)); // some other message
+    image[0x41] = 'G';
+    std::memcpy(image.data() + 0x20, site.data(), site.size());
+    assert(!find_away_box_jump(image.data(), image.size(), 0x400000u)); // twice
 
     std::cout << "All test_win32_scanner assertions passed!\n";
     return 0;
