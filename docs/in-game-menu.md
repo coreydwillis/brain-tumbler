@@ -4,7 +4,7 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Opening
 
 ## Starting PsyCoopDX
 
-The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is a starter with no window of its own. When you open it:
+The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is a starter with no window of its own, apart from the setup window below. When you open it:
 
 1. It checks GitHub for a newer release.
 2. If there is one and you asked for it in the game, it installs it. Otherwise it leaves your version alone. The download must match the release's checksums, and its signed list once releases are signed ([Release Signing](release-signing.md)). The new version then starts by itself.
@@ -18,12 +18,31 @@ To go back to an older version, install it from the [Releases page](https://gith
 
 - [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
 - A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it. If the game is already running, it joins from there. See [Discord Invites](discord.md).
-- If Psychonauts isn't found, it asks you to choose its folder (Windows, Linux) or app (macOS) and remembers it.
+- If it doesn't know which Psychonauts to start, a setup window asks. See [Choosing Your Game](#choosing-your-game).
 - If the game still can't start, a message says why.
 
 [Launcher Options and Where They Live in the Game](launcher-to-game.md) lists every setting the old launcher windows had.
 
 Linux packages from a package manager (`.deb`, Arch) are updated by the package manager, and the menu says so. On macOS, PsyCoopDX updates itself only from a folder it can write, such as Applications.
+
+### Choosing Your Game
+
+PsyCoopDX uses the copy you chose before, or the one set in Psychonauts Launcher. Otherwise it looks in the usual Steam and GOG places, and starts the game if it finds one copy. The **Choose Your Game** window opens when it finds none, or more than one.
+
+- It lists each copy with its store and folder. Pick one and press **Play**. You're only asked once.
+- **Choose Folder** (**Choose App** on macOS) opens your system's own picker. If the game isn't there, the window says so and you can pick again. The folder above the game, or your Steam library, works too.
+- If you don't have the game yet, **Steam** and **GOG** open its store pages. The window finds the game when you come back to it after installing.
+- On Linux, PsyCoopDX needs the Linux version of the game. If only the Windows version is installed, the window says how to switch Steam to the Linux one.
+
+To choose another copy later:
+
+| System | How |
+| :--- | :--- |
+| Windows | Hold **Shift** while opening PsyCoopDX |
+| macOS | Hold **Option** while opening PsyCoopDX |
+| Linux | Right-click its icon and pick **Choose Another Copy of Psychonauts** |
+
+Starting it with `--choose-game` does the same on every system.
 
 **This is an early version. The doors, the panels and joining have been tested outside the game only.**
 

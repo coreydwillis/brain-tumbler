@@ -640,26 +640,75 @@ def detect_install_edition(game_dir: Path) -> str:
     return "GOG Ready" if has_linux else "Windows Ready"
 
 
+@dataclass(frozen=True)
+class GameCopy:
+    """A Psychonauts install on this computer."""
+
+    path: Path
+    store: str  # "Steam", "GOG" or "" when it can't be told
+    playable: bool  # False for the Windows version, which PsyCoopDX for Linux can't start
+
+
+def game_copy(folder: Path) -> GameCopy | None:
+    """The copy in exactly this folder, or None when the game isn't there."""
+    edition = detect_install_edition(folder)
+    if not edition:
+        return None
+    gog = "gog" in str(folder).lower() or (folder.parent / "gameinfo").is_file() or any(folder.glob("goggame-*"))
+    store = "Steam" if edition.startswith("Steam") else "GOG" if gog else ""
+    return GameCopy(folder, store, (folder / "Psychonauts").is_file())
+
+
+def game_copy_near(folder: Path) -> GameCopy | None:
+    """The copy a player means when they pick `folder`: there, or one step off, such as the Steam
+    library, the GOG folder above `game`, or a folder inside the game."""
+    near = [folder, folder / "game", folder / "Psychonauts", folder / "Psychonauts" / "game",
+            folder / "common" / "Psychonauts", folder / "steamapps" / "common" / "Psychonauts", folder.parent]
+    copies = [copy for copy in map(game_copy, near) if copy]
+    return next((copy for copy in copies if copy.playable), copies[0] if copies else None)
+
+
+def psychonauts_launcher_game_dir() -> Path | None:
+    """The folder chosen in Psychonauts Launcher."""
+    pl = load_psychonauts_launcher_settings()
+    return Path(pl.game_dir).expanduser() if pl.found and pl.game_dir else None
+
+
+def find_game_copies() -> list[GameCopy]:
+    """Every copy in the usual places, the ones PsyCoopDX can start first."""
+    places = [
+        Path.home() / "Games" / "GOG" / "Psychonauts" / "game",
+        Path.home() / "GOG Games" / "Psychonauts" / "game",
+        Path.home() / "Games" / "Psychonauts" / "game",
+        Path.home() / "Games" / "Psychonauts",
+        *discover_steam_psychonauts_dirs(),
+    ]
+    launcher_dir = psychonauts_launcher_game_dir()
+    if launcher_dir:
+        places[:0] = [launcher_dir, launcher_dir / "game"]
+    found: dict[Path, GameCopy] = {}
+    for place in places:
+        try:
+            copy = game_copy(place)
+            # ~/.steam/steam links to ~/.local/share/Steam, which is still one copy
+            real = place.resolve()
+        except OSError:
+            continue
+        if copy and real not in found:
+            found[real] = copy
+    return sorted(found.values(), key=lambda copy: not copy.playable)
+
+
 def resolve_game_dir(candidate: str | Path | None) -> Path:
-    """Finds the Psychonauts game directory (Psychonauts Launcher config, GOG, or Steam)."""
-    search: list[Path] = []
+    """Finds the Psychonauts game directory (the given one, Psychonauts Launcher's, GOG or Steam)."""
     if candidate:
         p = Path(candidate).expanduser()
-        search.extend([p, p / "game"])
-    pl = load_psychonauts_launcher_settings()
-    if pl.found and pl.game_dir:
-        p = Path(pl.game_dir).expanduser()
-        search.extend([p, p / "game"])
-    search.extend(
-        [
-            Path.home() / "Games" / "GOG" / "Psychonauts" / "game",
-            Path.home() / "GOG Games" / "Psychonauts" / "game",
-            *discover_steam_psychonauts_dirs(),
-        ]
-    )
-    for d in search:
-        if (d / "Psychonauts").is_file() or (d / "Psychonauts.exe").is_file():
-            return d
+        for folder in (p, p / "game"):
+            if game_copy(folder):
+                return folder
+    copies = find_game_copies()
+    if copies:
+        return copies[0].path
     return Path(candidate).expanduser() if candidate else (Path.home() / "Games" / "GOG" / "Psychonauts" / "game")
 
 
@@ -859,7 +908,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
             )
         raise FileNotFoundError(
             f"Could not find native Psychonauts binary at {binary}. "
-            "Open Your Profile -> Psychonauts Game Directory to select your install folder."
+            "Run psycoopdx-launcher --choose-game to choose another copy."
         )
 
     from .content_filter import valid_public_name
