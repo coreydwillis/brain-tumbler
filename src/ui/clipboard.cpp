@@ -23,11 +23,13 @@ constexpr const char* kPaste = "/usr/bin/pbpaste 2>/dev/null";
 #else
 // Without LD_PRELOAD, so the tools don't load PsyCoopDX too. When none works, the text is still read, so
 // writing it can't fail halfway.
+// These run on the game's thread. wl-copy, xclip and xsel go to the background once they have the text,
+// and the time limit is for one that hangs, such as when the display doesn't answer.
 constexpr const char* kCopy =
     "unset LD_PRELOAD; "
-    "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-copy >/dev/null; then exec wl-copy >/dev/null 2>&1; "
-    "elif command -v xclip >/dev/null; then exec xclip -selection clipboard >/dev/null 2>&1; "
-    "elif command -v xsel >/dev/null; then exec xsel -ib >/dev/null 2>&1; fi; cat >/dev/null; exit 1";
+    "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-copy >/dev/null; then exec timeout 1 wl-copy >/dev/null 2>&1; "
+    "elif command -v xclip >/dev/null; then exec timeout 1 xclip -selection clipboard >/dev/null 2>&1; "
+    "elif command -v xsel >/dev/null; then exec timeout 1 xsel -ib >/dev/null 2>&1; fi; cat >/dev/null; exit 1";
 constexpr const char* kPaste =
     "unset LD_PRELOAD; "
     "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-paste >/dev/null; then exec timeout 1 wl-paste -n 2>/dev/null; "

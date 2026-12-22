@@ -1,5 +1,8 @@
 // Runs the brain menu's game script in Lua 5.4 against a stand-in for the game's own menu level, and
 // hosts and joins for real on this computer.
+#include "ui/clipboard.h"
+#include <fstream>
+#include <string>
 #include "adapter/lua_bridge_script.h"
 #include "net/relay_server.h"
 #include "core/session_start.h"
@@ -1544,7 +1547,47 @@ void test_ui_scale() {
     std::remove(ini.c_str());
 }
 
+#ifdef __linux__
+// Copying runs on the game's thread, so a clipboard tool that hangs must not stop the game
+void test_copy_time_limit() {
+    const auto dir = std::filesystem::temp_directory_path() / "psycoopdx-clipboard-test";
+    std::filesystem::create_directories(dir);
+    const auto tool = dir / "wl-copy";
+    const auto write_tool = [&](const std::string& body) {
+        std::ofstream(tool) << "#!/bin/sh\n" << body << "\n";
+        std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
+    };
+    const std::string old_path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    const char* wayland = std::getenv("WAYLAND_DISPLAY");
+    const std::string old_wayland = wayland ? wayland : "";
+    setenv("PATH", (dir.string() + ":" + old_path).c_str(), 1);
+    setenv("WAYLAND_DISPLAY", "psycoop-test", 1);
+    const auto seconds = [](bool expect) {
+        const auto start = std::chrono::steady_clock::now();
+        PSY_CHECK(copy_to_clipboard("CAMP-482@psynet.example.com:4000") == expect);
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    };
+
+    // Keeps a copy of itself running to own the clipboard, as the real one does
+    write_tool("cat > '" + (dir / "got").string() + "'; (sleep 5) & exit 0");
+    PSY_CHECK(seconds(true) < 3.0);
+    std::string got;
+    std::ifstream in(dir / "got");
+    std::getline(in, got);
+    PSY_CHECK(got == "CAMP-482@psynet.example.com:4000");
+    write_tool("cat > /dev/null; exec sleep 20");
+    PSY_CHECK(seconds(false) < 8.0);
+
+    setenv("PATH", old_path.c_str(), 1);
+    if (wayland) setenv("WAYLAND_DISPLAY", old_wayland.c_str(), 1);
+    else unsetenv("WAYLAND_DISPLAY");
+}
+#endif
+
 int main() {
+#ifdef __linux__
+    test_copy_time_limit();
+#endif
     test_join_text();
     test_invite_with_password();
     test_doors();
