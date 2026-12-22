@@ -680,6 +680,13 @@ def kept_ini_settings(ini_path: Path) -> str:
     return "".join(f"{k} = {v}\n" for k, v in kept.items())
 
 
+def changed_world_rules(cfg: LauncherConfig) -> list[tuple[str, bool]]:
+    """The enemy and animal rules that differ from normal. The game treats any that are written as the
+    player's choice, and otherwise uses the mode's defaults (Free-Roam is peaceful)."""
+    normal = (("enemies_attack", True), ("attack_passive_animals", True), ("peaceful_aggressive_animals", False))
+    return [(key, getattr(cfg, key)) for key, usual in normal if getattr(cfg, key) != usual]
+
+
 def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     ini_path = game_dir / "psycoopdx.ini"
     mode = cfg.mode if cfg.mode in LAUNCH_MODES else "standby"
@@ -753,9 +760,6 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"player_speed_pct = {pspd_pct}\n"
         f"player_scale_pct = {pscale_pct}\n"
         f"one_hit_ko = {'true' if cfg.one_hit_ko else 'false'}\n"
-        f"enemies_attack = {'true' if cfg.enemies_attack else 'false'}\n"
-        f"attack_passive_animals = {'true' if cfg.attack_passive_animals else 'false'}\n"
-        f"peaceful_aggressive_animals = {'true' if cfg.peaceful_aggressive_animals else 'false'}\n"
         f"coop_revive = {'true' if cfg.coop_revive else 'false'}\n"
         f"shared_healing = {'true' if cfg.shared_healing else 'false'}\n"
         f"show_radar = {'true' if cfg.show_radar else 'false'}\n"
@@ -763,6 +767,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"dedicated_host = {'1' if cfg.dedicated_host else '0'}\n"
         f"dedicated_server = {'1' if cfg.dedicated_server else '0'}\n"
         f"server_console = {sanitize_ini_value(cfg.server_console, 512)}\n"
+        + "".join(f"{key} = {'true' if on else 'false'}\n" for key, on in changed_world_rules(cfg))
         + kept_ini_settings(ini_path)
     )
     ini_path.write_text(content, encoding="utf-8")
@@ -989,9 +994,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         f"PSYCOOP_PLAYER_SPEED_PCT={max(50, min(250, int(cfg.player_speed_pct)))}",
         f"PSYCOOP_PLAYER_SCALE_PCT={max(50, min(175, int(cfg.player_scale_pct)))}",
         f"PSYCOOP_ONE_HIT_KO={'1' if cfg.one_hit_ko else '0'}",
-        f"PSYCOOP_ENEMIES_ATTACK={'1' if cfg.enemies_attack else '0'}",
-        f"PSYCOOP_ATTACK_PASSIVE_ANIMALS={'1' if cfg.attack_passive_animals else '0'}",
-        f"PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS={'1' if cfg.peaceful_aggressive_animals else '0'}",
+        *(f"PSYCOOP_{key.upper()}={'1' if on else '0'}" for key, on in changed_world_rules(cfg)),
         f"PSYCOOP_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",
         f"PSYCOOP_SHARED_HEALING={'1' if cfg.shared_healing else '0'}",
         f"PSYCOOP_SHOW_RADAR={'1' if cfg.show_radar else '0'}",

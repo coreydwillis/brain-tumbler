@@ -77,7 +77,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. A knockout gives **+40 pts** to the player who landed the last hit, if it was in the last 8 seconds and the host saw them attack nearby. Players on 1.6.0 or older don't report hits, so knocking them out gives no points. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win. If time runs out, the best score among the players still in wins. The next round starts by itself.
 
 ### 15. Free-Roam Hangout (`freeroam` / `hangout`)
-- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and **Peaceful Mode (Enemies Attack OFF)** enabled automatically so enemies never bother you while hanging out.
+- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and a peaceful world: enemies don't attack, harmless animals can't be hurt, and dangerous animals leave you alone. If you host with different settings in **Rules** or `psycoopdx.ini`, yours are used. Switching to another mode puts the normal rules back.
 - Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ### Starting and Finishing Rounds

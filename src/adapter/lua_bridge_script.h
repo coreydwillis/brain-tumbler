@@ -2735,6 +2735,8 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_local_avatar_action_seq = ""
     __psycoop_local_avatar_djump_seq = ""
     __psycoop_local_emote_ticks = 0
+    __psycoop_local_emote_active = 0
+    __psycoop_local_emote_grace = 0
     __psycoop_local_sfx_jump = ""
     __psycoop_local_sfx_djump = ""
     __psycoop_local_sfx_attack = ""
@@ -3725,11 +3727,13 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             SetEntityAuraColor(tgt, 1.0, 0.85, 0.25, 1.0)
             __psycoop_emote_aura_ticks = 66
         end
-        __psycoop_local_emote_ticks = ticks or 66
+        __psycoop_local_emote_active = 1
+        __psycoop_local_emote_grace = 15
+        __psycoop_local_emote_ticks = (ticks or 66) * 12
 )lua"
 R"lua(        __psycoop_local_emote_override = (type(animPath) == "string") and animPath or ""
         if tgt and __psycoop_local_emote_override ~= "" and LoadAnim then
-            LoadAnim(tgt, __psycoop_local_emote_override, 0.10, 1)
+            LoadAnim(tgt, __psycoop_local_emote_override, 0.10, 0)
             if __psycoop_local_avatar then
                 __psycoop_local_avatar_anim = __psycoop_local_emote_override
             end
@@ -3745,7 +3749,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         if not __psycoop_puppet_emote_override then __psycoop_puppet_emote_override = {} end
         __psycoop_puppet_emote_override[id] = (type(animPath) == "string") and animPath or ""
         if __psycoop_puppet_emote_override[id] ~= "" and LoadAnim then
-            LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 1)
+            LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 0)
             __psycoop_puppet_anims[id] = __psycoop_puppet_emote_override[id]
         end
         if (__psycoop_puppet_seeker[id] or 0) ~= 1 and SetEntityAuraColor then
@@ -5066,6 +5070,8 @@ R"lua(                SetOrientation(p, rx, ny, rz)
         __psycoop_local_sfx_djump = djumpSfx or ""
         __psycoop_local_avatar_djump_seq = ""
         __psycoop_local_emote_ticks = 0
+        __psycoop_local_emote_active = 0
+        __psycoop_local_emote_grace = 0
         __psycoop_local_emote_override = nil
         __psycoop_local_voice_banks = voiceBanks or ""
         if voiceBanks and voiceBanks ~= "" then
@@ -5091,19 +5097,45 @@ R"lua(                SetOrientation(p, rx, ny, rz)
 
 constexpr const char* kSharedLuaHelperChunk2b = R"lua(
     function __psycoop_update_local_avatar()
-        if not __psycoop_local_avatar or not LoadAnim then return end
+        if not LoadAnim then return end
         if __psycoop_in_cutscene == 1 then return end
-        if __psycoop_local_avatar_raz_rig == 1 then
-            if (__psycoop_local_emote_ticks or 0) > 0 then
-                __psycoop_local_emote_ticks = __psycoop_local_emote_ticks - 1
-                if __psycoop_is_moving_anim(__psycoop_anim) == 1 or __psycoop_is_jump_anim(__psycoop_anim) == 1 or __psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1 then
-                    __psycoop_local_emote_ticks = 0
-                end
+        local dx = __psycoop_px - __psycoop_prev_px
+        local dy = __psycoop_py - __psycoop_prev_py
+        local dz = __psycoop_pz - __psycoop_prev_pz
+        local hp_drop = (__psycoop_local_prev_hp ~= nil and __psycoop_hp ~= nil and __psycoop_hp < __psycoop_local_prev_hp)
+        __psycoop_local_prev_hp = __psycoop_hp
+        local hurting = (__psycoop_is_hurt_anim(__psycoop_anim) == 1) or hp_drop
+        local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
+        local jump_anim = (__psycoop_is_jump_anim(__psycoop_anim) == 1)
+        local jump_takeoff = jump_anim or (__psycoop_anim == "" and dy > 24.0)
+        local jumping = jump_takeoff or (__psycoop_anim == "" and dy < -30.0)
+        local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
+        if (__psycoop_local_emote_active or 0) == 1 then
+            if (__psycoop_local_emote_grace or 0) > 0 then
+                __psycoop_local_emote_grace = __psycoop_local_emote_grace - 1
             end
             if (__psycoop_local_emote_ticks or 0) > 0 then
+                __psycoop_local_emote_ticks = __psycoop_local_emote_ticks - 1
+            end
+            local em_tgt = __psycoop_local_avatar or (Global and Global.player)
+            if (__psycoop_local_emote_grace or 0) <= 0 then
+                if moving or jumping or acting or hurting then
+                    __psycoop_local_emote_active = 0
+                    __psycoop_local_emote_ticks = 0
+                elseif IsSkelAnimDone and em_tgt and IsSkelAnimDone(em_tgt) == 1 then
+                    __psycoop_local_emote_active = 0
+                    __psycoop_local_emote_ticks = 0
+                elseif (__psycoop_local_emote_ticks or 0) <= 0 then
+                    __psycoop_local_emote_active = 0
+                end
+            end
+        end
+        if not __psycoop_local_avatar then return end
+        if __psycoop_local_avatar_raz_rig == 1 then
+            if (__psycoop_local_emote_active or 0) == 1 then
                 local em = __psycoop_local_emote_override or ""
                 if em ~= "" and em ~= __psycoop_local_avatar_anim then
-                    __psycoop_load_raz_anim_smart(__psycoop_local_avatar, em)
+                    LoadAnim(__psycoop_local_avatar, em, 0.10, 0)
                     __psycoop_local_avatar_anim = em
                 end
                 return
@@ -5114,19 +5146,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             end
             return
         end
-        local dx = __psycoop_px - __psycoop_prev_px
-        local dy = __psycoop_py - __psycoop_prev_py
-        local dz = __psycoop_pz - __psycoop_prev_pz
-        local hp_drop = (__psycoop_local_prev_hp ~= nil and __psycoop_hp ~= nil and __psycoop_hp < __psycoop_local_prev_hp)
-        __psycoop_local_prev_hp = __psycoop_hp
-        local hurting = (__psycoop_is_hurt_anim(__psycoop_anim) == 1) or hp_drop
-        local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
         local lev_ball = (__psycoop_is_levitate_ball_anim(__psycoop_anim) == 1)
         local landing_anim = (__psycoop_is_land_anim(__psycoop_anim) == 1)
-        local jump_anim = (__psycoop_is_jump_anim(__psycoop_anim) == 1)
-        local jump_takeoff = jump_anim or (__psycoop_anim == "" and dy > 24.0)
-        local jumping = jump_takeoff or (__psycoop_anim == "" and dy < -30.0)
-        local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
         local ball_moving = lev_ball and (((dx * dx + dz * dz) > 0.5) or (__psycoop_is_moving_anim(__psycoop_anim) == 1))
         local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
         local asig = __psycoop_anim or ""
@@ -5135,12 +5156,6 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         local want_retrigger = 0
         if __psycoop_local_sfx_cd > 0 then
             __psycoop_local_sfx_cd = __psycoop_local_sfx_cd - 1
-        end
-        if __psycoop_local_emote_ticks > 0 then
-            __psycoop_local_emote_ticks = __psycoop_local_emote_ticks - 1
-            if moving or jumping or acting or hurting then
-                __psycoop_local_emote_ticks = 0
-            end
         end
         local is_new_aseq = (aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq)
         -- Note: Global.player (hidden Raz) still runs native engine scripts that already play
@@ -5197,9 +5212,9 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             elseif moving and __psycoop_local_avatar_move_anim ~= "" then
                 target_anim = __psycoop_local_avatar_move_anim
             end
-        elseif __psycoop_local_emote_ticks > 0 and ((__psycoop_local_emote_override or "") ~= "" or __psycoop_local_avatar_emote_anim ~= "") then
+        elseif (__psycoop_local_emote_active or 0) == 1 and ((__psycoop_local_emote_override or "") ~= "" or __psycoop_local_avatar_emote_anim ~= "") then
             target_anim = ((__psycoop_local_emote_override or "") ~= "") and __psycoop_local_emote_override or __psycoop_local_avatar_emote_anim
-            target_loop = 1
+            target_loop = 0
         elseif moving then
             if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         end
@@ -7845,9 +7860,10 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     __psycoop_menu_turn = 0
     __psycoop_menu_turning = 0
 
-    -- Choose a Character switches to a separate chase camera slot aimed directly at the character
-    -- (framed to the right of the left-hand picker panel) so the brain's own walking camera is
-    -- untouched and comes right back when the panel closes. on: 1 or 0.
+    -- Choose a Character switches to a separate manual camera slot (type 0) with zero pitch/roll
+    -- so the brain's spherical tilt never leans the character, and frames the character cleanly
+    -- to the right of the left-hand picker panel. The brain's walking camera stays untouched on
+    -- its own slot and returns immediately when the panel closes. on: 1 or 0.
     __psycoop_menu_cam = nil
     function __psycoop_brain_menu_camera(on)
         if on == 1 then
@@ -7855,19 +7871,59 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
             local p = Global and Global.player
             local alive = p and (not IsDead or IsDead(p) ~= 1)
             if alive and GetCurrentCamera and SetCurrentCamera and SetCamera
-               and SetChaseCameraStatic and GetPosition and GetCameraPosition then
+               and SetCameraPosition and SetCameraOrientation
+               and GetPosition and GetCameraPosition then
                 local prev = GetCurrentCamera()
                 local px, py, pz = GetPosition(p)
                 local cx0, cy0, cz0 = GetCameraPosition()
                 if prev and px and py and pz and cx0 and cy0 and cz0 then
                     local sq = sqrt or (math and math.sqrt)
-                    local dx = cx0 - px
-                    local dz = cz0 - pz
-                    local d = sq and sq(dx * dx + dz * dz) or 0
-                    local fx, fz = 0, 1
-                    if d > 1 then
-                        fx = dx / d
-                        fz = dz / d
+                    local to_x = px - cx0
+                    local to_z = pz - cz0
+                    local ax = (to_x < 0) and (-to_x) or to_x
+                    local az = (to_z < 0) and (-to_z) or to_z
+                    local yaw = 0.0
+                    if ax >= 0.001 or az >= 0.001 then
+                        if az >= ax then
+                            local t = ax / az
+                            yaw = t * (45.0 - (t - 1.0) * (14.0 + 3.83 * t))
+                        else
+                            local t = az / ax
+                            yaw = 90.0 - t * (45.0 - (t - 1.0) * (14.0 + 3.83 * t))
+                        end
+                        if to_z < 0 then yaw = 180.0 - yaw end
+                        if to_x < 0 then yaw = -yaw end
+                        if yaw < 0 then yaw = yaw + 360.0 end
+                    end
+                    local fov = GetCameraFieldOfView and GetCameraFieldOfView() or nil
+                    local slot = (prev == 2) and 3 or 2
+                    __psycoop_menu_cam = {kind = "slot", prev = prev}
+                    SetCurrentCamera(slot)
+                    SetCamera(0, 1)
+                    if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
+                    SetCameraOrientation(0, yaw, 0)
+                    local vx, vz = 0, -1
+                    if GetCameraViewVector then
+                        local vvx, _, vvz = GetCameraViewVector()
+                        if vvx and vvz then
+                            if (vvx * to_x + vvz * to_z) < 0 then
+                                yaw = yaw + 180
+                                if yaw >= 360 then yaw = yaw - 360 end
+                                SetCameraOrientation(0, yaw, 0)
+                                vvx, _, vvz = GetCameraViewVector()
+                            end
+                            local vd = sq and sq(vvx * vvx + vvz * vvz) or 0
+                            if vd > 0.001 then
+                                vx = vvx / vd
+                                vz = vvz / vd
+                            end
+                        end
+                    else
+                        local d = sq and sq(to_x * to_x + to_z * to_z) or 0
+                        if d > 1 then
+                            vx = to_x / d
+                            vz = to_z / d
+                        end
                     end
                     local rx, rz = 0, 0
                     if GetCameraRightVector then
@@ -7880,22 +7936,12 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
                             end
                         end
                     end
-                    local fov = GetCameraFieldOfView and GetCameraFieldOfView() or nil
-                    local dist = 340
-                    local side = 100
-                    local tx = px + rx * side
-                    local ty = py + 95
-                    local tz = pz + rz * side
-                    local cx = px + fx * dist + rx * side
-                    local cy = py + 135
-                    local cz = pz + fz * dist + rz * side
-                    local slot = (prev == 2) and 3 or 2
-                    __psycoop_menu_cam = {kind = "slot", prev = prev}
-                    SetCurrentCamera(slot)
-                    SetCamera(2, 1)
-                    if SetCameraTargetHeight then SetCameraTargetHeight(0) end
-                    if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
-                    SetChaseCameraStatic(cx, cy, cz, tx, ty, tz, 0)
+                    local dist = 320
+                    local side = 195
+                    local cx = px - vx * dist + rx * side
+                    local cy = py + 95
+                    local cz = pz - vz * dist + rz * side
+                    SetCameraPosition(cx, cy, cz)
                     return
                 end
             end

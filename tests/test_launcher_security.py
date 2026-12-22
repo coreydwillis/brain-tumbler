@@ -993,6 +993,14 @@ class LauncherSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ini_peaceful = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam", enemies_attack=False)).read_text(encoding="utf-8")
             self.assertIn("enemies_attack = false", ini_peaceful)
+            # Rules left at normal aren't written, or the game would take them for the player's choice
+            # and Free-Roam wouldn't be peaceful
+            untouched = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam")).read_text(encoding="utf-8")
+            for key in ("enemies_attack", "attack_passive_animals", "peaceful_aggressive_animals"):
+                self.assertNotIn(key, untouched)
+        swift = (Path(__file__).resolve().parents[1] / "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift").read_text(encoding="utf-8")
+        self.assertIn('if !config.enemiesAttack { env["PSYCOOP_ENEMIES_ATTACK"] = "0" }', swift)
+        self.assertIn('opts.EnemiesAttack ? "" : "enemies_attack = false', win_cs)
 
     def test_v09711_linux_glibc_pin_and_macos_portraits(self) -> None:
         repo = Path(__file__).resolve().parent.parent

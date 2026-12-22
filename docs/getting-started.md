@@ -42,14 +42,14 @@ PsyCoopDX starts Psychonauts on its main menu, the brain. Walk Raz to the left d
 - **Local Servers:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
 - **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options (middle door).
 
-Set your name and character (100 playable characters) at the middle door, **Character & Options**.
+Set your name and character (100 playable characters) at the middle door, **Profile & Options**. **Choose a Character** there opens the list.
 
 ---
 
 ## 3. How to Host a Game
 
 1. Walk to the right door, **Host a Game**.
-2. Choose the **Mode** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`).
+2. Choose the **Game Mode**. Left and Right step through them, and Enter opens the full list (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`). **Start In** picks the world the same way. Free-Roam Hangout starts with peaceful enemies and animals, which you can change in **Rules**.
 3. Choose **Play Online**:
    - **On** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`. Choose whether to **Show in Public List**, and optionally set a **Password**.
    - **Off**: a local game on your Wi-Fi (`UDP 27778`), which friends can also reach by `PSY-...` invite code for LAN or Tailscale play.

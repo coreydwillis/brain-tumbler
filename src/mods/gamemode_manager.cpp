@@ -934,9 +934,21 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
             if (net.enemies_attack()) {
                 net.set_enemies_attack(false, adapter);
             }
+            if (net.attack_passive_animals()) {
+                net.set_attack_passive_animals(false, adapter);
+            }
+            if (!net.peaceful_aggressive_animals()) {
+                net.set_peaceful_aggressive_animals(true, adapter);
+            }
         } else if (prev_mode == GameMode::FreeRoam && mode != GameMode::FreeRoam) {
             if (!net.enemies_attack()) {
                 net.set_enemies_attack(true, adapter);
+            }
+            if (!net.attack_passive_animals()) {
+                net.set_attack_passive_animals(true, adapter);
+            }
+            if (net.peaceful_aggressive_animals()) {
+                net.set_peaceful_aggressive_animals(false, adapter);
             }
         }
     } else {
@@ -944,8 +956,16 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         if (net.hub_warp_portal() != want_portal) {
             net.set_hub_warp_portal(want_portal, adapter);
         }
-        if (prev_mode == GameMode::FreeRoam && !net.enemies_attack()) {
-            net.set_enemies_attack(true, adapter);
+        if (prev_mode == GameMode::FreeRoam) {
+            if (!net.enemies_attack()) {
+                net.set_enemies_attack(true, adapter);
+            }
+            if (!net.attack_passive_animals()) {
+                net.set_attack_passive_animals(true, adapter);
+            }
+            if (net.peaceful_aggressive_animals()) {
+                net.set_peaceful_aggressive_animals(false, adapter);
+            }
         }
     }
 
