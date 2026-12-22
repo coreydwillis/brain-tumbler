@@ -1451,6 +1451,29 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._mod_status = multiplayer.mod_status()
         status = self._mod_status
         self._refresh_mod_row()
+        if multiplayer.version_unknown(status):
+            dlg = Adw.AlertDialog(
+                heading=f"Update {multiplayer.MOD_NAME}?",
+                body=(
+                    f"The launcher can't tell which version of {multiplayer.MOD_NAME} is installed. "
+                    f"Multiplayer needs {multiplayer.MENU_LINK_VERSION} or newer."
+                ),
+            )
+            dlg.add_response("cancel", "Cancel")
+            dlg.add_response("play", "Play Anyway")
+            dlg.add_response("install", "Update")
+            dlg.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("install")
+
+            def on_response(_dlg, response: str) -> None:
+                if response == "install":
+                    self._install_mod()
+                elif response == "play":
+                    self._open_mod_link()
+
+            dlg.connect("response", on_response)
+            dlg.present(self)
+            return
         if not status.installed or multiplayer.needs_newer_mod(status):
             dlg = Adw.AlertDialog(
                 heading=f"Update {multiplayer.MOD_NAME}?" if status.installed else f"Install {multiplayer.MOD_NAME}?",
@@ -1468,13 +1491,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             dlg.present(self)
             return
         if is_flatpak():
-            Gtk.UriLauncher.new(multiplayer.MENU_LINK).launch(self, None, self._on_mod_link_opened, None)
+            self._open_mod_link()
             return
         try:
             self._start_profile_watcher(multiplayer.launch_mod(status, game_dir))
             self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
         except OSError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not start {multiplayer.MOD_NAME}: {exc}"))
+
+    def _open_mod_link(self) -> None:
+        Gtk.UriLauncher.new(multiplayer.MENU_LINK).launch(self, None, self._on_mod_link_opened, None)
 
     def _on_mod_link_opened(self, launcher, result, _data=None) -> None:
         try:
