@@ -4,6 +4,6 @@ PsyCoopDX has no launcher window. On each system a small starter installs update
 
 When you add something to a starter, add it to the contract for all three systems. Use more than one evidence entry when a feature has both a caller and a handler. Avoid evidence that is only a comment or documentation.
 
-The parity workflow also builds the macOS starter and runs its tests, compiles the Linux sources and runs their tests, and validates the Linux desktop and AppStream files. The Windows starter is built and installed in the CI Build workflow. None of these start the game: try the builds on each system for real use.
+The parity workflow also compiles the Linux sources and runs their tests, and validates the Linux desktop and AppStream files. The CI Build workflow builds the macOS starter and runs its tests, and builds and installs the Windows starter. None of these start the game: try the builds on each system for real use.
 
 docs/launcher-to-game.md lists every option the old launcher windows had and where it lives now.

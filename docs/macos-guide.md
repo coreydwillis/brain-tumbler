@@ -28,8 +28,7 @@ xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
 ./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
 ```
 
-> [!TIP]
-> You can also place a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
+> **Tip:** You can also place a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
 
 ---
 

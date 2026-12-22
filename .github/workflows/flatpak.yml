@@ -1,0 +1,34 @@
+name: Flatpak manifest
+
+# Builds the app from its Flatpak manifest. It takes about 5 minutes, so pull
+# requests run it only when they change the packaging. Main always runs it.
+# CI Build makes and checks the Flatpak bundle on every pull request.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['packaging/**', 'CMakeLists.txt', '.github/workflows/flatpak.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On main, one run finishes and only the newest waiting one follows it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  flatpak-builder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build from the Flatpak manifest
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --install --force-clean --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsyCoopDX.json
+          flatpak run --user io.github.coreydwillis.PsyCoopDX --help

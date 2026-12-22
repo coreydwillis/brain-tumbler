@@ -7,8 +7,8 @@
 - If you are connecting to a self-hosted PsyNet 2 server instead of the community directory, check **PsyNet Server** in the game's Options and verify the server address (`hostname:27779`). You can also test reachability with [`check_psynet.py`](https://github.com/coreydwillis/psynet-server/blob/main/scripts/check_psynet.py).
 - If direct connections fail behind a strict router, turn on **Keep My IP Private** in the game's Options. It's on by default, and sends online games through the PsyNet server.
 
-## LAN Lobbies Don't Appear in "Join Game"
-- Switch the connection mode on **Join Game** to **LAN / Direct IP**.
+## Local Games Don't Appear in "Join a Game"
+- At the left door, **Join a Game**, choose **Local Servers**.
 - Make sure both machines are on the same local network/subnet (not isolated guest Wi-Fi).
 - Allow **UDP port `27778`** (LAN discovery) and **UDP port `27777`** (game traffic) in your firewall:
   - **Linux (firewalld / Bazzite / Fedora):**
@@ -16,7 +16,7 @@
     sudo firewall-cmd --add-port=27777-27778/udp
     ```
   - **Windows:** Allow *Psychonauts* through Windows Defender Firewall for Private networks.
-- If LAN broadcast is blocked on your router, copy the Host's **Invite Code** (`PSY-...`) or IP address and paste it into the **Join Game** code input.
+- If LAN broadcast is blocked on your router, copy the Host's **Invite Code** (`PSY-...`) or IP address and enter it in **Join by Code**.
 
 ## Windows SmartScreen or Antivirus Blocking `dinput8.dll`
 - When running `PsyCoopDX_<version>_Windows_Setup.exe` for the first time, click **More info -> Run anyway** if SmartScreen prompts.

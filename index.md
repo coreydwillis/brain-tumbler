@@ -17,10 +17,6 @@ description: "Play the original Psychonauts (2005) online with friends on Window
     <a class="btn btn-secondary" href="{{ '/docs/getting-started.html' | relative_url }}">Getting Started</a>
     <a class="btn btn-secondary" href="{{ '/docs/multiplayer-modes.html' | relative_url }}">Modes &amp; Characters</a>
   </div>
-  <div class="hero-shot">
-    <img class="theme-img-dark" src="{{ '/docs/images/launcher-host-dark.png' | relative_url }}" alt="Host Game page in psycoopdx (dark theme)">
-    <img class="theme-img-light" src="{{ '/docs/images/launcher-host-light.png' | relative_url }}" alt="Host Game page in psycoopdx (light theme)">
-  </div>
 </div>
 
 ## What You Can Do
@@ -30,26 +26,6 @@ description: "Play the original Psychonauts (2005) online with friends on Window
 - **Choose from 100 characters.** Raz, the campers, the teachers, the bosses and more.
 - **Switch to a party mode.** Hide & Seek, Tag, Battle Royale, Floor Is Lava, Boss Rush, races and others.
 - **Mix systems.** Windows, Linux, Steam Deck and Mac players can join the same game.
-
-## Screenshots
-
-<div class="shot-grid">
-  <figure class="shot-card">
-    <img class="theme-img-dark" src="{{ '/docs/images/launcher-join-dark.png' | relative_url }}" alt="Join Game page (dark theme)">
-    <img class="theme-img-light" src="{{ '/docs/images/launcher-join-light.png' | relative_url }}" alt="Join Game page (light theme)">
-    <figcaption>Pick a public lobby, or paste a room code from a friend.</figcaption>
-  </figure>
-  <figure class="shot-card">
-    <img class="theme-img-dark" src="{{ '/docs/images/launcher-profile-dark.png' | relative_url }}" alt="Your Profile page (dark theme)">
-    <img class="theme-img-light" src="{{ '/docs/images/launcher-profile-light.png' | relative_url }}" alt="Your Profile page (light theme)">
-    <figcaption>Choose your name, character and HUD options.</figcaption>
-  </figure>
-  <figure class="shot-card">
-    <img class="theme-img-dark" src="{{ '/docs/images/launcher-guide-dark.png' | relative_url }}" alt="Controls and Guide page (dark theme)">
-    <img class="theme-img-light" src="{{ '/docs/images/launcher-guide-light.png' | relative_url }}" alt="Controls and Guide page (light theme)">
-    <figcaption>Controls and help are built into the launcher.</figcaption>
-  </figure>
-</div>
 
 ## Install
 
@@ -70,9 +46,11 @@ description: "Play the original Psychonauts (2005) online with friends on Window
 
 ## Start a Game
 
-1. Open psycoopdx and set your name and character in **Your Profile**.
-2. To host, open **Host Game**, pick a mode, send friends the room code, and click **Host & Launch**.
-3. To join, click **Join** on a public lobby, or paste the code and click **Join & Launch**.
+1. Open psycoopdx. It starts *Psychonauts* on its main menu, the brain with doors. Set your name and character at the middle door, **Profile & Options**.
+2. To host, walk to the right door, **Host a Game**. Pick a mode, choose **Start Hosting**, and send friends the room code. `/invite` in chat shows it.
+3. To join, walk to the left door, **Join a Game**. Pick a public room, or choose **Join by Code**.
+
+The [In-Game Menu guide](docs/in-game-menu.md) covers every option.
 
 Everyone should be on the latest version. You don't need to forward any ports.
 

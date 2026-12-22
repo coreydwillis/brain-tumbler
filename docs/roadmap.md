@@ -3,7 +3,7 @@
 ## Working Now
 
 - **Online play:** public and private rooms through PsyNet 2, with room codes and an encrypted relay when a direct connection isn't possible. LAN and direct IP also work.
-- **Any PsyNet server:** every launcher can [use a different server](psynet-2.md#use-a-different-server).
+- **Any PsyNet server:** every system can [use a different server](psynet-2.md#use-a-different-server).
 - **15 game modes,** including the story in co-op. See [Game Modes & Characters](multiplayer-modes.md).
 - **100 characters** on Windows, Linux and macOS, with portraits, animations and voice lines from the player's own game files.
 - **Always-on lobbies** with mode rotation and player voting. See the [Host Admin Guide](server-admin-guide.md).

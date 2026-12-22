@@ -21,19 +21,19 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-For the Python GTK4 launcher:
+For the Linux starter:
 ```bash
-python3 -m py_compile launcher/psycoopdx_launcher/*.py
+python3 -m unittest discover -s tests -v
 ```
 
-For the native macOS SwiftUI launcher (`macOS` only):
+For the macOS starter (macOS only):
 ```bash
 cd platforms/macos && swift test
 ```
 
 ## Bug Reports & Logs
 
-When reporting an issue, use the **Open Logs** button in the launcher (or attach `~/.local/share/psycoopdx/{psycoopdx.log,game.log}` on Linux, `~/Library/Logs/psycoopdx*.log` on macOS, or `psycoopdx.log` on Windows).
+When reporting an issue, attach the logs: `~/.local/share/psycoopdx/*.log` on Linux, `~/Library/Logs/psycoopdx*.log` on macOS, or `psycoopdx.log` in the game folder on Windows.
 
 ## Pull Requests
 
