@@ -333,6 +333,9 @@ public:
                     if (portal_action_mode_ == 0) {
                         // Diablo-style: drop a shared 3D Psychic Portal right in front of you!
                         net.drop_world_portal(chosen->code, adapter);
+                    } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host && !net.locked_map().empty()) {
+                        adapter.play_sound_cue("MenuCancel");
+                        adapter.show_hud_message("[psycoopdx] This round stays on its map. Stop the round first.");
                     } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host) {
                         net.broadcast_warp(chosen->code, &adapter);
                         adapter.play_sound_cue("CensorPortalSwoosh");

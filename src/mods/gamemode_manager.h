@@ -324,6 +324,7 @@ private:
                            const std::string& kind, const std::string& target);
     void capture_round_roster(CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
+    void keep_players_on_map(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
     void replace_missing_seeker(CoopNetworkManager& net, float dt_seconds);
     // Someone in the arena, and someone already caught if there is one.
@@ -484,6 +485,9 @@ private:
     std::array<bool, kMaxPlayers> br_downed_{};
     std::array<std::uint32_t, kMaxPlayers> br_down_count_{};
     std::array<float, kMaxPlayers> away_sec_{};
+    std::string on_map_arena_;
+    std::uint32_t on_map_mask_ = 0;   // who has reached the round's map
+    std::array<float, kMaxPlayers> off_map_sec_{};
     float seeker_missing_sec_ = 0.0f;
     float arena_wait_sec_ = 0.0f;      // for the anchor player to load in
     float arena_settle_sec_ = 0.0f;    // then for the map's spots to show up

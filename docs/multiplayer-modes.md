@@ -116,7 +116,8 @@ A mod can add its own game modes. They appear in the mode list with the built-in
 
 ### During a Round
 - **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
-- **Leaving the arena:** a player who is away from the arena for 45 seconds is out in Floor Is Lava, Hot Potato and Battle Royale. In Hide & Seek a hider counts as caught, and in Censor Infection a survivor becomes a Censor. If nobody who chases is left in the arena for 45 seconds in Psychic Tag, Freeze Tag, Hide & Seek or Censor Infection, someone there takes over.
+- **Staying on the map:** during a round everyone stays on the round's map. The game's own exits lead back to it, near where the player was, and `/hub`, `/goto`, `/warp`, `/tp` and portals wait until the round ends. The host's game brings back anyone who is somewhere else. Going to the main menu still works. This covers every mode except Co-op Campaign, Free-Roam Hangout, Boss Rush, which moves between maps, and modes from mods. In Hide & Seek, Seekers can still wait on their own map while everyone hides.
+- **Not making it back:** a player who is still away from the arena after 45 seconds is out in Floor Is Lava, Hot Potato and Battle Royale. In Hide & Seek a hider counts as caught, and in Censor Infection a survivor becomes a Censor. If nobody who chases is left in the arena for 45 seconds in Psychic Tag, Freeze Tag, Hide & Seek or Censor Infection, someone there takes over.
 - **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
 - **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
@@ -286,7 +287,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/portal [on|off]` - Toggle the 3D Hub Psychic Warp Portal in Main Campgrounds (Host)
 - `/worlds` - Show quick overview of all 48 playable Psychonauts worlds and aliases
 - `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
-- `/tp [player]` - Teleport or warp to a specific teammate (automatically disabled during active Hide & Seek, Tag, and Censor Infection rounds)
+- `/tp [player]` - Teleport or warp to a specific teammate (not during a round)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD). In a round-based mode, the round starts once everyone is ready
 - `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
