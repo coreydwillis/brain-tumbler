@@ -672,6 +672,7 @@ private:
 
         // 1. TOP-LEFT QUADRANT: Session Status Pill + Color-Coded Event Toast Feed
         int left_y = kMargin;
+        int left_right = 0; // how far right the status and messages reach
         if (!status.empty()) {
             COLORREF scol = RGB(166, 255, 77);
             if (status.find("CONNECTING") != std::string::npos) scol = RGB(255, 200, 56);
@@ -692,6 +693,7 @@ private:
             DeleteObject(dot_pen);
             draw_shadow_text(target_dc, kMargin + 28, left_y + 6, status, scol, kMargin + sw - 8);
             left_y += sh + 6;
+            left_right = kMargin + sw;
         }
         const int toast_max_y = h - 54;
         for (const auto& l : lines) {
@@ -711,6 +713,7 @@ private:
             DeleteObject(tbr);
             draw_shadow_text(target_dc, kMargin + 10, left_y + 2, l, fc, kMargin + tw - 6);
             left_y += th + 3;
+            left_right = std::max(left_right, kMargin + tw);
         }
 
         // 2. TOP-RIGHT QUADRANT: Gamemode Card (Title, Subtitle, Role, Progress Bar, Scoreboard)
@@ -803,7 +806,8 @@ private:
             const int aw = std::min(w - kMargin * 2, static_cast<int>(asz.cx) + 32);
             const int ah = kLineHeight + 12;
             const int ax = (w - aw) / 2;
-            const int ay = (w > 980) ? kMargin : (kMargin + kLineHeight + 18);
+            int ay = (w > 980) ? kMargin : (kMargin + kLineHeight + 18);
+            if (ax < left_right + 8 && ay < left_y) ay = left_y + 4; // don't cover the status or messages
             draw_card(target_dc, ax, ay, aw, ah, accent_rgb);
             RECT aband{ax + 4, ay + 1, ax + aw - 1, ay + ah - 1};
             HBRUSH abr = CreateSolidBrush(header_tint);
