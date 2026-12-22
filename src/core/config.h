@@ -229,7 +229,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_ENEMIES_ATTACK")) { cfg.enemies_attack = parse_bool_str(v, cfg.enemies_attack); enemies_attack_explicit = true; }
     if (const char* v = std::getenv("PSYCOOP_ATTACK_PASSIVE_ANIMALS")) { cfg.attack_passive_animals = parse_bool_str(v, cfg.attack_passive_animals); attack_passive_animals_explicit = true; }
     if (const char* v = std::getenv("PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS")) { cfg.peaceful_aggressive_animals = parse_bool_str(v, cfg.peaceful_aggressive_animals); peaceful_aggressive_animals_explicit = true; }
-    if (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout") {
+    if (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout" || cfg.gamemode == "chill") {
         if (!enemies_attack_explicit) cfg.enemies_attack = false;
         if (!attack_passive_animals_explicit) cfg.attack_passive_animals = false;
         if (!peaceful_aggressive_animals_explicit) cfg.peaceful_aggressive_animals = true;

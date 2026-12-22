@@ -34,11 +34,13 @@ From left to right:
 | Door | In single player | In multiplayer |
 | :--- | :--- | :--- |
 | 1 | New Game | Join a Game |
-| 2 | Continue | Profile |
+| 2 | Continue | Profile & Options |
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the settings you used last, grouped into **Match** and **Room** sections. Press Enter on **Game Mode** to open the full **Choose a Game Mode** list (with live descriptions for each mode), or Enter on **Start In** to open the categorized **Choose a World** list (Left and Right page ten worlds at a time); Left and Right on the Host screen still quick-cycle the highlighted setting. Selecting **Free-Roam Hangout** automatically defaults to a friendly, peaceful world (no enemy attacks, protected passive animals, and peaceful aggressive animals), while still respecting explicit changes in **Rules** or `psycoopdx.ini`. In the panel you can also set story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. The panel's top line says how the selected mode is won.
+- **Host** starts from the settings you used last. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
+  - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
+  - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts the normal rules back. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
 - **Rules**, at the bottom of Host, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
   | Group | Rules |
@@ -51,14 +53,14 @@ From left to right:
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
   - On a room, Left and Right move ten rooms at a time.
-- **Profile** has **Choose a Character**, **Your Name**, **Options** and **Help**.
+- **Profile & Options** opens the Profile panel: **Choose a Character** (which shows your current one), Your Name, **Options** and **Help**.
   - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Install vX Next Start** when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
-- **Choose a Character** opens a dedicated character list docked to the left of the screen while a level manual camera frames the turning character cleanly to the right (zero brain-sphere tilt). Stop on a character for a quarter of a second to preview it; Left and Right page ten characters at a time. Your chosen character stays on the brain after you pick it and stays visible through the door jump.
+- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the list is open a second camera looks straight at the character, and the brain's own camera comes back when you leave the list. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it. Left and Right move ten characters at a time. Enter picks it and goes back to Profile, and Esc goes back without changing it. Your character stays on the brain after you pick it, and jumps through the door too.
 
-Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
+Your character jumps through the door once hosting or connecting has worked. If it fails, they stay in the menu.
 
-Quitting to the main menu from the game's own pause menu leaves the multiplayer game. A joiner leaves and the host's game goes on; a host closes their game for everyone. You land back on the brain with Join, Choose a Character and Host ready, instead of being loaded back into the session.
+Quitting to the main menu from the game's own pause menu leaves the multiplayer game. A joiner leaves and the host's game goes on; a host closes their game for everyone. You land back on the brain with Join, Profile & Options and Host ready, instead of being loaded back into the session.
 
 ## UI Size
 
@@ -75,7 +77,7 @@ The panels on the brain and the ones during play (the `F2` menu, the character, 
 | Move | Up and Down, or W and S | Wheel | D-pad or left stick |
 | Pick | Enter or Space | Left click | A |
 | Back or close | Esc | Right click | B |
-| Change a setting, turn a page, or move ten characters | Left and Right, or A and D | | D-pad or left stick |
+| Change a setting, turn a page, or move ten characters or worlds | Left and Right, or A and D | | D-pad or left stick |
 | A list's extra action: a random character, or the kind of portal | Tab | | Y |
 
 The mouse picks the highlighted row, not the one under the pointer, because the game hides the pointer. The line at the bottom of a panel shows controller buttons once you use a controller. Room codes, names and passwords still need a keyboard, and so does opening the `F2` menu, chat or the emote wheel.
@@ -122,7 +124,7 @@ The starter starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MODE
 
 | Name | What it does |
 | :--- | :--- |
-| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one. psycoopdx makes 1 Join, 2 Choose a Character and 3 Host |
+| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one. psycoopdx makes 1 Join, 2 Profile & Options and 3 Host |
 | `onItemSelected` | The game calls it when the player picks the door. It sets the state `JumpToDoor` |
 | `stateJumpToDoor` | Plays the jump and the camera move, then calls `MainMenuProcessSelection(currentDoor)` |
 | `MainMenuProcessSelection(n)` | Starts a new game, continues, loads or opens the options |
@@ -150,6 +152,7 @@ Without a saved game, the level never creates doors 2 and 3, so the menu adds th
 
 The menu level only has Raz's own model. Other characters come from the files psycoopdx caches from your installed game at startup (`src/mods/character_asset_cache.h`), the same way as in a session.
 
-- `BrainMenu` calls `set_local_character`, which hides Raz and puts the character's model where he stands. `__psycoop_poll_local` keeps it on him every frame.
+- `BrainMenu` calls `set_local_character`, which hides Raz and puts the character's model where he stands. `__psycoop_poll_local` keeps it on him every frame. It shows Raz again during cutscenes, except on the brain, where the jump through a door is a cutscene too.
 - While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. It turns upright around the vertical, without the tilt Raz has from the curve of the brain, so the model doesn't swing into the surface. Raz himself is turned directly, and put back the way he faced when the panel closes.
+- `__psycoop_brain_menu_camera(1)` switches to another camera slot aimed at the character, a little to the right of the list, and `__psycoop_brain_menu_camera(0)` switches back. The brain's own camera is never changed.
 - The network manager leaves the menu level's character alone (`is_intro_or_menu_level`), and puts Raz back when a session ends. The menu then shows the player's character again.

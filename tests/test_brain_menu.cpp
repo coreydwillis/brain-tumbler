@@ -2,6 +2,7 @@
 // hosts and joins for real on this computer.
 #include "adapter/lua_bridge_script.h"
 #include "net/relay_server.h"
+#include "core/session_start.h"
 #include "ui/brain_menu.h"
 
 extern "C" {
@@ -617,6 +618,87 @@ void test_mode_and_world_pickers() {
         PSY_CHECK(!overridden.enemies_attack && overridden.attack_passive_animals && !overridden.peaceful_aggressive_animals);
     }
     std::remove(ini.c_str());
+}
+
+// What the host picked for enemies and animals survives starting in Free-Roam, and going into or out
+// of Free-Roam during a session still changes them
+void test_hangout_rules_at_start() {
+    struct Session {
+        CoopNetworkManager net;
+        GameModeManager gamemode;
+        MenuGame adapter;
+    };
+    const auto start = [](Session& s, const CoopConfig& cfg) {
+        s.net.configure_enemies_attack(cfg.enemies_attack);
+        s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals);
+        PSY_CHECK(start_session(s, cfg, [](const std::string&) {}, [](const std::string&) {}));
+    };
+    CoopConfig cfg = base_config(27967);
+    cfg.mode = "host";
+    cfg.gamemode = "freeroam"; // with the normal rules, picked by the host
+    {
+        Session s;
+        start(s, cfg);
+        PSY_CHECK(s.gamemode.current_mode(s.net) == GameMode::FreeRoam);
+        PSY_CHECK(s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
+        s.gamemode.set_mode(s.net, GameMode::Coop);
+        s.gamemode.set_mode(s.net, GameMode::FreeRoam);
+        PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
+    }
+    {
+        cfg.enemies_attack = cfg.attack_passive_animals = false;
+        cfg.peaceful_aggressive_animals = true;
+        Session s;
+        start(s, cfg);
+        PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
+    }
+
+    // Saved in Free-Roam by a version without the peaceful defaults: they apply. After that, the
+    // player's own rules are kept.
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_hangout_saved.ini").string();
+    const auto write = [&](const char* text) {
+        FILE* f = std::fopen(file.c_str(), "w");
+        std::fputs(text, f);
+        std::fclose(f);
+    };
+    write("gamemode = freeroam\nenemies_attack = 1\nattack_passive_animals = 1\npeaceful_aggressive_animals = 0\n");
+    {
+        Player p(base_config(27967), 1, file);
+        PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
+                  p.menu.choices().peaceful_aggressive_animals);
+        p.open_door(kHostDoor);
+        const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
+        for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        const auto enemies = std::find(p.list.items.begin(), p.list.items.end(), "Enemies Attack") - p.list.items.begin();
+        PSY_CHECK(enemies < static_cast<std::ptrdiff_t>(p.list.items.size()));
+        for (int i = 0; i < enemies; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.menu.choices().enemies_attack);
+    }
+    {
+        Player p(base_config(27967), 1, file);
+        PSY_CHECK(p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals);
+    }
+    std::remove(file.c_str());
+}
+
+// The character the player picked goes through the door, not Raz
+void test_character_during_jump() {
+    CoopConfig cfg = base_config(27968);
+    cfg.character = "milkman";
+    const CharacterId milkman = CharacterRegistry::find_by_short_name("milkman")->id;
+    Player p(cfg);
+    p.frames(3);
+    PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == milkman);
+    p.open_door(kHostDoor);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.game.get("Global.levelScript.state_name") == "JumpToDoor");
+    p.frames(20); // jumping
+    p.game.run("finish_jump()");
+    p.frames(3); // going into the level
+    PSY_CHECK(p.game.warped == "CAMA");
+    PSY_CHECK(std::all_of(p.game.shown.begin(), p.game.shown.end(), [&](CharacterId c) { return c == milkman; }));
 }
 
 void test_boss_rush_start() {
@@ -1394,6 +1476,8 @@ int main() {
     test_mode_and_world_pickers();
     test_story_world();
     test_boss_rush_start();
+    test_hangout_rules_at_start();
+    test_character_during_jump();
     test_private_ip_from_launcher();
     test_join_from_invite();
     test_join_while_running();

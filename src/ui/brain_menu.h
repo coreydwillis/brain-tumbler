@@ -655,15 +655,19 @@ private:
         return mode_index(name) == static_cast<std::size_t>(GameMode::FreeRoam);
     }
 
+    void make_peaceful() {
+        cfg_.enemies_attack = false;
+        cfg_.attack_passive_animals = false;
+        cfg_.peaceful_aggressive_animals = true;
+    }
+
     // Free-Roam Hangout defaults to a friendly, peaceful world (no enemy or animal attacks);
     // leaving Hangout restores combat defaults unless the host customized them.
     void apply_mode_defaults(const std::string& prev_mode, const std::string& next_mode) {
         const bool was_hangout = is_hangout_mode(prev_mode);
         const bool now_hangout = is_hangout_mode(next_mode);
         if (now_hangout && !was_hangout) {
-            cfg_.enemies_attack = false;
-            cfg_.attack_passive_animals = false;
-            cfg_.peaceful_aggressive_animals = true;
+            make_peaceful();
         } else if (was_hangout && !now_hangout) {
             if (!cfg_.enemies_attack && !cfg_.attack_passive_animals && cfg_.peaceful_aggressive_animals) {
                 cfg_.enemies_attack = true;
@@ -1236,7 +1240,9 @@ private:
         set_relay_only(relay_only_);
         old_auto_update_ = c.auto_update;
         install_update_ = c.install_update;
+        bool peaceful_known = false;
         for (const auto& [key, value] : c.rules) {
+            if (key == "peaceful_hangout") peaceful_known = true;
             for (const auto& rule : menu_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
             }
@@ -1249,6 +1255,8 @@ private:
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
             if (key == "online_sort" && (value == "0" || value == "1")) online_sort_ = value[0] - '0';
         }
+        // Saved before Free-Roam had peaceful defaults, so its rules are the normal ones, not a choice
+        if (!peaceful_known && is_hangout_mode(cfg_.gamemode)) make_peaceful();
     }
 
     void save_choices() const {
@@ -1270,6 +1278,7 @@ private:
         c.rules.emplace_back("port", std::to_string(cfg_.port));
         c.rules.emplace_back("online_show", std::to_string(online_show_));
         c.rules.emplace_back("online_sort", std::to_string(online_sort_));
+        c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
         save_menu_choices(settings_file_, c);
     }
     void reset_online_list() {

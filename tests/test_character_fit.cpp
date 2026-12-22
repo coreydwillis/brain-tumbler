@@ -85,6 +85,34 @@ void test_both_kinds_are_raised() {
     PSY_CHECK(lua.find("SetPosition(__psycoop_local_avatar, x, y, z)") == std::string::npos);
 }
 
+// The door jump on the brain is a cutscene, but the chosen character stays on screen for it. Other
+// cutscenes are filmed with Raz.
+void test_visible_during_door_jump() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("local in_cs = (");
+    const auto end = lua.find("if SetVelocity then SetVelocity(__psycoop_local_avatar", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos);
+    run(R"(
+        local seen = {}
+        function __psycoop_set_ent_visible(e, on) seen[e] = on end
+        local p = "raz"
+        __psycoop_local_avatar = "milkman"
+        local function frame(level, playing)
+            __psycoop_level = level
+            Global = {cutsceneScript = {cutscenePlaying = playing}}
+            )" + lua.substr(begin, end - begin) + R"(
+        end
+        frame("STMU", 0)
+        assert(seen.milkman == 1 and seen.raz == 0)
+        frame("STMU", 1) -- jumping through the door
+        assert(seen.milkman == 1 and seen.raz == 0)
+        frame("CAMA", 1)
+        assert(seen.milkman == 0 and seen.raz == 1)
+        frame("CAMA", 0)
+        assert(seen.milkman == 1 and seen.raz == 0)
+    )");
+}
+
 void test_sizes() {
     for (const auto& c : CharacterRegistry::builtins()) {
         PSY_CHECK(c.visual_scale > 0.1f && c.visual_scale <= 6.0f);
@@ -99,6 +127,7 @@ void test_sizes() {
 int main() {
     test_scale_and_lift();
     test_both_kinds_are_raised();
+    test_visible_during_door_jump();
     test_sizes();
     std::cout << "test_character_fit: ok\n";
 }
