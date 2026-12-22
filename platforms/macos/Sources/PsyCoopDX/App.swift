@@ -147,7 +147,9 @@ enum PsyCoopDXMain {
     }
 
     static func gameIsRunning() -> Bool {
-        NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "Psychonauts" }
+        NSWorkspace.shared.runningApplications.contains {
+            $0.executableURL?.lastPathComponent.lowercased() == "psychonauts"
+        }
     }
 
     static func alert(_ title: String, _ text: String) {

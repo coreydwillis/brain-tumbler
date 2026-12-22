@@ -197,20 +197,34 @@ final class GameSetupModel: ObservableObject {
             DECOMP_DIR="$1"
             GAME_DIR="$2"
             OUT_BIN="$3"
+            DECOMP_COMMIT="$4"
             mkdir -p "$(dirname "$DECOMP_DIR")" "$(dirname "$OUT_BIN")"
             if [ ! -d "$DECOMP_DIR/.git" ]; then
-                echo "Cloning psychonauts-decomp..."
-                git clone --depth 1 https://github.com/coreydwillis/psychonauts-decomp.git "$DECOMP_DIR"
-            else
-                echo "Updating psychonauts-decomp..."
-                git -C "$DECOMP_DIR" pull --ff-only || true
+                echo "Initializing psychonauts-decomp..."
+                git init "$DECOMP_DIR"
+                git -C "$DECOMP_DIR" remote add origin https://github.com/coreydwillis/psychonauts-decomp.git
             fi
-            bash "$DECOMP_DIR/recomp/build_recomp.sh" "$GAME_DIR" "$OUT_BIN"
+            echo "Fetching pinned psychonauts-decomp commit $DECOMP_COMMIT..."
+            git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"
+            git -C "$DECOMP_DIR" checkout --force FETCH_HEAD
+            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = "1" ]; then
+                echo "Building native arm64 Apple Silicon binary..."
+                /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$GAME_DIR" "$OUT_BIN"
+                if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
+                    echo "Error: expected arm64 binary at $OUT_BIN" >&2
+                    exit 1
+                fi
+            else
+                bash "$DECOMP_DIR/recomp/build_recomp.sh" "$GAME_DIR" "$OUT_BIN"
+            fi
             """
 
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = ["-c", script, "--", decompRepo.path, gameDir.path, outputBin.path]
+            process.arguments = [
+                "-c", script, "--",
+                decompRepo.path, gameDir.path, outputBin.path, RecompEngine.pinnedDecompCommit
+            ]
 
             let pipe = Pipe()
             process.standardOutput = pipe
@@ -404,7 +418,7 @@ struct GameSetupView: View {
                 return ("xmark.octagon.fill", .red, err)
             case .readyToPlay:
                 return ("checkmark.circle.fill", .green,
-                        "Apple Silicon build is ready to play.")
+                        "Apple Silicon build is ready to play (standalone native engine; multiplayer hooks in progress).")
             }
         }()
         return statusCard(icon: icon, color: color, text: text)
