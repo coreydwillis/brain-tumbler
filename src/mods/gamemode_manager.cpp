@@ -560,6 +560,7 @@ void GameModeManager::replace_missing_seeker(CoopNetworkManager& net, float dt_s
         if (in_arena) ++here;
         if (is_player_seeker(net, i)) (in_arena ? seeker_here : seeker_away) = true;
     }
+    // Someone alone there would have nobody to chase, so they keep their role.
     if (!chasing || round_state(net) != RoundState::Active || arena.empty() || here < 2 || seeker_here || !seeker_away) {
         seeker_missing_sec_ = 0.0f;
         return;
