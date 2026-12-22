@@ -23,6 +23,8 @@ SEVERAL = "Choose the copy to use for multiplayer. You're only asked once."
 WINDOWS_ONLY = ("Only the Windows version was found, and PsyCoopDX for Linux needs the Linux one. In Steam, open "
                 "Psychonauts > Properties > Compatibility and turn off the forced compatibility tool.")
 
+PICKED_WINDOWS = "That's the Windows version, which PsyCoopDX for Linux can't use. You can still play the chosen copy."
+
 
 def shown_path(path: Path) -> str:
     """The path as the player knows it. A folder picked from inside the Flatpak can have a stand-in
@@ -209,8 +211,8 @@ def choose_game(current: Path | None = None) -> Path | None:
             if copy.playable:
                 selected[:] = [copy.path]
             refresh(force=True)
-            if not copy.playable:
-                say(WINDOWS_ONLY, "warning")
+            if not copy.playable and selected:
+                say(PICKED_WINDOWS, "warning")  # with another copy still ready to play
 
         def browse() -> None:
             if hasattr(Gtk, "FileDialog"):
