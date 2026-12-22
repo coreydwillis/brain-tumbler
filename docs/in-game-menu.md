@@ -7,10 +7,14 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Opening
 The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is a starter with no window of its own. When you open it:
 
 1. It checks GitHub for a newer release.
-2. If there is one and **Automatic Updates** is on in Options, or you picked **Install vX Next Start**, it installs it. The download must match the release's checksums, and its signed list once releases are signed ([Release Signing](release-signing.md)). The new version then starts by itself.
+2. If there is one and you asked for it in the game, it installs it. Otherwise it leaves your version alone. The download must match the release's checksums, and its signed list once releases are signed ([Release Signing](release-signing.md)). The new version then starts by itself.
 3. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
 
 It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and the menu shows it in Options and mentions it once on the brain.
+
+The label at the top left of the brain shows the version you're running. When there's a newer one, it says so there: press **U** to install it the next time you start PsyCoopDX, and **U** again to change your mind. With a controller, use **Install vX Next Start** in Options. Asking counts for one start, so nothing updates again by itself.
+
+To go back to an older version, install it from the [Releases page](https://github.com/coreydwillis/psycoopdx/releases). Version 1.9.0 updates itself unless `auto_update = 0` is in `in-game-menu.ini`. Newer versions write that line whenever they save your choices.
 
 - [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
 - A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it. If the game is already running, it joins from there. See [Discord Invites](discord.md).
@@ -48,9 +52,9 @@ From left to right:
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
   - On a room, Left and Right move ten rooms at a time.
 - **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
-  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
+  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Install vX Next Start** when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
-- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the panel is open the camera comes down and in, so you see the character from the front instead of from high above; it goes back when you leave the panel. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
+- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the panel is open the camera comes closer, and goes back when you leave the panel. It stays as high as usual, because the curve of the brain hides the character from a low camera. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 

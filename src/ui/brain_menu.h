@@ -202,6 +202,7 @@ public:
             launcher_relay_port_ = cfg_.relay_port;
             load_choices();
             update_ = load_update_status(update_file_);
+            tidy_update_choice();
             // A psycoop:// link or invite the game was started with: join it once the menu loads
             pending_join_.reset();
             bad_invite_ = false;
@@ -271,12 +272,19 @@ public:
     // and the game would act on the same keys behind them (Esc opens its own menu). Only while the
     // game window has focus, so the game's own menus keep working when they are in front.
     bool hides_game_keys() const { return focused_ && (is_open() || state_ == State::Connecting); }
+    // Follows the version at the top left while the player is on the brain and there's an update
+    std::string status_note() const {
+        if (!at_home_ || !update_available()) return {};
+        if (!can_install()) return " | " + update_.latest + " IS OUT";
+        return " | " + update_.latest + (install_asked() ? " INSTALLS NEXT START, U CANCELS" : " IS OUT, PRESS U TO INSTALL");
+    }
     const std::string& character() const { return cfg_.character; }
     const CoopConfig& choices() const { return cfg_; }
 
     // Call after the overlay's own tick. While a panel is open it replaces what the overlay shows.
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
+        at_home_ = false;
         if (!enabled_) return;
         hints_.update(keys);
         join_again_sec_ = std::max(0.0f, join_again_sec_ - dt);
@@ -395,6 +403,14 @@ public:
             if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
+        // On the brain itself, U installs an update, and U again changes your mind
+        at_home_ = offline && !password && state_ == State::Idle && !is_open();
+        if (at_home_ && ready && can_install() && !out_chat.open && !out_menu.open && keys.focused && !keys.game_menu &&
+            pressed(keys.letters['u' - 'a'], prev_.letters['u' - 'a'])) {
+            toggle_install();
+            adapter.play_sound_cue(install_asked() ? "MenuSelect" : "MenuCancel");
+            adapter.show_hud_message("[psycoopdx] " + (install_asked() ? update_note() : update_.latest + " won't be installed."));
+        }
         out_chat.hint_line = hints_.text(std::move(out_chat.hint_line));
         out_menu.footer_hint = hints_.text(std::move(out_menu.footer_hint));
         update_preview(dt, adapter);
@@ -409,8 +425,7 @@ private:
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
         StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        OpenRules, StepRule, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer, ToggleAutoUpdate,
-        InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
+        OpenRules, StepRule, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstLobbyRow = 2;  // local list: after Online Servers and Join by Code
@@ -515,9 +530,8 @@ private:
             out.push_back({"UI Scale", ui_scale_text(cfg_.ui_scale), Action::StepUiScale});
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::EditServer});
-            out.push_back({"Automatic Updates", auto_update_ ? "ON" : "OFF", Action::ToggleAutoUpdate});
-            if (update_available() && !updates_elsewhere() && !auto_update_) {
-                out.push_back({"Install " + update_.latest + " Next Start", install_update_ == update_.latest ? "ON" : "OFF",
+            if (can_install()) {
+                out.push_back({"Install " + update_.latest + " Next Start", install_asked() ? "ON" : "OFF",
                                Action::InstallNextStart});
             }
             out.push_back({"Back", "", Action::Back});
@@ -684,18 +698,41 @@ private:
         if (!psynet_server_.empty()) parse_menu_host_port(psynet_server_, cfg_.relay_host, cfg_.relay_port, 27779);
         online_ = online_ && !cfg_.relay_host.empty();
     }
-    bool update_available() const { return update_.state == "available" && !update_.latest.empty(); }
+    // Found a newer version, or couldn't install the one it found
+    bool update_available() const {
+        return (update_.state == "available" || update_.state == "failed") && !update_.latest.empty();
+    }
     // The starter can't install it itself, such as a Linux package from a package manager. Its
     // message says what to do instead.
-    bool updates_elsewhere() const { return update_available() && !update_.message.empty(); }
+    bool updates_elsewhere() const { return update_.state == "available" && !update_.message.empty(); }
+    bool can_install() const { return update_available() && !updates_elsewhere(); }
+    bool install_asked() const { return can_install() && install_update_ == update_.latest; }
+    void toggle_install() {
+        install_update_ = install_asked() ? std::string() : update_.latest;
+        save_choices();
+    }
+    // Asking for an update counts for one start. Once the starter has tried it, forget it, so a player
+    // who goes back to an older version isn't updated again. Not being able to check doesn't count.
+    void tidy_update_choice() {
+        const bool tried = cfg_.update_checked && !update_.state.empty() &&
+                           !(update_.state == "failed" && update_.latest.empty());
+        if (tried && !install_update_.empty()) {
+            install_update_.clear();
+            old_auto_update_ = true;
+        }
+        if (old_auto_update_) save_choices();
+        old_auto_update_ = false;
+    }
     // A line about updates for the player, or nothing
     std::string update_note() const {
         if (update_.state == "installed" && !update_.current.empty()) return "Updated to " + update_.current + ".";
-        if (update_.state == "failed" && !update_.message.empty()) return update_.message;
+        if (install_asked()) return update_.latest + " installs the next time you start PsyCoopDX.";
+        if (update_.state == "failed" && !update_.message.empty()) {
+            return update_.message + (can_install() ? " Press U on the brain to try again." : "");
+        }
         if (!update_available()) return {};
         if (updates_elsewhere()) return update_.latest + " is out. " + update_.message;
-        if (auto_update_) return update_.latest + " is ready. It installs the next time you start PsyCoopDX.";
-        return update_.latest + " is out. Turn on Automatic Updates in Options to install it.";
+        return update_.latest + " is out. Press U on the brain, or pick it in Options.";
     }
 
     using HelpPage = std::pair<std::string, std::vector<std::pair<std::string, std::string>>>;
@@ -817,13 +854,8 @@ private:
         case Action::StepUiScale:
             step_ui_scale(1, adapter);
             break;
-        case Action::ToggleAutoUpdate:
-            auto_update_ = !auto_update_;
-            save_choices();
-            break;
         case Action::InstallNextStart:
-            install_update_ = install_update_ == update_.latest ? std::string() : update_.latest;
-            save_choices();
+            toggle_install();
             break;
         case Action::EditPort:
             start_typing(Field::Port, std::to_string(cfg_.port));
@@ -1129,7 +1161,7 @@ private:
         online_ = c.play_online && !cfg_.relay_host.empty();
         relay_only_ = c.relay_only;
         set_relay_only(relay_only_);
-        auto_update_ = c.auto_update;
+        old_auto_update_ = c.auto_update;
         install_update_ = c.install_update;
         for (const auto& [key, value] : c.rules) {
             for (const auto& rule : menu_rules()) {
@@ -1159,7 +1191,6 @@ private:
         c.public_listing = public_;
         c.psynet_server = psynet_server_;
         c.relay_only = relay_only_;
-        c.auto_update = auto_update_;
         c.install_update = install_update_;
         for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         for (const auto& rule : menu_option_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
@@ -1333,7 +1364,7 @@ private:
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
             out_menu.subtitle = update_note().empty()
-                                    ? (update_.current.empty() ? std::string("Saved for next time") : "PsyCoopDX " + update_.current)
+                                    ? std::string("PsyCoopDX v" PSYCOOPDX_VERSION)
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].first;
@@ -1401,7 +1432,8 @@ private:
     std::string launcher_relay_host_;
     std::uint16_t launcher_relay_port_ = 27779;
     bool relay_only_ = false;
-    bool auto_update_ = true;
+    bool old_auto_update_ = false; // the settings file needs saving again
+    bool at_home_ = false;         // on the brain, with no panel or session
     std::string install_update_;
     std::size_t help_page_ = 0;
     CoopConfig cfg_;

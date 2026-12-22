@@ -7,6 +7,7 @@ The shared logic stays in core.py, network_helpers.py and the other modules here
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import discord_join, starter
@@ -41,8 +42,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # An update restarts PsyCoopDX without these arguments, so a start that joins a room or names a
     # folder skips it this time. The next plain start installs it.
-    if not join and not discord_launch and not args.game_dir and starter.update_if_wanted():
+    check_updates = not join and not discord_launch and not args.game_dir
+    if check_updates and starter.update_if_wanted():
         return 0
+    os.environ["PSYCOOP_UPDATE_CHECKED"] = "1" if check_updates else "0"
     error = starter.start_game(args.game_dir, join)
     if error == starter.GAME_NOT_FOUND:
         from . import dialogs

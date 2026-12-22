@@ -145,6 +145,7 @@ public struct CoopLaunchConfig: Sendable {
     public var hostFingerprint = ""
     /// Menu mode only: an invite or psycoop:// link the game joins once its menu loads
     public var joinInvite = ""
+    public var checkedUpdates = false
     public var serverName: String
     public var lobbyPassword: String
     public var relayOnly = false
@@ -1410,7 +1411,8 @@ public enum GameLauncher {
 
         let proc = Process()
         proc.executableURL = binaryURL
-        proc.currentDirectoryURL = binaryURL.deletingLastPathComponent()
+        // Psychonauts opens its package and WorkResource paths relative to Contents.
+        proc.currentDirectoryURL = targetApp.appendingPathComponent("Contents", isDirectory: true)
         var launchArgs = PsychonautsLauncherBridge.readDisplayArgs()
         if plSettings.found {
             let extra = PsychonautsLauncherBridge.parseExtraArgs(plSettings.extraArgs)
@@ -1441,6 +1443,7 @@ public enum GameLauncher {
         }
         // "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
         env["PSYCOOP_MODE"] = ["host", "client", "menu"].contains(config.mode) ? config.mode : "standby"
+        env["PSYCOOP_UPDATE_CHECKED"] = config.checkedUpdates ? "1" : "0"
         env["PSYCOOP_HOST"] = cleanEnv(config.hostIP, maxLen: 64)
         env["PSYCOOP_PORT"] = String(config.port)
         let cleanPlayerName = cleanEnv(config.playerName, maxLen: 32)

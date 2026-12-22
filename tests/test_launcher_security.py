@@ -1331,9 +1331,9 @@ class StarterTests(unittest.TestCase):
             self.assertFalse(self.starter.update_if_wanted())
         self.assertEqual((self.status()["state"], self.status()["latest"]), ("available", "v99.0.0"))
 
-        # In Flatpak with automatic updates off, it waits for the player
+        # In Flatpak it waits for the player, even with the automatic updates older versions saved
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "in-game-menu.ini").write_text("auto_update = 0\n", encoding="utf-8")
+        (self.dir / "in-game-menu.ini").write_text("auto_update = 1\n", encoding="utf-8")
         install = self.mock.MagicMock(return_value="v99.0.0")
         with self.mock.patch.object(self.starter, "check_for_update", return_value=upd), \
                 self.mock.patch.object(self.starter, "is_flatpak", return_value=True), \

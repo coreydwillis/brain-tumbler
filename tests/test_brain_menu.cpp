@@ -144,8 +144,9 @@ struct Player {
     std::vector<CoopConfig> started;
 
     explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "", const std::string& status = "",
-                    const std::string& directory = "") {
+                    const std::string& directory = "", bool checked_updates = true) {
         cfg.mode = "menu";
+        cfg.update_checked = checked_updates;
         game.run("new_level(" + std::to_string(saved_game) + ")");
         menu.set_settings_file(settings);
         menu.set_update_status_file(status);
@@ -343,12 +344,12 @@ void test_held_key_and_player() {
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
     // Seen from the front and closer, not from high above
-    PSY_CHECK(p.game.get("cam_alt") == "10.0" && p.game.get("cam_rad") == "240.0");
-    // The level script set up again with the panel open: the camera comes back, then down again from where it was
+    PSY_CHECK(p.game.get("cam_alt") == "50" && p.game.get("cam_rad") == "240.0");
+    // The level script set up again with the panel open: the camera comes back, then in again from where it was
     p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
     PSY_CHECK(p.game.get("cam_alt") == "50" && p.game.get("cam_rad") == "400");
     p.frames(2);
-    PSY_CHECK(p.game.get("cam_alt") == "10.0" && p.game.get("cam_rad") == "240.0");
+    PSY_CHECK(p.game.get("cam_alt") == "50" && p.game.get("cam_rad") == "240.0");
     // Going back shows the picked character again and turns Raz back
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
@@ -744,7 +745,7 @@ void test_options_and_help() {
         PSY_CHECK(p.list.shortcuts[1] == "UPDATE");
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "OPTIONS" && p.list.subtitle.find("v1.9.0 is ready") != std::string::npos);
+        PSY_CHECK(p.list.title == "OPTIONS" && p.list.subtitle.find("v1.9.0 is out. Press U") != std::string::npos);
         PSY_CHECK(p.list.items[0] == "Psychic Compass Radar" && p.list.shortcuts[0] == "ON");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[0] == "OFF" && !p.menu.choices().show_radar);
@@ -793,13 +794,11 @@ void test_options_and_help() {
         PSY_CHECK(p.menu.choices().relay_host == "psynet.example.com" && p.menu.choices().relay_port == 4000);
 
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[8] == "Automatic Updates" && p.list.items.size() == 10);
+        PSY_CHECK(p.list.items[8] == "Install v1.9.0 Next Start" && p.list.shortcuts[8] == "OFF" && p.list.items.size() == 10);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[9] == "Install v1.9.0 Next Start" && p.list.shortcuts[9] == "OFF");
-        PSY_CHECK(p.list.subtitle.find("Turn on Automatic Updates") != std::string::npos);
-        p.press(&OverlayKeySnapshot::down);
-        p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.shortcuts[9] == "ON");
+        PSY_CHECK(p.list.shortcuts[8] == "ON" && p.list.subtitle == "v1.9.0 installs the next time you start PsyCoopDX.");
+        MenuChoices asked;
+        PSY_CHECK(load_menu_choices(file, asked) && !asked.auto_update && asked.install_update == "v1.9.0");
 
         // Back to Choose a Character, on the Options row; then Help
         p.press(&OverlayKeySnapshot::escape);
@@ -822,7 +821,7 @@ void test_options_and_help() {
         PSY_CHECK(!c.show_radar && c.port == 28000 && c.relay_host == "psynet.example.com" && c.relay_port == 4000);
         PSY_CHECK(c.ui_scale == 150 && p.menu.ui_scale() == 150);
         MenuChoices saved;
-        PSY_CHECK(load_menu_choices(file, saved) && !saved.auto_update && saved.install_update == "v1.9.0" && saved.relay_only);
+        PSY_CHECK(load_menu_choices(file, saved) && !saved.auto_update && saved.install_update.empty() && saved.relay_only);
         // Hosting and joining use the player's server and port
         p.open_door(kHostDoor);
         p.press(&OverlayKeySnapshot::enter);
@@ -851,6 +850,82 @@ void test_options_and_help() {
         PSY_CHECK(p.list.shortcuts[1].empty());
     }
     set_relay_only(false);
+    std::remove(file.c_str());
+    std::remove(status.c_str());
+}
+
+// Updates wait for the player: U on the brain asks for one, and U again takes it back
+void test_update_key() {
+    const auto tmp = std::filesystem::temp_directory_path();
+    const std::string file = (tmp / "psycoop_test_update_key.ini").string();
+    const std::string status = (tmp / "psycoop_test_update_key_status.ini").string();
+    const auto write = [](const std::string& path, const char* text) {
+        FILE* f = std::fopen(path.c_str(), "w");
+        std::fputs(text, f);
+        std::fclose(f);
+    };
+    const auto asked = [&] {
+        MenuChoices c;
+        PSY_CHECK(load_menu_choices(file, c));
+        return c.install_update;
+    };
+    const CoopConfig cfg = base_config(27966);
+    write(file, "name = Raz\nauto_update = 1\n"); // from a version that updated by itself
+    write(status, "current = v1.8.0\nlatest = v1.9.0\nstate = available\n");
+    {
+        Player p(cfg, 1, file, status);
+        MenuChoices c;
+        PSY_CHECK(load_menu_choices(file, c) && !c.auto_update && c.install_update.empty());
+        GameModeManager gm;
+        PSY_CHECK(build_coop_status_line(p.net, gm) == "PSYCOOPDX v" PSYCOOPDX_VERSION " | STANDBY");
+        PSY_CHECK(p.menu.status_note() == " | v1.9.0 IS OUT, PRESS U TO INSTALL");
+        const auto press_u = [&] {
+            OverlayKeySnapshot k;
+            k.letters['u' - 'a'] = true;
+            p.frame(k);
+            p.frame(k); // held down: still one press
+            p.frame();
+        };
+        press_u();
+        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note() == " | v1.9.0 INSTALLS NEXT START, U CANCELS");
+        press_u();
+        PSY_CHECK(asked().empty());
+        // Not while a panel is open
+        p.open_door(kPlayerDoor);
+        PSY_CHECK(p.menu.status_note().empty());
+        press_u();
+        PSY_CHECK(asked().empty());
+        p.press(&OverlayKeySnapshot::escape);
+        p.frames(3);
+        press_u();
+        PSY_CHECK(asked() == "v1.9.0");
+    }
+    {
+        // An invite or explicit game folder skips update checks. Old status still describes the
+        // available update, but must not consume the request before the next plain launch.
+        Player p(cfg, 1, file, status, "", false);
+        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note() == " | v1.9.0 INSTALLS NEXT START, U CANCELS");
+    }
+    {
+        // Couldn't check this time: the player's choice stays
+        write(status, "current = v1.8.0\nstate = failed\nmessage = Couldn't check for updates.\n");
+        Player p(cfg, 1, file, status);
+        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note().empty());
+    }
+    {
+        // It couldn't be installed: say so, and let the player try again
+        write(status, "current = v1.8.0\nlatest = v1.9.0\nstate = failed\nmessage = Couldn't install v1.9.0.\n");
+        Player p(cfg, 1, file, status);
+        PSY_CHECK(asked().empty() && p.menu.status_note() == " | v1.9.0 IS OUT, PRESS U TO INSTALL");
+        PSY_CHECK(!p.game.hud.empty() && p.game.hud[0].find("Press U on the brain to try again") != std::string::npos);
+    }
+    {
+        // Installed: forgotten, so going back to an older version doesn't update it again
+        write(file, "name = Raz\ninstall_update = v1.9.0\n");
+        write(status, "current = v1.9.0\nstate = installed\n");
+        Player p(cfg, 1, file, status);
+        PSY_CHECK(asked().empty() && p.menu.status_note().empty());
+    }
     std::remove(file.c_str());
     std::remove(status.c_str());
 }
@@ -1216,6 +1291,7 @@ int main() {
     test_seeker_start_map();
     test_no_dedicated_from_menu();
     test_options_and_help();
+    test_update_key();
     test_ui_scale();
     test_join_browser();
     test_room_label();

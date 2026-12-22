@@ -13,7 +13,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Skip Opening Logos & Menu | Not needed: the game opens on its menu |
 | Install psycoopdx into the game folder | The starter does this before each start, as the launcher did |
 | Remove Mod (take psycoopdx out of the game folder) | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)) |
-| Automatic update check and install | The starter checks and installs before starting the game. In the game: Options > Automatic Updates, and Install vX Next Start |
+| Update check and install | The starter checks before starting the game, and installs an update only if you asked for it. In the game: **U** on the brain, or Options > Install vX Next Start |
 | Check for Updates now | The starter checks every start |
 | Discord Join (friend presses Join while PsyCoopDX is closed) | The starter reads the invite from Discord and the game joins it from the menu |
 | Discord Join, or opening an invite, while the game is already running | The game leaves what it was in and joins from the menu. See [Discord Invites](discord.md) |

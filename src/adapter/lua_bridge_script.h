@@ -141,7 +141,7 @@ inline double read_sync_double(const SyncTable& tbl, const std::string& key, dou
 
 inline std::string build_coop_status_line(const CoopNetworkManager& net, const GameModeManager& gm) {
     if (net.role() == NetworkRole::Disconnected) {
-        return "PSYCOOPDX | STANDBY";
+        return "PSYCOOPDX v" PSYCOOPDX_VERSION " | STANDBY";
     }
     int count = 0;
     for (const auto& p : net.session().network_players()) {
@@ -7844,25 +7844,21 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     __psycoop_menu_turn = 0
     __psycoop_menu_turning = 0
 
-    -- Choose a Character shows the character from the front and close up, not from high above.
-    -- Walking on the brain uses the game's chase camera, so it's lowered and brought in while the
-    -- panel is open, and put back as it was after. on: 1 or 0.
+    -- Choose a Character brings the game's chase camera closer while the panel is open, and puts it
+    -- back as it was after. on: 1 or 0. It keeps the camera's height setting: the brain is curved, so
+    -- from a low camera its crest hides whoever stands on it.
     __psycoop_menu_cam = nil
     function __psycoop_brain_menu_camera(on)
         if on == 1 then
-            if __psycoop_menu_cam or not (GetChaseCameraAltitude and SetChaseCameraAltitude) then return end
-            local alt = GetChaseCameraAltitude()
-            if not alt then return end
-            local rad = nil
-            if GetChaseCameraRadius and SetChaseCameraRadius then rad = GetChaseCameraRadius() end
-            __psycoop_menu_cam = {alt, rad}
-            SetChaseCameraAltitude(alt * 0.2)
-            if rad then SetChaseCameraRadius(rad * 0.6) end
+            if __psycoop_menu_cam or not (GetChaseCameraRadius and SetChaseCameraRadius) then return end
+            local rad = GetChaseCameraRadius()
+            if not rad then return end
+            __psycoop_menu_cam = rad
+            SetChaseCameraRadius(rad * 0.6)
         elseif __psycoop_menu_cam then
-            local saved = __psycoop_menu_cam
+            local rad = __psycoop_menu_cam
             __psycoop_menu_cam = nil
-            SetChaseCameraAltitude(saved[1])
-            if saved[2] then SetChaseCameraRadius(saved[2]) end
+            SetChaseCameraRadius(rad)
         end
     end
 

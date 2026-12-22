@@ -74,14 +74,13 @@ def write_status(current: str, latest: str, state: str, message: str = "") -> No
 
 
 def update_if_wanted() -> bool:
-    """Installs an update when the player has automatic updates on, or asked for this version in
-    the game. True when a new copy has been started, so this one should exit."""
+    """Checks for an update, and installs it only when the player asked for that version in the
+    game. True when a new copy has been started, so this one should exit."""
     current = TAG_VERSION
     before = read_ini(settings_dir() / "update-status.ini")
     previous = before.get("current", "")
     just_updated = bool(previous) and parse_semver_tuple(previous) < parse_semver_tuple(current)
     choices = read_ini(settings_dir() / "in-game-menu.ini")
-    automatic = choices.get("auto_update", "1") != "0"
     asked = choices.get("install_update", "")
 
     try:
@@ -97,7 +96,7 @@ def update_if_wanted() -> bool:
     if not can_install:
         write_status(current, upd.tag, "available", "Update with your package manager, or from the Releases page.")
         return False
-    if not (automatic or asked == upd.tag):
+    if asked != upd.tag:
         write_status(current, upd.tag, "available")
         return False
     try:
