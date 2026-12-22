@@ -46,7 +46,7 @@ struct CoopConfig {
     int score_goal = 200;             // Target score for Figment Hunt / King of the Mind
     bool player_collision = false;    // Solid player-to-player body collision / blocking
     bool friendly_fire = false;       // Allow players to damage and knock back each other with melee & PSI powers
-    int enemy_damage_pct = 100;       // Enemy & boss damage multiplier percentage (50..400, 100 = 1.0x)
+    int enemy_damage_pct = 100;       // Damage players take from anything but other players (0..400, 0 = none)
     int enemy_health_pct = 100;       // Enemy & boss health multiplier percentage (50..500, 100 = 1.0x)
     int enemy_speed_pct = 100;        // Enemy & boss speed multiplier percentage (50..250, 100 = 1.0x)
     int gravity_pct = 100;            // Server-wide gravity scale percentage (25..200, 50 = Moon Gravity, 100 = Normal)
@@ -56,6 +56,10 @@ struct CoopConfig {
     bool enemies_attack = true;       // Whether enemies & bosses attack players (OFF = Peaceful Mode, ideal for Free-Roam Hangout)
     bool attack_passive_animals = true; // Whether non-aggressive animals (squirrels, birds, bunnies, fish) can be attacked (OFF = safe/unattackable)
     bool peaceful_aggressive_animals = false; // Whether aggressive animals (bears, cougars, rats, etc.) are peaceful & unattackable
+    bool regenerate_health = false;   // These four are the ones in core/shared_options.h
+    bool unlimited_lives = false;
+    bool unlimited_ammo = false;
+    bool fix_known_bugs = false;
     // The ini file or environment sets these three, so Free-Roam's peaceful defaults leave them alone
     bool enemies_attack_set = false;
     bool attack_passive_animals_set = false;
@@ -161,6 +165,10 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "attack_passive_animals") { cfg.attack_passive_animals = parse_bool_str(val, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
             else if (key == "protect_passive_animals") { cfg.attack_passive_animals = !parse_bool_str(val, !cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
             else if (key == "peaceful_aggressive_animals" || key == "peaceful_animals") { cfg.peaceful_aggressive_animals = parse_bool_str(val, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
+            else if (key == "regenerate_health") cfg.regenerate_health = parse_bool_str(val, cfg.regenerate_health);
+            else if (key == "unlimited_lives") cfg.unlimited_lives = parse_bool_str(val, cfg.unlimited_lives);
+            else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
+            else if (key == "fix_known_bugs") cfg.fix_known_bugs = parse_bool_str(val, cfg.fix_known_bugs);
             else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
             else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
             else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
@@ -237,10 +245,14 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
         if (!cfg.attack_passive_animals_set) cfg.attack_passive_animals = false;
         if (!cfg.peaceful_aggressive_animals_set) cfg.peaceful_aggressive_animals = true;
     }
+    if (const char* v = std::getenv("PSYCOOP_REGENERATE_HEALTH")) cfg.regenerate_health = parse_bool_str(v, cfg.regenerate_health);
+    if (const char* v = std::getenv("PSYCOOP_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
+    if (const char* v = std::getenv("PSYCOOP_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
+    if (const char* v = std::getenv("PSYCOOP_FIX_KNOWN_BUGS")) cfg.fix_known_bugs = parse_bool_str(v, cfg.fix_known_bugs);
     if (const char* v = std::getenv("PSYCOOP_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
     if (const char* v = std::getenv("PSYCOOP_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);
 
-    if (cfg.enemy_damage_pct < 50) cfg.enemy_damage_pct = 50;
+    if (cfg.enemy_damage_pct < 0) cfg.enemy_damage_pct = 0;
     if (cfg.enemy_damage_pct > 400) cfg.enemy_damage_pct = 400;
     if (cfg.enemy_health_pct < 50) cfg.enemy_health_pct = 50;
     if (cfg.enemy_health_pct > 500) cfg.enemy_health_pct = 500;

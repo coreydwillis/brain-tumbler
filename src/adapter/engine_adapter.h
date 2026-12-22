@@ -180,6 +180,10 @@ public:
                          std::string(attack_passive_animals ? "1, " : "0, ") +
                          std::string(peaceful_aggressive_animals ? "1" : "0") + ") end");
     }
+    // The options that the shared Lua (shared/tweaks) runs, as ",name,name,". Only our own fixed names.
+    virtual void set_shared_tweaks(const std::string& list) {
+        execute_game_lua("if __psycoop_set_shared_tweaks then __psycoop_set_shared_tweaks('" + list + "') end");
+    }
     // Assign the 3 Psychonauts PSI power quick-slots (kQUICKPICK_TRIGR=2, kQUICKPICK_WHITE=1, kQUICKPICK_BLACK=0)
     // EPsiPower IDs: 0=Levitation, 1=TK, 2=Invisibility, 3=Pyrokinesis, 4=Clairvoyance, 5=Confusion, 6=Shield, 7=PsiBlast
     virtual void set_power_loadout(int primary_power, int slot2_power, int slot3_power, bool force_unlock = true) {

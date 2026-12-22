@@ -152,6 +152,7 @@ cmake -B build && cmake --build build --parallel && ctest --test-dir build --out
 python -m unittest tests.test_launcher_security
 python scripts/check_parity.py
 python scripts/sync_names.py --check
+python scripts/sync_tweaks.py --check
 ```
 
 Pull requests also build the game library and launcher on all three systems.
@@ -173,6 +174,12 @@ Pull requests also build the game library and launcher on all three systems.
 
 **Only the game can show** whether an animation looks right, a sound is heard, a function does what its name suggests, or input feels right. Tests use a stand-in for the game. Say in the pull request what wasn't tried in the game.
 
+## Cheats, Tweaks and Fixes
+
+[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) and psycoopdx have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md), which is identical in both repositories. Change both copies, then run `python scripts/sync_tweaks.py` here.
+
+For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
+
 ## Scripts
 
 | Script | What it does |
@@ -180,6 +187,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `game_files.py` | Reads an installed game. See [File Formats](game-files.md) |
 | `check_parity.py` | Checks that every starter has every feature in `parity/features.json` |
 | `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
+| `sync_tweaks.py` | Puts `shared/tweaks/tweaks.lua` into the game library |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
 | `generate_icons.py` | Makes every icon from the SVG |
 | `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the starter |
