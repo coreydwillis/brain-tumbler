@@ -144,8 +144,9 @@ struct Player {
     std::vector<CoopConfig> started;
 
     explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "", const std::string& status = "",
-                    const std::string& directory = "") {
+                    const std::string& directory = "", bool checked_updates = true) {
         cfg.mode = "menu";
+        cfg.update_checked = checked_updates;
         game.run("new_level(" + std::to_string(saved_game) + ")");
         menu.set_settings_file(settings);
         menu.set_update_status_file(status);
@@ -898,6 +899,12 @@ void test_update_key() {
         p.frames(3);
         press_u();
         PSY_CHECK(asked() == "v1.9.0");
+    }
+    {
+        // An invite or explicit game folder skips update checks. Old status still describes the
+        // available update, but must not consume the request before the next plain launch.
+        Player p(cfg, 1, file, status, "", false);
+        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note() == " | v1.9.0 INSTALLS NEXT START, U CANCELS");
     }
     {
         // Couldn't check this time: the player's choice stays

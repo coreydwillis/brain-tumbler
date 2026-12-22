@@ -714,7 +714,8 @@ private:
     // Asking for an update counts for one start. Once the starter has tried it, forget it, so a player
     // who goes back to an older version isn't updated again. Not being able to check doesn't count.
     void tidy_update_choice() {
-        const bool tried = !update_.state.empty() && !(update_.state == "failed" && update_.latest.empty());
+        const bool tried = cfg_.update_checked && !update_.state.empty() &&
+                           !(update_.state == "failed" && update_.latest.empty());
         if (tried && !install_update_.empty()) {
             install_update_.clear();
             old_auto_update_ = true;

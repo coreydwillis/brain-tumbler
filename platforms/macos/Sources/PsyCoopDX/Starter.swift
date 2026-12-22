@@ -160,7 +160,7 @@ enum Starter {
     /// Starts the game on its menu with the settings the old launcher saved, so its players keep
     /// their name, character and server. `join` is an invite or psycoop:// link the game joins once
     /// the menu loads. Nil once the game is starting, otherwise why it couldn't.
-    static func startGame(appURL: URL, join: String?) -> String? {
+    static func startGame(appURL: URL, join: String?, checkedUpdates: Bool) -> String? {
         let d = UserDefaults.standard
         let name = (d.string(forKey: "psycoop.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(d.string(forKey: "psycoop.hostPort") ?? "") ?? 27777
@@ -191,6 +191,7 @@ enum Starter {
             showRadar: (d.object(forKey: "psycoop.showRadar") as? Bool) ?? true,
             compactHud: d.bool(forKey: "psycoop.compactHud")
         )
+        cfg.checkedUpdates = checkedUpdates
         cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
         cfg.publicListing = (d.object(forKey: "psycoop.publicListing") as? Bool) ?? true
         cfg.playOnline = d.string(forKey: "psycoop.hostConnMode") != "lan" // the old Host page's Online or LAN
