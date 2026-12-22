@@ -21,6 +21,9 @@ jobs:
       - name: Build Windows Fluent launcher and Setup installer
         shell: pwsh
         run: ./platforms/windows/build.ps1
+      - name: Check the controller proxy
+        shell: pwsh
+        run: ./scripts/test_xinput_proxy.ps1
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |

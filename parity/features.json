@@ -72,7 +72,7 @@
       "windows": [
         [
           "platforms/windows/launcher/LauncherForm.cs",
-          "Enhanced Graphics (Direct3D 9)"
+          "\"Enhanced Graphics\""
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",

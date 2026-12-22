@@ -10,6 +10,8 @@
 #include <windows.h>
 #include <guiddef.h>
 #include <xinput.h>
+#include <atomic>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,7 +40,7 @@ static bool  g_cfg_loaded = false;
 static int   g_hotplug_enabled = 1;
 static int   g_swap_abxy = 0;
 static int   g_trigger_deadzone = 12;
-static DWORD g_active_slot = 0;
+static std::atomic<DWORD> g_active_slot{0};   /* also written by the watcher thread */
 
 static void get_game_dir_w(wchar_t *out, size_t out_sz) {
     DWORD n = GetModuleFileNameW(nullptr, out, (DWORD)out_sz);
@@ -62,7 +64,7 @@ static void apply_ctrl_kv(const char *key, const char *val) {
     }
 }
 
-static void load_config_once() {
+static void load_config() {
     if (g_cfg_loaded) return;
     g_cfg_loaded = true;
 
@@ -105,7 +107,13 @@ static void load_config_once() {
     }
 }
 
-static bool load_real_xinput() {
+/* The game may call in from several threads. Whoever comes second waits until the settings are complete. */
+static void load_config_once() {
+    static std::once_flag once;
+    std::call_once(once, load_config);
+}
+
+static bool find_real_xinput() {
     if (g_real_xinput) return true;
     wchar_t sys_dir[MAX_PATH];
     UINT n = GetSystemDirectoryW(sys_dir, MAX_PATH);
@@ -132,6 +140,12 @@ static bool load_real_xinput() {
     p_XInputGetKeystroke              = (fn_XInputGetKeystroke)GetProcAddress(g_real_xinput, "XInputGetKeystroke");
     p_XInputGetDSoundAudioDeviceGuids = (fn_XInputGetDSoundAudioDeviceGuids)GetProcAddress(g_real_xinput, "XInputGetDSoundAudioDeviceGuids");
     return p_XInputGetState != nullptr;
+}
+
+static bool load_real_xinput() {
+    static std::once_flag once;
+    std::call_once(once, [] { find_real_xinput(); });
+    return g_real_xinput != nullptr;
 }
 
 static bool has_active_input(const XINPUT_GAMEPAD &gp) {
@@ -162,34 +176,118 @@ static void filter_and_remap_state(XINPUT_STATE *pState) {
     }
 }
 
+/*
+ * Hot-plug. Psychonauts asks for a controller once, at startup, and keeps the answer in a one-byte
+ * flag. While the flag is set it shows controller button names everywhere, so the answer has to be true:
+ * saying "connected" with no controller there gives keyboard players controller prompts. Instead, a
+ * watcher keeps the flag right as a controller comes and goes.
+ *
+ * The flag's address comes from the game's own instruction that sets it, "mov byte ptr [flag], 1".
+ * In a version where that instruction isn't found, a controller has to be on when the game starts.
+ */
+static const DWORD kWatchMs = 1000;
+static const DWORD kSetFlagRva = 0x2A57;
+static volatile unsigned char *g_pad_flag = nullptr;
+static std::atomic<bool> g_pad_seen{false};   /* a real controller was there at some point this session */
+static std::atomic<DWORD> g_last_scan{0};
+
+static bool find_connected_slot(XINPUT_STATE *pState) {
+    for (DWORD s = 0; s < XUSER_MAX_COUNT; s++) {
+        XINPUT_STATE cand;
+        memset(&cand, 0, sizeof(cand));
+        if (p_XInputGetState(s, &cand) == ERROR_SUCCESS) {
+            g_active_slot = s;
+            if (pState) *pState = cand;
+            return true;
+        }
+    }
+    return false;
+}
+
+static volatile unsigned char *find_pad_flag(unsigned char *base) {
+    if (!base) return nullptr;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386) return nullptr;
+    const DWORD size = nt->OptionalHeader.SizeOfImage;
+    if (size < kSetFlagRva + 9) return nullptr;
+
+    /* mov byte ptr [flag], 1 / xor eax, eax */
+    const unsigned char *code = base + kSetFlagRva;
+    if (code[0] != 0xC6 || code[1] != 0x05 || code[6] != 1 || code[7] != 0x33 || code[8] != 0xC0) return nullptr;
+    DWORD address = 0;
+    memcpy(&address, code + 2, sizeof(address));
+    const DWORD rva = address - (DWORD)(ULONG_PTR)base;
+    if (rva >= size) return nullptr;
+    const IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++) {
+        if (rva >= sec->VirtualAddress && rva - sec->VirtualAddress < sec->Misc.VirtualSize)
+            return (sec->Characteristics & IMAGE_SCN_MEM_WRITE) ? base + rva : nullptr;
+    }
+    return nullptr;
+}
+
+/* One look at the controllers. `misses` counts looks in a row without one: the flag is cleared on the
+ * second, so the game first sees every button let go. */
+static void watch_once(int *misses) {
+    if (find_connected_slot(nullptr)) {
+        *misses = 0;
+        g_pad_seen = true;
+        if (g_pad_flag) *g_pad_flag = 1;
+    } else if (++*misses >= 2 && g_pad_flag) {
+        *g_pad_flag = 0;
+    }
+}
+
+static DWORD WINAPI watch_controllers(LPVOID) {
+    int misses = 0;
+    for (;;) {
+        Sleep(kWatchMs);
+        watch_once(&misses);
+    }
+}
+
+static void start_watching_once() {
+    static std::atomic<bool> started{false};
+    if (!g_hotplug_enabled || started.exchange(true)) return; /* one thread, whoever calls first */
+    g_pad_flag = find_pad_flag((unsigned char *)GetModuleHandleW(nullptr));
+    if (!g_pad_flag) return;
+    /* The thread runs until the game exits, so this DLL must stay loaded that long too, even if the game
+     * calls FreeLibrary. Waiting for the thread in DllMain instead could deadlock. */
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                            (LPCWSTR)(void *)&watch_controllers, &self)) {
+        return;
+    }
+    HANDLE thread = CreateThread(nullptr, 0, watch_controllers, nullptr, 0, nullptr);
+    if (thread) CloseHandle(thread);
+}
+
 extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, XINPUT_STATE *pState) {
     load_config_once();
     if (!pState) return ERROR_BAD_ARGUMENTS;
-    if (!load_real_xinput() || !p_XInputGetState) {
-        if (dwUserIndex == 0 && g_hotplug_enabled) {
-            memset(pState, 0, sizeof(XINPUT_STATE));
-            pState->dwPacketNumber = 1;
-            return ERROR_SUCCESS;
-        }
-        return ERROR_DEVICE_NOT_CONNECTED;
-    }
+    if (!load_real_xinput() || !p_XInputGetState) return ERROR_DEVICE_NOT_CONNECTED;
 
     if (dwUserIndex != 0) {
         DWORD r = p_XInputGetState(dwUserIndex, pState);
         if (r == ERROR_SUCCESS) filter_and_remap_state(pState);
         return r;
     }
+    start_watching_once();
 
     /* Route any active XInput slot (0..3) to slot 0 */
+    const DWORD active = g_active_slot;
     XINPUT_STATE cur_state;
     memset(&cur_state, 0, sizeof(cur_state));
-    DWORD cur_res = p_XInputGetState(g_active_slot, &cur_state);
+    DWORD cur_res = p_XInputGetState(active, &cur_state);
 
     if (cur_res == ERROR_SUCCESS) {
+        g_pad_seen = true;
         /* If the current slot is idle, check whether another slot has active input */
         if (!has_active_input(cur_state.Gamepad)) {
             for (DWORD s = 0; s < XUSER_MAX_COUNT; s++) {
-                if (s == g_active_slot) continue;
+                if (s == active) continue;
                 XINPUT_STATE cand;
                 memset(&cand, 0, sizeof(cand));
                 if (p_XInputGetState(s, &cand) == ERROR_SUCCESS && has_active_input(cand.Gamepad)) {
@@ -204,22 +302,22 @@ extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, XINPUT_STATE *pS
         return ERROR_SUCCESS;
     }
 
-    /* Active slot disconnected; scan all 4 slots for any connected controller */
-    for (DWORD s = 0; s < XUSER_MAX_COUNT; s++) {
-        XINPUT_STATE cand;
-        memset(&cand, 0, sizeof(cand));
-        if (p_XInputGetState(s, &cand) == ERROR_SUCCESS) {
-            g_active_slot = s;
-            *pState = cand;
+    /* Active slot disconnected. Asking about empty slots is slow, so after the first look this only
+     * looks again once a second. */
+    const DWORD now = GetTickCount();
+    DWORD last = g_last_scan;
+    if ((last == 0 || now - last >= kWatchMs) && g_last_scan.compare_exchange_strong(last, now ? now : 1)) {
+        if (find_connected_slot(pState)) {
+            g_pad_seen = true;
             filter_and_remap_state(pState);
             return ERROR_SUCCESS;
         }
     }
 
-    /* No controller attached yet: report neutral connected state so Psychonauts enables hot-plug */
-    if (g_hotplug_enabled) {
+    /* A controller that was there and dropped out: every button let go, until it's back */
+    if (g_hotplug_enabled && g_pad_seen) {
         memset(pState, 0, sizeof(XINPUT_STATE));
-        pState->dwPacketNumber = 1;
+        pState->dwPacketNumber = now;
         return ERROR_SUCCESS;
     }
     return ERROR_DEVICE_NOT_CONNECTED;
@@ -228,11 +326,11 @@ extern "C" DWORD WINAPI Proxy_XInputGetState(DWORD dwUserIndex, XINPUT_STATE *pS
 extern "C" DWORD WINAPI Proxy_XInputSetState(DWORD dwUserIndex, XINPUT_VIBRATION *pVibration) {
     load_config_once();
     if (!load_real_xinput() || !p_XInputSetState) {
-        return (dwUserIndex == 0 && g_hotplug_enabled) ? ERROR_SUCCESS : ERROR_DEVICE_NOT_CONNECTED;
+        return ERROR_DEVICE_NOT_CONNECTED;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     DWORD r = p_XInputSetState(slot, pVibration);
-    if (r != ERROR_SUCCESS && dwUserIndex == 0 && g_hotplug_enabled) {
+    if (r != ERROR_SUCCESS && dwUserIndex == 0 && g_hotplug_enabled && g_pad_seen) {
         return ERROR_SUCCESS;
     }
     return r;
@@ -257,21 +355,6 @@ extern "C" DWORD WINAPI Proxy_XInputGetCapabilities(DWORD dwUserIndex, DWORD dwF
         }
     }
 
-    if (dwUserIndex == 0 && g_hotplug_enabled) {
-        memset(pCapabilities, 0, sizeof(XINPUT_CAPABILITIES));
-        pCapabilities->Type = XINPUT_DEVTYPE_GAMEPAD;
-        pCapabilities->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
-        pCapabilities->Gamepad.wButtons = 0xFFFF;
-        pCapabilities->Gamepad.bLeftTrigger = 0xFF;
-        pCapabilities->Gamepad.bRightTrigger = 0xFF;
-        pCapabilities->Gamepad.sThumbLX = -1;
-        pCapabilities->Gamepad.sThumbLY = -1;
-        pCapabilities->Gamepad.sThumbRX = -1;
-        pCapabilities->Gamepad.sThumbRY = -1;
-        pCapabilities->Vibration.wLeftMotorSpeed = 0xFFFF;
-        pCapabilities->Vibration.wRightMotorSpeed = 0xFFFF;
-        return ERROR_SUCCESS;
-    }
     return ERROR_DEVICE_NOT_CONNECTED;
 }
 
@@ -287,7 +370,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetBatteryInformation(DWORD dwUserIndex, BYT
     if (!load_real_xinput() || !p_XInputGetBatteryInformation) {
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     return p_XInputGetBatteryInformation(slot, devType, pBatteryInformation);
 }
 
@@ -296,7 +379,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetKeystroke(DWORD dwUserIndex, DWORD dwRese
     if (!load_real_xinput() || !p_XInputGetKeystroke) {
         return ERROR_EMPTY;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     return p_XInputGetKeystroke(slot, dwReserved, pKeystroke);
 }
 
@@ -307,7 +390,7 @@ extern "C" DWORD WINAPI Proxy_XInputGetDSoundAudioDeviceGuids(DWORD dwUserIndex,
         if (pDSoundCaptureGuid) memset(pDSoundCaptureGuid, 0, sizeof(GUID));
         return ERROR_DEVICE_NOT_CONNECTED;
     }
-    DWORD slot = (dwUserIndex == 0) ? g_active_slot : dwUserIndex;
+    DWORD slot = (dwUserIndex == 0) ? g_active_slot.load() : dwUserIndex;
     return p_XInputGetDSoundAudioDeviceGuids(slot, pDSoundRenderGuid, pDSoundCaptureGuid);
 }
 

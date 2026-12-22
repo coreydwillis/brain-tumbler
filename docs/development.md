@@ -93,10 +93,18 @@ Requires the .NET Framework 4 C# compiler (or Roslyn) and MSVC x86 tools for the
 
 Outputs `platforms/windows/out/Psychonauts_Launcher_<version>_Windows_Setup.exe` plus a `.sha256` file. The Setup installs per-user to `%LOCALAPPDATA%\Programs\Psychonauts Launcher` and supports `/install`, `/uninstall`, `/silent`, `/dir=`, `/open`, `/nodesktop`, and `/nostartmenu`.
 
+To check the controller proxy on its own:
+
+```powershell
+.\scripts\test_xinput_proxy.ps1
+```
+
+Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the right place in your copy of the game. The game isn't started or changed.
+
 ## Continuous Integration
 
-- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Windows, builds the Windows Setup, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
-- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests on Linux, builds the macOS SwiftUI frontend, checks the Linux GTK UI under Xvfb, validates the Flatpak manifest, and runs Windows UI checks.
+- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Windows, builds the Windows Setup, checks the controller proxy, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
+- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests on Linux, builds the macOS app, takes a picture of each tab on macOS and Linux, validates the Flatpak manifest, and runs Windows UI checks.
 - **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Tags containing `-` are published as prereleases.
 
 ## Environment Variables

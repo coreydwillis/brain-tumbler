@@ -24,6 +24,23 @@ for attempt in {1..30}; do
             cat captures/application.log
             exit 1
         fi
+        # Ctrl+2 opens the second tab
+        xdotool windowfocus "$window"
+        xdotool key ctrl+2
+        sleep 2
+        import -window "$window" captures/linux-controls.png
+        if cmp -s captures/linux.png captures/linux-controls.png; then
+            echo "Ctrl+2 didn't change the tab"
+            exit 1
+        fi
+        # A narrow window moves the tabs to the bottom
+        xdotool windowsize "$window" 560 760
+        sleep 2
+        import -window "$window" captures/linux-narrow.png
+        if grep -qE 'Traceback \(most recent call last\)|Gtk-CRITICAL|Adwaita-CRITICAL' captures/application.log; then
+            cat captures/application.log
+            exit 1
+        fi
         exit 0
     fi
     sleep 1
