@@ -2437,9 +2437,13 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     if (in_arena_lvl && mode == GameMode::FloorIsLava && rs == RoundState::Active) {
         const double lava_y = read_sync_double(gst, "lavaY", 0.0);
         if (std::isfinite(lava_y) && std::fabs(lava_y) < 1.0e6) {
-            char lua_buf[128];
-            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_set_lava then __psycoop_set_lava(%.2f, %d) end",
-                          lava_y, read_sync_bool(gst, "lavaActive") ? 1 : 0);
+            std::string out = ",";   // slots that are out, so they can't push anyone
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (read_sync_bool(net.session().player_sync_table(i), "isCaught")) out += std::to_string(i) + ",";
+            }
+            char lua_buf[192];
+            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_set_lava then __psycoop_set_lava(%.2f, %d, '%s') end",
+                          lava_y, read_sync_bool(gst, "lavaActive") ? 1 : 0, out.c_str());
             lava_surface = lua_buf;
         }
     }
@@ -5987,6 +5991,9 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
         if (__psycoop_ff_iframes or 0) > 0 then return end
         if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
+        -- In Floor Is Lava a hit only pushes. The lava does the rest.
+        local push_only = __psycoop_lava_y and 1 or 0
+        if push_only == 1 and strfind and strfind(__psycoop_lava_out or ",", "," .. id .. ",", 1, 1) then return end
         local aseq = __psycoop_anim_seq_tag(animName)
         if aseq ~= "" and __psycoop_ff_last_seq[id] == aseq then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
@@ -6023,11 +6030,12 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             __psycoop_hit_count = __psycoop_hit_count + 1
             __psycoop_hit_by = id .. ":" .. __psycoop_hit_count
             local p = Global.player
-            __psycoop_hurt_local_player(dmg, 1)
+            if push_only ~= 1 then __psycoop_hurt_local_player(dmg, 1) end
             if SetVelocity then
                 local nx = (dist > 1.0) and (dx / dist) or 1.0
                 local nz = (dist > 1.0) and (dz / dist) or 0.0
-                SetVelocity(p, nx * 460.0, 290.0, nz * 460.0)
+                local push = (push_only == 1) and 700.0 or 460.0
+                SetVelocity(p, nx * push, 290.0, nz * push)
             end
             local tgt = __psycoop_local_avatar or p
             if tgt and SetEntityAuraColor then
@@ -6037,7 +6045,11 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             end
             __psycoop_play_sfx("raz_melee_hit")
             local aname = __psycoop_puppet_names[id] or ("Player " .. id)
-            __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
+            if push_only == 1 then
+                __psycoop_hud_msg("[psycoopdx] " .. aname .. " knocked you back!")
+            else
+                __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
+            end
         end
     end
 )lua";
@@ -8014,13 +8026,15 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     __psycoop_lava_ents = {}
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
-    function __psycoop_set_lava(y, hot)
+    -- out lists the players who are already out, as ",1,3,".
+    function __psycoop_set_lava(y, hot, out)
         if not __psycoop_lava_y then
             __psycoop_lava_show_y = y - 120
             __psycoop_lava_tries = 0
         end
         __psycoop_lava_y = y
         __psycoop_lava_hot = hot
+        __psycoop_lava_out = out or ","
         __psycoop_lava_paint = 0
     end
 
@@ -8032,6 +8046,31 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         end
         __psycoop_lava_ents = {}
         __psycoop_lava_y = nil
+    end
+
+    -- Collectibles are where the game means players to go, so the highest one shows how high they can get
+    function __psycoop_heights_cb(ent)
+        if not ent or type(ent) ~= "table" or not strfind or not strlower then return end
+        if IsDead and IsDead(ent) == 1 then return end
+        local n = strlower(ent.Name or "")
+        if strfind(n, "psycoop", 1, 1) then return end
+        if not (strfind(strlower(ent.Type or ""), "collectibles.", 1, 1) or strfind(n, "figment", 1, 1)
+           or strfind(n, "psicard", 1, 1) or strfind(n, "arrowhead", 1, 1) or strfind(n, "baggage", 1, 1)) then
+            return
+        end
+        local x, y, z = GetPosition(ent)
+        if not x or (x * x + y * y + z * z) < 10.0 then return end
+        if not __psycoop_heights_top or y > __psycoop_heights_top then __psycoop_heights_top = y end
+    end
+
+    function __psycoop_scan_heights()
+        __psycoop_highest_item = ""
+        __psycoop_heights_top = nil
+        if not Global or not Global.player or not GetPosition or not ForEachEntityInRadius then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
+        ForEachEntityInRadius(px, py, pz, 8000, __psycoop_heights_cb)
+        if __psycoop_heights_top then __psycoop_highest_item = "" .. __psycoop_heights_top end
     end
 
     function __psycoop_make_lava(i)
@@ -8059,12 +8098,12 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
             local ent = __psycoop_lava_ents[i]
             if not ent or (IsDead and IsDead(ent) == 1) then
                 __psycoop_lava_ents[i] = nil
-                if __psycoop_lava_tries >= 9 then return end
-                __psycoop_lava_tries = __psycoop_lava_tries + 1
-                ent = __psycoop_make_lava(i)
-                if not ent then return end
-                __psycoop_lava_ents[i] = ent
-                __psycoop_lava_paint = 0
+                -- If one can't be made, the others still move
+                if __psycoop_lava_tries < 9 then
+                    __psycoop_lava_tries = __psycoop_lava_tries + 1
+                    __psycoop_lava_ents[i] = __psycoop_make_lava(i)
+                    __psycoop_lava_paint = 0
+                end
             end
             i = i + 1
         end
@@ -8083,8 +8122,8 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         while i <= 3 do
             local ent = __psycoop_lava_ents[i]
             -- The top sheet is 6 units thick above its middle, and the others are just under it
-            SetPosition(ent, x, __psycoop_lava_show_y - 6 - (i - 1) * 4, z)
-            if __psycoop_lava_paint <= 0 then
+            if ent then SetPosition(ent, x, __psycoop_lava_show_y - 6 - (i - 1) * 4, z) end
+            if ent and __psycoop_lava_paint <= 0 then
                 if __psycoop_lava_hot == 1 then
                     if SetEntityColor then SetEntityColor(ent, 1.0, 0.10, 0.0) end
                     if SetEntityAlpha then SetEntityAlpha(ent, 0.9, 0) end
