@@ -420,19 +420,19 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Player, Options, Help, HelpPage };
+    enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Profile, Characters, Options, Help, HelpPage };
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
         StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        OpenRules, StepRule, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
+        OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
+        InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstLobbyRow = 2;  // local list: after Online Servers and Join by Code
     static constexpr int kFirstOnlineRow = 5; // online list: also after Search, Show and Sort
     static constexpr const char* kShowLabels[] = {"All Games", "Has Room", "Has Room, No Password"};
     static constexpr const char* kSortLabels[] = {"Most Players", "Name"};
-    static constexpr int kFirstCharacterRow = 3; // after Your Name, Options and Help
     struct Row {
         std::string label;
         std::string badge;
@@ -453,20 +453,11 @@ private:
         // Doors count from New Game, left to right: 1 Join, 2 Player, 3 Host. Door 4 stays the game's
         // own Options.
         if (door > 3) return;
-        panel_ = door == 1 ? Panel::JoinOnline : (door == 2 ? Panel::Player : Panel::Host);
+        panel_ = door == 1 ? Panel::JoinOnline : (door == 2 ? Panel::Profile : Panel::Host);
         selected_ = 0;
         error_.clear();
         release_keys_ = true;
         if (panel_ == Panel::JoinOnline) reset_online_list();
-        if (panel_ == Panel::Player) {
-            const auto& all = CharacterRegistry::builtins();
-            selected_ = kFirstCharacterRow;
-            for (std::size_t i = 0; i < all.size(); ++i) {
-                if (all[i].short_name == cfg_.character) selected_ = kFirstCharacterRow + static_cast<int>(i);
-            }
-            turn_deg_ = 0.0f;
-            preview_wait_sec_ = 0.0f;
-        }
         adapter.play_sound_cue("MenuPopup");
     }
 
@@ -565,10 +556,14 @@ private:
                 }
             }
             out.push_back({"Back", "", Action::Back});
-        } else if (panel_ == Panel::Player) {
+        } else if (panel_ == Panel::Profile) {
+            const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
+            out.push_back({"Choose a Character", def ? def->display_name : std::string("Raz"), Action::OpenCharacters});
             out.push_back({"Your Name: " + cfg_.player_name, "", Action::EditName});
             out.push_back({"Options", update_available() ? "UPDATE" : "", Action::OpenOptions});
             out.push_back({"Help", "", Action::OpenHelp});
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Characters) {
             const auto& all = CharacterRegistry::builtins();
             for (std::size_t i = 0; i < all.size(); ++i) {
                 out.push_back({all[i].display_name, all[i].short_name == cfg_.character ? "PICKED" : "",
@@ -608,7 +603,7 @@ private:
         if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Rules) {
             back_to_host(adapter);
         } else if ((back || (confirm && row.action == Action::Back)) &&
-                   (panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage)) {
+                   (panel_ == Panel::Characters || panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage)) {
             back_from_sub_panel(adapter);
         } else if (back) {
             leave_panel(adapter);
@@ -616,8 +611,8 @@ private:
             selected_ = (selected_ + (down ? 1 : total - 1)) % total;
             error_.clear();
             adapter.play_sound_cue("MenuLetterToggle");
-        } else if (panel_ == Panel::Player && (left || right)) {
-            selected_ = std::clamp(selected_ + (right ? 10 : -10), kFirstCharacterRow, total - 1);
+        } else if (panel_ == Panel::Characters && (left || right)) {
+            selected_ = std::clamp(selected_ + (right ? 10 : -10), 0, total - 1);
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
             change(row.action, right ? 1 : -1, adapter);
@@ -778,8 +773,11 @@ private:
 
     void back_from_sub_panel(EngineAdapter& adapter) {
         const Panel from = panel_;
-        panel_ = from == Panel::HelpPage ? Panel::Help : Panel::Player;
-        selected_ = from == Panel::HelpPage ? static_cast<int>(help_page_) : (from == Panel::Options ? 1 : 2);
+        panel_ = from == Panel::HelpPage ? Panel::Help : Panel::Profile;
+        if (from == Panel::HelpPage) selected_ = static_cast<int>(help_page_);
+        else if (from == Panel::Characters) selected_ = 0;
+        else if (from == Panel::Options) selected_ = 2;
+        else selected_ = 3;
         error_.clear();
         adapter.play_sound_cue("MenuCancel");
     }
@@ -832,6 +830,18 @@ private:
         case Action::StepRule:
             step(row.index, 1, adapter);
             return;
+        case Action::OpenCharacters: {
+            panel_ = Panel::Characters;
+            const auto& all = CharacterRegistry::builtins();
+            selected_ = 0;
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (all[i].short_name == cfg_.character) selected_ = static_cast<int>(i);
+            }
+            turn_deg_ = 0.0f;
+            preview_wait_sec_ = 0.0f;
+            error_.clear();
+            break;
+        }
         case Action::OpenOptions:
             panel_ = Panel::Options;
             selected_ = 0;
@@ -892,7 +902,10 @@ private:
         case Action::PickCharacter:
             cfg_.character = CharacterRegistry::builtins()[row.index].short_name;
             save_choices();
-            leave_panel(adapter);
+            panel_ = Panel::Profile;
+            selected_ = 0;
+            error_.clear();
+            adapter.play_sound_cue("MenuSelect");
             return;
         case Action::Back:
             leave_panel(adapter);
@@ -1090,12 +1103,11 @@ private:
     }
 
     // The character standing on the brain: the one being looked at in Choose a Character, otherwise
-    // the player's own. Raz is put back for the jump through a door, which is the level's own scene.
+    // the player's own (including when jumping through a door into a session).
     CharacterId wanted_character() const {
-        if (state_ == State::Jumping || state_ == State::Entering) return CharacterId::Raz;
         const auto& all = CharacterRegistry::builtins();
-        if (panel_ == Panel::Player && selected_ >= kFirstCharacterRow) {
-            const auto i = static_cast<std::size_t>(selected_ - kFirstCharacterRow);
+        if (panel_ == Panel::Characters && selected_ >= 0) {
+            const auto i = static_cast<std::size_t>(selected_);
             if (i < all.size()) return all[i].id;
         }
         const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
@@ -1107,7 +1119,7 @@ private:
         if (want != preview_target_) {
             preview_target_ = want;
             // Wait for scrolling to stop in the list. Anywhere else, show it at once.
-            preview_wait_sec_ = panel_ == Panel::Player ? kPreviewSettleSec : 0.0f;
+            preview_wait_sec_ = panel_ == Panel::Characters ? kPreviewSettleSec : 0.0f;
         }
         preview_wait_sec_ -= dt;
         if ((!shown_ || *shown_ != want) && preview_wait_sec_ <= 0.0f) {
@@ -1118,7 +1130,7 @@ private:
             }
         }
 
-        const bool turn = panel_ == Panel::Player;
+        const bool turn = panel_ == Panel::Characters;
         if (turn) {
             turn_deg_ = std::fmod(turn_deg_ + kTurnDegPerSec * dt, 360.0f);
             const int deg = static_cast<int>(turn_deg_);
@@ -1393,11 +1405,15 @@ private:
             out_menu.title = "JOIN A GAME / LOCAL";
             if (!lan_listening_) out_menu.subtitle = "Couldn't start local discovery.";
             else out_menu.subtitle = lan_games_.empty() ? "Looking for games on your network..." : "Games on your network";
+        } else if (panel_ == Panel::Profile) {
+            out_menu.title = "PROFILE";
+            out_menu.subtitle = "Playing " + who;
+            out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         } else {
             out_menu.title = "CHOOSE A CHARACTER";
             out_menu.dock_left = true; // the turning 3D character stays in view to the right
             const auto& all = CharacterRegistry::builtins();
-            const int i = selected_ - kFirstCharacterRow;
+            const int i = selected_;
             if (i >= 0 && static_cast<std::size_t>(i) < all.size()) {
                 out_menu.subtitle = "Showing " + all[static_cast<std::size_t>(i)].display_name + "  (" +
                                     std::to_string(i + 1) + " of " + std::to_string(all.size()) + ")";
