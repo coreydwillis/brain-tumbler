@@ -11,7 +11,7 @@ The server keeps each game's rooms apart, so PsyCoopDX lists only Psychonauts lo
 You can point PsyCoopDX at any PsyNet server, such as your own or a friend's if the default one is down.
 
 1. In the game, at the middle door, open **Options** and set **PsyNet Server** to the server's address, such as `YOUR_PUBLIC_IPV4:27779` or a hostname. The game remembers it. The online list, hosting and room codes all use that server. Clear it to go back to the usual one.
-2. Share the invite string (for example `CAMP-571@YOUR_PUBLIC_IPV4:27779`) with a friend. They paste it on **Join Game** without changing their own server setting.
+2. Share the invite string (for example `CAMP-571@YOUR_PUBLIC_IPV4:27779`) with a friend. They enter it in **Join by Code** without changing their own server setting.
 3. Try moving, changing levels, disconnecting, and rejoining. The HUD shows whether you're on ICE or the encrypted relay. To test the relay, turn on **Keep My IP Private** in Options before joining.
 
 For a hostname, create an A record for the server's IPv4 address. In Cloudflare, choose [DNS only](https://developers.cloudflare.com/dns/proxy-status/), because the free proxy can't forward game UDP.
