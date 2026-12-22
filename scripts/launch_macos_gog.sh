@@ -75,6 +75,9 @@ fi
 [[ -n "$CHAR" ]] && export PSYCOOP_CHAR="$CHAR"
 [[ -n "$GAMEMODE" ]] && export PSYCOOP_GAMEMODE="$GAMEMODE"
 
+# The game loads its package and WorkResource relative to Contents.
+cd -- "$APP_PATH/Contents"
+BIN="$PWD/MacOS/Psychonauts"
 echo "[psycoopdx] Launching native macOS Psychonauts ($BIN) with libpsycoopdx.dylib..."
 export DYLD_INSERT_LIBRARIES="$DYLIB_PATH"
 exec "$BIN"
