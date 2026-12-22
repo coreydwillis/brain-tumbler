@@ -37,6 +37,7 @@ struct Game final : EngineAdapter {
     void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
+    void teleport_local_player(const Vec3& p) override { state.position = p; }
     void warp_to_level(const std::string& l) override { level = l; }
     std::string read_koth_map_spots() const override { return spots; }
     bool execute_game_lua(const std::string&) override { return true; }
@@ -63,10 +64,10 @@ struct Lobby {
     }
     ~Lobby() { for (std::size_t i = net.size(); i-- > 0;) net[i].stop(); }
 
-    void run(int ticks = 8) {
+    void run(int ticks = 8, float dt = 0.04f) {
         for (int t = 0; t < ticks; ++t) {
             for (std::size_t i = 0; i < net.size(); ++i) {
-                if (net[i].role() != NetworkRole::Disconnected) net[i].tick(game[i], 0.04f);
+                if (net[i].role() != NetworkRole::Disconnected) net[i].tick(game[i], dt);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
@@ -173,12 +174,41 @@ void test_race_course(Lobby& lobby) {
     };
     gm.start_mental_race(host, &lobby.game[0], "", 60.0f);
     check();
+    // Nobody scores before GO, and everyone starts from the same place.
+    const auto distance = [&](std::size_t i) {
+        return std::hypot(lobby.game[i].state.position.x, lobby.game[i].state.position.z);
+    };
+    REQUIRE(distance(1) > 1000.0f);
+    lobby.game[3].level = "MMI1";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    lobby.run();
+    REQUIRE(distance(1) < 60.0f && distance(2) < 60.0f && host.countdown_seconds_left() < 0);   // Player3 is loading
+    GameModeFxState fx{};
+    tick_gamemode_effects(lobby.net[1], gm, lobby.game[1], fx);
+    REQUIRE(fx.controls_paused);
+    lobby.game[3].level = "CAMA";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(host.countdown_seconds_left() == 3);
+    lobby.place(2, lobby.coordinate("raceCp0X"), lobby.coordinate("raceCp0Z"));   // a guest who can still move
+    lobby.run();
+    gm.tick(host, 1.0f, &lobby.game[0]);
+    REQUIRE(lobby.number(2, "checkpoint") == 0 && lobby.global("timer") == 60);
+    gm.tick(host, 2.1f, &lobby.game[0]);
+    lobby.run();
+    for (std::size_t i = 0; i < 4; ++i) REQUIRE(distance(i) < 60.0f);
+    tick_gamemode_effects(lobby.net[1], gm, lobby.game[1], fx);
+    REQUIRE(!fx.controls_paused);
     // The next round, which starts by itself, uses the map too.
     gm.tick(host, 61.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Ended);
     gm.tick(host, 11.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Active && lobby.global("roundNumber") == 2);
     check();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    gm.tick(host, 3.1f, &lobby.game[0]);
+    lobby.run();
 
     // Standing on a slope above the checkpoint still counts.
     lobby.game[1].state.position = Vec3{lobby.coordinate("raceCp0X"), lobby.coordinate("raceCp0Y") + 350.0f,
@@ -677,6 +707,66 @@ void test_round_starts(Lobby& lobby) {
     }
 }
 
+// Collected items stay collected, so Figment Hunt moves on.
+void test_hunt_maps(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    const auto next_round = [&] {
+        gm.tick(host, 1.0f);   // everyone has arrived
+        gm.tick(host, 61.0f);
+        REQUIRE(gm.round_state(host) == RoundState::Ended);
+        gm.tick(host, 11.0f, &lobby.game[0]);
+        lobby.run();
+        REQUIRE(gm.round_state(host) == RoundState::Active);
+        for (std::size_t i = 0; i < 4; ++i) {
+            REQUIRE(host.session().network_players()[i].level_code == lobby.text("arenaLevel"));
+        }
+    };
+    gm.start_figment_hunt(host, &lobby.game[0], "", 60.0f, 200);
+    REQUIRE(lobby.text("arenaLevel") == "CAMA");
+    // Only a few rounds here: the host drops level changes that come this fast for long
+    next_round();
+    REQUIRE(lobby.text("arenaLevel") != "CAMA");
+    next_round();
+    const std::string last = lobby.text("arenaLevel");
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset hunt_maps 0"));
+    next_round();
+    REQUIRE(lobby.text("arenaLevel") == last);
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+// Every map comes up once before any repeats
+void test_hunt_deck() {
+    CoopNetworkManager host, guest;   // rounds only follow on with two players
+    host.set_lan_broadcast_enabled(false);
+    REQUIRE(host.start_host(0, "Host") && guest.start_client("127.0.0.1", host.local_port(), "Guest"));
+    Game game, guest_game;
+    game.level = guest_game.level = "CAMA";
+    game.state.health = guest_game.state.health = 10;
+    for (int t = 0; t < 100 && !guest.is_connected(); ++t) {
+        host.tick(game, 0.04f);
+        guest.tick(guest_game, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    REQUIRE(guest.is_connected());
+    GameModeManager gm;
+    gm.start_figment_hunt(host, &game, "", 60.0f, 200);
+    std::set<std::string> seen;
+    for (int i = 0; i < 17; ++i) {
+        gm.tick(host, 31.0f);   // stops waiting for the guest, who never leaves the camp
+        gm.tick(host, 61.0f);
+        REQUIRE(gm.round_state(host) == RoundState::Ended);
+        gm.tick(host, 11.0f, &game);
+        host.tick(game, 0.04f);
+        REQUIRE(gm.round_state(host) == RoundState::Active);
+        seen.insert(game.level);
+    }
+    REQUIRE(seen.size() == 17 && !seen.count("CAMA"));
+    guest.stop();
+    host.stop();
+}
+
 void test_bounty_knockout(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
@@ -732,6 +822,8 @@ int main() {
     test_coming_back(lobby);
     test_chasing_modes(lobby);
     test_round_starts(lobby);
+    test_hunt_maps(lobby);
+    test_hunt_deck();
     test_bounty_knockout(lobby);
     test_joining_mid_round(lobby);
     test_switch_while_joining(lobby);

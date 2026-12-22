@@ -828,7 +828,9 @@ int main() {
             mcli_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
             pump_both(4);
             mgm.start_mental_race(mhost, &mhost_ad, "CAMA", 120.0f);
-            pump_both(6);
+            mgm.tick(mhost, 0.1f);    // the start line
+            mgm.tick(mhost, 3.1f);    // GO
+            pump_both(20, 0.25f);     // until the countdown is off the screen
             assert(mgm.current_mode(mcli) == GameMode::MentalRace);
             assert(mgm.round_state(mcli) == RoundState::Active);
             {

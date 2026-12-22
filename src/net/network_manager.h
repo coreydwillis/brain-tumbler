@@ -166,6 +166,8 @@ public:
     bool toggle_local_ready(EngineAdapter& adapter);
     bool summon_all_to_local_level(EngineAdapter& adapter);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
+    // Moves a player who is already in the anchor player's level.
+    void move_player_to(std::uint8_t target_index, const Vec3& position, EngineAdapter* adapter = nullptr);
     void warp_player_to_level(std::uint8_t target_index, const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
     bool send_whisper(const std::string& target_query, const std::string& text, EngineAdapter& adapter);

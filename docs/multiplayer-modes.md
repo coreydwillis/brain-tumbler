@@ -28,12 +28,14 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 4. Figment Hunt (`figment_hunt`)
 - Collectible point race (first to 200 pts or highest score when timer ends): **Figments +10**, **First Find +15**, **PSI Cards / Vaults / Baggage +25**.
+- Items stay collected, so each new round moves to another of the 17 maps with figments. All of them come up before any repeats. `/modeset hunt_maps 0` stays on the same map. The first round is played wherever the host starts it.
 
 ### 5. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
 - Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 
 ### 6. Mental Race (`mental_race` / `race`)
+- Everyone is moved to a shared start line where the host stands and held there for a 3-2-1-GO countdown, which begins once all players have loaded (or after 20 seconds). The round clock starts at GO.
 - A 5-checkpoint course placed on real spots across the map, in the order that makes the shortest run. Maps without enough known spots get a loop around the players. Each player's next checkpoint is shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
 - Clearing each checkpoint awards **+25 pts** (`PsiCard` sound); first player to finish all 5 checkpoints wins with a **+100 pt** finish bonus.
 
@@ -100,6 +102,7 @@ The host can change these with `/modeset <name> <value>` or on the **Host** page
 | `zone_start` | Battle Royale | Safe zone size at the start | 2800 | 1000 to 6000 |
 | `zone_end` | Battle Royale | Safe zone size at the end | 260 | 150 to 900 |
 | `bounty_step` | Bounty Hunt | Points the bounty gains every 10 seconds | 15 | 0 to 50 |
+| `hunt_maps` | Figment Hunt | Whether each new round moves to another map (1 is on, 0 is off) | 1 | 0 or 1 |
 
 Distances are in game units, with 100 to a metre.
 
@@ -109,7 +112,7 @@ A mod can add its own game modes. They appear in the mode list with the built-in
 ### During a Round
 - **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
 - **Leaving the arena:** a player who is away from the arena for 45 seconds is out in Floor Is Lava, Hot Potato and Battle Royale. In Hide & Seek a hider counts as caught, and in Censor Infection a survivor becomes a Censor. If nobody who chases is left in the arena for 45 seconds in Psychic Tag, Freeze Tag, Hide & Seek or Censor Infection, someone there takes over.
-- **The next round:** it stays in the arena, even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
+- **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
 - **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
 - **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of all seven. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.
