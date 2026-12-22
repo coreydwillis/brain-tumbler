@@ -819,8 +819,8 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.subtitle = "SEEK: " + format_mmss(timer) + "  |  HIDERS LEFT: " + std::to_string(hiders_left);
             panel.role_banner = me_seeker
                                     ? "ROLE: SEEKER - FIND HIDERS (+100)"
-                                    : (me_caught ? "ROLE: CAUGHT (SPECTATING UNTIL ROUND ENDS)"
-                                                 : "ROLE: HIDER - SURVIVE (+250)");
+                                    : (me_caught ? out_banner("ROLE: CAUGHT (SPECTATING UNTIL ROUND ENDS)")
+                                                 : std::string("ROLE: HIDER - SURVIVE (+250)"));
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
             panel.progress_label = "SEEK " + format_mmss(timer);
         } else {
