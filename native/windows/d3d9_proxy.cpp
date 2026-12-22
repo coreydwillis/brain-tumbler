@@ -489,44 +489,33 @@ static void resolve_engine_once() {
     }
 
     /* 5. Optional: Patch ECamera::UpdateChaseCamera to hold vertical pitch (PSY_CAM_NO_AUTO_LEVEL) */
-    if (g_cam_no_auto_level && text_size > 0x40) {
+    if (g_cam_no_auto_level) {
         /*
-         * Look for a unique site in .text clearing bit 2 (0xFB = ~0x04, m_bPreserveUserAltitude)
-         * on an ECamera bitfield offset in [0x0800..0x0D00], preceded nearby by a test/or of 0x04
-         * on the same displacement. Only patch when the match is unambiguous.
+         * When Raz moves, the camera clears bit 2 (m_bPreserveUserAltitude) of this+0xa38:
+         *   8A 88 38 0A 00 00      mov  cl, [eax+0xa38]
+         *   80 E1 FB               and  cl, 0xfb
+         *   8B 94 24 ?? ?? ?? ??   mov  edx, [esp+??]
+         *   88 8A 38 0A 00 00      mov  [edx+0xa38], cl
+         * Changing 0xFB to 0xFF keeps the bit, as the Linux and macOS libraries do.
+         * The camera's constructor clears it too, but through [ebp-??], so it doesn't match.
          */
+        static const int pat[22] = {
+            0x8A, 0x88, 0x38, 0x0A, 0x00, 0x00,
+            0x80, 0xE1, 0xFB,
+            0x8B, 0x94, 0x24, -1, -1, -1, -1,
+            0x88, 0x8A, 0x38, 0x0A, 0x00, 0x00,
+        };
         uint8_t *patch_target = nullptr;
         int matches = 0;
-        for (size_t i = 0x20; i + 7 <= text_size; i++) {
-            if (text_base[i] == 0x80 &&
-                text_base[i + 1] >= 0xA0 && text_base[i + 1] <= 0xA7 &&
-                text_base[i + 4] == 0x00 && text_base[i + 5] == 0x00 &&
-                text_base[i + 6] == 0xFB) {
-                uint16_t disp = (uint16_t)(text_base[i + 2] | ((uint16_t)text_base[i + 3] << 8));
-                if (disp >= 0x0800 && disp <= 0x0D00) {
-                    bool corroborated = false;
-                    size_t win_start = (i > 0x100) ? (i - 0x100) : 0;
-                    size_t win_end = (i + 0x100 + 7 <= text_size) ? (i + 0x100) : (text_size - 7);
-                    for (size_t j = win_start; j < win_end; j++) {
-                        if (j == i) continue;
-                        uint16_t d2 = (uint16_t)(text_base[j + 2] | ((uint16_t)text_base[j + 3] << 8));
-                        if (d2 == disp && text_base[j + 4] == 0x00 && text_base[j + 5] == 0x00 &&
-                            text_base[j + 6] == 0x04 &&
-                            ((text_base[j] == 0xF6 && text_base[j + 1] >= 0x80 && text_base[j + 1] <= 0x87) ||
-                             (text_base[j] == 0x80 && text_base[j + 1] >= 0x88 && text_base[j + 1] <= 0x8F))) {
-                            corroborated = true;
-                            break;
-                        }
-                    }
-                    if (corroborated) {
-                        patch_target = (uint8_t *)(text_base + i + 6);
-                        matches++;
-                        if (matches > 1) break;
-                    }
-                }
+        for (size_t i = 0; i + 22 <= text_size && matches < 2; i++) {
+            size_t k = 0;
+            while (k < 22 && (pat[k] < 0 || text_base[i + k] == (uint8_t)pat[k])) k++;
+            if (k == 22) {
+                patch_target = (uint8_t *)(text_base + i + 8);
+                matches++;
             }
         }
-        if (matches == 1 && patch_target) {
+        if (matches == 1) {
             DWORD old_prot = 0;
             if (VirtualProtect(patch_target, 1, PAGE_EXECUTE_READWRITE, &old_prot)) {
                 *patch_target = 0xFF;
