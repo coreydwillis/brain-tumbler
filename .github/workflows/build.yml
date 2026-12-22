@@ -77,6 +77,24 @@ jobs:
           path: out/PsyCoopDX_*_Linux.flatpak
           if-no-files-found: error
 
+  tests-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          cmake -B build -A Win32
+          cmake --build build --config Release --parallel
+      - name: Run the C++ tests
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 120 -j 4
+      - name: Check the Discord connection against a stand-in for Discord
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter test_discord_presence.exe | Select-Object -First 1
+          $out = & $exe.FullName
+          $out
+          if ($LASTEXITCODE -ne 0 -or ($out -match "skipped")) { throw "The live Discord check didn't run" }
+
   build-win32:
     runs-on: windows-latest
     steps:
