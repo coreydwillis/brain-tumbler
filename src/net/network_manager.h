@@ -75,9 +75,11 @@ public:
     void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
     // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online,
     // and until the relay confirms the room is this host's.
-    // The password is only in it when asked for and the host chose that, so /invite and the server's
-    // status file never show it
-    std::string online_invite(bool with_password = false) const;
+    // It never has the password in it, so it's safe to show, log or write to a file.
+    std::string online_invite() const;
+    // The same with the password in it, if the host chose that. Only for the clipboard: messages on
+    // screen also go to the log.
+    std::string online_invite_with_password() const;
     // The room's password for invites, and whether they carry it so friends skip typing it
     void set_invite_password(const std::string& password, bool include) {
         room_password_ = password;

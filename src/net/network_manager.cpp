@@ -769,14 +769,19 @@ void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
     public_listing_ = public_listing;
 }
 
-std::string CoopNetworkManager::online_invite(bool with_password) const {
+std::string CoopNetworkManager::online_invite() const {
     if (!relay_enabled_ || role_ != NetworkRole::Host || !relay_registered_ || relay_room_code_.empty()) return {};
-    std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
+    const std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
     const std::string fp = psynet_.fingerprint();
-    const std::string password = with_password ? invite_password() : std::string();
-    if (!fp.empty() || !password.empty()) invite += "#" + fp;
-    if (!password.empty()) invite += "." + encode_invite_password(password);
-    return invite;
+    return fp.empty() ? invite : invite + "#" + fp;
+}
+
+std::string CoopNetworkManager::online_invite_with_password() const {
+    std::string invite = online_invite();
+    const std::string password = invite_password();
+    if (invite.empty() || password.empty()) return invite;
+    if (invite.find('#') == std::string::npos) invite += "#";
+    return invite + "." + encode_invite_password(password);
 }
 
 void CoopNetworkManager::configure_relay(const std::string& relay_host,

@@ -1,4 +1,5 @@
 // Discord Rich Presence and invites: JSON, framing, invite secret, and a live fake Discord on POSIX.
+#include "ui/ingame_overlay_controller.h"
 #include "mods/gamemode_manager.h"
 #include "net/discord_presence.h"
 #include "net/invite_password.h"
@@ -193,7 +194,8 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string&) override {}
-    void show_hud_message(const std::string&) override {}
+    void show_hud_message(const std::string& m) override { shown = m; }
+    std::string shown;
     bool execute_game_lua(const std::string&) override { return true; }
 };
 }  // namespace
@@ -300,12 +302,23 @@ void test_compute_state() {
     // /invite still doesn't show it.
     {
         host.set_invite_password("Whispering Rock! 99", false);
-        assert(online.compute_state(host, gm, "CASA").join_secret == hs.join_secret && host.online_invite(true) == host.online_invite());
+        assert(online.compute_state(host, gm, "CASA").join_secret == hs.join_secret && host.online_invite_with_password() == host.online_invite());
         host.set_invites_include_password(true);
         const auto with = online.compute_state(host, gm, "CASA");
         const std::string tail = "." + encode_invite_password("Whispering Rock! 99");
         assert(with.join_secret == hs.join_secret + tail && !with.party_public);
-        assert(host.online_invite(true) == host.online_invite() + tail && !contains(host.online_invite(), "."  + tail.substr(1)));
+        assert(host.online_invite_with_password() == host.online_invite() + tail && !contains(host.online_invite(), "."  + tail.substr(1)));
+        // Copying puts the password on the clipboard only. What's shown also goes to the log.
+        InGameOverlayController overlay;
+        std::string copied;
+        for (const bool works : {true, false}) {
+            overlay.set_clipboard_writer([&](const std::string& text) { copied = text; return works; });
+            ad.shown.clear();
+            overlay.copy_invite(host, ad);
+            assert(copied == host.online_invite() + tail);
+            assert(!ad.shown.empty() && !contains(ad.shown, tail) && !contains(ad.shown, "Whispering"));
+            assert(contains(ad.shown, host.online_invite()) == !works);
+        }
         // One too long for Discord is left out, so friends type it
         host.set_invite_password(std::string(64, 'x'), true);
         const auto cut = online.compute_state(host, gm, "CASA");
