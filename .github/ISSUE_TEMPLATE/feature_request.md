@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest a gamemode, character, launcher improvement, or sync feature
+about: Suggest a gamemode, character, menu improvement, or sync feature
 title: "[Feature]: "
 labels: enhancement
 ---

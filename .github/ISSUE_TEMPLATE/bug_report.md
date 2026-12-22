@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a crash, sync issue, or launcher problem
+about: Report a crash, sync issue, or startup problem
 title: "[Bug]: "
 labels: bug
 ---

@@ -16,7 +16,7 @@ Psychonauts is a closed game, so the server still runs a copy of it to simulate 
 
 ## On Windows, macOS or a desktop Linux PC
 
-In the launcher, open **Host Game**, turn on **Dedicated Server (Host Doesn't Play)**, and host as usual. Leave the game window open. To run host commands (`/mode lava`, `/kick Bob`, `/playlist chaos`), type them in the game's chat (`F3` or `/`).
+The in-game menu can't start a dedicated server yet ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). Use [Always-On Host Mode](server-admin-guide.md#always-on-dedicated-host-mode) instead, where the host keeps a character. On desktop Linux, `psycoopdx-server` works as described below.
 
 ## On a Linux server, with no monitor
 
