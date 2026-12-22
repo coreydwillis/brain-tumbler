@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.0" date="2026-12-21">
+      <description>
+        <p>Adds a Play in Multiplayer switch, and installs and updates the PsyCoopDX multiplayer mod from the launcher. Downloads are checked against GitHub's checksum before they're installed.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-19">
       <description><p>Configure Psychonauts graphics and controls and start single-player separately from PsyCoopDX on Windows.</p></description>
     </release>
