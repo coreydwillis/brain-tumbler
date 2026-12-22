@@ -617,7 +617,23 @@ void test_join_while_running() {
     host.menu.request_join(invite);
     host.frames(2);
     PSY_CHECK(host.net.role() == NetworkRole::Host && said(host, "Press Join again"));
-    // The same click arriving through a starter too isn't a second press
+    // The same click arriving through a starter too isn't a second press, in either order
+    host.menu.request_join(invite, true);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
+    const std::string other = "psycoop://127.0.0.1:27967/CAMP-484";
+    host.menu.request_join(other, true);
+    for (int i = 0; i < 200; ++i) { // Discord's own message can be 12 seconds behind
+        host.frame();
+        friend_net.tick(friend_game, 0.06f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    PSY_CHECK(friend_net.is_connected());
+    host.menu.request_join(other);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
+    host.menu.request_join(invite);
+    host.frames(2);
     host.menu.request_join(invite, true);
     host.frames(2);
     PSY_CHECK(host.net.role() == NetworkRole::Host);
