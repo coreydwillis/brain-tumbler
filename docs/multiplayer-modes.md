@@ -248,7 +248,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu
-- **Quick Menu (`F2` / `⌥2`):** `Left`/`Right` changes page, `Up`/`Down` picks (hold to scroll), `Enter` runs, and `Esc` closes.
+- **Quick Menu (`F2` / `⌥2`):** `Left`/`Right` changes page, `Up`/`Down` picks (hold to scroll), `Enter` runs, and `Esc` closes. The mouse and a controller work too. See [Controls](in-game-menu.md#controls).
   - **Play:** votes and duels waiting for an answer, start or stop a round, choose or vote for a gamemode, ready up, warp to a teammate, ping, emotes, chat, spectate, invite, and leave.
   - **Character & Travel:** switch or browse characters, town portals, world portals, team checkpoints, and the main hub.
   - **Scores & HUD:** last round's results, session leaderboard, merits, radar, compact HUD, and photo mode.

@@ -16,7 +16,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Automatic update check and install | The starter checks and installs before starting the game. In the game: Options > Automatic Updates, and Install vX Next Start |
 | Check for Updates now | The starter checks every start |
 | Discord Join (friend presses Join while PsyCoopDX is closed) | The starter reads the invite from Discord and the game joins it from the menu |
-| Discord Join while the game is already running | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)). The launcher window used to stay open to catch it |
+| Discord Join, or opening an invite, while the game is already running | The game leaves what it was in and joins from the menu. See [Discord Invites](discord.md) |
 | Opening a `psycoop://` link or `--join` | The game joins it from the menu |
 | Open Logs Folder, Open Network Log | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)). The log is `psycoopdx.log` in the game folder |
 | Appearance (light or dark window) | Not needed without a window |

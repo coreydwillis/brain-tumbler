@@ -30,11 +30,26 @@ namespace PsyCoopDX
                     joinInvite = args[i];
             }
 
+            if (Starter.IsMenuLink(joinInvite)) joinInvite = null;
+
             // Discord starts PsyCoopDX through this link when a friend presses Join
             DiscordJoin.RegisterLaunchHandler();
             Starter.RegisterInviteLinks();
             if (discordLaunch && joinInvite == null)
                 joinInvite = Starter.WaitForDiscordInvite(TimeSpan.FromSeconds(15));
+
+            // No invite came, and a running game hears about the Join from Discord itself
+            if (discordLaunch && joinInvite == null && Starter.IsGameRunning()) return 0;
+            if (joinInvite != null)
+            {
+                var given = Starter.GiveToRunningGame(joinInvite);
+                if (given != null)
+                {
+                    if (given.Length == 0) return 0;
+                    MessageDialog.Show(null, ProductInfo.Name, given, Severity.Warning);
+                    return 1;
+                }
+            }
 
             // An update restarts PsyCoopDX without these arguments, so a start that joins a room or names
             // a folder skips it this time. The next plain start installs it.

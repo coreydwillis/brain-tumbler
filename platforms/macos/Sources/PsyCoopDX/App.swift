@@ -41,14 +41,26 @@ enum PsyCoopDXMain {
         if let link = catcher.link {
             if DiscordJoin.isDiscordLaunchArg(link) { discordLaunch = true } else if join == nil { join = link }
         }
+        if Starter.isMenuLink(join) { join = nil }
+        let chosenGame = Starter.gameArgument(args)
         // Discord starts PsyCoopDX through this when a friend presses Join
         _ = DiscordJoin.registerLaunchHandler()
         if discordLaunch && join == nil { join = Starter.waitForDiscordInvite() }
 
+        // No invite came, and a running game hears about the Join from Discord itself
+        if discordLaunch && join == nil && gameIsRunning() { exit(0) }
+        if let invite = join, gameIsRunning() {
+            if JoinRequest.give(invite, folder: Starter.settingsDir) { exit(0) }
+            alert("Psychonauts is already running",
+                  "It didn't take the invite. Close the game, then open the invite again.")
+            exit(1)
+        }
+
         // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
-        // Discord, even if its invite never arrived) skips it this time. The next plain start installs it.
-        if join == nil && !discordLaunch && Starter.updateIfWanted() { exit(0) }
-        guard let appURL = gameApp() else { exit(1) }
+        // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
+        // installs it.
+        if join == nil && !discordLaunch && chosenGame == nil && Starter.updateIfWanted() { exit(0) }
+        guard let appURL = gameApp(chosen: chosenGame) else { exit(1) }
         if let error = Starter.startGame(appURL: appURL, join: join) {
             alert("Couldn't start Psychonauts", error)
             exit(1)
@@ -57,7 +69,8 @@ enum PsyCoopDXMain {
     }
 
     /// The Psychonauts app the old launcher used, or the usual one. Asks for it when it isn't there.
-    static func gameApp() -> URL? {
+    static func gameApp(chosen: URL? = nil) -> URL? {
+        if let chosen, isGame(chosen) { return chosen }
         let saved = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? ""
         let url = saved.isEmpty ? GameLauncher.defaultAppURL() : URL(fileURLWithPath: saved)
         if isGame(url) { return url }
@@ -81,6 +94,10 @@ enum PsyCoopDXMain {
         }
         UserDefaults.standard.set(picked.path, forKey: "psycoop.appPath")
         return picked
+    }
+
+    static func gameIsRunning() -> Bool {
+        NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "Psychonauts" }
     }
 
     static func isGame(_ url: URL) -> Bool {

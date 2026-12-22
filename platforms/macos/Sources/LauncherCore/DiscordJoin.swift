@@ -1,6 +1,29 @@
 import Foundation
 import Darwin
 
+/// Gives an invite to the game when it's already running, instead of starting a second copy. The
+/// game takes the file and deletes it (src/core/menu_settings.h).
+public enum JoinRequest {
+    /// True once the game took the invite
+    public static func give(_ invite: String, folder: URL, timeout: Double = 20) -> Bool {
+        let file = folder.appendingPathComponent("join-request.txt")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try (invite.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").write(to: file, atomically: true, encoding: .utf8)
+        } catch {
+            return false
+        }
+        // A level that's loading takes it once it's done
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !FileManager.default.fileExists(atPath: file.path) { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        try? FileManager.default.removeItem(at: file)
+        return false
+    }
+}
+
 // Discord "Join" and "Invite to Join", like sm64coopdx. The game tells Discord which room it is in;
 // when a friend presses Join, Discord starts this launcher (through the command registered below)
 // and hands over the room's invite on its local socket. The invite goes through the normal invite

@@ -170,11 +170,14 @@ public:
     bool pump(int timeout_ms) {
         if (!is_open()) return false;
         std::uint8_t buf[4096];
+        // If Discord hangs up after sending something, that's handled first. The next pump closes.
+        bool received = false;
 #ifdef _WIN32
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         for (;;) {
             DWORD avail = 0;
             if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &avail, nullptr)) {
+                if (received) return true;
                 close();
                 return false;
             }
@@ -186,6 +189,7 @@ public:
                     return false;
                 }
                 inbox_.insert(inbox_.end(), buf, buf + got);
+                received = true;
                 continue;
             }
             if (std::chrono::steady_clock::now() >= deadline) return true;
@@ -211,10 +215,12 @@ public:
             const ssize_t n = ::recv(fd_, buf, sizeof(buf), 0);
             if (n <= 0) {
                 if (n < 0 && errno == EINTR) continue;
+                if (received) return true;
                 close();
                 return false;
             }
             inbox_.insert(inbox_.end(), buf, buf + n);
+            received = true;
             if (inbox_.size() > kMaxFrameBytes * 4) {
                 close();
                 return false;
@@ -315,6 +321,48 @@ std::string build_discord_clear_activity_json(long pid, const std::string& nonce
            "},\"nonce\":\"" + discord_json_escape(nonce, 32) + "\"}";
 }
 
+std::string build_discord_subscribe_join_json(const std::string& nonce) {
+    return "{\"cmd\":\"SUBSCRIBE\",\"evt\":\"ACTIVITY_JOIN\",\"nonce\":\"" + discord_json_escape(nonce, 32) + "\"}";
+}
+
+namespace {
+// A string value by key, enough for Discord's small event frames. Empty when it isn't there, or
+// holds anything an invite can't.
+std::string json_string_value(const std::string& json, const std::string& key) {
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    const std::string quoted = "\"" + key + "\"";
+    for (std::size_t i = json.find(quoted); i != std::string::npos; i = json.find(quoted, i + 1)) {
+        std::size_t at = i + quoted.size();
+        while (at < json.size() && space(json[at])) ++at;
+        if (at >= json.size() || json[at] != ':') continue; // it was a value, not a key
+        ++at;
+        while (at < json.size() && space(json[at])) ++at;
+        if (at >= json.size() || json[at] != '"') return {};
+        std::string out;
+        for (++at; at < json.size(); ++at) {
+            char c = json[at];
+            if (c == '"') return out;
+            if (c == '\\') {
+                if (++at >= json.size()) return {};
+                c = json[at];
+                if (c != '/' && c != '"' && c != '\\') return {};
+            }
+            if (static_cast<unsigned char>(c) < 0x20 || out.size() >= 512) return {};
+            out.push_back(c);
+        }
+        return {};
+    }
+    return {};
+}
+} // namespace
+
+std::string discord_join_invite_from_event(const std::string& json) {
+    if (json_string_value(json, "cmd") != "DISPATCH" || json_string_value(json, "evt") != "ACTIVITY_JOIN") return {};
+    const std::string secret = json_string_value(json, "secret");
+    if (secret.size() > kMaxDiscordSecretBytes || secret.rfind("psycoop://", 0) != 0) return {};
+    return secret;
+}
+
 std::vector<std::uint8_t> encode_discord_frame(DiscordOpcode op, const std::string& json) {
     std::vector<std::uint8_t> out(8 + json.size());
     const std::uint32_t o = static_cast<std::uint32_t>(op);
@@ -391,7 +439,8 @@ void DiscordPresence::configure(const DiscordPresenceSettings& settings) {
     enabled_ = settings_.presence && is_valid_discord_app_id(settings_.app_id);
     if (enabled_ && !worker_.joinable()) {
         stop_ = false;
-        worker_ = std::thread([this] { worker_loop(); });
+        // The thread keeps its own copy: starting a session changes settings_ while it runs
+        worker_ = std::thread([this, app_id = settings_.app_id] { worker_loop(app_id); });
     }
 }
 
@@ -461,6 +510,13 @@ void DiscordPresence::submit(const DiscordPresenceState& st) {
     cv_.notify_one();
 }
 
+std::optional<std::string> DiscordPresence::take_join_invite() {
+    std::lock_guard<std::mutex> lk(mu_);
+    std::optional<std::string> out;
+    out.swap(join_invite_);
+    return out;
+}
+
 void DiscordPresence::shutdown() {
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -470,7 +526,7 @@ void DiscordPresence::shutdown() {
     if (worker_.joinable()) worker_.join();
 }
 
-void DiscordPresence::worker_loop() {
+void DiscordPresence::worker_loop(const std::string& app_id) {
     using clock = std::chrono::steady_clock;
     IpcSocket sock;
     bool ready = false;
@@ -502,7 +558,7 @@ void DiscordPresence::worker_loop() {
             tried_once = true;
             last_connect_try = now;
             if (!sock.open()) continue;
-            if (!sock.write_all(encode_discord_frame(DiscordOpcode::Handshake, build_discord_handshake_json(settings_.app_id)))) {
+            if (!sock.write_all(encode_discord_frame(DiscordOpcode::Handshake, build_discord_handshake_json(app_id)))) {
                 continue;
             }
         }
@@ -519,6 +575,13 @@ void DiscordPresence::worker_loop() {
                 break;
             } else if (op == DiscordOpcode::Frame && !ready && json.find("\"READY\"") != std::string::npos) {
                 ready = true;
+                // Without this, Discord starts PsyCoopDX again instead of telling the running game
+                sock.write_all(encode_discord_frame(DiscordOpcode::Frame, build_discord_subscribe_join_json("join")));
+            } else if (op == DiscordOpcode::Frame && ready) {
+                if (std::string invite = discord_join_invite_from_event(json); !invite.empty()) {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    join_invite_ = std::move(invite);
+                }
             }
         }
         if (bad) sock.close();

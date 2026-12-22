@@ -24,11 +24,20 @@ def main(argv: list[str] | None = None) -> int:
     discord_launch = bool(args.discord_join or (args.uri and discord_join.is_discord_launch_arg(args.uri)))
     uri = None if (args.uri and discord_join.is_discord_launch_arg(args.uri)) else args.uri
     join = args.join or uri
+    if starter.is_menu_link(join):
+        join = None
 
     # Discord starts PsyCoopDX through this link when a friend presses Join
     discord_join.register_launch_handler()
     if discord_launch and not join:
         join = starter.wait_for_discord_invite()
+
+    if join and starter.give_to_running_game(join):
+        return 0
+    # No invite came, and a running game hears about the Join from Discord itself. It takes the menu
+    # link without doing anything, which shows that it's running.
+    if discord_launch and not join and starter.give_to_running_game("psycoop://menu"):
+        return 0
 
     # An update restarts PsyCoopDX without these arguments, so a start that joins a room or names a
     # folder skips it this time. The next plain start installs it.

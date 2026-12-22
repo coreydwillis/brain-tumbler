@@ -34,6 +34,28 @@ enum Starter {
         return nil
     }
 
+    /// psycoop://menu just opens the multiplayer menu
+    static func isMenuLink(_ link: String?) -> Bool {
+        var text = (link ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while text.hasSuffix("/") { text.removeLast() }
+        return text == "psycoop://menu"
+    }
+
+    /// The Psychonauts app named by `--game-dir X` or `--game-dir=X`: the app itself or its folder.
+    /// Psychonauts Launcher passes the one chosen there.
+    static func gameArgument(_ arguments: [String]) -> URL? {
+        let args = Array(arguments.dropFirst())
+        for (i, a) in args.enumerated() {
+            var path = ""
+            if a == "--game-dir", i + 1 < args.count { path = args[i + 1] }
+            if a.hasPrefix("--game-dir=") { path = String(a.dropFirst("--game-dir=".count)) }
+            if path.isEmpty { continue }
+            let url = URL(fileURLWithPath: path)
+            return url.pathExtension.lowercased() == "app" ? url : url.appendingPathComponent("Psychonauts.app")
+        }
+        return nil
+    }
+
     /// The invite Discord hands over when a friend pressed Join. Nil if none arrives in time.
     static func waitForDiscordInvite(_ seconds: Double = 15) -> String? {
         guard DiscordJoin.isValidAppId(DiscordJoin.appId) else { return nil }
