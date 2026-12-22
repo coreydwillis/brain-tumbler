@@ -11,3 +11,8 @@ MimeType=x-scheme-handler/psycoop;x-scheme-handler/discord-1584431679290875946;
 Keywords=Psychonauts;Coop;Multiplayer;GOG;sm64coopdx;
 StartupWMClass=io.github.coreydwillis.PsyCoopDX
 StartupNotify=true
+Actions=choose-game;
+
+[Desktop Action choose-game]
+Name=Choose Another Copy of Psychonauts
+Exec=psycoopdx-launcher --choose-game

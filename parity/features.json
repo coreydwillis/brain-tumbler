@@ -171,20 +171,32 @@
     "choose the game folder": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/dialogs.py",
-          "def choose_game_folder"
+          "launcher/psycoopdx_launcher/setup_window.py",
+          "def choose_game("
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "setup_window.choose_game("
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "platforms/macos/Sources/PsyCoopDX/GameSetup.swift",
           "NSOpenPanel()"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "GameSetup.choose("
         ]
       ],
       "windows": [
         [
-          "platforms/windows/launcher/Starter.cs",
+          "platforms/windows/launcher/GameSetupForm.cs",
           "FolderPicker.Select"
+        ],
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "GameSetupForm.Choose("
         ]
       ]
     },
