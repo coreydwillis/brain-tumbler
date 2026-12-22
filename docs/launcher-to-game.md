@@ -59,8 +59,8 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 
 | Launcher | In the game |
 | :--- | :--- |
-| Display Name | Choose a Character > Your Name |
-| Character (search, Surprise Me) | Choose a Character. `/char random` in a game for a random one |
+| Display Name | Profile & Options > Your Name |
+| Character (search, Surprise Me) | Profile & Options > Choose a Character. `/char random` in a game for a random one |
 | Show Teammate & Objective Radar, Compact HUD | Options |
 | Keep my IP private | Options > Keep My IP Private |
 | Discord status and Join buttons | Options |
@@ -68,4 +68,4 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Test relay latency | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)) |
 | Start Local Relay | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)). `psycoop_relay` runs one by hand |
 | Open Lua Mods Folder | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)). Mods are in `psycoopdx_mods` in the game folder; `/mods` and `/reloadmods` in a game |
-| Guide page | Choose a Character > Help |
+| Guide page | Profile & Options > Help |

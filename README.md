@@ -86,7 +86,7 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 Open psycoopdx. It starts Psychonauts on its main menu, the brain with doors. Walk Raz to a door:
 
 - **Join a Game** (left door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Local Servers** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
-- **Character & Options** (middle door) sets your name, character and settings.
+- **Profile & Options** (middle door) sets your character, name and settings.
 - **Host a Game** (right door) picks a mode (start with **Co-op Campaign**), the world, online or local, and the **Rules**. **Start Hosting** opens the room. In the game, `/invite` or the quick menu shows the room code to share.
 
 A friend's `psycoop://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, use `psycoopdx-server` on Linux; see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).

@@ -1247,9 +1247,6 @@ namespace PsyCoopDX
                 "player_speed_pct = " + Clamp(opts.PlayerSpeedPct, 50, 250),
                 "player_scale_pct = " + Clamp(opts.PlayerScalePct, 50, 175),
                 "one_hit_ko = " + (opts.OneHitKo ? "true" : "false"),
-                "enemies_attack = " + (opts.EnemiesAttack ? "true" : "false"),
-                "attack_passive_animals = " + (opts.AttackPassiveAnimals ? "true" : "false"),
-                "peaceful_aggressive_animals = " + (opts.PeacefulAggressiveAnimals ? "true" : "false"),
                 "coop_revive = " + (opts.CoopRevive ? "true" : "false"),
                 "shared_healing = " + (opts.SharedHealing ? "true" : "false"),
                 "show_radar = " + (opts.ShowRadar ? "true" : "false"),
@@ -1266,8 +1263,13 @@ namespace PsyCoopDX
                 "tag_shield_sec = " + Clamp(opts.TagShieldSec, 1, 10),
                 "score_goal = " + Clamp(opts.ScoreGoal, 50, 1000),
             };
+            // The game treats these as the player's choice when they're written, and otherwise uses the
+            // mode's defaults (Free-Roam is peaceful). So only write the ones that differ from normal.
+            var worldRules = (opts.EnemiesAttack ? "" : "enemies_attack = false\r\n")
+                + (opts.AttackPassiveAnimals ? "" : "attack_passive_animals = false\r\n")
+                + (opts.PeacefulAggressiveAnimals ? "peaceful_aggressive_animals = true\r\n" : "");
             var iniPath = Path.Combine(gameDir, "psycoopdx.ini");
-            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n" + KeptIniSettings(iniPath), new UTF8Encoding(false));
+            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n" + worldRules + KeptIniSettings(iniPath), new UTF8Encoding(false));
 
             var psi = new ProcessStartInfo
             {
