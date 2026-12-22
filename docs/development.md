@@ -33,9 +33,9 @@ ctest --test-dir build-win32 -C Release --output-on-failure
 
 ---
 
-## Tracking `DrDecki/psychonauts-decomp`
+## Tracking `psychonauts-decomp`
 
-`scripts/sync_decomp.py` checks upstream commits against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, and animation/entity findings:
+`scripts/sync_decomp.py` checks [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) and [our fork](https://github.com/coreydwillis/psychonauts-decomp) against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, and animation/entity findings:
 
 ```bash
 # Check for updates without modifying the lockfile
