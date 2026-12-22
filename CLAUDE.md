@@ -7,7 +7,7 @@ Psychonauts Launcher is in `psychonauts-launcher/`. Its [development guide](psyc
 - You don't need the game. If something isn't in the reference lists, ask someone who has it to run `scripts/game_files.py` and paste the result.
 - Never commit game files, or pictures and text taken from them.
 - Change Windows, Linux and macOS together.
-- Cheats, gameplay options and fixes must match Psychonauts Launcher. They share [shared/tweaks](shared/tweaks/README.md): change both copies.
+- Cheats, gameplay options and fixes must match Psychonauts Launcher. They share [shared/tweaks](shared/tweaks/README.md), so a change there reaches both.
 - Run the checks in [What You Can Check](docs/developer-guide.md#what-you-can-check).
 - Say in the pull request what wasn't tried in the real game.
 - Update the docs with the code. Write plainly and don't use em dashes.

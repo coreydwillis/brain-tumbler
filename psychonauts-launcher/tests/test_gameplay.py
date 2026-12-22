@@ -29,7 +29,7 @@ ALL_TWEAKS = (
     "gravity_150,player_speed_200,player_size_165,regenerate_health,unlimited_lives,unlimited_ammo,"
     "unlock_powers,unlock_items,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire"
 )
-OPTIONS = json.loads((ROOT / "shared/tweaks/options.json").read_text(encoding="utf-8"))["options"]
+OPTIONS = json.loads((ROOT.parent / "shared/tweaks/options.json").read_text(encoding="utf-8"))["options"]
 
 
 def everything_on(damage: int = 150) -> tuple[GameplaySettings, ModernizationFixes]:
@@ -80,7 +80,7 @@ class TestGameplay(unittest.TestCase):
         self.assertEqual(GameplaySettings.from_dict(["nope"]), GameplaySettings())
 
     def test_the_game_script_knows_every_name(self) -> None:
-        script = (ROOT / "shared/tweaks/tweaks.lua").read_text(encoding="utf-8")
+        script = (ROOT.parent / "shared/tweaks/tweaks.lua").read_text(encoding="utf-8")
         for name in names(ALL_TWEAKS):
             self.assertIn(f'"{name}"', script)
 

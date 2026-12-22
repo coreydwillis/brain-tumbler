@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "shared" / "tweaks" / "tweaks.lua"
+SOURCE = ROOT.parent / "shared" / "tweaks" / "tweaks.lua"
 HEADER = ROOT / "native" / "shared" / "tweaks_lua.h"
 
 
