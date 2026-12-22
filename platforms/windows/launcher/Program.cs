@@ -1,12 +1,14 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace PsyCoopDX
 {
-    // PsyCoopDX.exe has no window of its own. It installs an update if the player wants one, then
-    // starts Psychonauts on its multiplayer menu, where hosting, joining and every setting live
-    // (docs/in-game-menu.md). docs/launcher-to-game.md lists where the old launcher's options went.
+    // PsyCoopDX.exe has no window of its own, except to ask where the game is (GameSetupForm). It
+    // installs an update if the player wants one, then starts Psychonauts on its multiplayer menu,
+    // where hosting, joining and every setting live (docs/in-game-menu.md). docs/launcher-to-game.md
+    // lists where the old launcher's options went.
     static class LauncherProgram
     {
         [STAThread]
@@ -17,13 +19,15 @@ namespace PsyCoopDX
 
             string gameDir = Arg(args, "--game-dir=");
             string joinInvite = Arg(args, "--join=");
-            bool discordLaunch = false;
+            bool discordLaunch = false, chooseGame = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (string.Equals(args[i], "--game-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     gameDir = args[++i];
                 else if (string.Equals(args[i], "--join", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     joinInvite = args[++i];
+                else if (string.Equals(args[i], "--choose-game", StringComparison.OrdinalIgnoreCase))
+                    chooseGame = true;
                 else if (DiscordJoin.IsDiscordLaunchArg(args[i]))
                     discordLaunch = true; // Discord started us for a Join; the invite arrives on Discord's pipe
                 else if (joinInvite == null && !args[i].StartsWith("/") && !args[i].StartsWith("-"))
@@ -51,17 +55,24 @@ namespace PsyCoopDX
                 }
             }
 
+            // Holding Shift while opening PsyCoopDX asks again, like --choose-game
+            if (joinInvite == null && !discordLaunch && GetAsyncKeyState(0x10) < 0) chooseGame = true;
+            var chosen = Starter.GameDir(gameDir, chooseGame);
+            if (chosen == null) return 1;
+
             // An update restarts PsyCoopDX without these arguments, so a start that joins a room or names
             // a folder skips it this time. The next plain start installs it.
             bool checkUpdates = joinInvite == null && !discordLaunch && string.IsNullOrEmpty(gameDir);
             if (checkUpdates && Starter.UpdateIfWanted()) return 0;
             Environment.SetEnvironmentVariable("PSYCOOP_UPDATE_CHECKED", checkUpdates ? "1" : "0");
-            var error = Starter.StartGame(gameDir, joinInvite);
+            var error = Starter.StartGame(chosen, joinInvite);
             if (error == null) return 0;
-            if (error.Length > 0)
-                MessageDialog.Show(null, ProductInfo.Name, "Couldn't start Psychonauts: " + error, Severity.Error);
+            MessageDialog.Show(null, ProductInfo.Name, "Couldn't start Psychonauts: " + error, Severity.Error);
             return 1;
         }
+
+        [DllImport("user32.dll")]
+        static extern short GetAsyncKeyState(int key);
 
         static string Arg(string[] args, string prefix)
         {

@@ -1149,34 +1149,6 @@ public final class LanLobbyScanner {
 }
 
 public enum GameLauncher {
-    public static func defaultAppURL() -> URL {
-        let fm = FileManager.default
-        let pl = PsychonautsLauncherBridge.load()
-        if pl.found && !pl.gameDir.isEmpty {
-            let expanded = (pl.gameDir as NSString).expandingTildeInPath
-            let candidate = URL(fileURLWithPath: expanded)
-            if fm.isExecutableFile(atPath: candidate.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
-                return candidate
-            }
-            let nested = candidate.appendingPathComponent("Psychonauts.app")
-            if fm.isExecutableFile(atPath: nested.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
-                return nested
-            }
-        }
-        let home = fm.homeDirectoryForCurrentUser
-        let candidates = [
-            URL(fileURLWithPath: "/Applications/Psychonauts.app"),
-            home.appendingPathComponent("Applications/Psychonauts.app"),
-            home.appendingPathComponent("Library/Application Support/Steam/steamapps/common/Psychonauts/Psychonauts.app"),
-        ]
-        for url in candidates {
-            if fm.isExecutableFile(atPath: url.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
-                return url
-            }
-        }
-        return URL(fileURLWithPath: "/Applications/Psychonauts.app")
-    }
-
     public static func bundledDylibURL() -> URL? {
         if let res = Bundle.main.resourceURL {
             let candidate = res.appendingPathComponent("libpsycoopdx.dylib")

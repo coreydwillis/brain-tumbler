@@ -215,6 +215,49 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(recents, ["relay.example.com:27779", "old.example.com:27779"])
     }
 
+    func testFindsAndChoosesTheGame() throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("psycoop-finder-\(UUID().uuidString)").standardizedFileURL
+        defer { try? fm.removeItem(at: tmp) }
+        let home = tmp.appendingPathComponent("home"), apps = tmp.appendingPathComponent("Applications")
+        func install(_ app: URL) throws {
+            let bin = app.appendingPathComponent("Contents/MacOS")
+            try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+            XCTAssertTrue(fm.createFile(atPath: bin.appendingPathComponent("Psychonauts").path, contents: Data("x".utf8),
+                                        attributes: [.posixPermissions: 0o755]))
+        }
+        func all() -> [GameCopy] { GameFinder.findAll(home: home, applications: apps, launcherDir: nil) }
+        func known(given: URL? = nil, saved: String = "") -> String? {
+            GameFinder.known(given: given, saved: saved, launcherDir: nil, all: all)?.path
+        }
+        try fm.createDirectory(at: apps, withIntermediateDirectories: true)
+        XCTAssertEqual(all(), [])
+        XCTAssertNil(known())
+        XCTAssertNil(GameFinder.copy(near: apps))
+
+        // The only copy starts without asking
+        let first = apps.appendingPathComponent("Psychonauts.app")
+        try install(first)
+        XCTAssertEqual(known(), first.path)
+        XCTAssertEqual(GameFinder.copy(near: apps)?.url.path, first.path)
+
+        // A second one, in another Steam library, means the player chooses
+        let library = tmp.appendingPathComponent("Library2")
+        let second = library.appendingPathComponent("steamapps/common/Psychonauts/Psychonauts.app")
+        try install(second)
+        let steamapps = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
+        try fm.createDirectory(at: steamapps, withIntermediateDirectories: true)
+        try "\"libraryfolders\" { \"1\" { \"path\" \"\(library.path)\" } }"
+            .write(to: steamapps.appendingPathComponent("libraryfolders.vdf"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(all().map(\.url.path), [first.path, second.path])
+        XCTAssertEqual(all().last?.store, "Steam")
+        XCTAssertEqual(GameFinder.copy(near: library)?.url.path, second.path)
+        XCTAssertNil(known())
+        XCTAssertEqual(known(saved: second.path), second.path)
+        XCTAssertEqual(known(given: first, saved: second.path), first.path)
+        XCTAssertNil(known(saved: "/gone/Psychonauts.app"))
+    }
+
     func testCleanUnsealedBundleRootPreservesContentsOnly() throws {
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("psycoop-bundle-test-\(UUID().uuidString)", isDirectory: true)
