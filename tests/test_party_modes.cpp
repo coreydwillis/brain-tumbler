@@ -686,7 +686,7 @@ void test_round_starts(Lobby& lobby) {
         gm.start_floor_is_lava(host, &lobby.game[0], "", 300.0f);
         lobby.game[2].level = lobby.game[3].level = "MMI1";
         lobby.game[1].state.position.y = -100.0f;
-        lobby.run();
+        lobby.run(20);   // the host smooths positions, so let the drop finish
         gm.tick(host, 6.1f, &lobby.game[0]);
         REQUIRE(lobby.flag(1, "isCaught") && gm.round_state(host) == RoundState::Active);
         gm.stop_round(host, nullptr);
@@ -791,6 +791,20 @@ void test_bounty_knockout(Lobby& lobby) {
     gm.tick(host, 0.1f, &lobby.game[0]);
     REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
     REQUIRE(lobby.global("bountyTargetIdx") == 3);
+
+    // The hit still counts for someone who has changed maps since
+    lobby.game[0].state.health = 10;
+    lobby.run();
+    start();
+    lobby.game[0].hit_by = "3:22";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    lobby.game[3].level = "BBA1";
+    lobby.game[0].state.health = 0;
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
+    lobby.game[3].level = "CAMA";
 
     // Nobody near a fall gets paid for it
     lobby.game[0].state.health = 10;

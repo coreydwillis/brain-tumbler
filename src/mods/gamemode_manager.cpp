@@ -1102,7 +1102,7 @@ void GameModeManager::gather_in_arena(CoopNetworkManager& net, EngineAdapter* ad
     }
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (players[i].connected && players[i].level_code != arena) net.warp_player_to_level(i, arena, adapter);
+        if (mode_player(net, i) && players[i].level_code != arena) net.warp_player_to_level(i, arena, adapter);
     }
 }
 
@@ -6903,7 +6903,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
                 claimant = i;
             }
         }
-        if (hitter != 0xFF && std::find(in_arena.begin(), in_arena.end(), hitter) != in_arena.end()) claimant = hitter;
+        if (hitter != 0xFF) claimant = hitter;   // even if they have left the arena since
     }
 
     auto finish_bounty_round = [&](const std::string& winner_str, const std::string& msg) {
