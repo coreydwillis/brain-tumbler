@@ -101,6 +101,16 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         }
         const GameMode initial_mode = parse_gamemode_name(cfg.gamemode);
         s.gamemode.set_mode(s.net, initial_mode);
+        // Preserve explicit Host Rules / INI overrides for combat & wildlife when launching directly
+        if (s.net.enemies_attack() != cfg.enemies_attack) {
+            s.net.set_enemies_attack(cfg.enemies_attack);
+        }
+        if (s.net.attack_passive_animals() != cfg.attack_passive_animals) {
+            s.net.set_attack_passive_animals(cfg.attack_passive_animals);
+        }
+        if (s.net.peaceful_aggressive_animals() != cfg.peaceful_aggressive_animals) {
+            s.net.set_peaceful_aggressive_animals(cfg.peaceful_aggressive_animals);
+        }
         log(std::string("[psycoopdx] Host settings: skip_intro=") + (cfg.skip_intro ? "1" : "0") +
             ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") + ", start_level=" + cfg.start_level);
         tell("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
