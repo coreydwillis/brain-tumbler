@@ -67,21 +67,26 @@ inline std::string join_request_path() {
 }
 
 // The invite in the file, which is deleted. Empty when there's none, when it's more than a minute old
-// (no starter waits that long), or when it couldn't be deleted (it would be joined again and again).
+// (no starter waits that long), or when it couldn't be moved (it would be joined again and again).
 inline std::string take_join_request(const std::string& path) {
     if (path.empty()) return {};
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec) || ec) return {};
-    const auto written = std::filesystem::last_write_time(path, ec);
+    // Moved aside first, so an invite that arrives meanwhile isn't deleted unread
+    const std::string taken = path + ".taken";
+    std::filesystem::remove(taken, ec);
+    std::filesystem::rename(path, taken, ec);
+    if (ec) return {};
+    const auto written = std::filesystem::last_write_time(taken, ec);
     const bool old = ec || std::filesystem::file_time_type::clock::now() - written > std::chrono::seconds(60);
     std::string invite;
     if (!old) {
-        std::ifstream in(path, std::ios::binary);
+        std::ifstream in(taken, std::ios::binary);
         char buf[512] = {};
         in.read(buf, sizeof(buf));
         invite.assign(buf, static_cast<std::size_t>(in.gcount()));
     }
-    if (!std::filesystem::remove(path, ec) || ec) return {};
+    std::filesystem::remove(taken, ec);
     return trim_copy(invite.substr(0, invite.find_first_of("\r\n")));
 }
 

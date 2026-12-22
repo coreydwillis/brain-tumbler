@@ -160,8 +160,7 @@ public:
     static constexpr float kPollSec = 0.1f;
     static constexpr float kRequestPollSec = 1.0f;
     static constexpr float kJoinAgainSec = 30.0f;
-    static constexpr float kStarterEchoSec = 40.0f; // a starter waits up to 15 seconds for Discord, then 20 for the game
-    static constexpr float kDiscordEchoSec = 5.0f;
+    static constexpr float kEchoSec = 40.0f; // a starter waits up to 15 seconds for Discord, then 20 for the game
     static constexpr float kJumpTimeoutSec = 10.0f;  // the jump takes about 5 seconds
     static constexpr float kLanGameSec = 6.0f;       // forget a LAN game this long after its last beacon
     static constexpr float kOnlineRefreshSec = 5.0f;
@@ -221,11 +220,14 @@ public:
     // press Join twice, because it closes their game too.
     //
     // One Join in Discord can arrive twice, straight from Discord and from a starter that Discord also
-    // opened (`from_starter`), so the same invite from the other source is dropped for a while.
+    // opened (`from_starter`), so the same invite from the other source is dropped once.
     void request_join(const std::string& invite, bool from_starter = false) {
         if (invite == "psycoop://menu") return; // a starter asking whether a game is running
-        const float window = from_starter ? kStarterEchoSec : kDiscordEchoSec;
-        if (invite == last_request_ && from_starter != last_from_starter_ && last_request_sec_ < window) return;
+        if (invite == last_request_ && from_starter != last_from_starter_ && !echo_dropped_ && last_request_sec_ < kEchoSec) {
+            echo_dropped_ = true;
+            return;
+        }
+        echo_dropped_ = false;
         last_request_ = invite;
         last_from_starter_ = from_starter;
         last_request_sec_ = 0.0f;
@@ -1432,6 +1434,7 @@ private:
     std::optional<std::string> requested_; // an invite that arrived while the game runs
     std::string last_request_;             // to notice the same Join arriving twice
     bool last_from_starter_ = false;
+    bool echo_dropped_ = false;
     float last_request_sec_ = 0.0f;
     float request_poll_sec_ = 0.0f;
     float join_again_sec_ = 0.0f;          // a host can press Join again this long to close the game
