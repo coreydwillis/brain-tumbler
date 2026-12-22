@@ -128,6 +128,7 @@ namespace PsychonautsLauncher
         public EnhancedGraphicsData EnhancedGraphics = new EnhancedGraphicsData();
         public string GameDir = "";
         public string ExtraArgs = "";
+        public bool Multiplayer;
         public bool ValidGame;
         public int ProfilesFound;
         public List<string> ProfileNames = new List<string>();
@@ -956,6 +957,7 @@ namespace PsychonautsLauncher
         {
             var gameDir = overrideGameDir ?? "";
             var extraArgs = "";
+            bool multiplayer = false;
             var fixes = new ModernizationFixesData();
             var controls = new ControlSettingsData();
             var enh = new EnhancedGraphicsData();
@@ -971,6 +973,7 @@ namespace PsychonautsLauncher
                         if (string.IsNullOrWhiteSpace(gameDir))
                             gameDir = MiniJson.Str(root, "game_dir", "") ?? "";
                         extraArgs = MiniJson.Str(root, "extra_args", "") ?? "";
+                        multiplayer = MiniJson.Bool(root, "multiplayer", false);
 
                         var f = MiniJson.Dict(root, "fixes");
                         if (f != null)
@@ -1050,6 +1053,7 @@ namespace PsychonautsLauncher
                 EnhancedGraphics = enh,
                 GameDir = gameDir,
                 ExtraArgs = extraArgs,
+                Multiplayer = multiplayer,
                 ValidGame = IsValidGameDir(gameDir),
                 ProfilesFound = total,
                 ProfileNames = ListProfileNames(gameDir),
@@ -1063,6 +1067,7 @@ namespace PsychonautsLauncher
             EnhancedGraphicsData enh,
             string gameDir,
             string extraArgs,
+            bool multiplayer,
             out bool validGame,
             out int profilesFound,
             out List<string> profileNames)
@@ -1074,6 +1079,7 @@ namespace PsychonautsLauncher
             {
                 { "game_dir", gameDir ?? "" },
                 { "extra_args", extraArgs ?? "" },
+                { "multiplayer", multiplayer },
                 { "fixes", new Dictionary<string, object>
                     {
                         { "uninvert_camera", fixes.UninvertCamera },
@@ -1162,7 +1168,7 @@ namespace PsychonautsLauncher
             bool valid;
             int total;
             List<string> names;
-            SaveAll(settings, fixes, controls, enh, gameDir, extraArgs, out valid, out total, out names);
+            SaveAll(settings, fixes, controls, enh, gameDir, extraArgs, false, out valid, out total, out names);
             if (!valid)
                 throw new InvalidOperationException("Choose your Psychonauts install folder first.");
 
@@ -1204,7 +1210,7 @@ namespace PsychonautsLauncher
             }
         }
 
-        static bool IsTrustedUrl(string url)
+        internal static bool IsTrustedUrl(string url)
         {
             Uri uri;
             if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri))
@@ -1228,8 +1234,20 @@ namespace PsychonautsLauncher
             return Tuple.Create(maj, min, pat, rank, int.TryParse(digits, out d) ? d : 0);
         }
 
+        internal static int CompareVersions(string a, string b)
+        {
+            return Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ParseSemver(a), ParseSemver(b));
+        }
+
         public static ReleaseUpdateInfo CheckForUpdate()
         {
+            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, true);
+        }
+
+        // The newest release of a repository after `newerThan`, with its Windows installer, or null
+        internal static ReleaseUpdateInfo FindRelease(string repoSlug, string newerThan, bool prereleases)
+        {
+            var releasesUrl = "https://github.com/" + repoSlug + "/releases";
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             string raw;
             using (var wc = new WebClient())
@@ -1237,25 +1255,25 @@ namespace PsychonautsLauncher
                 wc.Headers[HttpRequestHeader.UserAgent] = "PsychonautsLauncher/" + ProductInfo.Version;
                 wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
                 wc.Encoding = Encoding.UTF8;
-                raw = wc.DownloadString("https://api.github.com/repos/" + ProductInfo.RepoSlug + "/releases?per_page=10");
+                raw = wc.DownloadString("https://api.github.com/repos/" + repoSlug + "/releases?per_page=10");
             }
 
             var list = MiniJson.Parse(raw) as List<object>;
             if (list == null) return null;
-            var bestVer = ParseSemver("v" + ProductInfo.Version);
+            var bestVer = ParseSemver(newerThan);
             ReleaseUpdateInfo bestInfo = null;
 
             foreach (var item in list)
             {
                 var rel = item as IDictionary<string, object>;
-                if (rel == null || MiniJson.Bool(rel, "draft")) continue;
+                if (rel == null || MiniJson.Bool(rel, "draft") || (!prereleases && MiniJson.Bool(rel, "prerelease"))) continue;
                 var tag = (MiniJson.Str(rel, "tag_name", "") ?? "").Trim();
                 if (string.IsNullOrEmpty(tag)) continue;
                 var ver = ParseSemver(tag);
                 if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ver, bestVer) <= 0) continue;
 
-                var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
-                if (!IsTrustedUrl(htmlUrl)) htmlUrl = ProductInfo.RepoUrl + "/releases";
+                var htmlUrl = MiniJson.Str(rel, "html_url", releasesUrl);
+                if (!IsTrustedUrl(htmlUrl)) htmlUrl = releasesUrl;
 
                 var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
                 foreach (var aObj in MiniJson.List(rel, "assets"))
@@ -1280,16 +1298,9 @@ namespace PsychonautsLauncher
             return bestInfo;
         }
 
-        public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
+        // Downloads a release's installer and checks it against the SHA-256 GitHub published for it
+        internal static void DownloadVerified(ReleaseUpdateInfo upd, string setupPath)
         {
-            if (upd == null || !upd.CanSelfInstall || !IsTrustedUrl(upd.AssetUrl))
-                throw new InvalidOperationException("No trusted Windows Setup installer was found for this release.");
-
-            var tmpDir = Path.Combine(Path.GetTempPath(), "PsychonautsLauncher-update-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tmpDir);
-            var safeName = Regex.Replace(Path.GetFileName(upd.AssetName), @"[^A-Za-z0-9._-]", "_");
-            var setupPath = Path.Combine(tmpDir, safeName);
-
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var wc = new WebClient())
             {
@@ -1310,6 +1321,19 @@ namespace PsychonautsLauncher
                     }
                 }
             }
+        }
+
+        public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
+        {
+            if (upd == null || !upd.CanSelfInstall || !IsTrustedUrl(upd.AssetUrl))
+                throw new InvalidOperationException("No trusted Windows Setup installer was found for this release.");
+
+            var tmpDir = Path.Combine(Path.GetTempPath(), "PsychonautsLauncher-update-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            var safeName = Regex.Replace(Path.GetFileName(upd.AssetName), @"[^A-Za-z0-9._-]", "_");
+            var setupPath = Path.Combine(tmpDir, safeName);
+
+            DownloadVerified(upd, setupPath);
 
             var appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
             var args = "/install /open /keepshortcuts /dir=\"" + appDir + "\" /waitpid=" + Process.GetCurrentProcess().Id;

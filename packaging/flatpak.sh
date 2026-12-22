@@ -94,7 +94,8 @@ PY
 #   - 32-bit Psychonauts runs directly inside the sandbox via Compat.i386 + GL32 + bundled sdl12-compat (native Wayland)
 #   - --device=dri provides GPU OpenGL acceleration without exposing raw host devices
 #   - --share=network is used strictly for GitHub Releases update checks and downloads
-#   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging
+#   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging,
+#     plus a read-only look at the installed Flatpaks to tell whether PsyCoopDX is one of them
 flatpak build-finish "$app" --command=psychonauts-launcher \
     --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
     --share=ipc --share=network \
@@ -103,6 +104,7 @@ flatpak build-finish "$app" --command=psychonauts-launcher \
     --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
     --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psychonauts-launcher:create \
+    --filesystem=~/.local/share/flatpak/app:ro --filesystem=/var/lib/flatpak/app:ro \
     --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw \
     --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw \

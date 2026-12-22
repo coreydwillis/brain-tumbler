@@ -85,6 +85,7 @@ def load_launcher_config() -> dict[str, Any]:
         "video_driver": "auto",  # "auto" | "x11" | "wayland"
         "use_gamescope": True,   # Fixes Wayland HiDPI zoom/crop & fullscreen on Bazzite/SteamOS
         "extra_args": "",
+        "multiplayer": False,    # Play starts PsyCoopDX instead of the game on its own
         "fixes": ModernizationFixes().to_dict(),
     }
     p = launcher_config_path()

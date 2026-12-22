@@ -18,6 +18,8 @@
     "--filesystem=/run/media:rw",
     "--filesystem=~/.local/share/Psychonauts:create",
     "--filesystem=~/.local/share/psychonauts-launcher:create",
+    "--filesystem=~/.local/share/flatpak/app:ro",
+    "--filesystem=/var/lib/flatpak/app:ro",
     "--filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw",
     "--filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro",
     "--filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw",
