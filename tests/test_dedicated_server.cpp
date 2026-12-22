@@ -18,6 +18,7 @@ using namespace psycoop;
 class MockEngineAdapter final : public EngineAdapter {
 public:
     std::string level_code = "CASA";
+    int warps = 0;
     PlayerState local_state{};
     SavedProgression applied_saved{};
     std::unordered_map<std::uint8_t, PlayerState> puppets;
@@ -46,6 +47,7 @@ public:
     }
 
     bool execute_game_lua(const std::string& /*lua_chunk*/) override { return true; }
+    void warp_to_level(const std::string& /*level*/) override { ++warps; }
 
     std::vector<std::string> pending_collects;
     SavedProgression local_progress{};
@@ -217,6 +219,11 @@ int main() {
             assert(std::get<std::string>(*arena) == "CASA");   // the players' level, not the server's empty one
         }
     }
+
+    // The server isn't sent to the arena
+    host_ad.warps = 0;
+    gm.start_tag(host, &host_ad, "BBA1", 60.0f);
+    assert(host_ad.warps == 0);
 
     // A player in a menu never becomes the arena; the next player in a real level does
     c1_ad.level_code = "STMU";
