@@ -12,6 +12,7 @@ jobs:
           New-Item -ItemType Directory -Force build\Release, shots | Out-Null
           "x" > build\Release\dinput8.dll; "x" > build\Release\psycoop_relay.exe
           ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
+          Set-Location $env:GITHUB_WORKSPACE
           $exe = (Get-Item platforms/windows/out/obj/stage/PsyCoopDX.exe).FullName
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           Add-Type 'using System;using System.Runtime.InteropServices;public class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);}'
@@ -56,7 +57,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           mkdir -p shots; cd platforms/macos
-          swift test 2>&1 | tail -40
+          swift test 2>&1 | tail -4
           swift build 2>&1 | grep -E "warning|error|Compiling|Build" | tail -30
           bin=$(swift build --show-bin-path)/PsyCoopDX
           shot() { "$bin" & p=$!; sleep 7; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill -0 $p && echo "$1 running"; kill $p || true; sleep 1; }
@@ -68,4 +69,4 @@ jobs:
           shot mac-two-dark
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: shots-macos, path: platforms/../shots }
+        with: { name: shots-macos, path: shots }

@@ -47,9 +47,9 @@ The starters are separate programs that must do the same things (there are no la
 
 | System | Starter | Logic |
 | :--- | :--- | :--- |
-| Linux | `launcher/psycoopdx_launcher/__main__.py`, `starter.py`, `dialogs.py` | `core.py`, `network_helpers.py` |
-| Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs` | `PsyCoopCore.cs` |
-| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift`, `Starter.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
+| Linux | `launcher/psycoopdx_launcher/__main__.py`, `starter.py`, `setup_window.py`, `dialogs.py` | `core.py`, `network_helpers.py` |
+| Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs`, `GameSetupForm.cs` | `PsyCoopCore.cs`, `GameFinder.cs` |
+| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift`, `Starter.swift`, `GameSetup.swift` | `Sources/LauncherCore/PsyCoopCore.swift`, `GameFinder.swift` |
 
 `parity/features.json` lists where each starter feature is on each system, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows starter code must build as C# 7.3.
 

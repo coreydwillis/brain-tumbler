@@ -2,9 +2,10 @@ import AppKit
 import Foundation
 import LauncherCore
 
-/// PsyCoopDX on macOS has no window of its own, except to ask where the game is. It installs an update if the player wants one, then
-/// starts Psychonauts on its multiplayer menu, where hosting, joining and every setting live
-/// (docs/in-game-menu.md). docs/launcher-to-game.md lists where the old launcher's options went.
+/// PsyCoopDX on macOS has no window of its own, except to ask where the game is (GameSetup). It
+/// installs an update if the player wants one, then starts Psychonauts on its multiplayer menu, where
+/// hosting, joining and every setting live (docs/in-game-menu.md). docs/launcher-to-game.md lists where
+/// the old launcher's options went.
 
 /// macOS hands a psycoop:// or Discord link that opened the app over as an Apple event
 final class LinkCatcher: NSObject {

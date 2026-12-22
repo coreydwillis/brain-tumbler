@@ -54,7 +54,7 @@ Download the right file for your computer from the **[Releases page](https://git
 
 1. Download and run **`PsyCoopDX_<version>_Windows_Setup.exe`**.
 2. Open **PsyCoopDX** from your Start Menu or Desktop.
-3. It finds your Steam or GOG copy of *Psychonauts* automatically. If it can't, or you have both, a window lets you choose.
+3. It finds your Steam or GOG copy of *Psychonauts* automatically. If it can't, or it finds both, a window lets you choose.
 
 ### Linux and Steam Deck
 
