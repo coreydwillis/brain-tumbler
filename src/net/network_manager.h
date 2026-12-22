@@ -420,6 +420,7 @@ private:
     bool story_intro_played_ = false;
     bool free_roam_override_ = false;
     bool loaded_from_save_ = false;
+    bool story_save_ours_ = false;   // this session loaded or made the story save, so it may write over it
     std::string coop_save_slot_;
     std::filesystem::path coop_saves_dir_;
     bool intro_warp_sent_ = false;

@@ -16,7 +16,7 @@ struct CoopConfig {
     std::uint16_t port = 27777;
     std::string player_name = "Raz";
     std::string character = "raz";
-    std::string gamemode = "coop"; // "coop", "hide_and_seek", "tag"
+    std::string gamemode = "freeroam"; // people gather in the Hangout, then switch to what they want to play
     bool skip_intro = true;        // Skip opening logos/menus and warp directly into start_level
     bool keep_cutscenes = false;   // true = Story Co-op (keep cutscenes); false = Free-Roam Co-op
     std::string start_level = "CAMA"; // Default starting world (Whispering Rock Campground)

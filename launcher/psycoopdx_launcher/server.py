@@ -55,7 +55,7 @@ class ServerSettings:
     name: str = "PsyCoopDX Dedicated Server"   # lobby name in the online list
     host_name: str = "Server"                  # what players see in the roster
     password: str = ""
-    gamemode: str = "coop"
+    gamemode: str = "freeroam"
     public: bool = True
     directory: str = DEFAULT_DIRECTORY         # PsyNet server, host:port; empty = LAN / direct IP only
     room_code: str = ""                        # empty = make one and keep it across restarts
@@ -144,7 +144,7 @@ def build_config(st: ServerSettings, console_dir: Path) -> LauncherConfig:
     cfg.name = st.host_name or "Server"
     cfg.server_name = st.name
     cfg.lobby_password = st.password
-    cfg.gamemode = st.gamemode or "coop"
+    cfg.gamemode = st.gamemode or "freeroam"
     cfg.public_listing = st.public
     cfg.port = st.port if 1 <= st.port <= 65535 else 27777
     cfg.start_level = st.start_level or "CAMA"

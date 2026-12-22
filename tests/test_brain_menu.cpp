@@ -216,6 +216,7 @@ CoopConfig base_config(std::uint16_t port) {
     cfg.port = port;
     cfg.player_name = "Raz";
     cfg.server_name = "Test Camp";
+    cfg.gamemode = "coop";
     cfg.skip_intro = false; // hosting from the menu has to load the level anyway
     return cfg;
 }
@@ -622,7 +623,8 @@ void test_mode_and_world_pickers() {
     PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
     const auto& modes = GameModeManager::builtin_modes();
     PSY_CHECK(p.list.items.size() == modes.size());
-    PSY_CHECK(p.list.shortcuts[0] == "PICKED");
+    PSY_CHECK(p.list.items[0] == "Free-Roam Hangout" && p.list.items[1] == "Co-op Campaign" && p.list.items[2] == "Hide & Seek");
+    PSY_CHECK(p.list.selected_index == 1 && p.list.shortcuts[1] == "PICKED");
     PSY_CHECK(p.list.subtitle == modes[0].blurb);
 
     // Esc cancels back to Host without changing the mode
@@ -634,9 +636,8 @@ void test_mode_and_world_pickers() {
     // Open again and pick Free-Roam Hangout -> friendly peaceful defaults apply automatically
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
-    const auto hangout_idx = static_cast<int>(GameMode::FreeRoam);
-    for (int i = 0; i < hangout_idx; ++i) p.press(&OverlayKeySnapshot::down);
-    PSY_CHECK(p.list.items[static_cast<std::size_t>(hangout_idx)] == "Free-Roam Hangout");
+    p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.selected_index == 0);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Free-Roam Hangout");
     PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
@@ -665,7 +666,7 @@ void test_mode_and_world_pickers() {
     // Switching back to Co-op Campaign restores normal combat/wildlife defaults
     p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
-    for (int i = 0; i < hangout_idx; ++i) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign");
     PSY_CHECK(p.menu.choices().enemies_attack && p.menu.choices().attack_passive_animals &&
@@ -687,6 +688,35 @@ void test_mode_and_world_pickers() {
         PSY_CHECK(!overridden.enemies_attack && overridden.attack_passive_animals && !overridden.peaceful_aggressive_animals);
     }
     std::remove(ini.c_str());
+}
+
+// The Hangout is what a new player hosts. A mode saved before still wins, with its own rules.
+void test_hangout_is_the_default() {
+    PSY_CHECK(CoopConfig{}.gamemode == "freeroam");
+    const std::string ini = (std::filesystem::temp_directory_path() / "psycoop_test_default_mode.ini").string();
+    const std::string saved = (std::filesystem::temp_directory_path() / "psycoop_test_default_menu.ini").string();
+    const auto write = [](const std::string& path, const char* text) {
+        FILE* f = std::fopen(path.c_str(), "w");
+        std::fputs(text, f);
+        std::fclose(f);
+    };
+    std::remove(saved.c_str());
+    write(ini, "mode = menu\nport = 27968\n");
+    {
+        Player p(load_coop_config(ini), 1, saved);
+        p.open_door(kHostDoor);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" && !p.menu.choices().enemies_attack);
+    }
+    write(saved, "gamemode = coop\n");
+    {
+        Player p(load_coop_config(ini), 1, saved);
+        p.open_door(kHostDoor);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign");
+        PSY_CHECK(p.menu.choices().enemies_attack && p.menu.choices().attack_passive_animals &&
+                  !p.menu.choices().peaceful_aggressive_animals);
+    }
+    std::remove(ini.c_str());
+    std::remove(saved.c_str());
 }
 
 // What the host picked for enemies and animals survives starting in Free-Roam, and going into or out
@@ -1619,6 +1649,7 @@ int main() {
     test_mode_and_world_pickers();
     test_story_world();
     test_boss_rush_start();
+    test_hangout_is_the_default();
     test_hangout_rules_at_start();
     test_character_during_jump();
     test_private_ip_from_launcher();

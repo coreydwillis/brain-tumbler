@@ -17,13 +17,13 @@ name = Raz
 ; Starting playable character (all 100 supported: raz, lili, dogen, sasha, milla, ford, oleander, boyd, bobby, censor, loboto, etc.)
 character = raz
 
-; Default gamemode (host only, all 15 supported): coop | freeroam | hide_and_seek | tag | figment_hunt |
+; Default gamemode (host only, all 15 supported): freeroam | coop | hide_and_seek | tag | figment_hunt |
 ;   king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag |
 ;   hot_potato | bounty_hunt | battle_royale
-gamemode = coop
+gamemode = freeroam
 
-; Whether enemies and bosses attack players (false = Peaceful Mode, ideal for Free-Roam Hangout)
-enemies_attack = true
+; Whether enemies and bosses attack players. Without this line, they do in every mode but Free-Roam Hangout
+; enemies_attack = true
 
 ; Skip opening logos/title menus and drop directly into start_level (like sm64coopdx)
 skip_intro = true

@@ -253,7 +253,7 @@ namespace PsyCoopDX
                 Port = PsyCoopCore.GetValidPort(get("port"), 27777),
                 PlayerName = name,
                 Character = get("character").Length > 0 ? get("character") : "raz",
-                Gamemode = get("gamemode").Length > 0 ? get("gamemode") : "coop",
+                Gamemode = get("gamemode").Length > 0 ? get("gamemode") : "freeroam",
                 StartLevel = get("start_level").Length > 0 ? get("start_level") : "CAMA",
                 SeekerStartMap = get("seeker_start_map").Length > 0 ? get("seeker_start_map") : "CAMA",
                 KeepCutscenes = get("keep_cutscenes") == "1",
