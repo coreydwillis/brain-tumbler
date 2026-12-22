@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coreydwillis/psycoopdx/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psycoopdx?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="https://github.com/coreydwillis/psycoopdx/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psycoopdx?label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Native)%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS (Native), Windows">
   <a href="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml"><img src="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml/badge.svg" alt="CI Build"></a>

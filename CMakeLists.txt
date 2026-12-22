@@ -207,6 +207,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_security tests/test_security.cpp)
     target_link_libraries(test_security PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_security COMMAND test_security)
+    if(MSVC)
+        # Its main() holds dozens of sessions of about 21 KB each, more than the 1 MB Windows gives
+        target_link_options(test_security PRIVATE /STACK:8388608)
+    endif()
 
     add_executable(test_dedicated_server tests/test_dedicated_server.cpp)
     target_link_libraries(test_dedicated_server PRIVATE psycoopdx_core)
