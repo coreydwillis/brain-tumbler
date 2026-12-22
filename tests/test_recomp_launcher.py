@@ -35,10 +35,12 @@ class RecompLauncherTests(unittest.TestCase):
     def test_paths_and_commands(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            bin_path = recomp.recomp_binary_path(base)
-            save_dir = recomp.recomp_save_dir(base)
-            self.assertEqual(bin_path, base / "brain-tumbler" / "recomp" / "psychonauts")
-            self.assertEqual(save_dir, base / "brain-tumbler" / "saves")
+            cache_home = base / "cache"
+            data_home = base / "data"
+            bin_path = recomp.recomp_binary_path(cache_home)
+            save_dir = recomp.recomp_save_dir(data_home)
+            self.assertEqual(bin_path, cache_home / "brain-tumbler" / "recomp" / "psychonauts")
+            self.assertEqual(save_dir, data_home / "brain-tumbler" / "saves")
 
             game_dir = base / "Psychonauts"
             build_cmd = recomp.build_recomp_command(base / "decomp", game_dir, bin_path)
@@ -53,7 +55,9 @@ class RecompLauncherTests(unittest.TestCase):
     def test_readiness_with_empty_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            status = recomp.check_recomp_readiness(None, data_home=base, search_path=str(base))
+            status = recomp.check_recomp_readiness(
+                None, cache_home=base / "cache", data_home=base / "data", search_path=str(base)
+            )
             self.assertFalse(status.has_supported_windows_exe)
             self.assertFalse(status.has_cached_binary)
             self.assertFalse(status.can_launch)

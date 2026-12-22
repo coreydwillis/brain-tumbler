@@ -49,13 +49,18 @@ public enum RecompEngine {
     }
 
     /// Computes lowercase hex SHA-256 by streaming in 1 MiB chunks.
+    /// Returns nil on any open or read error rather than hashing a partial file.
     public static func sha256(of file: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
-        while true {
-            guard let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty else { break }
-            hasher.update(data: chunk)
+        do {
+            while true {
+                guard let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty else { break }
+                hasher.update(data: chunk)
+            }
+        } catch {
+            return nil
         }
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()

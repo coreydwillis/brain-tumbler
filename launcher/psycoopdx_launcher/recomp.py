@@ -76,6 +76,13 @@ def is_supported_windows_exe(path: Path) -> bool:
     return sha256_file(path) == EXPECTED_WINDOWS_EXE_SHA256
 
 
+def default_cache_home() -> Path:
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    if xdg:
+        return Path(xdg)
+    return Path.home() / ".cache"
+
+
 def default_data_home() -> Path:
     xdg = os.environ.get("XDG_DATA_HOME")
     if xdg:
@@ -83,8 +90,8 @@ def default_data_home() -> Path:
     return Path.home() / ".local" / "share"
 
 
-def recomp_binary_path(data_home: Path | None = None) -> Path:
-    base = data_home if data_home is not None else default_data_home()
+def recomp_binary_path(cache_home: Path | None = None) -> Path:
+    base = cache_home if cache_home is not None else default_cache_home()
     return base / "brain-tumbler" / "recomp" / "psychonauts"
 
 
@@ -103,10 +110,11 @@ def missing_toolchain_tools(search_path: str | None = None) -> tuple[str, ...]:
 
 def check_recomp_readiness(
     windows_game_dir: Path | None,
+    cache_home: Path | None = None,
     data_home: Path | None = None,
     search_path: str | None = None,
 ) -> RecompReadiness:
-    bin_path = recomp_binary_path(data_home)
+    bin_path = recomp_binary_path(cache_home)
     save_dir = recomp_save_dir(data_home)
     has_bin = bin_path.is_file() and os.access(bin_path, os.X_OK)
     has_exe = False
