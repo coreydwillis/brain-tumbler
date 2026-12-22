@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.9.0" date="2026-12-21">
+      <description>
+        <p>The multiplayer menus take a controller and the mouse, and their keys no longer reach the game. Joining from Discord or an invite link is handled while the game is running. Large and sitting characters are raised or scaled so they stay out of the floor and on the screen, and Psychonauts Launcher can open the multiplayer menu.</p>
+      </description>
+    </release>
     <release version="1.8.0" date="2026-12-21">
       <description>
         <p>Builds out the in-game multiplayer menu: Join opens on the online room list with local games and join by code, Choose a Character shows your pick on the brain, turning, and Host has the game mode, world, room name, password and a Rules list. The menu remembers your choices.</p>

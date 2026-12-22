@@ -139,7 +139,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 
 ## Works Great With
 
-- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher)** fixes resolution, controller, and display problems in the original game. psycoopdx automatically uses your Psychonauts Launcher settings when both are installed. Its next version can also install psycoopdx and start multiplayer with a switch.
+- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher)** fixes resolution, controller, and display problems in the original game. psycoopdx automatically uses your Psychonauts Launcher settings when both are installed. From 1.2.0, the launcher can also install psycoopdx and start multiplayer with a switch.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog)** is a GOG game library app for Linux, Mac, and Windows that can install and launch psycoopdx for you.
 
 ## Documentation
