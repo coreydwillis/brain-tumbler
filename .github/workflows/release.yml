@@ -1,5 +1,7 @@
 name: Release
 
+# A v* tag publishes a pre-release. Running this by hand makes a draft for testing, which only
+# people who can edit the repository see.
 on:
   push:
     tags:
@@ -52,6 +54,16 @@ jobs:
         run: |
           chmod +x ./packaging/arch.sh
           ./packaging/arch.sh
+      - name: Keep the files for a test build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-build-linux
+          path: |
+            out/*.flatpak
+            out/*.deb
+            out/*.pkg.tar.zst
+          if-no-files-found: error
       - name: Upload Linux release assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -70,6 +82,14 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Build macOS SwiftUI .dmg
         run: chmod +x platforms/macos/build.sh && ./platforms/macos/build.sh
+      - name: Keep the files for a test build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-build-macos
+          path: |
+            platforms/macos/out/*.dmg
+          if-no-files-found: error
       - name: Upload macOS release asset
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -99,6 +119,15 @@ jobs:
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "PsychonautsLauncher.exe")) { throw "Executable left behind after uninstall" }
+      - name: Keep the files for a test build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-build-windows
+          path: |
+            platforms/windows/out/*_Windows_Setup.exe
+            platforms/windows/out/*_Windows_Setup.exe.sha256
+          if-no-files-found: error
       - name: Upload Windows release assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -107,3 +136,22 @@ jobs:
           files: |
             platforms/windows/out/*_Windows_Setup.exe
             platforms/windows/out/*_Windows_Setup.exe.sha256
+
+  draft:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-build-*
+          path: files
+          merge-multiple: true
+      - name: Make a draft release for testing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "test-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" files/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease \
+            --title "Test build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --notes "For testing only. Don't publish this draft. Built from $GITHUB_SHA."

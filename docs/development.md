@@ -115,7 +115,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 
 - **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Windows, builds the Windows Setup, checks the controller proxy, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
 - **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests and the gameplay script on Linux, builds the macOS app, takes a picture of each tab on macOS and Linux, validates the Flatpak manifest, and runs Windows UI checks.
-- **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Every release is published as a pre-release. After testing it, edit the release on GitHub and untick **Set as a pre-release** to offer it to players.
+- **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Every release is published as a pre-release. After testing it, edit the release on GitHub and untick **Set as a pre-release** to offer it to players. To test a build without publishing it, run the workflow by hand from the **Actions** tab. That makes a draft release, which only people who can edit the repository see. Delete the draft when you're done.
 
 ## Environment Variables
 
