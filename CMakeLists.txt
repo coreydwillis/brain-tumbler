@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 1.9.0 LANGUAGES C CXX)
+project(psycoopdx VERSION 1.9.1 LANGUAGES C CXX)
+
+# Shown on the brain, so players can see which version is running
+add_compile_definitions(PSYCOOPDX_VERSION="${PROJECT_VERSION}")
 
 include(FetchContent)
 

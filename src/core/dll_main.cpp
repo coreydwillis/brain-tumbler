@@ -1213,7 +1213,7 @@ void tick_win32_game_frame() {
     }
     // The game's journal and pause menu fill the screen, so the HUD makes way for them.
     if (game_menu && s.hotkeys.leave_confirm_sec <= 0.0f) panel = ModeHudPanel{};
-    g_win_hud.set_status_line(game_menu ? std::string() : build_coop_status_line(s.net, s.gamemode));
+    g_win_hud.set_status_line(game_menu ? std::string() : build_coop_status_line(s.net, s.gamemode) + s.brain_menu.status_note());
     g_win_hud.set_mode_panel(panel);
     g_win_hud.set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
     g_win_hud.set_chat_overlay(chat_state);

@@ -114,15 +114,14 @@ enum Starter {
         return box.value
     }
 
-    /// Installs an update when the player has automatic updates on, or asked for this version in
-    /// the game. True when the updated app has been started, so this copy should exit.
+    /// Checks for an update, and installs it only when the player asked for that version in the
+    /// game. True when the updated app has been started, so this copy should exit.
     static func updateIfWanted() -> Bool {
         let current = currentTag
         let before = readIni(settingsDir.appendingPathComponent("update-status.ini"))
         let previous = before["current"] ?? ""
         let justUpdated = !previous.isEmpty && Updates.isOutdated(current: previous, latest: current)
         let choices = readIni(settingsDir.appendingPathComponent("in-game-menu.ini"))
-        let automatic = choices["auto_update"] != "0"
         let asked = choices["install_update"] ?? ""
 
         guard let checked = wait(10, { try await Updates.check(currentTag: current) }) else {
@@ -138,7 +137,7 @@ enum Starter {
             writeStatus(current: current, latest: "", state: justUpdated ? "installed" : "up_to_date")
             return false
         }
-        guard automatic || asked == update.tag else {
+        guard asked == update.tag else {
             writeStatus(current: current, latest: update.tag, state: "available")
             return false
         }
