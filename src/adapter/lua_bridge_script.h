@@ -8068,6 +8068,13 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
     if __psycoop_own_warp == nil then __psycoop_own_warp = 0 end
     if __psycoop_trail == nil then __psycoop_trail = {} end
 
+    function __psycoop_norm_map(m)
+        if type(m) ~= "string" then return "" end
+        if strupper then m = strupper(m) end
+        if gsub then m = gsub(m, "_NIGHT$", "") end
+        return m
+    end
+
     if LoadNewLevel and not __psycoop_orig_load_level then
         __psycoop_orig_load_level = LoadNewLevel
         LoadNewLevel = function(...)
@@ -8075,17 +8082,22 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
             local to = arg[1]
             if type(to) == "string" and strupper then to = strupper(to) end
             -- The main menu (STMU) is always open, so anyone can quit
-            if lock ~= "" and __psycoop_own_warp ~= 1 and type(to) == "string" and
-               to ~= lock and not (strfind and strfind(to, "STMU", 1, 1)) then
+            local lockNorm = __psycoop_norm_map(lock)
+            local toNorm = __psycoop_norm_map(to)
+            if lockNorm ~= "" and __psycoop_own_warp ~= 1 and type(to) == "string" and
+               toNorm ~= lockNorm and not (strfind and strfind(to, "STMU", 1, 1)) then
+                local cur = __psycoop_level or ""
+                local curNorm = __psycoop_norm_map(cur)
+                local target = (curNorm == lockNorm and cur ~= "") and cur or lock
                 local back = __psycoop_trail[3] or __psycoop_trail[2]
-                if back and saved and __psycoop_level == lock then
+                if back and saved and curNorm == lockNorm then
                     if not saved.Global then saved.Global = {} end
-                    saved.Global.psycoopBackMap = lock
+                    saved.Global.psycoopBackMap = target
                     saved.Global.psycoopBackX = back.x
                     saved.Global.psycoopBackY = back.y
                     saved.Global.psycoopBackZ = back.z
                 end
-                arg[1] = lock
+                arg[1] = target
             end
             return __psycoop_call_exact(__psycoop_orig_load_level, arg)
         end
@@ -8096,7 +8108,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
         if not Global or not Global.player or not GetPosition or (__psycoop_level_age or 0) < 40 then return end
         local g = saved and saved.Global
         if g and g.psycoopBackMap then
-            if g.psycoopBackMap == __psycoop_level and g.psycoopBackX and g.psycoopBackY and g.psycoopBackZ then
+            if __psycoop_norm_map(g.psycoopBackMap) == __psycoop_norm_map(__psycoop_level) and g.psycoopBackX and g.psycoopBackY and g.psycoopBackZ then
                 __psycoop_teleport_local(g.psycoopBackX, g.psycoopBackY + 20, g.psycoopBackZ)
                 __psycoop_hud_msg("[psycoopdx] You can't leave the map during this round.")
             end

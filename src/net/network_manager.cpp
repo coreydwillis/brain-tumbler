@@ -2140,6 +2140,10 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Psychic Battle Royale";
         return true;
     }
+    if (mode == "figment_hunt" || mode == "figmenthunt" || mode == "figment" || mode == "figments") {
+        if (out_mode_label) *out_mode_label = "Figment Hunt";
+        return true;
+    }
     return false;
 }
 
