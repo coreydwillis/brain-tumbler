@@ -10,9 +10,15 @@ import UniformTypeIdentifiers
 /// macOS hands a psycoop:// or Discord link that opened the app over as an Apple event
 final class LinkCatcher: NSObject {
     var link: String?
+    var onLiveLink: ((String) -> Void)?
 
     @objc func handle(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
-        link = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue
+        guard let url = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else { return }
+        if let onLiveLink {
+            onLiveLink(url)
+        } else {
+            link = url
+        }
     }
 }
 
@@ -62,11 +68,37 @@ enum PsyCoopDXMain {
         let checkUpdates = join == nil && !discordLaunch && chosenGame == nil
         if checkUpdates && Starter.updateIfWanted() { exit(0) }
         guard let appURL = gameApp(chosen: chosenGame) else { exit(1) }
-        if let error = Starter.startGame(appURL: appURL, join: join, checkedUpdates: checkUpdates) {
-            alert("Couldn't start Psychonauts", error)
+        switch Starter.startGame(appURL: appURL, join: join, checkedUpdates: checkUpdates) {
+        case .failure(let error):
+            alert("Couldn't start Psychonauts", error.localizedDescription)
             exit(1)
+        case .success(let gameProcess):
+            // Keep this accessory starter alive until Psychonauts exits. Under LaunchServices,
+            // exiting immediately causes launchd to SIGKILL child processes in this app's job.
+            catcher.onLiveLink = { liveLink in
+                guard !DiscordJoin.isDiscordLaunchArg(liveLink), !Starter.isMenuLink(liveLink) else { return }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    if !JoinRequest.give(liveLink, folder: Starter.settingsDir) {
+                        DispatchQueue.main.async {
+                            alert("Psychonauts is already running",
+                                  "It didn't take the invite. Close the game, then open the invite again.")
+                        }
+                    }
+                }
+            }
+            gameProcess.terminationHandler = { _ in
+                DispatchQueue.main.async {
+                    NSApplication.shared.terminate(nil)
+                }
+            }
+            if !gameProcess.isRunning {
+                exit(0)
+            }
+            withExtendedLifetime(catcher) {
+                app.run()
+            }
+            exit(0)
         }
-        exit(0)
     }
 
     /// The Psychonauts app the old launcher used, or the usual one. Asks for it when it isn't there.
