@@ -256,6 +256,7 @@ static void set_linux_mp_no_pause_menu(bool enable) {
 struct LinuxPad {
     void* joystick = nullptr;
     PadButtonFilter buttons;
+    std::array<PadButtonFilter, 4> hats;
     PadAxisFilter axes;
 };
 static std::array<LinuxPad, PadInput::kPads>& linux_pads() {
@@ -1195,7 +1196,9 @@ extern "C" std::int16_t SDL_JoystickGetAxis(void* joystick, int axis) {
 
 extern "C" std::uint8_t SDL_JoystickGetHat(void* joystick, int hat) {
     const std::uint8_t value = psycoop::real_joy_hat(joystick, hat);
-    return psycoop::find_linux_pad(joystick) && psycoop::overlay_mouse().capturing() ? std::uint8_t{0} : value;
+    auto* pad = psycoop::find_linux_pad(joystick);
+    if (!pad || hat < 0 || hat >= static_cast<int>(pad->hats.size())) return value;
+    return pad->hats[static_cast<std::size_t>(hat)].apply_hat(psycoop::overlay_mouse().capturing(), value);
 }
 
 extern "C" int access(const char* pathname, int mode) noexcept {

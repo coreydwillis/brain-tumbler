@@ -160,6 +160,8 @@ public:
     static constexpr float kPollSec = 0.1f;
     static constexpr float kRequestPollSec = 1.0f;
     static constexpr float kJoinAgainSec = 30.0f;
+    static constexpr float kStarterEchoSec = 40.0f; // a starter waits up to 15 seconds for Discord, then 20 for the game
+    static constexpr float kDiscordEchoSec = 5.0f;
     static constexpr float kJumpTimeoutSec = 10.0f;  // the jump takes about 5 seconds
     static constexpr float kLanGameSec = 6.0f;       // forget a LAN game this long after its last beacon
     static constexpr float kOnlineRefreshSec = 5.0f;
@@ -209,14 +211,24 @@ public:
                 bad_invite_ = !pending_join_;
             }
             cfg_.join_invite.clear();
-            take_join_request(join_request_file_); // one left by a start that never reached a game
+            // One a second start left while this game was still loading
+            if (std::string invite = take_join_request(join_request_file_); !invite.empty()) request_join(invite, true);
         }
     }
 
     // Joins a room from an invite that arrives while the game runs: a Join in Discord, or an invite
     // link opened during play. It leaves the current game first. A host with other players has to
     // press Join twice, because it closes their game too.
-    void request_join(const std::string& invite) {
+    //
+    // One Join in Discord can arrive twice, straight from Discord and from a starter that Discord also
+    // opened (`from_starter`), so the same invite from the other source is dropped for a while.
+    void request_join(const std::string& invite, bool from_starter = false) {
+        if (invite == "psycoop://menu") return; // a starter asking whether a game is running
+        const float window = from_starter ? kStarterEchoSec : kDiscordEchoSec;
+        if (invite == last_request_ && from_starter != last_from_starter_ && last_request_sec_ < window) return;
+        last_request_ = invite;
+        last_from_starter_ = from_starter;
+        last_request_sec_ = 0.0f;
         requested_ = invite;
     }
 
@@ -269,8 +281,9 @@ public:
         request_poll_sec_ += dt;
         if (request_poll_sec_ >= kRequestPollSec) {
             request_poll_sec_ = 0.0f;
-            if (std::string invite = take_join_request(join_request_file_); !invite.empty()) request_join(invite);
+            if (std::string invite = take_join_request(join_request_file_); !invite.empty()) request_join(invite, true);
         }
+        last_request_sec_ += dt;
         if (requested_) handle_join_request(net, adapter);
         bool offline = net.role() == NetworkRole::Disconnected;
         const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
@@ -1417,6 +1430,9 @@ private:
     bool bad_invite_ = false;
     std::string join_request_file_;
     std::optional<std::string> requested_; // an invite that arrived while the game runs
+    std::string last_request_;             // to notice the same Join arriving twice
+    bool last_from_starter_ = false;
+    float last_request_sec_ = 0.0f;
     float request_poll_sec_ = 0.0f;
     float join_again_sec_ = 0.0f;          // a host can press Join again this long to close the game
     std::string join_again_room_;

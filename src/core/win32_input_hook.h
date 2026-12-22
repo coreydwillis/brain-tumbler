@@ -89,6 +89,7 @@ inline DWORD WINAPI hooked_xinput_get_state(DWORD user, void* state) {
     if (user >= PadInput::kPads) return result;
     if (result != ERROR_SUCCESS || !state) {
         pad_input().set(user, 0);
+        filters[user] = {}; // a controller plugged in again starts fresh
         return result;
     }
     auto* bytes = static_cast<std::uint8_t*>(state);

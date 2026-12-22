@@ -617,12 +617,16 @@ void test_join_while_running() {
     host.menu.request_join(invite);
     host.frames(2);
     PSY_CHECK(host.net.role() == NetworkRole::Host && said(host, "Press Join again"));
+    // The same click arriving through a starter too isn't a second press
+    host.menu.request_join(invite, true);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
     host.menu.request_join(invite);
     host.frames(2);
     PSY_CHECK(host.net.role() == NetworkRole::Disconnected);
     friend_net.stop();
 
-    // An invite a second start left: taken once, and one from before the game started is dropped
+    // An invite a second start left: taken once, and an old one is dropped
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_join_request.txt").string();
     const auto leave = [&](const std::string& text) {
         FILE* f = std::fopen(file.c_str(), "wb");
@@ -630,12 +634,22 @@ void test_join_while_running() {
         std::fclose(f);
     };
     leave(invite + "\n");
-    BrainMenu fresh;
-    fresh.set_join_request_file(file);
+    std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now() - std::chrono::minutes(5));
+    PSY_CHECK(take_join_request(file).empty() && !std::filesystem::exists(file));
+    // One left while the game was still starting is joined
+    leave(invite + "\n");
     CoopConfig menu_cfg = base_config(27971);
     menu_cfg.mode = "menu";
-    fresh.configure(menu_cfg, [](const CoopConfig&) { return true; });
+    Player late(base_config(27971));
+    late.menu.set_join_request_file(file);
+    late.menu.configure(menu_cfg, [&](const CoopConfig& c) { late.started.push_back(c); return false; });
     PSY_CHECK(!std::filesystem::exists(file));
+    late.frames(3);
+    PSY_CHECK(late.started.size() == 1 && late.started[0].room_code == "CAMP-482");
+    // A starter asking whether a game is running gets its answer, and nothing else happens
+    leave("psycoop://menu\n");
+    late.frames(20);
+    PSY_CHECK(!std::filesystem::exists(file) && late.started.size() == 1 && !said(late, "Couldn't read"));
     Player r(base_config(27972));
     r.menu.set_join_request_file(file);
     leave(invite + "\n");

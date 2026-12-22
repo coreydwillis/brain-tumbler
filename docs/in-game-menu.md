@@ -97,7 +97,7 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 - An on-screen keyboard, and opening the `F2` menu from a controller ([#139](https://github.com/coreydwillis/psycoopdx/issues/139))
 - Ping, recent and favorite rooms in the online list ([#140](https://github.com/coreydwillis/psycoopdx/issues/140))
 - Each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
-- A Discord Join while the game is already running, and the other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
+- The other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
 - Dedicated servers ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
 
 ## How It Works

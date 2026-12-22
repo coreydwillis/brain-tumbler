@@ -38,6 +38,8 @@ namespace PsyCoopDX
             if (discordLaunch && joinInvite == null)
                 joinInvite = Starter.WaitForDiscordInvite(TimeSpan.FromSeconds(15));
 
+            // No invite came, and a running game hears about the Join from Discord itself
+            if (discordLaunch && joinInvite == null && Starter.IsGameRunning()) return 0;
             if (joinInvite != null)
             {
                 var given = Starter.GiveToRunningGame(joinInvite);

@@ -76,6 +76,11 @@ public:
         return (apply(hide, down ? (down_ | bit) : (down_ & ~bit)) & bit) != 0;
     }
 
+    // A D-pad that reports all its directions at once
+    std::uint8_t apply_hat(bool hide, std::uint8_t directions) {
+        return static_cast<std::uint8_t>(apply(hide, directions));
+    }
+
 private:
     std::uint32_t down_ = 0;
     std::uint32_t hidden_ = 0;

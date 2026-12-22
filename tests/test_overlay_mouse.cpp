@@ -296,6 +296,14 @@ static void test_menu_rows() {
     PSY_CHECK(quick_menu_row("Friendly Fire (PvP): ON").tone == QuickMenuRow::Tone::OnRisky);
 }
 
+// A D-pad held while a panel closes stays hidden until it's let go
+static void test_hat_filter() {
+    PadButtonFilter hat;
+    PSY_CHECK(hat.apply_hat(false, 1) == 1 && hat.apply_hat(true, 1) == 1); // held from before keeps working
+    PSY_CHECK(hat.apply_hat(true, 4) == 0 && hat.apply_hat(false, 4) == 0);
+    PSY_CHECK(hat.apply_hat(false, 0) == 0 && hat.apply_hat(false, 4) == 4);
+}
+
 // The hints name what the player used last
 static void test_hint_device() {
     HintDevice hints;
@@ -330,5 +338,6 @@ int main() {
     test_game_menu_probe();
     test_menu_rows();
     test_hint_device();
+    test_hat_filter();
     std::cout << "test_overlay_mouse: ok\n";
 }

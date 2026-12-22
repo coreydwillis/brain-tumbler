@@ -7,6 +7,7 @@
 
 #include "core/config.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -65,14 +66,16 @@ inline std::string join_request_path() {
     return dir.empty() ? std::string() : (std::filesystem::path(dir) / "join-request.txt").string();
 }
 
-// The invite in the file, which is deleted. Empty when there's none, or it couldn't be deleted (it
-// would be joined again and again).
+// The invite in the file, which is deleted. Empty when there's none, when it's more than a minute old
+// (no starter waits that long), or when it couldn't be deleted (it would be joined again and again).
 inline std::string take_join_request(const std::string& path) {
     if (path.empty()) return {};
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec) || ec) return {};
+    const auto written = std::filesystem::last_write_time(path, ec);
+    const bool old = ec || std::filesystem::file_time_type::clock::now() - written > std::chrono::seconds(60);
     std::string invite;
-    {
+    if (!old) {
         std::ifstream in(path, std::ios::binary);
         char buf[512] = {};
         in.read(buf, sizeof(buf));

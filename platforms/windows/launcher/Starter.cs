@@ -139,7 +139,7 @@ namespace PsyCoopDX
             return GiveToRunningGame(invite, SettingsDir, IsGameRunning(), TimeSpan.FromSeconds(20));
         }
 
-        static bool IsGameRunning()
+        public static bool IsGameRunning()
         {
             var found = System.Diagnostics.Process.GetProcessesByName("Psychonauts");
             foreach (var p in found) p.Dispose();

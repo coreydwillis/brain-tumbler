@@ -47,6 +47,8 @@ enum PsyCoopDXMain {
         _ = DiscordJoin.registerLaunchHandler()
         if discordLaunch && join == nil { join = Starter.waitForDiscordInvite() }
 
+        // No invite came, and a running game hears about the Join from Discord itself
+        if discordLaunch && join == nil && gameIsRunning() { exit(0) }
         if let invite = join, gameIsRunning() {
             if JoinRequest.give(invite, folder: Starter.settingsDir) { exit(0) }
             alert("Psychonauts is already running",
