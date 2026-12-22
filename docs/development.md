@@ -95,8 +95,8 @@ Outputs `platforms/windows/out/Psychonauts_Launcher_<version>_Windows_Setup.exe`
 
 ## Continuous Integration
 
-- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Linux and Windows, builds the Windows Setup, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
-- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, builds the macOS SwiftUI frontend, checks the Linux GTK UI under Xvfb, validates the Flatpak manifest, and runs Windows UI checks.
+- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Windows, builds the Windows Setup, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
+- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests on Linux, builds the macOS SwiftUI frontend, checks the Linux GTK UI under Xvfb, validates the Flatpak manifest, and runs Windows UI checks.
 - **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Tags containing `-` are published as prereleases.
 
 ## Environment Variables
