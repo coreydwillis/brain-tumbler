@@ -42,6 +42,7 @@ All three then do the same steps:
 | Effects on other players | [Effects on Other Players](#effects-on-other-players) |
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
+| Psychonauts Launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 
@@ -175,7 +176,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 ## Cheats, Tweaks and Fixes
 
-[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) and psycoopdx have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md), which is identical in both repositories. Change both copies, then run `python scripts/sync_tweaks.py` here.
+[Psychonauts Launcher](../psychonauts-launcher/README.md) and psycoopdx have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
 
