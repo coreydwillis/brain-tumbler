@@ -179,7 +179,7 @@ const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::
         {"potato_fuse", GameMode::HotPotato, "First Fuse", "s", 8, 30, 1, 15},
         {"potato_shrink", GameMode::HotPotato, "Fuse Shrinks Each Wave By", "s", 0, 5, 0.5f, 2.5f},
         {"koth_move", GameMode::KingOfTheMind, "Beacon Moves Every", "s", 10, 90, 5, 30},
-        {"lava_rise", GameMode::FloorIsLava, "Lava Rises Each Wave By", " units", 20, 150, 5, 65},
+        {"lava_rise", GameMode::FloorIsLava, "Lava Rise Per Wave (0 Fits the Map)", " units", 0, 600, 10, 0},
         {"lava_rest", GameMode::FloorIsLava, "Rest Between Waves", "s", 3, 15, 1, 6},
         {"lava_time", GameMode::FloorIsLava, "Lava Stays For", "s", 3, 15, 1, 5},
         {"zone_start", GameMode::BattleRoyale, "Safe Zone Starts At", " units", 1000, 6000, 200, 2800},
@@ -678,6 +678,7 @@ void GameModeManager::reset_session() {
     present_.fill({});
     left_.clear();
     party_deck_.clear();
+    lava_stood_y_.clear();
     hunt_deck_.clear();
     playlist_skipped_.clear();
     active_arena_level_.clear();
@@ -896,7 +897,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
                      std::to_string(crown_score_goal_) + " pts wins! Host presses F10!";
     } else if (mode == GameMode::FloorIsLava) {
         mode_name = "floor_is_lava";
-        mode_brief = "Floor Is Lava: Climb to high ground before each Psychic Lava wave erupts! +30 pts per wave survived, +150 pts to last Psychonaut standing! Host presses F10!";
+        mode_brief = "Floor Is Lava: Climb to high ground before each Psychic Lava wave erupts! +30 pts per wave survived, +40 for knocking someone in, +150 pts to last Psychonaut standing! Host presses F10!";
     } else if (mode == GameMode::FreezeTag) {
         mode_name = "freeze_tag";
         mode_brief = "Psychic Freeze Tag: Taggers freeze Runners in stasis (+25 pts)! Unfrozen teammates touch frozen allies to thaw them (+25 pts)! Host presses F10!";
@@ -3812,6 +3813,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
             lava_ground_y_ = anchor.y;
             lava_ground_level_ = pending_arena_reanchor_level_;
             lava_y_ = lava_base_y_ + 55.0f;
+            scan_lava_height(adapter);
             g.set("lavaY", static_cast<double>(lava_y_));
         } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
             build_race_course(net, adapter);
@@ -5347,6 +5349,44 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
     }
 }
 
+void GameModeManager::scan_lava_height(EngineAdapter* adapter) {
+    const std::string text = adapter ? adapter->read_highest_collectible() : std::string();
+    float y = 0.0f;
+    lava_item_known_ = std::sscanf(text.c_str(), "%f", &y) == 1 && std::isfinite(y) && std::fabs(y) < 1.0e6f;
+    lava_item_y_ = lava_item_known_ ? y : 0.0f;
+}
+
+// Anyone who stands still somewhere has shown that players can get there.
+void GameModeManager::learn_lava_height(const CoopNetworkManager& net, float dt_seconds, const std::string& level) {
+    const auto& players = net.session().network_players();
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const bool playing = mode_player(net, i) && !is_player_caught(net, i) && net.has_player_state(i) &&
+                             players[i].level_code == level;
+        const float y = playing ? net.latest_player_state(i).position.y : 0.0f;
+        if (!playing || std::fabs(y - lava_still_y_[i]) > 10.0f) {
+            lava_still_y_[i] = y;
+            lava_still_sec_[i] = 0.0f;
+            continue;
+        }
+        lava_still_sec_[i] += dt_seconds;
+        if (lava_still_sec_[i] < 0.75f) continue;
+        const auto [it, added] = lava_stood_y_.try_emplace(lava_height_key(net, level), y);
+        if (!added) it->second = std::max(it->second, y);
+    }
+}
+
+std::string GameModeManager::lava_height_key(const CoopNetworkManager& net, const std::string& level) {
+    return level + "/" + std::to_string(net.gravity_pct()) + "/" + std::to_string(net.player_speed_pct()) + "/" +
+           std::to_string(net.player_scale_pct());
+}
+
+float GameModeManager::lava_top(const CoopNetworkManager& net, const std::string& level) const {
+    // Collectibles float about a metre and a half up. Without any to go by, 4.6 m is a fair climb on most maps.
+    float top = lava_item_known_ ? lava_item_y_ - 150.0f : lava_base_y_ + 460.0f;
+    if (const auto it = lava_stood_y_.find(lava_height_key(net, level)); it != lava_stood_y_.end()) top = std::max(top, it->second - 40.0f);
+    return std::max(top, lava_base_y_ + 155.0f);
+}
+
 void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
                                           EngineAdapter* adapter,
                                           const std::string& arena_level,
@@ -5391,6 +5431,15 @@ void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
         lava_base_y_ = found_y ? std::min(min_y, lava_ground_y_) : lava_ground_y_;
     }
     lava_y_ = lava_base_y_ + 55.0f;
+    scan_lava_height(adapter);
+    lava_still_sec_.fill(0.0f);
+    reset_hits(net);
+    // Players can knock each other in. The host's own PvP setting comes back when the round ends.
+    if (!bounty_ff_override_active_) {
+        bounty_saved_ff_ = net.friendly_fire();
+        bounty_ff_override_active_ = true;
+    }
+    net.set_friendly_fire(true, adapter);
 
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string("floor_is_lava"));
@@ -5458,6 +5507,8 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
     }
 
     const std::string host_lvl = play_level(net);
+    track_hits(net, dt_seconds);
+    learn_lava_height(net, dt_seconds, host_lvl);
     lava_phase_sec_ -= dt_seconds;
     if (lava_phase_sec_ <= 0.0f) {
         if (!lava_active_) {
@@ -5480,7 +5531,14 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
             }
             ++lava_wave_;
             const float before = lava_y_;
-            lava_y_ = std::min(lava_base_y_ + 460.0f, lava_y_ + settings_[LavaRise]);
+            // Reach the top with a quarter of the round left
+            const float left = lava_top(net, host_lvl) - lava_y_;
+            float rise = settings_[LavaRise];
+            if (rise < 1.0f) {
+                const float waves = std::floor((timer_sec_ - lava_round_duration_sec_ * 0.25f) / (settings_[LavaRest] + settings_[LavaTime]));
+                rise = std::clamp(left / std::max(1.0f, waves), 20.0f, 600.0f);
+            }
+            lava_y_ += std::clamp(rise, 0.0f, std::max(0.0f, left));
             g.set("lavaWave", static_cast<std::int64_t>(lava_wave_));
             g.set("lavaY", static_cast<double>(lava_y_));
             net.send_chat(std::string("Wave cleared (+30 pts)! ") + (lava_y_ > before ? "Lava rises higher" : "Lava stays at its highest") + " for Wave " + std::to_string(lava_wave_) + " in " +
@@ -5496,6 +5554,7 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
     int total_players = 0;
     int alive_count = 0;
     std::uint8_t last_alive = 0xFF;
+    std::vector<std::uint8_t> fallen;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
         ++total_players;
@@ -5513,8 +5572,7 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
         if (!elim && lava_active_ && net.has_player_state(i)) {
             if (net.latest_player_state(i).position.y < lava_y_) {
                 elim = true;
-                pst.set("isCaught", true);
-                net.send_chat(players[i].display_name + " fell into the Psychic Lava!");
+                fallen.push_back(i);
             }
         }
         if (!elim) {
@@ -5523,9 +5581,32 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
         }
     }
 
+    // If it takes everyone who was left at once, whoever got highest wins.
+    if (alive_count == 0 && fallen.size() >= 2) {
+        const auto height = [&](std::uint8_t i) { return net.latest_player_state(i).position.y; };
+        std::sort(fallen.begin(), fallen.end(), [&](std::uint8_t a, std::uint8_t b) { return height(a) > height(b); });
+        if (height(fallen[0]) - height(fallen[1]) > 5.0f) {
+            last_alive = fallen[0];
+            alive_count = 1;
+            fallen.erase(fallen.begin());
+        }
+    }
+    for (const std::uint8_t i : fallen) {
+        net.session().player_sync_table(i).set("isCaught", true);
+        const std::uint8_t pusher = knockout_credit(net, i);
+        if (pusher != 0xFF) {
+            add_player_int(net, pusher, "score", 40);
+            add_player_int(net, pusher, "tags", 1);
+            net.send_chat(players[pusher].display_name + " knocked " + players[i].display_name + " into the Psychic Lava! (+40 pts)");
+        } else {
+            net.send_chat(players[i].display_name + " fell into the Psychic Lava!");
+        }
+    }
+
     const bool ended_by_elim = (total_players >= 2 && alive_count <= 1) ||
                                (total_players == 1 && alive_count == 0);
     if (ended_by_elim || timer_sec_ <= 0.0f) {
+        restore_bounty_friendly_fire(net, adapter);
         std::string winner_str = "SURVIVORS";
         if (alive_count == 1 && last_alive < kMaxPlayers) {
             add_player_int(net, last_alive, "score", 150);
@@ -6088,10 +6169,11 @@ void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter
         chosen = (last_chaos_mutator_ % 5) + 1;
     }
     chosen = std::clamp(chosen, 0, 5);
-    // Bounty Hunt and Battle Royale turn PvP on for the round and restore it afterwards.
+    // Bounty Hunt, Battle Royale and Floor Is Lava turn PvP on for the round and restore it afterwards.
     // A mutator changing PvP mid-round would end the round with the wrong setting.
     if (round_in_progress(net) &&
-        (current_mode(net) == GameMode::BountyHunt || current_mode(net) == GameMode::BattleRoyale)) {
+        (current_mode(net) == GameMode::BountyHunt || current_mode(net) == GameMode::BattleRoyale ||
+         current_mode(net) == GameMode::FloorIsLava)) {
         if (adapter) adapter->show_hud_message("[psycoopdx] Chaos mutators can change after this round ends.");
         return;
     }
@@ -6673,7 +6755,7 @@ void GameModeManager::reset_hits(const CoopNetworkManager& net) {
     }
 }
 
-// Who last hit each player still in the round, for knockout credit in Battle Royale and Bounty Hunt.
+// Who last hit each player still in the round, for knockout credit in Battle Royale, Bounty Hunt and Floor Is Lava.
 void GameModeManager::track_hits(const CoopNetworkManager& net, float dt_seconds) {
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -7137,7 +7219,7 @@ ModePowerLoadout GameModeManager::recommended_loadout(GameMode mode, bool is_spe
                 ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Invisibility, "Crown Holder"}
                 : ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Confusion, "Challenger"};
         case GameMode::FloorIsLava:
-            return {PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Telekinesis, "Lava Survivor"};
+            return {PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::PsiBlast, "Lava Survivor"};
         case GameMode::FreezeTag:
             return is_special_role
                 ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Confusion, "Freezer"}

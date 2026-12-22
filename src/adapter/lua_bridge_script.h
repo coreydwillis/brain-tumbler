@@ -2448,9 +2448,13 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     if (in_arena_lvl && mode == GameMode::FloorIsLava && rs == RoundState::Active) {
         const double lava_y = read_sync_double(gst, "lavaY", 0.0);
         if (std::isfinite(lava_y) && std::fabs(lava_y) < 1.0e6) {
-            char lua_buf[128];
-            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_set_lava then __psycoop_set_lava(%.2f, %d) end",
-                          lava_y, read_sync_bool(gst, "lavaActive") ? 1 : 0);
+            std::string out = ",";   // slots that are out, so they can't push anyone
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (read_sync_bool(net.session().player_sync_table(i), "isCaught")) out += std::to_string(i) + ",";
+            }
+            char lua_buf[192];
+            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_set_lava then __psycoop_set_lava(%.2f, %d, '%s') end",
+                          lava_y, read_sync_bool(gst, "lavaActive") ? 1 : 0, out.c_str());
             lava_surface = lua_buf;
         }
     }
@@ -5419,7 +5423,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
-            __psycoop_lava_ent = nil
+            __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
             __psycoop_sky_drop = 0
             __psycoop_sky_drop_ticks = 0
@@ -5998,6 +6002,9 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
         if (__psycoop_ff_iframes or 0) > 0 then return end
         if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
+        -- In Floor Is Lava a hit only pushes. The lava does the rest.
+        local push_only = __psycoop_lava_y and 1 or 0
+        if push_only == 1 and strfind and strfind(__psycoop_lava_out or ",", "," .. id .. ",", 1, 1) then return end
         local aseq = __psycoop_anim_seq_tag(animName)
         if aseq ~= "" and __psycoop_ff_last_seq[id] == aseq then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
@@ -6034,11 +6041,12 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             __psycoop_hit_count = __psycoop_hit_count + 1
             __psycoop_hit_by = id .. ":" .. __psycoop_hit_count
             local p = Global.player
-            __psycoop_hurt_local_player(dmg, 1)
+            if push_only ~= 1 then __psycoop_hurt_local_player(dmg, 1) end
             if SetVelocity then
                 local nx = (dist > 1.0) and (dx / dist) or 1.0
                 local nz = (dist > 1.0) and (dz / dist) or 0.0
-                SetVelocity(p, nx * 460.0, 290.0, nz * 460.0)
+                local push = (push_only == 1) and 700.0 or 460.0
+                SetVelocity(p, nx * push, 290.0, nz * push)
             end
             local tgt = __psycoop_local_avatar or p
             if tgt and SetEntityAuraColor then
@@ -6048,7 +6056,11 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             end
             __psycoop_play_sfx("raz_melee_hit")
             local aname = __psycoop_puppet_names[id] or ("Player " .. id)
-            __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
+            if push_only == 1 then
+                __psycoop_hud_msg("[psycoopdx] " .. aname .. " knocked you back!")
+            else
+                __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
+            end
         end
     end
 )lua";
@@ -7911,30 +7923,64 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
 )lua";
 
 // Floor Is Lava's surface. The game has no lava model that every map loads, so this is the thought
-// bubble, which every map does load, squashed into a wide red sheet that follows the camera.
+// bubble, which every map does load, squashed into a wide red sheet that follows the camera. The
+// bubble is see-through from above, so two more sheets under it thicken the red while it can hurt.
 constexpr const char* kSharedLuaHelperChunkLava = R"lua(
+    __psycoop_lava_ents = {}
+
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
-    function __psycoop_set_lava(y, hot)
+    -- out lists the players who are already out, as ",1,3,".
+    function __psycoop_set_lava(y, hot, out)
         if not __psycoop_lava_y then
             __psycoop_lava_show_y = y - 120
             __psycoop_lava_tries = 0
         end
         __psycoop_lava_y = y
         __psycoop_lava_hot = hot
+        __psycoop_lava_out = out or ","
         __psycoop_lava_paint = 0
     end
 
     function __psycoop_clear_lava()
-        __psycoop_safe_kill(__psycoop_lava_ent)
-        __psycoop_lava_ent = nil
+        local i = 1
+        while i <= 3 do
+            __psycoop_safe_kill(__psycoop_lava_ents[i])
+            i = i + 1
+        end
+        __psycoop_lava_ents = {}
         __psycoop_lava_y = nil
     end
 
-    function __psycoop_make_lava()
-        local ent = __psycoop_spawn_fx_prop('PsyCoopLava', 'characters/thoughtbubble.plb')
+    -- Collectibles are where the game means players to go, so the highest one shows how high they can get
+    function __psycoop_heights_cb(ent)
+        if not ent or type(ent) ~= "table" or not strfind or not strlower then return end
+        if IsDead and IsDead(ent) == 1 then return end
+        local n = strlower(ent.Name or "")
+        if strfind(n, "psycoop", 1, 1) then return end
+        if not (strfind(strlower(ent.Type or ""), "collectibles.", 1, 1) or strfind(n, "figment", 1, 1)
+           or strfind(n, "psicard", 1, 1) or strfind(n, "arrowhead", 1, 1) or strfind(n, "baggage", 1, 1)) then
+            return
+        end
+        local x, y, z = GetPosition(ent)
+        if not x or (x * x + y * y + z * z) < 10.0 then return end
+        if not __psycoop_heights_top or y > __psycoop_heights_top then __psycoop_heights_top = y end
+    end
+
+    function __psycoop_scan_heights()
+        __psycoop_highest_item = ""
+        __psycoop_heights_top = nil
+        if not Global or not Global.player or not GetPosition or not ForEachEntityInRadius then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
+        ForEachEntityInRadius(px, py, pz, 8000, __psycoop_heights_cb)
+        if __psycoop_heights_top then __psycoop_highest_item = "" .. __psycoop_heights_top end
+    end
+
+    function __psycoop_make_lava(i)
+        local ent = __psycoop_spawn_fx_prop('PsyCoopLava_' .. i, 'characters/thoughtbubble.plb')
         if not ent then return nil end
         if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
-        -- Measure the model at its normal size, then make it 120 m across and 12 cm thick
+        -- Measure the model at its normal size, then make it 300 m across and 12 cm thick
         local ex, ey, ez
         if GetBoundingBox then
             local cx, cy, cz
@@ -7943,22 +7989,26 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if not ex or ex < 5 or ex > 500 then ex = 60 end
         if not ey or ey < 5 or ey > 500 then ey = 60 end
         if not ez or ez < 5 or ez > 500 then ez = 60 end
-        if SetScale then SetScale(ent, 6000 / ex, 6 / ey, 6000 / ez) end
+        if SetScale then SetScale(ent, 15000 / ex, 6 / ey, 15000 / ez) end
         return ent
     end
 
     function __psycoop_tick_lava()
         if not __psycoop_lava_y or not SetScale or not SetPosition then return end
         if (__psycoop_level_age or 0) < 30 then return end
-        local ent = __psycoop_lava_ent
-        if not ent or (IsDead and IsDead(ent) == 1) then
-            if __psycoop_lava_tries >= 5 then return end
-            __psycoop_lava_tries = __psycoop_lava_tries + 1
-            ent = __psycoop_make_lava()
-            __psycoop_lava_ent = ent
-            if not ent then return end
-            __psycoop_lava_paint = 0
-            __psycoop_set_ent_visible(ent, 1)
+        local i = 1
+        while i <= 3 do
+            local ent = __psycoop_lava_ents[i]
+            if not ent or (IsDead and IsDead(ent) == 1) then
+                __psycoop_lava_ents[i] = nil
+                -- If one can't be made, the others still move
+                if __psycoop_lava_tries < 9 then
+                    __psycoop_lava_tries = __psycoop_lava_tries + 1
+                    __psycoop_lava_ents[i] = __psycoop_make_lava(i)
+                    __psycoop_lava_paint = 0
+                end
+            end
+            i = i + 1
         end
         -- Rise into place between waves. While it can hurt, it is exactly where the host says.
         local gap = __psycoop_lava_y - __psycoop_lava_show_y
@@ -7971,18 +8021,25 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if GetCameraPosition then x, y, z = GetCameraPosition() end
         if not x and Global and Global.player and GetPosition then x, y, z = GetPosition(Global.player) end
         if not x then return end
-        -- The sheet is 6 units thick above its middle
-        SetPosition(ent, x, __psycoop_lava_show_y - 6, z)
-        if __psycoop_lava_paint <= 0 then
-            __psycoop_lava_paint = 60
-            if __psycoop_lava_hot == 1 then
-                if SetEntityColor then SetEntityColor(ent, 1.0, 0.10, 0.0) end
-                if SetEntityAlpha then SetEntityAlpha(ent, 0.9, 0) end
-            else
-                if SetEntityColor then SetEntityColor(ent, 0.8, 0.15, 0.05) end
-                if SetEntityAlpha then SetEntityAlpha(ent, 0.45, 0) end
+        i = 1
+        while i <= 3 do
+            local ent = __psycoop_lava_ents[i]
+            -- The top sheet is 6 units thick above its middle, and the others are just under it
+            if ent then SetPosition(ent, x, __psycoop_lava_show_y - 6 - (i - 1) * 4, z) end
+            if ent and __psycoop_lava_paint <= 0 then
+                if __psycoop_lava_hot == 1 then
+                    if SetEntityColor then SetEntityColor(ent, 1.0, 0.10, 0.0) end
+                    if SetEntityAlpha then SetEntityAlpha(ent, 0.9, 0) end
+                    __psycoop_set_ent_visible(ent, 1)
+                else
+                    if SetEntityColor then SetEntityColor(ent, 0.8, 0.15, 0.05) end
+                    if SetEntityAlpha then SetEntityAlpha(ent, 0.45, 0) end
+                    __psycoop_set_ent_visible(ent, i == 1 and 1 or 0)
+                end
             end
+            i = i + 1
         end
+        if __psycoop_lava_paint <= 0 then __psycoop_lava_paint = 60 end
         __psycoop_lava_paint = __psycoop_lava_paint - 1
     end
 )lua";

@@ -208,6 +208,8 @@ public:
     virtual std::string read_last_hit_by() const { return {}; }
     // Semicolon-separated grounded map-wide King of the Mind candidate spots ("x,y,z;x,y,z;...")
     virtual std::string read_koth_map_spots() const { return {}; }
+    // Height of the highest collectible within 80 m of the player, as text. Empty if there is none.
+    virtual std::string read_highest_collectible() const { return {}; }
     // Record which remote player slot dealt damage to an enemy/boss so Area-Host shifts aggro fairly
     virtual void note_remote_enemy_attacker(std::uint8_t attacker_index, const std::string& entity_name) {
         std::string clean;

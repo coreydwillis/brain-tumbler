@@ -279,6 +279,42 @@ void test_control_lock() {
     lua_close(L);
 }
 
+// In Floor Is Lava a hit pushes without hurting, and players who are out can't do it
+void test_lava_push() {
+    const std::string chunk = kSharedLuaHelperChunk3;
+    const auto begin = chunk.find("function __psycoop_check_friendly_fire");
+    PSY_CHECK(begin != std::string::npos);
+    const std::string script = R"(
+        strfind, strlower, sqrt = string.find, string.lower, math.sqrt
+        __psycoop_friendly_fire, __psycoop_hit_count, hurt, vx = 1, 0, 0, 0
+        __psycoop_ff_last_seq, __psycoop_puppet_names, Global = {}, {}, {player = {}}
+        function __psycoop_is_combat_or_psi_anim() return 1 end
+        function __psycoop_anim_seq_tag() return "" end
+        function __psycoop_hurt_local_player(d) hurt = hurt + d end
+        function __psycoop_play_sfx() end
+        function __psycoop_hud_msg(m) msg = m end
+        function GetPosition() return 100, 0, 0 end
+        function SetVelocity(p, x) vx = x end
+        function hit(id) __psycoop_ff_iframes, vx = 0, 0 __psycoop_check_friendly_fire(id, 0, 0, 0, 0, "punch") end
+    )" + chunk.substr(begin) + R"(
+        hit(1) assert(hurt == 1 and vx > 0)
+        local usual = vx
+        __psycoop_lava_y, __psycoop_lava_out = 200, ",3,"
+        hit(1) assert(hurt == 1 and vx > usual and __psycoop_hit_by == "1:2")
+        hit(3) assert(vx == 0 and __psycoop_hit_count == 2)
+        hit(13) assert(vx > 0)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_settop(L, 0);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 // The lava rises into place, sits exactly at the host's height while it can hurt, and goes away
 void test_lava_sheet() {
     const std::string script = R"(
@@ -287,7 +323,7 @@ void test_lava_sheet() {
         function __psycoop_spawn_fx_prop()
             spawned = spawned + 1
             if broken == 1 then return nil end
-            ent = {} return ent
+            return {}
         end
         function __psycoop_safe_kill(e) if e then killed = killed + 1 end end
         function __psycoop_set_ent_visible(e, v) e.visible = v end
@@ -301,26 +337,43 @@ void test_lava_sheet() {
         function near(a, b) return a - b < 0.6 and b - a < 0.6 end
         function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
     )" + std::string(kSharedLuaHelperChunkLava) + R"(
+        function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
         __psycoop_set_lava(200, 0) ticks(1)
-        assert(spawned == 1 and ent.visible == 1 and ent.y < 100)
-        assert(ent.sx * 50 == 6000 and near(ent.sy * 40, 6))
+        local ent = top()
+        assert(spawned == 3 and ent.visible == 1 and ent.y < 100)
+        assert(__psycoop_lava_ents[2].visible == 0 and __psycoop_lava_ents[3].visible == 0)
+        assert(ent.sx * 50 == 15000 and near(ent.sy * 40, 6))
         local low = ent.y
         ticks(20) assert(ent.y > low and ent.y < 194)      -- rising
         ticks(300) assert(near(ent.y + 6, 200) and ent.x == 7 and ent.z == 9)
         local calm = ent.a
         __psycoop_set_lava(265, 1) ticks(1)
         assert(ent.y + 6 == 265 and ent.a > calm and ent.r > ent.g)
-        ent.dead = 1 ticks(1) assert(spawned == 2 and ent.y + 6 == 265)
-        __psycoop_clear_lava() assert(killed == 1)
-        ticks(5) assert(spawned == 2)
+        assert(__psycoop_lava_ents[3].visible == 1 and __psycoop_lava_ents[3].y < ent.y)
+        ent.dead = 1 ticks(1) assert(spawned == 4 and top() ~= ent and top().y + 6 == 265)
+        broken = 1 __psycoop_lava_ents[2].dead = 1 __psycoop_set_lava(300, 1) ticks(30)
+        assert(top().y + 6 == 300 and __psycoop_lava_ents[3].y < 300)   -- one is lost, the others still move
+        spawned, broken = 4, 0
+        __psycoop_clear_lava() assert(killed == 2)
+        ticks(5) assert(spawned == 4)
+        -- the highest collectible near the player, and nothing else
+        strfind, strlower = string.find, string.lower
+        local things = {{Type = "Global.Collectibles.Figment", at = 300}, {Name = "PsiCard2", at = 700},
+                        {Name = "Bird", Type = "Global.Characters.Bird", at = 2000}, {Name = "PsyCoopLava_1", at = 3000}}
+        Global = {player = {}}
+        function GetPosition(e) return 5, e.at or 0, 5 end
+        function ForEachEntityInRadius(x, y, z, r, cb) for _, t in ipairs(things) do cb(t) end end
+        __psycoop_scan_heights() assert(tonumber(__psycoop_highest_item) == 700)
+        things = {} __psycoop_scan_heights() assert(__psycoop_highest_item == "")
         broken = 1 __psycoop_set_lava(50, 0) ticks(50)
-        assert(spawned == 7)                               -- stops trying if the model won't load
-        __psycoop_clear_lava() assert(killed == 1)
+        assert(spawned == 13)                              -- stops trying if the model won't load
+        __psycoop_clear_lava() assert(killed == 2)
     )";
     lua_State* L = luaL_newstate();
     luaL_requiref(L, "_G", luaopen_base, 1);
-    lua_pop(L, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    lua_settop(L, 0);
     const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
     if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
     PSY_CHECK(ok);
@@ -377,6 +430,7 @@ static void test_hint_device() {
 int main() {
     test_control_lock();
     test_lava_sheet();
+    test_lava_push();
     test_pointer();
     test_windows();
     test_linux();

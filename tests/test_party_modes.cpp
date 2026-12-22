@@ -26,6 +26,7 @@ namespace {
 struct Game final : EngineAdapter {
     std::string level = "CAMA";
     std::string spots;
+    std::string highest;
     std::string boss;
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
@@ -44,6 +45,7 @@ struct Game final : EngineAdapter {
     void teleport_local_player(const Vec3& p) override { state.position = p; }
     void warp_to_level(const std::string& l) override { level = l; }
     std::string read_koth_map_spots() const override { return spots; }
+    std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
         return true;
@@ -690,7 +692,7 @@ void test_lava_surface() {
     };
     const auto at = [&](int hot) {
         char buf[64];
-        std::snprintf(buf, sizeof(buf), "__psycoop_set_lava(%.2f, %d)", lobby.coordinate("lavaY"), hot);
+        std::snprintf(buf, sizeof(buf), "__psycoop_set_lava(%.2f, %d, ',')", lobby.coordinate("lavaY"), hot);
         return std::string(buf);
     };
     for (std::size_t i = 0; i < 2; ++i) REQUIRE(draw(i).empty());
@@ -717,6 +719,87 @@ void test_lava_surface() {
     gm.stop_round(host, nullptr);
     lobby.run();
     REQUIRE(draw(0).find("__psycoop_clear_lava()") != std::string::npos);
+}
+
+// The lava climbs to just under the highest place players can get to, and they can knock each other in
+void test_lava_climb() {
+    Lobby lobby;
+    auto& host = lobby.net[0];
+    const auto wave = [&](GameModeManager& gm, float rest = 6.1f, float hot = 5.1f) {
+        gm.tick(host, rest, &lobby.game[0]);
+        gm.tick(host, hot, &lobby.game[0]);
+        return lobby.coordinate("lavaY");
+    };
+    const auto stand = [&](std::array<float, 4> y) {
+        for (std::size_t i = 0; i < 4; ++i) lobby.game[i].state.position.y = y[i];
+        lobby.run(20);
+    };
+    {   // Up to 1.5 m under the highest collectible, in even steps, with time left at the top
+        GameModeManager gm;
+        lobby.game[0].highest = "2150";
+        gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+        REQUIRE(host.friendly_fire());
+        stand({1990, 1990, 1990, 1990});
+        const float first = wave(gm);
+        const float step = first - 55.0f;
+        REQUIRE(step > 150.0f && step < 250.0f);
+        REQUIRE(std::fabs(wave(gm) - first - step) < 10.0f);
+        for (int i = 0; i < 9; ++i) wave(gm);
+        REQUIRE(std::fabs(lobby.coordinate("lavaY") - 2000.0f) < 1.0f && lobby.global("timer") >= 40);
+        // Someone finds a higher place, so the lava follows, and the next round knows about it
+        stand({2500, 2500, 2500, 2500});
+        wave(gm);
+        wave(gm);
+        REQUIRE(std::fabs(wave(gm) - 2460.0f) < 1.0f);
+        gm.stop_round(host, &lobby.game[0]);
+        REQUIRE(!host.friendly_fire());   // the host's own setting is back
+        // A place reached in low gravity, or in the last session, doesn't count
+        const auto next_step = [&] {
+            stand({0, 0, 0, 0});
+            gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+            stand({1990, 1990, 1990, 1990});
+            const float rise = wave(gm) - 55.0f;
+            gm.stop_round(host, nullptr);
+            return rise;
+        };
+        REQUIRE(next_step() > step + 30.0f);
+        host.set_physics_modifiers(50, 100);
+        REQUIRE(std::fabs(next_step() - step) < 10.0f);
+        host.set_physics_modifiers(100, 100);
+        gm.reset_session();
+        REQUIRE(std::fabs(next_step() - step) < 10.0f);
+    }
+    {   // A set rise still works
+        GameModeManager gm;
+        lobby.game[0].highest.clear();
+        gm.set_setting(host, GameModeManager::LavaRise, 65.0f);
+        gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+        const float before = lobby.coordinate("lavaY");
+        stand({9000, 9000, 9000, 9000});
+        REQUIRE(std::fabs(wave(gm) - before - 65.0f) < 0.01f);
+        gm.stop_round(host, nullptr);
+    }
+    {   // Knocked in: credit for the player who did it. The last two fall together, and the higher one wins.
+        GameModeManager gm;
+        stand({0, 0, 0, 0});
+        lobby.spread_out();
+        lobby.place(2, 5300.0f);   // in reach of Player1
+        gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+        stand({500, 500, 500, 500});
+        gm.tick(host, 6.1f, &lobby.game[0]);
+        lobby.game[1].state.anim_name = "anims/raz_melee_punch.jan#1";
+        lobby.game[2].hit_by = "1:1";
+        lobby.game[2].state.position.y = -200.0f;
+        lobby.run(20);
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(lobby.flag(2, "isCaught") && lobby.number(1, "score") == 40);
+        lobby.game[1].state.anim_name.clear();
+        stand({-200, -100, -200, -300});
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(gm.round_state(host) == RoundState::Ended && !host.friendly_fire());
+        REQUIRE(lobby.text("winner") == "Player1" && lobby.flag(0, "isCaught") && !lobby.flag(1, "isCaught"));
+        gm.stop_round(host, nullptr);
+    }
 }
 
 void test_round_starts(Lobby& lobby) {
@@ -947,6 +1030,7 @@ void test_shared_options(Lobby& lobby) {
 int main() {
     test_hangout_to_story();
     test_lava_surface();
+    test_lava_climb();
     Lobby lobby;
     test_roles_and_ties(lobby);
     test_race_course(lobby);
