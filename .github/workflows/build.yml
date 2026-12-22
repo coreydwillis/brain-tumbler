@@ -9,8 +9,44 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # A merge to main with exactly the files a pull request already passed with has
+  # nothing new to test. Anything else, like a direct push, gets the full build.
+  already-tested:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      skip: ${{ steps.compare.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 2
+      - name: Compare with the merged pull request
+        id: compare
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if head=$(git rev-parse -q --verify 'HEAD^2') && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$head^{tree}")" ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || passed=0
+            if [ "$passed" -gt 0 ]; then skip=true; fi
+          fi
+          echo "Skip the build: $skip"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   build-core-linux:
+    needs: already-tested
+    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -27,6 +63,9 @@ jobs:
           path: build/psycoop_relay
 
   build-linux-preload-x86:
+    needs: already-tested
+    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -77,11 +116,14 @@ jobs:
           path: out/PsyCoopDX_*_Linux.flatpak
           if-no-files-found: error
 
-  tests-windows:
+  build-win32:
+    needs: already-tested
+    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Build
+      - name: Build dinput8.dll, the relay and the tests
         run: |
           cmake -B build -A Win32
           cmake --build build --config Release --parallel
@@ -94,14 +136,9 @@ jobs:
           $out = & $exe.FullName
           $out
           if ($LASTEXITCODE -ne 0 -or ($out -match "skipped")) { throw "The live Discord check didn't run" }
-
-  build-win32:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build PsyCoopDX.exe (the starter), dinput8.dll, and Setup installer
+      - name: Build PsyCoopDX.exe (the starter) and Setup installer
         shell: pwsh
-        run: ./platforms/windows/build.ps1
+        run: ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |
@@ -143,6 +180,9 @@ jobs:
           if-no-files-found: error
 
   build-macos-x86_64:
+    needs: already-tested
+    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -150,6 +190,14 @@ jobs:
         run: |
           chmod +x platforms/macos/build.sh
           ./platforms/macos/build.sh --dmg
+      - name: Check the clipboard time limit
+        shell: bash
+        run: |
+          grep -qF "/usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbcopy" src/ui/clipboard.cpp
+          [ "$(printf hello | /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/cat)" = hello ]
+          start=$SECONDS
+          if /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/sleep 20; then exit 1; fi
+          [ $((SECONDS - start)) -lt 6 ]
       - uses: actions/upload-artifact@v7
         with:
           name: psynet-macos
