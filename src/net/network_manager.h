@@ -462,6 +462,7 @@ private:
     Endpoint host_endpoint_{};
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
     std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
+    std::array<std::string, kMaxPlayers> peer_requested_names_{}; // before a "(2)" was added; bans check this
     std::uint32_t local_client_nonce_ = 0;
     bool local_state_valid_for_level_ = false;
     bool pending_mid_round_notice_ = false;

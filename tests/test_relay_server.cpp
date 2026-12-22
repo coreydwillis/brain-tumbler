@@ -500,6 +500,7 @@ int main() {
     PSY_CHECK(!client.is_connected());
     PSY_CHECK(client.last_disconnect_reason() == "test ban");
     PSY_CHECK(host.ban_count() == 1);
+    for (const auto& m : host_ad.hud) PSY_CHECK(m.find("Online bans go by name") == std::string::npos);
     {
         CoopNetworkManager banned_retry;
         ExpansionAdapter retry_ad;
