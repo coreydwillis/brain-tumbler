@@ -253,8 +253,8 @@ def save_launcher_prefs(prefs: dict) -> None:
         pass
 
 GAMEMODES: tuple[tuple[str, str], ...] = (
-    ("coop", "Co-op Campaign"),
     ("freeroam", "Free-Roam Hangout"),
+    ("coop", "Co-op Campaign"),
     ("hide_and_seek", "Hide & Seek"),
     ("tag", "Psychic Tag"),
     ("figment_hunt", "Figment Hunt"),
@@ -464,7 +464,7 @@ class LauncherConfig:
     port: int = 27777
     name: str = "Raz"
     character: str = "raz"
-    gamemode: str = "coop"
+    gamemode: str = "freeroam"
     skip_intro: bool = True
     keep_cutscenes: bool = False
     start_level: str = "CAMA"
@@ -697,7 +697,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     char_ids = {c[0] for c in CHARACTERS}
     character = cfg.character if cfg.character in char_ids else "raz"
     gm_ids = {m[0] for m in GAMEMODES}
-    gamemode = cfg.gamemode if cfg.gamemode in gm_ids else "coop"
+    gamemode = cfg.gamemode if cfg.gamemode in gm_ids else "freeroam"
     raw_lvl = "".join(ch for ch in (cfg.start_level or "") if ch.isalnum() or ch == "_")[:16]
     start_level = raw_lvl if (mode == "client") else (raw_lvl or "CAMA")
     relay_host = sanitize_ini_value(cfg.relay_host, 64)
@@ -877,7 +877,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
     safe_host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
     safe_name = cfg.name.strip() or "Raz"
     safe_char = cfg.character if cfg.character in {c[0] for c in CHARACTERS} else "raz"
-    safe_gm = cfg.gamemode if cfg.gamemode in {m[0] for m in GAMEMODES} else "coop"
+    safe_gm = cfg.gamemode if cfg.gamemode in {m[0] for m in GAMEMODES} else "freeroam"
     raw_lvl = "".join(ch for ch in (cfg.start_level or "") if ch.isalnum() or ch == "_")[:16]
     safe_lvl = raw_lvl if (safe_mode == "client") else (raw_lvl or "CAMA")
     safe_relay_host = sanitize_ini_value(cfg.relay_host, 64)

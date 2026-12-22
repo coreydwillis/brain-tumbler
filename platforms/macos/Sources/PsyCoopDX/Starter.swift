@@ -184,7 +184,7 @@ enum Starter {
             port: port > 0 ? port : 27777,
             playerName: shownName.isEmpty ? "Raz" : shownName,
             character: d.string(forKey: "psycoop.hostChar") ?? "raz",
-            gamemode: d.string(forKey: "psycoop.gamemode") ?? "coop",
+            gamemode: d.string(forKey: "psycoop.gamemode") ?? "freeroam",
             relayHost: relay?.host ?? "",
             relayPort: relay?.port ?? 27779,
             serverName: roomName,

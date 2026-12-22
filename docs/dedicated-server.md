@@ -44,7 +44,7 @@ To run it in the background and start it at boot, use the systemd user service i
 
 All settings go in `server.ini` (see `deploy/dedicated/server.ini.example`). The ones you'll use most:
 
-- `name`, `password`, `gamemode`, `public`: the lobby as it shows in the online list.
+- `name`, `password`, `gamemode`, `public`: the lobby as it shows in the online list. `gamemode` is `freeroam` unless you set it.
 - `directory`: the PsyNet server to list on. Empty means LAN / direct IP only.
 - `room_code`: leave empty, and the server makes a hard-to-guess code once and keeps it, so your invite never changes.
 - `[rules]`: any host setting by its `psycoopdx.ini` name, such as `friendly_fire = true` or `round_time_sec = 240`.

@@ -2,6 +2,8 @@
 
 ## Built-In Game Modes
 
+**Free-Roam Hangout** is the default. Friends can join and hang out there, then the host picks what to play from **Choose a Mode** in the `F2` menu. To play the story with its normal progress and saves, pick **Co-op Campaign** in Host a Game instead: the Hangout unlocks every power and area, and a story save only loads when the room starts in Co-op Campaign.
+
 Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)
@@ -56,6 +58,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 10. Floor Is Lava (`floor_is_lava` / `lava`)
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts. Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
+- A red sheet shows how high the lava is. It is faint between waves, when it rises to the height of the next one, and bright while it can eliminate you.
 - Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, up to about 4.6 m above where the first round started, and the last Psychonaut standing wins **+150 pts**.
 
 ### 11. Psychic Freeze Tag (`freeze_tag` / `freeze`)

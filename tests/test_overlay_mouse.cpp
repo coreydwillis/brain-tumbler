@@ -279,6 +279,54 @@ void test_control_lock() {
     lua_close(L);
 }
 
+// The lava rises into place, sits exactly at the host's height while it can hurt, and goes away
+void test_lava_sheet() {
+    const std::string script = R"(
+        __psycoop_level_age = 100
+        spawned, killed, broken = 0, 0, 0
+        function __psycoop_spawn_fx_prop()
+            spawned = spawned + 1
+            if broken == 1 then return nil end
+            ent = {} return ent
+        end
+        function __psycoop_safe_kill(e) if e then killed = killed + 1 end end
+        function __psycoop_set_ent_visible(e, v) e.visible = v end
+        function IsDead(e) return e.dead or 0 end
+        function GetBoundingBox() return 0, 0, 0, 50, 40, 50 end
+        function GetCameraPosition() return 7, 900, 9 end
+        function SetScale(e, x, y, z) e.sx, e.sy, e.sz = x, y, z end
+        function SetPosition(e, x, y, z) e.x, e.y, e.z = x, y, z end
+        function SetEntityColor(e, r, g, b) e.r, e.g = r, g end
+        function SetEntityAlpha(e, a) e.a = a end
+        function near(a, b) return a - b < 0.6 and b - a < 0.6 end
+        function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
+    )" + std::string(kSharedLuaHelperChunkLava) + R"(
+        ticks(3) assert(spawned == 0)                      -- no lava in other modes
+        __psycoop_set_lava(200, 0) ticks(1)
+        assert(spawned == 1 and ent.visible == 1 and ent.y < 100)
+        assert(ent.sx * 50 == 6000 and near(ent.sy * 40, 6))
+        local low = ent.y
+        ticks(20) assert(ent.y > low and ent.y < 194)      -- rising
+        ticks(300) assert(near(ent.y + 6, 200) and ent.x == 7 and ent.z == 9)
+        local calm = ent.a
+        __psycoop_set_lava(265, 1) ticks(1)
+        assert(ent.y + 6 == 265 and ent.a > calm and ent.r > ent.g)
+        ent.dead = 1 ticks(1) assert(spawned == 2 and ent.y + 6 == 265)
+        __psycoop_clear_lava() assert(killed == 1)
+        ticks(5) assert(spawned == 2)
+        broken = 1 __psycoop_set_lava(50, 0) ticks(50)
+        assert(spawned == 7)                               -- stops trying if the model won't load
+        __psycoop_clear_lava() assert(killed == 1)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_pop(L, 1);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 } // namespace
 
 // The state goes in the pill, so the row's own text doesn't repeat it
@@ -328,6 +376,7 @@ static void test_hint_device() {
 
 int main() {
     test_control_lock();
+    test_lava_sheet();
     test_pointer();
     test_windows();
     test_linux();
