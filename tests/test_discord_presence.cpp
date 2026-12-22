@@ -5,6 +5,7 @@
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdlib>
@@ -288,7 +289,12 @@ void test_live_pipe() {
     assert(pipe != INVALID_HANDLE_VALUE);
     bool subscribed = false;
     std::string activity;
+    std::atomic<bool> done{false};
     std::thread fake([&] {
+        struct Finish {
+            std::atomic<bool>& flag;
+            ~Finish() { flag = true; }
+        } finish{done};
         if (!ConnectNamedPipe(pipe, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) return;
         const auto send_json = [&](const std::string& json) {
             const auto f = encode_discord_frame(DiscordOpcode::Frame, json);
@@ -324,6 +330,12 @@ void test_live_pipe() {
     for (int i = 0; i < 100 && !joined; ++i) {
         joined = dp.take_join_invite();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    // Don't wait forever for a connection or message that never comes
+    for (int i = 0; i < 100 && !done; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    while (!done) {
+        CancelSynchronousIo(fake.native_handle());
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     fake.join();
     dp.shutdown();
