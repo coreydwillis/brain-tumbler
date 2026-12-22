@@ -46,24 +46,23 @@ constexpr const char* kLevel = R"lua(
     turned = {8, 90, -5} -- Raz leans with the curve of the brain
     function GetOrientation(e) return turned[1], turned[2], turned[3] end
     function SetOrientation(e, x, y, z) turned = {x, y, z} end
-    cam_alt, cam_rad, cam_slot, cam_type, cam_pos, cam_ori = 50, 400, 0, 2, nil, nil
+    -- Each slot has its own camera. As in the game, type 0 is the fly camera, and while the current
+    -- camera is that, scripts can't aim it or switch away from it.
+    cams = {[0] = {t = 2, pos = {10, 500, 430}, ori = {0, 0, 0}, fov = 104}}
+    for i = 1, 3 do cams[i] = {t = 0, pos = {0, 0, 0}, ori = {0, 0, 0}, fov = 60} end
+    cam_slot = 0
     function sqrt(x) return x ^ 0.5 end
     alpha = 1
     function SetEntityAlpha(e, a) alpha = a end
     function GetCurrentCamera() return cam_slot end
-    function SetCurrentCamera(idx) cam_slot = idx end
-    function SetCamera(t, force) cam_type = t end
-    function GetCamera() return cam_type end
+    function SetCurrentCamera(idx) if cams[cam_slot].t ~= 0 then cam_slot = idx end end
+    function SetCamera(t, force) if cams[cam_slot].t ~= 0 or force == 1 then cams[cam_slot].t = t end end
     function GetPosition(e) return 10, 200, 30 end
-    function GetCameraPosition() return 10, 500, 430 end
-    function GetCameraViewVector() return 0, 0, -1 end
-    function GetCameraRightVector() return 1, 0, 0 end
-    function SetCameraPosition(cx, cy, cz) cam_pos = {cx, cy, cz} end
-    function SetCameraOrientation(rx, ry, rz) cam_ori = {rx, ry, rz} end
-    function GetChaseCameraAltitude() return cam_alt end
-    function SetChaseCameraAltitude(a) cam_alt = a end
-    function GetChaseCameraRadius() return cam_rad end
-    function SetChaseCameraRadius(r) cam_rad = r end
+    function GetCameraPosition() local c = cams[cam_slot].pos return c[1], c[2], c[3] end
+    function SetCameraPosition(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].pos = {x, y, z} end end
+    function SetCameraOrientation(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].ori = {x, y, z} end end
+    function GetCameraFieldOfView() return cams[cam_slot].fov end
+    function SetCameraFieldOfView(f) if cams[cam_slot].t ~= 0 then cams[cam_slot].fov = f end end
     function new_level(saved_game)
         triggers = {tv_door1 = 1, tv_door4 = 1}
         local ls = {Doors = {[1] = {}, [4] = {}}, DoorCrackedIdleAnim = {"a", "b", "c", "d"}, bStartPressed = 1}
@@ -316,6 +315,21 @@ void test_doors() {
     }
 }
 
+// Whether the camera in use shows the character (at 10, 200, 30, middle at 295) straight ahead at the
+// right distance, and the same way to the right each time. A camera looks along its own -z, and the
+// game turns it by pitch, then yaw.
+bool framed(MenuGame& game) {
+    const auto num = [&](const std::string& e) { return std::stod(game.get("cams[cam_slot]." + e)); };
+    const double rad = 3.14159265358979 / 180.0;
+    const double pitch = num("ori[1]") * rad, yaw = num("ori[2]") * rad;
+    const double dx = 10 - num("pos[1]"), dy = 295 - num("pos[2]"), dz = 30 - num("pos[3]");
+    const double back = dx * std::sin(yaw) + dz * std::cos(yaw);
+    const double ahead = dy * std::sin(pitch) - back * std::cos(pitch);
+    const double up = dy * std::cos(pitch) + back * std::sin(pitch);
+    const double right = dx * std::cos(yaw) - dz * std::sin(yaw);
+    return std::abs(ahead - 360) < 3 && std::abs(right - 155) < 3 && std::abs(up) < 3;
+}
+
 void test_held_key_and_player() {
     Player p(base_config(27951));
     // The key that picked the door is still down when the panel opens. It mustn't start hosting.
@@ -397,16 +411,24 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
-    // Level manual camera (type 0, zero pitch/roll) on a separate slot, framing the character on the right
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_type") == "0");
-    PSY_CHECK(p.game.get("cam_ori and cam_ori[1]") == "0" && p.game.get("cam_ori and cam_ori[3]") == "0");
-    PSY_CHECK(p.game.get("cam_pos and cam_pos[1]") == "205.0" && p.game.get("cam_pos and cam_pos[2]") == "295" &&
-              p.game.get("cam_pos and cam_pos[3]") == "350.0");
+    // A scripted camera (type 1) on its own slot, never the fly camera (type 0). It faces the
+    // character from nearer, level, with the character to the right of the list.
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cams[2].t") == "1" && p.game.get("cams[2].fov") == "104");
+    PSY_CHECK(p.game.get("cams[2].ori[3]") == "0" && framed(p.game));
+    PSY_CHECK(p.game.get("cams[0].t") == "2" && p.game.get("cams[0].pos[3]") == "430"); // the brain's own is untouched
+    // The same from every side the brain's camera can be on
+    for (int deg = 0; deg < 360; deg += 10) {
+        const double a = deg * 3.14159265358979 / 180.0;
+        p.game.run("__psycoop_brain_menu_camera(0) cams[0].pos = {" + std::to_string(10 + 400 * std::sin(a)) + ", 500, " +
+                   std::to_string(30 + 400 * std::cos(a)) + "} __psycoop_brain_menu_camera(1)");
+        PSY_CHECK(framed(p.game));
+    }
+    p.game.run("__psycoop_brain_menu_camera(0) cams[0].pos = {10, 500, 430} __psycoop_brain_menu_camera(1)");
     // The level script set up again with the panel open: slot 0 comes back, then slot 2 frames the character again
     p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
     PSY_CHECK(p.game.get("cam_slot") == "0");
     p.frames(2);
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_pos and cam_pos[2]") == "295");
+    PSY_CHECK(p.game.get("cam_slot") == "2" && framed(p.game));
     // Esc returns to Profile, restores the picked character and slot 0
     p.press(&OverlayKeySnapshot::escape);
     p.frames(8);

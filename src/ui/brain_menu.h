@@ -1045,7 +1045,7 @@ private:
     // clearly an invite, never other text.
     std::string copied_invite() const {
         std::string text = trim_copy(read_clipboard_ ? read_clipboard_() : std::string());
-        if (text.empty() || text.size() > 300) return {};
+        if (text.empty() || text.size() > 400) return {}; // the same limit as the starters
         const bool invite = text.find("psycoop://") != std::string::npos || text.find('@') != std::string::npos ||
                             text.rfind("PSY-", 0) == 0;
         const auto target = invite ? parse_join_target(text, cfg_.relay_host, cfg_.relay_port) : std::nullopt;

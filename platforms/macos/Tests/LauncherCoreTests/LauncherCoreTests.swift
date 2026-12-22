@@ -196,7 +196,7 @@ final class LauncherCoreTests: XCTestCase {
         // Crafted URIs with control chars, newlines, or excessive length must be rejected
         XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482\n&evil"))
         XCTAssertNil(NetworkUtils.parseOnlineInvite("CAMP-482\u{0000}@relay.example.com:27779"))
-        XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://\(String(repeating: "a", count: 165))/CAMP-482"))
+        XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://\(String(repeating: "a", count: 400))/CAMP-482"))
 
         let pinned = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
         XCTAssertEqual(pinned.kind, .roomCode)
