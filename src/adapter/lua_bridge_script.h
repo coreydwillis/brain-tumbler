@@ -4,6 +4,7 @@
 // used identically by Linux (LD_PRELOAD), macOS (DYLD_INSERT_LIBRARIES), and
 // Windows (dinput8.dll) adapters.
 
+#include "adapter/shared_tweaks_lua.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
@@ -1933,6 +1934,8 @@ struct GameModeFxState {
     bool last_attack_passive_animals = true;
     bool last_peaceful_aggressive_animals = false;
     bool wildlife_rules_synced = false;
+    std::string last_shared_tweaks;
+    bool shared_tweaks_synced = false;
     bool last_local_caught = false;
     int last_countdown_sec = -1;
     bool last_lava_active = false;
@@ -2006,6 +2009,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.one_hit_ko_synced = false;
         fx.enemies_attack_synced = false;
         fx.wildlife_rules_synced = false;
+        fx.shared_tweaks_synced = false;
         fx.last_local_caught = false;
         fx.last_countdown_sec = -1;
         fx.last_lava_active = false;
@@ -2091,6 +2095,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.one_hit_ko_synced = false;
         fx.enemies_attack_synced = false;
         fx.wildlife_rules_synced = false;
+        fx.shared_tweaks_synced = false;
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
@@ -2184,6 +2189,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_attack_passive_animals = want_atk_passive;
         fx.last_peaceful_aggressive_animals = want_peaceful_agg;
         adapter.set_wildlife_rules(want_atk_passive, want_peaceful_agg);
+    }
+    const std::string want_tweaks = net.shared_tweak_list();
+    if (!fx.shared_tweaks_synced || want_tweaks != fx.last_shared_tweaks) {
+        fx.shared_tweaks_synced = true;
+        fx.last_shared_tweaks = want_tweaks;
+        adapter.set_shared_tweaks(want_tweaks);
     }
     const int cd_sec = net.countdown_seconds_left();
     if (cd_sec != fx.last_countdown_sec) {
@@ -5345,8 +5356,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_local_emote_override = nil
             __psycoop_spectating = 0
             __psycoop_cu_entry_done = 0
-            __psycoop_phys_base = {}
-            __psycoop_enhanced_grav_overridden = 0
+            PsyCoopTweakConstants = nil
+            PsyCoopTweakGravityOff = 0
             if (__psycoop_tut_suppress_ticks or 0) > 0 then
                 __psycoop_tut_suppress_ticks = 0
                 if saved and saved.Global then saved.Global.bDisableTutorialBoxes = 0 end
@@ -6714,22 +6725,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
 
     function __psycoop_is_boss_entity(ent)
         if not ent or type(ent) ~= "table" then return 0 end
-        if ent.modes or ent.orderedModes or ent.setHealthBar or ent.subtractHealthLevel or ent.maxHP then
-            return 1
-        end
-        local et = strlower and strlower(ent.Type or "") or ""
-        local en = strlower and strlower(ent.Name or "") or ""
-        if strfind and (strfind(et, "boss", 1, 1) or strfind(en, "boss", 1, 1)
-            or strfind(en, "lungfish", 1, 1) or strfind(en, "denmother", 1, 1)
-            or strfind(en, "butcher", 1, 1) or strfind(en, "kochamara", 1, 1)
-            or strfind(en, "phantom", 1, 1) or strfind(en, "jasper", 1, 1)
-            or strfind(en, "elodio", 1, 1) or strfind(en, "oleander", 1, 1)
-            or strfind(en, "megacensor", 1, 1) or strfind(en, "tank", 1, 1)) then
-            if ent.takeDamage or ent.onDamage or ent.onNewMoveMelee or ent.onPsiBlast or ent.rTarget ~= nil then
-                return 1
-            end
-        end
-        return 0
+        return PsyCoopTweakIsBoss(ent) and 1 or 0
     end
 
     function __psycoop_is_combat_enemy(ent)
@@ -6755,84 +6751,11 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
 
     function __psycoop_apply_enemy_scaling(ent)
         if not ent or type(ent) ~= "table" or (IsDead and IsDead(ent) == 1) then return end
-        local hp_scale = (__psycoop_enemy_hp_pct or 100) / 100.0
-        local spd_scale = (__psycoop_enemy_spd_pct or 100) / 100.0
-
-        -- Scale Lua maxHP / HP (used by BossMain bosses and Lua-HP enemies) preserving current HP ratio
-        if type(ent.maxHP) == "number" and ent.maxHP > 0 then
-            if not ent.__psycoop_base_max_hp then
-                ent.__psycoop_base_max_hp = ent.maxHP
-                ent.__psycoop_has_lua_max_hp = 1
-            end
-            local ratio = 1.0
-            if type(ent.HP) == "number" and ent.maxHP > 0 then
-                ratio = ent.HP / ent.maxHP
-                if ratio < 0.0 then ratio = 0.0 end
-                if ratio > 1.0 then ratio = 1.0 end
-            end
-            local new_max = floor and floor(ent.__psycoop_base_max_hp * hp_scale + 0.5) or (ent.__psycoop_base_max_hp * hp_scale)
-            if new_max < 1 then new_max = 1 end
-            if new_max ~= ent.maxHP then
-                ent.maxHP = new_max
-                if type(ent.HP) == "number" then
-                    local new_hp = floor and floor(new_max * ratio + 0.5) or (new_max * ratio)
-                    if ratio > 0.0 and new_hp < 1 then new_hp = 1 end
-                    ent.HP = new_hp
-                end
-                if ent.setHealthBar and type(ent.HP) == "number" then
-                    ent:setHealthBar(ent.HP, ent.maxHP)
-                end
-            end
-        elseif type(ent.HP) == "number" and ent.HP > 1 and not ent.__psycoop_has_lua_max_hp then
-            if not ent.__psycoop_base_hp then
-                ent.__psycoop_base_hp = ent.HP
-                ent.__psycoop_scaled_hp_pct = 100
-                ent.__psycoop_uses_lua_hp = 1
-            end
-            if ent.__psycoop_scaled_hp_pct ~= (__psycoop_enemy_hp_pct or 100) then
-                local prev_scale = (ent.__psycoop_scaled_hp_pct or 100) / 100.0
-                if prev_scale < 0.1 then prev_scale = 1.0 end
-                local ratio = ent.HP / (ent.__psycoop_base_hp * prev_scale)
-                if ratio > 1.0 then ratio = 1.0 end
-                if ratio < 0.0 then ratio = 0.0 end
-                local new_hp = floor and floor(ent.__psycoop_base_hp * hp_scale * ratio + 0.5) or (ent.__psycoop_base_hp * hp_scale * ratio)
-                if ratio > 0.0 and new_hp < 1 then new_hp = 1 end
-                ent.HP = new_hp
-                ent.__psycoop_scaled_hp_pct = __psycoop_enemy_hp_pct or 100
-            end
-        end
-
-        -- Scale enemy & boss movement/attack animation speed + chase mode speed
-        if ent.__psycoop_applied_spd_pct ~= (__psycoop_enemy_spd_pct or 100) then
-            ent.__psycoop_applied_spd_pct = __psycoop_enemy_spd_pct or 100
-            if SetEntityAnimSpeedScale then
-                SetEntityAnimSpeedScale(ent, spd_scale)
-            elseif SetAnimSpeedScale then
-                SetAnimSpeedScale(ent, spd_scale)
-            end
-            if type(ent.speed) == "number" then
-                if not ent.__psycoop_base_speed then ent.__psycoop_base_speed = ent.speed end
-                ent.speed = ent.__psycoop_base_speed * spd_scale
-            end
-            if type(ent.maxSpeed) == "number" then
-                if not ent.__psycoop_base_max_speed then ent.__psycoop_base_max_speed = ent.maxSpeed end
-                ent.maxSpeed = ent.__psycoop_base_max_speed * spd_scale
-            end
-            if type(ent.modes) == "table" and next then
-                local mk, mv = next(ent.modes, nil)
-                while mk ~= nil do
-                    if type(mv) == "table" and type(mv.iChaseSpeedScale) == "number" then
-                        if not mv.__psycoop_base_chase_spd then mv.__psycoop_base_chase_spd = mv.iChaseSpeedScale end
-                        mv.iChaseSpeedScale = mv.__psycoop_base_chase_spd * spd_scale
-                    end
-                    mk, mv = next(ent.modes, mk)
-                end
-            end
-        end
+        PsyCoopTweakScaleEnemy(ent, __psycoop_enemy_hp_pct or 100, __psycoop_enemy_spd_pct or 100)
     end
 
     function __psycoop_set_enemy_difficulty(dmgPct, hpPct, spdPct)
-        if dmgPct and dmgPct >= 50 and dmgPct <= 400 then __psycoop_enemy_dmg_pct = dmgPct end
+        if dmgPct and dmgPct >= 0 and dmgPct <= 400 then __psycoop_enemy_dmg_pct = dmgPct end
         if hpPct and hpPct >= 50 and hpPct <= 500 then __psycoop_enemy_hp_pct = hpPct end
         if spdPct and spdPct >= 50 and spdPct <= 250 then __psycoop_enemy_spd_pct = spdPct end
         if next then
@@ -6858,6 +6781,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     function __psycoop_scale_incoming_dmg(posDmg)
         if not posDmg or posDmg <= 0 then return 0 end
         if (__psycoop_in_ff_dmg or 0) ~= 1 and (__psycoop_enemies_attack == 0) then return 0 end
+        if (__psycoop_in_ff_dmg or 0) ~= 1 and __psycoop_enemy_dmg_pct == 0 then return 0 end
         if (__psycoop_one_hit_ko or 0) == 1 then return 9999 end
         if (__psycoop_in_ff_dmg or 0) == 1 then return posDmg end
         local pct = __psycoop_enemy_dmg_pct or 100
@@ -6986,18 +6910,8 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
     end
 
     function __psycoop_scale_non_lua_hp_hit(ent, rawAmt)
-        if not ent or ent.__psycoop_has_lua_max_hp == 1 or ent.__psycoop_uses_lua_hp == 1 then return rawAmt end
-        local pct = __psycoop_enemy_hp_pct or 100
-        if pct == 100 then return rawAmt end
-        local scale = pct / 100.0
-        if scale < 0.1 then scale = 0.1 end
-        local eff = (rawAmt or 1) / scale
-        ent.__psycoop_hp_dmg_accum = (ent.__psycoop_hp_dmg_accum or 0.0) + eff
-        local apply = floor and floor(ent.__psycoop_hp_dmg_accum + 0.0001) or ent.__psycoop_hp_dmg_accum
-        if apply < 1 then return 0 end
-        ent.__psycoop_hp_dmg_accum = ent.__psycoop_hp_dmg_accum - apply
-        if ent.__psycoop_hp_dmg_accum < 0.0 then ent.__psycoop_hp_dmg_accum = 0.0 end
-        return apply
+        if not ent then return rawAmt end
+        return PsyCoopTweakEnemyHits(ent, rawAmt or 1, __psycoop_enemy_hp_pct or 100)
     end
 
     function __psycoop_emit_enemy_damage(ent, valStr, isNum)
@@ -7359,14 +7273,7 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
     if __psycoop_ohko_prev_hp == nil then __psycoop_ohko_prev_hp = nil end
 
     function __psycoop_scale_entity(ent, sc)
-        if not ent then return end
-        -- Only one of these. SetScale sizes the object and SetSkeletonScale sizes the bones inside
-        -- it, so with both, half size is drawn as a quarter.
-        if SetSkeletonScale then
-            SetSkeletonScale(ent, sc, sc, sc)
-        elseif SetScale then
-            SetScale(ent, sc, sc, sc)
-        end
+        if ent then PsyCoopTweakSize(ent, sc) end
     end
 
 )lua"
@@ -7627,7 +7534,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
                 end
                 if SetVelocity then SetVelocity(p, 0, -90, 0) end
                 if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
-                    __psycoop_enhanced_grav_overridden = 1
+                    PsyCoopTweakGravityOff = 1
                     SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
                 end
                 if SetPhysicsConstant and PHYSICS_GRAVITY then
@@ -7691,13 +7598,14 @@ R"lua(                    SetPosition(p, dx, dy, dz)
            or strfind(en, "demonbunny", 1, 1) or strfind(et, "demonbunny", 1, 1)
            or strfind(en, "whistle", 1, 1) or strfind(en, "feather", 1, 1)
            or strfind(en, "statue", 1, 1) or strfind(en, "dinner", 1, 1)
+           or strfind(et, "scavengersquirrel", 1, 1)
            or strfind(en, "gibs", 1, 1) or strfind(en, "hat", 1, 1)
            or strfind(et, "props.", 1, 1) or strfind(et, "collectibles.", 1, 1) or strfind(et, "triggers.", 1, 1) then
             return 0
         end
         local s = en .. " " .. et
         if strfind(s, "squirrel", 1, 1) or strfind(s, "birdie", 1, 1) or strfind(s, "cutebird", 1, 1)
-           or strfind(s, "ca_bird", 1, 1) or strfind(s, "crow", 1, 1) or strfind(s, "bunny", 1, 1)
+           or strfind(s, "ca_bird", 1, 1) or strfind(s, "seagull", 1, 1) or strfind(s, "crow", 1, 1) or strfind(s, "bunny", 1, 1)
            or strfind(s, "rabbit", 1, 1) or strfind(s, "frog", 1, 1) or strfind(s, "deer", 1, 1)
            or strfind(s, "butterfly", 1, 1) or strfind(s, "turtle", 1, 1) or strfind(s, "duck", 1, 1)
            or strfind(s, "chipmunk", 1, 1) or strfind(s, "critter", 1, 1) or strfind(s, "gopher", 1, 1)
@@ -7778,36 +7686,31 @@ R"lua(                    SetPosition(p, dx, dy, dz)
         end
     end
 
+    -- Hooks an animal before the shared Lua changes it, so that putting it back keeps the hooks.
+    function PsyCoopTweakBeforeChange(ent)
+        if type(ent.Name) == "string" and ent.Name ~= "" then
+            __psycoop_hook_enemy_combat(ent)
+            __psycoop_hook_animal_protection(ent)
+        end
+    end
+
+    function __psycoop_set_shared_tweaks(list)
+        PsyCoopTweakTweaks = list
+    end
+
+    -- About once a second, like the launcher.
+    function __psycoop_tick_shared_tweaks()
+        __psycoop_shared_ticks = (__psycoop_shared_ticks or 0) + 1
+        if __psycoop_shared_ticks < 60 and PsyCoopTweakRead == PsyCoopTweakTweaks then return end
+        __psycoop_shared_ticks = 0
+        if PsyCoopTweakTweaks then PsyCoopTweakRun() end
+    end
+
     function __psycoop_pacify_enemy(ent)
         if not ent or __psycoop_should_pacify_enemy(ent) ~= 1 then return 0 end
-        if ent.rTarget ~= nil then ent.rTarget = nil end
-        if ent.target ~= nil then ent.target = nil end
-        if type(ent.currentMode) == "table" then
-            ent.currentMode.rTarget = nil
-            if ent.currentMode.target ~= nil then ent.currentMode.target = nil end
-        end
-        if type(ent.modes) == "table" and next then
-            local mk, mv = next(ent.modes, nil)
-            while mk ~= nil do
-                if type(mv) == "table" then
-                    mv.rTarget = nil
-                    if mv.target ~= nil then mv.target = nil end
-                end
-                mk, mv = next(ent.modes, mk)
-            end
-        end
-        local st = ""
-        if ent.stateName and type(ent.stateName) == "string" then
-            st = strlower and strlower(ent.stateName) or ent.stateName
-        end
-        if st ~= "" and st ~= "idle" and st ~= "stand" and st ~= "patrol" and strfind then
-            if strfind(st, "attack", 1, 1) or strfind(st, "chase", 1, 1) or strfind(st, "pursue", 1, 1)
-               or strfind(st, "combat", 1, 1) or strfind(st, "alert", 1, 1) or strfind(st, "charge", 1, 1)
-               or strfind(st, "shoot", 1, 1) or strfind(st, "strike", 1, 1) or strfind(st, "lunge", 1, 1)
-               or strfind(st, "aggro", 1, 1) or strfind(st, "fight", 1, 1) or strfind(st, "battle", 1, 1) then
-                if ent.setState then ent:setState('Idle')
-                elseif SetState then SetState(ent, 'Idle') end
-            end
+        -- The shared Lua calms bears and cougars, because they need to keep their target.
+        if not (type(ent.Type) == "string" and PsyCoopTweakPredators[strlower(ent.Type)]) then
+            PsyCoopTweakCalmEnemy(ent)
         end
         return 1
     end
@@ -8595,7 +8498,6 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
     -- GetPhysicsConstant(constId) & SetPhysicsConstant(ent, constId, val)
     if __psycoop_gravity_pct == nil then __psycoop_gravity_pct = 100 end
     if __psycoop_player_speed_pct == nil then __psycoop_player_speed_pct = 100 end
-    if __psycoop_phys_base == nil then __psycoop_phys_base = {} end
     if __psycoop_phys_ticks == nil then __psycoop_phys_ticks = 0 end
     if __psycoop_phys_dirty == nil then __psycoop_phys_dirty = 0 end
     if __psycoop_team_cp == nil then __psycoop_team_cp = nil end
@@ -8604,82 +8506,10 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         if not Global or not Global.player or not SetPhysicsConstant then return end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" then return end
-        local p = Global.player
-        local gscale = (__psycoop_gravity_pct or 100) / 100.0
-        local sscale = (__psycoop_player_speed_pct or 100) / 100.0
-        local gids = { PHYSICS_GRAVITY, PHYSICS_BUBBLEGRAVITY, PHYSICS_RailGravity, PHYSICS_TRAPEZEGRAVITY }
-        if (__psycoop_sky_drop or 0) ~= 1 then
-            local gi = 1
-            while gi <= 4 do
-                local cid = gids[gi]
-                if cid ~= nil then
-                    if __psycoop_phys_base[cid] == nil then
-                        local bv = GetPhysicsConstant and GetPhysicsConstant(cid) or nil
-                        if type(bv) == "number" and bv ~= 0 then __psycoop_phys_base[cid] = bv
-                        else __psycoop_phys_base[cid] = -1500.0 end
-                    end
-                    SetPhysicsConstant(p, cid, __psycoop_phys_base[cid] * gscale)
-                end
-                gi = gi + 1
-            end
-        end
-        local jboost = 1.0
-        if gscale < 1.0 then jboost = 1.0 + (1.0 - gscale) * 0.55
-        elseif gscale > 1.0 then jboost = 1.0 / (1.0 + (gscale - 1.0) * 0.45) end
-        local jids = { PHYSICS_RUNJUMPUPVEL, PHYSICS_BUBBLEJUMPVEL }
-        local ji = 1
-        while ji <= 2 do
-            local cid = jids[ji]
-            if cid ~= nil then
-                if __psycoop_phys_base[cid] == nil then
-                    local jv = GetPhysicsConstant and GetPhysicsConstant(cid) or nil
-                    if type(jv) == "number" and jv ~= 0 then __psycoop_phys_base[cid] = jv
-                    else __psycoop_phys_base[cid] = 500.0 end
-                end
-                SetPhysicsConstant(p, cid, __psycoop_phys_base[cid] * jboost)
-            end
-            ji = ji + 1
-        end
-        if (__psycoop_sky_drop or 0) ~= 1 and SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
-            if gscale < 0.99 or gscale > 1.01 then
-                __psycoop_enhanced_grav_overridden = 1
-                SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
-            elseif (__psycoop_enhanced_grav_overridden or 0) == 1 then
-                __psycoop_enhanced_grav_overridden = 0
-                SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 1)
-            end
-        end
-        local sids = {
-            PHYSICS_PC_RUN, PHYSICS_PC_WALK, PHYSICS_PC_CREEP,
-            PHYSICS_XBOX_RUN, PHYSICS_XBOX_WALK, PHYSICS_XBOX_CREEP,
-            PHYSICS_MAXENGLISHSPEED, PHYSICS_MAXENGLISHSPEED2,
-            PHYSICS_GroundWalkAccel, PHYSICS_RUNJUMPFWDVEL,
-            PHYSICS_BubbleMaxUserSpeed, PHYSICS_BubbleTerminalSpeed,
-            PHYSICS_BubbleAccel, PHYSICS_RAIL_MAXSPEED, PHYSICS_WATERMAXSPEED
-        }
-        local i = 1
-        while i <= 15 do
-            local cid = sids[i]
-            if cid ~= nil then
-                if __psycoop_phys_base[cid] == nil and GetPhysicsConstant then
-)lua"
-R"lua(                    local bv = GetPhysicsConstant(cid)
-                    if bv and bv ~= 0 then __psycoop_phys_base[cid] = bv end
-                end
-                local base = __psycoop_phys_base[cid]
-                if base then SetPhysicsConstant(p, cid, base * sscale) end
-            end
-            i = i + 1
-        end
-        if SetPlayerMovementScale then SetPlayerMovementScale(sscale) end
-        if SetEntityAnimationMovementScale then SetEntityAnimationMovementScale(p, sscale) end
-        if SetEntityAnimSpeedScale then
-            local ascale = sscale
-            if ascale < 0.50 then ascale = 0.50 elseif ascale > 2.50 then ascale = 2.50 end
-            SetEntityAnimSpeedScale(p, ascale)
-            if __psycoop_local_avatar and (not IsDead or IsDead(__psycoop_local_avatar) ~= 1) then
-                SetEntityAnimSpeedScale(__psycoop_local_avatar, ascale)
-            end
+        local speed = __psycoop_player_speed_pct or 100
+        PsyCoopTweakPhysics(Global.player, __psycoop_gravity_pct or 100, speed, (__psycoop_sky_drop or 0) == 1)
+        if SetEntityAnimSpeedScale and __psycoop_local_avatar and (not IsDead or IsDead(__psycoop_local_avatar) ~= 1) then
+            SetEntityAnimSpeedScale(__psycoop_local_avatar, speed / 100.0)
         end
         if __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
     end
@@ -8726,6 +8556,7 @@ R"lua(                    local bv = GetPhysicsConstant(cid)
             __psycoop_boss_hit_iframes = __psycoop_boss_hit_iframes - 1
         end
         __psycoop_hook_player_damage_scale()
+        __psycoop_tick_shared_tweaks()
         if __psycoop_tick_one_hit_ko then __psycoop_tick_one_hit_ko() end
         if __psycoop_tick_power_loadout then __psycoop_tick_power_loadout() end
         if __psycoop_reap_fx then __psycoop_reap_fx(0) end
@@ -8774,6 +8605,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk2b,
     kSharedLuaHelperChunk3,
     kSharedLuaHelperChunk3b,
+    kSharedTweaksLua,
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4a,
     kSharedLuaHelperChunkMenu,

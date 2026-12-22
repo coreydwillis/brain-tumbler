@@ -2538,6 +2538,20 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
+        const auto& option = shared_options()[i];
+        if (cmd != option.command) continue;
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message(std::string("[psycoopdx] Only the Host can change ") + option.label + ".");
+            return true;
+        }
+        std::string flag;
+        bool enable = !net.shared_option(i);
+        if (iss >> flag) enable = parse_bool_str(flag, enable);
+        net.set_shared_option(i, enable, adapter);
+        return true;
+    }
+
     if (cmd == "/peacefulanimals" || cmd == "/safeanimals" || cmd == "/friendlywildlife") {
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Peaceful Aggressive Animals.");
@@ -2959,7 +2973,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (!(iss >> arg)) {
             if (adapter) {
                 adapter->show_hud_message(
-                    "[psycoopdx] Usage: /enemydmg <50-400> | /enemyhp <50-500> | /enemyspeed <50-250> (or 1.5x)");
+                    "[psycoopdx] Usage: /enemydmg <0-400> | /enemyhp <50-500> | /enemyspeed <50-250> (or 1.5x)");
             }
             return true;
         }
@@ -2970,7 +2984,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             std::string num_part = arg.substr(0, arg.size() - 1);
             char* endp = nullptr;
             const double mult = std::strtod(num_part.c_str(), &endp);
-            if (!num_part.empty() && endp && *endp == '\0' && std::isfinite(mult) && mult > 0.0) {
+            if (!num_part.empty() && endp && *endp == '\0' && std::isfinite(mult) && (mult > 0.0 || (mult == 0.0 && cmd == "/enemydmg"))) {
                 pct = static_cast<int>(mult * 100.0 + 0.5);
                 valid_num = true;
             }
@@ -2979,7 +2993,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (!num_part.empty() && num_part.back() == '%') num_part.pop_back();
             char* endp = nullptr;
             const long val = std::strtol(num_part.c_str(), &endp, 10);
-            if (!num_part.empty() && endp && *endp == '\0' && val > 0) {
+            if (!num_part.empty() && endp && *endp == '\0' && (val > 0 || (val == 0 && cmd == "/enemydmg"))) {
                 pct = static_cast<int>(val);
                 valid_num = true;
             }

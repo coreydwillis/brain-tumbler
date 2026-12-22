@@ -173,6 +173,10 @@ public struct CoopLaunchConfig: Sendable {
     public var playerSpeedPct: Int
     public var playerScalePct: Int
     public var oneHitKo: Bool
+    public var regenerateHealth = false
+    public var unlimitedLives = false
+    public var unlimitedAmmo = false
+    public var fixKnownBugs = false
     public var enemiesAttack: Bool
     public var attackPassiveAnimals: Bool
     public var peacefulAggressiveAnimals: Bool
@@ -1495,13 +1499,17 @@ public enum GameLauncher {
         env["PSYCOOP_SCORE_GOAL"] = String(max(50, min(1000, config.scoreGoal)))
         env["PSYCOOP_PLAYER_COLLISION"] = config.playerCollision ? "1" : "0"
         env["PSYCOOP_FRIENDLY_FIRE"] = config.friendlyFire ? "1" : "0"
-        env["PSYCOOP_ENEMY_DAMAGE_PCT"] = String(max(50, min(400, config.enemyDamagePct)))
+        env["PSYCOOP_ENEMY_DAMAGE_PCT"] = String(max(0, min(400, config.enemyDamagePct)))
         env["PSYCOOP_ENEMY_HEALTH_PCT"] = String(max(50, min(500, config.enemyHealthPct)))
         env["PSYCOOP_ENEMY_SPEED_PCT"] = String(max(50, min(250, config.enemySpeedPct)))
         env["PSYCOOP_GRAVITY_PCT"] = String(max(25, min(200, config.gravityPct)))
         env["PSYCOOP_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
         env["PSYCOOP_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
+        env["PSYCOOP_REGENERATE_HEALTH"] = config.regenerateHealth ? "1" : "0"
+        env["PSYCOOP_UNLIMITED_LIVES"] = config.unlimitedLives ? "1" : "0"
+        env["PSYCOOP_UNLIMITED_AMMO"] = config.unlimitedAmmo ? "1" : "0"
+        env["PSYCOOP_FIX_KNOWN_BUGS"] = config.fixKnownBugs ? "1" : "0"
         // The game treats these as the player's choice when they're set, and otherwise uses the mode's
         // defaults (Free-Roam is peaceful). So only pass the ones that differ from normal.
         if !config.enemiesAttack { env["PSYCOOP_ENEMIES_ATTACK"] = "0" }
