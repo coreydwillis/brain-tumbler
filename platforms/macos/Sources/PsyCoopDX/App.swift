@@ -1,9 +1,8 @@
 import AppKit
 import Foundation
 import LauncherCore
-import UniformTypeIdentifiers
 
-/// PsyCoopDX on macOS has no window of its own. It installs an update if the player wants one, then
+/// PsyCoopDX on macOS has no window of its own, except to ask where the game is. It installs an update if the player wants one, then
 /// starts Psychonauts on its multiplayer menu, where hosting, joining and every setting live
 /// (docs/in-game-menu.md). docs/launcher-to-game.md lists where the old launcher's options went.
 
@@ -62,12 +61,15 @@ enum PsyCoopDXMain {
             exit(1)
         }
 
+        // Holding Option while opening PsyCoopDX asks again, like --choose-game
+        let optionHeld = join == nil && !discordLaunch && NSEvent.modifierFlags.contains(.option)
+        guard let appURL = gameApp(chosen: chosenGame, ask: optionHeld || args.contains("--choose-game")) else { exit(1) }
+
         // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
         // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
         // installs it.
         let checkUpdates = join == nil && !discordLaunch && chosenGame == nil
         if checkUpdates && Starter.updateIfWanted() { exit(0) }
-        guard let appURL = gameApp(chosen: chosenGame) else { exit(1) }
         switch Starter.startGame(appURL: appURL, join: join, checkedUpdates: checkUpdates) {
         case .failure(let error):
             alert("Couldn't start Psychonauts", error.localizedDescription)
@@ -101,40 +103,19 @@ enum PsyCoopDXMain {
         }
     }
 
-    /// The Psychonauts app the old launcher used, or the usual one. Asks for it when it isn't there.
-    static func gameApp(chosen: URL? = nil) -> URL? {
-        if let chosen, isGame(chosen) { return chosen }
-        let saved = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? ""
-        let url = saved.isEmpty ? GameLauncher.defaultAppURL() : URL(fileURLWithPath: saved)
-        if isGame(url) { return url }
-        NSApp.activate(ignoringOtherApps: true)
-        let ask = NSAlert()
-        ask.messageText = "Where is Psychonauts?"
-        ask.informativeText = "PsyCoopDX couldn't find the Psychonauts app. Choose it to play."
-        ask.addButton(withTitle: "Choose App")
-        ask.addButton(withTitle: "Cancel")
-        guard ask.runModal() == .alertFirstButtonReturn else { return nil }
-        let panel = NSOpenPanel()
-        panel.title = "Choose Psychonauts"
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let picked = panel.url else { return nil }
-        guard isGame(picked) else {
-            alert("That isn't Psychonauts", "Choose Psychonauts.app from GOG.")
-            return nil
-        }
-        UserDefaults.standard.set(picked.path, forKey: "psycoop.appPath")
+    /// The Psychonauts app to start. Asks when it isn't known, or when `ask` is set, and remembers the
+    /// answer. Nil when the player closed the setup window without choosing.
+    static func gameApp(chosen: URL?, ask: Bool) -> URL? {
+        let defaults = UserDefaults.standard
+        let known = GameFinder.known(given: chosen, saved: defaults.string(forKey: "psycoop.appPath") ?? "")
+        if let known, !ask { return known }
+        guard let picked = MainActor.assumeIsolated({ GameSetup.choose(current: known) }) else { return nil }
+        defaults.set(picked.path, forKey: "psycoop.appPath")
         return picked
     }
 
     static func gameIsRunning() -> Bool {
         NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "Psychonauts" }
-    }
-
-    static func isGame(_ url: URL) -> Bool {
-        FileManager.default.isExecutableFile(atPath: url.appendingPathComponent("Contents/MacOS/Psychonauts").path)
     }
 
     static func alert(_ title: String, _ text: String) {

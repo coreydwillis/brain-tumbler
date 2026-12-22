@@ -16,10 +16,12 @@ from pathlib import Path
 from . import TAG_VERSION
 from .core import (
     LauncherConfig,
+    find_game_copies,
+    game_copy,
     is_flatpak,
     launch_psychonauts,
     load_launcher_prefs,
-    resolve_game_dir,
+    psychonauts_launcher_game_dir,
     save_launcher_prefs,
 )
 from .network_helpers import parse_host_port
@@ -161,21 +163,30 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
     return cfg
 
 
-GAME_NOT_FOUND = "Psychonauts wasn't found."
-
-
 def is_menu_link(link: str | None) -> bool:
     """psycoop://menu just opens the multiplayer menu. Psychonauts Launcher uses it from its Flatpak,
     which can open links but can't start other apps."""
     return (link or "").strip().rstrip("/").lower() == "psycoop://menu"
 
 
-def is_game_dir(path: Path) -> bool:
-    return (path / "Psychonauts").is_file() or (path / "Psychonauts.exe").is_file()
+def known_game_dir(game_dir_arg: str | None) -> Path | None:
+    """The game folder to start from without asking: the one given, the one chosen before, the one
+    in Psychonauts Launcher, or the only copy on this computer. None when the player has to choose,
+    because there's no copy PsyCoopDX can start or there are several."""
+    for folder in (game_dir_arg, load_launcher_prefs().get("game_dir"), psychonauts_launcher_game_dir()):
+        if not folder:
+            continue
+        path = Path(str(folder)).expanduser()
+        for place in (path, path / "game"):
+            copy = game_copy(place)
+            if copy and copy.playable:
+                return place
+    playable = [copy for copy in find_game_copies() if copy.playable]
+    return playable[0].path if len(playable) == 1 else None
 
 
 def remember_game_dir(path: Path) -> None:
-    """Saves the folder the player chose, as the launcher's Browse did."""
+    """Saves the folder the player chose, so they're asked only once."""
     prefs = load_launcher_prefs()
     prefs["game_dir"] = str(path)
     save_launcher_prefs(prefs)
@@ -223,16 +234,12 @@ def wait_for_discord_invite(timeout: float = 15.0) -> str | None:
     return got[0] if got else None
 
 
-def start_game(game_dir_arg: str | None, join: str | None = None) -> str | None:
+def start_game(game_dir: Path, join: str | None = None) -> str | None:
     """Starts the game on its menu and waits for it, because a Flatpak sandbox ends with this
     process. `join` is a psycoop:// link or invite the game joins once its menu loads.
     Returns why it couldn't start, or None once the game has run."""
-    prefs = load_launcher_prefs()
-    game_dir = resolve_game_dir(game_dir_arg or prefs.get("game_dir") or None)
-    if not is_game_dir(game_dir):
-        return GAME_NOT_FOUND
     try:
-        cfg = menu_config(prefs, discover_directory())
+        cfg = menu_config(load_launcher_prefs(), discover_directory())
         cfg.join = (join or "").strip()
         proc = launch_psychonauts(game_dir, cfg)
     except Exception as exc:  # noqa: BLE001

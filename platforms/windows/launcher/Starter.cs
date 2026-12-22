@@ -184,10 +184,6 @@ namespace PsyCoopDX
             return invite;
         }
 
-        // Starts the game on its own multiplayer menu with the settings the launcher saved, so a
-        // player who used the old launcher keeps their name, character and server. `joinInvite`
-        // is a psycoop:// link or invite the game joins once the menu loads. Returns why it couldn't
-        // start, or null.
         public static void RegisterInviteLinks()
         {
             // psycoop:// links open PsyCoopDX for this Windows user, as the desktop file does on Linux
@@ -207,29 +203,31 @@ namespace PsyCoopDX
             catch (Exception) { }
         }
 
-        public static string StartGame(string gameDirArg, string joinInvite)
+        // The folder to play from. Asks when it isn't known, or when `ask` is set. Null when the player
+        // closed the setup window without choosing.
+        public static string GameDir(string given, bool ask)
+        {
+            var prefs = PsyCoopCore.LoadLauncherPrefs();
+            string saved;
+            prefs.TryGetValue("game_dir", out saved);
+            var dir = GameFinder.Known(given, saved);
+            if (dir == null || ask) dir = GameSetupForm.Choose(dir);
+            if (dir != null && !string.Equals(saved, dir, StringComparison.OrdinalIgnoreCase))
+            {
+                prefs["game_dir"] = dir;
+                PsyCoopCore.SaveLauncherPrefs(prefs);
+            }
+            return dir;
+        }
+
+        // Starts the game on its own multiplayer menu with the settings the launcher saved, so a
+        // player who used the old launcher keeps their name, character and server. `joinInvite`
+        // is a psycoop:// link or invite the game joins once the menu loads. Returns why it couldn't
+        // start, or null.
+        public static string StartGame(string gameDir, string joinInvite)
         {
             var prefs = PsyCoopCore.LoadLauncherPrefs();
             Func<string, string> get = key => { string v; return prefs.TryGetValue(key, out v) ? (v ?? "").Trim() : ""; };
-
-            var gameDir = (gameDirArg ?? "").Trim();
-            if (gameDir.Length == 0) gameDir = PsyCoopCore.IsValidGameDir(get("game_dir")) ? get("game_dir") : PsyCoopCore.FindPsychonautsDir();
-            if (!PsyCoopCore.IsValidGameDir(gameDir))
-            {
-                // The launcher's Browse, without the launcher
-                if (!MessageDialog.Ask(null, ProductInfo.Name,
-                        "PsyCoopDX couldn't find Psychonauts. Choose the folder that has Psychonauts.exe in it.",
-                        Severity.Warning, "Choose Folder"))
-                    return "";
-                gameDir = FolderPicker.Select(null, "Choose your Psychonauts folder") ?? "";
-                if (gameDir.Length == 0) return "";
-                if (!PsyCoopCore.IsValidGameDir(gameDir)) return "That folder doesn't have Psychonauts.exe in it.";
-            }
-            if (!string.Equals(get("game_dir"), gameDir, StringComparison.OrdinalIgnoreCase))
-            {
-                prefs["game_dir"] = gameDir;
-                PsyCoopCore.SaveLauncherPrefs(prefs);
-            }
 
             var server = get("relay_host");
             if (server.Length == 0)
