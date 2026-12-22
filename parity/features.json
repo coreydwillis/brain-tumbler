@@ -144,7 +144,7 @@
         ],
         [
           "src/adapter/linux_preload_adapter.cpp",
-          "take_discord_join(s)"
+          "take_discord_join(s, "
         ]
       ],
       "macos": [
@@ -154,7 +154,7 @@
         ],
         [
           "src/adapter/macos_dylib_adapter.cpp",
-          "take_discord_join(s)"
+          "take_discord_join(s, "
         ]
       ],
       "windows": [
@@ -164,7 +164,7 @@
         ],
         [
           "src/core/dll_main.cpp",
-          "take_discord_join(s)"
+          "take_discord_join(s, "
         ]
       ]
     },

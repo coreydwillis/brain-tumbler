@@ -16,6 +16,7 @@ from .launcher_sync import (
     load_psychonauts_launcher_settings,
     parse_safe_extra_args,
 )
+from .network_helpers import MAX_INVITE, without_invite_password
 
 STEAM_APP_ID = "3830"
 
@@ -734,7 +735,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"relay_port = {relay_port}\n"
         f"room_code = {room_code}\n"
         f"host_fingerprint = {host_fingerprint}\n"
-        f"join = {sanitize_ini_value(cfg.join, 160)}\n"
+        f"join = {sanitize_ini_value(without_invite_password(cfg.join), MAX_INVITE)}\n"
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
         f"play_online = {'true' if cfg.play_online else 'false'}\n"
@@ -966,7 +967,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         f"PSYCOOP_RELAY_PORT={safe_relay_port}",
         f"PSYCOOP_ROOM_CODE={safe_room_code}",
         f"PSYCOOP_HOST_FINGERPRINT={safe_fingerprint}",
-        f"PSYCOOP_JOIN={sanitize_ini_value(cfg.join, 160)}",
+        f"PSYCOOP_JOIN={sanitize_ini_value(cfg.join, MAX_INVITE)}",
         f"PSYCOOP_SERVER_NAME={safe_server_name}",
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('PSYCOOP_RELAY_ONLY') == '1' else '0'}",

@@ -11,6 +11,8 @@
 #include "mods/lua_mod_host.h"
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
+#include "net/discord_presence.h"
+#include "ui/clipboard.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
 #include "ui/pad_input.h"
@@ -23,6 +25,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -122,6 +125,18 @@ public:
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
     bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
+    // Where Invite on Discord goes. Without it, the row says Discord is off.
+    void set_discord(DiscordPresence* discord) { discord_ = discord; }
+    void set_clipboard_writer(std::function<bool(const std::string&)> fn) { write_clipboard_ = std::move(fn); }
+
+    // Copies the room's invite, with the password in it if the host chose that. The password never goes
+    // on screen or into the log.
+    void copy_invite(CoopNetworkManager& net, EngineAdapter& adapter) {
+        const bool password = !net.invite_password().empty();
+        copy_text(net.online_invite_with_password(),
+                  password ? "Invite copied, with the password in it. Paste it to a friend." : "Invite copied. Paste it to a friend.",
+                  net.online_invite() + (password ? " (tell them the password too)" : ""), adapter);
+    }
     bool is_char_picker_open() const { return char_picker_open_; }
     bool is_mode_picker_open() const { return mode_picker_open_; }
     int menu_page() const { return menu_page_; }
@@ -144,6 +159,13 @@ public:
               QuickMenuOverlayState& out_menu,
               LuaModHost* mods = nullptr) {
         panel_focused_ = keys.focused;
+        if (const auto r = discord_ ? discord_->take_invite_result() : std::nullopt) {
+            adapter.show_hud_message(
+                *r == DiscordInviteResult::Opened ? "[psycoopdx] Discord is ready. Switch to it to pick who to invite."
+                : *r == DiscordInviteResult::Hidden
+                    ? "[psycoopdx] Discord is hiding your game. Set your status to Online, and turn on sharing in Settings, Activity Privacy."
+                    : "[psycoopdx] Discord couldn't open invites. Copy the invite instead.");
+        }
         const bool was_open = is_chat_open() || is_menu_open();
         hints_.update(keys);
         // The game's own menu came up, such as from Start on a controller. Only one menu at a time.
@@ -607,37 +629,53 @@ private:
         ToggleLobbyLock,
         ResetScores,
         LeaveMultiplayer,
+        OpenInvites,
+        InviteDiscord,
+        CopyInvite,
+        CopyCode,
+        ToggleInvitePassword,
     };
 
     struct MenuAction {
         MenuActionId id;
         std::string label;
-        std::string shortcut;
+        std::string shortcut; // the key that does it anywhere, or what the setting is now
         int arg = 0;   // which mode setting
 
         bool same(const MenuAction& o) const { return id == o.id && arg == o.arg; }
     };
 
-    // Where each action lives: page * 10 + section.
-    enum MenuPage : int { kPlayPage, kTravelPage, kViewPage, kHostPage, kRulesPage, kMenuPages };
+    // Where each action lives: page * 10 + section. Pages from kHostPage on are the host's.
+    enum MenuPage : int { kPlayPage, kInvitePage, kCharacterPage, kTravelPage, kViewPage, kHostPage, kRulesPage, kMenuPages };
     static int menu_place(MenuActionId id) {
         using A = MenuActionId;
         switch (id) {
             case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel:
                 return kPlayPage * 10;
-            case A::StartRound: case A::NextBossStage: case A::StopRound: case A::ChooseMode: case A::ToggleReady:
+            case A::OpenInvites:
                 return kPlayPage * 10 + 1;
-            case A::WarpToTeammate: case A::DropPing: case A::QuickEmote: case A::OpenChat: case A::ToggleSpectate:
-            case A::NextSpectateTarget: case A::Unstuck: case A::SaveCoopProgress:
+            case A::StartRound: case A::NextBossStage: case A::StopRound: case A::ChooseMode: case A::ToggleReady:
                 return kPlayPage * 10 + 2;
-            case A::ShowInvite: case A::LeaveMultiplayer:
+            case A::OpenChat: case A::QuickEmote: case A::DropPing: case A::WarpToTeammate: case A::ToggleSpectate:
+            case A::NextSpectateTarget:
                 return kPlayPage * 10 + 3;
-            case A::SwitchCharacter: case A::BrowseCharacters:
-                return kTravelPage * 10;
+            case A::SaveCoopProgress: case A::Unstuck: case A::LeaveMultiplayer:
+                return kPlayPage * 10 + 4;
+            case A::InviteDiscord: case A::CopyInvite: case A::CopyCode: case A::ShowInvite:
+                return kInvitePage * 10;
+            case A::ToggleLobbyLock: case A::ToggleInvitePassword:
+                return kInvitePage * 10 + 1;
+            case A::BrowseCharacters: case A::SwitchCharacter:
+                return kCharacterPage * 10;
+            case A::ShowMerits: case A::CycleMeritTitle:
+                return kCharacterPage * 10 + 1;
             case A::DropTownPortal: case A::DropCuPortal: case A::OpenWarpPortal: case A::CloseMyPortal:
-            case A::DropTeamCheckpoint: case A::WarpToTeamCheckpoint: case A::VisitCollectiveUnconscious: case A::ReturnToHub:
                 return kTravelPage * 10 + 1;
-            case A::ShowLastRound: case A::ShowLeaderboard: case A::ShowMerits: case A::CycleMeritTitle:
+            case A::DropTeamCheckpoint: case A::WarpToTeamCheckpoint:
+                return kTravelPage * 10 + 2;
+            case A::VisitCollectiveUnconscious: case A::ReturnToHub:
+                return kTravelPage * 10;
+            case A::ShowLastRound: case A::ShowLeaderboard:
                 return kViewPage * 10;
             case A::ToggleRadar: case A::ToggleCompactHud: case A::TogglePhotoMode:
                 return kViewPage * 10 + 1;
@@ -645,8 +683,9 @@ private:
                 return kHostPage * 10;
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
                 return kHostPage * 10 + 1;
-            case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ToggleLobbyLock: case A::ResetScores:
+            case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
+            case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: case A::ToggleOneHitKo:
                 return kRulesPage * 10 + 1;
             case A::ToggleEnemiesAttack: case A::ToggleAttackPassiveAnimals: case A::TogglePeacefulAggressiveAnimals:
@@ -656,23 +695,125 @@ private:
                 return kRulesPage * 10;
         }
     }
+    // Order inside the Game Mode group. Everything else keeps the order it's added in.
+    static int menu_rank(MenuActionId id) {
+        switch (id) {
+            case MenuActionId::ChooseMode: return 1;
+            case MenuActionId::ToggleReady: return 2;
+            default: return 0;
+        }
+    }
     static const char* menu_section_title(int place) {
         switch (place) {
-            case kPlayPage * 10 + 1: return "ROUND";
-            case kPlayPage * 10 + 2: return "TOGETHER";
-            case kPlayPage * 10 + 3: return "SESSION";
-            case kTravelPage * 10 + 1: return "TRAVEL";
+            case kPlayPage * 10: return "WAITING FOR YOU";
+            case kPlayPage * 10 + 1: return "FRIENDS";
+            case kPlayPage * 10 + 2: return "GAME MODE";
+            case kPlayPage * 10 + 3: return "TOGETHER";
+            case kPlayPage * 10 + 4: return "GAME";
+            case kInvitePage * 10: return "INVITE";
+            case kInvitePage * 10 + 1: return "ROOM";
+            case kCharacterPage * 10: return "CHARACTER";
+            case kCharacterPage * 10 + 1: return "MERITS";
+            case kTravelPage * 10: return "GO TO";
+            case kTravelPage * 10 + 1: return "PORTALS";
+            case kTravelPage * 10 + 2: return "CHECKPOINT";
+            case kViewPage * 10: return "SCORES";
             case kViewPage * 10 + 1: return "HUD";
+            case kHostPage * 10: return "GAME MODE";
             case kHostPage * 10 + 1: return "THIS MODE";
-            case kHostPage * 10 + 2: return "LOBBY";
-            case kRulesPage * 10 + 1: return "PHYSICS";
+            case kHostPage * 10 + 2: return "EVERYONE";
+            case kRulesPage * 10: return "WORLD";
+            case kRulesPage * 10 + 1: return "PLAYERS";
             case kRulesPage * 10 + 2: return "ENEMIES";
             default: return "";
         }
     }
     static const char* menu_page_name(int page) {
-        static constexpr const char* kNames[kMenuPages] = {"PLAY", "CHARACTER & TRAVEL", "SCORES & HUD", "HOST", "RULES"};
+        static constexpr const char* kNames[kMenuPages] = {"PLAY", "INVITE", "CHARACTER", "TRAVEL", "VIEW", "MATCH", "RULES"};
         return kNames[page];
+    }
+    // One line about the highlighted entry
+    std::string menu_help(const MenuAction& action, const CoopNetworkManager& net) const {
+        using A = MenuActionId;
+        const bool host = net.role() == NetworkRole::Host;
+        switch (action.id) {
+            case A::VoteYes: case A::VoteNo: return "The group is voting. Pick your answer.";
+            case A::AcceptDuel: case A::DeclineDuel: return "Someone wants a one-on-one duel with you.";
+            case A::OpenInvites: return "Invite on Discord, or copy an invite to send any way you like.";
+            case A::StartRound: return "Starts the round for everyone, or starts it over.";
+            case A::NextBossStage: return "Moves everyone on to the next boss.";
+            case A::StopRound: return "Ends this round without a winner.";
+            case A::ChooseMode: return host ? "Pick what everyone plays, from the full list." : "Suggest a mode. Everyone gets to vote on it.";
+            case A::ToggleReady: return "Tells the group you're ready to start.";
+            case A::OpenChat: return "Talk to everyone, or type / for commands.";
+            case A::QuickEmote: return "Pick an animation and a voice line for the others to see.";
+            case A::DropPing: return "Marks this spot for everyone.";
+            case A::WarpToTeammate: return "Takes you to a teammate, in their world too.";
+            case A::ToggleSpectate: return "Watch a teammate play. Pick it again to stop.";
+            case A::NextSpectateTarget: return "Watch the next player in this map.";
+            case A::SaveCoopProgress: return "Saves the group's story progress on this computer.";
+            case A::Unstuck: return "Moves you to a safe spot when you're stuck.";
+            case A::LeaveMultiplayer:
+                if (leave_confirm_armed_) return "Pick it once more to leave.";
+                return host ? "Back to the main menu. This closes the game for everyone in it." : "Back to the main menu. The others keep playing.";
+            case A::InviteDiscord:
+                if (!discord_ || !discord_->invites_on()) return "Discord is off. Turn it on from the main menu: Profile & Options, then Options.";
+                if (discord_->link() != DiscordLink::Connected) return "Open the Discord app on this computer. This can take half a minute to notice.";
+                return "Opens Discord's list of friends and channels. Pick who to invite there.";
+            case A::CopyInvite: return "Send it to friends. They copy it, then pick Join by Code in Join a Game.";
+            case A::CopyCode: return "Friends can type this in Join a Game, Join by Code.";
+            case A::ShowInvite:
+                return net.relay_enabled() ? "Your room isn't online yet. This takes a few seconds."
+                                           : "Friends on your network find it in Join a Game, Local. To play online, host an online room.";
+            case A::ToggleInvitePassword:
+                return net.invites_include_password() ? "Invited friends skip typing it. Anyone who gets the invite can join."
+                                                      : "Friends type the password, even with an invite.";
+            case A::ToggleLobbyLock: return "While it's locked, nobody new can join.";
+            case A::BrowseCharacters: return "See the whole list and pick who you play as.";
+            case A::SwitchCharacter: return "Changes you to the next character in the list.";
+            case A::ShowMerits: return "Achievements you've earned this session.";
+            case A::CycleMeritTitle: return "The title shown with your name.";
+            case A::DropTownPortal: return "Opens a portal to camp that everyone can use.";
+            case A::DropCuPortal: return "Opens a door to the Collective Unconscious that everyone can use.";
+            case A::OpenWarpPortal: return "Pick any world, then open a portal there or go straight in.";
+            case A::CloseMyPortal: return "Removes the portal you opened.";
+            case A::DropTeamCheckpoint: return "Marks a spot here that the group can come back to.";
+            case A::WarpToTeamCheckpoint: return "Takes you to the group's checkpoint.";
+            case A::VisitCollectiveUnconscious: return "Goes to the room with a door to every mind.";
+            case A::ReturnToHub: return "Leaves this world and goes to camp.";
+            case A::ShowLastRound: return "Who won the last round, and the scores.";
+            case A::ShowLeaderboard: return "Scores for everyone since the session started.";
+            case A::TogglePhotoMode: return "Hides everything on screen for a clean screenshot.";
+            case A::ToggleRadar: return "The compass that points to other players.";
+            case A::ToggleCompactHud: return "A smaller HUD that covers less of the screen.";
+            case A::CycleMode: return "Changes everyone to the next mode in the list.";
+            case A::RollRandomMode: return "Picks a party mode at random.";
+            case A::TogglePartyPlaylist: return "Plays one party mode after another by itself.";
+            case A::CycleMatchWins: return "How many rounds win the match. Off keeps going round after round.";
+            case A::CycleChaosMutator: return "A set of silly rules for everyone.";
+            case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers: return "A setting for this mode only. Enter changes it.";
+            case A::SummonAll: return "Brings every player to where you are.";
+            case A::StartReadyCheck: return "Asks everyone if they're ready, for 20 seconds.";
+            case A::StartCountdown: return "Shows 3, 2, 1, GO on everyone's screen.";
+            case A::ResetScores: return "Sets everyone's score back to zero.";
+            case A::ToggleFreeRoam: return "Opens every area now, instead of as the story reaches them.";
+            case A::ToggleCutscenes: return "Whether story scenes play for the group.";
+            case A::ToggleAllPowers: return "Gives everyone all eight PSI powers now.";
+            case A::ToggleAllItems: return "Gives everyone the key items, and opens the Collective Unconscious doors.";
+            case A::ToggleHubPortal: return "A portal at camp that leads to any world.";
+            case A::TogglePlayerCollision: return "Whether players bump into each other or pass through.";
+            case A::ToggleFriendlyFire: return "Whether players can hurt each other.";
+            case A::ToggleCoopRevive: return "Teammates can pick you up when you're knocked out.";
+            case A::ToggleSharedHealing: return "Health one player picks up heals the whole group.";
+            case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: return "Changes it for everyone. Enter steps through the choices.";
+            case A::ToggleOneHitKo: return "One hit knocks you out.";
+            case A::ToggleEnemiesAttack: return "Off makes enemies leave everyone alone.";
+            case A::ToggleAttackPassiveAnimals: return "Whether players can hurt harmless animals.";
+            case A::TogglePeacefulAggressiveAnimals: return "On makes bears, cougars and other dangerous animals leave you alone.";
+            case A::CycleDifficultyPreset: return "Sets the damage, health and speed below together.";
+            case A::CycleEnemyDamage: case A::CycleEnemyHealth: case A::CycleEnemySpeed: return "Fine-tunes the enemies. Enter steps through the choices.";
+        }
+        return {};
     }
     static int menu_page_count(const CoopNetworkManager& net) {
         return net.role() == NetworkRole::Host ? static_cast<int>(kMenuPages) : static_cast<int>(kHostPage);
@@ -684,7 +825,7 @@ private:
             if (menu_place(action.id) / 10 == menu_page_) page.push_back(std::move(action));
         }
         std::stable_sort(page.begin(), page.end(), [](const MenuAction& a, const MenuAction& b) {
-            return menu_place(a.id) < menu_place(b.id);
+            return menu_place(a.id) * 10 + menu_rank(a.id) < menu_place(b.id) * 10 + menu_rank(b.id);
         });
         return page;
     }
@@ -779,57 +920,39 @@ private:
 #endif
 
         const auto& me = net.session().network_players()[net.local_global_index()];
-        items.push_back({MenuActionId::SwitchCharacter,
-                         "Switch Character (" + cdef.display_name + ")", kCharKey});
-        items.push_back({MenuActionId::BrowseCharacters,
-                         "Browse All " + std::to_string(CharacterRegistry::builtins().size()) + " Characters",
-                         "/char"});
+        items.push_back({MenuActionId::BrowseCharacters, "Choose a Character", cdef.display_name});
+        items.push_back({MenuActionId::SwitchCharacter, "Next Character", kCharKey});
         if (!me.level_code.empty() && me.level_code != "CAMA") {
-            items.push_back({MenuActionId::DropTownPortal,
-                             "Drop Town Portal -> Main Hub (Shared)", "/townportal"});
+            items.push_back({MenuActionId::DropTownPortal, "Open a Portal to Camp", ""});
         }
         if (net.are_all_areas_unlocked() || net.unlock_all_items()) {
-            items.push_back({MenuActionId::DropCuPortal,
-                             "Drop Door -> Collective Unconscious (10 Doors)", "/cuportal"});
-            items.push_back({MenuActionId::VisitCollectiveUnconscious,
-                             "Visit Collective Unconscious (Mental Door Room)", "/cu"});
+            items.push_back({MenuActionId::DropCuPortal, "Open a Door to the Collective Unconscious", ""});
+            items.push_back({MenuActionId::VisitCollectiveUnconscious, "Collective Unconscious", ""});
         }
         if (net.hub_warp_portal() || (net.are_all_areas_unlocked() && is_host)) {
-            items.push_back({MenuActionId::OpenWarpPortal,
-                             "Drop Psychic Portal / Warp (48 Maps)...", "PORTAL"});
+            items.push_back({MenuActionId::OpenWarpPortal, "Open a Portal to Any World...", ""});
         }
         if (net.active_world_portal(net.local_global_index()).has_value()) {
-            items.push_back({MenuActionId::CloseMyPortal,
-                             "Close My Active Psychic Portal", "/closeportal"});
+            items.push_back({MenuActionId::CloseMyPortal, "Close My Portal", ""});
         }
         if (!me.level_code.empty() && !net.is_teleport_blocked_by_mode()) {
-            items.push_back({MenuActionId::DropTeamCheckpoint,
-                             "Drop Team Checkpoint Here (Shared)", "/checkpoint"});
+            items.push_back({MenuActionId::DropTeamCheckpoint, "Set a Checkpoint Here", ""});
             if (auto cp = net.active_team_checkpoint(); cp && cp->level_code == me.level_code) {
-                items.push_back({MenuActionId::WarpToTeamCheckpoint,
-                                 "Warp to Team Checkpoint (" + cp->owner_name + ")", "/returncp"});
+                items.push_back({MenuActionId::WarpToTeamCheckpoint, "Go to " + cp->owner_name + "'s Checkpoint", ""});
             }
         }
         if (!me.level_code.empty() && me.level_code != "CAMA") {
-            items.push_back({MenuActionId::ReturnToHub,
-                             "Exit Map -> Return to Main Hub (Instant)", "/hub"});
+            items.push_back({MenuActionId::ReturnToHub, "Camp", ""});
         }
         if (is_host && mode == GameMode::Coop) {
             const std::string slot_tag = net.coop_save_slot().empty() ? "slot1" : net.coop_save_slot();
-            items.push_back({MenuActionId::SaveCoopProgress,
-                             "Save Co-op Progress (" + slot_tag + ")", "/save"});
+            items.push_back({MenuActionId::SaveCoopProgress, "Save Story Progress", slot_tag});
         }
-        items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
-        items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
-        items.push_back({MenuActionId::QuickEmote,
-                         "Open Emote Wheel (Anim & Voice)",
-                         "B"});
-        items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
-        items.push_back({MenuActionId::ToggleSpectate,
-                         net.is_spectating()
-                             ? "Stop Spectating (" + net.spectate_target_name() + ")"
-                             : "Spectate Teammate (Ghost Cam)",
-                         "/spectate"});
+        items.push_back({MenuActionId::OpenChat, "Chat", kChatKey});
+        items.push_back({MenuActionId::DropPing, "Mark This Spot", kPingKey});
+        items.push_back({MenuActionId::QuickEmote, "Emotes", "B"});
+        items.push_back({MenuActionId::WarpToTeammate, "Go to a Teammate", kWarpKey});
+        items.push_back({MenuActionId::ToggleSpectate, net.is_spectating() ? "Stop Watching " + net.spectate_target_name() : std::string("Watch a Teammate"), ""});
         if (net.is_spectating()) {
             int same_lvl_peers = 0;
             const auto& nps = net.session().network_players();
@@ -839,41 +962,20 @@ private:
                 }
             }
             if (same_lvl_peers >= 2) {
-                items.push_back({MenuActionId::NextSpectateTarget,
-                                 "Next Spectate Target (" + std::to_string(same_lvl_peers) + " in Map)",
-                                 "/spectate next"});
+                items.push_back({MenuActionId::NextSpectateTarget, "Watch the Next Player", std::to_string(same_lvl_peers) + " HERE"});
             }
         }
-        items.push_back({MenuActionId::TogglePhotoMode,
-                         net.photo_mode()
-                             ? "Photo Mode: ON (Restore HUD)"
-                             : "Photo Mode (Hide HUD for Screenshots)",
-                         "/photo"});
-        items.push_back({MenuActionId::ToggleRadar,
-                         net.show_radar()
-                             ? "Psychic Compass Radar: ON"
-                             : "Psychic Compass Radar: OFF",
-                         "/radar"});
-        items.push_back({MenuActionId::ToggleCompactHud,
-                         net.compact_hud()
-                             ? "HUD Layout: COMPACT (Switch to Standard)"
-                             : "HUD Layout: STANDARD (Switch to Compact)",
-                         "/compacthud"});
-        items.push_back({MenuActionId::ShowLeaderboard,
-                         "Session Leaderboard & MVP",
-                         "/mvp"});
+        items.push_back({MenuActionId::TogglePhotoMode, std::string("Photo Mode: ") + (net.photo_mode() ? "ON" : "OFF"), ""});
+        items.push_back({MenuActionId::ToggleRadar, std::string("Compass Radar: ") + (net.show_radar() ? "ON" : "OFF"), ""});
+        items.push_back({MenuActionId::ToggleCompactHud, std::string("Compact HUD: ") + (net.compact_hud() ? "ON" : "OFF"), ""});
+        items.push_back({MenuActionId::ShowLeaderboard, "Leaderboard", ""});
         {
             const std::int64_t mcnt = GameModeManager::count_player_merits(net, net.local_global_index());
-            items.push_back({MenuActionId::ShowMerits,
-                             "Psychic Merits (" + std::to_string(mcnt) + "/" +
-                                 std::to_string(GameModeManager::kMeritCount) + ")",
-                             "/merits"});
+            items.push_back({MenuActionId::ShowMerits, "My Merits", std::to_string(mcnt) + "/" + std::to_string(GameModeManager::kMeritCount)});
             if (mcnt > 0) {
                 auto tv = net.session().player_sync_table(net.local_global_index()).get("meritTitle");
                 const std::string cur_t = (tv && std::holds_alternative<std::string>(*tv)) ? std::get<std::string>(*tv) : "";
-                items.push_back({MenuActionId::CycleMeritTitle,
-                                 "Cycle Merit Title" + (cur_t.empty() ? std::string(" (None)") : (" [" + cur_t + "]")),
-                                 "/title"});
+                items.push_back({MenuActionId::CycleMeritTitle, "My Title", cur_t.empty() ? std::string("NONE") : cur_t});
             }
         }
         bool ready_check_shown = false;
@@ -881,10 +983,7 @@ private:
             auto rca = net.session().global_sync_table().get("readyCheckActive");
             if (rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca)) {
                 ready_check_shown = true;
-                items.push_back({MenuActionId::ToggleReady,
-                                 net.local_ready() ? "Ready-Check Active: YOU ARE READY"
-                                                   : "Confirm Ready-Check [READY UP]",
-                                 "/ready"});
+                items.push_back({MenuActionId::ToggleReady, net.local_ready() ? "You: READY" : "I'm Ready", ""});
             }
         }
         {
@@ -892,8 +991,8 @@ private:
             if (va && std::holds_alternative<bool>(*va) && std::get<bool>(*va)) {
                 auto vl = net.session().global_sync_table().get("voteLabel");
                 const std::string lbl = (vl && std::holds_alternative<std::string>(*vl)) ? std::get<std::string>(*vl) : "Vote";
-                items.push_back({MenuActionId::VoteYes, "Vote YES: " + lbl, "/yes"});
-                items.push_back({MenuActionId::VoteNo,  "Vote NO: " + lbl,  "/no"});
+                items.push_back({MenuActionId::VoteYes, "Vote YES: " + lbl, ""});
+                items.push_back({MenuActionId::VoteNo, "Vote NO: " + lbl, ""});
             }
         }
         {
@@ -904,146 +1003,94 @@ private:
                 std::get<std::int64_t>(*dp2) == static_cast<std::int64_t>(net.local_global_index())) {
                 auto p1n = net.session().global_sync_table().get("duelP1Name");
                 const std::string chal = (p1n && std::holds_alternative<std::string>(*p1n)) ? std::get<std::string>(*p1n) : "Challenger";
-                items.push_back({MenuActionId::AcceptDuel, "Accept 1v1 Psychic Duel vs " + chal, "/accept"});
-                items.push_back({MenuActionId::DeclineDuel, "Decline Psychic Duel", "/decline"});
+                items.push_back({MenuActionId::AcceptDuel, "Accept " + chal + "'s Duel", ""});
+                items.push_back({MenuActionId::DeclineDuel, "Decline the Duel", ""});
             }
         }
-        items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
+        items.push_back({MenuActionId::Unstuck, "I'm Stuck", ""});
         if (!ready_check_shown) {
-            items.push_back({MenuActionId::ToggleReady,
-                             net.local_ready() ? "Ready Check: READY (Click to Cancel)"
-                                               : "Ready Check: Mark Ready",
-                             "/ready"});
+            items.push_back({MenuActionId::ToggleReady, net.local_ready() ? "You: READY" : "I'm Ready", ""});
         }
-        if (net.relay_enabled() && !net.room_code().empty()) {
-            items.push_back({MenuActionId::ShowInvite,
-                             "Show Room Code (" + net.room_code() + ")", "/invite"});
-        } else {
-            items.push_back({MenuActionId::ShowInvite,
-                             "Show Session Info (UDP:" + std::to_string(net.local_port()) + ")",
-                             "/invite"});
+        {
+            // The room's code works once the server has it (a code already in use is someone else's room)
+            const bool online = net.relay_enabled() && !net.room_code().empty() &&
+                                (is_host ? net.relay_registered() : net.is_connected());
+            items.push_back({MenuActionId::OpenInvites, "Invite Friends...", online ? net.room_code() : std::string()});
+            if (online) {
+                const char* link = !discord_ || !discord_->invites_on() ? "OFF"
+                                   : discord_->link() == DiscordLink::Connected ? "CONNECTED" : "NOT RUNNING";
+                items.push_back({MenuActionId::InviteDiscord, "Invite on Discord", link});
+                if (is_host) items.push_back({MenuActionId::CopyInvite, "Copy Invite", ""});
+                items.push_back({MenuActionId::CopyCode, "Copy Room Code", net.room_code()});
+                if (net.has_room_password()) {
+                    items.push_back({MenuActionId::ToggleInvitePassword,
+                                     std::string("Invites Include Password: ") + (net.invites_include_password() ? "ON" : "OFF"), ""});
+                }
+            } else {
+                items.push_back({MenuActionId::ShowInvite, "How Friends Can Join", net.relay_enabled() ? "GOING ONLINE" : "LOCAL GAME"});
+            }
         }
 
-        items.push_back({MenuActionId::ChooseMode,
-                         is_host ? "Choose Gamemode (" + gm.mode_label(net) + ")..." : std::string("Vote for a Gamemode..."),
-                         is_host ? "/mode" : "/vote"});
+        items.push_back({MenuActionId::ChooseMode, is_host ? "Choose a Mode..." : "Vote for a Mode...", gm.mode_label(net)});
         if (const auto last = net.session().global_sync_table().get("lastRound");
             last && std::holds_alternative<std::string>(*last) && !std::get<std::string>(*last).empty()) {
-            items.push_back({MenuActionId::ShowLastRound, "Last Round's Results", "/lastround"});
+            items.push_back({MenuActionId::ShowLastRound, "Last Round's Results", ""});
         }
         if (is_host) {
-            items.push_back({MenuActionId::CycleMatchWins,
-                             gm.rules().match_wins ? "Match: First to " + std::to_string(gm.rules().match_wins) + " Wins (Cycle)"
-                                                   : std::string("Match: OFF (Rounds Keep Going)"),
-                             "/firstto"});
+            items.push_back({MenuActionId::CycleMatchWins, "Win the Match", gm.rules().match_wins ? "FIRST TO " + std::to_string(gm.rules().match_wins) : std::string("OFF")});
             for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
                 const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(i)];
                 if (def.mode != mode) continue;
                 char value[32];
                 std::snprintf(value, sizeof(value), "%g", static_cast<double>(gm.setting(static_cast<GameModeManager::SettingId>(i))));
-                items.push_back({MenuActionId::ModeSetting, std::string(def.label) + ": " + value + def.unit + " (Cycle)", "/modeset", i});
+                items.push_back({MenuActionId::ModeSetting, def.label, std::string(value) + def.unit, i});
             }
-            items.push_back({MenuActionId::CycleMode,
-                             "Next Gamemode (" + gm.mode_label(net) + ")", kModeKey});
-            items.push_back({MenuActionId::RollRandomMode,
-                             "Roll Random Party Mode (Shuffle)", "/randommode"});
+            items.push_back({MenuActionId::CycleMode, "Next Mode", kModeKey});
+            items.push_back({MenuActionId::RollRandomMode, "Random Party Mode", ""});
             {
                 auto pl = net.session().global_sync_table().get("playlistMode");
                 const std::string pstr = (pl && std::holds_alternative<std::string>(*pl)) ? std::get<std::string>(*pl) : "";
-                items.push_back({MenuActionId::TogglePartyPlaylist,
-                                 pstr.empty() ? "Party Playlist Auto-Rotate: OFF"
-                                              : ("Party Playlist Auto-Rotate: " + pstr + " (Next)"),
-                                 "/playlist"});
+                items.push_back({MenuActionId::TogglePartyPlaylist, "Party Playlist", pstr.empty() ? std::string("OFF") : pstr});
             }
             {
                 auto cm = net.session().global_sync_table().get("chaosMutator");
                 const std::string cstr = (cm && std::holds_alternative<std::string>(*cm)) ? std::get<std::string>(*cm) : "";
-                items.push_back({MenuActionId::CycleChaosMutator,
-                                 cstr.empty() ? "Chaos Mutator: OFF (Roll Fun Preset)"
-                                              : ("Chaos Mutator: " + cstr.substr(0, 18) + " (Next)"),
-                                 "/chaos"});
+                items.push_back({MenuActionId::CycleChaosMutator, "Chaos Rules", cstr.empty() ? std::string("OFF") : cstr.substr(0, 18)});
             }
             if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
-                items.push_back({MenuActionId::StartRound,
-                                 mode == GameMode::BossRush ? "Start / Restart Boss Rush (Stage 1)"
-                                                            : "Start / Restart Round",
-                                 kRoundKey});
+                items.push_back({MenuActionId::StartRound, mode == GameMode::BossRush ? "Start Boss Rush" : "Start Round", kRoundKey});
                 const RoundState rs = gm.round_state(net);
                 if (mode == GameMode::BossRush && rs == RoundState::Active) {
-                    items.push_back({MenuActionId::NextBossStage, "Boss Rush: Next Boss Stage", "/nextboss"});
+                    items.push_back({MenuActionId::NextBossStage, "Next Boss", ""});
                 }
                 if (rs == RoundState::Hiding || rs == RoundState::Active) {
-                    items.push_back({MenuActionId::StopRound, "Stop Current Round", "/stopround"});
+                    items.push_back({MenuActionId::StopRound, "Stop the Round", ""});
                 }
             }
-            items.push_back({MenuActionId::SummonAll, "Summon All Players Here", kSummonKey});
+            items.push_back({MenuActionId::SummonAll, "Bring Everyone Here", kSummonKey});
             {
                 auto rca = net.session().global_sync_table().get("readyCheckActive");
                 const bool rc_on = rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca);
-                items.push_back({MenuActionId::StartReadyCheck,
-                                 rc_on ? "Cancel Lobby Ready-Check [ACTIVE]"
-                                       : "Start Lobby Ready-Check (20s)",
-                                 "/readycheck"});
+                items.push_back({MenuActionId::StartReadyCheck, rc_on ? "Cancel the Ready Check" : "Start a Ready Check", ""});
             }
             const bool keep_cs = read_keep_cutscenes(net);
             if (mode == GameMode::Coop) {
-                items.push_back({MenuActionId::ToggleFreeRoam,
-                                 net.free_roam_override()
-                                     ? "Co-op Areas: Free-Roam ON (Restore Gates)"
-                                     : "Co-op Areas: Gated (Unlock All & Portal)",
-                                 "/freeroam"});
-                items.push_back({MenuActionId::ToggleCutscenes,
-                                 keep_cs ? "Cutscenes: Story Co-op (Toggle Skip)"
-                                         : "Cutscenes: Skipped (Toggle Story Co-op)",
-                                 "/cutscenes"});
-                items.push_back({MenuActionId::ToggleAllPowers,
-                                 net.unlock_all_powers()
-                                     ? "PSI Powers: All 8 Unlocked (Toggle)"
-                                     : "PSI Powers: Progression (Unlock All)",
-                                 "/allpowers"});
-                items.push_back({MenuActionId::ToggleAllItems,
-                                 net.unlock_all_items()
-                                     ? "Key Items & CU Doors: All Unlocked (Toggle)"
-                                     : "Key Items & CU Doors: Progression (Unlock All)",
-                                 "/allitems"});
+                items.push_back({MenuActionId::ToggleFreeRoam, std::string("Unlock All Areas: ") + (net.free_roam_override() ? "ON" : "OFF"), ""});
+                items.push_back({MenuActionId::ToggleCutscenes, std::string("Story Cutscenes: ") + (keep_cs ? "ON" : "OFF"), ""});
+                items.push_back({MenuActionId::ToggleAllPowers, std::string("Unlock All PSI Powers: ") + (net.unlock_all_powers() ? "ON" : "OFF"), ""});
+                items.push_back({MenuActionId::ToggleAllItems, std::string("Unlock All Key Items: ") + (net.unlock_all_items() ? "ON" : "OFF"), ""});
             } else {
-                items.push_back({MenuActionId::ToggleHubPortal,
-                                 net.hub_warp_portal()
-                                     ? "Hub Warp Portal: ON (Disable)"
-                                     : "Hub Warp Portal: OFF (Enable)",
-                                 "/portal"});
+                items.push_back({MenuActionId::ToggleHubPortal, std::string("Warp Portal at Camp: ") + (net.hub_warp_portal() ? "ON" : "OFF"), ""});
                 if (mode == GameMode::HideAndSeek) {
-                    items.push_back({MenuActionId::CycleHideTime,
-                                     "Hide Countdown: " + std::to_string(static_cast<int>(gm.rules().hide_time_sec)) + "s (Cycle)",
-                                     "/hidetime"});
-                    items.push_back({MenuActionId::ToggleCaughtSeekers,
-                                     gm.rules().caught_join_seekers
-                                         ? "Caught Hiders Join Seekers: ON"
-                                         : "Caught Hiders Join Seekers: OFF",
-                                     "/caughtjoin"});
+                    items.push_back({MenuActionId::CycleHideTime, "Hiding Countdown", std::to_string(static_cast<int>(gm.rules().hide_time_sec)) + " s"});
+                    items.push_back({MenuActionId::ToggleCaughtSeekers, std::string("Caught Hiders Become Seekers: ") + (gm.rules().caught_join_seekers ? "ON" : "OFF"), ""});
                 }
             }
-            items.push_back({MenuActionId::TogglePlayerCollision,
-                             net.player_collision()
-                                 ? "Player Collision: ON (Solid Blocking)"
-                                 : "Player Collision: OFF (Pass-Through)",
-                             "/collision"});
-            items.push_back({MenuActionId::ToggleFriendlyFire,
-                             net.friendly_fire()
-                                 ? "Friendly Fire (PvP): ON (Danger!)"
-                                 : "Friendly Fire (PvP): OFF (Safe)",
-                             "/ff"});
+            items.push_back({MenuActionId::TogglePlayerCollision, std::string("Player Collision: ") + (net.player_collision() ? "ON" : "OFF"), ""});
+            items.push_back({MenuActionId::ToggleFriendlyFire, std::string("Friendly Fire: ") + (net.friendly_fire() ? "ON" : "OFF"), ""});
             if (mode == GameMode::Coop || mode == GameMode::BossRush) {
-                items.push_back({MenuActionId::ToggleCoopRevive,
-                                 net.coop_revive()
-                                     ? "Co-op Psychic Revive: ON (Rescue Teammates)"
-                                     : "Co-op Psychic Revive: OFF (Standard KO)",
-                                 "/revive"});
-                items.push_back({MenuActionId::ToggleSharedHealing,
-                                 net.shared_healing()
-                                     ? "Shared Co-op Healing: ON (Team Health Orbs)"
-                                     : "Shared Co-op Healing: OFF (Solo Pickups)",
-                                 "/sharedheal"});
+                items.push_back({MenuActionId::ToggleCoopRevive, std::string("Psychic Revive: ") + (net.coop_revive() ? "ON" : "OFF"), ""});
+                items.push_back({MenuActionId::ToggleSharedHealing, std::string("Shared Healing: ") + (net.shared_healing() ? "ON" : "OFF"), ""});
             }
             const int gpct = net.gravity_pct();
             const int spct = net.player_speed_pct();
@@ -1055,43 +1102,19 @@ private:
             if (spct == 100) spd_lbl = "100% Normal";
             else if (spct == 150) spd_lbl = "150% Turbo";
             else if (spct == 200) spd_lbl = "200% Hyper";
-            items.push_back({MenuActionId::CycleGravity,
-                             "Server Gravity: " + grav_lbl + " (Cycle)",
-                             "/gravity"});
-            items.push_back({MenuActionId::CyclePlayerSpeed,
-                             "Player Speed: " + spd_lbl + " (Cycle)",
-                             "/speed"});
+            items.push_back({MenuActionId::CycleGravity, "Gravity", grav_lbl});
+            items.push_back({MenuActionId::CyclePlayerSpeed, "Player Speed", spd_lbl});
             const int scpct = net.player_scale_pct();
             std::string scl_lbl = std::to_string(scpct) + "%";
             if (scpct <= 60) scl_lbl = std::to_string(scpct) + "% Tiny";
             else if (scpct == 100) scl_lbl = "100% Normal";
             else if (scpct >= 150) scl_lbl = std::to_string(scpct) + "% Giant";
-            items.push_back({MenuActionId::CyclePlayerScale,
-                             "Character Scale: " + scl_lbl + " (Cycle)",
-                             "/scale"});
-            items.push_back({MenuActionId::ToggleOneHitKo,
-                             net.one_hit_ko()
-                                 ? "One-Hit KO Challenge: ON (Hardcore!)"
-                                 : "One-Hit KO Challenge: OFF (Normal HP)",
-                             "/onehit"});
-            items.push_back({MenuActionId::ToggleEnemiesAttack,
-                             net.enemies_attack()
-                                 ? "Enemies Attack: ON (Normal Hostility)"
-                                 : "Enemies Attack: OFF (Peaceful Mode)",
-                             "/peaceful"});
-            items.push_back({MenuActionId::ToggleAttackPassiveAnimals,
-                             net.attack_passive_animals()
-                                 ? "Passive Animals: Attackable (Protect)"
-                                 : "Passive Animals: PROTECTED (Cannot Harm)",
-                             "/passiveanimals"});
-            items.push_back({MenuActionId::TogglePeacefulAggressiveAnimals,
-                             net.peaceful_aggressive_animals()
-                                 ? "Aggressive Animals: PEACEFUL & SAFE"
-                                 : "Aggressive Animals: Normal (Make Peaceful)",
-                             "/peacefulanimals"});
-            items.push_back({MenuActionId::StartCountdown,
-                             "Start 3-2-1-GO! Psychic Countdown",
-                             "/countdown"});
+            items.push_back({MenuActionId::CyclePlayerScale, "Player Size", scl_lbl});
+            items.push_back({MenuActionId::ToggleOneHitKo, std::string("One-Hit KO: ") + (net.one_hit_ko() ? "ON" : "OFF"), ""});
+            items.push_back({MenuActionId::ToggleEnemiesAttack, std::string("Enemies Attack: ") + (net.enemies_attack() ? "ON" : "OFF"), ""});
+            items.push_back({MenuActionId::ToggleAttackPassiveAnimals, std::string("Attack Passive Animals: ") + (net.attack_passive_animals() ? "ON" : "OFF"), ""});
+            items.push_back({MenuActionId::TogglePeacefulAggressiveAnimals, std::string("Peaceful Aggressive Animals: ") + (net.peaceful_aggressive_animals() ? "ON" : "OFF"), ""});
+            items.push_back({MenuActionId::StartCountdown, "Start a 3-2-1 Countdown", ""});
             const int edmg = net.enemy_damage_pct();
             const int ehp = net.enemy_health_pct();
             const int espd = net.enemy_speed_pct();
@@ -1101,33 +1124,17 @@ private:
             else if (edmg == 150 && ehp == 150 && espd == 125) diff_name = "Hard";
             else if (edmg == 200 && ehp == 250 && espd == 150) diff_name = "Nightmare";
             else if (edmg == 250 && ehp == 400 && espd == 150) diff_name = "Raid";
-            items.push_back({MenuActionId::CycleDifficultyPreset,
-                             "Enemy Difficulty Preset: " + diff_name + " (Cycle)",
-                             "/difficulty"});
-            items.push_back({MenuActionId::CycleEnemyDamage,
-                             "Enemy Damage: " + std::to_string(edmg) + "% (Cycle)",
-                             "/enemydmg"});
-            items.push_back({MenuActionId::CycleEnemyHealth,
-                             "Enemy Health: " + std::to_string(ehp) + "% (Cycle)",
-                             "/enemyhp"});
-            items.push_back({MenuActionId::CycleEnemySpeed,
-                             "Enemy Speed: " + std::to_string(espd) + "% (Cycle)",
-                             "/enemyspeed"});
-            items.push_back({MenuActionId::ToggleLobbyLock,
-                             net.lobby_locked()
-                                 ? "Lobby Access: LOCKED (Unlock)"
-                                 : "Lobby Access: Open (Lock Lobby)",
-                             "/lock"});
+            items.push_back({MenuActionId::CycleDifficultyPreset, "Difficulty", diff_name});
+            items.push_back({MenuActionId::CycleEnemyDamage, "Enemy Damage", std::to_string(edmg) + "%"});
+            items.push_back({MenuActionId::CycleEnemyHealth, "Enemy Health", std::to_string(ehp) + "%"});
+            items.push_back({MenuActionId::CycleEnemySpeed, "Enemy Speed", std::to_string(espd) + "%"});
+            items.push_back({MenuActionId::ToggleLobbyLock, std::string("Lock the Room: ") + (net.lobby_locked() ? "ON" : "OFF"), ""});
             if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
-                items.push_back({MenuActionId::ResetScores, "Reset Competitive Scores", "/resetscores"});
+                items.push_back({MenuActionId::ResetScores, "Reset Scores", ""});
             }
         }
 
-        items.push_back({MenuActionId::LeaveMultiplayer,
-                         leave_confirm_armed_
-                             ? "CONFIRM: Leave Multiplayer -> Main Menu"
-                             : "Leave Multiplayer -> Main Menu",
-                         kLeaveKey});
+        items.push_back({MenuActionId::LeaveMultiplayer, leave_confirm_armed_ ? "CONFIRM: Leave the Game" : "Leave the Game", kLeaveKey});
         return items;
     }
 
@@ -1316,6 +1323,31 @@ private:
                 break;
             case MenuActionId::ToggleReady:
                 net.toggle_local_ready(adapter);
+                break;
+            case MenuActionId::OpenInvites:
+                menu_page_ = kInvitePage;
+                menu_selected_ = 0;
+                menu_selected_action_.reset();
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            case MenuActionId::InviteDiscord:
+                if (discord_ && discord_->invites_on() && discord_->link() == DiscordLink::Connected) {
+                    discord_->open_invite_window();
+                    adapter.show_hud_message("[psycoopdx] Opening Discord's invite window...");
+                    adapter.play_sound_cue("MenuPopup");
+                } else {
+                    adapter.play_sound_cue("AlertDefault"); // the line above the list says why
+                }
+                break;
+            case MenuActionId::CopyInvite:
+                copy_invite(net, adapter);
+                break;
+            case MenuActionId::ToggleInvitePassword:
+                net.set_invites_include_password(!net.invites_include_password());
+                adapter.play_sound_cue("MenuLetterToggle");
+                break;
+            case MenuActionId::CopyCode:
+                copy_text(net.room_code(), "Room code copied: " + net.room_code(), net.room_code(), adapter);
                 break;
             case MenuActionId::ShowInvite:
                 gm.handle_chat_command(net, &adapter, "/invite");
@@ -1507,6 +1539,13 @@ private:
                 }
                 break;
         }
+    }
+
+    // `shown` goes on screen, and so into the log, when copying didn't work
+    void copy_text(const std::string& text, const std::string& done, const std::string& shown, EngineAdapter& adapter) {
+        const bool ok = !text.empty() && write_clipboard_(text);
+        adapter.show_hud_message("[psycoopdx] " + (ok ? done : "Couldn't use the clipboard. Send this instead: " + shown));
+        adapter.play_sound_cue(ok ? "MenuSelect" : "AlertDefault");
     }
 
     void submit_chat_input(CoopNetworkManager& net,
@@ -2161,30 +2200,23 @@ private:
         if (!menu_open_) {
             return st;
         }
-        st.title = "QUICK MENU  < " + std::string(menu_page_name(menu_page_)) + "  " + std::to_string(menu_page_ + 1) + "/" +
-                   std::to_string(menu_page_count(net)) + " >";
-
         int player_count = 0;
         for (const auto& p : net.session().network_players()) {
             if (p.connected) ++player_count;
         }
-        const auto& me = net.session().network_players()[net.local_global_index()];
-        const auto& cdef = CharacterRegistry::find_by_id(net.local_character());
-        const std::string role_tag = (net.role() == NetworkRole::Host) ? "HOST" : "CLIENT";
-        const std::string lvl_tag = me.level_code.empty() ? "MENU" : me.level_code;
-        st.subtitle = role_tag + " | " + cdef.display_name + " | " + lvl_tag + " | " +
-                      std::to_string(player_count) + "/16 | " + gm.mode_label(net);
-
+        const bool host = net.role() == NetworkRole::Host;
+        st.title = std::string(host ? "HOSTING" : "MULTIPLAYER") + "  |  " + gm.mode_label(net) + "  |  " +
+                   std::to_string(player_count) + "/16 PLAYERS";
+        for (int i = 0; i < menu_page_count(net); ++i) st.tabs.push_back(menu_page_name(i));
+        st.tab_index = menu_page_;
+        st.steady = true;
         st.show_row_numbers = false;
-#ifdef __APPLE__
-        st.footer_hint = "LEFT/RIGHT PAGE | UP/DOWN PICK | ENTER RUN | ESC CLOSE";
-#else
-        st.footer_hint = "LEFT/RIGHT PAGE | UP/DOWN PICK | ENTER RUN | ESC CLOSE";
-#endif
+        st.footer_hint = "LEFT/RIGHT TAB | UP/DOWN SELECT | ENTER PICK | ESC CLOSE";
         const auto actions = build_page_actions(net, gm);
         st.selected_index = actions.empty()
                                 ? 0
                                 : std::clamp(menu_selected_, 0, static_cast<int>(actions.size()) - 1);
+        if (!actions.empty()) st.subtitle = menu_help(actions[static_cast<std::size_t>(st.selected_index)], net);
         st.items.reserve(actions.size());
         st.shortcuts.reserve(actions.size());
         st.section_breaks.reserve(actions.size());
@@ -2203,6 +2235,8 @@ private:
         return st;
     }
 
+    DiscordPresence* discord_ = nullptr;
+    std::function<bool(const std::string&)> write_clipboard_ = copy_to_clipboard;
     bool chat_open_ = false;
     bool password_prompt_open_ = false;
     bool menu_open_ = false;

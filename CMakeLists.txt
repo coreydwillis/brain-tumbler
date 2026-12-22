@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 1.9.5 LANGUAGES C CXX)
+project(psycoopdx VERSION 1.9.6 LANGUAGES C CXX)
 
 # Shown on the brain, so players can see which version is running
 add_compile_definitions(PSYCOOPDX_VERSION="${PROJECT_VERSION}")
@@ -104,6 +104,7 @@ add_library(psycoopdx_core STATIC
     src/mods/gamemode_manager.cpp
     src/mods/lua_mod_host.cpp
     src/net/discord_presence.cpp
+    src/ui/clipboard.cpp
     src/net/lan_discovery.cpp
     src/net/network_manager.cpp
     src/net/online_lobbies.cpp

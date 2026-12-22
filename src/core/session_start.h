@@ -49,6 +49,7 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.gamemode.configure_rules(rules);
 
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
+    s.net.set_invite_password(cfg.mode == "host" ? cfg.lobby_password : std::string(), cfg.invite_password);
     s.net.set_dedicated_server(cfg.dedicated_server);
     if (cfg.dedicated_server) s.console.configure(cfg.server_console);
 
@@ -69,8 +70,14 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
 
 // Passes a Join the player pressed in Discord to the menu, which leaves the current game if it has to.
 // Call every frame.
-template <typename Runtime>
-void take_discord_join(Runtime& s) {
+template <typename Runtime, typename Log>
+void take_discord_join(Runtime& s, Log&& log) {
+    s.overlay.set_discord(&s.discord);
+    s.brain_menu.set_discord(&s.discord);
+    if (const auto link = s.discord.take_link_change()) {
+        log(std::string("[psycoopdx] Discord: ") + (*link == DiscordLink::Connected ? "connected"
+                                                    : *link == DiscordLink::Waiting ? "looking for the Discord app" : "off"));
+    }
     const auto invite = s.discord.take_join_invite();
     if (!invite) return;
     if (s.brain_menu.enabled()) s.brain_menu.request_join(*invite);

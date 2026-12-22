@@ -958,21 +958,30 @@ int main() {
                     if (!sb.empty()) { saw_section_break = true; break; }
                 }
                 assert(saw_section_break);
-                assert(menu_st.subtitle.find("HOST |") != std::string::npos);
-                // Right goes to CHARACTER & TRAVEL, where Enter runs Switch Character. Digit keys stay free for the game.
-                assert(menu_st.title.find("PLAY") != std::string::npos);
+                assert(menu_st.title.find("HOSTING") == 0 && menu_st.tabs.size() == 7 && !menu_st.subtitle.empty());
+                const auto tab = [&] { return menu_st.tabs[static_cast<std::size_t>(menu_st.tab_index)]; };
+                // Invite Friends is first. Without an online room, its page says how friends can join.
+                assert(menu_st.items[0] == "Invite Friends...");
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(tab() == "INVITE" && menu_st.items[0] == "How Friends Can Join" && menu_st.shortcuts[0] == "LOCAL GAME");
+                press_and_release([](OverlayKeySnapshot& k) { k.left = true; });
+                // Right goes to INVITE, then CHARACTER, which has Next Character. Digit keys stay free for the game.
+                assert(tab() == "PLAY");
                 press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
-                assert(menu_st.title.find("CHARACTER") != std::string::npos);
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(tab() == "CHARACTER");
+                press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
                 const CharacterId before_char = mhost.local_character();
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(mhost.local_character() != before_char);
-                // The Host page has Next Gamemode
+                // The Match page has Next Mode
                 press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
                 press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
-                assert(menu_st.title.find("HOST") != std::string::npos);
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(tab() == "MATCH");
                 int cycle_idx = -1;
                 for (std::size_t idx = 0; idx < menu_st.items.size(); ++idx) {
-                    if (menu_st.items[idx].find("Next Gamemode") != std::string::npos) {
+                    if (menu_st.items[idx].find("Next Mode") != std::string::npos) {
                         cycle_idx = static_cast<int>(idx);
                         break;
                     }
@@ -987,10 +996,10 @@ int main() {
                 assert(mgm.current_mode(mhost) != before_mode);
 
                 // A mode's own settings show up above it, and the cursor stays on what was picked.
-                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
+                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Mode") != std::string::npos);
                 mgm.set_mode(mhost, GameMode::HotPotato);
                 press_and_release([](OverlayKeySnapshot&) {});
-                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
+                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Mode") != std::string::npos);
 
                 // If the picked entry goes away, Enter doesn't run the one that took its place.
                 {
@@ -1022,8 +1031,8 @@ int main() {
                 // Choose Gamemode opens a list. Picking one goes back to Play for Start Round.
                 press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
                 press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
-                assert(menu_st.title.find("PLAY") != std::string::npos);
-                for (int n = 0; n < 12 && menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Choose Gamemode") == std::string::npos; ++n) {
+                assert(tab() == "PLAY");
+                for (int n = 0; n < 12 && menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Choose a Mode") == std::string::npos; ++n) {
                     press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
                 }
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });

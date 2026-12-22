@@ -36,5 +36,7 @@ start_level = CAMA
 
 ; Discord (needs the Discord desktop app): show "Playing PsyCoopDX" with the mode and world
 discord_presence = true
-; Add Discord's Join and Invite to Join buttons for online (PsyNet) rooms. Never shares your password or IP.
+; Add Discord's Join and Invite to Join buttons for online (PsyNet) rooms. Never shares your IP.
 discord_invites = true
+; Put the room's password in your invites, so friends you invite don't type it. Anyone with the invite can join.
+invite_password = false

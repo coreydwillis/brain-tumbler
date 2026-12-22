@@ -858,6 +858,7 @@ public:
                 }
                 qchars = std::max(qchars, row_len);
             }
+            if (quick_menu.steady) qchars = std::max<std::size_t>(qchars, 72);
             const float qpx = std::max(2.0f, std::min(3.1f, px * 0.92f));
             const float qcw = 6.0f * qpx;
             const float qlh = 10.5f * qpx;
@@ -867,7 +868,8 @@ public:
             // Docked menus keep to the left 42% of the screen, so the middle stays clear
             if (quick_menu.dock_left) qw = std::min(qw, vw * 0.42f);
             const float spx = std::max(1.5f, qpx * 0.78f);
-            const float header_h = qlh + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
+            const float tabs_h = quick_menu.tabs.empty() ? 0.0f : 8.5f * spx + 8.0f;
+            const float header_h = qlh + tabs_h + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
             const float footer_h = qlh + qpad * 0.5f;
             const std::size_t total_items = quick_menu.items.size();
             const int avail_rows = std::max(6, static_cast<int>((vh - header_h - footer_h - qpad * 2.5f - 48.0f) / qlh));
@@ -891,7 +893,8 @@ public:
                                      static_cast<float>(max_vis) * qlh + titles_h <= static_cast<float>(avail_rows) * qlh;
             const float qh = header_h + static_cast<float>(max_vis) * qlh + (show_titles ? titles_h : 0.0f) + footer_h + qpad * 1.1f;
             const float qx = quick_menu.dock_left ? std::max(14.0f, vw * 0.04f) : std::max(14.0f, (vw - qw) * 0.5f);
-            const float qy = std::max(24.0f, (vh - qh) * 0.5f) + (1.0f - menu_ease) * 6.0f;
+            const float middle = (vh - qh) * 0.5f;
+            const float qy = std::max(24.0f, quick_menu.steady ? std::min(middle, vh / 6.0f) : middle) + (1.0f - menu_ease) * 6.0f;
 
             if (!quick_menu.dock_left) draw_rect(0.0f, 0.0f, vw, vh, 0.02f, 0.03f, 0.06f, 0.38f * menu_ease);
             draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f * menu_ease);
@@ -900,8 +903,25 @@ public:
             const float row_max_w = qw - qpad * 2.0f - 8.0f;
             draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f, qpx,
                                fit_text(quick_menu.title, row_max_w, qcw), ar, ag, ab, 1.0f * menu_ease);
+            if (!quick_menu.tabs.empty()) {
+                const float ty = qy + qpad * 0.50f + qlh * 0.95f;
+                float tx = qx + qpad;
+                for (std::size_t ti = 0; ti < quick_menu.tabs.size(); ++ti) {
+                    const std::string& tab = quick_menu.tabs[ti];
+                    const bool on = static_cast<int>(ti) == quick_menu.tab_index;
+                    const float tw = static_cast<float>(tab.size()) * 6.0f * spx + 12.0f;
+                    if (tx + tw > qx + qw - qpad * 0.6f) break;
+                    if (on) {
+                        draw_rect(tx, ty - 3.0f, tw, 8.5f * spx + 4.0f, ar, ag, ab, 0.20f * menu_ease);
+                        draw_rect(tx, ty + 8.5f * spx - 1.0f, tw, 2.0f, ar, ag, ab, 0.95f * menu_ease);
+                    }
+                    const float shade = on ? 1.0f : 0.64f;
+                    draw_string_shadow(tx + 6.0f, ty, spx, tab, shade, shade, on ? 1.0f : 0.76f, menu_ease);
+                    tx += tw + 2.0f;
+                }
+            }
             if (has_sub) {
-                draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f + qlh * 0.95f, spx,
+                draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f + qlh * 0.95f + tabs_h, spx,
                                    fit_text(quick_menu.subtitle, row_max_w, 6.0f * spx),
                                    0.78f, 0.90f, 1.0f, 0.94f * menu_ease);
             }
@@ -938,7 +958,8 @@ public:
                 float badge_reserve = sb_reserve;
                 const float bh = 7.0f * bpx + 5.0f;
                 const float by = cy + (qlh - bh) * 0.35f - 1.5f;
-                if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
+                const bool state_badge = idx < quick_menu.shortcuts.size() && is_state_badge(quick_menu.shortcuts[idx]);
+                if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty() && !state_badge) {
                     const std::string badge = "[" + quick_menu.shortcuts[idx] + "]";
                     const float bw = static_cast<float>(badge.size()) * bcw + 10.0f;
                     const float bx = qx + qw - qpad - bw - badge_reserve;
@@ -951,7 +972,7 @@ public:
 
                 // Color-coded state pill (ON, OFF, READY, LOCKED, ACTIVE)
                 const std::string& lbl = quick_menu.items[idx];
-                const QuickMenuRow row = quick_menu_row(lbl);
+                const QuickMenuRow row = quick_menu_row(state_badge ? lbl + ": " + quick_menu.shortcuts[idx] : lbl);
                 float sr = 0.60f, sg = 0.68f, sb = 0.78f;
                 switch (row.tone) {
                     case QuickMenuRow::Tone::Locked: sr = 1.0f; sg = 0.34f; sb = 0.34f; break;

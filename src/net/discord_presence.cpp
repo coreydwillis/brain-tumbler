@@ -1,4 +1,5 @@
 #include "net/discord_presence.h"
+#include "net/invite_password.h"
 
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
@@ -29,6 +30,7 @@ constexpr std::uint32_t kMaxFrameBytes = 64 * 1024;
 constexpr std::size_t kMaxDiscordSecretBytes = 128;
 constexpr auto kMinActivityGap = std::chrono::seconds(5);   // Discord allows 5 updates per 20 s
 constexpr auto kReconnectGap = std::chrono::seconds(35);    // Discord allows 2 connects per minute
+constexpr auto kInviteTimeout = std::chrono::seconds(12); // an activity can wait for the rate limit first
 
 long current_pid() {
 #ifdef _WIN32
@@ -270,11 +272,13 @@ bool is_valid_discord_app_id(const std::string& id) {
 }
 
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
-                                      const std::string& room_code, const std::string& fingerprint) {
+                                      const std::string& room_code, const std::string& fingerprint,
+                                      const std::string& password) {
     if (relay_port == 0 || !valid_hostname(relay_host) || !valid_room_code(room_code)) return {};
     std::string secret = "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
     // The part after # lets the friend's game check it reached this host and not a stand-in
-    if (!fingerprint.empty()) secret += "#" + fingerprint;
+    if (!fingerprint.empty() || !password.empty()) secret += "#" + fingerprint;
+    if (!password.empty()) secret += "." + encode_invite_password(password);
     // Discord keeps 128 bytes of a secret; a cut invite would point at the wrong room
     if (secret.size() > kMaxDiscordSecretBytes) return {};
     return secret;
@@ -288,6 +292,11 @@ std::string build_discord_party_id() {
     for (int i = 0; i < 8; ++i) seed += std::to_string(rd()) + ":";
     seed += std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     return "psy-" + sha256_hex("psycoopdx-discord-party:" + seed).substr(0, 32);
+}
+
+std::string discord_room_party_id(const std::string& room, const std::string& host_fingerprint) {
+    // The fingerprint is far too long to guess, so this doesn't give the room code away
+    return "psy-" + sha256_hex("psycoopdx-discord-room:" + host_fingerprint + ":" + room).substr(0, 32);
 }
 
 std::string build_discord_handshake_json(const std::string& app_id) {
@@ -475,17 +484,32 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     // A host's room is real once the relay registers it (a TAKEN code belongs to someone else);
     // a client's once it has joined through the relay.
     const bool room_live = st.is_host ? net.relay_registered() : net.is_connected();
+    bool carries_password = false;
     if (settings_.invites && net.relay_enabled() && room_live && !net.room_code().empty()) {
         // Only a live PsyNet session: LAN addresses mean nothing to a friend elsewhere, a direct
         // IP would hand out the host's home address, and a relay that failed to resolve isn't in use.
-        st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code(),
-                                                    net.host_fingerprint());
+        const auto secret = [&](const std::string& password) {
+            return build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code(),
+                                             net.host_fingerprint(), password);
+        };
+        if (const std::string password = net.invite_password(); !password.empty()) st.join_secret = secret(password);
+        carries_password = !st.join_secret.empty();
+        // No password to include, or one too long to fit: friends type it
+        if (!carries_password) st.join_secret = secret("");
     }
     // Every session shows its player count; only a joinable one can be public
-    st.party_id = party_id_;
+    // Everyone in an online room has the same party, so Discord shows them together and knows who's
+    // already in it. The host's fingerprint is what they all share.
+    const std::string fingerprint = net.host_fingerprint();
+    st.party_id = net.relay_enabled() && room_live && !fingerprint.empty()
+                      ? discord_room_party_id(net.room_code(), fingerprint)
+                      : party_id_;
+    if (st.is_host && connected <= 1 && !st.join_secret.empty()) st.details += " - Waiting for players";
     st.party_size = connected < 1 ? 1 : connected;
     st.party_max = static_cast<int>(net.server_is_dedicated() ? kMaxPlayers - 1 : kMaxPlayers);
-    st.party_public = !st.join_secret.empty() && st.is_host && settings_.public_listing;
+    // With the password in it, only people who are invited may join. A public party would let every
+    // Discord friend in from the profile.
+    st.party_public = !carries_password && !st.join_secret.empty() && st.is_host && settings_.public_listing;
     return st;
 }
 
@@ -517,6 +541,40 @@ std::optional<std::string> DiscordPresence::take_join_invite() {
     return out;
 }
 
+std::string build_discord_open_invite_json(long pid, const std::string& nonce) {
+    // type 1 is Join, the only kind of invite there is
+    return "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"args\":{\"type\":1,\"pid\":" + std::to_string(pid) +
+           "},\"nonce\":\"" + nonce + "\"}";
+}
+
+std::optional<DiscordInviteResult> discord_invite_result_from_reply(const std::string& json) {
+    if (json.find("\"OPEN_OVERLAY_ACTIVITY_INVITE\"") == std::string::npos) return std::nullopt;
+    if (json.find("\"ERROR\"") == std::string::npos) return DiscordInviteResult::Opened;
+    // 5006: no activity it may show to others. Ours is set by now, so Discord is hiding it.
+    return json.find("5006") != std::string::npos ? DiscordInviteResult::Hidden : DiscordInviteResult::Failed;
+}
+
+std::optional<DiscordLink> DiscordPresence::take_link_change() {
+    const DiscordLink now = link();
+    if (now == told_link_) return std::nullopt;
+    told_link_ = now;
+    return now;
+}
+
+void DiscordPresence::open_invite_window() {
+    std::lock_guard<std::mutex> lk(mu_);
+    invite_result_.reset();
+    if (link() == DiscordLink::Connected && invites_on()) invite_wanted_ = true;
+    else invite_result_ = DiscordInviteResult::Failed;
+}
+
+std::optional<DiscordInviteResult> DiscordPresence::take_invite_result() {
+    std::lock_guard<std::mutex> lk(mu_);
+    std::optional<DiscordInviteResult> out;
+    out.swap(invite_result_);
+    return out;
+}
+
 void DiscordPresence::shutdown() {
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -537,8 +595,16 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
     bool tried_once = false;
     std::uint64_t nonce = 0;
     const long pid = current_pid();
+    std::optional<clock::time_point> invite_since;
+    bool invite_asked = false;
+    const auto finish_invite = [&](DiscordInviteResult r) {
+        invite_since.reset();
+        std::lock_guard<std::mutex> lk(mu_);
+        invite_result_ = r;
+    };
 
     for (;;) {
+        link_ = ready && sock.is_open() ? DiscordLink::Connected : DiscordLink::Waiting;
         {
             std::unique_lock<std::mutex> lk(mu_);
             cv_.wait_for(lk, std::chrono::milliseconds(250), [this] { return stop_ || pending_.has_value(); });
@@ -547,10 +613,16 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 want = pending_;
                 pending_.reset();
             }
+            if (invite_wanted_) {
+                invite_wanted_ = false;
+                invite_since = clock::now();
+                invite_asked = false;
+            }
         }
         if (!want) continue;
 
         const auto now = clock::now();
+        if (invite_since && now - *invite_since > kInviteTimeout) finish_invite(DiscordInviteResult::Failed);
         if (!sock.is_open()) {
             ready = false;
             sent.reset();
@@ -581,6 +653,8 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 if (std::string invite = discord_join_invite_from_event(json); !invite.empty()) {
                     std::lock_guard<std::mutex> lk(mu_);
                     join_invite_ = std::move(invite);
+                } else if (const auto reply = discord_invite_result_from_reply(json); reply && invite_since) {
+                    finish_invite(*reply);
                 }
             }
         }
@@ -593,6 +667,12 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 sent = want;
                 last_send = now;
             }
+        }
+        // Only once Discord has this room's activity, or it would say there's nothing to invite to
+        if (invite_since && !invite_asked && sent && *sent == *want && !sent->join_secret.empty()) {
+            invite_asked = true;
+            sock.write_all(encode_discord_frame(DiscordOpcode::Frame,
+                                                build_discord_open_invite_json(pid, std::to_string(++nonce))));
         }
     }
 

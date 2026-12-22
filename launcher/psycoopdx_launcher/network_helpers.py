@@ -252,10 +252,23 @@ def record_recent_relay(recent: list[str] | None, relay_spec: str, limit: int = 
     return out
 
 
+# Room, server, host fingerprint and a 64-byte password in base64 all fit
+MAX_INVITE = 400
+
+
+def without_invite_password(invite: str) -> str:
+    """An invite can end in #FINGERPRINT.PASSWORD. This drops the password, for text saved to a file."""
+    rest, mark, last = (invite or "").rpartition("#")
+    if not mark or "." not in last:
+        return invite or ""
+    fingerprint = last.split(".", 1)[0]
+    return f"{rest}#{fingerprint}" if fingerprint else rest
+
+
 def parse_online_invite(raw_input: str) -> tuple[str, str, int] | None:
     """Parses ROOM@host[:port] or psycoop://host[:port]/ROOM into (room_code, relay_host, relay_port)."""
     s = (raw_input or "").strip()
-    if not s or len(s) > 160 or any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
+    if not s or len(s) > MAX_INVITE or any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
         return None
     # A "#FINGERPRINT" suffix pins the host's key; classify_join_target reads it.
     s, _ = split_host_fingerprint(s)

@@ -190,6 +190,14 @@ jobs:
         run: |
           chmod +x platforms/macos/build.sh
           ./platforms/macos/build.sh --dmg
+      - name: Check the clipboard time limit
+        shell: bash
+        run: |
+          grep -qF "/usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbcopy" src/ui/clipboard.cpp
+          [ "$(printf hello | /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/cat)" = hello ]
+          start=$SECONDS
+          if /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/sleep 20; then exit 1; fi
+          [ $((SECONDS - start)) -lt 6 ]
       - uses: actions/upload-artifact@v7
         with:
           name: psynet-macos
