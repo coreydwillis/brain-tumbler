@@ -103,8 +103,7 @@ On Linux, profiles are also re-checked while the game runs (every 3 seconds) and
 | Controller Deadzone | `[Global] JoystickDeadzone` (0.05 to 0.40) | 0.15 |
 | Button bindings | `[Input] <Action>` (keyboard) and `<Action>_Alt` (gamepad) | Modern PC / Modern Controller |
 
-> [!NOTE]
-> In *Psychonauts*, `InvertCam*=true` actually means the **modern, non-inverted** camera. The launcher's labels describe the result, not the raw key.
+> **Note:** In *Psychonauts*, `InvertCam*=true` actually means the **modern, non-inverted** camera. The launcher's labels describe the result, not the raw key.
 
 **Infinite camera spin fix:** with modern XInput controllers, the game can read a resting trigger or stick as constant input and spin the camera forever. The fix maps `LookUp_Alt`/`LookDown_Alt` to `JoyRotY` and `LookLeft_Alt`/`LookRight_Alt` to `JoyRotX`. It's on by default.
 
