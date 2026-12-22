@@ -148,7 +148,10 @@ def sync_fixes_from_controls(fixes: ModernizationFixes, controls: ControlSetting
 def save_launcher_config(cfg: dict[str, Any]) -> None:
     p = launcher_config_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Write beside the file and swap it in, so a crash can't leave half a config behind
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, p)
 
 
 def display_settings_path(game_dir: Path | str | None = None) -> Path:

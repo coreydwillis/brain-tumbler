@@ -69,9 +69,6 @@ _VALID_SHADOW_RESOLUTION = set(SHADOW_RESOLUTION_LEVELS)
 SHADOW_DISTANCE_LEVELS: tuple[float, ...] = (1.0, 2.0, 4.0, 10.0)
 _VALID_SHADOW_DISTANCE = set(SHADOW_DISTANCE_LEVELS)
 
-RENDER_SCALE_LEVELS: tuple[float, ...] = (1.0, 1.25, 1.5, 2.0)
-_VALID_RENDER_SCALE = set(RENDER_SCALE_LEVELS)
-
 
 @dataclass
 class EnhancedGraphicsSettings:
@@ -93,9 +90,7 @@ class EnhancedGraphicsSettings:
     trilinear_filtering: bool = False
     disable_bloom: bool = False
     disable_motion_blur: bool = False
-    disable_volume_fog: bool = False
     disable_screen_distortion: bool = False
-    render_scale: float = 1.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -119,9 +114,7 @@ class EnhancedGraphicsSettings:
             and not self.trilinear_filtering
             and not self.disable_bloom
             and not self.disable_motion_blur
-            and not self.disable_volume_fog
             and not self.disable_screen_distortion
-            and abs(self.render_scale - 1.0) < 0.01
         )
 
     def needs_native_hook(self) -> bool:
@@ -143,7 +136,6 @@ class EnhancedGraphicsSettings:
             or self.trilinear_filtering
             or self.disable_bloom
             or self.disable_motion_blur
-            or self.disable_volume_fog
             or self.disable_screen_distortion
         )
 
@@ -226,14 +218,7 @@ class EnhancedGraphicsSettings:
         trilinear = bool(raw.get("trilinear_filtering", defaults.trilinear_filtering))
         no_bloom = bool(raw.get("disable_bloom", defaults.disable_bloom))
         no_motion_blur = bool(raw.get("disable_motion_blur", defaults.disable_motion_blur))
-        no_volume_fog = bool(raw.get("disable_volume_fog", defaults.disable_volume_fog))
         no_distortion = bool(raw.get("disable_screen_distortion", defaults.disable_screen_distortion))
-
-        try:
-            rscale = float(raw.get("render_scale", defaults.render_scale))
-            rscale = min(_VALID_RENDER_SCALE, key=lambda x: abs(x - rscale))
-        except (TypeError, ValueError):
-            rscale = defaults.render_scale
 
         return cls(
             lod_mode=lod,
@@ -252,9 +237,7 @@ class EnhancedGraphicsSettings:
             trilinear_filtering=trilinear,
             disable_bloom=no_bloom,
             disable_motion_blur=no_motion_blur,
-            disable_volume_fog=no_volume_fog,
             disable_screen_distortion=no_distortion,
-            render_scale=rscale,
         )
 
 
@@ -323,7 +306,6 @@ def build_graphics_env_vars(enh: EnhancedGraphicsSettings) -> dict[str, str]:
         "PSY_GFX_TRILINEAR": "1" if enh.trilinear_filtering else "0",
         "PSY_GFX_NO_BLOOM": "1" if enh.disable_bloom else "0",
         "PSY_GFX_NO_MOTION_BLUR": "1" if enh.disable_motion_blur else "0",
-        "PSY_GFX_NO_VOLUME_FOG": "1" if enh.disable_volume_fog else "0",
         "PSY_GFX_NO_DISTORTION": "1" if enh.disable_screen_distortion else "0",
     }
 

@@ -46,7 +46,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `controls`, and `enhanced_graphics` sections. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -85,6 +85,7 @@ Patching is careful:
 
 - Comments, line endings, and unrelated keys are preserved.
 - Missing keys are added to the end of their section.
+- On first run, the launcher starts from the button bindings in your newest profile, so it doesn't replace your own.
 - Files are only rewritten if something actually changed.
 
 On Linux, profiles are also re-checked while the game runs (every 3 seconds) and when the launcher window regains focus. A profile you create in-game picks up your settings right away. macOS uses a profile file watcher for the same purpose.
