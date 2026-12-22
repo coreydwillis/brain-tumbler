@@ -1,0 +1,137 @@
+<p align="center">
+  <img src="packaging/io.github.coreydwillis.PsychonautsLauncher.svg" alt="Psychonauts Launcher logo" width="128" height="128">
+</p>
+
+<h1 align="center">Psychonauts Launcher</h1>
+
+<p align="center">
+  <b>Make the original Psychonauts look and play great on modern PCs.</b><br>
+  A free settings app for Psychonauts (2005) on Windows, Linux, Steam Deck, and Mac.
+</p>
+
+<p align="center">
+  <a href="https://github.com/coreydwillis/psychonauts-launcher/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psychonauts-launcher?label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, and Windows">
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#how-to-use-it">How to Use It</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="docs/README.md">Full Documentation</a>
+</p>
+
+---
+
+## What Is This?
+
+*Psychonauts* came out in 2005, and it shows on modern computers. You might get a zoomed-in or cropped screen, a camera that spins on its own with a modern controller, mouse lag, inverted controls, crackling audio, or just no way to pick your monitor's resolution.
+
+**Psychonauts Launcher** fixes all of that in one simple window. Pick your settings, click **Play**, and the game starts the way it should.
+
+### What it can do
+
+- **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness.
+- **Fix the camera.** Turn off inverted look controls, stop the camera from auto-swinging behind Raz, and fix the famous "camera spins forever" bug with modern controllers.
+- **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation (DualShock 4 and DualSense), Nintendo Switch, and Steam Deck controllers. Includes hot-plug and multi-slot support, optional Switch A/B and X/Y button swap, matching in-game button prompt packs, and full per-button rebinding.
+- **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
+- **Play your way.** Stop bears and cougars from attacking, protect the harmless animals, or use cheats to unlock every ability and item, take less damage, and never run out of lives or ammo. Change enemy health and speed, gravity, or Raz's speed and size.
+- **Fix bugs in the original game.** Turn on **Fix Known Bugs** on the **Fixes** tab, or pick the fixes one by one.
+- **Play online with friends.** Turn on **Play in Multiplayer** to start the [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) multiplayer mod with the same settings. The launcher can download and install it for you.
+- **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
+- **Stays up to date.** It tells you when a new version is out.
+
+> [!NOTE]
+> Psychonauts Launcher is a free, unofficial fan project. It **does not include any game files**. You need your own copy of *Psychonauts*. Please purchase it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
+
+## Install
+
+Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/psychonauts-launcher/releases)**.
+
+### Windows
+
+1. Download and run **`Psychonauts_Launcher_<version>_Windows_Setup.exe`**.
+2. Open **Psychonauts Launcher** from your Start Menu or Desktop. Includes the Fluent WinForms app plus the optional 32-bit `d3d9.dll` graphics enhancer and `xinput1_3.dll` controller proxy. Nothing else to install.
+
+### Linux and Steam Deck
+
+Includes the GTK4/libadwaita app, the 32-bit `libpsygraphics.so` graphics enhancer, and a bundled 32-bit `sdl12-compat` for Wayland support.
+
+- **Ubuntu, Debian, and Linux Mint:** Download **`Psychonauts_Launcher_<version>_Linux_amd64.deb`** and double-click it, or run:
+  ```bash
+  sudo apt install ./Psychonauts_Launcher_<version>_Linux_amd64.deb
+  ```
+- **Arch Linux:** Download **`psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst`** and run:
+  ```bash
+  sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
+  ```
+- **Steam Deck, Bazzite, and other Flatpak desktops:** Download **`Psychonauts_Launcher_<version>_Linux.flatpak`** and double-click it, or run:
+  ```bash
+  flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
+  ```
+
+Then open **Psychonauts Launcher** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog) to manage your GOG games, it can install Psychonauts Launcher for you automatically.
+
+### Mac
+
+1. Download **`Psychonauts_Launcher_<version>_macOS.dmg`**, open it, and drag **Psychonauts Launcher** into **Applications**.
+2. Includes the native SwiftUI app and universal `libpsygraphics.dylib` graphics enhancer. Requires macOS 14 or later.
+
+## How to Use It
+
+1. **Open Psychonauts Launcher.** It looks for your game automatically. If it doesn't find it, choose the folder where *Psychonauts* is installed.
+2. **Pick your settings.** Start with your screen resolution. If you play with a controller, open the **Camera & Controls** tab to pick the **Modern Controller** layout, choose a button prompt pack (Xbox, PlayStation, Nintendo Switch, or Original), and toggle Switch A/B and X/Y button swap if needed.
+3. **Change the rules, if you like.** The **Gameplay** and **Fixes** tabs have optional tweaks, cheats, and bug fixes. They're for single player and off by default. To start over, use **Reset to Recommended** or **Reset to Game Defaults** on the **Display & Launch** tab.
+4. **Click Play.** Your settings are saved, so next time you can just click **Play**.
+
+### Play Online
+
+1. Turn on **Play in Multiplayer** on the **Display & Launch** tab.
+2. If PsyCoopDX isn't installed, click **Install** below the switch.
+3. Click **Play Multiplayer**. The game opens on the multiplayer menu, where you host or join a room.
+
+Turn the switch off to play the normal game. PsyCoopDX stays installed but doesn't start.
+
+> [!TIP]
+> Always start the game from Psychonauts Launcher. Some fixes only work when the launcher starts the game.
+
+## FAQ
+
+**Is this free? Does it include the game?**
+Yes, it's free. No, it doesn't include the game. It works with the copy you already own.
+
+**Does it work with Steam and GOG?**
+Yes, both. It finds most Steam and GOG installs automatically.
+
+**Will it mess up my game or my saves?**
+No. It updates the game's settings files (resolution, camera, and bindings) and leaves your save progress alone. The one exception is the **Unlock All Items** cheat, because the items stay in your save. If you select a custom button prompt pack, the original `.tga` icons are backed up automatically and restored when you switch back to **Original**. On Windows, the optional `d3d9.dll` and `xinput1_3.dll` proxies are removed automatically when their options are turned off, and third-party DLLs are never overwritten.
+
+**Does it work with Psychonauts 2?**
+No. It's only for the original 2005 *Psychonauts*.
+
+**Can I play online with friends?**
+Yes, with **[PsyCoopDX](https://github.com/coreydwillis/psycoopdx)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
+
+**Something isn't working.**
+Please [open an issue](https://github.com/coreydwillis/psychonauts-launcher/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
+
+## Documentation
+
+- **[Documentation Home](docs/README.md)** has every guide in one place.
+- **[How Psychonauts Launcher Works](docs/how-it-works.md)** explains the technical details for the curious: which files it edits, how each fix works, and the graphics enhancer.
+- **[Development](docs/development.md)** covers building from source and running tests.
+
+## Contributing
+
+Bug reports, suggestions, and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## About AI
+
+Psychonauts Launcher was written with the help of AI coding assistants under the maintainer's direction, testing, and review.
+
+## License
+
+Licensed under the **MIT License**. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+*Psychonauts* is the property of [Double Fine Productions](https://www.doublefine.com/) / Xbox Game Studios. This is an independent fan project and contains no game files.
