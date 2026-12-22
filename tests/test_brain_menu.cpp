@@ -653,6 +653,26 @@ void test_hangout_rules_at_start() {
         PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
     }
 
+    // Stepping past Free-Roam keeps the host's own rules, and rules set in psycoopdx.ini stay set in it
+    for (const bool from_ini : {false, true}) {
+        CoopConfig own = base_config(27967);
+        own.gamemode = "coop";
+        own.attack_passive_animals = false;
+        own.enemies_attack_set = from_ini;
+        Player p(own);
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::right);
+        for (int i = 0; i < 20 && p.menu.choices().gamemode != "freeroam"; ++i) p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.menu.choices().gamemode == "freeroam");
+        PSY_CHECK(p.menu.choices().enemies_attack == from_ini && !p.menu.choices().attack_passive_animals &&
+                  p.menu.choices().peaceful_aggressive_animals);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.menu.choices().gamemode != "freeroam");
+        PSY_CHECK(p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
+                  !p.menu.choices().peaceful_aggressive_animals);
+    }
+
     // Saved in Free-Roam by a version without the peaceful defaults: they apply. After that, the
     // player's own rules are kept.
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_hangout_saved.ini").string();

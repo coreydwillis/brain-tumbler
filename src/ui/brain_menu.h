@@ -18,6 +18,7 @@
 #include "ui/menu_rules.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -655,25 +656,32 @@ private:
         return mode_index(name) == static_cast<std::size_t>(GameMode::FreeRoam);
     }
 
+    using WorldRules = std::array<bool, 3>;
+    WorldRules world_rules() const {
+        return {cfg_.enemies_attack, cfg_.attack_passive_animals, cfg_.peaceful_aggressive_animals};
+    }
+    void set_world_rules(const WorldRules& r) {
+        cfg_.enemies_attack = r[0];
+        cfg_.attack_passive_animals = r[1];
+        cfg_.peaceful_aggressive_animals = r[2];
+    }
     void make_peaceful() {
-        cfg_.enemies_attack = false;
-        cfg_.attack_passive_animals = false;
-        cfg_.peaceful_aggressive_animals = true;
+        if (!cfg_.enemies_attack_set) cfg_.enemies_attack = false;
+        if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = false;
+        if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = true;
     }
 
-    // Free-Roam Hangout defaults to a friendly, peaceful world (no enemy or animal attacks);
-    // leaving Hangout restores combat defaults unless the host customized them.
+    // Free-Roam Hangout is peaceful: no enemy or animal attacks. Leaving it puts back the rules from
+    // before, unless the host changed them while in it. Stepping past it changes nothing.
     void apply_mode_defaults(const std::string& prev_mode, const std::string& next_mode) {
         const bool was_hangout = is_hangout_mode(prev_mode);
         const bool now_hangout = is_hangout_mode(next_mode);
         if (now_hangout && !was_hangout) {
+            before_hangout_ = world_rules();
             make_peaceful();
+            hangout_rules_ = world_rules();
         } else if (was_hangout && !now_hangout) {
-            if (!cfg_.enemies_attack && !cfg_.attack_passive_animals && cfg_.peaceful_aggressive_animals) {
-                cfg_.enemies_attack = true;
-                cfg_.attack_passive_animals = true;
-                cfg_.peaceful_aggressive_animals = false;
-            }
+            if (world_rules() == hangout_rules_) set_world_rules(before_hangout_);
         }
     }
 
@@ -1560,6 +1568,9 @@ private:
     std::uint16_t launcher_relay_port_ = 27779;
     bool relay_only_ = false;
     bool old_auto_update_ = false; // the settings file needs saving again
+    // The enemy and animal rules to go back to after Free-Roam, and the ones it started with
+    std::array<bool, 3> before_hangout_{true, true, false};
+    std::array<bool, 3> hangout_rules_{false, false, true};
     bool at_home_ = false;         // on the brain, with no panel or session
     std::string install_update_;
     std::size_t help_page_ = 0;

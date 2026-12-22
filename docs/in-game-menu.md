@@ -40,7 +40,7 @@ From left to right:
 
 - **Host** starts from the settings you used last. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
-  - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts the normal rules back. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
+  - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
 - **Rules**, at the bottom of Host, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
   | Group | Rules |
