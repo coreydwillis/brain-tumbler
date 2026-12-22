@@ -42,6 +42,7 @@ All three then do the same steps:
 | Effects on other players | [Effects on Other Players](#effects-on-other-players) |
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
+| Psychonauts Launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 

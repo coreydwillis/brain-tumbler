@@ -1,9 +1,11 @@
-name: Platform parity
+name: Launcher
 
 on:
   push:
     branches: [main]
+    paths: ['psychonauts-launcher/**', 'shared/**', '.github/workflows/launcher.yml']
   pull_request:
+    paths: ['psychonauts-launcher/**', 'shared/**', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
@@ -14,7 +16,74 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    working-directory: psychonauts-launcher
+
 jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run shared core tests
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows Fluent launcher and Setup installer
+        shell: pwsh
+        run: ./platforms/windows/build.ps1
+      - name: Check the controller proxy
+        shell: pwsh
+        run: ./scripts/test_xinput_proxy.ps1
+      - name: Verify silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item platforms/windows/out/Psychonauts_Launcher_*_Windows_Setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-install-test"
+          $assembly = [Reflection.Assembly]::LoadFrom($setup)
+          $resolve = $assembly.GetType("PsychonautsLauncher.Installer").GetMethod("ResolvePayloadPath", [Reflection.BindingFlags]"NonPublic,Static")
+          $expected = Join-Path $testDir "native\xinput1_3.dll"
+          if ($resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, "native/xinput1_3.dll")) -ne $expected) {
+            throw "Normal payload path did not resolve under the install directory"
+          }
+          foreach ($entry in @("", "native//xinput1_3.dll", "native/CON.txt", "README.md.")) {
+            try {
+              $null = $resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, $entry.PSObject.BaseObject))
+              throw "Installer accepted an invalid payload filename"
+            } catch {
+              if ($_.Exception.GetBaseException() -isnot [System.IO.InvalidDataException]) { throw }
+            }
+          }
+          $elsewhere = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-elsewhere"
+          $junction = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-junction"
+          $null = New-Item -ItemType Directory -Force $elsewhere
+          $null = New-Item -ItemType Junction -Path $junction -Target $elsewhere
+          # The install folder itself does not exist yet, only the junction above it
+          $p0 = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$junction\app" -Wait -PassThru
+          if ($p0.ExitCode -eq 0 -or (Get-ChildItem $elsewhere)) { throw "Installer wrote through a junction" }
+          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
+          foreach ($req in "PsychonautsLauncher.exe", "PsychonautsLauncher_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll") {
+            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
+          }
+          $navigation = Start-Process (Join-Path $testDir "PsychonautsLauncher.exe") -ArgumentList "--navigation-test" -Wait -PassThru
+          if ($navigation.ExitCode -ne 0) { throw "Windows navigation test failed (exit $($navigation.ExitCode))" }
+          foreach ($theme in "light", "dark") {
+            $snapDir = Join-Path $env:RUNNER_TEMP "launcher-snapshots"
+            $snapshot = Start-Process (Join-Path $testDir "PsychonautsLauncher.exe") -ArgumentList "/theme=$theme", "/snapshot=`"$snapDir`"" -Wait -PassThru
+            if ($snapshot.ExitCode -ne 0) { throw "Snapshot failed ($theme)" }
+          }
+          python scripts/check_snapshots.py "$env:RUNNER_TEMP/launcher-snapshots"
+          if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
+          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
+          if (Test-Path (Join-Path $testDir "PsychonautsLauncher.exe")) { throw "Executable left behind after uninstall" }
+      - name: Upload native UI snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-launcher-ui
+          path: ${{ runner.temp }}/launcher-snapshots/*.png
+          if-no-files-found: error
+
   feature-contract:
     runs-on: ubuntu-24.04
     steps:
@@ -49,7 +118,7 @@ jobs:
         if: always()
         with:
           name: swiftui-ui
-          path: captures/
+          path: psychonauts-launcher/captures/
           if-no-files-found: warn
 
   linux-sources:
@@ -70,7 +139,7 @@ jobs:
           repository: coreydwillis/psychonauts-decomp
           ref: 32e4db98cce8e0b1e627da1dc5be036dd83377bb
           sparse-checkout: src/lua
-          path: decomp
+          path: psychonauts-launcher/decomp
       - name: Run the gameplay script in Lua 4.0
         run: ./scripts/test_tweaks.sh decomp/src/lua
 
@@ -94,7 +163,7 @@ jobs:
         if: always()
         with:
           name: gtk-ui
-          path: captures/
+          path: psychonauts-launcher/captures/
           if-no-files-found: warn
 
   flatpak-builder:

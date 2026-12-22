@@ -114,9 +114,13 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 
 ## Continuous Integration
 
-- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Windows, builds the Windows Setup, checks the controller proxy, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
-- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, runs the unit tests and the gameplay script on Linux, builds the macOS app, takes a picture of each tab on macOS and Linux, validates the Flatpak manifest, and runs Windows UI checks.
-- **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Every release is published as a pre-release. After testing it, edit the release on GitHub and untick **Set as a pre-release** to offer it to players. To test a build without publishing it, run the workflow by hand from the **Actions** tab. That makes a draft release, which only people who can edit the repository see. Delete the draft when you're done.
+`.github/workflows/launcher.yml`, at the top of the repository, runs when the launcher or `shared/` changes:
+
+- **Tests:** the unit tests on Windows and Linux, the gameplay script in Lua 4.0, and `scripts/check_parity.py`.
+- **Builds:** the Windows Setup, with a silent install and uninstall, the macOS app, and the Flatpak manifest.
+- **Pictures:** each tab on all three systems, in light and dark.
+
+There is no release build here yet. It comes with the combined app.
 
 ## Environment Variables
 
