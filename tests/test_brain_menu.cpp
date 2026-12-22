@@ -42,17 +42,18 @@ constexpr const char* kLevel = R"lua(
     turned = {8, 90, -5} -- Raz leans with the curve of the brain
     function GetOrientation(e) return turned[1], turned[2], turned[3] end
     function SetOrientation(e, x, y, z) turned = {x, y, z} end
-    cam_alt, cam_rad, cam_slot, cam_type, cam_th, cam_static = 50, 400, 0, 2, 150, nil
+    cam_alt, cam_rad, cam_slot, cam_type, cam_pos, cam_ori = 50, 400, 0, 2, nil, nil
     function sqrt(x) return x ^ 0.5 end
     function GetCurrentCamera() return cam_slot end
     function SetCurrentCamera(idx) cam_slot = idx end
     function SetCamera(t, force) cam_type = t end
     function GetCamera() return cam_type end
-    function SetCameraTargetHeight(h) cam_th = h end
     function GetPosition(e) return 10, 200, 30 end
     function GetCameraPosition() return 10, 500, 430 end
+    function GetCameraViewVector() return 0, 0, -1 end
     function GetCameraRightVector() return 1, 0, 0 end
-    function SetChaseCameraStatic(cx, cy, cz, tx, ty, tz, snap) cam_static = {cx, cy, cz, tx, ty, tz, snap} end
+    function SetCameraPosition(cx, cy, cz) cam_pos = {cx, cy, cz} end
+    function SetCameraOrientation(rx, ry, rz) cam_ori = {rx, ry, rz} end
     function GetChaseCameraAltitude() return cam_alt end
     function SetChaseCameraAltitude(a) cam_alt = a end
     function GetChaseCameraRadius() return cam_rad end
@@ -359,15 +360,16 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
-    // Aimed directly at the character on a separate camera slot with target height cleared
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_th") == "0");
-    PSY_CHECK(p.game.get("cam_static and cam_static[4]") == "110.0" && p.game.get("cam_static and cam_static[5]") == "295");
-    PSY_CHECK(p.game.get("cam_static and cam_static[2]") == "335" && p.game.get("cam_static and cam_static[3]") == "370.0");
+    // Level manual camera (type 0, zero pitch/roll) on a separate slot, framing the character on the right
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_type") == "0");
+    PSY_CHECK(p.game.get("cam_ori and cam_ori[1]") == "0" && p.game.get("cam_ori and cam_ori[3]") == "0");
+    PSY_CHECK(p.game.get("cam_pos and cam_pos[1]") == "205.0" && p.game.get("cam_pos and cam_pos[2]") == "295" &&
+              p.game.get("cam_pos and cam_pos[3]") == "350.0");
     // The level script set up again with the panel open: slot 0 comes back, then slot 2 frames the character again
     p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
     PSY_CHECK(p.game.get("cam_slot") == "0");
     p.frames(2);
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_static and cam_static[5]") == "295");
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_pos and cam_pos[2]") == "295");
     // Esc returns to Profile, restores the picked character and slot 0
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
