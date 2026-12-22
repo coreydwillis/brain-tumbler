@@ -1005,6 +1005,28 @@ void test_hangout_to_story() {
     std::filesystem::remove_all(dir, ec);
 }
 
+void test_shared_options(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    auto& guest = lobby.net[1];
+    GameModeManager gm;
+    REQUIRE(guest.shared_tweak_list() == host.shared_tweak_list());
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/fixbugs on") && gm.handle_chat_command(host, nullptr, "/ammo"));
+    REQUIRE(gm.handle_chat_command(guest, nullptr, "/regen on"));   // only the host can
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/enemydmg 0") && host.enemy_damage_pct() == 0);
+    lobby.run();
+    REQUIRE(guest.shared_tweak_list().find(",unlimited_ammo,fix_all,") != std::string::npos);
+    REQUIRE(guest.shared_tweak_list().find("regenerate_health") == std::string::npos);
+    REQUIRE(guest.enemy_damage_pct() == 0);
+    host.set_enemies_attack(false, nullptr);
+    REQUIRE(host.shared_tweak_list().find(",calm_predators,") != std::string::npos);
+    host.set_enemies_attack(true, nullptr);
+    gm.handle_chat_command(host, nullptr, "/fixbugs off");
+    gm.handle_chat_command(host, nullptr, "/ammo off");
+    gm.handle_chat_command(host, nullptr, "/enemydmg 100");
+    lobby.run();
+    REQUIRE(guest.shared_tweak_list() == host.shared_tweak_list() && guest.enemy_damage_pct() == 100);
+}
+
 int main() {
     test_hangout_to_story();
     test_lava_surface();
@@ -1027,6 +1049,7 @@ int main() {
     test_bounty_knockout(lobby);
     test_joining_mid_round(lobby);
     test_switch_while_joining(lobby);
+    test_shared_options(lobby);
     std::puts("party modes ok");
     return 0;
 }

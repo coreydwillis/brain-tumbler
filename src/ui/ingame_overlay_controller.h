@@ -618,6 +618,7 @@ private:
         ToggleEnemiesAttack,
         ToggleAttackPassiveAnimals,
         TogglePeacefulAggressiveAnimals,
+        ToggleSharedOption,
         StartCountdown,
         CycleDifficultyPreset,
         CycleEnemyDamage,
@@ -640,7 +641,7 @@ private:
         MenuActionId id;
         std::string label;
         std::string shortcut; // the key that does it anywhere, or what the setting is now
-        int arg = 0;   // which mode setting
+        int arg = 0;   // which mode setting or shared option
 
         bool same(const MenuAction& o) const { return id == o.id && arg == o.arg; }
     };
@@ -686,7 +687,7 @@ private:
             case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
             case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
-            case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: case A::ToggleOneHitKo:
+            case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: case A::ToggleOneHitKo: case A::ToggleSharedOption:
                 return kRulesPage * 10 + 1;
             case A::ToggleEnemiesAttack: case A::ToggleAttackPassiveAnimals: case A::TogglePeacefulAggressiveAnimals:
             case A::CycleDifficultyPreset: case A::CycleEnemyDamage: case A::CycleEnemyHealth: case A::CycleEnemySpeed:
@@ -807,6 +808,7 @@ private:
             case A::ToggleSharedHealing: return "Health one player picks up heals the whole group.";
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: return "Changes it for everyone. Enter steps through the choices.";
             case A::ToggleOneHitKo: return "One hit knocks you out.";
+            case A::ToggleSharedOption: return shared_options()[static_cast<std::size_t>(action.arg)].help;
             case A::ToggleEnemiesAttack: return "Off makes enemies leave everyone alone.";
             case A::ToggleAttackPassiveAnimals: return "Whether players can hurt harmless animals.";
             case A::TogglePeacefulAggressiveAnimals: return "On makes bears, cougars and other dangerous animals leave you alone.";
@@ -1116,6 +1118,11 @@ private:
             items.push_back({MenuActionId::ToggleEnemiesAttack, std::string("Enemies Attack: ") + (net.enemies_attack() ? "ON" : "OFF"), ""});
             items.push_back({MenuActionId::ToggleAttackPassiveAnimals, std::string("Attack Passive Animals: ") + (net.attack_passive_animals() ? "ON" : "OFF"), ""});
             items.push_back({MenuActionId::TogglePeacefulAggressiveAnimals, std::string("Peaceful Aggressive Animals: ") + (net.peaceful_aggressive_animals() ? "ON" : "OFF"), ""});
+            for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
+                items.push_back({MenuActionId::ToggleSharedOption,
+                                 std::string(shared_options()[i].label) + (net.shared_option(i) ? ": ON" : ": OFF"), "",
+                                 static_cast<int>(i)});
+            }
             items.push_back({MenuActionId::StartCountdown, "Start a 3-2-1 Countdown", ""});
             const int edmg = net.enemy_damage_pct();
             const int ehp = net.enemy_health_pct();
@@ -1457,6 +1464,11 @@ private:
             case MenuActionId::TogglePeacefulAggressiveAnimals:
                 net.set_peaceful_aggressive_animals(!net.peaceful_aggressive_animals(), &adapter);
                 break;
+            case MenuActionId::ToggleSharedOption: {
+                const auto i = static_cast<std::size_t>(action.arg);
+                net.set_shared_option(i, !net.shared_option(i), &adapter);
+                break;
+            }
             case MenuActionId::StartCountdown:
                 net.start_countdown(3, &adapter);
                 menu_open_ = false;
@@ -1473,7 +1485,7 @@ private:
                 break;
             }
             case MenuActionId::CycleEnemyDamage: {
-                static constexpr int kSteps[] = {50, 100, 150, 200, 300, 400};
+                static constexpr int kSteps[] = {0, 50, 100, 150, 200, 300, 400};
                 const int cur = net.enemy_damage_pct();
                 int nxt = kSteps[0];
                 for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
@@ -1739,6 +1751,15 @@ private:
             return matches;
         }
 
+        for (const auto& o : shared_options()) {
+            const std::string base = std::string(o.command) + " ";
+            if (low.rfind(base, 0) != 0) continue;
+            for (const std::string opt : {"on", "off"}) {
+                if (opt.rfind(low.substr(base.size()), 0) == 0) matches.push_back(base + opt);
+            }
+            return matches;
+        }
+
         if (low.rfind("/portal ", 0) == 0 || low.rfind("/freeroam ", 0) == 0 ||
             low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0 ||
             low.rfind("/collision ", 0) == 0 || low.rfind("/friendlyfire ", 0) == 0 ||
@@ -1898,7 +1919,7 @@ private:
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
