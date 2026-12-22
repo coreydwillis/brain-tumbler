@@ -786,9 +786,12 @@ public enum NetworkUtils {
         return (rest, fp)
     }
 
+    /// Room, server, host fingerprint and a 64-byte password in base64 all fit
+    static let maxInvite = 400
+
     public static func parseOnlineInvite(_ rawInput: String) -> (roomCode: String, host: String, port: UInt16)? {
         let raw = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty, raw.count <= 160,
+        guard !raw.isEmpty, raw.count <= maxInvite,
               !raw.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
             return nil
         }
@@ -1469,7 +1472,7 @@ public enum GameLauncher {
         let safeRoomCode = String(config.roomCode.unicodeScalars.filter { allowedRoomChars.contains($0) }).prefix(32)
         env["PSYCOOP_ROOM_CODE"] = String(safeRoomCode)
         env["PSYCOOP_HOST_FINGERPRINT"] = String(config.hostFingerprint.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(16))
-        env["PSYCOOP_JOIN"] = String(config.joinInvite.filter { $0.isASCII && !$0.isNewline && $0 != "\0" }.prefix(160))
+        env["PSYCOOP_JOIN"] = String(config.joinInvite.filter { $0.isASCII && !$0.isNewline && $0 != "\0" }.prefix(NetworkUtils.maxInvite))
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         if config.relayOnly { env["PSYCOOP_RELAY_ONLY"] = "1" }

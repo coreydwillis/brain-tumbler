@@ -1010,7 +1010,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
                                            s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
-    take_discord_join(s);
+    take_discord_join(s, write_linux_log);
     if (s.discord.due(dt)) {
         s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());
     }

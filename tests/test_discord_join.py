@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "launcher"))
 
-from psycoopdx_launcher import discord_join  # noqa: E402
+from psycoopdx_launcher import core, discord_join, network_helpers  # noqa: E402
 
 
 def dispatch(evt: str, data: dict) -> str:
@@ -69,6 +69,9 @@ class DiscordInviteTests(unittest.TestCase):
             discord_join.join_secret_from_event(dispatch("ACTIVITY_JOIN", {"secret": "CAMP-482@203.0.113.9:27779"})),
             "CAMP-482@203.0.113.9:27779",
         )
+        # With the room's password in it, for hosts who include it. Even the longest one gets through whole.
+        long = "psycoop://" + "a" * 60 + ".example.com:27779/CAMP-482#ABCDEFGHJKMNPQRS." + "b" * 86
+        self.assertEqual(discord_join.join_secret_from_event(dispatch("ACTIVITY_JOIN", {"secret": long})), long)
         for bad in (
             "https://evil.example.com/x",
             "psycoop://evil.example.com:27779/../../etc",
@@ -82,6 +85,19 @@ class DiscordInviteTests(unittest.TestCase):
         self.assertIsNone(discord_join.join_secret_from_event(json.dumps({"cmd": "SET_ACTIVITY", "data": {"secret": good}})))
         self.assertIsNone(discord_join.join_secret_from_event(dispatch("ACTIVITY_JOIN", {"secret": 42})))
         self.assertIsNone(discord_join.join_secret_from_event("not json"))
+
+    def test_invite_password_stays_out_of_the_settings_file(self):
+        fp = "ABCDEFGHJKMNPQRS"
+        strip = network_helpers.without_invite_password
+        self.assertEqual(strip(f"psycoop://a.example.com:1/CAMP-482#{fp}.c2VjcmV0"), f"psycoop://a.example.com:1/CAMP-482#{fp}")
+        self.assertEqual(strip("CAMP-482@a.example.com#.c2VjcmV0"), "CAMP-482@a.example.com")
+        for same in ("", "CAMP-482@a.example.com:1", f"CAMP-482@a.example.com#{fp}", "PSY-1.2"):
+            self.assertEqual(strip(same), same)
+        with tempfile.TemporaryDirectory() as d:
+            cfg = core.LauncherConfig(join=f"psycoop://a.example.com:1/CAMP-482#{fp}.c2VjcmV0")
+            text = core.write_ini(Path(d), cfg).read_text(encoding="utf-8")
+        self.assertIn(f"join = psycoop://a.example.com:1/CAMP-482#{fp}\n", text)
+        self.assertNotIn("c2VjcmV0", text)
 
     def test_app_id_and_launch_args(self):
         self.assertTrue(discord_join.is_valid_app_id("123456789012345678"))

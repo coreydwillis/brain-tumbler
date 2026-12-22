@@ -1,4 +1,5 @@
 #include "net/network_manager.h"
+#include "net/invite_password.h"
 #include "net/content_filter.h"
 #include "net/public_name.h"
 #include "mods/character_registry.h"
@@ -768,11 +769,13 @@ void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
     public_listing_ = public_listing;
 }
 
-std::string CoopNetworkManager::online_invite() const {
+std::string CoopNetworkManager::online_invite(bool with_password) const {
     if (!relay_enabled_ || role_ != NetworkRole::Host || !relay_registered_ || relay_room_code_.empty()) return {};
     std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
     const std::string fp = psynet_.fingerprint();
-    if (!fp.empty()) invite += "#" + fp;
+    const std::string password = with_password ? invite_password() : std::string();
+    if (!fp.empty() || !password.empty()) invite += "#" + fp;
+    if (!password.empty()) invite += "." + encode_invite_password(password);
     return invite;
 }
 

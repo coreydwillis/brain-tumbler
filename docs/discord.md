@@ -10,7 +10,18 @@ When you're in an online (PsyNet) room and the Discord desktop app is running:
 - To invite friends, press `F2` (`⌥2` on macOS), pick **Invite Friends**, then **Invite on Discord**. Discord opens a window where you pick friends and channels. If the game is full screen, switch to Discord to see it.
 - You can also invite from any Discord chat: press **+** next to the message box and choose **Invite to Join PsyCoopDX**.
 - Friends can press **Join** on your profile (public rooms only).
-- When a friend presses **Join**, Discord opens their PsyCoopDX, which starts the game and joins your room from its menu. If the room has a password, they type it as usual.
+- When a friend presses **Join**, Discord opens their PsyCoopDX, which starts the game and joins your room from its menu. If the room has a password, they type it, unless you include it in the invite (see below).
+
+### Rooms With a Password
+
+When your room has a password, you choose whether invites carry it. **Invites Include Password** is in the Host panel under the password, and on the `F2` menu's Invite tab.
+
+- **OFF** (normal): friends type the password, even with an invite.
+- **ON**: friends you invite join without typing it. **Join** disappears from your Discord profile, even for a public room, so only people you invite can use it. **Copy Invite** includes the password too. Anyone who gets the invite can join, so don't post it in public.
+
+The password is encoded in the invite, not encrypted. `/invite` in chat never includes it. If the password is too long for Discord's 128-byte limit, Discord invites leave it out and friends type it. Friends need PsyCoopDX 1.9.6 or newer to use an invite with a password in it.
+
+### Connection
 
 **Invite on Discord** shows how the connection stands:
 
@@ -30,7 +41,7 @@ Join also works while the game is already running:
 
 A `psycoop://` link or invite opened while the game runs does the same, instead of starting a second copy. If the game was started without PsyCoopDX, close it first.
 
-Discord gets your room's normal invite (`psycoop://server:port/ROOM#FINGERPRINT`, where the last part lets your friend's game check it reached you), never your password or your own IP address. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
+Discord gets your room's normal invite (`psycoop://server:port/ROOM#FINGERPRINT`, where the last part lets your friend's game check it reached you), never your own IP address. Your password is only in it if you turn on **Invites Include Password**. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
 
 To hide your game from Discord, turn off **Settings → Activity Privacy → Share your detected activities with others** in Discord, or set `discord_presence = false` in `psycoopdx.ini`. To keep the status but drop the Join button, set `discord_invites = false`.
 
@@ -38,8 +49,10 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 
 ## How it works
 
-- No Discord SDK is shipped. The game talks to the Discord desktop app over its local socket (`discord-ipc-0` to `discord-ipc-9`), on a background thread so a missing or slow Discord never affects the frame rate. Code: `src/net/discord_presence.cpp`.
+- No Discord SDK is shipped, because the game only needs status, invites and Join, which Discord's local connection covers. The game talks to the Discord desktop app over its local socket (`discord-ipc-0` to `discord-ipc-9`), on a background thread so a missing or slow Discord never affects the frame rate. Code: `src/net/discord_presence.cpp`.
 - The game sets a Discord activity with a party (the same id for everyone in an online room, made from the host's key fingerprint so it doesn't reveal the room code) and a join secret, which is the room's invite.
+- With the password included, the invite ends in `#FINGERPRINT.PASSWORD`, the password in URL-safe base64 (`src/net/invite_password.h`), and the party is private. The starters pass it to the game in the environment and leave it out of `psycoopdx.ini`.
+- The game's log says when Discord connects or is lost.
 - **Invite on Discord** sends Discord `OPEN_OVERLAY_ACTIVITY_INVITE` once Discord has the room's activity. Error 5006 in its answer means Discord is hiding the activity.
 - While the game runs, it asks Discord for `ACTIVITY_JOIN` events itself and hands the invite to the menu (`BrainMenu::request_join` in `src/ui/brain_menu.h`). If Discord was started after the game, this can take up to 35 seconds to connect.
 - When the game isn't running, PsyCoopDX on each system registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. If the game turns out to be running, it leaves the invite in `join-request.txt` in the settings folder. The game takes and deletes that file within about a second. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.

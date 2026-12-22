@@ -1,4 +1,5 @@
 #include "net/discord_presence.h"
+#include "net/invite_password.h"
 
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
@@ -271,11 +272,13 @@ bool is_valid_discord_app_id(const std::string& id) {
 }
 
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
-                                      const std::string& room_code, const std::string& fingerprint) {
+                                      const std::string& room_code, const std::string& fingerprint,
+                                      const std::string& password) {
     if (relay_port == 0 || !valid_hostname(relay_host) || !valid_room_code(room_code)) return {};
     std::string secret = "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
     // The part after # lets the friend's game check it reached this host and not a stand-in
-    if (!fingerprint.empty()) secret += "#" + fingerprint;
+    if (!fingerprint.empty() || !password.empty()) secret += "#" + fingerprint;
+    if (!password.empty()) secret += "." + encode_invite_password(password);
     // Discord keeps 128 bytes of a secret; a cut invite would point at the wrong room
     if (secret.size() > kMaxDiscordSecretBytes) return {};
     return secret;
@@ -481,11 +484,18 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     // A host's room is real once the relay registers it (a TAKEN code belongs to someone else);
     // a client's once it has joined through the relay.
     const bool room_live = st.is_host ? net.relay_registered() : net.is_connected();
+    bool carries_password = false;
     if (settings_.invites && net.relay_enabled() && room_live && !net.room_code().empty()) {
         // Only a live PsyNet session: LAN addresses mean nothing to a friend elsewhere, a direct
         // IP would hand out the host's home address, and a relay that failed to resolve isn't in use.
-        st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code(),
-                                                    net.host_fingerprint());
+        const auto secret = [&](const std::string& password) {
+            return build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code(),
+                                             net.host_fingerprint(), password);
+        };
+        if (const std::string password = net.invite_password(); !password.empty()) st.join_secret = secret(password);
+        carries_password = !st.join_secret.empty();
+        // No password to include, or one too long to fit: friends type it
+        if (!carries_password) st.join_secret = secret("");
     }
     // Every session shows its player count; only a joinable one can be public
     // Everyone in an online room has the same party, so Discord shows them together and knows who's
@@ -494,9 +504,12 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     st.party_id = net.relay_enabled() && room_live && !fingerprint.empty()
                       ? discord_room_party_id(net.room_code(), fingerprint)
                       : party_id_;
+    if (st.is_host && connected <= 1 && !st.join_secret.empty()) st.details += " - Waiting for players";
     st.party_size = connected < 1 ? 1 : connected;
     st.party_max = static_cast<int>(net.server_is_dedicated() ? kMaxPlayers - 1 : kMaxPlayers);
-    st.party_public = !st.join_secret.empty() && st.is_host && settings_.public_listing;
+    // With the password in it, only people who are invited may join. A public party would let every
+    // Discord friend in from the profile.
+    st.party_public = !carries_password && !st.join_secret.empty() && st.is_host && settings_.public_listing;
     return st;
 }
 
@@ -539,6 +552,13 @@ std::optional<DiscordInviteResult> discord_invite_result_from_reply(const std::s
     if (json.find("\"ERROR\"") == std::string::npos) return DiscordInviteResult::Opened;
     // 5006: no activity it may show to others. Ours is set by now, so Discord is hiding it.
     return json.find("5006") != std::string::npos ? DiscordInviteResult::Hidden : DiscordInviteResult::Failed;
+}
+
+std::optional<DiscordLink> DiscordPresence::take_link_change() {
+    const DiscordLink now = link();
+    if (now == told_link_) return std::nullopt;
+    told_link_ = now;
+    return now;
 }
 
 void DiscordPresence::open_invite_window() {

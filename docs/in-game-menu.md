@@ -40,6 +40,7 @@ From left to right:
 
 - **Host** starts from the settings you used last. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local).
+  - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
   - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
 - **Rules**, in the Host panel, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
@@ -70,7 +71,7 @@ During a game, `F2` (`⌥2` on macOS) opens a menu with tabs. Left and Right cha
 | Tab | What's in it |
 | :--- | :--- |
 | Play | Votes and duels waiting for you, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, leaving |
-| Invite | **Invite on Discord**, **Copy Invite**, **Copy Room Code**, and locking the room (host) |
+| Invite | **Invite on Discord**, **Copy Invite**, **Copy Room Code**, whether invites include the password, and locking the room (host) |
 | Character | Choose a character, next character, your merits and title |
 | Travel | Camp, the Collective Unconscious, portals and the group's checkpoint |
 | View | Leaderboard, last round's results, photo mode, compass radar, compact HUD |
