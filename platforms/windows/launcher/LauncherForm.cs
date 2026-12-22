@@ -930,7 +930,7 @@ namespace PsychonautsLauncher
                 bool valid; int total; List<string> names;
                 LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), tgMultiplayer.Checked, out valid, out total, out names);
                 UpdateStatusBars(valid, total, names);
-                statusLabel.Text = "Saved.";
+                statusLabel.Text = valid ? "Saved. Ready to Play" : "Saved. Game Folder Required";
             }
             catch (UnauthorizedAccessException)
             {
@@ -957,7 +957,7 @@ namespace PsychonautsLauncher
             }
             btnPlay.Enabled = validGame;
             const string ready = "Ready to Play", required = "Game Folder Required";
-            if (statusLabel.Text == "" || statusLabel.Text == ready || statusLabel.Text == required)
+            if (statusLabel.Text == "" || statusLabel.Text.EndsWith(ready) || statusLabel.Text.EndsWith(required))
                 statusLabel.Text = validGame ? ready : required;
 
             if (profiles > 0)
