@@ -151,6 +151,12 @@ def needs_newer_mod(status: ModStatus, flatpak: bool | None = None) -> bool:
                 and parse_semver_tuple(status.version) < parse_semver_tuple(MENU_LINK_VERSION))
 
 
+def version_unknown(status: ModStatus, flatpak: bool | None = None) -> bool:
+    """True when this launcher starts PsyCoopDX by link but can't tell whether it's new enough for that."""
+    in_flatpak = is_flatpak() if flatpak is None else flatpak
+    return bool(in_flatpak and status.installed and not status.version)
+
+
 def mod_command(status: ModStatus, game_dir: str | Path) -> list[str]:
     game_dir = str(game_dir)
     if status.kind == "native":

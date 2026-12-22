@@ -125,6 +125,12 @@ class TestMultiplayer(IsolatedHome, unittest.TestCase):
         self.assertFalse(multiplayer.needs_newer_mod(ModStatus("flatpak", "1.9.0"), flatpak=True))
         self.assertFalse(multiplayer.needs_newer_mod(ModStatus("flatpak", "1.8.0"), flatpak=False))
 
+    def test_an_unreadable_version_is_asked_about(self) -> None:
+        self.assertTrue(multiplayer.version_unknown(ModStatus("flatpak"), flatpak=True))
+        self.assertFalse(multiplayer.version_unknown(ModStatus("flatpak", "1.9.0"), flatpak=True))
+        self.assertFalse(multiplayer.version_unknown(ModStatus("flatpak"), flatpak=False))
+        self.assertFalse(multiplayer.version_unknown(ModStatus(""), flatpak=True))
+
     def test_choice_is_saved(self) -> None:
         self.assertFalse(load_launcher_config()["multiplayer"])
         with patch("sys.stdout", io.StringIO()):
