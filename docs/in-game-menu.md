@@ -57,7 +57,7 @@ From left to right:
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the settings you used last. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
+- **Host** starts from the settings you used last, or in **Free-Roam Hangout** the first time. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local).
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.

@@ -162,6 +162,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
 
     const bool is_coop = (gamemode_.empty() || gamemode_ == "coop");
     loaded_from_save_ = false;
+    story_save_ours_ = false;
     story_intro_played_ = false;
 
     if (is_coop) {
@@ -171,6 +172,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
             CoopSaveData loaded{};
             if (CoopSaveStore::load(dir, coop_save_slot_, loaded)) {
                 loaded_from_save_ = true;
+                story_save_ours_ = true;
                 saved_ = loaded.progression;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
                     start_level_ = loaded.last_level;
@@ -703,6 +705,16 @@ bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent)
         coop_save_slot_ = "slot1";
     }
     const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
+    if (!story_save_ours_ && CoopSaveStore::exists(dir, coop_save_slot_)) {
+        // The story in this slot was never loaded: the session started in another mode or with no slot,
+        // or the file can't be read. Saving would wipe it.
+        if (adapter && !silent) {
+            adapter->play_sound_cue("Negative_no_beep");
+            adapter->show_hud_message("[psycoopdx] Not saved: " + coop_save_slot_ +
+                                      " already has another story. Use a different save slot to keep this one.");
+        }
+        return false;
+    }
     CoopSaveData data{};
     data.slot_id = coop_save_slot_;
     data.last_level = (!last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_))
@@ -718,6 +730,7 @@ bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent)
         }
     }
     const bool ok = CoopSaveStore::save(dir, data);
+    if (ok) story_save_ours_ = true;
     if (adapter && !silent) {
         if (ok) {
             adapter->play_sound_cue("MenuPopup");
