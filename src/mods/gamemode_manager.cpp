@@ -1489,7 +1489,7 @@ bool GameModeManager::hold_race_start(CoopNetworkManager& net, float dt_seconds,
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || players[i].level_code != arena || !net.has_player_state(i)) continue;
         const Vec3& pos = net.latest_player_state(i).position;
-        if (std::hypot(pos.x - race_start_.x, pos.z - race_start_.z) > 200.0f) send_to_start_line(net, i, adapter);
+        if (std::hypot(pos.x - race_start_.x, pos.z - race_start_.z) > 100.0f) send_to_start_line(net, i, adapter);
     }
     return true;
 }
