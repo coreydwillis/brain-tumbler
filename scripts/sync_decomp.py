@@ -64,7 +64,7 @@ def check_repo(
 ) -> tuple[str, list[str]]:
     """Returns a repo's latest commit and its report, which is empty when nothing is new.
 
-    Commits in `seen` were already reported for another repo, so forks don't repeat them.
+    Commits in `seen` were reported for another repo earlier in this run, so they aren't repeated.
     """
     repo = entry["repo"]
     branch = entry.get("branch", "main")
@@ -94,9 +94,17 @@ def check_repo(
     wishlist_hits: dict[str, set[str]] = {}
 
     if pinned_sha:
-        compare_url = f"https://api.github.com/repos/{repo}/compare/{pinned_sha}...{latest_sha}"
+        compare_url = f"https://api.github.com/repos/{repo}/compare/{pinned_sha}...{latest_sha}?per_page=100"
         compare_data = github_get(compare_url)
         commits = compare_data.get("commits", [])
+        # GitHub lists the changed files only on the first page
+        page = 1
+        while len(commits) < compare_data.get("total_commits", 0):
+            page += 1
+            more = github_get(f"{compare_url}&page={page}").get("commits", [])
+            if not more:
+                break
+            commits.extend(more)
         files = compare_data.get("files", [])
 
         for c in commits:
