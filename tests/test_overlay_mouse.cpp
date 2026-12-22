@@ -1,5 +1,6 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
+#include "ui/ingame_overlay_controller.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
 #include "ui/pad_input.h"
@@ -9,6 +10,7 @@ extern "C" {
 #include "lualib.h"
 }
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <thread>
@@ -229,6 +231,13 @@ void test_game_menu_probe() {
     const auto found = find_win32_game_menu(exe.data(), 0x400000, exe.size());
     PSY_CHECK(found && found->game_app_slot == 0x400C20 && found->menu_offset == 0x8C64);
 
+    // A wrapper that calls the real function, which sits before it
+    std::memmove(&exe[0x180], &exe[0x200], 15);
+    std::fill(exe.begin() + 0x200, exe.begin() + 0x20F, static_cast<std::uint8_t>(0x90));
+    put(exe, 0x204, {0xE8, 0x77, 0xFF, 0xFF, 0xFF}); // 0x209 - 0x89 = 0x180
+    const auto before = find_win32_game_menu(exe.data(), 0x400000, exe.size());
+    PSY_CHECK(before && before->game_app_slot == 0x400C20 && before->menu_offset == 0x8C64);
+
     std::vector<std::uint8_t> text(0x200, 0x90);
     const auto call = [&](std::size_t at, int offset) {
         put(text, at, {0x48, 0x8B, 0xB8, offset & 255, offset >> 8, 0, 0, 0xE8});
@@ -281,9 +290,32 @@ static void test_menu_rows() {
     PSY_CHECK(row("Psychic Compass Radar: ON") == "Psychic Compass Radar|ON");
     PSY_CHECK(row("Player Collision: OFF (Pass-Through)") == "Player Collision (Pass-Through)|OFF");
     PSY_CHECK(row("Lili Zanotto  (ACTIVE)") == "Lili Zanotto|ACTIVE");
+    PSY_CHECK(row("Co-op Areas: Free-Roam ON (Restore Gates)") == "Co-op Areas: Free-Roam (Restore Gates)|ON");
     PSY_CHECK(row("Play: ONLINE") == "Play: ONLINE|");
     PSY_CHECK(row("Server Gravity: 100%") == "Server Gravity: 100%|");
     PSY_CHECK(quick_menu_row("Friendly Fire (PvP): ON").tone == QuickMenuRow::Tone::OnRisky);
+}
+
+// The hints name what the player used last
+static void test_hint_device() {
+    HintDevice hints;
+    const std::string line = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
+    const auto after = [&](const OverlayKeySnapshot& keys) {
+        hints.update(keys);
+        return hints.text(line);
+    };
+    OverlayKeySnapshot pad;
+    pad.pad = kPadA;
+    PSY_CHECK(after({}) == line);
+    PSY_CHECK(after(pad) == "D-PAD SELECT | D-PAD L/R PAGE | A PICK | B BACK");
+    PSY_CHECK(after({}) != line); // letting go isn't using something else
+    OverlayKeySnapshot wheel;
+    wheel.mouse.scroll = 1;
+    PSY_CHECK(after(wheel) == line);
+    after(pad);
+    OverlayKeySnapshot right_click;
+    right_click.mouse.cancelled = true;
+    PSY_CHECK(after(right_click) == line);
 }
 
 int main() {
@@ -297,5 +329,6 @@ int main() {
     test_pads();
     test_game_menu_probe();
     test_menu_rows();
+    test_hint_device();
     std::cout << "test_overlay_mouse: ok\n";
 }
