@@ -578,12 +578,14 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_v0949_gtk_pango_escaping_17_characters_and_interaction_ini(self):
         from psycoopdx_launcher.core import CHARACTERS, CHARACTER_DETAILS, LauncherConfig, write_ini
 
-        # The only GTK windows left are the starter's dialogs. They show error text and folder paths,
-        # which can hold '&' or '<', so they must stay plain text: Gtk.AlertDialog, never markup.
+        # The starter's error message can hold '&' or '<', so it must stay plain text: Gtk.AlertDialog, never markup.
         repo_root = Path(__file__).resolve().parent.parent
         dialogs = (repo_root / "launcher" / "psycoopdx_launcher" / "dialogs.py").read_text(encoding="utf-8")
         self.assertIn("Gtk.AlertDialog(", dialogs)
         self.assertNotIn("markup", dialogs.lower())
+        # The setup window's rows read markup, so the folder paths in them are escaped
+        setup = (repo_root / "launcher" / "psycoopdx_launcher" / "setup_window.py").read_text(encoding="utf-8")
+        self.assertIn("subtitle=GLib.markup_escape_text(subtitle)", setup)
 
         # 100 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
         self.assertEqual(len(CHARACTERS), 100)
@@ -1294,6 +1296,65 @@ class StarterTests(unittest.TestCase):
 
     def status(self):
         return self.starter.read_ini(self.dir / "update-status.ini")
+
+    def known(self, given=None):
+        found = self.starter.known_game_dir(given)
+        return found and found.relative_to(self.tmp.name).as_posix()
+
+    def test_finds_the_game_or_asks(self):
+        from psycoopdx_launcher import core, setup_window
+
+        home = Path(self.tmp.name)
+        steam = ".local/share/Steam/steamapps/common/Psychonauts"
+
+        def install(folder, binary="Psychonauts"):
+            (home / folder).mkdir(parents=True, exist_ok=True)
+            (home / folder / binary).write_bytes(b"x")
+            return home / folder
+
+        prefs = {}
+        nothing = PsychonautsLauncherSettings()
+        with self.mock.patch.object(Path, "home", return_value=home), \
+                self.mock.patch.object(core, "load_psychonauts_launcher_settings", return_value=nothing), \
+                self.mock.patch.object(self.starter, "load_launcher_prefs", side_effect=lambda: dict(prefs)):
+            self.assertIsNone(self.known())
+            self.assertEqual(setup_window.status_text(core.find_game_copies()), (setup_window.NOT_FOUND, "warning"))
+
+            # PsyCoopDX for Linux can't start the Windows version, so finding only that one asks too
+            install(steam, "Psychonauts.exe")
+            self.assertIsNone(self.known())
+            self.assertEqual(setup_window.status_text(core.find_game_copies()), (setup_window.WINDOWS_ONLY, "warning"))
+
+            # The only copy starts without asking. ~/.steam/steam is a link to the same one.
+            install(steam)
+            (home / ".steam").mkdir()
+            (home / ".steam/steam").symlink_to(home / ".local/share/Steam")
+            self.assertEqual(self.known(), steam)
+
+            # Two copies, so the player chooses, once
+            gog = install("GOG Games/Psychonauts/game")
+            self.assertEqual({copy.store for copy in core.find_game_copies()}, {"Steam", "GOG"})
+            self.assertIsNone(self.known())
+            prefs["game_dir"] = str(gog)
+            self.assertEqual(self.known(), "GOG Games/Psychonauts/game")
+            self.assertEqual(self.known(str(home / steam)), steam)
+            # A chosen folder that's gone isn't used
+            prefs["game_dir"] = str(home / "gone")
+            self.assertIsNone(self.known())
+
+            # Picking a folder one step off still finds the game
+            (gog / "WorkResource").mkdir()
+            for near in (gog, gog.parent, home / "GOG Games", gog / "WorkResource"):
+                self.assertEqual(core.game_copy_near(near).path.resolve(), gog.resolve())
+            self.assertIsNone(core.game_copy_near(home))
+
+    def test_a_folder_chosen_by_hand_is_listed_once(self):
+        from psycoopdx_launcher.core import GameCopy
+        from psycoopdx_launcher.setup_window import merge_copies
+
+        a, b = GameCopy(Path("/a"), "Steam", True), GameCopy(Path("/b"), "", True)
+        self.assertEqual(merge_copies([a, b], b), [b, a])
+        self.assertEqual(merge_copies([a, b], None), [a, b])
 
     def test_menu_config_keeps_player_settings_only(self):
         cfg = self.starter.menu_config(
