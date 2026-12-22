@@ -5408,7 +5408,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
-            __psycoop_lava_ent = nil
+            __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
             __psycoop_sky_drop = 0
             __psycoop_sky_drop_ticks = 0
@@ -8008,8 +8008,11 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
 )lua";
 
 // Floor Is Lava's surface. The game has no lava model that every map loads, so this is the thought
-// bubble, which every map does load, squashed into a wide red sheet that follows the camera.
+// bubble, which every map does load, squashed into a wide red sheet that follows the camera. The
+// bubble is see-through from above, so two more sheets under it thicken the red while it can hurt.
 constexpr const char* kSharedLuaHelperChunkLava = R"lua(
+    __psycoop_lava_ents = {}
+
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
     function __psycoop_set_lava(y, hot)
         if not __psycoop_lava_y then
@@ -8022,16 +8025,20 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     end
 
     function __psycoop_clear_lava()
-        __psycoop_safe_kill(__psycoop_lava_ent)
-        __psycoop_lava_ent = nil
+        local i = 1
+        while i <= 3 do
+            __psycoop_safe_kill(__psycoop_lava_ents[i])
+            i = i + 1
+        end
+        __psycoop_lava_ents = {}
         __psycoop_lava_y = nil
     end
 
-    function __psycoop_make_lava()
-        local ent = __psycoop_spawn_fx_prop('PsyCoopLava', 'characters/thoughtbubble.plb')
+    function __psycoop_make_lava(i)
+        local ent = __psycoop_spawn_fx_prop('PsyCoopLava_' .. i, 'characters/thoughtbubble.plb')
         if not ent then return nil end
         if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
-        -- Measure the model at its normal size, then make it 120 m across and 12 cm thick
+        -- Measure the model at its normal size, then make it 300 m across and 12 cm thick
         local ex, ey, ez
         if GetBoundingBox then
             local cx, cy, cz
@@ -8040,22 +8047,26 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if not ex or ex < 5 or ex > 500 then ex = 60 end
         if not ey or ey < 5 or ey > 500 then ey = 60 end
         if not ez or ez < 5 or ez > 500 then ez = 60 end
-        if SetScale then SetScale(ent, 6000 / ex, 6 / ey, 6000 / ez) end
+        if SetScale then SetScale(ent, 15000 / ex, 6 / ey, 15000 / ez) end
         return ent
     end
 
     function __psycoop_tick_lava()
         if not __psycoop_lava_y or not SetScale or not SetPosition then return end
         if (__psycoop_level_age or 0) < 30 then return end
-        local ent = __psycoop_lava_ent
-        if not ent or (IsDead and IsDead(ent) == 1) then
-            if __psycoop_lava_tries >= 5 then return end
-            __psycoop_lava_tries = __psycoop_lava_tries + 1
-            ent = __psycoop_make_lava()
-            __psycoop_lava_ent = ent
-            if not ent then return end
-            __psycoop_lava_paint = 0
-            __psycoop_set_ent_visible(ent, 1)
+        local i = 1
+        while i <= 3 do
+            local ent = __psycoop_lava_ents[i]
+            if not ent or (IsDead and IsDead(ent) == 1) then
+                __psycoop_lava_ents[i] = nil
+                if __psycoop_lava_tries >= 9 then return end
+                __psycoop_lava_tries = __psycoop_lava_tries + 1
+                ent = __psycoop_make_lava(i)
+                if not ent then return end
+                __psycoop_lava_ents[i] = ent
+                __psycoop_lava_paint = 0
+            end
+            i = i + 1
         end
         -- Rise into place between waves. While it can hurt, it is exactly where the host says.
         local gap = __psycoop_lava_y - __psycoop_lava_show_y
@@ -8068,18 +8079,25 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if GetCameraPosition then x, y, z = GetCameraPosition() end
         if not x and Global and Global.player and GetPosition then x, y, z = GetPosition(Global.player) end
         if not x then return end
-        -- The sheet is 6 units thick above its middle
-        SetPosition(ent, x, __psycoop_lava_show_y - 6, z)
-        if __psycoop_lava_paint <= 0 then
-            __psycoop_lava_paint = 60
-            if __psycoop_lava_hot == 1 then
-                if SetEntityColor then SetEntityColor(ent, 1.0, 0.10, 0.0) end
-                if SetEntityAlpha then SetEntityAlpha(ent, 0.9, 0) end
-            else
-                if SetEntityColor then SetEntityColor(ent, 0.8, 0.15, 0.05) end
-                if SetEntityAlpha then SetEntityAlpha(ent, 0.45, 0) end
+        i = 1
+        while i <= 3 do
+            local ent = __psycoop_lava_ents[i]
+            -- The top sheet is 6 units thick above its middle, and the others are just under it
+            SetPosition(ent, x, __psycoop_lava_show_y - 6 - (i - 1) * 4, z)
+            if __psycoop_lava_paint <= 0 then
+                if __psycoop_lava_hot == 1 then
+                    if SetEntityColor then SetEntityColor(ent, 1.0, 0.10, 0.0) end
+                    if SetEntityAlpha then SetEntityAlpha(ent, 0.9, 0) end
+                    __psycoop_set_ent_visible(ent, 1)
+                else
+                    if SetEntityColor then SetEntityColor(ent, 0.8, 0.15, 0.05) end
+                    if SetEntityAlpha then SetEntityAlpha(ent, 0.45, 0) end
+                    __psycoop_set_ent_visible(ent, i == 1 and 1 or 0)
+                end
             end
+            i = i + 1
         end
+        if __psycoop_lava_paint <= 0 then __psycoop_lava_paint = 60 end
         __psycoop_lava_paint = __psycoop_lava_paint - 1
     end
 )lua";

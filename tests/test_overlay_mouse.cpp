@@ -287,7 +287,7 @@ void test_lava_sheet() {
         function __psycoop_spawn_fx_prop()
             spawned = spawned + 1
             if broken == 1 then return nil end
-            ent = {} return ent
+            return {}
         end
         function __psycoop_safe_kill(e) if e then killed = killed + 1 end end
         function __psycoop_set_ent_visible(e, v) e.visible = v end
@@ -301,22 +301,26 @@ void test_lava_sheet() {
         function near(a, b) return a - b < 0.6 and b - a < 0.6 end
         function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
     )" + std::string(kSharedLuaHelperChunkLava) + R"(
+        function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
         __psycoop_set_lava(200, 0) ticks(1)
-        assert(spawned == 1 and ent.visible == 1 and ent.y < 100)
-        assert(ent.sx * 50 == 6000 and near(ent.sy * 40, 6))
+        local ent = top()
+        assert(spawned == 3 and ent.visible == 1 and ent.y < 100)
+        assert(__psycoop_lava_ents[2].visible == 0 and __psycoop_lava_ents[3].visible == 0)
+        assert(ent.sx * 50 == 15000 and near(ent.sy * 40, 6))
         local low = ent.y
         ticks(20) assert(ent.y > low and ent.y < 194)      -- rising
         ticks(300) assert(near(ent.y + 6, 200) and ent.x == 7 and ent.z == 9)
         local calm = ent.a
         __psycoop_set_lava(265, 1) ticks(1)
         assert(ent.y + 6 == 265 and ent.a > calm and ent.r > ent.g)
-        ent.dead = 1 ticks(1) assert(spawned == 2 and ent.y + 6 == 265)
-        __psycoop_clear_lava() assert(killed == 1)
-        ticks(5) assert(spawned == 2)
+        assert(__psycoop_lava_ents[3].visible == 1 and __psycoop_lava_ents[3].y < ent.y)
+        ent.dead = 1 ticks(1) assert(spawned == 4 and top() ~= ent and top().y + 6 == 265)
+        __psycoop_clear_lava() assert(killed == 3)
+        ticks(5) assert(spawned == 4)
         broken = 1 __psycoop_set_lava(50, 0) ticks(50)
-        assert(spawned == 7)                               -- stops trying if the model won't load
-        __psycoop_clear_lava() assert(killed == 1)
+        assert(spawned == 13)                              -- stops trying if the model won't load
+        __psycoop_clear_lava() assert(killed == 3)
     )";
     lua_State* L = luaL_newstate();
     luaL_requiref(L, "_G", luaopen_base, 1);
