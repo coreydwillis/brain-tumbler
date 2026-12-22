@@ -754,7 +754,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("SetPlayerMovementScale", bridge_text)
         self.assertIn("SetEntityAnimationMovementScale", bridge_text)
         self.assertIn("SetSkeletonScale", bridge_text)
-        self.assertIn("PHYSICS_PC_RUN", bridge_text)
+        self.assertIn("PsyCoopTweakPhysics(", bridge_text)
         self.assertIn("__psycoop_tick_one_hit_ko", bridge_text)
         for m in _re.finditer(r'constexpr const char\* (kSharedLuaHelperChunk\w+)\s*=\s*R"lua\((.*?)\)lua";', bridge_text, _re.S):
             raw_lua = _re.sub(r'\)lua"\s*R"lua\(', '', m.group(2))

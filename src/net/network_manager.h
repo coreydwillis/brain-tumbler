@@ -5,6 +5,7 @@
 #include "adapter/engine_adapter.h"
 #include "core/coop_save_store.h"
 #include "core/session.h"
+#include "core/shared_options.h"
 #include "net/lan_discovery.h"
 #include "net/udp_transport.h"
 #include "sync/entity_sync.h"
@@ -233,7 +234,7 @@ public:
         friendly_fire_ = friendly_fire;
     }
     void configure_difficulty(int enemy_damage_pct, int enemy_health_pct, int enemy_speed_pct) {
-        enemy_damage_pct_ = (enemy_damage_pct < 50) ? 50 : ((enemy_damage_pct > 400) ? 400 : enemy_damage_pct);
+        enemy_damage_pct_ = (enemy_damage_pct < 0) ? 0 : ((enemy_damage_pct > 400) ? 400 : enemy_damage_pct);
         enemy_health_pct_ = (enemy_health_pct < 50) ? 50 : ((enemy_health_pct > 500) ? 500 : enemy_health_pct);
         enemy_speed_pct_ = (enemy_speed_pct < 50) ? 50 : ((enemy_speed_pct > 250) ? 250 : enemy_speed_pct);
     }
@@ -254,6 +255,7 @@ public:
         attack_passive_animals_ = attack_passive_animals;
         peaceful_aggressive_animals_ = peaceful_aggressive_animals;
     }
+    void configure_shared_options(const SharedOptionValues& values) { shared_options_ = values; }
     void configure_hud_prefs(bool show_radar, bool compact_hud) {
         show_radar_ = show_radar;
         compact_hud_ = compact_hud;
@@ -306,6 +308,11 @@ public:
     void set_attack_passive_animals(bool enabled, EngineAdapter* adapter = nullptr);
     bool peaceful_aggressive_animals() const;
     void set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter = nullptr);
+    // The rules in core/shared_options.h, by their place in that list
+    bool shared_option(std::size_t index) const;
+    void set_shared_option(std::size_t index, bool enabled, EngineAdapter* adapter = nullptr);
+    // What the shared Lua should do here, as ",name,name,"
+    std::string shared_tweak_list() const;
     void start_countdown(int seconds = 3, EngineAdapter* adapter = nullptr);
     int countdown_seconds_left() const;
     bool coop_revive() const;
@@ -564,6 +571,7 @@ private:
     bool enemies_attack_ = true;
     bool attack_passive_animals_ = true;
     bool peaceful_aggressive_animals_ = false;
+    SharedOptionValues shared_options_{};
     std::string pending_spawn_voice_cues_;
     float pending_spawn_voice_delay_sec_ = 0.0f;
     bool countdown_active_ = false;
