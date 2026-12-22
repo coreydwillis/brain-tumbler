@@ -64,14 +64,22 @@ enum PsyCoopDXMain {
 
         // Holding Option while opening PsyCoopDX asks again, like --choose-game
         let optionHeld = join == nil && !discordLaunch && NSEvent.modifierFlags.contains(.option)
-        guard let appURL = gameApp(chosen: chosenGame, ask: optionHeld || args.contains("--choose-game")) else { exit(1) }
+        guard let selection = gameSelection(chosen: chosenGame, ask: optionHeld || args.contains("--choose-game")) else { exit(1) }
 
         // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
         // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
         // installs it.
         let checkUpdates = join == nil && !discordLaunch && chosenGame == nil
         if checkUpdates && Starter.updateIfWanted() { exit(0) }
-        switch Starter.startGame(appURL: appURL, join: join, checkedUpdates: checkUpdates) {
+        let launched: Result<Process, Error> = {
+            switch selection.engine {
+            case .native:
+                return Starter.startGame(appURL: selection.url, join: join, checkedUpdates: checkUpdates)
+            case .recomp:
+                return Starter.startRecompGame(windowsGameDir: selection.url)
+            }
+        }()
+        switch launched {
         case .failure(let error):
             alert("Couldn't start Psychonauts", error.localizedDescription)
             exit(1)
@@ -104,14 +112,37 @@ enum PsyCoopDXMain {
         }
     }
 
-    /// The Psychonauts app to start. Asks when it isn't known, or when `ask` is set, and remembers the
-    /// answer. Nil when the player closed the setup window without choosing.
-    static func gameApp(chosen: URL?, ask: Bool) -> URL? {
+    /// The Psychonauts copy and engine (native macOS app or Apple Silicon recomp) to start.
+    /// Asks when it isn't known, or when `ask` is set, and remembers the answer.
+    static func gameSelection(chosen: URL?, ask: Bool) -> GameSelection? {
         let defaults = UserDefaults.standard
-        let known = GameFinder.known(given: chosen, saved: defaults.string(forKey: "psycoop.appPath") ?? "")
-        if let known, !ask { return known }
-        guard let picked = MainActor.assumeIsolated({ GameSetup.choose(current: known) }) else { return nil }
-        defaults.set(picked.path, forKey: "psycoop.appPath")
+        let savedEngine = GameEngineKind(rawValue: defaults.string(forKey: "psycoop.engineKind") ?? "") ?? .native
+        let knownNative = GameFinder.known(given: chosen, saved: defaults.string(forKey: "psycoop.appPath") ?? "")
+        let savedWinPath = defaults.string(forKey: "psycoop.windowsGameDir") ?? ""
+        let knownWin = savedWinPath.isEmpty ? nil : URL(fileURLWithPath: savedWinPath)
+
+        if !ask {
+            if let explicitNative = chosen.flatMap({ GameFinder.copy(at: $0)?.url }) {
+                return GameSelection(engine: .native, url: explicitNative)
+            }
+            if savedEngine == .recomp, let win = knownWin,
+               RecompEngine.readiness(windowsGameDir: win).canLaunch {
+                return GameSelection(engine: .recomp, url: win)
+            }
+            if savedEngine == .native, let native = knownNative {
+                return GameSelection(engine: .native, url: native)
+            }
+        }
+        guard let picked = MainActor.assumeIsolated({
+            GameSetup.choose(currentEngine: savedEngine, currentNative: knownNative, currentWindowsDir: knownWin)
+        }) else { return nil }
+        defaults.set(picked.engine.rawValue, forKey: "psycoop.engineKind")
+        switch picked.engine {
+        case .native:
+            defaults.set(picked.url.path, forKey: "psycoop.appPath")
+        case .recomp:
+            defaults.set(picked.url.path, forKey: "psycoop.windowsGameDir")
+        }
         return picked
     }
 
