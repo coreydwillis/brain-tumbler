@@ -33,7 +33,7 @@ namespace PsychonautsLauncher
         public bool WindowsHighDpiFix = true;
         public bool WindowsCompatMode = false;
         public bool WindowsLimitCpuCores = false;
-        // Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
+        // Bugs in the original game's scripts, fixed while it runs (shared/tweaks/tweaks.lua)
         public bool FixRazLines = false;
         public bool FixBoydItems = false;
         public bool FixFredProps = false;
@@ -43,11 +43,24 @@ namespace PsychonautsLauncher
     // Single-player options. The defaults are the original game.
     sealed class GameplayData
     {
-        public static readonly string[] DamageLevels = { "normal", "half", "none" };
+        // Percentages of the original game. The choices are the same in PsyCoopDX (shared/tweaks/options.json).
+        public static readonly int[] DamageTakenChoices = { 0, 50, 100, 150, 200, 300, 400 };
+        public static readonly int[] EnemyHealthChoices = { 50, 100, 150, 200, 300, 500 };
+        public static readonly int[] EnemySpeedChoices = { 75, 100, 125, 150, 200 };
+        public static readonly int[] GravityChoices = { 50, 75, 100, 150 };
+        public static readonly int[] PlayerSpeedChoices = { 75, 100, 125, 150, 200 };
+        public static readonly int[] PlayerSizeChoices = { 55, 75, 100, 135, 165 };
 
         public bool HostileCampAnimals = true;
         public bool ProtectAnimals = false;
-        public string DamageTaken = "normal";
+        public bool EnemiesAttack = true;
+        public int EnemyHealth = 100;
+        public int EnemySpeed = 100;
+        public bool OneHitKo = false;
+        public int Gravity = 100;
+        public int PlayerSpeed = 100;
+        public int PlayerSize = 100;
+        public int DamageTaken = 100;
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
@@ -55,14 +68,20 @@ namespace PsychonautsLauncher
         public bool UnlockItems = false;
 
         // The PSY_TWEAKS value, which is empty when the game should run unchanged.
-        // The names are the ones that native/shared/tweaks.lua checks.
+        // The names are the ones that shared/tweaks/tweaks.lua checks.
         public string TweakList(ModernizationFixesData fixes)
         {
             var on = new List<string>();
             if (!HostileCampAnimals) on.Add("peaceful_predators");
             if (ProtectAnimals) on.Add("protect_animals");
-            if (DamageTaken == "half") on.Add("half_damage");
-            if (DamageTaken == "none") on.Add("no_damage");
+            if (!EnemiesAttack) on.Add("peaceful_enemies");
+            if (OneHitKo) on.Add("one_hit_ko");
+            if (DamageTaken != 100) on.Add("damage_" + DamageTaken);
+            if (EnemyHealth != 100) on.Add("enemy_health_" + EnemyHealth);
+            if (EnemySpeed != 100) on.Add("enemy_speed_" + EnemySpeed);
+            if (Gravity != 100) on.Add("gravity_" + Gravity);
+            if (PlayerSpeed != 100) on.Add("player_speed_" + PlayerSpeed);
+            if (PlayerSize != 100) on.Add("player_size_" + PlayerSize);
             if (RegenerateHealth) on.Add("regenerate_health");
             if (UnlimitedLives) on.Add("unlimited_lives");
             if (UnlimitedAmmo) on.Add("unlimited_ammo");
@@ -73,6 +92,12 @@ namespace PsychonautsLauncher
             if (fixes.FixFredProps) on.Add("fix_fred_props");
             if (fixes.FixCleaverFire) on.Add("fix_cleaver_fire");
             return string.Join(",", on);
+        }
+
+        public static int Percent(IDictionary<string, object> saved, string name, int[] choices)
+        {
+            var value = (int)MiniJson.Double(saved, name, 100);
+            return choices.Contains(value) ? value : 100;
         }
     }
 
@@ -1171,8 +1196,14 @@ namespace PsychonautsLauncher
                         {
                             gameplay.HostileCampAnimals = MiniJson.Bool(g, "hostile_camp_animals", gameplay.HostileCampAnimals);
                             gameplay.ProtectAnimals = MiniJson.Bool(g, "protect_animals", gameplay.ProtectAnimals);
-                            var damage = (MiniJson.Str(g, "damage_taken", gameplay.DamageTaken) ?? "").Trim().ToLowerInvariant();
-                            if (GameplayData.DamageLevels.Contains(damage)) gameplay.DamageTaken = damage;
+                            gameplay.EnemiesAttack = MiniJson.Bool(g, "enemies_attack", gameplay.EnemiesAttack);
+                            gameplay.OneHitKo = MiniJson.Bool(g, "one_hit_ko", gameplay.OneHitKo);
+                            gameplay.DamageTaken = GameplayData.Percent(g, "damage_taken", GameplayData.DamageTakenChoices);
+                            gameplay.EnemyHealth = GameplayData.Percent(g, "enemy_health", GameplayData.EnemyHealthChoices);
+                            gameplay.EnemySpeed = GameplayData.Percent(g, "enemy_speed", GameplayData.EnemySpeedChoices);
+                            gameplay.Gravity = GameplayData.Percent(g, "gravity", GameplayData.GravityChoices);
+                            gameplay.PlayerSpeed = GameplayData.Percent(g, "player_speed", GameplayData.PlayerSpeedChoices);
+                            gameplay.PlayerSize = GameplayData.Percent(g, "player_size", GameplayData.PlayerSizeChoices);
                             gameplay.RegenerateHealth = MiniJson.Bool(g, "regenerate_health", gameplay.RegenerateHealth);
                             gameplay.UnlimitedLives = MiniJson.Bool(g, "unlimited_lives", gameplay.UnlimitedLives);
                             gameplay.UnlimitedAmmo = MiniJson.Bool(g, "unlimited_ammo", gameplay.UnlimitedAmmo);
@@ -1322,7 +1353,14 @@ namespace PsychonautsLauncher
                     {
                         { "hostile_camp_animals", gameplay.HostileCampAnimals },
                         { "protect_animals", gameplay.ProtectAnimals },
+                        { "enemies_attack", gameplay.EnemiesAttack },
+                        { "one_hit_ko", gameplay.OneHitKo },
                         { "damage_taken", gameplay.DamageTaken },
+                        { "enemy_health", gameplay.EnemyHealth },
+                        { "enemy_speed", gameplay.EnemySpeed },
+                        { "gravity", gameplay.Gravity },
+                        { "player_speed", gameplay.PlayerSpeed },
+                        { "player_size", gameplay.PlayerSize },
                         { "regenerate_health", gameplay.RegenerateHealth },
                         { "unlimited_lives", gameplay.UnlimitedLives },
                         { "unlimited_ammo", gameplay.UnlimitedAmmo },

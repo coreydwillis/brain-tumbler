@@ -49,7 +49,7 @@ struct ModernizationFixesData: Codable, Equatable {
     var fix_controller_spin: Bool = true
     var macos_disable_retina_hidpi: Bool = false
     var macos_disable_steam_overlay: Bool = true
-    // Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
+    // Bugs in the original game's scripts, fixed while it runs (shared/tweaks/tweaks.lua)
     var fix_raz_lines: Bool = false
     var fix_boyd_items: Bool = false
     var fix_fred_props: Bool = false
@@ -68,11 +68,26 @@ struct ModernizationFixesData: Codable, Equatable {
 
 /// Single-player options. The defaults are the original game.
 struct GameplayData: Equatable {
-    static let damageLevels = ["normal", "half", "none"]
+    /// Percentages of the original game. The choices are the same in PsyCoopDX (shared/tweaks/options.json).
+    static let percentChoices: [String: [(Int, String)]] = [
+        "damage_taken": [(0, "None"), (50, "0.5x"), (100, "1x"), (150, "1.5x"), (200, "2x"), (300, "3x"), (400, "4x")],
+        "enemy_health": [(50, "0.5x"), (100, "1x"), (150, "1.5x"), (200, "2x"), (300, "3x"), (500, "5x")],
+        "enemy_speed": [(75, "0.75x"), (100, "1x"), (125, "1.25x"), (150, "1.5x"), (200, "2x")],
+        "gravity": [(50, "Moon"), (75, "Low"), (100, "Normal"), (150, "Heavy")],
+        "player_speed": [(75, "Slow"), (100, "Normal"), (125, "Fast"), (150, "Turbo"), (200, "Hyper")],
+        "player_size": [(55, "Tiny"), (75, "Small"), (100, "Normal"), (135, "Big"), (165, "Giant")],
+    ]
 
     var hostile_camp_animals: Bool = true
     var protect_animals: Bool = false
-    var damage_taken: String = "normal"
+    var enemies_attack: Bool = true
+    var enemy_health: Int = 100
+    var enemy_speed: Int = 100
+    var one_hit_ko: Bool = false
+    var gravity: Int = 100
+    var player_speed: Int = 100
+    var player_size: Int = 100
+    var damage_taken: Int = 100
     var regenerate_health: Bool = false
     var unlimited_lives: Bool = false
     var unlimited_ammo: Bool = false
@@ -80,13 +95,19 @@ struct GameplayData: Equatable {
     var unlock_items: Bool = false
 
     /// The PSY_TWEAKS value, which is empty when the game should run unchanged.
-    /// The names are the ones that native/shared/tweaks.lua checks.
+    /// The names are the ones that shared/tweaks/tweaks.lua checks.
     func tweakList(fixes: ModernizationFixesData) -> String {
         let options: [(String, Bool)] = [
             ("peaceful_predators", !hostile_camp_animals),
             ("protect_animals", protect_animals),
-            ("half_damage", damage_taken == "half"),
-            ("no_damage", damage_taken == "none"),
+            ("peaceful_enemies", !enemies_attack),
+            ("one_hit_ko", one_hit_ko),
+            ("damage_\(damage_taken)", damage_taken != 100),
+            ("enemy_health_\(enemy_health)", enemy_health != 100),
+            ("enemy_speed_\(enemy_speed)", enemy_speed != 100),
+            ("gravity_\(gravity)", gravity != 100),
+            ("player_speed_\(player_speed)", player_speed != 100),
+            ("player_size_\(player_size)", player_size != 100),
             ("regenerate_health", regenerate_health),
             ("unlimited_lives", unlimited_lives),
             ("unlimited_ammo", unlimited_ammo),
@@ -98,6 +119,11 @@ struct GameplayData: Equatable {
             ("fix_cleaver_fire", fixes.fix_cleaver_fire),
         ]
         return options.filter { $0.1 }.map { $0.0 }.joined(separator: ",")
+    }
+
+    static func percent(_ saved: [String: Any], _ name: String) -> Int {
+        let value = saved[name] as? Int ?? 100
+        return percentChoices[name, default: []].contains { $0.0 == value } ? value : 100
     }
 }
 
@@ -943,9 +969,14 @@ enum MacLauncherCore {
             if let g = json["gameplay"] as? [String: Any] {
                 if let v = g["hostile_camp_animals"] as? Bool { gameplay.hostile_camp_animals = v }
                 if let v = g["protect_animals"] as? Bool { gameplay.protect_animals = v }
-                if let v = g["damage_taken"] as? String, GameplayData.damageLevels.contains(v) {
-                    gameplay.damage_taken = v
-                }
+                if let v = g["enemies_attack"] as? Bool { gameplay.enemies_attack = v }
+                if let v = g["one_hit_ko"] as? Bool { gameplay.one_hit_ko = v }
+                gameplay.damage_taken = GameplayData.percent(g, "damage_taken")
+                gameplay.enemy_health = GameplayData.percent(g, "enemy_health")
+                gameplay.enemy_speed = GameplayData.percent(g, "enemy_speed")
+                gameplay.gravity = GameplayData.percent(g, "gravity")
+                gameplay.player_speed = GameplayData.percent(g, "player_speed")
+                gameplay.player_size = GameplayData.percent(g, "player_size")
                 if let v = g["regenerate_health"] as? Bool { gameplay.regenerate_health = v }
                 if let v = g["unlimited_lives"] as? Bool { gameplay.unlimited_lives = v }
                 if let v = g["unlimited_ammo"] as? Bool { gameplay.unlimited_ammo = v }
@@ -1058,7 +1089,14 @@ enum MacLauncherCore {
             "gameplay": [
                 "hostile_camp_animals": gameplay.hostile_camp_animals,
                 "protect_animals": gameplay.protect_animals,
+                "enemies_attack": gameplay.enemies_attack,
+                "one_hit_ko": gameplay.one_hit_ko,
                 "damage_taken": gameplay.damage_taken,
+                "enemy_health": gameplay.enemy_health,
+                "enemy_speed": gameplay.enemy_speed,
+                "gravity": gameplay.gravity,
+                "player_speed": gameplay.player_speed,
+                "player_size": gameplay.player_size,
                 "regenerate_health": gameplay.regenerate_health,
                 "unlimited_lives": gameplay.unlimited_lives,
                 "unlimited_ammo": gameplay.unlimited_ammo,
@@ -2255,6 +2293,17 @@ struct ContentView: View {
         }
     }
 
+    private func percentPicker(_ title: String, _ detail: String, _ name: String, _ value: Binding<Int>) -> some View {
+        Picker(selection: value) {
+            ForEach(GameplayData.percentChoices[name, default: []], id: \.0) { choice in
+                Text(choice.1).tag(choice.0)
+            }
+        } label: {
+            Text(title)
+            Text(detail)
+        }
+    }
+
     @ViewBuilder
     private var gameplayTabSections: some View {
         Section {
@@ -2270,6 +2319,21 @@ struct ContentView: View {
             Text("Gameplay options are for single player. In multiplayer, the host picks the rules.")
         }
 
+        Section("Difficulty") {
+            toggle("Enemies Attack",
+                   "When off, enemies leave Raz alone and nothing hurts him. A boss fight may need this on.",
+                   isOn: $gameplay.enemies_attack)
+            percentPicker("Enemy Health", "How many hits enemies and bosses take.", "enemy_health", $gameplay.enemy_health)
+            percentPicker("Enemy Speed", "How fast enemies move and attack.", "enemy_speed", $gameplay.enemy_speed)
+            toggle("One-Hit KO", "Any hit knocks Raz out.", isOn: $gameplay.one_hit_ko)
+        }
+
+        Section("Speed and Size") {
+            percentPicker("Gravity", "How fast Raz falls. Lower gravity also means higher jumps.", "gravity", $gameplay.gravity)
+            percentPicker("Player Speed", "How fast Raz runs, rolls, and grinds.", "player_speed", $gameplay.player_speed)
+            percentPicker("Player Size", "How big Raz is.", "player_size", $gameplay.player_size)
+        }
+
         Section("Cheats") {
             toggle("Unlock All Abilities",
                    "Raz has every PSI power. Turn this off to go back to the ones he has earned.",
@@ -2277,14 +2341,7 @@ struct ContentView: View {
             toggle("Unlock All Items",
                    "Raz gets every shop item and tool, but no story items. They stay in your save.",
                    isOn: $gameplay.unlock_items)
-            Picker(selection: $gameplay.damage_taken) {
-                Text("Normal").tag("normal")
-                Text("Half").tag("half")
-                Text("None").tag("none")
-            } label: {
-                Text("Damage Taken")
-                Text("How much health Raz loses when he gets hurt.")
-            }
+            percentPicker("Damage Taken", "How much health Raz loses when he gets hurt.", "damage_taken", $gameplay.damage_taken)
             toggle("Regenerate Health",
                    "Raz slowly heals, as he does at a high rank.",
                    isOn: $gameplay.regenerate_health)

@@ -78,8 +78,8 @@ namespace PsychonautsLauncher
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
-        FluentCombo cbDamage;
+        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
         ToggleSwitch tgFixBugs, tgShowFixes, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
@@ -784,11 +784,29 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Turn off for Holiday Dinner", out tgProtectAnimals);
 
             y += 8;
+            y = AddHeading(page, "Difficulty", y);
+            y = AddToggleRow(page, y, "Enemies Attack", "When off, enemies leave Raz alone and nothing hurts him. A boss fight may need this on", out tgEnemiesAttack);
+            y = AddComboRow(page, y, "Enemy Health", "How many hits enemies and bosses take",
+                new[] { "0.5x", "1x", "1.5x", "2x", "3x", "5x" }, out cbEnemyHealth);
+            y = AddComboRow(page, y, "Enemy Speed", "How fast enemies move and attack",
+                new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out cbEnemySpeed);
+            y = AddToggleRow(page, y, "One-Hit KO", "Any hit knocks Raz out", out tgOneHitKo);
+
+            y += 8;
+            y = AddHeading(page, "Speed and Size", y);
+            y = AddComboRow(page, y, "Gravity", "How fast Raz falls. Lower gravity also means higher jumps",
+                new[] { "Moon", "Low", "Normal", "Heavy" }, out cbGravity);
+            y = AddComboRow(page, y, "Player Speed", "How fast Raz runs, rolls, and grinds",
+                new[] { "Slow", "Normal", "Fast", "Turbo", "Hyper" }, out cbPlayerSpeed);
+            y = AddComboRow(page, y, "Player Size", "How big Raz is",
+                new[] { "Tiny", "Small", "Normal", "Big", "Giant" }, out cbPlayerSize);
+
+            y += 8;
             y = AddHeading(page, "Cheats", y);
             y = AddToggleRow(page, y, "Unlock All Abilities", "Raz has every PSI power. Turn off to go back to the ones he has earned", out tgUnlockPowers);
             y = AddToggleRow(page, y, "Unlock All Items", "Every shop item and tool, but no story items. They stay in your save", out tgUnlockItems);
             y = AddComboRow(page, y, "Damage Taken", "How much health Raz loses when he gets hurt",
-                new[] { "Normal", "Half", "None" }, out cbDamage);
+                new[] { "None", "0.5x", "1x", "1.5x", "2x", "3x", "4x" }, out cbDamageTaken);
             y = AddToggleRow(page, y, "Regenerate Health", "Raz slowly heals, as he does at a high rank", out tgRegenHealth);
             y = AddToggleRow(page, y, "Unlimited Lives", "Raz is never thrown out of a mind for running out of lives", out tgUnlimitedLives);
             y = AddToggleRow(page, y, "Unlimited PSI Blast and Confusion", "Ammo refills by itself", out tgUnlimitedAmmo);
@@ -970,7 +988,14 @@ namespace PsychonautsLauncher
 
             tgHostileAnimals.Checked = st.Gameplay.HostileCampAnimals;
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
-            cbDamage.SelectedIndex = Math.Max(0, Array.IndexOf(GameplayData.DamageLevels, st.Gameplay.DamageTaken));
+            tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
+            tgOneHitKo.Checked = st.Gameplay.OneHitKo;
+            cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, st.Gameplay.DamageTaken);
+            cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, st.Gameplay.EnemyHealth);
+            cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, st.Gameplay.EnemySpeed);
+            cbGravity.SelectedIndex = Array.IndexOf(GameplayData.GravityChoices, st.Gameplay.Gravity);
+            cbPlayerSpeed.SelectedIndex = Array.IndexOf(GameplayData.PlayerSpeedChoices, st.Gameplay.PlayerSpeed);
+            cbPlayerSize.SelectedIndex = Array.IndexOf(GameplayData.PlayerSizeChoices, st.Gameplay.PlayerSize);
             tgRegenHealth.Checked = st.Gameplay.RegenerateHealth;
             tgUnlimitedLives.Checked = st.Gameplay.UnlimitedLives;
             tgUnlimitedAmmo.Checked = st.Gameplay.UnlimitedAmmo;
@@ -1026,7 +1051,14 @@ namespace PsychonautsLauncher
             {
                 HostileCampAnimals = tgHostileAnimals.Checked,
                 ProtectAnimals = tgProtectAnimals.Checked,
-                DamageTaken = GameplayData.DamageLevels[Math.Max(0, cbDamage.SelectedIndex)],
+                EnemiesAttack = tgEnemiesAttack.Checked,
+                OneHitKo = tgOneHitKo.Checked,
+                DamageTaken = GameplayData.DamageTakenChoices[Math.Max(0, cbDamageTaken.SelectedIndex)],
+                EnemyHealth = GameplayData.EnemyHealthChoices[Math.Max(0, cbEnemyHealth.SelectedIndex)],
+                EnemySpeed = GameplayData.EnemySpeedChoices[Math.Max(0, cbEnemySpeed.SelectedIndex)],
+                Gravity = GameplayData.GravityChoices[Math.Max(0, cbGravity.SelectedIndex)],
+                PlayerSpeed = GameplayData.PlayerSpeedChoices[Math.Max(0, cbPlayerSpeed.SelectedIndex)],
+                PlayerSize = GameplayData.PlayerSizeChoices[Math.Max(0, cbPlayerSize.SelectedIndex)],
                 RegenerateHealth = tgRegenHealth.Checked,
                 UnlimitedLives = tgUnlimitedLives.Checked,
                 UnlimitedAmmo = tgUnlimitedAmmo.Checked,
@@ -1226,7 +1258,14 @@ namespace PsychonautsLauncher
         {
             tgHostileAnimals.Checked = true;
             tgProtectAnimals.Checked = false;
-            cbDamage.SelectedIndex = 0;
+            tgEnemiesAttack.Checked = true;
+            tgOneHitKo.Checked = false;
+            cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 100);
+            cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 100);
+            cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, 100);
+            cbGravity.SelectedIndex = Array.IndexOf(GameplayData.GravityChoices, 100);
+            cbPlayerSpeed.SelectedIndex = Array.IndexOf(GameplayData.PlayerSpeedChoices, 100);
+            cbPlayerSize.SelectedIndex = Array.IndexOf(GameplayData.PlayerSizeChoices, 100);
             tgRegenHealth.Checked = false;
             tgUnlimitedLives.Checked = false;
             tgUnlimitedAmmo.Checked = false;
