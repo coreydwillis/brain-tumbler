@@ -29,6 +29,27 @@ jobs:
         run: |
           $setup = (Get-Item platforms/windows/out/Psychonauts_Launcher_*_Windows_Setup.exe).FullName
           $testDir = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-install-test"
+          $assembly = [Reflection.Assembly]::LoadFrom($setup)
+          $resolve = $assembly.GetType("PsychonautsLauncher.Installer").GetMethod("ResolvePayloadPath", [Reflection.BindingFlags]"NonPublic,Static")
+          $expected = Join-Path $testDir "native\xinput1_3.dll"
+          if ($resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, "native/xinput1_3.dll")) -ne $expected) {
+            throw "Normal payload path did not resolve under the install directory"
+          }
+          foreach ($entry in @("", "native//xinput1_3.dll", "native/CON.txt", "README.md.")) {
+            try {
+              $null = $resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, $entry.PSObject.BaseObject))
+              throw "Installer accepted an invalid payload filename"
+            } catch {
+              if ($_.Exception.GetBaseException() -isnot [System.IO.InvalidDataException]) { throw }
+            }
+          }
+          $elsewhere = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-elsewhere"
+          $junction = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-junction"
+          $null = New-Item -ItemType Directory -Force $elsewhere
+          $null = New-Item -ItemType Junction -Path $junction -Target $elsewhere
+          # The install folder itself does not exist yet, only the junction above it
+          $p0 = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$junction\app" -Wait -PassThru
+          if ($p0.ExitCode -eq 0 -or (Get-ChildItem $elsewhere)) { throw "Installer wrote through a junction" }
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
           foreach ($req in "PsychonautsLauncher.exe", "PsychonautsLauncher_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll") {
