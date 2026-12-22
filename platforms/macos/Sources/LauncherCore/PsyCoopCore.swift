@@ -1372,7 +1372,8 @@ public enum GameLauncher {
         }
     }
 
-    public static func launch(appURL: URL, config: CoopLaunchConfig) throws {
+    @discardableResult
+    public static func launch(appURL: URL, config: CoopLaunchConfig) throws -> Process {
         let origBinary = appURL.appendingPathComponent("Contents/MacOS/Psychonauts")
         guard FileManager.default.isExecutableFile(atPath: origBinary.path) else {
             throw NSError(
@@ -1411,8 +1412,17 @@ public enum GameLauncher {
 
         let proc = Process()
         proc.executableURL = binaryURL
-        // Psychonauts opens its package and WorkResource paths relative to Contents.
-        proc.currentDirectoryURL = targetApp.appendingPathComponent("Contents", isDirectory: true)
+        // Psychonauts opens its package and WorkResource paths relative to Contents (or Contents/Resources).
+        let contentsURL = targetApp.appendingPathComponent("Contents", isDirectory: true)
+        let resourcesURL = contentsURL.appendingPathComponent("Resources", isDirectory: true)
+        if fm.fileExists(atPath: contentsURL.appendingPathComponent("WorkResource").path) ||
+           fm.fileExists(atPath: contentsURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
+            proc.currentDirectoryURL = contentsURL
+        } else if fm.fileExists(atPath: resourcesURL.appendingPathComponent("WorkResource").path) {
+            proc.currentDirectoryURL = resourcesURL
+        } else {
+            proc.currentDirectoryURL = contentsURL
+        }
         var launchArgs = PsychonautsLauncherBridge.readDisplayArgs()
         if plSettings.found {
             let extra = PsychonautsLauncherBridge.parseExtraArgs(plSettings.extraArgs)
@@ -1522,6 +1532,7 @@ public enum GameLauncher {
         }
         proc.environment = env
         try proc.run()
+        return proc
     }
 }
 
