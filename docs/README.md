@@ -7,11 +7,10 @@ The guides are split into two groups. **Player guides** are for anyone who wants
 Start here if you just want to play.
 
 - [Getting Started](getting-started.md): install psycoopdx, host a game, and join your friends.
-- [Using the Launcher](launcher.md): every tab and setting in the psycoopdx app.
-- [In-Game Menu](in-game-menu.md): host and join from the main menu with the brain. An early version.
+- [In-Game Menu](in-game-menu.md): host, join, and change settings from the main menu with the brain. An early version.
+- [Launcher Options and Where They Live in the Game](launcher-to-game.md): where each setting from the old launcher window went.
 - [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 100 characters, and every chat command.
 - [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
-- [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.
 - [Discord Invites](discord.md): Join and Invite to Join from Discord. See what friends see and how to turn it off.
 - [Troubleshooting](troubleshooting.md): fixes for common problems and how to report a bug.
 
@@ -29,6 +28,7 @@ For the technically curious, modders, and server hosts.
 - [Dedicated Server](dedicated-server.md): run a room where the host doesn't play, including on a Linux server with no monitor.
 - [Host Admin Guide](server-admin-guide.md): in-game host commands, player voting, and Always-On Host Mode.
 - [Online Matchmaking Design](online-matchmaking-design.md): the original plan for online lobbies, before PsyNet 2.
+- [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.
 - [Lua 5.4 Modding API](modding-api.md): write and hot-reload your own `mods/*.lua` scripts.
 
 ## Contributing & Planning

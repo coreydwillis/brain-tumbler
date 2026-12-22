@@ -14,7 +14,7 @@ Each section links to a more detailed reference if you want to go deeper still.
 - [Playable Characters](#playable-characters)
 - [Game Modes and the Mod API](#game-modes-and-the-mod-api)
 - [The In-Game Overlay](#the-in-game-overlay)
-- [The Launchers and Packaging](#the-launchers-and-packaging)
+- [Starters and Packaging](#starters-and-packaging)
 - [Working with Psychonauts Launcher and Nebula](#working-with-psychonauts-launcher-and-nebula)
 - [The Long-Term Plan: Native Decomp Support](#the-long-term-plan-native-decomp-support)
 - [Source Code Map](#source-code-map)
@@ -34,7 +34,7 @@ The multiplayer design is modeled directly on [sm64coopdx](https://github.com/co
 
 ```mermaid
 flowchart LR
-    L["Launcher app"] -->|"starts game with mod loaded"| G["Psychonauts process"]
+    L["Starter"] -->|"starts game with mod loaded"| G["Psychonauts process"]
     subgraph G["Psychonauts process"]
         H["Frame hook"] --> A["Engine adapter"]
         A <--> VM["Game's Lua 4.0 VM"]
@@ -125,7 +125,7 @@ An online game starts on the encrypted relay, so it works at once. The players' 
 - Online game traffic is encrypted between players, so the relay can't read it. LAN and direct IP games aren't encrypted.
 - Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `psycoopdx.ini`.
 - The server limits requests and repeated password attempts.
-- The [name filter](launcher.md#player-and-server-names) checks player and server names locally.
+- The [name filter](../moderation/blocked-names.txt) checks player and server names locally.
 
 More: [Game Networking](networking.md), [Host a PsyNet 2 Server](psynet-2.md) and [Online Matchmaking Design](online-matchmaking-design.md).
 
@@ -162,25 +162,25 @@ The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by psycoop
 
 The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. Both overlays lay the HUD out for a 1280x720 screen and draw it scaled to the real one (the OpenGL one through its projection, the Windows one through a GDI world transform), times the **UI Scale** setting ([In-Game Menu](in-game-menu.md#ui-size)). The size comes from `src/ui/ui_scale.h`. While chat, a menu or the emote wheel is open, your character stays still.
 
-## The Launchers and Packaging
+## Starters and Packaging
 
-Each platform has a native launcher app that finds your game, writes `psycoopdx.ini`, and starts the game with psycoopdx loaded.
+PsyCoopDX has no launcher window. On each system a small starter installs an update if you asked for one, finds your game, writes `psycoopdx.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with psycoopdx loaded.
 
-| Platform | Launcher | Package |
+| Platform | Starter | Package |
 | :--- | :--- | :--- |
-| Linux | GTK4 / libadwaita | Flatpak (`io.github.coreydwillis.PsyCoopDX`) using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, `.deb` (Ubuntu/Debian/Mint), Arch `.pkg.tar.zst`, and a plain `.tar.gz` with `launch_linux_gog.sh`. |
-| macOS | SwiftUI | `.dmg` (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
-| Windows | Native Fluent app | Single-file `PsyCoopDX_<version>_Windows_Setup.exe` that installs the launcher, `dinput8.dll`, `psycoop_relay.exe`, and sample mods, with a normal uninstaller. |
+| Linux | Python, with GTK 4 for messages and the folder picker | Flatpak (`io.github.coreydwillis.PsyCoopDX`) using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, `.deb` (Ubuntu/Debian/Mint), Arch `.pkg.tar.zst`, and a plain `.tar.gz` with `launch_linux_gog.sh`. |
+| macOS | Swift | `.dmg` (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
+| Windows | C# | Single-file `PsyCoopDX_<version>_Windows_Setup.exe` that installs the starter, `dinput8.dll`, `psycoop_relay.exe`, and sample mods, with a normal uninstaller. |
 
 **Game detection on Linux** checks native GOG installs, `~/.local/share/Steam`, Flatpak Steam, and extra Steam library folders listed in `libraryfolders.vdf` (including SD cards). Proton installs work with the launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`. **On Windows**, Steam is found through the registry and `libraryfolders.vdf`.
 
 The Linux Flatpak runs sandboxed without `org.freedesktop.Flatpak` access. Updates are handed off to your software center through the XDG portal.
 
-Every setting is documented in [Using the Launcher](launcher.md#psycoopdxini-reference). Platform-specific notes are in the [macOS Guide](macos-guide.md).
+The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`psycoopdx.ini.example`](../psycoopdx.ini.example) shows the settings file. Platform-specific notes are in the [macOS Guide](macos-guide.md).
 
 ## Working with Psychonauts Launcher and Nebula
 
-- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher):** when installed on the same system, psycoopdx detects it and inherits its display, compatibility, and control fixes, so you only configure them once. The launcher can also start psycoopdx: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps. See [Using the Launcher: Psychonauts Launcher Fixes & Settings Sync](launcher.md#psychonauts-launcher-fixes--settings-sync).
+- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher):** when installed on the same system, psycoopdx detects it and inherits its display, compatibility, and control fixes, so you only configure them once. The launcher can also start psycoopdx: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog):** psycoopdx's Flatpak can be registered as an optional add-on for *Psychonauts* in Nebula. See [Nebula GOG Integration](nebula-integration.md).
 
 ## The Long-Term Plan: Native Decomp Support
@@ -202,8 +202,8 @@ All game-specific calls go through an **engine adapter** layer (`src/adapter/`),
 | `src/core/` | Session management, level presence, and Area Host election |
 | `src/mods/` | Sandboxed Lua 5.4 mod runtime |
 | `src/ui/` | HUD overlay, chat, and quick menu |
-| `launcher/` | Linux GTK4 launcher |
-| `platforms/` | macOS and Windows launcher apps |
+| `launcher/` | Linux starter and `psycoopdx-server` |
+| `platforms/` | macOS and Windows starters |
 | `deploy/` | Default PsyNet 2 server address. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server) |
 | `scripts/` | Launch scripts, repository checks, and [`game_files.py`](game-files.md) for reading an installed game |
 | `mods/` | Bundled sample Lua mods |
