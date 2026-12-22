@@ -2,6 +2,8 @@
 
 ## Built-In Game Modes
 
+**Free-Roam Hangout** is the default. Friends can join and hang out there, then the host picks what to play from **Choose a Mode** in the `F2` menu. To play the story with its normal progress and saves, pick **Co-op Campaign** in Host a Game instead: the Hangout unlocks every power and area, and a story save only loads when the room starts in Co-op Campaign.
+
 Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)

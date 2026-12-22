@@ -2,6 +2,7 @@
 // the Battle Royale storm, leaving the arena, Boss Rush without the host, and the party deck.
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "core/coop_save_store.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <set>
 #include <string>
 #include <thread>
@@ -822,7 +824,43 @@ void test_bounty_knockout(Lobby& lobby) {
     lobby.spread_out();
 }
 
+// Going from the Hangout to the story can't write over a story that was never loaded
+void test_hangout_to_story() {
+    const auto dir = std::filesystem::temp_directory_path() / "psycoopdx_test_hangout_save";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    CoopSaveData story{};
+    story.slot_id = "slot1";
+    story.last_level = "MMI1";
+    story.progression.psi_rank = 24;
+    REQUIRE(CoopSaveStore::save(dir, story));
+    const auto rank = [&](const char* slot) {
+        CoopSaveData in{};
+        return CoopSaveStore::load(dir, slot, in) ? in.progression.psi_rank : -1;
+    };
+    for (const char* slot : {"slot1", "slot2"}) {
+        const bool taken = std::string(slot) == "slot1";
+        CoopNetworkManager host;
+        Game game;
+        GameModeManager gm;
+        host.set_lan_broadcast_enabled(false);
+        host.configure_coop_options(false, false, slot, dir.string());
+        host.set_gamemode("freeroam");
+        REQUIRE(host.start_host(0, "Host"));
+        host.tick(game, 0.04f);
+        gm.set_mode(host, GameMode::FreeRoam, &game);
+        REQUIRE(gm.list_modes(host).front().id == "freeroam" && gm.list_modes(host)[1].id == "coop");
+        gm.set_mode(host, GameMode::Coop, &game);
+        REQUIRE(host.save_coop_progress(&game, false) == !taken);
+        REQUIRE(host.save_coop_progress(&game, true) == !taken);   // the slot it made is its own
+        host.stop();
+    }
+    REQUIRE(rank("slot1") == 24 && rank("slot2") >= 0);
+    std::filesystem::remove_all(dir, ec);
+}
+
 int main() {
+    test_hangout_to_story();
     Lobby lobby;
     test_roles_and_ties(lobby);
     test_race_course(lobby);

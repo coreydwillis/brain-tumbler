@@ -137,7 +137,8 @@ const std::array<GameModeInfo, 15>& GameModeManager::builtin_modes() {
 }
 
 std::vector<GameModeInfo> GameModeManager::list_modes(const CoopNetworkManager& net) const {
-    std::vector<GameModeInfo> out(builtin_modes().begin(), builtin_modes().end());
+    std::vector<GameModeInfo> out;
+    for (std::size_t row = 0; row < builtin_modes().size(); ++row) out.push_back(builtin_modes()[mode_at_row(row)]);
     if (net.role() == NetworkRole::Host) {
         for (const auto& m : custom_modes_) out.push_back({m.id, m.name, m.blurb});
         return out;
