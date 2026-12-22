@@ -2,6 +2,7 @@
 // hosts and joins for real on this computer.
 #include "adapter/lua_bridge_script.h"
 #include "net/relay_server.h"
+#include "core/session_start.h"
 #include "ui/brain_menu.h"
 
 extern "C" {
@@ -42,17 +43,18 @@ constexpr const char* kLevel = R"lua(
     turned = {8, 90, -5} -- Raz leans with the curve of the brain
     function GetOrientation(e) return turned[1], turned[2], turned[3] end
     function SetOrientation(e, x, y, z) turned = {x, y, z} end
-    cam_alt, cam_rad, cam_slot, cam_type, cam_th, cam_static = 50, 400, 0, 2, 150, nil
+    cam_alt, cam_rad, cam_slot, cam_type, cam_pos, cam_ori = 50, 400, 0, 2, nil, nil
     function sqrt(x) return x ^ 0.5 end
     function GetCurrentCamera() return cam_slot end
     function SetCurrentCamera(idx) cam_slot = idx end
     function SetCamera(t, force) cam_type = t end
     function GetCamera() return cam_type end
-    function SetCameraTargetHeight(h) cam_th = h end
     function GetPosition(e) return 10, 200, 30 end
     function GetCameraPosition() return 10, 500, 430 end
+    function GetCameraViewVector() return 0, 0, -1 end
     function GetCameraRightVector() return 1, 0, 0 end
-    function SetChaseCameraStatic(cx, cy, cz, tx, ty, tz, snap) cam_static = {cx, cy, cz, tx, ty, tz, snap} end
+    function SetCameraPosition(cx, cy, cz) cam_pos = {cx, cy, cz} end
+    function SetCameraOrientation(rx, ry, rz) cam_ori = {rx, ry, rz} end
     function GetChaseCameraAltitude() return cam_alt end
     function SetChaseCameraAltitude(a) cam_alt = a end
     function GetChaseCameraRadius() return cam_rad end
@@ -359,15 +361,16 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
-    // Aimed directly at the character on a separate camera slot with target height cleared
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_th") == "0");
-    PSY_CHECK(p.game.get("cam_static and cam_static[4]") == "110.0" && p.game.get("cam_static and cam_static[5]") == "295");
-    PSY_CHECK(p.game.get("cam_static and cam_static[2]") == "335" && p.game.get("cam_static and cam_static[3]") == "370.0");
+    // Level manual camera (type 0, zero pitch/roll) on a separate slot, framing the character on the right
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_type") == "0");
+    PSY_CHECK(p.game.get("cam_ori and cam_ori[1]") == "0" && p.game.get("cam_ori and cam_ori[3]") == "0");
+    PSY_CHECK(p.game.get("cam_pos and cam_pos[1]") == "205.0" && p.game.get("cam_pos and cam_pos[2]") == "295" &&
+              p.game.get("cam_pos and cam_pos[3]") == "350.0");
     // The level script set up again with the panel open: slot 0 comes back, then slot 2 frames the character again
     p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
     PSY_CHECK(p.game.get("cam_slot") == "0");
     p.frames(2);
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_static and cam_static[5]") == "295");
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_pos and cam_pos[2]") == "295");
     // Esc returns to Profile, restores the picked character and slot 0
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
@@ -532,6 +535,190 @@ void test_host_settings() {
                   p.menu.choices().gravity_pct == 100 && !p.menu.choices().friendly_fire && p.menu.choices().mode == "menu");
     }
     std::remove(file.c_str());
+}
+
+void test_mode_and_world_pickers() {
+    CoopConfig cfg = base_config(27959);
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    PSY_CHECK(p.list.title == "HOST A GAME");
+    // Host menu groups Match, Room, and Back with section breaks
+    PSY_CHECK(p.list.section_breaks.size() == p.list.items.size());
+    PSY_CHECK(p.list.section_breaks[1] == "MATCH");
+    PSY_CHECK(p.list.section_breaks.back() == "-");
+
+    // Enter on Game Mode opens the full mode picker list instead of cycling one by one
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
+    const auto& modes = GameModeManager::builtin_modes();
+    PSY_CHECK(p.list.items.size() == modes.size());
+    PSY_CHECK(p.list.shortcuts[0] == "PICKED");
+    PSY_CHECK(p.list.subtitle == modes[0].blurb);
+
+    // Esc cancels back to Host without changing the mode
+    p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.subtitle == modes[1].blurb);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Co-op Campaign");
+
+    // Open again and pick Free-Roam Hangout -> friendly peaceful defaults apply automatically
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
+    const auto hangout_idx = static_cast<int>(GameMode::FreeRoam);
+    for (int i = 0; i < hangout_idx; ++i) p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.items[static_cast<std::size_t>(hangout_idx)] == "Free-Roam Hangout");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Free-Roam Hangout");
+    PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
+              p.menu.choices().peaceful_aggressive_animals);
+
+    // Enter on Start In opens the categorized world picker with Left/Right paging
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A WORLD");
+    const auto& worlds = WorldRegistry::builtins();
+    PSY_CHECK(p.list.items.size() == worlds.size());
+    PSY_CHECK(p.list.section_breaks.size() == worlds.size());
+    PSY_CHECK(p.list.section_breaks[0] == WorldRegistry::category_label(worlds[0].category));
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.selected_index == 10);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[2] == "Start In: " + worlds[10].display_name);
+    PSY_CHECK(p.list.selected_index == 2);
+
+    // Esc from world picker keeps the current world
+    p.press(&OverlayKeySnapshot::enter);
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[2] == "Start In: " + worlds[10].display_name);
+
+    // Switching back to Co-op Campaign restores normal combat/wildlife defaults
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    for (int i = 0; i < hangout_idx; ++i) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign");
+    PSY_CHECK(p.menu.choices().enemies_attack && p.menu.choices().attack_passive_animals &&
+              !p.menu.choices().peaceful_aggressive_animals);
+
+    // Config loader defaults Free-Roam Hangout to peaceful & animal-friendly unless overridden
+    const std::string ini = (std::filesystem::temp_directory_path() / "psycoop_test_hangout_defaults.ini").string();
+    {
+        FILE* f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = freeroam\n", f);
+        std::fclose(f);
+        const CoopConfig loaded = load_coop_config(ini);
+        PSY_CHECK(!loaded.enemies_attack && !loaded.attack_passive_animals && loaded.peaceful_aggressive_animals);
+
+        f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = freeroam\nattack_passive_animals = true\npeaceful_aggressive_animals = false\n", f);
+        std::fclose(f);
+        const CoopConfig overridden = load_coop_config(ini);
+        PSY_CHECK(!overridden.enemies_attack && overridden.attack_passive_animals && !overridden.peaceful_aggressive_animals);
+    }
+    std::remove(ini.c_str());
+}
+
+// What the host picked for enemies and animals survives starting in Free-Roam, and going into or out
+// of Free-Roam during a session still changes them
+void test_hangout_rules_at_start() {
+    struct Session {
+        CoopNetworkManager net;
+        GameModeManager gamemode;
+        MenuGame adapter;
+    };
+    const auto start = [](Session& s, const CoopConfig& cfg) {
+        s.net.configure_enemies_attack(cfg.enemies_attack);
+        s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals);
+        PSY_CHECK(start_session(s, cfg, [](const std::string&) {}, [](const std::string&) {}));
+    };
+    CoopConfig cfg = base_config(27967);
+    cfg.mode = "host";
+    cfg.gamemode = "freeroam"; // with the normal rules, picked by the host
+    {
+        Session s;
+        start(s, cfg);
+        PSY_CHECK(s.gamemode.current_mode(s.net) == GameMode::FreeRoam);
+        PSY_CHECK(s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
+        s.gamemode.set_mode(s.net, GameMode::Coop);
+        s.gamemode.set_mode(s.net, GameMode::FreeRoam);
+        PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
+    }
+    {
+        cfg.enemies_attack = cfg.attack_passive_animals = false;
+        cfg.peaceful_aggressive_animals = true;
+        Session s;
+        start(s, cfg);
+        PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
+    }
+
+    // Stepping past Free-Roam keeps the host's own rules, and rules set in psycoopdx.ini stay set in it
+    for (const bool from_ini : {false, true}) {
+        CoopConfig own = base_config(27967);
+        own.gamemode = "coop";
+        own.attack_passive_animals = false;
+        own.enemies_attack_set = from_ini;
+        Player p(own);
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::right);
+        for (int i = 0; i < 20 && p.menu.choices().gamemode != "freeroam"; ++i) p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.menu.choices().gamemode == "freeroam");
+        PSY_CHECK(p.menu.choices().enemies_attack == from_ini && !p.menu.choices().attack_passive_animals &&
+                  p.menu.choices().peaceful_aggressive_animals);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.menu.choices().gamemode != "freeroam");
+        PSY_CHECK(p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
+                  !p.menu.choices().peaceful_aggressive_animals);
+    }
+
+    // Saved in Free-Roam by a version without the peaceful defaults: they apply. After that, the
+    // player's own rules are kept.
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_hangout_saved.ini").string();
+    const auto write = [&](const char* text) {
+        FILE* f = std::fopen(file.c_str(), "w");
+        std::fputs(text, f);
+        std::fclose(f);
+    };
+    write("gamemode = freeroam\nenemies_attack = 1\nattack_passive_animals = 1\npeaceful_aggressive_animals = 0\n");
+    {
+        Player p(base_config(27967), 1, file);
+        PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
+                  p.menu.choices().peaceful_aggressive_animals);
+        p.open_door(kHostDoor);
+        const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
+        for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        const auto enemies = std::find(p.list.items.begin(), p.list.items.end(), "Enemies Attack") - p.list.items.begin();
+        PSY_CHECK(enemies < static_cast<std::ptrdiff_t>(p.list.items.size()));
+        for (int i = 0; i < enemies; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.menu.choices().enemies_attack);
+    }
+    {
+        Player p(base_config(27967), 1, file);
+        PSY_CHECK(p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals);
+    }
+    std::remove(file.c_str());
+}
+
+// The character the player picked goes through the door, not Raz
+void test_character_during_jump() {
+    CoopConfig cfg = base_config(27968);
+    cfg.character = "milkman";
+    const CharacterId milkman = CharacterRegistry::find_by_short_name("milkman")->id;
+    Player p(cfg);
+    p.frames(3);
+    PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == milkman);
+    p.open_door(kHostDoor);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.game.get("Global.levelScript.state_name") == "JumpToDoor");
+    p.frames(20); // jumping
+    p.game.run("finish_jump()");
+    p.frames(3); // going into the level
+    PSY_CHECK(p.game.warped == "CAMA");
+    PSY_CHECK(std::all_of(p.game.shown.begin(), p.game.shown.end(), [&](CharacterId c) { return c == milkman; }));
 }
 
 void test_boss_rush_start() {
@@ -1306,8 +1493,11 @@ int main() {
     test_held_key_and_player();
     test_online_choices();
     test_host_settings();
+    test_mode_and_world_pickers();
     test_story_world();
     test_boss_rush_start();
+    test_hangout_rules_at_start();
+    test_character_during_jump();
     test_private_ip_from_launcher();
     test_join_from_invite();
     test_join_while_running();

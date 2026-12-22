@@ -18,6 +18,7 @@
 #include "ui/menu_rules.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -420,12 +421,12 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Profile, Characters, Options, Help, HelpPage };
+    enum class Panel { None, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Typing, Profile, Characters, Options, Help, HelpPage };
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
-        StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
+        StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName,
+        EditPassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
@@ -507,6 +508,18 @@ private:
             out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
             out.push_back({"Rules", "", Action::OpenRules});
             out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Modes) {
+            const auto& modes = GameModeManager::builtin_modes();
+            const std::size_t cur = mode_index(cfg_.gamemode);
+            for (std::size_t i = 0; i < modes.size(); ++i) {
+                out.push_back({modes[i].name, i == cur ? "PICKED" : "", Action::PickMode, i});
+            }
+        } else if (panel_ == Panel::Worlds) {
+            const auto& worlds = WorldRegistry::builtins();
+            const std::size_t cur = world_index(cfg_.start_level);
+            for (std::size_t i = 0; i < worlds.size(); ++i) {
+                out.push_back({worlds[i].display_name, i == cur ? "PICKED" : worlds[i].code, Action::PickWorld, i});
+            }
         } else if (panel_ == Panel::Rules) {
             const std::string& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].id;
             const auto& all = menu_rules();
@@ -600,8 +613,11 @@ private:
         const bool left = pressed(keys.nav_left(), prev_.nav_left());
         const bool right = pressed(keys.nav_right(), prev_.nav_right());
         const Row& row = list[static_cast<std::size_t>(selected_)];
-        if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Rules) {
-            back_to_host(adapter);
+        if ((back || (confirm && row.action == Action::Back)) &&
+            (panel_ == Panel::Rules || panel_ == Panel::Modes || panel_ == Panel::Worlds)) {
+            const Action target = panel_ == Panel::Modes ? Action::CycleMode
+                                : (panel_ == Panel::Worlds ? Action::CycleWorld : Action::OpenRules);
+            back_to_host(adapter, target);
         } else if ((back || (confirm && row.action == Action::Back)) &&
                    (panel_ == Panel::Characters || panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage)) {
             back_from_sub_panel(adapter);
@@ -611,7 +627,7 @@ private:
             selected_ = (selected_ + (down ? 1 : total - 1)) % total;
             error_.clear();
             adapter.play_sound_cue("MenuLetterToggle");
-        } else if (panel_ == Panel::Characters && (left || right)) {
+        } else if ((panel_ == Panel::Characters || panel_ == Panel::Worlds) && (left || right)) {
             selected_ = std::clamp(selected_ + (right ? 10 : -10), 0, total - 1);
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
@@ -636,12 +652,47 @@ private:
                a == Action::ToggleOnline || a == Action::TogglePublic;
     }
 
+    static bool is_hangout_mode(const std::string& name) {
+        return mode_index(name) == static_cast<std::size_t>(GameMode::FreeRoam);
+    }
+
+    using WorldRules = std::array<bool, 3>;
+    WorldRules world_rules() const {
+        return {cfg_.enemies_attack, cfg_.attack_passive_animals, cfg_.peaceful_aggressive_animals};
+    }
+    void set_world_rules(const WorldRules& r) {
+        cfg_.enemies_attack = r[0];
+        cfg_.attack_passive_animals = r[1];
+        cfg_.peaceful_aggressive_animals = r[2];
+    }
+    void make_peaceful() {
+        if (!cfg_.enemies_attack_set) cfg_.enemies_attack = false;
+        if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = false;
+        if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = true;
+    }
+
+    // Free-Roam Hangout is peaceful: no enemy or animal attacks. Leaving it puts back the rules from
+    // before, unless the host changed them while in it. Stepping past it changes nothing.
+    void apply_mode_defaults(const std::string& prev_mode, const std::string& next_mode) {
+        const bool was_hangout = is_hangout_mode(prev_mode);
+        const bool now_hangout = is_hangout_mode(next_mode);
+        if (now_hangout && !was_hangout) {
+            before_hangout_ = world_rules();
+            make_peaceful();
+            hangout_rules_ = world_rules();
+        } else if (was_hangout && !now_hangout) {
+            if (world_rules() == hangout_rules_) set_world_rules(before_hangout_);
+        }
+    }
+
     // Steps a Host setting forward or back
     void change(Action action, int step, EngineAdapter& adapter) {
         if (action == Action::CycleMode) {
             const auto& modes = GameModeManager::builtin_modes();
             const std::size_t n = modes.size();
+            const std::string prev_mode = cfg_.gamemode;
             cfg_.gamemode = modes[(mode_index(cfg_.gamemode) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].id;
+            apply_mode_defaults(prev_mode, cfg_.gamemode);
         } else if (action == Action::CycleWorld) {
             const auto& worlds = WorldRegistry::builtins();
             const std::size_t n = worlds.size();
@@ -743,7 +794,7 @@ private:
               {"or type a room code, an invite or an address.", ""},
               {"Host a Game: pick a mode and world, then Start Hosting.", ""},
               {"Online rooms get a code like CAMP-482 to share with friends.", ""},
-              {"Choose a Character: your look, name, Options and this Help.", ""},
+              {"Profile: your character, name, Options and this Help.", ""},
               {"Leave a game any time to come back to the brain.", ""}}},
             {"Hotkeys",
              {{"Quick menu and character browser", k[0]},
@@ -800,14 +851,15 @@ private:
         adapter.play_sound_cue("MenuLetterToggle");
     }
 
-    void back_to_host(EngineAdapter& adapter) {
+    void back_to_host(EngineAdapter& adapter, Action target = Action::OpenRules, const char* cue = "MenuCancel") {
         panel_ = Panel::Host;
+        selected_ = 0;
         const std::vector<Row> list = rows();
         for (std::size_t i = 0; i < list.size(); ++i) {
-            if (list[i].action == Action::OpenRules) selected_ = static_cast<int>(i);
+            if (list[i].action == target) selected_ = static_cast<int>(i);
         }
         error_.clear();
-        adapter.play_sound_cue("MenuCancel");
+        adapter.play_sound_cue(cue);
     }
 
     void run(const Row& row, EngineAdapter& adapter) {
@@ -816,7 +868,28 @@ private:
             host(adapter);
             return;
         case Action::CycleMode:
+            panel_ = Panel::Modes;
+            selected_ = static_cast<int>(mode_index(cfg_.gamemode));
+            error_.clear();
+            break;
         case Action::CycleWorld:
+            panel_ = Panel::Worlds;
+            selected_ = static_cast<int>(world_index(cfg_.start_level));
+            error_.clear();
+            break;
+        case Action::PickMode: {
+            const std::string prev_mode = cfg_.gamemode;
+            cfg_.gamemode = GameModeManager::builtin_modes()[row.index].id;
+            apply_mode_defaults(prev_mode, cfg_.gamemode);
+            save_choices();
+            back_to_host(adapter, Action::CycleMode, "MenuSelect");
+            return;
+        }
+        case Action::PickWorld:
+            cfg_.start_level = WorldRegistry::builtins()[row.index].code;
+            save_choices();
+            back_to_host(adapter, Action::CycleWorld, "MenuSelect");
+            return;
         case Action::ToggleStory:
         case Action::ToggleOnline:
         case Action::TogglePublic:
@@ -1175,7 +1248,9 @@ private:
         set_relay_only(relay_only_);
         old_auto_update_ = c.auto_update;
         install_update_ = c.install_update;
+        bool peaceful_known = false;
         for (const auto& [key, value] : c.rules) {
+            if (key == "peaceful_hangout") peaceful_known = true;
             for (const auto& rule : menu_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
             }
@@ -1188,6 +1263,8 @@ private:
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
             if (key == "online_sort" && (value == "0" || value == "1")) online_sort_ = value[0] - '0';
         }
+        // Saved before Free-Roam had peaceful defaults, so its rules are the normal ones, not a choice
+        if (!peaceful_known && is_hangout_mode(cfg_.gamemode)) make_peaceful();
     }
 
     void save_choices() const {
@@ -1209,6 +1286,7 @@ private:
         c.rules.emplace_back("port", std::to_string(cfg_.port));
         c.rules.emplace_back("online_show", std::to_string(online_show_));
         c.rules.emplace_back("online_sort", std::to_string(online_sort_));
+        c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
         save_menu_choices(settings_file_, c);
     }
     void reset_online_list() {
@@ -1372,6 +1450,16 @@ private:
             out_menu.title = "HOST A GAME";
             out_menu.subtitle = who + "  |  " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].blurb;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
+        } else if (panel_ == Panel::Modes) {
+            out_menu.title = "CHOOSE A GAME MODE";
+            const auto& modes = GameModeManager::builtin_modes();
+            const int i = std::clamp(selected_, 0, static_cast<int>(modes.size()) - 1);
+            out_menu.subtitle = modes[static_cast<std::size_t>(i)].blurb;
+            out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
+        } else if (panel_ == Panel::Worlds) {
+            out_menu.title = "CHOOSE A WORLD";
+            out_menu.subtitle = "Starting world for " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].name;
+            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
@@ -1428,12 +1516,43 @@ private:
             out_menu.items.push_back(r.label);
             out_menu.shortcuts.push_back(r.badge);
         }
-        // Lines between the Join list's controls, its games, and Back, so the games read as a list
+        // Section dividers so menus read as clear groups rather than flat walls of rows
         if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const std::size_t first = panel_ == Panel::JoinOnline ? kFirstOnlineRow : kFirstLobbyRow;
             out_menu.section_breaks.assign(list.size(), "");
             if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "GAMES" : "";
             if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "-";
+        } else if (panel_ == Panel::Host) {
+            out_menu.section_breaks.assign(list.size(), "");
+            bool room_marked = false;
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                if (list[i].action == Action::CycleMode) {
+                    out_menu.section_breaks[i] = "MATCH";
+                } else if (!room_marked && (list[i].action == Action::ToggleOnline || list[i].action == Action::EditRoomName)) {
+                    out_menu.section_breaks[i] = "ROOM";
+                    room_marked = true;
+                } else if (list[i].action == Action::Back && i > 0) {
+                    out_menu.section_breaks[i] = "-";
+                }
+            }
+        } else if (panel_ == Panel::Worlds) {
+            const auto& worlds = WorldRegistry::builtins();
+            out_menu.section_breaks.assign(list.size(), "");
+            for (std::size_t i = 0; i < worlds.size() && i < list.size(); ++i) {
+                if (i == 0 || worlds[i].category != worlds[i - 1].category) {
+                    out_menu.section_breaks[i] = WorldRegistry::category_label(worlds[i].category);
+                }
+            }
+        } else if (panel_ == Panel::Profile) {
+            out_menu.section_breaks.assign(list.size(), "");
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                if (list[i].action == Action::OpenOptions || (list[i].action == Action::Back && i > 0)) {
+                    out_menu.section_breaks[i] = "-";
+                }
+            }
+        } else if (panel_ == Panel::Rules || panel_ == Panel::Options || panel_ == Panel::Help) {
+            out_menu.section_breaks.assign(list.size(), "");
+            if (list.size() > 1 && list.back().action == Action::Back) out_menu.section_breaks.back() = "-";
         }
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
@@ -1449,6 +1568,9 @@ private:
     std::uint16_t launcher_relay_port_ = 27779;
     bool relay_only_ = false;
     bool old_auto_update_ = false; // the settings file needs saving again
+    // The enemy and animal rules to go back to after Free-Roam, and the ones it started with
+    std::array<bool, 3> before_hangout_{true, true, false};
+    std::array<bool, 3> hangout_rules_{false, false, true};
     bool at_home_ = false;         // on the brain, with no panel or session
     std::string install_update_;
     std::size_t help_page_ = 0;

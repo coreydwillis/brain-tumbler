@@ -1499,9 +1499,11 @@ public enum GameLauncher {
         env["PSYCOOP_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
         env["PSYCOOP_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
-        env["PSYCOOP_ENEMIES_ATTACK"] = config.enemiesAttack ? "1" : "0"
-        env["PSYCOOP_ATTACK_PASSIVE_ANIMALS"] = config.attackPassiveAnimals ? "1" : "0"
-        env["PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS"] = config.peacefulAggressiveAnimals ? "1" : "0"
+        // The game treats these as the player's choice when they're set, and otherwise uses the mode's
+        // defaults (Free-Roam is peaceful). So only pass the ones that differ from normal.
+        if !config.enemiesAttack { env["PSYCOOP_ENEMIES_ATTACK"] = "0" }
+        if !config.attackPassiveAnimals { env["PSYCOOP_ATTACK_PASSIVE_ANIMALS"] = "0" }
+        if config.peacefulAggressiveAnimals { env["PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS"] = "1" }
         // Give macOS OpenAL Soft generous voice/source headroom & CoreAudio streaming buffers
         // so streamed character voice lines never starve or cut off mid-sentence
         let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
