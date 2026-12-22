@@ -31,7 +31,9 @@ struct MenuChoices {
     // Options
     std::string psynet_server;  // host:port of the PsyNet directory. Empty uses the launcher's or the default.
     bool relay_only = false;    // keep the player's IP private: connect through PsyNet only
-    bool auto_update = true;    // the starter installs a verified update before starting the game
+    // Versions up to 1.9.0 installed every update by themselves unless this was off. It's always
+    // saved off now, so going back to one of them doesn't bring the newest version back.
+    bool auto_update = false;
     std::string install_update; // a release tag the player asked to install on the next start
     // Host rules, as psycoopdx.ini keys and values. BrainMenu checks each one when reading.
     std::vector<std::pair<std::string, std::string>> rules;

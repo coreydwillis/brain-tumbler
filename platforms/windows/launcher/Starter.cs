@@ -67,8 +67,8 @@ namespace PsyCoopDX
             catch (Exception) { }
         }
 
-        // Checks for an update and installs it when the player has automatic updates on, or asked
-        // for this version in the game. True when the installer is running: it starts PsyCoopDX
+        // Checks for an update, and installs it only when the player asked for that version in the
+        // game. True when the installer is running: it starts PsyCoopDX
         // again once it's done, so this copy should exit.
         public static bool UpdateIfWanted()
         {
@@ -80,8 +80,7 @@ namespace PsyCoopDX
                     PsyCoopCore.ParseSemver(previous), PsyCoopCore.ParseSemver(current)) < 0;
 
             var choices = ReadIni(Path.Combine(SettingsDir, "in-game-menu.ini"));
-            string auto, asked;
-            bool automatic = !choices.TryGetValue("auto_update", out auto) || auto != "0";
+            string asked;
             choices.TryGetValue("install_update", out asked);
 
             ReleaseUpdateInfo upd = null;
@@ -107,7 +106,7 @@ namespace PsyCoopDX
                 WriteStatus(current, "", justUpdated ? "installed" : "up_to_date", "");
                 return false;
             }
-            if ((automatic || asked == upd.Tag) && upd.CanSelfInstall)
+            if (asked == upd.Tag && upd.CanSelfInstall)
             {
                 try
                 {
@@ -121,7 +120,7 @@ namespace PsyCoopDX
                     return false;
                 }
             }
-            WriteStatus(current, upd.Tag, "available", "");
+            WriteStatus(current, upd.Tag, "available", upd.CanSelfInstall ? "" : "Get it from the Releases page.");
             return false;
         }
 

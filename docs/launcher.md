@@ -1,6 +1,6 @@
 # The Launcher
 
-PsyCoopDX no longer has a launcher window. Opening PsyCoopDX on Windows, macOS or Linux starts Psychonauts on its own multiplayer menu, after installing an update if you want one. See [Starting PsyCoopDX](in-game-menu.md#starting-psycoopdx).
+PsyCoopDX no longer has a launcher window. Opening PsyCoopDX on Windows, macOS or Linux starts Psychonauts on its own multiplayer menu, after installing an update if you asked for one. See [Starting PsyCoopDX](in-game-menu.md#starting-psycoopdx).
 
 - Hosting, joining, characters, rules and settings are in the game: [In-Game Menu](in-game-menu.md).
 - Every option the launcher windows had, and where it lives now: [Launcher Options and Where They Live in the Game](launcher-to-game.md).
