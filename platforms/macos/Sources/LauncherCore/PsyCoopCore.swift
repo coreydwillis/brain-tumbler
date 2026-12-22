@@ -1410,7 +1410,8 @@ public enum GameLauncher {
 
         let proc = Process()
         proc.executableURL = binaryURL
-        proc.currentDirectoryURL = binaryURL.deletingLastPathComponent()
+        // Psychonauts opens its package and WorkResource paths relative to Contents.
+        proc.currentDirectoryURL = targetApp.appendingPathComponent("Contents", isDirectory: true)
         var launchArgs = PsychonautsLauncherBridge.readDisplayArgs()
         if plSettings.found {
             let extra = PsychonautsLauncherBridge.parseExtraArgs(plSettings.extraArgs)
