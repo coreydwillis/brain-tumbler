@@ -249,11 +249,6 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 
 ## Interactive In-Game Chat & Quick Menu
 - **Quick Menu (`F2` / `⌥2`):** `Left`/`Right` changes tab, `Up`/`Down` selects (hold to scroll), `Enter` picks, and `Esc` closes. The line under the tabs explains the highlighted row. See [The F2 Menu](in-game-menu.md#the-f2-menu). The mouse and a controller work too. See [Controls](in-game-menu.md#controls).
-  - **Play:** votes and duels waiting for an answer, start or stop a round, choose or vote for a gamemode, ready up, warp to a teammate, ping, emotes, chat, spectate, invite, and leave.
-  - **Character & Travel:** switch or browse characters, town portals, world portals, team checkpoints, and the main hub.
-  - **Scores & HUD:** last round's results, session leaderboard, merits, radar, compact HUD, and photo mode.
-  - **Host** (host only): playlist, matches, mutators, settings for the current mode, ready check, countdown, and lobby lock.
-  - **Rules** (host only): powers, collision, PvP, gravity, speed, size, and enemies.
 - **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar.
   - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`) in any mode, including gated Co-op, so your whole team can step through with `[E]`.
   - **Collective Unconscious Doors (Golden Glow):** Drop a shared golden door straight into Psychonauts' native **Collective Unconscious** room (`CASA` at `PlayerCULocator`) with all 10 Mental World doors (`CU_BBdoor`..`CU_MCdoor`) unlocked and walkable, or jump straight there with `/cu` or `F2`.
