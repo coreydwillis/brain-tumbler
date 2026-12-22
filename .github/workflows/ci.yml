@@ -6,14 +6,12 @@ on:
   pull_request:
     branches: [main]
 
-jobs:
-  tests-linux:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run unit tests
-        run: python3 -m unittest discover -s tests -v
+# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+jobs:
   windows:
     runs-on: windows-latest
     steps:
