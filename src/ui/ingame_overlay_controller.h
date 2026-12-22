@@ -71,12 +71,13 @@ class HintDevice {
 public:
     void update(const OverlayKeySnapshot& keys) {
         if (keys.pad != 0) pad_ = true;
-        else if (keys.enter || keys.space || keys.escape || keys.tab || keys.nav() || keys.mouse.clicked) pad_ = false;
+        else if (keys.enter || keys.space || keys.escape || keys.tab || keys.nav() || keys.mouse.clicked ||
+                 keys.mouse.cancelled || keys.mouse.scroll != 0) pad_ = false;
     }
     std::string text(std::string hint) const {
         if (!pad_) return hint;
         static constexpr std::pair<const char*, const char*> kSwaps[] = {
-            {"UP/DOWN", "D-PAD"}, {"MOUSE/ARROWS", "D-PAD"}, {"CLICK/ENTER", "A"}, {"ENTER", "A"},
+            {"LEFT/RIGHT", "D-PAD L/R"}, {"UP/DOWN", "D-PAD"}, {"MOUSE/ARROWS", "D-PAD"}, {"CLICK/ENTER", "A"}, {"ENTER", "A"},
             {"ESC/B", "B"}, {"ESC", "B"}, {"TAB", "Y"}};
         for (const auto& [from, to] : kSwaps) {
             if (const auto at = hint.find(from); at != std::string::npos) hint.replace(at, std::strlen(from), to);

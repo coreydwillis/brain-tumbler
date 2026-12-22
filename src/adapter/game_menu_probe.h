@@ -50,9 +50,9 @@ inline std::optional<GameMenuLocation> find_win32_game_menu(const std::uint8_t* 
         // Some builds wrap it in a function that checks the arguments first
         for (std::size_t c = fn; c < fn + 94 && c + 5 <= size; ++c) {
             if (image[c] != 0xE8) continue;
-            const std::size_t inner = c + 5 + static_cast<std::int32_t>(u32(c + 1));
-            if (inner + 64 < size) {
-                if (const auto at = read(inner)) return at;
+            const std::int64_t inner = static_cast<std::int64_t>(c) + 5 + static_cast<std::int32_t>(u32(c + 1)); // may be before it
+            if (inner >= 0 && inner + 64 < static_cast<std::int64_t>(size)) {
+                if (const auto at = read(static_cast<std::size_t>(inner))) return at;
             }
         }
     }
