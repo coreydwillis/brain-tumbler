@@ -1279,7 +1279,7 @@ void set_win_mp_no_away_box(bool enable) {
         s_scanned = true;
         auto* img = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(img);
-        if (img && dos->e_magic == IMAGE_DOS_SIGNATURE) {
+        if (dos && dos->e_magic == IMAGE_DOS_SIGNATURE) {
             const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(img + dos->e_lfanew);
             if (nt->Signature == IMAGE_NT_SIGNATURE) {
                 const auto off = find_away_box_jump(img, nt->OptionalHeader.SizeOfImage,
