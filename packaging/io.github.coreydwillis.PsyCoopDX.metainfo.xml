@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.9.4" date="2026-12-21">
+      <description>
+        <p>Splits the Profile door into a dedicated Profile menu (Choose a Character, Your Name, Options, Help) and a clean Choose a Character panel across all platforms, fixes character camera target height and right-side framing, and keeps your chosen character through door jumps.</p>
+      </description>
+    </release>
     <release version="1.9.3" date="2026-12-21">
       <description>
         <p>Keeps the chosen character model visible when jumping through a brain menu door, and uses a separate camera slot for Choose a Character so the brain's walking camera restores cleanly.</p>

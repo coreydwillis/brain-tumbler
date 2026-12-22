@@ -42,12 +42,13 @@ constexpr const char* kLevel = R"lua(
     turned = {8, 90, -5} -- Raz leans with the curve of the brain
     function GetOrientation(e) return turned[1], turned[2], turned[3] end
     function SetOrientation(e, x, y, z) turned = {x, y, z} end
-    cam_alt, cam_rad, cam_slot, cam_type, cam_static = 50, 400, 0, 2, nil
+    cam_alt, cam_rad, cam_slot, cam_type, cam_th, cam_static = 50, 400, 0, 2, 150, nil
     function sqrt(x) return x ^ 0.5 end
     function GetCurrentCamera() return cam_slot end
     function SetCurrentCamera(idx) cam_slot = idx end
     function SetCamera(t, force) cam_type = t end
     function GetCamera() return cam_type end
+    function SetCameraTargetHeight(h) cam_th = h end
     function GetPosition(e) return 10, 200, 30 end
     function GetCameraPosition() return 10, 500, 430 end
     function GetCameraRightVector() return 1, 0, 0 end
@@ -337,13 +338,19 @@ void test_held_key_and_player() {
 
     const auto& all = CharacterRegistry::builtins();
     p.open_door(kPlayerDoor);
-    // Choose a Character sits at the left, so the 3D character shows beside it
-    PSY_CHECK(p.list.dock_left && p.menu.hides_game_keys());
-    PSY_CHECK(p.list.items[0] == "Your Name: Raz" && p.list.items[1] == "Options" && p.list.items[2] == "Help" &&
-              p.list.selected_index == 3 && p.list.shortcuts[3] == "PICKED");
+    // Door 2 opens Profile (centered, brain camera untouched), with Choose a Character on its own panel
+    PSY_CHECK(p.list.title == "PROFILE" && !p.list.dock_left && p.menu.hides_game_keys());
+    PSY_CHECK(p.list.items[0] == "Choose a Character" && p.list.shortcuts[0] == all[0].display_name &&
+              p.list.items[1] == "Your Name: Raz" && p.list.items[2] == "Options" && p.list.items[3] == "Help" &&
+              p.list.items[4] == "Back" && p.list.selected_index == 0);
+    PSY_CHECK(p.game.get("cam_slot") == "0");
+    // Enter Choose a Character: docked left with only the 100 characters, character framed on the right
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.dock_left && p.list.items.size() == all.size());
+    PSY_CHECK(p.list.selected_index == 0 && p.list.shortcuts[0] == "PICKED");
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
     p.press(&OverlayKeySnapshot::down);
-    PSY_CHECK(p.list.selected_index == 4);
+    PSY_CHECK(p.list.selected_index == 1);
     PSY_CHECK(p.list.subtitle == "Showing " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
     // Scrolling past doesn't load each model. Stopping on one shows it, turning.
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz);
@@ -352,34 +359,40 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
-    // Aimed directly at the character on a separate camera slot (leaving slot 0 untouched)
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_static and cam_static[4]") == "-100.0" && p.game.get("cam_static and cam_static[5]") == "315");
-    PSY_CHECK(p.game.get("cam_static and cam_static[2]") == "345" && p.game.get("cam_static and cam_static[3]") == "390.0");
+    // Aimed directly at the character on a separate camera slot with target height cleared
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_th") == "0");
+    PSY_CHECK(p.game.get("cam_static and cam_static[4]") == "110.0" && p.game.get("cam_static and cam_static[5]") == "295");
+    PSY_CHECK(p.game.get("cam_static and cam_static[2]") == "335" && p.game.get("cam_static and cam_static[3]") == "370.0");
     // The level script set up again with the panel open: slot 0 comes back, then slot 2 frames the character again
     p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
     PSY_CHECK(p.game.get("cam_slot") == "0");
     p.frames(2);
-    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_static and cam_static[5]") == "315");
-    // Going back shows the picked character again and restores slot 0
+    PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cam_static and cam_static[5]") == "295");
+    // Esc returns to Profile, restores the picked character and slot 0
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
+    PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 0);
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("turned[2]") == "90");
     PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
     PSY_CHECK(p.game.get("cam_slot") == "0");
 
-    p.open_door(kPlayerDoor);
+    // Picking a character returns to Profile with the new character badge and restores slot 0
+    p.press(&OverlayKeySnapshot::enter);
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(!p.menu.is_open() && p.menu.character() == all[1].short_name);
+    PSY_CHECK(p.list.title == "PROFILE" && p.list.shortcuts[0] == all[1].display_name && p.menu.character() == all[1].short_name);
     p.frames(2);
     PSY_CHECK(p.game.get("cam_slot") == "0"); // the brain's untouched walking camera is back
     p.frames(2);
     PSY_CHECK(p.game.shown.back() == all[1].id); // and it stays on the brain
 
-    // Changing the name
-    p.open_door(kPlayerDoor);
-    PSY_CHECK(p.list.selected_index == 4); // opens on the picked character
-    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
+    // Re-opening Choose a Character starts on the picked character
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 1);
+    p.press(&OverlayKeySnapshot::escape);
+
+    // Changing the name from Profile
+    p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.chat.open && p.chat.prompt_title == "YOUR NAME" && p.chat.input_text == "Raz");
     for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::backspace);
@@ -387,7 +400,7 @@ void test_held_key_and_player() {
     PSY_CHECK(p.chat.open && p.chat.recent_lines[0].find("empty") != std::string::npos);
     p.type("lili");
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.open && p.list.items[0] == "Your Name: lili" && p.menu.choices().player_name == "lili");
+    PSY_CHECK(p.list.open && p.list.title == "PROFILE" && p.list.items[1] == "Your Name: lili" && p.menu.choices().player_name == "lili");
 
     // No Raz yet, such as on the title screen: it tries again until there is one
     new_games_have_raz = false;
@@ -714,7 +727,7 @@ void test_private_ip_from_launcher() {
     }
     Player p(base_config(27962), 1, file);
     p.open_door(kPlayerDoor);
-    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.items[4] == "Keep My IP Private" && p.list.shortcuts[4] == "ON");
     PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
@@ -752,8 +765,8 @@ void test_options_and_help() {
         Player p(cfg, 1, file, status, "127.0.0.1:9");
         PSY_CHECK(p.menu.choices().relay_host == "127.0.0.1" && p.menu.choices().relay_port == 9);
         p.open_door(kPlayerDoor);
-        PSY_CHECK(p.list.shortcuts[1] == "UPDATE");
-        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+        PSY_CHECK(p.list.shortcuts[2] == "UPDATE");
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS" && p.list.subtitle.find("v1.9.0 is out. Press U") != std::string::npos);
         PSY_CHECK(p.list.items[0] == "Psychic Compass Radar" && p.list.shortcuts[0] == "ON");
@@ -810,9 +823,9 @@ void test_options_and_help() {
         MenuChoices asked;
         PSY_CHECK(load_menu_choices(file, asked) && !asked.auto_update && asked.install_update == "v1.9.0");
 
-        // Back to Choose a Character, on the Options row; then Help
+        // Back to Profile, on the Options row; then Help
         p.press(&OverlayKeySnapshot::escape);
-        PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 1);
+        PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 2);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 4 && p.list.items[1] == "Hotkeys");
@@ -822,7 +835,7 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::escape);
         PSY_CHECK(p.list.title == "HELP" && p.list.selected_index == 1);
         p.press(&OverlayKeySnapshot::escape);
-        PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 2);
+        PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 3);
     }
     {
         // All of it is there next time
@@ -844,7 +857,7 @@ void test_options_and_help() {
         std::fclose(f);
         Player p(cfg, 1, file, status);
         p.open_door(kPlayerDoor);
-        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.subtitle == "v1.9.0 is out. Update with your package manager.");
         PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
@@ -857,7 +870,7 @@ void test_options_and_help() {
         std::fclose(f);
         Player p(cfg, 1, file, status);
         p.open_door(kPlayerDoor);
-        PSY_CHECK(p.list.shortcuts[1].empty());
+        PSY_CHECK(p.list.shortcuts[2].empty());
     }
     set_relay_only(false);
     std::remove(file.c_str());
