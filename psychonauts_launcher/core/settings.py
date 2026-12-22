@@ -81,6 +81,7 @@ def launcher_config_path() -> Path:
 
 
 def load_launcher_config() -> dict[str, Any]:
+    """Saved settings. A new install starts with the recommended graphics."""
     defaults: dict[str, Any] = {
         "game_dir": "",
         "video_driver": "auto",  # "auto" | "x11" | "wayland"
@@ -90,7 +91,9 @@ def load_launcher_config() -> dict[str, Any]:
         "fixes": ModernizationFixes().to_dict(),
     }
     p = launcher_config_path()
-    if p.is_file():
+    if not p.is_file():
+        defaults["enhanced_graphics"] = EnhancedGraphicsSettings.recommended().to_dict()
+    else:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):

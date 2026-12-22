@@ -23,6 +23,7 @@ class ModernizationFixes:
 
     # Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
     fix_raz_lines: bool = False
+    fix_boyd_items: bool = False
     fix_fred_props: bool = False
     fix_cleaver_fire: bool = False
 
@@ -53,6 +54,7 @@ class ModernizationFixes:
             disable_smart_camera=bool(data.get("disable_smart_camera", defaults.disable_smart_camera)),
             fix_controller_spin=bool(data.get("fix_controller_spin", defaults.fix_controller_spin)),
             fix_raz_lines=bool(data.get("fix_raz_lines", defaults.fix_raz_lines)),
+            fix_boyd_items=bool(data.get("fix_boyd_items", defaults.fix_boyd_items)),
             fix_fred_props=bool(data.get("fix_fred_props", defaults.fix_fred_props)),
             fix_cleaver_fire=bool(data.get("fix_cleaver_fire", defaults.fix_cleaver_fire)),
             linux_use_system_openal=bool(data.get("linux_use_system_openal", defaults.linux_use_system_openal)),

@@ -146,8 +146,15 @@ These are on the **Gameplay** tab. They're all off by default, so the game plays
 
 | Option | What it does | Name |
 | :--- | :--- | :--- |
-| **Hostile Animals at Camp** (on by default) | Turned off, bears and cougars are removed from Whispering Rock as they appear. | `no_predators` |
-| **Protect Harmless Animals** | Squirrels, small birds, and seagulls ignore punches, PSI Blast, Telekinesis, and Pyrokinesis. The squirrel that holds an acorn isn't included, because Raz has to take it. The Holiday Dinner achievement needs this off. | `protect_animals` |
+| **Hostile Animals at Camp** (on by default) | Turned off, bears and cougars stay at camp but don't attack Raz, and nothing he does hurts them. | `peaceful_predators` |
+| **Protect Harmless Animals** | Raz can't attack animals, as in *Psychonauts 2*. Squirrels, small birds, and seagulls ignore punches, PSI Blast, Telekinesis, and Pyrokinesis. The squirrel that holds an acorn isn't included, because Raz has to take it. The Holiday Dinner achievement needs this off. | `protect_animals` |
+
+### Cheats
+
+| Option | What it does | Name |
+| :--- | :--- | :--- |
+| **Unlock All Abilities** | Turns on every PSI power in each level, like the game's own cheat. It isn't saved, so turning it off brings back the powers Raz has earned. | `unlock_powers` |
+| **Unlock All Items** | Gives Raz the Cobweb Duster, Mental Magnet, PSI-Ball Colorizer, smelling salts, bacon, and three Dream Fluffs. The Dowsing Rod and the mind door come in the first level outside a mind. Story items aren't included. Items stay in the save after you turn this off. | `unlock_items` |
 | **Damage Taken** | Half or none. Health is counted in whole points, so with **Half** a hit of 1 point counts every second time. | `half_damage`, `no_damage` |
 | **Regenerate Health** | Starts the healing timer that the game itself uses at a high rank. | `regenerate_health` |
 | **Unlimited Lives** | Refills the astral projection layers. | `unlimited_lives` |
@@ -155,13 +162,16 @@ These are on the **Gameplay** tab. They're all off by default, so the game plays
 
 ## Original Game Fixes
 
-These are bugs in the game's own scripts. They're on the **Fixes** tab, and off by default until they've had more play-testing.
+These are bugs in the game's own scripts. **Fix Known Bugs** on the **Fixes** tab turns them all on. **Show All Fixes** lists them, so you can pick. They're off by default until they've had more play-testing.
 
 | Fix | The bug | Name |
 | :--- | :--- | :--- |
-| **Raz Speaks His Own Lines** | When Raz shows an item to Boyd the milkman or Dr. Loboto, the other character says Raz's replies. Their lines are stored in a plain list, but the game expects a list of groups and loses the speaker. [Also described on The Cutting Room Floor](https://www.tcrf.net/Bugs:Psychonauts). | `fix_raz_lines` |
-| **Fred's Missing Comments** | Fred has comments about his gnome, teddy bear, and gurney wheel, but the game looks them up under the wrong names. | `fix_fred_props` |
+| **Raz Speaks His Own Lines** | When Raz shows an item to Boyd the milkman or Dr. Loboto, the other character says Raz's replies. Their lines are stored in a plain list, but the game expects a list of groups and loses the speaker. [1] | `fix_raz_lines` |
+| **Boyd's Missing Replies** | In his mind, Boyd's reply to the hedge trimmers is stored under a name no item has. At the asylum, he talks over his reply to Lili's bracelet. [2] | `fix_boyd_items` |
+| **Fred's Missing Comments** | Fred has comments about his gnome, teddy bear, and gurney wheel, but the game looks them up under the wrong names. [1] | `fix_fred_props` |
 | **Butcher's Leftover Flames** | Turning off the Butcher's cleaver fire checks a variable that doesn't exist, so it lights the fire again. | `fix_cleaver_fire` |
+
+The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Psychonauts), [2] [Unused Dialogue](https://tcrf.net/Psychonauts/Unused_Dialogue).
 
 ### How they work
 
@@ -236,6 +246,24 @@ Settings are passed as `PSY_GFX_*` environment variables, plus `PSY_TWEAKS` for 
 | Disable bloom and motion blur | ✓ | ✓ | ✓ |
 | Disable screen distortion | ✓ | ✓ | |
 | Disable Auto-Level Camera Pitch | ✓ | ✓ | ✓ |
+
+### Recommended graphics
+
+New installs start with these, and **Reset to Recommended** brings them back. **Reset to Game Defaults** turns them all off. Updating the launcher doesn't change your settings.
+
+| Option | Recommended | Game default |
+| :--- | :--- | :--- |
+| Object detail | Ultra (3x) | 1x |
+| Draw distance | 3x | 1x |
+| Distance fog | 2x farther | 1x |
+| Field of view | 115° | 104° |
+| Anisotropic filtering | 16x | Off |
+| Trilinear filtering, alpha-to-coverage | On | Off |
+| Character shadow resolution | 4x | 1x |
+| NPC shadow distance (Linux) | 4x | 1x |
+| Widescreen HUD fix (Linux) | On | Off |
+
+If the game runs slowly, lower object detail and draw distance first.
 
 ### How it works
 

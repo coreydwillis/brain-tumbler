@@ -24,6 +24,10 @@ PsyLauncherPredators = {
 function PsyLauncherIgnore()
 end
 
+function PsyLauncherNo()
+  return 0
+end
+
 function PsyLauncherProtect(animal)
   animal.ImmuneToMelee = kMELEEIMMUNE_STANDARD
   animal.ImmuneToPsiBlast = kPSIBLASTIMMUNE_PASSTHROUGH
@@ -32,6 +36,25 @@ function PsyLauncherProtect(animal)
   -- The levitation ball's spikes don't check ImmuneToMelee.
   animal.onNewMoveMelee = PsyLauncherIgnore
   animal.onPsiBlast = PsyLauncherIgnore
+end
+
+-- Bears and cougars stay, but they don't notice Raz, so they wander around their home.
+-- They keep Raz as their target, because their scripts measure the distance to it.
+function PsyLauncherPacify(e)
+  PsyLauncherProtect(e)
+  e.bIsInvulnerable = 1
+  e.onConfusion = PsyLauncherIgnore
+  e.isTargetVisible = PsyLauncherNo
+  e.shouldBeAwareOfTarget = PsyLauncherNo
+  e.checkMelee = PsyLauncherNo
+  e.checkRanged = PsyLauncherNo
+  e.checkChase = PsyLauncherNo
+  e.checkBeeLine = PsyLauncherNo
+  e.orientToTarget = PsyLauncherIgnore
+  e.onCollideBallNMCollide = PsyLauncherIgnore
+  if e.TKClaw then
+    e.TKClaw:deactivate()
+  end
 end
 
 -- ActionActor expects a list of groups of lines. Boyd and Loboto have a plain list of
@@ -62,6 +85,39 @@ function PsyLauncherFredProp(self, name)
   end
 end
 
+-- Boyd's reply to the hedge trimmers is stored under a name that no item has.
+function PsyLauncherBoydTrimmers(boyd)
+  local lines = boyd.tDefaultResponse
+  if not lines.HedgeTrimmers then
+    lines.HedgeTrimmers = lines.HedgeClippers
+  end
+end
+
+-- At the asylum, Boyd starts his usual talk over his reply to Lili's bracelet.
+function PsyLauncherBoydItem(self, item, from)
+  if item ~= "LilisBracelet" or Global:loadGlobal("bMMCompleted") == 1 then
+    return self.PsyLauncherOldOnItem(self, item, from)
+  end
+  self.rant:onShutUp()
+  self:handleItemResponse(item)
+end
+
+function PsyLauncherBoydLineDone(self)
+  self.rant:onRant()
+end
+
+function PsyLauncherBoydBracelet(boyd)
+  local response = boyd.tDefaultResponse.LilisBracelet
+  local lines = response and response.tQuickActivateLines and response.tQuickActivateLines[1]
+  if type(lines) ~= "table" or type(lines[getn(lines)]) ~= "table" or not boyd.rant then
+    return
+  end
+  lines[getn(lines)].callback = "LineDone"
+  boyd.onLineDone = PsyLauncherBoydLineDone
+  boyd.PsyLauncherOldOnItem = boyd.onItem
+  boyd.onItem = PsyLauncherBoydItem
+end
+
 -- The original tests a variable that doesn't exist, so "off" lights the fire again.
 function PsyLauncherCleaverFire(self, on)
   if on == 0 then
@@ -81,9 +137,9 @@ function PsyLauncherEntity(a, b)
   local kind = strlower(e.Type)
   if PsyLauncherPredators[kind] then
     -- rAlertTrigger is set at the end of their setup.
-    if PsyLauncherOn("no_predators") and e.rAlertTrigger and e.PsyLauncherDone ~= 1 then
+    if PsyLauncherOn("peaceful_predators") and e.rAlertTrigger and e.PsyLauncherDone ~= 1 then
       e.PsyLauncherDone = 1
-      e:killSelf()
+      PsyLauncherPacify(e)
     end
     return
   end
@@ -99,6 +155,15 @@ function PsyLauncherEntity(a, b)
     if PsyLauncherOn("fix_fred_props") then
       e.PsyLauncherDone = 1
       e.onFredPropActivate = PsyLauncherFredProp
+    end
+  elseif kind == "mm.characters.boyd" or kind == "as.characters.as_boyd" then
+    if PsyLauncherOn("fix_boyd_items") and type(e.tDefaultResponse) == "table" then
+      e.PsyLauncherDone = 1
+      if kind == "mm.characters.boyd" then
+        PsyLauncherBoydTrimmers(e)
+      else
+        PsyLauncherBoydBracelet(e)
+      end
     end
   elseif kind == "mc.characters.butcher" then
     if PsyLauncherOn("fix_cleaver_fire") then
@@ -157,16 +222,91 @@ function PsyLauncherPlayer(raz)
   end
 end
 
+-- The same steps as the game's own cheat, but nothing is saved, so turning it off undoes it.
+function PsyLauncherEnablePowers()
+  EnablePower(kPOWER_ALL)
+  Global.player:restorePowerMappings()
+  if GetMappedPower(kQUICKPICK_TRIGR) == kPOWER_NONE then
+    MapPowerToButton(kPOWER_PSIBLAST, kQUICKPICK_TRIGR)
+  end
+  if GetMappedPower(kQUICKPICK_WHITE) == kPOWER_NONE then
+    MapPowerToButton(kPOWER_LEVITATION, kQUICKPICK_WHITE)
+  end
+  if GetMappedPower(kQUICKPICK_BLACK) == kPOWER_NONE then
+    MapPowerToButton(kPOWER_SHIELD, kQUICKPICK_BLACK)
+  end
+end
+
+function PsyLauncherUnlockPowers(level)
+  -- The game takes his powers away while Raz is a giant.
+  if level.PsyLauncherPowersDone == 1 or Global.player.bTKMonsterActive == 1 then
+    return
+  end
+  level.PsyLauncherPowersDone = 1
+  level.enableAppropriatePowers = PsyLauncherEnablePowers
+  PsyLauncherEnablePowers()
+end
+
+function PsyLauncherGiveItem(name, script)
+  -- An object with this name that Raz doesn't have is for sale in the shop, so it's left there.
+  if Global.player:isInInventory(name) == 1 or FindScriptObject(name, 1) then
+    return
+  end
+  local item = SpawnScript(script, name, "", 1)
+  if item then
+    Global.player:addToInventory(item, 0, 1)
+  end
+end
+
+-- Leaves out story items, because the game expects Raz to find those himself.
+function PsyLauncherUnlockItems(level)
+  if level.PsyLauncherItemsDone == 1 or not level.levelType or level:getLevelName() == "STMU" then
+    return
+  end
+  -- Wait until the level is running and nobody is talking.
+  level.PsyLauncherTicks = (level.PsyLauncherTicks or 0) + 1
+  if level.PsyLauncherTicks < 5 or (level.cutsceneScript and level.cutsceneScript.cutscenePlaying == 1) then
+    return
+  end
+  level.PsyLauncherItemsDone = 1
+  -- These also stop the explanation that each item opens the first time.
+  for i, flag in {"SeenDusterTutorial", "SeenDowsingRodTutorial", "DreamFluffCollected",
+                  "bHasMentalMagnet", "bCanChangePSIBallColor"} do
+    Global:saveGlobal(flag, 1)
+  end
+  PsyLauncherGiveItem("CobwebDuster", "Global.Collectibles.CobwebDuster")
+  PsyLauncherGiveItem("SmellingSalts", "Global.Collectibles.SmellingSalts")
+  PsyLauncherGiveItem("Bacon", "Global.Props.InstaHintFordItem")
+  for i = 1, 3 - (Global:loadGlobal("DreamFluffsInInv") or 0) do
+    local n = 1
+    while Global.player:isInInventory("LauncherDreamFluff" .. n) == 1 do
+      n = n + 1
+    end
+    PsyLauncherGiveItem("LauncherDreamFluff" .. n, "Global.Collectibles.DreamFluff")
+  end
+  -- These two aren't loaded inside minds.
+  if level.levelType == "real" then
+    PsyLauncherGiveItem("DowsingRod", "Global.Collectibles.DowsingRod")
+    PsyLauncherGiveItem("Brainer", "Global.Props.Brainer")
+  end
+end
+
 function PsyLauncherTick()
   -- Multiplayer has its own rules, and the host sets them.
   if __psycoop_helpers_loaded or not Global or not Global.player or not Global.levelScript then
     return
   end
   PsyLauncherPlayer(Global.player)
+  if PsyLauncherOn("unlock_powers") then
+    PsyLauncherUnlockPowers(Global.levelScript)
+  end
+  if PsyLauncherOn("unlock_items") then
+    PsyLauncherUnlockItems(Global.levelScript)
+  end
   if PsyLauncherWantsEntities == nil then
     PsyLauncherWantsEntities = 0
-    if PsyLauncherOn("no_predators") or PsyLauncherOn("protect_animals") or PsyLauncherOn("fix_raz_lines") or
-       PsyLauncherOn("fix_fred_props") or PsyLauncherOn("fix_cleaver_fire") then
+    if PsyLauncherOn("peaceful_predators") or PsyLauncherOn("protect_animals") or PsyLauncherOn("fix_raz_lines") or
+       PsyLauncherOn("fix_boyd_items") or PsyLauncherOn("fix_fred_props") or PsyLauncherOn("fix_cleaver_fire") then
       PsyLauncherWantsEntities = 1
     end
   end

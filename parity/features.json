@@ -273,6 +273,14 @@
         [
           "psychonauts_launcher/ui/window.py",
           "Unlimited PSI Blast and Confusion"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Unlock All Abilities"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Unlock All Items"
         ]
       ],
       "macos": [
@@ -299,6 +307,14 @@
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
           "Unlimited PSI Blast and Confusion"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Unlock All Abilities"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Unlock All Items"
         ]
       ],
       "windows": [
@@ -325,6 +341,14 @@
         [
           "platforms/windows/launcher/LauncherForm.cs",
           "Unlimited PSI Blast and Confusion"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlock All Abilities"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlock All Items"
         ]
       ]
     },
@@ -336,7 +360,19 @@
         ],
         [
           "psychonauts_launcher/ui/window.py",
+          "Fix Known Bugs"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Show All Fixes"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
           "Raz Speaks His Own Lines"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Boyd's Missing Replies"
         ],
         [
           "psychonauts_launcher/ui/window.py",
@@ -354,7 +390,19 @@
         ],
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Fix Known Bugs"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Show All Fixes"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
           "Raz Speaks His Own Lines"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Boyd's Missing Replies"
         ],
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
@@ -372,7 +420,19 @@
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",
+          "Fix Known Bugs"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Show All Fixes"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
           "Raz Speaks His Own Lines"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Boyd's Missing Replies"
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",
@@ -381,6 +441,38 @@
         [
           "platforms/windows/launcher/LauncherForm.cs",
           "Butcher's Leftover Flames"
+        ]
+      ]
+    },
+    "reset settings": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Reset to Recommended"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Reset to Game Defaults"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Reset to Recommended"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Reset to Game Defaults"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Reset to Recommended"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Reset to Game Defaults"
         ]
       ]
     }
