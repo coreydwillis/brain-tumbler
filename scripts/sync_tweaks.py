@@ -13,6 +13,7 @@ LIMIT = 32768  # the game's Lua, see docs/developer-guide.md
 
 
 def render(lua: str) -> str:
+    lua = lua[:lua.index("function PsyLauncherTick()")]  # only the launcher uses it
     lines = [line.strip() for line in lua.replace(*PREFIX).splitlines()]
     segments = [""]
     for line in lines:

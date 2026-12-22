@@ -597,11 +597,6 @@ if PsyCoopTweakScan == 1 and foreach_entity then
 foreach_entity(PsyCoopTweakEntity, 1)
 end
 end
-function PsyCoopTweakTick()
-if not __psycoop_helpers_loaded then
-PsyCoopTweakRun()
-end
-end
 )lua";
 
 } // namespace psycoop
