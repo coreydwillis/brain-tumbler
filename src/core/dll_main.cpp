@@ -1060,6 +1060,7 @@ void ensure_win_runtime_initialized() {
 }
 
 void set_win_mp_no_pause_menu(bool enable);
+void set_win_mp_no_away_box(bool enable);
 
 // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
 bool is_win_game_menu_open() {
@@ -1112,6 +1113,7 @@ void tick_win32_game_frame() {
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
     set_win_mp_no_pause_menu(mp_session_live);
+    set_win_mp_no_away_box(mp_session_live);
     if (s.menu_sound_resume_ticks > 0) {
         --s.menu_sound_resume_ticks;
         if (s.menu_sound_resume_ticks == 0 && mp_session_live && s.adapter.is_lua_ready()) {
@@ -1238,6 +1240,7 @@ void worker_loop() {
     }
 
     set_win_mp_no_pause_menu(false);
+    set_win_mp_no_away_box(false);
     g_win_hud.shutdown();
     if (g_win_runtime_ready.load(std::memory_order_acquire)) {
         auto& s = win_rt();
@@ -1261,6 +1264,39 @@ void ensure_real_dinput8() {
     if (GetSystemDirectoryA(sys_dir, MAX_PATH) > 0) {
         std::string full_path = std::string(sys_dir) + "\\dinput8.dll";
         g_real_dinput8 = LoadLibraryA(full_path.c_str());
+    }
+}
+
+// In multiplayer, alt-tabbing away must not leave a pause box waiting. Single player keeps it.
+void set_win_mp_no_away_box(bool enable) {
+    static bool s_scanned = false;
+    static bool s_patched = false;
+    static std::uint8_t* s_jump = nullptr;
+
+    if (!s_scanned) {
+        s_scanned = true;
+        auto* img = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(img);
+        if (img && dos->e_magic == IMAGE_DOS_SIGNATURE) {
+            const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(img + dos->e_lfanew);
+            const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+            for (WORD i = 0; nt->Signature == IMAGE_NT_SIGNATURE && i < nt->FileHeader.NumberOfSections; ++i) {
+                if (std::memcmp(sec[i].Name, ".text", 5) != 0) continue;
+                std::uint8_t* base = img + sec[i].VirtualAddress;
+                if (const auto off = find_away_box_jump(base, sec[i].Misc.VirtualSize)) s_jump = base + *off;
+                break;
+            }
+        }
+        if (!s_jump) write_win_log("[psycoopdx] WARN: the game's away-pause box wasn't found; it still appears");
+    }
+
+    if (!s_jump || s_patched == enable) return;
+    DWORD old_prot = 0;
+    if (VirtualProtect(s_jump, 1, PAGE_EXECUTE_READWRITE, &old_prot)) {
+        *s_jump = enable ? 0xEB : 0x75; // jmp, or the game's own jne
+        FlushInstructionCache(GetCurrentProcess(), s_jump, 1);
+        VirtualProtect(s_jump, 1, old_prot, &old_prot);
+        s_patched = enable;
     }
 }
 
