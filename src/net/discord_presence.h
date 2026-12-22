@@ -112,6 +112,15 @@ struct DiscordPresenceSettings {
     bool public_listing = true;
 };
 
+// How the connection to the Discord app stands
+enum class DiscordLink { Off, Waiting, Connected };
+// What came of asking Discord to open its invite window. Hidden: the player is invisible in Discord or
+// doesn't share their activity, so Discord won't invite anyone.
+enum class DiscordInviteResult { Opened, Hidden, Failed };
+// Reads Discord's answer to that. Empty for any other message.
+std::optional<DiscordInviteResult> discord_invite_result_from_reply(const std::string& json);
+std::string build_discord_open_invite_json(long pid, const std::string& nonce);
+
 class DiscordPresence {
 public:
     DiscordPresence() = default;
@@ -136,6 +145,13 @@ public:
     std::optional<std::string> take_join_invite();
     void shutdown();
 
+    DiscordLink link() const { return enabled_ ? link_.load() : DiscordLink::Off; }
+    bool invites_on() const { return settings_.presence && settings_.invites; }
+    // Asks Discord to open its window for inviting friends and channels to this room. The answer comes
+    // from take_invite_result() a moment later.
+    void open_invite_window();
+    std::optional<DiscordInviteResult> take_invite_result();
+
 private:
     void worker_loop(const std::string& app_id);
     std::optional<std::string> join_invite_; // guarded by mu_
@@ -151,6 +167,9 @@ private:
     std::condition_variable cv_;
     std::optional<DiscordPresenceState> pending_;
     bool stop_ = false;
+    bool invite_wanted_ = false;                       // guarded by mu_
+    std::optional<DiscordInviteResult> invite_result_; // guarded by mu_
+    std::atomic<DiscordLink> link_{DiscordLink::Waiting};
     std::thread worker_;
 };
 

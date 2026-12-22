@@ -28,8 +28,8 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Game Mode | Host > Mode |
 | Starting World (and its category) | Host > Start In |
 | Story Co-op (keep cutscenes) | Host > Story Cutscenes |
-| Online (PsyNet) or LAN / Direct IP | Host > Play Online. The starter carries the old choice into the first start (`play_online`, `PSYCOOP_PLAY_ONLINE`) |
-| List Publicly in Online Browser | Host > Show in Public List |
+| Online (PsyNet) or LAN / Direct IP | Host > Who Can Join. The starter carries the old choice into the first start (`play_online`, `PSYCOOP_PLAY_ONLINE`) |
+| List Publicly in Online Browser | Host > Who Can Join: Anyone Online |
 | Lobby Name | Host > Room Name |
 | Lobby Password | Host > Password |
 | UDP Port | Options > Game Port |
@@ -53,7 +53,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Ping column | **Not in the game yet** ([#140](https://github.com/coreydwillis/psycoopdx/issues/140)) |
 | Room code, invite code, IP:port, Paste | Join > Join by Code |
 | Lobby password | The game asks when a room needs one |
-| LAN lobbies | Join > Local Servers |
+| LAN lobbies | Join > Switch to Local Games |
 
 ## Profile and Settings
 

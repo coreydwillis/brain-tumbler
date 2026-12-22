@@ -14,6 +14,8 @@
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
 #include "net/online_lobbies.h"
+#include "net/discord_presence.h"
+#include "ui/clipboard.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/menu_rules.h"
 
@@ -168,11 +170,17 @@ public:
     static constexpr std::size_t kMaxTyped = 96;
     static constexpr float kPreviewSettleSec = 0.25f; // scrolling past a character doesn't load it
     static constexpr float kPreviewRetrySec = 0.5f;
+    static constexpr float kFadeOutSec = 0.15f;
+    static constexpr float kFadeInSec = 0.25f;
     static constexpr float kTurnDegPerSec = 40.0f;
 
     // Where the menu keeps the player's choices between launches. Empty keeps nothing. Call before
     // configure().
     void set_settings_file(std::string path) { settings_file_ = std::move(path); }
+    // Shows in Options whether Discord is connected
+    void set_discord(const DiscordPresence* discord) { discord_ = discord; }
+    // Reads the clipboard for Join by Code. Tests pass their own.
+    void set_clipboard_reader(std::function<std::string()> fn) { read_clipboard_ = std::move(fn); }
     // Where the starter writes what it found when it checked for updates. Empty shows nothing.
     void set_update_status_file(std::string path) { update_file_ = std::move(path); }
     // Where a second start leaves an invite for this game. Empty never looks.
@@ -304,6 +312,8 @@ public:
             state_ = State::Idle;
             release_keys_ = false;
             shown_.reset(); // the level's own Raz comes back on the next visit
+            fade_ = 1.0f;
+            sent_fade_ = 100;
             turning_ = false;
             // Keep the hold through a load that hasn't named its level yet
             if (offline) net.hold_world_entry(true);
@@ -425,7 +435,7 @@ private:
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
-        StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName,
+        StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
@@ -479,6 +489,13 @@ private:
         }
         return 0;
     }
+    // Who can join a hosted room, one choice made of the online and public settings
+    static constexpr const char* kWhoLabels[] = {"Anyone Online", "Friends I Invite", "My Network Only"};
+    static constexpr const char* kWhoHelp[] = {
+        "Your room is in the public list. You can invite friends too.",
+        "Online, but not in the public list. Friends join with your invite or room code.",
+        "Local only. People on the same network find it in Join a Game, Local."};
+    int who() const { return !online_ ? 2 : (public_ ? 0 : 1); }
     bool story_mode() const { return mode_index(cfg_.gamemode) == static_cast<std::size_t>(GameMode::Coop); }
     // Like the launchers: the story starts at camp unless all areas are unlocked, and Boss Rush picks its own
     bool picks_world() const {
@@ -500,13 +517,12 @@ private:
                                Action::CycleWorld});
             }
             if (story_mode()) out.push_back({"Story Cutscenes", cfg_.keep_cutscenes ? "ON" : "OFF", Action::ToggleStory});
+            out.push_back({"Rules", "", Action::OpenRules});
             if (!cfg_.relay_host.empty()) {
-                out.push_back({"Play Online", online_ ? "ON" : "OFF", Action::ToggleOnline});
-                if (online_) out.push_back({"Show in Public List", public_ ? "ON" : "OFF", Action::TogglePublic});
+                out.push_back({std::string("Who Can Join: ") + kWhoLabels[who()], "< >", Action::CycleWho});
             }
             out.push_back({"Room Name: " + room_name(), "", Action::EditRoomName});
             out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
-            out.push_back({"Rules", "", Action::OpenRules});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Modes) {
             const auto& modes = GameModeManager::builtin_modes();
@@ -529,9 +545,9 @@ private:
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Options) {
             for (std::size_t i = 0; i < kOptionCount; ++i) {
+                if (i == 2) out.push_back({"UI Scale", ui_scale_text(cfg_.ui_scale), Action::StepUiScale});
                 out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
             }
-            out.push_back({"UI Scale", ui_scale_text(cfg_.ui_scale), Action::StepUiScale});
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::EditServer});
             if (can_install()) {
@@ -548,7 +564,7 @@ private:
             for (const auto& [line, keys] : help_pages()[help_page_].second) out.push_back({line, keys, Action::Back});
         } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const bool online = panel_ == Panel::JoinOnline;
-            out.push_back({online ? "Local Servers" : "Online Servers", "", Action::SwitchServerList});
+            out.push_back({online ? "Switch to Local Games" : "Switch to Online Games", "", Action::SwitchServerList});
             out.push_back({"Join by Code", "", Action::TypeCode});
             if (online) {
                 out.push_back({"Search: " + (online_search_.empty() ? std::string("Everything") : online_search_), "",
@@ -649,7 +665,7 @@ private:
 
     static bool changes_with_arrows(Action a) {
         return a == Action::CycleMode || a == Action::CycleWorld || a == Action::ToggleStory ||
-               a == Action::ToggleOnline || a == Action::TogglePublic;
+               a == Action::CycleWho;
     }
 
     static bool is_hangout_mode(const std::string& name) {
@@ -699,10 +715,10 @@ private:
             cfg_.start_level = worlds[(world_index(cfg_.start_level) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].code;
         } else if (action == Action::ToggleStory) {
             cfg_.keep_cutscenes = !cfg_.keep_cutscenes;
-        } else if (action == Action::ToggleOnline) {
-            online_ = !online_;
-        } else if (action == Action::TogglePublic) {
-            public_ = !public_;
+        } else if (action == Action::CycleWho) {
+            const int next = (who() + step + 3) % 3;
+            online_ = next != 2;
+            if (online_) public_ = next == 0;
         }
         error_.clear();
         save_choices();
@@ -711,7 +727,7 @@ private:
 
     static constexpr std::size_t kOptionCount = 5;
     static constexpr const char* kOptionLabels[kOptionCount] = {
-        "Psychic Compass Radar", "Compact HUD", "Discord Status", "Discord Join Buttons", "Keep My IP Private"};
+        "Psychic Compass Radar", "Compact HUD", "Show My Game in Discord", "Discord Invites", "Keep My IP Private"};
     bool option(std::size_t i) const {
         switch (i) {
         case 0: return cfg_.show_radar;
@@ -891,8 +907,7 @@ private:
             back_to_host(adapter, Action::CycleWorld, "MenuSelect");
             return;
         case Action::ToggleStory:
-        case Action::ToggleOnline:
-        case Action::TogglePublic:
+        case Action::CycleWho:
             change(row.action, 1, adapter);
             return;
         case Action::OpenRules:
@@ -996,6 +1011,7 @@ private:
             error_.clear();
             break;
         case Action::TypeCode:
+            if (const std::string copied = copied_invite(); !copied.empty()) code_text_ = copied;
             start_typing(Field::Code, code_text_);
             break;
         case Action::Search:
@@ -1007,6 +1023,19 @@ private:
             return;
         }
         adapter.play_sound_cue("MenuLetterToggle");
+    }
+
+    // An invite on the clipboard, so a friend's message doesn't have to be typed. Only something that is
+    // clearly an invite, never other text.
+    std::string copied_invite() const {
+        std::string text = trim_copy(read_clipboard_ ? read_clipboard_() : std::string());
+        if (text.empty() || text.size() > 300) return {};
+        const bool invite = text.find("psycoop://") != std::string::npos || text.find('@') != std::string::npos ||
+                            text.rfind("PSY-", 0) == 0;
+        const auto target = invite ? parse_join_target(text, cfg_.relay_host, cfg_.relay_port) : std::nullopt;
+        if (!target || (text.find('@') != std::string::npos && text.find(':') == std::string::npos)) return {}; // an email address
+        const std::size_t link = text.find("psycoop://");
+        return link == std::string::npos ? text : text.substr(link);
     }
 
     void start_typing(Field field, const std::string& text) {
@@ -1195,12 +1224,23 @@ private:
             preview_wait_sec_ = panel_ == Panel::Characters ? kPreviewSettleSec : 0.0f;
         }
         preview_wait_sec_ -= dt;
-        if ((!shown_ || *shown_ != want) && preview_wait_sec_ <= 0.0f) {
+        // The old character fades out, then the new one fades in. The first one on the brain just appears.
+        const bool changing = shown_ && *shown_ != want;
+        if (changing && (preview_wait_sec_ <= 0.0f || fade_ < 1.0f)) fade_ = std::max(0.0f, fade_ - dt / kFadeOutSec);
+        else if (!changing) fade_ = std::min(1.0f, fade_ + dt / kFadeInSec);
+        if ((!shown_ || (changing && fade_ <= 0.0f)) && preview_wait_sec_ <= 0.0f) {
             if (adapter.set_local_character(want)) {
+                if (!shown_) fade_ = 1.0f;
                 shown_ = want;
+                sent_fade_ = -1; // the new model starts solid
             } else {
+                shown_.reset(); // the old model may be gone
                 preview_wait_sec_ = kPreviewRetrySec; // no Raz yet, such as on the title screen
             }
+        }
+        if (const int solid = static_cast<int>(fade_ * 100.0f + 0.5f); solid != sent_fade_) {
+            adapter.execute_game_lua("if __psycoop_brain_menu_fade then __psycoop_brain_menu_fade(" + std::to_string(solid) + ") end");
+            sent_fade_ = solid;
         }
 
         const bool turn = panel_ == Panel::Characters;
@@ -1418,6 +1458,47 @@ private:
         return true;
     }
 
+    // One line about the highlighted Host row
+    std::string host_help() const {
+        const std::vector<Row> list = rows();
+        const auto& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)];
+        switch (list[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(list.size()) - 1))].action) {
+        case Action::StartHost:
+            return online_ ? "Opens your room and starts the game. Invite friends from the menu once you're in."
+                           : "Opens a local room and starts the game.";
+        case Action::CycleMode: return mode.blurb;
+        case Action::CycleWorld: return "The world everyone starts in. Enter shows them all.";
+        case Action::ToggleStory: return "Whether story scenes play for the group.";
+        case Action::OpenRules: return "Everything else about " + mode.name + ": players, enemies and more.";
+        case Action::CycleWho: return kWhoHelp[who()];
+        case Action::EditRoomName: return "The name people see when they look for a game.";
+        case Action::EditPassword: return "Players need it to join. It isn't saved.";
+        default: return "Back to the brain. Your choices are kept.";
+        }
+    }
+
+    // Titles for the groups in Rules and Options
+    std::vector<std::string> group_titles(const std::vector<Row>& list) const {
+        std::vector<std::string> out(list.size());
+        std::string last;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const Row& r = list[i];
+            std::string group = "-";
+            if (r.action == Action::StepRule) group = rule_group(menu_rules()[r.index]);
+            else if (r.action == Action::StepUiScale || (r.action == Action::ToggleOption && r.index < 2)) group = "SCREEN";
+            else if (r.action == Action::ToggleOption && r.index < 4) group = discord_title();
+            else if (r.action == Action::ToggleOption || r.action == Action::EditPort || r.action == Action::EditServer) group = "NETWORK";
+            else if (r.action == Action::InstallNextStart) group = "UPDATE";
+            if (group != last) out[i] = group;
+            last = group;
+        }
+        return out;
+    }
+    std::string discord_title() const {
+        if (!discord_ || discord_->link() == DiscordLink::Off) return "DISCORD";
+        return discord_->link() == DiscordLink::Connected ? "DISCORD: CONNECTED" : "DISCORD: NOT RUNNING";
+    }
+
     void draw(ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) const {
         out_menu = QuickMenuOverlayState{};
         if (panel_ == Panel::Typing) {
@@ -1445,10 +1526,11 @@ private:
         out_menu.show_row_numbers = false;
         out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
-        const std::string who = cfg_.player_name + " as " + (def ? def->display_name : std::string("Raz"));
+        const std::string playing = cfg_.player_name + " as " + (def ? def->display_name : std::string("Raz"));
         if (panel_ == Panel::Host) {
             out_menu.title = "HOST A GAME";
-            out_menu.subtitle = who + "  |  " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].blurb;
+            out_menu.subtitle = host_help();
+            out_menu.steady = true;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Modes) {
             out_menu.title = "CHOOSE A GAME MODE";
@@ -1495,7 +1577,7 @@ private:
             else out_menu.subtitle = lan_games_.empty() ? "Looking for games on your network..." : "Games on your network";
         } else if (panel_ == Panel::Profile) {
             out_menu.title = "PROFILE";
-            out_menu.subtitle = "Playing " + who;
+            out_menu.subtitle = "Playing " + playing;
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         } else {
             out_menu.title = "CHOOSE A CHARACTER";
@@ -1506,7 +1588,7 @@ private:
                 out_menu.subtitle = "Showing " + all[static_cast<std::size_t>(i)].display_name + "  (" +
                                     std::to_string(i + 1) + " of " + std::to_string(all.size()) + ")";
             } else {
-                out_menu.subtitle = "Playing " + who;
+                out_menu.subtitle = "Playing " + playing;
             }
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
         }
@@ -1528,7 +1610,7 @@ private:
             for (std::size_t i = 0; i < list.size(); ++i) {
                 if (list[i].action == Action::CycleMode) {
                     out_menu.section_breaks[i] = "MATCH";
-                } else if (!room_marked && (list[i].action == Action::ToggleOnline || list[i].action == Action::EditRoomName)) {
+                } else if (!room_marked && (list[i].action == Action::CycleWho || list[i].action == Action::EditRoomName)) {
                     out_menu.section_breaks[i] = "ROOM";
                     room_marked = true;
                 } else if (list[i].action == Action::Back && i > 0) {
@@ -1550,7 +1632,9 @@ private:
                     out_menu.section_breaks[i] = "-";
                 }
             }
-        } else if (panel_ == Panel::Rules || panel_ == Panel::Options || panel_ == Panel::Help) {
+        } else if (panel_ == Panel::Rules || panel_ == Panel::Options) {
+            out_menu.section_breaks = group_titles(list);
+        } else if (panel_ == Panel::Help) {
             out_menu.section_breaks.assign(list.size(), "");
             if (list.size() > 1 && list.back().action == Action::Back) out_menu.section_breaks.back() = "-";
         }
@@ -1619,6 +1703,10 @@ private:
     int online_sort_ = 0;       // index into kSortLabels
     bool online_loaded_ = false;
     float online_refresh_sec_ = 0.0f;
+    const DiscordPresence* discord_ = nullptr;
+    std::function<std::string()> read_clipboard_ = read_clipboard;
+    float fade_ = 1.0f;       // how solid the character on the brain is
+    int sent_fade_ = 100;
     std::optional<CharacterId> shown_;     // what set_local_character last put on the brain
     CharacterId preview_target_ = CharacterId::Raz;
     float preview_wait_sec_ = 0.0f;

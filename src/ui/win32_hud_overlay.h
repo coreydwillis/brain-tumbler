@@ -164,7 +164,7 @@ public:
                                        : 0;
             const int menu_vis_items = std::min<int>(14, static_cast<int>(quick_menu_.items.size()));
             const int menu_lines = (quick_menu_.open && !quick_menu_.items.empty())
-                                       ? ((quick_menu_.subtitle.empty() ? 2 : 3) + menu_vis_items)
+                                       ? ((quick_menu_.subtitle.empty() ? 2 : 3) + (quick_menu_.tabs.empty() ? 0 : 1) + menu_vis_items)
                                        : 0;
             const int wheel_extra_h = has_wheel ? 284 : 0;
             int mode_lines = 0;
@@ -975,17 +975,19 @@ private:
                 }
                 qchars = std::max(qchars, rlen);
             }
+            if (qmenu.steady) qchars = std::max<std::size_t>(qchars, 72);
             int qw = std::min(w - kMargin * 4, std::max(460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
             // Docked menus keep to the left 42% of the screen, so the middle stays clear
             if (qmenu.dock_left) qw = std::min(qw, w * 42 / 100);
             // Group titles, when the whole list fits with them. A list that scrolls only gets lines.
             constexpr int kTitleHeight = 18;
             const int titles_h = qmenu.section_titles() * kTitleHeight;
-            const int rows_h = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 - 2;
+            const int rows_h = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 - 2 +
+                               (qmenu.tabs.empty() ? 0 : kLineHeight + 4);
             const bool show_titles = titles_h > 0 && qtotal == qmax && rows_h + titles_h <= h - 64;
             const int qh = rows_h + (show_titles ? titles_h : 0);
             const int qx = qmenu.dock_left ? std::max(kMargin * 2, w * 4 / 100) : (w - qw) / 2;
-            const int qy0 = std::max(56, (h - qh) / 2);
+            const int qy0 = qmenu.steady ? std::max(56, std::min((h - qh) / 2, h / 6)) : std::max(56, (h - qh) / 2);
             const int qright = qx + qw - kPad;
             draw_card(target_dc, qx, qy0, qw, qh, accent_rgb);
             int y = qy0 + kPad;
@@ -995,6 +997,36 @@ private:
             DeleteObject(mbr);
             draw_shadow_text(target_dc, qx + kPad + 4, y, qmenu.title, accent_rgb, qright);
             y += kLineHeight + 2;
+            if (!qmenu.tabs.empty()) {
+                if (small_font_) SelectObject(target_dc, small_font_);
+                int tab_x = qx + kPad;
+                for (std::size_t ti = 0; ti < qmenu.tabs.size(); ++ti) {
+                    const std::string& tab = qmenu.tabs[ti];
+                    const bool on = static_cast<int>(ti) == qmenu.tab_index;
+                    SIZE tsz{};
+                    GetTextExtentPoint32A(target_dc, tab.c_str(), static_cast<int>(tab.size()), &tsz);
+                    const int tw = static_cast<int>(tsz.cx) + 14;
+                    if (tab_x + tw > qright) break;
+                    if (on) {
+                        RECT tr{tab_x, y, tab_x + tw, y + kLineHeight};
+                        HBRUSH tbr = CreateSolidBrush(RGB(28, 44, 62));
+                        FillRect(target_dc, &tr, tbr);
+                        DeleteObject(tbr);
+                        RECT tl{tab_x, y + kLineHeight - 2, tab_x + tw, y + kLineHeight};
+                        HBRUSH tlb = CreateSolidBrush(accent_rgb);
+                        FillRect(target_dc, &tl, tlb);
+                        DeleteObject(tlb);
+                    }
+                    draw_shadow_text(target_dc, tab_x + 7, y + 2, tab, on ? RGB(255, 255, 255) : RGB(142, 164, 190), qright);
+                    tab_x += tw + 2;
+                }
+                RECT line{qx + kPad, y + kLineHeight, qright, y + kLineHeight + 1};
+                HBRUSH lbr = CreateSolidBrush(RGB(54, 78, 106));
+                FillRect(target_dc, &line, lbr);
+                DeleteObject(lbr);
+                if (font_) SelectObject(target_dc, font_);
+                y += kLineHeight + 4;
+            }
             if (!qmenu.subtitle.empty()) {
                 if (small_font_) SelectObject(target_dc, small_font_);
                 draw_shadow_text(target_dc, qx + kPad + 4, y + 1, qmenu.subtitle, RGB(188, 224, 250), qright);
@@ -1077,14 +1109,15 @@ private:
                     }
                     if (font_) SelectObject(target_dc, font_);
                 };
-                if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty()) {
+                const bool state_badge = idx < qmenu.shortcuts.size() && is_state_badge(qmenu.shortcuts[idx]);
+                if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty() && !state_badge) {
                     draw_win_pill("[" + qmenu.shortcuts[idx] + "]",
                                   sel ? accent_rgb : RGB(192, 218, 242),
                                   RGB(20, 30, 50),
                                   sel ? accent_rgb : RGB(62, 86, 118));
                 }
                 const std::string& lbl = qmenu.items[idx];
-                const QuickMenuRow row_view = quick_menu_row(lbl);
+                const QuickMenuRow row_view = quick_menu_row(state_badge ? lbl + ": " + qmenu.shortcuts[idx] : lbl);
                 pill_shown = false;
                 switch (row_view.tone) {
                     case QuickMenuRow::Tone::Locked: draw_win_pill(row_view.tag, RGB(255, 92, 92), RGB(56, 20, 24), RGB(220, 74, 74)); break;

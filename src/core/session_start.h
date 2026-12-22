@@ -71,6 +71,8 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
 // Call every frame.
 template <typename Runtime>
 void take_discord_join(Runtime& s) {
+    s.overlay.set_discord(&s.discord);
+    s.brain_menu.set_discord(&s.discord);
     const auto invite = s.discord.take_join_invite();
     if (!invite) return;
     if (s.brain_menu.enabled()) s.brain_menu.request_join(*invite);

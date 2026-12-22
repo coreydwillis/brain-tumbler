@@ -114,6 +114,16 @@ inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
     return false;
 }
 
+// The group a rule is shown under
+inline const char* rule_group(const MenuRule& r) {
+    const std::string key = r.key;
+    if (key == "dedicated_host") return "HOST";
+    if (key.rfind("enem", 0) == 0 || key.find("animals") != std::string::npos) return "ENEMIES";
+    if (key == "gravity_pct" || key.rfind("player_s", 0) == 0) return "SPEED AND SIZE";
+    if (!r.modes.empty() && key != "coop_revive" && key != "shared_healing") return "THIS MODE";
+    return "PLAYERS";
+}
+
 inline std::string rule_value(const MenuRule& r, const CoopConfig& cfg) {
     if (r.flag) return cfg.*r.flag ? "1" : "0";
     if (r.number) return std::to_string(cfg.*r.number);

@@ -120,6 +120,26 @@ void test_join_event() {
     }
 }
 
+// What Discord's app really answered to these, on 21 December 2026
+void test_invite_window() {
+    assert(build_discord_open_invite_json(9, "4") ==
+           "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"args\":{\"type\":1,\"pid\":9},\"nonce\":\"4\"}");
+    const auto hidden = discord_invite_result_from_reply(
+        "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":{\"code\":5006,\"message\":\"No eligible activity for application.\"},\"evt\":\"ERROR\"}");
+    assert(hidden && *hidden == DiscordInviteResult::Hidden);
+    const auto failed = discord_invite_result_from_reply("{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":{\"code\":4000},\"evt\":\"ERROR\"}");
+    assert(failed && *failed == DiscordInviteResult::Failed);
+    const auto opened = discord_invite_result_from_reply("{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":null,\"evt\":null}");
+    assert(opened && *opened == DiscordInviteResult::Opened);
+    assert(!discord_invite_result_from_reply("{\"cmd\":\"SET_ACTIVITY\",\"evt\":\"ERROR\"}"));
+
+    DiscordPresence off; // never connected: it fails straight away
+    assert(off.link() == DiscordLink::Off);
+    off.open_invite_window();
+    const auto r = off.take_invite_result();
+    assert(r && *r == DiscordInviteResult::Failed && !off.take_invite_result());
+}
+
 void test_framing() {
     const auto f = encode_discord_frame(DiscordOpcode::Frame, "{\"a\":1}");
     assert(f.size() == 8 + 7);
@@ -393,6 +413,12 @@ void test_live_ipc() {
             }
             if (op == DiscordOpcode::Frame && contains(json, "SET_ACTIVITY")) {
                 activity = json;
+            }
+            if (op == DiscordOpcode::Frame && contains(json, "OPEN_OVERLAY_ACTIVITY_INVITE")) {
+                assert(!activity.empty()); // Discord has the room before it's asked to invite to it
+                const auto reply = encode_discord_frame(DiscordOpcode::Frame,
+                    "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":{\"code\":5006},\"evt\":\"ERROR\"}");
+                assert(send(c, reply.data(), reply.size(), 0) == static_cast<ssize_t>(reply.size()));
                 break;
             }
         }
@@ -419,6 +445,14 @@ void test_live_ipc() {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     assert(joined && *joined == "psycoop://psynet.example.com:27779/CAMP-1" && !dp.take_join_invite());
+    assert(dp.link() == DiscordLink::Connected);
+    dp.open_invite_window();
+    std::optional<DiscordInviteResult> answer;
+    for (int i = 0; i < 200 && !answer; ++i) {
+        answer = dp.take_invite_result();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    assert(answer && *answer == DiscordInviteResult::Hidden);
 
     fake.join();
     dp.shutdown();
@@ -439,6 +473,7 @@ int main() {
     test_pure_helpers();
     test_activity_json();
     test_join_event();
+    test_invite_window();
     test_framing();
     test_mode_labels();
     test_compute_state();
