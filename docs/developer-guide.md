@@ -185,7 +185,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 ## Releases
 
-Set the version in `CMakeLists.txt`, `launcher/psycoopdx_launcher/__init__.py` (`VERSION` and `TAG_VERSION`), `packaging/arch/PKGBUILD` and the metainfo file, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds and publishes every system's files. If the four files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
+Set the version in `CMakeLists.txt`, `launcher/psycoopdx_launcher/__init__.py` (`VERSION` and `TAG_VERSION`), `packaging/arch/PKGBUILD` and the metainfo file, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the four files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
 
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 
