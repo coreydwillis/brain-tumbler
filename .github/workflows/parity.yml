@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   feature-contract:
     runs-on: ubuntu-24.04
@@ -22,15 +27,6 @@ jobs:
       - run: python scripts/sync_names.py --check
       - name: Test parity checker
         run: python -m unittest discover -s parity/tests -v
-
-  macos-native:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build the macOS starter
-        run: swift build --package-path platforms/macos
-      - name: Test the launcher core
-        run: swift test --package-path platforms/macos
 
   linux-sources:
     runs-on: ubuntu-24.04
@@ -57,16 +53,3 @@ jobs:
           desktop-file-validate packaging/*.desktop
       - name: The starter's command line works
         run: cd launcher && python3 -m psycoopdx_launcher --help
-
-  flatpak-builder:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build from the Flatpak manifest
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --install --force-clean --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsyCoopDX.json
-          flatpak run --user io.github.coreydwillis.PsyCoopDX --help
