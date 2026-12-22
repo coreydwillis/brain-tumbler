@@ -228,6 +228,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("enemies_attack", enemies_attack_);
     session_.global_sync_table().set("attack_passive_animals", attack_passive_animals_);
     session_.global_sync_table().set("peaceful_aggressive_animals", peaceful_aggressive_animals_);
+    for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
+        session_.global_sync_table().set(shared_options()[i].key, shared_options_[i]);
+    }
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
@@ -346,7 +349,7 @@ int CoopNetworkManager::enemy_damage_pct() const {
     if (role_ == NetworkRole::Client) {
         const auto v = session_.global_sync_table().get("enemy_damage_pct");
         if (v && std::holds_alternative<std::int64_t>(*v)) {
-            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 50, 400));
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 0, 400));
         }
     }
     return enemy_damage_pct_;
@@ -374,7 +377,7 @@ int CoopNetworkManager::enemy_speed_pct() const {
 
 void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, int speed_pct, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) return;
-    enemy_damage_pct_ = std::clamp(damage_pct, 50, 400);
+    enemy_damage_pct_ = std::clamp(damage_pct, 0, 400);
     enemy_health_pct_ = std::clamp(health_pct, 50, 500);
     enemy_speed_pct_ = std::clamp(speed_pct, 50, 250);
     session_.global_sync_table().set("enemy_damage_pct", static_cast<std::int64_t>(enemy_damage_pct_));
@@ -552,6 +555,40 @@ void CoopNetworkManager::set_peaceful_aggressive_animals(bool enabled, EngineAda
         adapter->show_hud_message("[psycoopdx] " + summary);
     }
     send_chat(summary);
+}
+
+bool CoopNetworkManager::shared_option(std::size_t index) const {
+    if (index >= kSharedOptionCount) return false;
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get(shared_options()[index].key);
+        return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+    }
+    return shared_options_[index];
+}
+
+void CoopNetworkManager::set_shared_option(std::size_t index, bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host || index >= kSharedOptionCount) return;
+    const auto& option = shared_options()[index];
+    shared_options_[index] = enabled;
+    session_.global_sync_table().set(option.key, enabled);
+    const std::string summary = std::string(option.label) + (enabled ? ": ON" : ": OFF");
+    if (adapter) {
+        adapter->set_shared_tweaks(shared_tweak_list());
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+std::string CoopNetworkManager::shared_tweak_list() const {
+    std::string out;
+    if (peaceful_aggressive_animals()) out += ",peaceful_predators";
+    if (!attack_passive_animals()) out += ",protect_animals";
+    if (!enemies_attack()) out += ",calm_predators";
+    for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
+        if (shared_option(i)) out += std::string(",") + shared_options()[i].tweak;
+    }
+    return out.empty() ? out : out + ",";
 }
 
 void CoopNetworkManager::start_countdown(int seconds, EngineAdapter* /*adapter*/) {
@@ -893,6 +930,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_one_hit_ko(false);
     adapter.set_enemies_attack(true);
     adapter.set_wildlife_rules(true, false);
+    adapter.set_shared_tweaks("");
     adapter.set_physics_modifiers(100, 100);
     adapter.set_enemy_difficulty(100, 100, 100);
     adapter.set_player_collision(false);
@@ -1092,6 +1130,7 @@ void CoopNetworkManager::stop() {
         enemies_attack_ = true;
         attack_passive_animals_ = true;
         peaceful_aggressive_animals_ = false;
+        shared_options_ = {};
         pending_spawn_voice_cues_.clear();
         pending_spawn_voice_delay_sec_ = 0.0f;
         coop_revive_ = true;

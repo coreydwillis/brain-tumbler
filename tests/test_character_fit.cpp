@@ -43,12 +43,15 @@ void test_scale_and_lift() {
     const std::string lua = all_helpers();
     const auto begin = lua.find("function __psycoop_scale_entity");
     const auto end = lua.find("function __psycoop_set_player_scale");
+    const auto size = lua.find("function PsyCoopTweakSize");
+    const auto size_end = lua.find("function PsyCoopTweakPlayer");
+    PSY_CHECK(size != std::string::npos && size_end != std::string::npos && size < size_end);
     PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
     run(R"(
         local bones, object = 1, 1
         function SetSkeletonScale(e, s) bones = s end
         function SetScale(e, s) object = s end
-    )" + lua.substr(begin, end - begin) + R"(
+    )" + lua.substr(size, size_end - size) + lua.substr(begin, end - begin) + R"(
         -- The game multiplies the two sizes, so only one may be set
         __psycoop_scale_entity({}, 0.5)
         assert(bones * object == 0.5)

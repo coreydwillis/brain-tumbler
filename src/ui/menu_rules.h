@@ -4,6 +4,7 @@
 // Values and steps match the launchers. See docs/in-game-menu.md.
 
 #include "core/config.h"
+#include "core/shared_options.h"
 #include "mods/world_registry.h"
 
 #include <cstddef>
@@ -37,7 +38,8 @@ inline const std::vector<MenuRule>& menu_rules() {
     }();
     static const std::vector<std::pair<std::string, std::string>> kTimes = {
         {"60", "1:00"}, {"90", "1:30"}, {"120", "2:00"}, {"180", "3:00"}, {"240", "4:00"}, {"300", "5:00"}};
-    static const std::vector<MenuRule> kRules = {
+    static const std::vector<MenuRule> kRules = [] {
+    std::vector<MenuRule> rules = {
         {"Save Slot", "coop_save_slot", nullptr, nullptr, &CoopConfig::coop_save_slot,
          {{"", "None"}, {"slot1", "Slot 1"}, {"slot2", "Slot 2"}, {"slot3", "Slot 3"}}, kStory},
         {"Unlock All PSI Powers", "unlock_all_powers", &CoopConfig::unlock_all_powers, nullptr, nullptr, {}, kStory},
@@ -71,7 +73,7 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Peaceful Aggressive Animals", "peaceful_aggressive_animals", &CoopConfig::peaceful_aggressive_animals, nullptr,
          nullptr, {}, {}},
         {"Enemy Damage", "enemy_damage_pct", nullptr, &CoopConfig::enemy_damage_pct, nullptr,
-         {{"50", "0.5x"}, {"100", "1x"}, {"150", "1.5x"}, {"200", "2x"}, {"300", "3x"}, {"400", "4x"}}, {}},
+         {{"0", "None"}, {"50", "0.5x"}, {"100", "1x"}, {"150", "1.5x"}, {"200", "2x"}, {"300", "3x"}, {"400", "4x"}}, {}},
         {"Enemy Health", "enemy_health_pct", nullptr, &CoopConfig::enemy_health_pct, nullptr,
          {{"50", "0.5x"}, {"100", "1x"}, {"150", "1.5x"}, {"200", "2x"}, {"300", "3x"}, {"500", "5x"}}, {}},
         {"Enemy Speed", "enemy_speed_pct", nullptr, &CoopConfig::enemy_speed_pct, nullptr,
@@ -85,6 +87,11 @@ inline const std::vector<MenuRule>& menu_rules() {
 
         {"Always-On Host", "dedicated_host", &CoopConfig::dedicated_host, nullptr, nullptr, {}, {}},
     };
+    for (const auto& o : shared_options()) {
+        rules.insert(rules.end() - 1, {o.label, o.key, o.flag, nullptr, nullptr, {}, {}});
+    }
+    return rules;
+    }();
     return kRules;
 }
 
@@ -119,6 +126,9 @@ inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
 inline const char* rule_group(const MenuRule& r) {
     const std::string key = r.key;
     if (key == "dedicated_host") return "HOST";
+    for (const auto& o : shared_options()) {
+        if (key == o.key) return "CHEATS AND FIXES";
+    }
     if (key.rfind("enem", 0) == 0 || key.find("animals") != std::string::npos) return "ENEMIES";
     if (key == "gravity_pct" || key.rfind("player_s", 0) == 0) return "SPEED AND SIZE";
     if (!r.modes.empty() && key != "coop_revive" && key != "shared_healing") return "THIS MODE";
