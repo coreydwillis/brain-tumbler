@@ -39,7 +39,7 @@ Open **psycoopdx** from your application menu or via **Nebula GOG**.
 PsyCoopDX starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
 
 - **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. Direct P2P via libjuice/ICE is used automatically, with encrypted relay fallback if a router blocks direct UDP. No port forwarding or VPN is needed.
-- **Local Servers:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
+- **Switch to Local Games:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
 - **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options (middle door).
 
 Set your name and character (100 playable characters) at the middle door, **Profile & Options**. **Choose a Character** there opens the list.
@@ -50,9 +50,12 @@ Set your name and character (100 playable characters) at the middle door, **Prof
 
 1. Walk to the right door, **Host a Game**.
 2. Choose the **Game Mode**. Left and Right step through them, and Enter opens the full list (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`). **Start In** picks the world the same way. Free-Roam Hangout starts with peaceful enemies and animals, which you can change in **Rules**.
-3. Choose **Play Online**:
-   - **On** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`. Choose whether to **Show in Public List**, and optionally set a **Password**.
-   - **Off**: a local game on your Wi-Fi (`UDP 27778`), which friends can also reach by `PSY-...` invite code for LAN or Tailscale play.
+3. Set **Who Can Join**:
+   - **Anyone Online** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`, and shows it in the public list.
+   - **Friends I Invite**: online with a room code, but not in the public list.
+   - **My Network Only**: a local game for your Wi-Fi, a direct IP address or Tailscale.
+
+   You can also set a **Password**. Once you're in the game, press `F2` (`⌥2` on macOS) and pick **Invite Friends** to invite people on Discord or copy an invite.
 4. Optional: in **Rules**, turn on **Always-On Host** to leave a 24/7 lobby running with auto-rotating party modes (`/playlist`) and player voting (`/vote`).
 5. Choose **Start Hosting**. In the game, `/invite` or the quick menu shows the room code to share.
 

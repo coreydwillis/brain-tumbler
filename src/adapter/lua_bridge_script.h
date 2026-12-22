@@ -7961,6 +7961,16 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         end
     end
 
+    -- How solid the character on the brain is, 0 to 100, for fading between characters
+    function __psycoop_brain_menu_fade(pct)
+        if not SetEntityAlpha or not Global or not Global.player then return end
+        if __psycoop_local_avatar then
+            SetEntityAlpha(__psycoop_local_avatar, pct / 100, 0)
+            pct = 100 -- Raz is hidden, and must be solid when he comes back
+        end
+        SetEntityAlpha(Global.player, pct / 100, 0)
+    end
+
     function __psycoop_brain_menu_turn(deg)
         __psycoop_brain_menu_camera(deg >= 0 and 1 or 0)
         local p = Global and Global.player

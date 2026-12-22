@@ -29,6 +29,7 @@ constexpr std::uint32_t kMaxFrameBytes = 64 * 1024;
 constexpr std::size_t kMaxDiscordSecretBytes = 128;
 constexpr auto kMinActivityGap = std::chrono::seconds(5);   // Discord allows 5 updates per 20 s
 constexpr auto kReconnectGap = std::chrono::seconds(35);    // Discord allows 2 connects per minute
+constexpr auto kInviteTimeout = std::chrono::seconds(12); // an activity can wait for the rate limit first
 
 long current_pid() {
 #ifdef _WIN32
@@ -517,6 +518,33 @@ std::optional<std::string> DiscordPresence::take_join_invite() {
     return out;
 }
 
+std::string build_discord_open_invite_json(long pid, const std::string& nonce) {
+    // type 1 is Join, the only kind of invite there is
+    return "{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"args\":{\"type\":1,\"pid\":" + std::to_string(pid) +
+           "},\"nonce\":\"" + nonce + "\"}";
+}
+
+std::optional<DiscordInviteResult> discord_invite_result_from_reply(const std::string& json) {
+    if (json.find("\"OPEN_OVERLAY_ACTIVITY_INVITE\"") == std::string::npos) return std::nullopt;
+    if (json.find("\"ERROR\"") == std::string::npos) return DiscordInviteResult::Opened;
+    // 5006: no activity it may show to others. Ours is set by now, so Discord is hiding it.
+    return json.find("5006") != std::string::npos ? DiscordInviteResult::Hidden : DiscordInviteResult::Failed;
+}
+
+void DiscordPresence::open_invite_window() {
+    std::lock_guard<std::mutex> lk(mu_);
+    invite_result_.reset();
+    if (link() == DiscordLink::Connected && invites_on()) invite_wanted_ = true;
+    else invite_result_ = DiscordInviteResult::Failed;
+}
+
+std::optional<DiscordInviteResult> DiscordPresence::take_invite_result() {
+    std::lock_guard<std::mutex> lk(mu_);
+    std::optional<DiscordInviteResult> out;
+    out.swap(invite_result_);
+    return out;
+}
+
 void DiscordPresence::shutdown() {
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -537,8 +565,16 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
     bool tried_once = false;
     std::uint64_t nonce = 0;
     const long pid = current_pid();
+    std::optional<clock::time_point> invite_since;
+    bool invite_asked = false;
+    const auto finish_invite = [&](DiscordInviteResult r) {
+        invite_since.reset();
+        std::lock_guard<std::mutex> lk(mu_);
+        invite_result_ = r;
+    };
 
     for (;;) {
+        link_ = ready && sock.is_open() ? DiscordLink::Connected : DiscordLink::Waiting;
         {
             std::unique_lock<std::mutex> lk(mu_);
             cv_.wait_for(lk, std::chrono::milliseconds(250), [this] { return stop_ || pending_.has_value(); });
@@ -547,10 +583,16 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 want = pending_;
                 pending_.reset();
             }
+            if (invite_wanted_) {
+                invite_wanted_ = false;
+                invite_since = clock::now();
+                invite_asked = false;
+            }
         }
         if (!want) continue;
 
         const auto now = clock::now();
+        if (invite_since && now - *invite_since > kInviteTimeout) finish_invite(DiscordInviteResult::Failed);
         if (!sock.is_open()) {
             ready = false;
             sent.reset();
@@ -581,6 +623,8 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 if (std::string invite = discord_join_invite_from_event(json); !invite.empty()) {
                     std::lock_guard<std::mutex> lk(mu_);
                     join_invite_ = std::move(invite);
+                } else if (const auto reply = discord_invite_result_from_reply(json); reply && invite_since) {
+                    finish_invite(*reply);
                 }
             }
         }
@@ -593,6 +637,12 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 sent = want;
                 last_send = now;
             }
+        }
+        // Only once Discord has this room's activity, or it would say there's nothing to invite to
+        if (invite_since && !invite_asked && sent && *sent == *want && !sent->join_secret.empty()) {
+            invite_asked = true;
+            sock.write_all(encode_discord_frame(DiscordOpcode::Frame,
+                                                build_discord_open_invite_json(pid, std::to_string(++nonce))));
         }
     }
 

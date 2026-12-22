@@ -3988,7 +3988,12 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     if (cmd == "REGISTERED" && role_ == NetworkRole::Host && parts.size() >= 3) {
         if (!relay_registered_) {
             relay_registered_ = true;
-            adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2]);
+            adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2] +
+#ifdef __APPLE__
+                                     ". Press OPT+2 to invite friends.");
+#else
+                                     ". Press F2 to invite friends.");
+#endif
         }
     } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client && !connected_) {
         if (!host_reconnecting_) {
