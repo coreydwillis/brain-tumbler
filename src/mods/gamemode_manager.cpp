@@ -184,6 +184,7 @@ const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::
         {"zone_start", GameMode::BattleRoyale, "Safe Zone Starts At", " units", 1000, 6000, 200, 2800},
         {"zone_end", GameMode::BattleRoyale, "Safe Zone Ends At", " units", 150, 900, 50, 260},
         {"bounty_step", GameMode::BountyHunt, "Bounty Grows Every 10s By", " pts", 0, 50, 5, 15},
+        {"hunt_maps", GameMode::FigmentHunt, "New Map Each Round", "", 0, 1, 1, 1},   // 1 is on
     }};
     return kSettings;
 }
@@ -675,6 +676,7 @@ void GameModeManager::reset_session() {
     present_.fill({});
     left_.clear();
     party_deck_.clear();
+    hunt_deck_.clear();
     playlist_skipped_.clear();
     active_arena_level_.clear();
     timer_sec_ = 0.0f;
@@ -1224,6 +1226,23 @@ void GameModeManager::start_tag(CoopNetworkManager& net,
                   players[it_idx].display_name + " is IT! Survive for +10 pts/2s!");
 }
 
+// What a round collects stays collected, so repeat rounds on one map run dry.
+std::string GameModeManager::next_hunt_map(const CoopNetworkManager& net) {
+    const std::string here = play_level(net);
+    if (settings_[HuntMaps] < 0.5f) return here;
+    fill_hunt_deck();
+    if (hunt_deck_.back() == here) std::swap(hunt_deck_.front(), hunt_deck_.back());
+    return hunt_deck_.back();
+}
+
+void GameModeManager::fill_hunt_deck() {
+    if (!hunt_deck_.empty()) return;
+    // The maps with figments, from global.collectibles.Figment in docs/game-reference/scripts.md
+    hunt_deck_ = {"BBA1", "BBA2", "BBLT", "BVES", "BVRB", "LOMA", "MCTC", "MIFL", "MILL",
+                  "MIMM", "MMI1", "MMI2", "NIMP", "SACU", "THCW", "THMS", "WWMA"};
+    std::shuffle(hunt_deck_.begin(), hunt_deck_.end(), round_rng_);
+}
+
 void GameModeManager::start_figment_hunt(CoopNetworkManager& net,
                                          EngineAdapter* adapter,
                                          const std::string& arena_level,
@@ -1249,7 +1268,10 @@ void GameModeManager::start_figment_hunt(CoopNetworkManager& net,
     const auto& players = net.session().network_players();
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string("figment_hunt"));
-    g.set("arenaLevel", arena_level.empty() ? anchor_level(net) : arena_level);
+    const std::string arena = arena_level.empty() ? anchor_level(net) : arena_level;
+    g.set("arenaLevel", arena);
+    fill_hunt_deck();
+    hunt_deck_.erase(std::remove(hunt_deck_.begin(), hunt_deck_.end(), arena), hunt_deck_.end());
     g.set("roundNumber", round_number_);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
     g.set("timer", last_published_timer_);
@@ -1266,8 +1288,9 @@ void GameModeManager::start_figment_hunt(CoopNetworkManager& net,
         pst.set("isCaught", false);
     }
 
-    gather_in_arena(net, adapter, arena_level, false);
-    net.send_chat("Figment Hunt Round #" + std::to_string(round_number_) + "! First to " +
+    gather_in_arena(net, adapter, arena_level, true);
+    net.send_chat("Figment Hunt Round #" + std::to_string(round_number_) + " in " +
+                  WorldRegistry::friendly_name(arena) + "! First to " +
                   std::to_string(hunt_score_goal_) + " pts wins (Figments +10, Cards/Vaults +25)!");
 }
 
@@ -1394,6 +1417,7 @@ void GameModeManager::build_race_course(CoopNetworkManager& net, EngineAdapter* 
     }};
     constexpr float kMinGap = 600.0f;   // more than two checkpoint radii, so none overlap
     const Vec3 start = net.latest_player_state(net.anchor_slot()).position;
+    race_start_ = start;
 
     std::vector<Vec3> spots = read_map_spots(adapter);
     std::shuffle(spots.begin(), spots.end(), round_rng_);
@@ -1427,6 +1451,48 @@ void GameModeManager::build_race_course(CoopNetworkManager& net, EngineAdapter* 
     }
 }
 
+void GameModeManager::send_to_start_line(CoopNetworkManager& net, std::uint8_t player, EngineAdapter* adapter) {
+    // Close around where the anchor player stands, which is known to be solid ground
+    const float angle = static_cast<float>(player) * 6.2831853f / static_cast<float>(kMaxPlayers);
+    net.move_player_to(player, Vec3{race_start_.x + std::cos(angle) * 50.0f, race_start_.y + 25.0f,
+                                    race_start_.z + std::sin(angle) * 50.0f}, adapter);
+    race_lined_mask_ |= 1u << player;
+}
+
+// Everyone waits at the start line for 3, 2, 1, GO. True until the race is on.
+bool GameModeManager::hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    const auto& players = net.session().network_players();
+    const std::string arena = play_level(net);
+    bool all_here = true;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i)) {
+            race_lined_mask_ &= ~(1u << i);   // the slot can go to someone new
+            continue;
+        }
+        if (players[i].level_code != arena || !net.has_player_state(i)) all_here = false;
+        else if (!(race_lined_mask_ & (1u << i))) send_to_start_line(net, i, adapter);   // also anyone who loads in late
+    }
+    if (!race_hold_) return false;
+    if (race_go_sec_ < 0.0f) {
+        race_wait_sec_ += dt_seconds;
+        if (!all_here && race_wait_sec_ < 20.0f) return true;
+        race_go_sec_ = 3.0f;
+        net.start_countdown(3, adapter);
+        return true;
+    }
+    race_go_sec_ -= dt_seconds;
+    if (race_go_sec_ > 0.0f) return true;
+    race_hold_ = false;
+    net.session().global_sync_table().set("raceHold", false);
+    // Guests on older versions can move during the countdown, so they start from the line again.
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i) || players[i].level_code != arena || !net.has_player_state(i)) continue;
+        const Vec3& pos = net.latest_player_state(i).position;
+        if (std::hypot(pos.x - race_start_.x, pos.z - race_start_.z) > 200.0f) send_to_start_line(net, i, adapter);
+    }
+    return true;
+}
+
 void GameModeManager::start_mental_race(CoopNetworkManager& net,
                                         EngineAdapter* adapter,
                                         const std::string& arena_level,
@@ -1452,6 +1518,11 @@ void GameModeManager::start_mental_race(CoopNetworkManager& net,
     g.set("timer", last_published_timer_);
     g.set("winner", std::string(""));
     g.set("raceCount", static_cast<std::int64_t>(kRaceCheckpointCount));
+    race_hold_ = true;
+    race_go_sec_ = -1.0f;
+    race_wait_sec_ = 0.0f;
+    race_lined_mask_ = 0;
+    g.set("raceHold", true);
     build_race_course(net, adapter);
 
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -3830,7 +3901,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
                 all_ready_announced_ = true;
                 const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
                 net.send_chat(rounds ? "All players are READY! Starting the round." : "All players are READY!");
-                if (rounds && start_active_mode_round(net, adapter)) net.start_countdown(3, adapter);
+                if (rounds && start_active_mode_round(net, adapter) && mode_ != GameMode::MentalRace) net.start_countdown(3, adapter);
             }
         } else {
             all_ready_announced_ = false;
@@ -4485,7 +4556,7 @@ void GameModeManager::tick_figment_hunt(CoopNetworkManager& net, float dt_second
                 if (mode_player(net, i)) ++connected_count;
             }
             if (connected_count >= 2) {
-                start_figment_hunt(net, adapter, play_level(net), hunt_round_duration_sec_, hunt_score_goal_);
+                start_figment_hunt(net, adapter, next_hunt_map(net), hunt_round_duration_sec_, hunt_score_goal_);
             } else {
                 g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
             }
@@ -4494,6 +4565,11 @@ void GameModeManager::tick_figment_hunt(CoopNetworkManager& net, float dt_second
     }
 
     if (state != RoundState::Active) {
+        (void)net.drain_collected_records();
+        return;
+    }
+
+    if (!pending_arena_reanchor_level_.empty()) {   // still loading into the arena
         (void)net.drain_collected_records();
         return;
     }
@@ -4737,6 +4813,7 @@ void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds
         return;
     }
     if (!pending_arena_reanchor_level_.empty()) return;   // still loading into the arena
+    if (hold_race_start(net, dt_seconds, adapter)) return;
 
     timer_sec_ -= dt_seconds;
     const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
@@ -6976,6 +7053,7 @@ void GameModeManager::tick_ready_check(CoopNetworkManager& net, float dt_seconds
         if (active_mode != GameMode::Coop && active_mode != GameMode::FreeRoam && connected_cnt >= 2 &&
             (rs == RoundState::Waiting || rs == RoundState::Ended)) {
             start_active_mode_round(net, adapter);
+            if (active_mode == GameMode::MentalRace) return;   // it counts down once everyone is at the start line
         }
         net.start_countdown(3, adapter);
         return;
