@@ -28,12 +28,14 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 4. Figment Hunt (`figment_hunt`)
 - Collectible point race (first to 200 pts or highest score when timer ends): **Figments +10**, **First Find +15**, **PSI Cards / Vaults / Baggage +25**.
+- Items stay collected, so each new round moves to another of the 17 maps with figments. All of them come up before any repeats. `/modeset hunt_maps 0` stays on the same map. The first round is played wherever the host starts it.
 
 ### 5. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
 - Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 
 ### 6. Mental Race (`mental_race` / `race`)
+- Everyone is moved to a shared start line where the host stands and held there for a 3-2-1-GO countdown, which begins once all players have loaded (or after 20 seconds). The round clock starts at GO.
 - A 5-checkpoint course placed on real spots across the map, in the order that makes the shortest run. Maps without enough known spots get a loop around the players. Each player's next checkpoint is shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
 - Clearing each checkpoint awards **+25 pts** (`PsiCard` sound); first player to finish all 5 checkpoints wins with a **+100 pt** finish bonus.
 
@@ -54,12 +56,12 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 10. Floor Is Lava (`floor_is_lava` / `lava`)
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts. Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
-- Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, and the last Psychonaut standing wins **+150 pts**.
+- Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, up to about 4.6 m above where the first round started, and the last Psychonaut standing wins **+150 pts**.
 
 ### 11. Psychic Freeze Tag (`freeze_tag` / `freeze`)
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
-- **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) immediately **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**).
-- Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner stays free when the round timer expires.
+- **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**). A freeze lasts at least 1.5 seconds, so two Runners standing together can't undo it at once.
+- Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner is still free in the arena when the round timer expires.
 
 ### 12. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
 - One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
@@ -69,7 +71,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 13. Psychic Bounty Hunt (`bounty_hunt` / `bounty`)
 - One rotating player is marked **MOST WANTED** with a glowing red 3D aura and a pulsing red `WANTED` radar warning triangle.
 - The Most Wanted bounty starts at **50 PTS** and escalates by **+15 PTS every 10 seconds** they stay alive (up to **150 PTS**), while the Most Wanted player earns **+5 PTS every 5 seconds** of survival (and unlocks the **Untouchable** Merit Badge at a 30s streak!).
-- Friendly Fire auto-enables during active rounds (and restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter. First to the host's score goal (100 to 1000 PTS) wins, or the highest score when the host's round time (45 to 360 s) runs out.
+- Friendly Fire auto-enables during active rounds (and restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter. A knockout pays whoever landed the last hit. If the host can't tell who did, it pays the nearest hunter within 16 m, or nobody. First to the host's score goal (100 to 1000 PTS) wins, or the highest score when the host's round time (45 to 360 s) runs out.
 
 ### 14. Psychic Battle Royale (`battle_royale` / `br`)
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
@@ -84,7 +86,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - **Starting:** the host presses `F10` (`⌥0` on macOS) or picks **Start Round** in the `F2` menu. A round also starts by itself, after a 3-second countdown, once everyone is ready (`/ready`).
 - **Results:** when a round ends, the scoreboard shows the podium, the MVP, who held the crown or bomb (or was IT or Most Wanted) the longest, and who ran the most. `/lastround` shows them again.
 - **Matches:** `/firstto 5` plays until someone has won 5 rounds (2 to 10, or `off`). Turning it on sets everyone's wins to 0. After a match is won, the next round starts a new one.
-- **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it.
+- **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found or infected.
 
 ### Mode Settings
 The host can change these with `/modeset <name> <value>` or on the **Host** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back.
@@ -95,11 +97,12 @@ The host can change these with `/modeset <name> <value>` or on the **Host** page
 | `potato_shrink` | Hot Potato | Seconds the fuse loses each wave | 2.5 | 0 to 5 |
 | `koth_move` | King of the Mind | Seconds before the beacon moves | 30 | 10 to 90 |
 | `lava_rise` | Floor Is Lava | How far the lava rises each wave | 65 | 20 to 150 |
-| `lava_rest` | Floor Is Lava | Seconds between waves | 6 | 3 to 15 |
+| `lava_rest` | Floor Is Lava | Seconds before each wave | 6 | 3 to 15 |
 | `lava_time` | Floor Is Lava | Seconds the lava stays | 5 | 3 to 15 |
 | `zone_start` | Battle Royale | Safe zone size at the start | 2800 | 1000 to 6000 |
 | `zone_end` | Battle Royale | Safe zone size at the end | 260 | 150 to 900 |
 | `bounty_step` | Bounty Hunt | Points the bounty gains every 10 seconds | 15 | 0 to 50 |
+| `hunt_maps` | Figment Hunt | Whether each new round moves to another map (1 is on, 0 is off) | 1 | 0 or 1 |
 
 Distances are in game units, with 100 to a metre.
 
@@ -107,8 +110,9 @@ Distances are in game units, with 100 to a metre.
 A mod can add its own game modes. They appear in the mode list with the built-in ones, and only the host needs the mod. See the [Modding API](modding-api.md#game-modes).
 
 ### During a Round
-- **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor.
-- **Leaving the arena:** in the same three elimination modes, a player who is away from the arena for 45 seconds is out. The round stays in the arena if the host is the one who leaves.
+- **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
+- **Leaving the arena:** a player who is away from the arena for 45 seconds is out in Floor Is Lava, Hot Potato and Battle Royale. In Hide & Seek a hider counts as caught, and in Censor Infection a survivor becomes a Censor. If nobody who chases is left in the arena for 45 seconds in Psychic Tag, Freeze Tag, Hide & Seek or Censor Infection, someone there takes over.
+- **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
 - **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
 - **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of all seven. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.

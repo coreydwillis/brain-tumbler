@@ -138,7 +138,7 @@ public:
     static constexpr std::size_t kMaxCustomModes = 16;
 
     enum SettingId : int { PotatoFuse, PotatoShrink, KothMove, LavaRise, LavaRest, LavaTime,
-                           ZoneStart, ZoneEnd, BountyStep, kSettingCount };
+                           ZoneStart, ZoneEnd, BountyStep, HuntMaps, kSettingCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
     // Clamped to the setting's range. Changes the next round, or the current one where it can.
@@ -301,17 +301,17 @@ private:
     void handle_round_changes(CoopNetworkManager& net, RoundState before);
     std::string build_highlights(const CoopNetworkManager& net) const;
     void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_tag(CoopNetworkManager& net, float dt_seconds);
-    void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds);
+    void tick_tag(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_mental_race(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void build_race_course(CoopNetworkManager& net, EngineAdapter* adapter);
-    void tick_infection(CoopNetworkManager& net, float dt_seconds);
+    void tick_infection(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds);
-    void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
-    void tick_hot_potato(CoopNetworkManager& net, float dt_seconds);
+    void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_hot_potato(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
@@ -321,6 +321,17 @@ private:
     void capture_round_roster(CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
     void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
+    void replace_missing_seeker(CoopNetworkManager& net, float dt_seconds);
+    // Someone in the arena, and someone already caught if there is one.
+    std::uint8_t pick_replacement_seeker(const CoopNetworkManager& net) const;
+    void gather_in_arena(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena, bool wait_for_anchor);
+    std::string next_hunt_map(const CoopNetworkManager& net);
+    void fill_hunt_deck();
+    void send_to_start_line(CoopNetworkManager& net, std::uint8_t player, EngineAdapter* adapter);
+    bool hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void reset_hits(const CoopNetworkManager& net);
+    void track_hits(const CoopNetworkManager& net, float dt_seconds);
+    std::uint8_t knockout_credit(const CoopNetworkManager& net, std::uint8_t victim) const;   // 0xFF for nobody
     // The closest eligible player within the radius, or 0xFF. Exact ties go to a
     // different slot each round, so they don't favour the host.
     std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
@@ -355,7 +366,7 @@ private:
         std::string name;
         std::int64_t score = 0, wins = 0, tags = 0, round = 0;
         GameMode mode = GameMode::Coop;
-        bool in_round = false, out = false;
+        bool in_round = false, out = false, seeker = false;
     };
     std::array<Remembered, kMaxPlayers> present_{};   // as of the last tick
     std::vector<Remembered> left_;
@@ -410,6 +421,8 @@ private:
     float lava_round_duration_sec_ = 120.0f;
     float lava_base_y_ = 0.0f;
     float lava_y_ = 55.0f;
+    float lava_ground_y_ = 0.0f;   // where the first round on this map started
+    std::string lava_ground_level_;
     float lava_phase_sec_ = 6.0f;
     bool lava_active_ = false;
     int lava_wave_ = 1;
@@ -417,6 +430,8 @@ private:
     float freeze_round_duration_sec_ = 150.0f;
     float freeze_rescue_radius_ = 240.0f;
     std::array<float, kMaxPlayers> freeze_grace_sec_{};
+    static constexpr float kMinFreezeSec = 1.5f;
+    std::array<float, kMaxPlayers> freeze_lock_sec_{};   // until a frozen runner can be thawed
     float potato_base_fuse_sec_ = 15.0f;
     float potato_fuse_sec_ = 15.0f;
     float potato_shield_sec_ = 0.0f;
@@ -455,11 +470,20 @@ private:
     std::array<bool, kMaxPlayers> br_downed_{};
     std::array<std::uint32_t, kMaxPlayers> br_down_count_{};
     std::array<float, kMaxPlayers> away_sec_{};
+    float seeker_missing_sec_ = 0.0f;
+    float arena_wait_sec_ = 0.0f;      // for the anchor player to load in
+    float arena_settle_sec_ = 0.0f;    // then for the map's spots to show up
     float br_load_wait_sec_ = 0.0f;
     std::int64_t br_storm_tick_ = 0;
     std::mt19937 round_rng_{std::random_device{}()};
     bool random_roles_ = true;
     std::vector<GameMode> party_deck_;
+    std::vector<std::string> hunt_deck_;   // maps not hunted yet
+    Vec3 race_start_{};
+    bool race_hold_ = false;        // at the start line
+    float race_go_sec_ = -1.0f;     // until GO, or below 0 while players load in
+    float race_wait_sec_ = 0.0f;
+    std::uint32_t race_lined_mask_ = 0;
     bool readycheck_active_ = false;
     std::int64_t readycheck_id_ = 0;
     float readycheck_remaining_sec_ = 0.0f;
@@ -479,8 +503,8 @@ private:
     std::string held_vote_kind_;
     std::string held_vote_target_;
     ChaosRestorePoint chaos_restore_{};
-    // Players connected when an elimination round (Floor Is Lava, Hot Potato, Battle Royale,
-    // Infection) started. Anyone who joins during the round sits it out, or joins the Censors.
+    // Players connected when a round of Floor Is Lava, Hot Potato, Battle Royale, Infection or
+    // Hide & Seek started. Anyone who joins during it sits it out, or joins the Censors or Seekers.
     std::uint32_t round_roster_mask_ = 0;
     std::uint32_t late_join_handled_mask_ = 0;
     std::array<std::string, kMaxPlayers> round_roster_names_{};

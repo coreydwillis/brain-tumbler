@@ -819,8 +819,8 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.subtitle = "SEEK: " + format_mmss(timer) + "  |  HIDERS LEFT: " + std::to_string(hiders_left);
             panel.role_banner = me_seeker
                                     ? "ROLE: SEEKER - FIND HIDERS (+100)"
-                                    : (me_caught ? "ROLE: CAUGHT (SPECTATING UNTIL ROUND ENDS)"
-                                                 : "ROLE: HIDER - SURVIVE (+250)");
+                                    : (me_caught ? out_banner("ROLE: CAUGHT (SPECTATING UNTIL ROUND ENDS)")
+                                                 : std::string("ROLE: HIDER - SURVIVE (+250)"));
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
             panel.progress_label = "SEEK " + format_mmss(timer);
         } else {
@@ -995,6 +995,10 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  CP: " +
                              std::to_string(my_cp) + "/" + std::to_string(total_cp);
             panel.role_banner = "HIT NEXT CYAN BEACON (+25 | FINISH +100)";
+            if (read_sync_bool(gst, "raceHold")) {
+                panel.role_banner = "AT THE START LINE: WAIT FOR GO";
+                panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
+            }
             panel.progress_fraction = (total_cp > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(my_cp) / static_cast<float>(total_cp))) : 0.0f;
             panel.progress_label = "CP " + std::to_string(my_cp) + "/" + std::to_string(total_cp);
         } else {
@@ -2045,12 +2049,15 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     const std::int64_t koth_zone = read_sync_int(gst, "kothZoneIdx", -1);
     const std::int64_t crown_holder = read_sync_int(gst, "crownHolderIdx", -1);
 
-    // 1. Freeze Seeker during Hide & Seek Hiding phase, Frozen Runners in Freeze Tag, Spectate, or Chat/Menu open
+    // 1. Freeze Seeker during Hide & Seek Hiding phase, racers at the start line, Frozen Runners in Freeze Tag, Spectate, or Chat/Menu open
     const bool should_freeze = force_pause_controls ||
                                net.is_spectating() ||
                                ((mode == GameMode::HideAndSeek) &&
                                 (rs == RoundState::Hiding) &&
                                 me_seeker) ||
+                               ((mode == GameMode::MentalRace) &&
+                                (rs == RoundState::Active) &&
+                                read_sync_bool(gst, "raceHold")) ||
                                ((mode == GameMode::FreezeTag) &&
                                 (rs == RoundState::Active) &&
                                 !me_seeker && me_caught);
