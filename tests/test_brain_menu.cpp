@@ -534,6 +534,89 @@ void test_host_settings() {
     std::remove(file.c_str());
 }
 
+void test_mode_and_world_pickers() {
+    CoopConfig cfg = base_config(27959);
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    PSY_CHECK(p.list.title == "HOST A GAME");
+    // Host menu groups Match, Room, and Back with section breaks
+    PSY_CHECK(p.list.section_breaks.size() == p.list.items.size());
+    PSY_CHECK(p.list.section_breaks[1] == "MATCH");
+    PSY_CHECK(p.list.section_breaks.back() == "-");
+
+    // Enter on Game Mode opens the full mode picker list instead of cycling one by one
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
+    const auto& modes = GameModeManager::builtin_modes();
+    PSY_CHECK(p.list.items.size() == modes.size());
+    PSY_CHECK(p.list.shortcuts[0] == "PICKED");
+    PSY_CHECK(p.list.subtitle == modes[0].blurb);
+
+    // Esc cancels back to Host without changing the mode
+    p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.subtitle == modes[1].blurb);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Co-op Campaign");
+
+    // Open again and pick Free-Roam Hangout -> friendly peaceful defaults apply automatically
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
+    const auto hangout_idx = static_cast<int>(GameMode::FreeRoam);
+    for (int i = 0; i < hangout_idx; ++i) p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.items[static_cast<std::size_t>(hangout_idx)] == "Free-Roam Hangout");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Free-Roam Hangout");
+    PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
+              p.menu.choices().peaceful_aggressive_animals);
+
+    // Enter on Start In opens the categorized world picker with Left/Right paging
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A WORLD");
+    const auto& worlds = WorldRegistry::builtins();
+    PSY_CHECK(p.list.items.size() == worlds.size());
+    PSY_CHECK(p.list.section_breaks.size() == worlds.size());
+    PSY_CHECK(p.list.section_breaks[0] == WorldRegistry::category_label(worlds[0].category));
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.selected_index == 10);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[2] == "Start In: " + worlds[10].display_name);
+    PSY_CHECK(p.list.selected_index == 2);
+
+    // Esc from world picker keeps the current world
+    p.press(&OverlayKeySnapshot::enter);
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[2] == "Start In: " + worlds[10].display_name);
+
+    // Switching back to Co-op Campaign restores normal combat/wildlife defaults
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    for (int i = 0; i < hangout_idx; ++i) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign");
+    PSY_CHECK(p.menu.choices().enemies_attack && p.menu.choices().attack_passive_animals &&
+              !p.menu.choices().peaceful_aggressive_animals);
+
+    // Config loader defaults Free-Roam Hangout to peaceful & animal-friendly unless overridden
+    const std::string ini = (std::filesystem::temp_directory_path() / "psycoop_test_hangout_defaults.ini").string();
+    {
+        FILE* f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = freeroam\n", f);
+        std::fclose(f);
+        const CoopConfig loaded = load_coop_config(ini);
+        PSY_CHECK(!loaded.enemies_attack && !loaded.attack_passive_animals && loaded.peaceful_aggressive_animals);
+
+        f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = freeroam\nattack_passive_animals = true\npeaceful_aggressive_animals = false\n", f);
+        std::fclose(f);
+        const CoopConfig overridden = load_coop_config(ini);
+        PSY_CHECK(!overridden.enemies_attack && overridden.attack_passive_animals && !overridden.peaceful_aggressive_animals);
+    }
+    std::remove(ini.c_str());
+}
+
 void test_boss_rush_start() {
     CoopConfig cfg = base_config(27961);
     cfg.gamemode = "boss_rush";
@@ -1306,6 +1389,7 @@ int main() {
     test_held_key_and_player();
     test_online_choices();
     test_host_settings();
+    test_mode_and_world_pickers();
     test_story_world();
     test_boss_rush_start();
     test_private_ip_from_launcher();
