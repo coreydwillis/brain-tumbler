@@ -240,6 +240,13 @@ static void start_watching_once() {
     started = true;
     g_pad_flag = find_pad_flag((unsigned char *)GetModuleHandleW(nullptr));
     if (!g_pad_flag) return;
+    /* The thread runs until the game exits, so this DLL must stay loaded that long too, even if the game
+     * calls FreeLibrary. Waiting for the thread in DllMain instead could deadlock. */
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                            (LPCWSTR)(void *)&watch_controllers, &self)) {
+        return;
+    }
     HANDLE thread = CreateThread(nullptr, 0, watch_controllers, nullptr, 0, nullptr);
     if (thread) CloseHandle(thread);
 }
