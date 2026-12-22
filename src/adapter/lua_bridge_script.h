@@ -7844,21 +7844,65 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     __psycoop_menu_turn = 0
     __psycoop_menu_turning = 0
 
-    -- Choose a Character brings the game's chase camera closer while the panel is open, and puts it
-    -- back as it was after. on: 1 or 0. It keeps the camera's height setting: the brain is curved, so
-    -- from a low camera its crest hides whoever stands on it.
+    -- Choose a Character aims the chase camera directly at the character (framed to the right of
+    -- the left-hand picker panel) while the panel is open, and restores the brain's walking camera
+    -- afterwards. on: 1 or 0.
     __psycoop_menu_cam = nil
     function __psycoop_brain_menu_camera(on)
         if on == 1 then
-            if __psycoop_menu_cam or not (GetChaseCameraRadius and SetChaseCameraRadius) then return end
+            if __psycoop_menu_cam then return end
+            local p = Global and Global.player
+            local is_chase = (not GetCamera) or (GetCamera() == 2)
+            if p and is_chase and SetChaseCameraStatic and SetChaseCameraFree and GetPosition and GetCameraPosition then
+                local px, py, pz = GetPosition(p)
+                local cx0, cy0, cz0 = GetCameraPosition()
+                if px and py and pz and cx0 and cy0 and cz0 then
+                    local sq = sqrt or (math and math.sqrt)
+                    local dx = cx0 - px
+                    local dz = cz0 - pz
+                    local d = sq and sq(dx * dx + dz * dz) or 0
+                    local fx, fz = 0, 1
+                    if d > 1 then
+                        fx = dx / d
+                        fz = dz / d
+                    end
+                    local rx, rz = 0, 0
+                    if GetCameraRightVector then
+                        local rvx, _, rvz = GetCameraRightVector()
+                        if rvx and rvz then
+                            local rd = sq and sq(rvx * rvx + rvz * rvz) or 0
+                            if rd > 0.001 then
+                                rx = rvx / rd
+                                rz = rvz / rd
+                            end
+                        end
+                    end
+                    local dist = 360
+                    local side = 110
+                    local tx = px - rx * side
+                    local ty = py + 115
+                    local tz = pz - rz * side
+                    local cx = px + fx * dist - rx * side
+                    local cy = py + 145
+                    local cz = pz + fz * dist - rz * side
+                    __psycoop_menu_cam = "static"
+                    SetChaseCameraStatic(cx, cy, cz, tx, ty, tz, 0)
+                    return
+                end
+            end
+            if not (GetChaseCameraRadius and SetChaseCameraRadius) then return end
             local rad = GetChaseCameraRadius()
             if not rad then return end
             __psycoop_menu_cam = rad
             SetChaseCameraRadius(rad * 0.6)
         elseif __psycoop_menu_cam then
-            local rad = __psycoop_menu_cam
+            local saved = __psycoop_menu_cam
             __psycoop_menu_cam = nil
-            SetChaseCameraRadius(rad)
+            if saved == "static" then
+                if SetChaseCameraFree then SetChaseCameraFree(0) end
+            elseif SetChaseCameraRadius then
+                SetChaseCameraRadius(saved)
+            end
         end
     end
 
