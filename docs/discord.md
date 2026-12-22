@@ -39,7 +39,7 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 ## How it works
 
 - No Discord SDK is shipped. The game talks to the Discord desktop app over its local socket (`discord-ipc-0` to `discord-ipc-9`), on a background thread so a missing or slow Discord never affects the frame rate. Code: `src/net/discord_presence.cpp`.
-- The game sets a Discord activity with a party (a random id for the session, so it doesn't reveal the room code) and a join secret, which is the room's invite.
+- The game sets a Discord activity with a party (the same id for everyone in an online room, made from the host's key fingerprint so it doesn't reveal the room code) and a join secret, which is the room's invite.
 - **Invite on Discord** sends Discord `OPEN_OVERLAY_ACTIVITY_INVITE` once Discord has the room's activity. Error 5006 in its answer means Discord is hiding the activity.
 - While the game runs, it asks Discord for `ACTIVITY_JOIN` events itself and hands the invite to the menu (`BrainMenu::request_join` in `src/ui/brain_menu.h`). If Discord was started after the game, this can take up to 35 seconds to connect.
 - When the game isn't running, PsyCoopDX on each system registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. If the game turns out to be running, it leaves the invite in `join-request.txt` in the settings folder. The game takes and deletes that file within about a second. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.

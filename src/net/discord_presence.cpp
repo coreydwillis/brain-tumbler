@@ -291,6 +291,11 @@ std::string build_discord_party_id() {
     return "psy-" + sha256_hex("psycoopdx-discord-party:" + seed).substr(0, 32);
 }
 
+std::string discord_room_party_id(const std::string& room, const std::string& host_fingerprint) {
+    // The fingerprint is far too long to guess, so this doesn't give the room code away
+    return "psy-" + sha256_hex("psycoopdx-discord-room:" + host_fingerprint + ":" + room).substr(0, 32);
+}
+
 std::string build_discord_handshake_json(const std::string& app_id) {
     return std::string("{\"v\":1,\"client_id\":\"") + discord_json_escape(app_id, 32) + "\"}";
 }
@@ -483,7 +488,12 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
                                                     net.host_fingerprint());
     }
     // Every session shows its player count; only a joinable one can be public
-    st.party_id = party_id_;
+    // Everyone in an online room has the same party, so Discord shows them together and knows who's
+    // already in it. The host's fingerprint is what they all share.
+    const std::string fingerprint = net.host_fingerprint();
+    st.party_id = net.relay_enabled() && room_live && !fingerprint.empty()
+                      ? discord_room_party_id(net.room_code(), fingerprint)
+                      : party_id_;
     st.party_size = connected < 1 ? 1 : connected;
     st.party_max = static_cast<int>(net.server_is_dedicated() ? kMaxPlayers - 1 : kMaxPlayers);
     st.party_public = !st.join_secret.empty() && st.is_host && settings_.public_listing;

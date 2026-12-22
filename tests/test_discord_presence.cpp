@@ -263,6 +263,29 @@ void test_compute_state() {
     // The party id stays the same for the whole session
     assert(online.compute_state(host, gm, "CASB").party_id == hs.party_id);
 
+    // Someone who joins the room is in the same Discord party as the host
+    {
+        CoopNetworkManager friend_net;
+        assert(friend_net.start_client_via_relay("127.0.0.1", relay.local_port(), "CAMP-482", "Lili"));
+        for (int i = 0; i < 1000 && !friend_net.is_connected(); ++i) {
+            relay.poll_once();
+            host.tick(ad, 0.02f);
+            friend_net.tick(ad, 0.02f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        assert(friend_net.is_connected());
+        DiscordPresence theirs;
+        theirs.configure(ds);
+        const auto joined = theirs.compute_state(friend_net, gm, "CASA");
+        assert(joined.party_id == hs.party_id && joined.join_secret == hs.join_secret);
+        friend_net.stop();
+        for (int i = 0; i < 100; ++i) {
+            relay.poll_once();
+            host.tick(ad, 0.02f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+
     // Private rooms still get Invite to Join, but not the public Join button on profiles
     ds.public_listing = false;
     DiscordPresence priv;

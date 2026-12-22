@@ -76,6 +76,8 @@ std::string build_discord_join_secret(const std::string& relay_host, std::uint16
 
 // A fresh random party id for one session (never derived from the room code).
 std::string build_discord_party_id();
+// The party id for an online room, the same for everyone in it
+std::string discord_room_party_id(const std::string& room, const std::string& host_fingerprint);
 
 std::string build_discord_handshake_json(const std::string& app_id);
 std::string build_discord_set_activity_json(const DiscordPresenceState& st, long pid,
