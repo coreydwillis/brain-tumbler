@@ -848,6 +848,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         row = self.tab_list.get_row_at_index(index)
         if row is not None:
             self.tab_list.select_row(row)
+            row.grab_focus()
 
     def _on_stack_tab_changed(self, *_args) -> None:
         """Keeps the side tabs right when the tab was changed from the narrow window's bottom tabs."""

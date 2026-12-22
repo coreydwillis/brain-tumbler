@@ -104,7 +104,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 ## Continuous Integration
 
 - **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Linux and Windows, builds the Windows Setup, checks the controller proxy, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
-- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, builds the macOS SwiftUI frontend, checks the Linux GTK UI under Xvfb, validates the Flatpak manifest, and runs Windows UI checks.
+- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, builds the macOS app, takes a picture of each tab on macOS and Linux, validates the Flatpak manifest, and runs Windows UI checks.
 - **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Tags containing `-` are published as prereleases.
 
 ## Environment Variables

@@ -31,8 +31,8 @@ jobs:
       - name: Take a picture of each tab
         run: |
           app="platforms/macos/out/Psychonauts Launcher.app/Contents/MacOS/PsychonautsLauncher"
-          for look in Light Dark; do
-            /usr/bin/perl -e 'alarm 60; exec @ARGV' "$app" --snapshot "captures/$look" -AppleInterfaceStyle "$look"
+          for look in light dark; do
+            /usr/bin/perl -e 'alarm 60; exec @ARGV' "$app" --snapshot "captures/$look" "--$look"
             test -s "captures/$look/macos-display.png"
             test -s "captures/$look/macos-controls.png"
             if cmp -s "captures/$look/macos-display.png" "captures/$look/macos-controls.png"; then exit 1; fi

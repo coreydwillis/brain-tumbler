@@ -786,6 +786,11 @@ namespace PsychonautsLauncher
         {
             loading = true;
             var st = AutomaticChecks ? LauncherCore.LoadAll(overrideGameDir) : new LoadedState();
+            if (!AutomaticChecks && overrideGameDir != null) // for pictures with a game folder; nothing is saved
+            {
+                st.GameDir = overrideGameDir;
+                st.ValidGame = true;
+            }
 
             int presetIdx = Array.FindIndex(Presets, p => p.Item1 == st.Settings.ScreenWidth && p.Item2 == st.Settings.ScreenHeight);
             cbResolution.SelectedIndex = presetIdx >= 0 ? presetIdx : 5;
@@ -948,9 +953,12 @@ namespace PsychonautsLauncher
             else
             {
                 gameStatusBar.Severity = Severity.Warning;
-                gameStatusBar.Text = "Psychonauts.exe wasn't found. Choose Psychonauts Install Folder further down.";
+                gameStatusBar.Text = "Psychonauts.exe wasn't found. Choose it under Game Folder further down.";
             }
             btnPlay.Enabled = validGame;
+            const string ready = "Ready to Play", required = "Game Folder Required";
+            if (statusLabel.Text == "" || statusLabel.Text == ready || statusLabel.Text == required)
+                statusLabel.Text = validGame ? ready : required;
 
             if (profiles > 0)
             {
@@ -960,7 +968,7 @@ namespace PsychonautsLauncher
             else
             {
                 profilesBar.Severity = Severity.Info;
-                profilesBar.Text = "No save profiles found yet. Create a profile in-game and controls will sync automatically.";
+                profilesBar.Text = "No save profiles found yet. Create one in-game and it syncs by itself.";
             }
         }
 

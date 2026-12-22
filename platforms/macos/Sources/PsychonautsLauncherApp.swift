@@ -1604,7 +1604,7 @@ struct ProminentPlayButton: View {
     }
 }
 
-/// `--snapshot FOLDER` saves a picture of each tab and quits. The checks on GitHub use it.
+/// `--snapshot FOLDER [--dark]` saves a picture of each tab and quits. The checks on GitHub use it.
 @MainActor
 enum Snapshot {
     static var folder: URL? {
@@ -1614,6 +1614,7 @@ enum Snapshot {
     }
 
     static func take(into folder: URL, show: (LauncherTab) -> Void) async {
+        NSApp.appearance = NSAppearance(named: CommandLine.arguments.contains("--dark") ? .darkAqua : .aqua)
         for tab in LauncherTab.allCases {
             show(tab)
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -1669,7 +1670,7 @@ struct ContentView: View {
 
     private var launchBarSubtitle: String {
         guard validGame else {
-            return "Choose your Psychonauts folder or .app under Game Location."
+            return "Choose your Psychonauts folder or .app under Game."
         }
         let mode = s.fullscreen ? "Fullscreen" : "Windowed"
         let profileNote = profilesFound > 0
@@ -1809,10 +1810,12 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 36)
-                    .background(alignment: .leading) {
+                    .background(
+                        Color.primary.opacity(activeTab == tab ? 0.09 : 0),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
+                    .overlay(alignment: .leading) {
                         if activeTab == tab {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color.primary.opacity(0.09))
                             Capsule()
                                 .fill(Color.accentColor)
                                 .frame(width: 3, height: 16)
