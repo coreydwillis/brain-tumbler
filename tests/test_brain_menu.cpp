@@ -248,6 +248,28 @@ void test_join_text() {
     PSY_CHECK(at(code)->room_code == code);
 }
 
+void test_invite_with_password() {
+    const std::string fp = "ABCDEFGHJKMNPQRS";
+    const std::string pw = "." + encode_invite_password("camp #1");
+    for (const std::string& text : {"psycoop://psynet.example.com:4000/CAMP-482#" + fp + pw, "CAMP-482@psynet.example.com:4000#" + fp + pw}) {
+        const auto t = parse_join_target(text, "", 0);
+        PSY_CHECK(t && t->room_code == "CAMP-482" && t->port == 4000 && t->fingerprint == fp && t->password == "camp #1");
+    }
+    const auto no_fp = parse_join_target("CAMP-482@psynet.example.com#" + pw, "", 0);
+    PSY_CHECK(no_fp && no_fp->fingerprint.empty() && no_fp->password == "camp #1");
+    PSY_CHECK(parse_join_target("CAMP-482@psynet.example.com#" + fp, "", 0)->password.empty());
+    // A broken password or fingerprint isn't joined as if it were whole
+    PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#" + fp + ".!!", "", 0));
+    PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#" + fp + ".", "", 0));
+    PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#ABC" + pw, "", 0));
+
+    // The invite's password is used to join, and the player isn't asked
+    Player p(base_config(27971));
+    p.menu.request_join("psycoop://127.0.0.1:9/CAMP-482#" + fp + pw);
+    p.frames(3);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.started[0].lobby_password == "camp #1");
+}
+
 void test_doors() {
     for (int saved_game : {0, 1}) {
         Player p(base_config(27950), saved_game);
@@ -493,6 +515,12 @@ void test_host_settings() {
         p.type("pw");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[6] == "SET");
+        // With a password on an online room, invites can carry it. Off unless the host turns it on.
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[7] == "Invites Include Password" && p.list.shortcuts[7] == "OFF");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[7] == "ON" && p.menu.choices().invite_password);
+        p.press(&OverlayKeySnapshot::up);
 
         // Rules follow the mode: Free-Roam has no round length
         for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
@@ -531,7 +559,8 @@ void test_host_settings() {
         Player p(cfg, 1, file);
         p.open_door(kHostDoor);
         PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" &&
-                  p.list.items[4] == "Who Can Join: Friends I Invite" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE");
+                  p.list.items[4] == "Who Can Join: Friends I Invite" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE" &&
+                  p.list.items[7] == "Back" && p.menu.choices().invite_password);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" &&
                   p.started[0].start_level == WorldRegistry::builtins().back().code && p.started[0].server_name == "camp" &&
@@ -1517,6 +1546,7 @@ void test_ui_scale() {
 
 int main() {
     test_join_text();
+    test_invite_with_password();
     test_doors();
     test_held_key_and_player();
     test_online_choices();

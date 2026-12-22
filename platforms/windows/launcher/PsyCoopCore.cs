@@ -462,9 +462,22 @@ namespace PsyCoopDX
             return s.Substring(0, hash).Trim();
         }
 
+        // Room, server, host fingerprint and a 64-byte password in base64 all fit
+        const int MaxInvite = 400;
+
+        // An invite can end in #FINGERPRINT.PASSWORD. This drops the password, for text saved to a file.
+        public static string WithoutInvitePassword(string invite)
+        {
+            var s = invite ?? "";
+            int hash = s.LastIndexOf('#');
+            int dot = hash < 0 ? -1 : s.IndexOf('.', hash);
+            if (dot < 0) return s;
+            return s.Substring(0, dot == hash + 1 ? hash : dot);
+        }
+
         public static OnlineInvite ParseOnlineInvite(string raw)
         {
-            if (string.IsNullOrWhiteSpace(raw) || raw.Length > 160 || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
+            if (string.IsNullOrWhiteSpace(raw) || raw.Length > MaxInvite || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
                 return null;
             string fingerprint;
             var invite = ParseOnlineInviteCore(SplitHostFingerprint(raw, out fingerprint));
@@ -1229,7 +1242,7 @@ namespace PsyCoopDX
                 "relay_port = " + Clamp(opts.RelayPort, 1, 65535),
                 "room_code = " + rCode,
                 "host_fingerprint = " + Regex.Replace(opts.HostFingerprint ?? "", @"[^A-Za-z0-9]", ""),
-                "join = " + SanitizeIniValue(ExtractShareInvite(opts.JoinInvite ?? ""), 160),
+                "join = " + SanitizeIniValue(WithoutInvitePassword(ExtractShareInvite(opts.JoinInvite ?? "")), MaxInvite),
                 "server_name = " + sName,
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
                 "play_online = " + (opts.PlayOnline ? "true" : "false"),
@@ -1311,6 +1324,8 @@ namespace PsyCoopDX
             if (opts.DedicatedHost) psi.EnvironmentVariables["PSYCOOP_DEDICATED_HOST"] = "1";
             if (opts.DedicatedServer) psi.EnvironmentVariables["PSYCOOP_DEDICATED_SERVER"] = "1";
             psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
+            // An invite can carry the password too, so the file gets it without one
+            psi.EnvironmentVariables["PSYCOOP_JOIN"] = SanitizeIniValue(ExtractShareInvite(opts.JoinInvite ?? ""), MaxInvite);
 
             bool isSteam = gameDir.ToLowerInvariant().Contains("steamapps") ||
                 File.Exists(Path.Combine(gameDir, "steam_api.dll")) ||

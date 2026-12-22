@@ -1,6 +1,7 @@
 // Discord Rich Presence and invites: JSON, framing, invite secret, and a live fake Discord on POSIX.
 #include "mods/gamemode_manager.h"
 #include "net/discord_presence.h"
+#include "net/invite_password.h"
 #include "adapter/engine_adapter.h"
 #include "net/network_manager.h"
 #include "net/relay_server.h"
@@ -132,6 +133,15 @@ void test_invite_window() {
     const auto opened = discord_invite_result_from_reply("{\"cmd\":\"OPEN_OVERLAY_ACTIVITY_INVITE\",\"data\":null,\"evt\":null}");
     assert(opened && *opened == DiscordInviteResult::Opened);
     assert(!discord_invite_result_from_reply("{\"cmd\":\"SET_ACTIVITY\",\"evt\":\"ERROR\"}"));
+
+    for (const std::string pw : {"a", "ab", "abc", "Whispering Rock! 99", "p#w.d/@:|", "\xC3\xA9t\xC3\xA9"}) {
+        const std::string text = encode_invite_password(pw);
+        assert(text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos);
+        const auto back = decode_invite_password(text);
+        assert(back && *back == pw);
+    }
+    for (const std::string bad : {"", "!", "A", "AAAA", "YR"}) assert(!decode_invite_password(bad)); // control bytes, stray bits
+    assert(!decode_invite_password(encode_invite_password(std::string(65, 'x'))));
 
     DiscordPresence off; // never connected: it fails straight away
     assert(off.link() == DiscordLink::Off);
@@ -285,6 +295,25 @@ void test_compute_state() {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
+
+    // The password goes in only when the host chose that. Then only invited people can join, and
+    // /invite still doesn't show it.
+    {
+        host.set_invite_password("Whispering Rock! 99", false);
+        assert(online.compute_state(host, gm, "CASA").join_secret == hs.join_secret && host.online_invite(true) == host.online_invite());
+        host.set_invites_include_password(true);
+        const auto with = online.compute_state(host, gm, "CASA");
+        const std::string tail = "." + encode_invite_password("Whispering Rock! 99");
+        assert(with.join_secret == hs.join_secret + tail && !with.party_public);
+        assert(host.online_invite(true) == host.online_invite() + tail && !contains(host.online_invite(), "."  + tail.substr(1)));
+        // One too long for Discord is left out, so friends type it
+        host.set_invite_password(std::string(64, 'x'), true);
+        const auto cut = online.compute_state(host, gm, "CASA");
+        assert(cut.join_secret == hs.join_secret && cut.party_public);
+        host.set_invite_password("", true);
+        assert(online.compute_state(host, gm, "CASA").join_secret == hs.join_secret);
+    }
+    assert(hs.details == "Co-op Campaign - Waiting for players");
 
     // Private rooms still get Invite to Join, but not the public Join button on profiles
     ds.public_listing = false;

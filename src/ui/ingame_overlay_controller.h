@@ -622,6 +622,7 @@ private:
         InviteDiscord,
         CopyInvite,
         CopyCode,
+        ToggleInvitePassword,
     };
 
     struct MenuAction {
@@ -651,7 +652,7 @@ private:
                 return kPlayPage * 10 + 4;
             case A::InviteDiscord: case A::CopyInvite: case A::CopyCode: case A::ShowInvite:
                 return kInvitePage * 10;
-            case A::ToggleLobbyLock:
+            case A::ToggleLobbyLock: case A::ToggleInvitePassword:
                 return kInvitePage * 10 + 1;
             case A::BrowseCharacters: case A::SwitchCharacter:
                 return kCharacterPage * 10;
@@ -753,6 +754,9 @@ private:
             case A::ShowInvite:
                 return net.relay_enabled() ? "Your room isn't online yet. This takes a few seconds."
                                            : "Friends on your network find it in Join a Game, Local. To play online, host an online room.";
+            case A::ToggleInvitePassword:
+                return net.invites_include_password() ? "Invited friends skip typing it. Anyone who gets the invite can join."
+                                                      : "Friends type the password, even with an invite.";
             case A::ToggleLobbyLock: return "While it's locked, nobody new can join.";
             case A::BrowseCharacters: return "See the whole list and pick who you play as.";
             case A::SwitchCharacter: return "Changes you to the next character in the list.";
@@ -1007,6 +1011,10 @@ private:
                 items.push_back({MenuActionId::InviteDiscord, "Invite on Discord", link});
                 if (is_host) items.push_back({MenuActionId::CopyInvite, "Copy Invite", ""});
                 items.push_back({MenuActionId::CopyCode, "Copy Room Code", net.room_code()});
+                if (net.has_room_password()) {
+                    items.push_back({MenuActionId::ToggleInvitePassword,
+                                     std::string("Invites Include Password: ") + (net.invites_include_password() ? "ON" : "OFF"), ""});
+                }
             } else {
                 items.push_back({MenuActionId::ShowInvite, "How Friends Can Join", net.relay_enabled() ? "GOING ONLINE" : "LOCAL GAME"});
             }
@@ -1321,7 +1329,13 @@ private:
                 }
                 break;
             case MenuActionId::CopyInvite:
-                copy_text(net.online_invite(), "Invite copied. Paste it to a friend.", adapter);
+                copy_text(net.online_invite(true), net.invite_password().empty() ? "Invite copied. Paste it to a friend."
+                                                                               : "Invite copied, with the password in it. Paste it to a friend.",
+                          adapter);
+                break;
+            case MenuActionId::ToggleInvitePassword:
+                net.set_invites_include_password(!net.invites_include_password());
+                adapter.play_sound_cue("MenuLetterToggle");
                 break;
             case MenuActionId::CopyCode:
                 copy_text(net.room_code(), "Room code copied: " + net.room_code(), adapter);

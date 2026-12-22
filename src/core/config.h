@@ -26,6 +26,7 @@ struct CoopConfig {
     std::string host_fingerprint;     // Host key fingerprint from an invite (CODE@relay#FINGERPRINT)
     std::string join_invite;          // menu mode only: an invite to join once the menu loads (a psycoop:// link, CODE@relay, ...)
     std::string server_name;          // Optional public lobby display name in Online Server Browser
+    bool invite_password = false;     // Host: invites carry the password, so invited friends skip typing it
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
     bool play_online = false;         // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
@@ -130,6 +131,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "join") cfg.join_invite = val;
             else if (key == "server_name") cfg.server_name = val;
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
+            else if (key == "invite_password") cfg.invite_password = parse_bool_str(val, cfg.invite_password);
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
             else if (key == "play_online") cfg.play_online = parse_bool_str(val, cfg.play_online);
             else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);

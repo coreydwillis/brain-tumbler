@@ -101,6 +101,7 @@ inline const std::vector<MenuRule>& menu_option_rules() {
         {"Compact HUD", "compact_hud", &CoopConfig::compact_hud, nullptr, nullptr, {}, {}},
         {"Discord Status", "discord_presence", &CoopConfig::discord_presence, nullptr, nullptr, {}, {}},
         {"Discord Join Buttons", "discord_invites", &CoopConfig::discord_invites, nullptr, nullptr, {}, {}},
+        {"Invites Include Password", "invite_password", &CoopConfig::invite_password, nullptr, nullptr, {}, {}},
         {"UI Scale", "ui_scale", nullptr, &CoopConfig::ui_scale, nullptr, ui_scale_choices(), {}},
     };
     return kOptions;

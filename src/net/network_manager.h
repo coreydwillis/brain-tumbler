@@ -75,7 +75,21 @@ public:
     void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
     // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online,
     // and until the relay confirms the room is this host's.
-    std::string online_invite() const;
+    // The password is only in it when asked for and the host chose that, so /invite and the server's
+    // status file never show it
+    std::string online_invite(bool with_password = false) const;
+    // The room's password for invites, and whether they carry it so friends skip typing it
+    void set_invite_password(const std::string& password, bool include) {
+        room_password_ = password;
+        invites_include_password_ = include;
+    }
+    void set_invites_include_password(bool on) { invites_include_password_ = on; }
+    bool has_room_password() const { return role_ == NetworkRole::Host && !room_password_.empty(); }
+    bool invites_include_password() const { return invites_include_password_; }
+    // Empty unless invites should carry it
+    std::string invite_password() const {
+        return has_room_password() && invites_include_password_ ? room_password_ : std::string();
+    }
     // The host's key fingerprint: a host's own, or the one a client accepted. Empty until known.
     std::string host_fingerprint() const { return psynet_.fingerprint(); }
     // Host: how often this player has been knocked down, so a quick revive can't hide one.
@@ -430,6 +444,8 @@ private:
     bool public_listing_ = true;
     bool dedicated_server_ = false;
     bool lobby_locked_ = false;
+    std::string room_password_;
+    bool invites_include_password_ = false;
     std::unordered_set<std::string> banned_peers_;
     bool host_reconnecting_ = false;
     float host_reconnect_elapsed_sec_ = 0.0f;

@@ -11,6 +11,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
+#include "net/invite_password.h"
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
 #include "net/online_lobbies.h"
@@ -42,6 +43,7 @@ struct JoinTarget {
     std::uint16_t port = 27777;
     std::string room_code;    // empty for a direct address
     std::string fingerprint;  // empty when the invite has none
+    std::string password;     // only when the host put it in the invite
 };
 
 inline std::optional<std::uint16_t> parse_menu_port(const std::string& text) {
@@ -91,11 +93,19 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
     };
 
     if (const std::size_t hash = text.rfind('#'); hash != std::string::npos) {
-        for (char c : upper(text.substr(hash + 1))) {
+        std::string last = text.substr(hash + 1);
+        const std::size_t dot = last.find('.');
+        if (dot != std::string::npos) {
+            const auto password = decode_invite_password(last.substr(dot + 1));
+            if (!password) return std::nullopt;
+            out.password = *password;
+            last.resize(dot);
+        }
+        for (char c : upper(last)) {
             if (std::isalnum(static_cast<unsigned char>(c)) != 0) out.fingerprint.push_back(c);
         }
         // A broken fingerprint can't check the host, so don't join as if it did
-        if (out.fingerprint.size() != 16) return std::nullopt;
+        if (out.fingerprint.size() != 16 && !(dot != std::string::npos && last.empty())) return std::nullopt;
         text = trim_copy(text.substr(0, hash));
     }
     if (text.empty()) return std::nullopt;
@@ -436,7 +446,7 @@ private:
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
         StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
-        EditPassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
+        EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
@@ -523,6 +533,9 @@ private:
             }
             out.push_back({"Room Name: " + room_name(), "", Action::EditRoomName});
             out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
+            if (!cfg_.lobby_password.empty() && online_) {
+                out.push_back({"Invites Include Password", cfg_.invite_password ? "ON" : "OFF", Action::ToggleInvitePassword});
+            }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Modes) {
             const auto& modes = GameModeManager::builtin_modes();
@@ -665,7 +678,7 @@ private:
 
     static bool changes_with_arrows(Action a) {
         return a == Action::CycleMode || a == Action::CycleWorld || a == Action::ToggleStory ||
-               a == Action::CycleWho;
+               a == Action::CycleWho || a == Action::ToggleInvitePassword;
     }
 
     static bool is_hangout_mode(const std::string& name) {
@@ -715,6 +728,8 @@ private:
             cfg_.start_level = worlds[(world_index(cfg_.start_level) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].code;
         } else if (action == Action::ToggleStory) {
             cfg_.keep_cutscenes = !cfg_.keep_cutscenes;
+        } else if (action == Action::ToggleInvitePassword) {
+            cfg_.invite_password = !cfg_.invite_password;
         } else if (action == Action::CycleWho) {
             const int next = (who() + step + 3) % 3;
             online_ = next != 2;
@@ -908,6 +923,7 @@ private:
             return;
         case Action::ToggleStory:
         case Action::CycleWho:
+        case Action::ToggleInvitePassword:
             change(row.action, 1, adapter);
             return;
         case Action::OpenRules:
@@ -1134,6 +1150,7 @@ private:
         cfg.discord_app_id = cfg_.discord_app_id;
         cfg.start_level.clear();
         cfg.host_ip = target.host;
+        cfg.lobby_password = target.password;
         cfg.port = target.port;
         if (!target.room_code.empty()) {
             cfg.relay_host = target.host;
@@ -1472,6 +1489,9 @@ private:
         case Action::OpenRules: return "Everything else about " + mode.name + ": players, enemies and more.";
         case Action::CycleWho: return kWhoHelp[who()];
         case Action::EditRoomName: return "The name people see when they look for a game.";
+        case Action::ToggleInvitePassword:
+            return cfg_.invite_password ? "Invited friends skip typing it. Anyone who gets the invite can join."
+                                        : "Friends type the password, even with an invite.";
         case Action::EditPassword: return "Players need it to join. It isn't saved.";
         default: return "Back to the brain. Your choices are kept.";
         }

@@ -5,7 +5,7 @@
 // No Discord SDK is shipped or loaded. The game talks to the Discord desktop app through its
 // documented local pipe (discord-ipc-0..9) and sets an activity with a party and a join secret.
 // Friends then get Discord's own "Join" and "Invite to Join" buttons. The join secret is the
-// room's normal online invite (psycoop://host:port/ROOM), with no password in it, and the
+// room's normal online invite (psycoop://host:port/ROOM), with the password only when the host asks for it, and the
 // launchers hand it to their usual invite parser when Discord delivers it.
 //
 // All socket work runs on one background thread, so a slow or missing Discord never stalls a frame.
@@ -72,7 +72,8 @@ bool is_valid_discord_app_id(const std::string& id);
 // The invite Discord hands to a friend who presses Join. Matches the launchers' parser.
 // Returns empty when the host or room code wouldn't survive that parser.
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
-                                      const std::string& room_code, const std::string& fingerprint = {});
+                                      const std::string& room_code, const std::string& fingerprint = {},
+                                      const std::string& password = "");
 
 // A fresh random party id for one session (never derived from the room code).
 std::string build_discord_party_id();
@@ -147,6 +148,8 @@ public:
     std::optional<std::string> take_join_invite();
     void shutdown();
 
+    // Connected or not, each time that changes, for the log
+    std::optional<DiscordLink> take_link_change();
     DiscordLink link() const { return enabled_ ? link_.load() : DiscordLink::Off; }
     bool invites_on() const { return settings_.presence && settings_.invites; }
     // Asks Discord to open its window for inviting friends and channels to this room. The answer comes
@@ -172,6 +175,7 @@ private:
     bool invite_wanted_ = false;                       // guarded by mu_
     std::optional<DiscordInviteResult> invite_result_; // guarded by mu_
     std::atomic<DiscordLink> link_{DiscordLink::Waiting};
+    DiscordLink told_link_ = DiscordLink::Off;
     std::thread worker_;
 };
 
