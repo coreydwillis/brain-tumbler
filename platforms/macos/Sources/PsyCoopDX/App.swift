@@ -47,6 +47,13 @@ enum PsyCoopDXMain {
         _ = DiscordJoin.registerLaunchHandler()
         if discordLaunch && join == nil { join = Starter.waitForDiscordInvite() }
 
+        if let invite = join, gameIsRunning() {
+            if JoinRequest.give(invite, folder: Starter.settingsDir) { exit(0) }
+            alert("Psychonauts is already running",
+                  "It didn't take the invite. Close the game, then open the invite again.")
+            exit(1)
+        }
+
         // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
         // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
         // installs it.
@@ -85,6 +92,10 @@ enum PsyCoopDXMain {
         }
         UserDefaults.standard.set(picked.path, forKey: "psycoop.appPath")
         return picked
+    }
+
+    static func gameIsRunning() -> Bool {
+        NSWorkspace.shared.runningApplications.contains { $0.executableURL?.lastPathComponent == "Psychonauts" }
     }
 
     static func isGame(_ url: URL) -> Bool {

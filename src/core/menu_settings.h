@@ -58,6 +58,30 @@ inline std::string menu_settings_path() {
     return dir.empty() ? std::string() : (std::filesystem::path(dir) / "in-game-menu.ini").string();
 }
 
+// A second start with an invite leaves it here for the game that's already running, which takes the
+// file and deletes it. The starter sees it go and doesn't start another copy.
+inline std::string join_request_path() {
+    const std::string dir = menu_settings_dir();
+    return dir.empty() ? std::string() : (std::filesystem::path(dir) / "join-request.txt").string();
+}
+
+// The invite in the file, which is deleted. Empty when there's none, or it couldn't be deleted (it
+// would be joined again and again).
+inline std::string take_join_request(const std::string& path) {
+    if (path.empty()) return {};
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec) || ec) return {};
+    std::string invite;
+    {
+        std::ifstream in(path, std::ios::binary);
+        char buf[512] = {};
+        in.read(buf, sizeof(buf));
+        invite.assign(buf, static_cast<std::size_t>(in.gcount()));
+    }
+    if (!std::filesystem::remove(path, ec) || ec) return {};
+    return trim_copy(invite.substr(0, invite.find_first_of("\r\n")));
+}
+
 // Keeps only printable text, without the characters the settings file uses, and at most `max` bytes
 inline std::string clean_menu_text(const std::string& raw, std::size_t max) {
     std::string out;

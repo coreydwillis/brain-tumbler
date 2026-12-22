@@ -158,6 +158,8 @@ public:
     using StartFn = std::function<bool(const CoopConfig&)>;
 
     static constexpr float kPollSec = 0.1f;
+    static constexpr float kRequestPollSec = 1.0f;
+    static constexpr float kJoinAgainSec = 30.0f;
     static constexpr float kJumpTimeoutSec = 10.0f;  // the jump takes about 5 seconds
     static constexpr float kLanGameSec = 6.0f;       // forget a LAN game this long after its last beacon
     static constexpr float kOnlineRefreshSec = 5.0f;
@@ -171,6 +173,8 @@ public:
     void set_settings_file(std::string path) { settings_file_ = std::move(path); }
     // Where the starter writes what it found when it checked for updates. Empty shows nothing.
     void set_update_status_file(std::string path) { update_file_ = std::move(path); }
+    // Where a second start leaves an invite for this game. Empty never looks.
+    void set_join_request_file(std::string path) { join_request_file_ = std::move(path); }
     // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
     void set_default_directory(std::string spec) { default_directory_ = std::move(spec); }
     // Called when quitting to the main menu leaves a session, before the network stops, so the game
@@ -205,7 +209,15 @@ public:
                 bad_invite_ = !pending_join_;
             }
             cfg_.join_invite.clear();
+            take_join_request(join_request_file_); // one left by a start that never reached a game
         }
+    }
+
+    // Joins a room from an invite that arrives while the game runs: a Join in Discord, or an invite
+    // link opened during play. It leaves the current game first. A host with other players has to
+    // press Join twice, because it closes their game too.
+    void request_join(const std::string& invite) {
+        requested_ = invite;
     }
 
     bool enabled() const { return enabled_; }
@@ -253,6 +265,13 @@ public:
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
         if (!enabled_) return;
         hints_.update(keys);
+        join_again_sec_ = std::max(0.0f, join_again_sec_ - dt);
+        request_poll_sec_ += dt;
+        if (request_poll_sec_ >= kRequestPollSec) {
+            request_poll_sec_ = 0.0f;
+            if (std::string invite = take_join_request(join_request_file_); !invite.empty()) request_join(invite);
+        }
+        if (requested_) handle_join_request(net, adapter);
         bool offline = net.role() == NetworkRole::Disconnected;
         const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
         if (level != "STMU") {
@@ -300,9 +319,10 @@ public:
             state_ = State::Connecting; // trying again with a password
         }
 
-        if (pending_join_ && offline && !password && state_ == State::Idle && !is_open() && adapter.is_lua_ready()) {
+        if (pending_join_ && offline && (!password || replaces_password_) && state_ == State::Idle && !is_open() && adapter.is_lua_ready()) {
             const JoinTarget target = *pending_join_;
             pending_join_.reset();
+            replaces_password_ = false;
             join(target, target.room_code.empty() ? target.host : target.room_code, adapter);
         }
 
@@ -962,11 +982,58 @@ private:
         begin(cfg, shown, "Couldn't find " + target.host + ".", adapter);
     }
 
+    void handle_join_request(CoopNetworkManager& net, EngineAdapter& adapter) {
+        const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
+        // Wait for a level that's loading, or the jump into one, to finish
+        if (level.empty() || (level == "STMU" && (state_ == State::Jumping || state_ == State::Entering))) return;
+        const auto target = parse_join_target(*requested_, cfg_.relay_host, cfg_.relay_port);
+        requested_.reset();
+        if (!target) {
+            adapter.show_hud_message("[psycoopdx] Couldn't read that invite.");
+            return;
+        }
+        const bool offline = net.role() == NetworkRole::Disconnected;
+        if (!offline && !target->room_code.empty() && target->room_code == session_room_ && target->host == session_host_) {
+            adapter.show_hud_message(net.role() == NetworkRole::Host ? "[psycoopdx] That invite is for your own room."
+                                                                     : "[psycoopdx] You're already in that room.");
+            return;
+        }
+        if (net.role() == NetworkRole::Host) {
+            int players = 0;
+            for (std::size_t i = 0; i < kMaxPlayers; ++i) players += net.is_mode_player(i) ? 1 : 0;
+            const std::string room = target->host + "/" + target->room_code;
+            if (players > 1 && (join_again_sec_ <= 0.0f || join_again_room_ != room)) {
+                join_again_sec_ = kJoinAgainSec;
+                join_again_room_ = room;
+                adapter.show_hud_message("[psycoopdx] Joining closes your game for everyone in it. Press Join again to do it.");
+                return;
+            }
+        }
+        join_again_sec_ = 0.0f;
+        close_panel();
+        error_.clear();
+        state_ = State::Idle;
+        if (!offline && on_leave_session_) on_leave_session_();
+        if (level == "STMU") {
+            if (!offline && was_in_world_) net.leave_at_main_menu(adapter);
+            else if (!offline) net.stop();
+            was_in_world_ = false;
+        } else {
+            if (offline) adapter.warp_to_level("STMU");
+            else net.leave_multiplayer(adapter); // loads the main menu
+            adapter.show_hud_message("[psycoopdx] Going to the main menu to join your friend's room.");
+        }
+        pending_join_ = target; // joined from the brain
+        replaces_password_ = true;
+    }
+
     void begin(const CoopConfig& cfg, const std::string& shown, const std::string& failure, EngineAdapter& adapter) {
         joining_ = shown.size() > 40 ? shown.substr(0, 40) + "..." : shown;
         if (start_ && start_(cfg)) {
             close_panel();
             error_.clear();
+            session_host_ = uses_relay(cfg) ? cfg.relay_host : std::string();
+            session_room_ = uses_relay(cfg) ? cfg.room_code : std::string();
             state_ = State::Connecting;
             adapter.play_sound_cue("MenuPopup");
         } else {
@@ -1348,6 +1415,14 @@ private:
     std::vector<LanGame> lan_games_;
     std::optional<JoinTarget> pending_join_; // from the invite the game was started with
     bool bad_invite_ = false;
+    std::string join_request_file_;
+    std::optional<std::string> requested_; // an invite that arrived while the game runs
+    float request_poll_sec_ = 0.0f;
+    float join_again_sec_ = 0.0f;          // a host can press Join again this long to close the game
+    std::string join_again_room_;
+    bool replaces_password_ = false;       // the pending join drops the password question on screen
+    std::string session_host_;             // the PsyNet room this session is in, if any
+    std::string session_room_;
     std::future<OnlineLobbyList> online_query_;
     OnlineLobbyList online_games_;
     std::string online_search_; // not saved: a new session starts with every game

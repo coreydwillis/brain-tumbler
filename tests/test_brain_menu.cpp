@@ -555,6 +555,94 @@ void test_join_from_invite() {
                         "[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.") != q.game.hud.end());
 }
 
+void test_join_while_running() {
+    const auto said = [](const Player& p, const std::string& text) {
+        return std::any_of(p.game.hud.begin(), p.game.hud.end(),
+                           [&](const std::string& s) { return s.find(text) != std::string::npos; });
+    };
+    const std::string invite = "psycoop://127.0.0.1:27967/CAMP-482";
+
+    // On the brain, with a panel open: it closes and the join starts
+    Player p(base_config(27968));
+    p.open_door(kHostDoor);
+    PSY_CHECK(p.menu.is_open());
+    p.menu.request_join(invite);
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.list.title == "JOINING");
+    // The same invite again changes nothing. Another one replaces it.
+    p.menu.request_join(invite);
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 1 && said(p, "already in that room"));
+    p.menu.request_join("psycoop://127.0.0.1:27967/CAMP-483");
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 2 && p.started[1].room_code == "CAMP-483");
+    p.menu.request_join("nonsense!");
+    p.frames(2);
+    PSY_CHECK(p.started.size() == 2 && said(p, "Couldn't read that invite"));
+
+    // In a level: back to the main menu, then the join. Nothing happens while a level loads.
+    Player q(base_config(27969));
+    q.open_door(kHostDoor);
+    q.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(q.net.role() == NetworkRole::Host);
+    q.game.level.clear();
+    q.menu.request_join(invite);
+    q.frames(3);
+    PSY_CHECK(q.net.role() == NetworkRole::Host && q.started.size() == 1);
+    q.game.level = "CASA";
+    q.game.warped.clear();
+    q.frames(2);
+    PSY_CHECK(q.net.role() == NetworkRole::Disconnected && q.game.warped == "STMU" && q.started.size() == 1);
+    q.game.level = "STMU";
+    q.game.run("new_level(1)");
+    q.frames(4);
+    PSY_CHECK(q.started.size() == 2 && q.started[1].mode == "client" && q.started[1].room_code == "CAMP-482");
+
+    // A host with someone in the game has to ask twice
+    Player host(base_config(27970));
+    host.open_door(kHostDoor);
+    host.press(&OverlayKeySnapshot::enter);
+    host.game.level = "CASA";
+    host.frames(3);
+    MenuGame friend_game;
+    friend_game.level = "CASA";
+    CoopNetworkManager friend_net;
+    PSY_CHECK(friend_net.start_client("127.0.0.1", 27970, "Lili"));
+    for (int i = 0; i < 300 && !friend_net.is_connected(); ++i) {
+        host.frame();
+        friend_net.tick(friend_game, 0.06f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    PSY_CHECK(friend_net.is_connected());
+    host.menu.request_join(invite);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Host && said(host, "Press Join again"));
+    host.menu.request_join(invite);
+    host.frames(2);
+    PSY_CHECK(host.net.role() == NetworkRole::Disconnected);
+    friend_net.stop();
+
+    // An invite a second start left: taken once, and one from before the game started is dropped
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_join_request.txt").string();
+    const auto leave = [&](const std::string& text) {
+        FILE* f = std::fopen(file.c_str(), "wb");
+        std::fputs(text.c_str(), f);
+        std::fclose(f);
+    };
+    leave(invite + "\n");
+    BrainMenu fresh;
+    fresh.set_join_request_file(file);
+    CoopConfig menu_cfg = base_config(27971);
+    menu_cfg.mode = "menu";
+    fresh.configure(menu_cfg, [](const CoopConfig&) { return true; });
+    PSY_CHECK(!std::filesystem::exists(file));
+    Player r(base_config(27972));
+    r.menu.set_join_request_file(file);
+    leave(invite + "\n");
+    r.frames(20);
+    PSY_CHECK(!std::filesystem::exists(file) && r.started.size() == 1 && r.started[0].room_code == "CAMP-482");
+}
+
 void test_seeker_start_map() {
     CoopConfig cfg = base_config(27965);
     cfg.gamemode = "hide_and_seek";
@@ -1094,6 +1182,7 @@ int main() {
     test_boss_rush_start();
     test_private_ip_from_launcher();
     test_join_from_invite();
+    test_join_while_running();
     test_seeker_start_map();
     test_no_dedicated_from_menu();
     test_options_and_help();

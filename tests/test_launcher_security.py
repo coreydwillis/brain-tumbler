@@ -1293,6 +1293,29 @@ class StarterTests(unittest.TestCase):
         self.assertTrue(own.play_online)
         self.assertFalse(self.starter.menu_config({"host_conn_mode": "lan"}, "psynet.example.com:4000").play_online)
 
+    def test_an_invite_goes_to_the_running_game(self):
+        import threading
+        import time
+
+        request = self.dir / "join-request.txt"
+        self.assertFalse(self.starter.give_to_running_game("psycoop://a.example.com/CAMP-1", timeout=0.3))
+        self.assertFalse(request.exists())
+        seen = []
+
+        def game():
+            for _ in range(200):
+                if request.exists():
+                    seen.append(request.read_text(encoding="utf-8"))
+                    request.unlink()
+                    return
+                time.sleep(0.02)
+
+        thread = threading.Thread(target=game)
+        thread.start()
+        self.assertTrue(self.starter.give_to_running_game(" psycoop://a.example.com/CAMP-1 ", timeout=4))
+        thread.join()
+        self.assertEqual(seen, ["psycoop://a.example.com/CAMP-1\n"])
+
     def test_update_status_for_the_game(self):
         from psycoopdx_launcher.updater import ReleaseUpdate
 

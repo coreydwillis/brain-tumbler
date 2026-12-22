@@ -136,6 +136,38 @@
         ]
       ]
     },
+    "invite to the running game": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "starter.give_to_running_game(join)"
+        ],
+        [
+          "src/adapter/linux_preload_adapter.cpp",
+          "take_discord_join(s)"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "JoinRequest.give(invite"
+        ],
+        [
+          "src/adapter/macos_dylib_adapter.cpp",
+          "take_discord_join(s)"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Program.cs",
+          "Starter.GiveToRunningGame(joinInvite)"
+        ],
+        [
+          "src/core/dll_main.cpp",
+          "take_discord_join(s)"
+        ]
+      ]
+    },
     "choose the game folder": {
       "linux": [
         [

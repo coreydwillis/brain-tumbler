@@ -868,6 +868,7 @@ static void tick_from_macos_loop() {
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
+    take_discord_join(s);
     if (s.discord.due(dt)) {
         s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());
     }
@@ -1230,6 +1231,7 @@ static void psycoop_macos_on_load() {
     }
     s.brain_menu.set_settings_file(menu_settings_path());
     s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
+    s.brain_menu.set_join_request_file(join_request_path());
     s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
     s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });
     s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {

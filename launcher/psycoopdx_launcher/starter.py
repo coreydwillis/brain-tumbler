@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import os
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -179,6 +180,29 @@ def remember_game_dir(path: Path) -> None:
     prefs = load_launcher_prefs()
     prefs["game_dir"] = str(path)
     save_launcher_prefs(prefs)
+
+
+def give_to_running_game(invite: str, timeout: float = 4.0) -> bool:
+    """Gives an invite to the game when it's already running, instead of starting a second copy.
+    The game takes the file and deletes it (src/core/menu_settings.h), so if it's still there after
+    `timeout`, no game is running. A Flatpak can't see the game's process to check another way."""
+    path = settings_dir() / "join-request.txt"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(invite.strip() + "\n", encoding="utf-8")
+        temp.replace(path)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not path.exists():
+                return True
+            time.sleep(0.1)
+        path.unlink()
+    except FileNotFoundError:
+        return True  # taken at the last moment
+    except OSError:
+        pass
+    return False
 
 
 def wait_for_discord_invite(timeout: float = 15.0) -> str | None:
