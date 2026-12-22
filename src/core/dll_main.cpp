@@ -1269,6 +1269,8 @@ void ensure_real_dinput8() {
 
 // In multiplayer, alt-tabbing away must not leave a pause box waiting. Single player keeps it.
 void set_win_mp_no_away_box(bool enable) {
+    static std::mutex s_mutex; // the game's thread ticks, and the worker restores on the way out
+    const std::lock_guard<std::mutex> lock(s_mutex);
     static bool s_scanned = false;
     static bool s_patched = false;
     static std::uint8_t* s_jump = nullptr;
@@ -1279,12 +1281,10 @@ void set_win_mp_no_away_box(bool enable) {
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(img);
         if (img && dos->e_magic == IMAGE_DOS_SIGNATURE) {
             const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(img + dos->e_lfanew);
-            const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
-            for (WORD i = 0; nt->Signature == IMAGE_NT_SIGNATURE && i < nt->FileHeader.NumberOfSections; ++i) {
-                if (std::memcmp(sec[i].Name, ".text", 5) != 0) continue;
-                std::uint8_t* base = img + sec[i].VirtualAddress;
-                if (const auto off = find_away_box_jump(base, sec[i].Misc.VirtualSize)) s_jump = base + *off;
-                break;
+            if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                const auto off = find_away_box_jump(img, nt->OptionalHeader.SizeOfImage,
+                                                    reinterpret_cast<std::uintptr_t>(img));
+                if (off) s_jump = img + *off;
             }
         }
         if (!s_jump) write_win_log("[psycoopdx] WARN: the game's away-pause box wasn't found; it still appears");
