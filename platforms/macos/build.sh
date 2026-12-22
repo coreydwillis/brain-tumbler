@@ -13,7 +13,7 @@ appid="io.github.coreydwillis.PsyCoopDX"
 version=$(sed -n 's/^project(psycoopdx VERSION \([^ ]*\).*/\1/p' "$root/CMakeLists.txt")
 
 echo "== Building x86_64 libpsycoopdx.dylib ($version)"
-cmake -S "$root" -B "$root/build-macos" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
+cmake -S "$root" -B "$root/build-macos" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
 cmake --build "$root/build-macos" --parallel
 if nm -gU "$root/build-macos/libpsycoopdx.dylib" | grep -E ' _lua'; then
     echo "ERROR: libpsycoopdx.dylib exported lua_* symbols!"
