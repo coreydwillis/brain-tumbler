@@ -146,7 +146,7 @@ def _make_combo_row(
 class PsychonautsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, initial_game_dir: Path | None = None):
         super().__init__(application=app, title=APP_NAME)
-        self.set_default_size(800, 760)
+        self.set_default_size(960, 760)
         self.set_size_request(440, 520)
         self._load_css()
 
@@ -185,6 +185,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._mod_release: ReleaseUpdate | None = None
         self._mod_busy = False
         self._mod_checking = False
+        self._profile_note = "Auto-sync ready"
         self._loading = False
         self._watched_game_proc = None
         self._profile_watch_source: int | None = None
@@ -199,19 +200,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.toast_overlay.set_child(toolbar)
         self.set_content(self.toast_overlay)
 
-        # ViewStack for Display & Launch vs Camera & Controls
-        self.view_stack = Adw.ViewStack()
-        switcher = Adw.ViewSwitcher(stack=self.view_stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+        # The same frame as on Windows and macOS: a banner with the menu, tabs down the left side, and a
+        # bottom bar with the status and Play
+        self.view_stack = Adw.ViewStack(hexpand=True, vexpand=True)
 
         # Header bar
-        header = Adw.HeaderBar(title_widget=switcher)
-        play_btn = Gtk.Button()
-        self.play_content = Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Play")
-        play_btn.set_child(self.play_content)
-        play_btn.add_css_class("suggested-action")
-        play_btn.connect("clicked", lambda *_: self._on_play())
-        self.play_btn = play_btn
-        header.pack_end(play_btn)
+        header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=APP_NAME))
 
         menu = Gio.Menu()
         menu.append("Check for Updates", "win.check-updates")
@@ -219,65 +213,41 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         menu.append("Reset to Original Game Defaults", "win.game-defaults")
         menu.append("Open Settings Folder", "win.open-config")
         menu.append(f"About {APP_NAME}", "win.about")
-        header.pack_start(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        header.pack_end(
+            Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu", primary=True)
+        )
         toolbar.add_top_bar(header)
 
+        toolbar.add_top_bar(self._build_banner())
         self.update_banner = Adw.Banner(title="", button_label="Update", revealed=False)
         self.update_banner.connect("button-clicked", lambda *_: self._on_update_clicked())
         toolbar.add_top_bar(self.update_banner)
 
-        toolbar.set_content(self.view_stack)
+        self.tab_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, css_classes=["navigation-sidebar"])
+        self.tab_list.set_size_request(220, -1)
+        self.tab_list.connect("row-selected", self._on_tab_selected)
+        self.sidebar = Gtk.Box()
+        self.sidebar.append(self.tab_list)
+        self.sidebar.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        body = Gtk.Box()
+        body.append(self.sidebar)
+        body.append(self.view_stack)
+        toolbar.set_content(body)
 
+        # In a narrow window the tabs move to the bottom
         switcher_bar = Adw.ViewSwitcherBar(stack=self.view_stack)
         toolbar.add_bottom_bar(switcher_bar)
+        toolbar.add_bottom_bar(self._build_play_bar())
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 680px"))
+        narrow.add_setter(self.sidebar, "visible", False)
+        narrow.add_setter(switcher_bar, "reveal", True)
+        self.add_breakpoint(narrow)
 
         # =====================================================================
         # TAB 1: Display & Launch
         # =====================================================================
         display_page = Adw.PreferencesPage()
-        self.view_stack.add_titled_with_icon(
-            display_page, "display", "Display & Launch", "video-display-symbolic"
-        )
-
-        # ---- Hero Header Card ----
-        hero_group = Adw.PreferencesGroup()
-        hero_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
-        hero_card.add_css_class("psy-hero-card")
-
-        icon_img = self._build_hero_icon()
-        icon_img.set_valign(Gtk.Align.CENTER)
-        hero_card.append(icon_img)
-
-        hero_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        hero_text.set_hexpand(True)
-        hero_text.set_valign(Gtk.Align.CENTER)
-
-        hero_title = Gtk.Label(label=APP_NAME, xalign=0, css_classes=["title-2"])
-        hero_sub = Gtk.Label(
-            label="Pre-launch display, graphics, camera, and control configurator for Psychonauts (2005).",
-            xalign=0,
-            wrap=True,
-            css_classes=["dim-label"],
-        )
-        hero_text.append(hero_title)
-        hero_text.append(hero_sub)
-
-        pills_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        pills_box.set_margin_top(2)
-        self.game_pill = Gtk.Label(label="Checking install…", css_classes=["psy-pill-badge"])
-        self.profiles_pill = Gtk.Label(label="Profiles", css_classes=["psy-pill-badge", "psy-pill-accent"])
-        self.gamescope_pill = Gtk.Label(label="Gamescope", css_classes=["psy-pill-badge", "psy-pill-accent"])
-        self.enh_gfx_pill = Gtk.Label(label="Enhanced Graphics", css_classes=["psy-pill-badge", "psy-pill-accent"])
-        self.enh_gfx_pill.set_visible(False)
-        pills_box.append(self.game_pill)
-        pills_box.append(self.profiles_pill)
-        pills_box.append(self.gamescope_pill)
-        pills_box.append(self.enh_gfx_pill)
-        hero_text.append(pills_box)
-
-        hero_card.append(hero_text)
-        hero_group.add(hero_card)
-        display_page.add(hero_group)
+        self._add_tab(display_page, "display", "Display & Launch", "video-display-symbolic")
 
         # ---- Multiplayer group ----
         mp_group = Adw.PreferencesGroup(
@@ -634,9 +604,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # TAB 2: Camera & Controls
         # =====================================================================
         controls_page = Adw.PreferencesPage()
-        self.view_stack.add_titled_with_icon(
-            controls_page, "controls", "Camera & Controls", "input-gaming-symbolic"
-        )
+        self._add_tab(controls_page, "controls", "Camera & Controls", "input-gaming-symbolic")
+
+        self.view_stack.connect("notify::visible-child-name", self._on_stack_tab_changed)
 
         # ---- Save Profiles Sync Status ----
         profiles_group = Adw.PreferencesGroup(
@@ -822,7 +792,91 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         return _handler
 
+    def _build_banner(self) -> Gtk.Widget:
+        banner = Gtk.Box(spacing=16, css_classes=["psy-banner"])
+        icon = self._build_hero_icon()
+        icon.set_valign(Gtk.Align.CENTER)
+        banner.append(icon)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        words.append(Gtk.Label(label="PSYCHONAUTS (2005)", xalign=0, css_classes=["caption"]))
+        words.append(Gtk.Label(label=APP_NAME, xalign=0, css_classes=["title-2"]))
+        words.append(
+            Gtk.Label(
+                label=f"Display, graphics, camera, and controls configurator - v{VERSION}",
+                xalign=0,
+                ellipsize=Pango.EllipsizeMode.END,
+            )
+        )
+        banner.append(words)
+        return banner
+
+    def _build_play_bar(self) -> Gtk.Widget:
+        bar = Gtk.Box(spacing=14, css_classes=["psy-play-bar"])
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        self.status_label = Gtk.Label(xalign=0, css_classes=["heading"])
+        self.status_detail = Gtk.Label(
+            xalign=0, ellipsize=Pango.EllipsizeMode.END, css_classes=["caption", "dim-label"]
+        )
+        words.append(self.status_label)
+        words.append(self.status_detail)
+        bar.append(words)
+        self.play_content = Adw.ButtonContent(
+            icon_name="media-playback-start-symbolic", label="Play Psychonauts"
+        )
+        self.play_btn = Gtk.Button(
+            child=self.play_content, valign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"]
+        )
+        self.play_btn.connect("clicked", lambda *_: self._on_play())
+        bar.append(self.play_btn)
+        return bar
+
+    def _add_tab(self, page: Gtk.Widget, name: str, title: str, icon_name: str) -> None:
+        self.view_stack.add_titled_with_icon(page, name, title, icon_name)
+        line = Gtk.Box(spacing=12)
+        line.append(Gtk.Image.new_from_icon_name(icon_name))
+        line.append(Gtk.Label(label=title, xalign=0))
+        row = Gtk.ListBoxRow(child=line, name=name)
+        self.tab_list.append(row)
+        if self.tab_list.get_selected_row() is None:
+            self.tab_list.select_row(row)
+
+    def _on_tab_selected(self, _list, row) -> None:
+        if row is not None:
+            self.view_stack.set_visible_child_name(row.get_name())
+
+    def _show_tab(self, index: int) -> None:
+        row = self.tab_list.get_row_at_index(index)
+        if row is not None:
+            self.tab_list.select_row(row)
+
+    def _on_stack_tab_changed(self, *_args) -> None:
+        """Keeps the side tabs right when the tab was changed from the narrow window's bottom tabs."""
+        name = self.view_stack.get_visible_child_name()
+        index = 0
+        while (row := self.tab_list.get_row_at_index(index)) is not None:
+            if row.get_name() == name and not row.is_selected():
+                self.tab_list.select_row(row)
+            index += 1
+
+    def _next_tab(self, step: int) -> None:
+        row = self.tab_list.get_selected_row()
+        count = self.view_stack.get_pages().get_n_items()
+        if row is not None and count:
+            self._show_tab((row.get_index() + step) % count)
+
     def _register_actions(self) -> None:
+        keys = Gtk.ShortcutController(
+            propagation_phase=Gtk.PropagationPhase.CAPTURE, scope=Gtk.ShortcutScope.MANAGED
+        )
+        for trigger, run in (
+            ("<Control>1", lambda: self._show_tab(0)),
+            ("<Control>2", lambda: self._show_tab(1)),
+            ("<Control>Tab", lambda: self._next_tab(1)),
+            ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
+        ):
+            action = Gtk.CallbackAction.new(lambda _w, _a, fn=run: (fn(), True)[1])
+            keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string(trigger), action))
+        self.add_controller(keys)
         for name, cb in (
             ("check-updates", lambda *_: self._check_updates_async(manual=True)),
             ("defaults", lambda *_: self._restore_defaults()),
@@ -959,14 +1013,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if profiles:
                 noun = "profile" if len(profiles) == 1 else "profiles"
                 self.profiles_row.set_subtitle(f"Synced automatically with {len(profiles)} saved {noun}.")
-                self.profiles_pill.set_label(f"{len(profiles)} {noun.title()} Synced")
-                self.profiles_pill.set_visible(True)
+                self._profile_note = f"{len(profiles)} {noun} synced"
             else:
                 self.profiles_row.set_subtitle("No saved profiles yet. Fixes will apply automatically after you create one in-game.")
-                self.profiles_pill.set_label("Auto-Sync Ready")
-                self.profiles_pill.set_visible(True)
+                self._profile_note = "Auto-sync ready"
 
-            self._update_status_pills()
+            self._update_status()
         finally:
             self._loading = False
 
@@ -992,24 +1044,25 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         img.set_pixel_size(60)
         return img
 
-    def _update_status_pills(self) -> None:
-        valid = is_valid_game_dir(self.cfg.get("game_dir", ""))
-        self.game_pill.remove_css_class("psy-pill-ready")
-        self.game_pill.remove_css_class("psy-pill-warn")
-        if valid:
-            self.game_pill.set_label("Game Ready")
-            self.game_pill.add_css_class("psy-pill-ready")
-        else:
-            self.game_pill.set_label("Select Game Folder")
-            self.game_pill.add_css_class("psy-pill-warn")
-
-        gs_on = self.has_gamescope and bool(self.cfg.get("use_gamescope", True))
-        self.gamescope_pill.set_visible(gs_on)
-        if gs_on:
-            self.gamescope_pill.set_label("Gamescope Active")
-
-        enh_on = self.has_graphics_mod and self.enhanced_graphics.needs_native_hook()
-        self.enh_gfx_pill.set_visible(enh_on)
+    def _update_status(self) -> None:
+        """The line at the bottom left: whether the game can start, and how."""
+        for cls in ("success", "warning"):
+            self.status_label.remove_css_class(cls)
+        if not is_valid_game_dir(self.cfg.get("game_dir", "")):
+            self.status_label.set_label("Game Folder Required")
+            self.status_label.add_css_class("warning")
+            self.status_detail.set_label("Choose your Psychonauts folder under Game.")
+            return
+        self.status_label.set_label("Ready to Play")
+        self.status_label.add_css_class("success")
+        s = self.settings
+        parts = [f"{s.screen_width}×{s.screen_height}", "Fullscreen" if s.fullscreen else "Windowed"]
+        if self.has_gamescope and bool(self.cfg.get("use_gamescope", True)):
+            parts.append("Gamescope")
+        if self.has_graphics_mod and self.enhanced_graphics.needs_native_hook():
+            parts.append("Enhanced Graphics")
+        parts.append(self._profile_note)
+        self.status_detail.set_label(" · ".join(parts))
 
     def _on_res_preset_changed(self, *_args) -> None:
         if self._loading:
@@ -1114,7 +1167,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
         self._refresh_dynamic_subtitles()
-        self._update_status_pills()
+        self._update_status()
 
     @staticmethod
     def _set_subtitle_if_changed(row: Adw.PreferencesRow, text: str) -> None:
@@ -1195,6 +1248,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             gamma_correction=float(self.gamma_scale.get_value()),
         )
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
+        self._update_status()
 
     def _save_launcher_opts(self) -> None:
         if self._loading:
@@ -1205,7 +1259,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["multiplayer"] = self.multiplayer_row.get_active()
         save_launcher_config(self.cfg)
         self._refresh_mod_row()
-        self._update_status_pills()
+        self._update_status()
 
     def _save_controls_and_fixes(self) -> None:
         if self._loading:
@@ -1398,7 +1452,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     # ------------------------------------------------------------------
     def _refresh_mod_row(self) -> None:
         on = bool(self.cfg.get("multiplayer", False))
-        self.play_content.set_label("Play Multiplayer" if on else "Play")
+        self.play_content.set_label("Play Multiplayer" if on else "Play Psychonauts")
         if self._mod_busy:
             return
         status = self._mod_status
@@ -1603,7 +1657,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             controls=self.controls,
         )
         self._refresh_profile_status_row()
-        self._update_status_pills()
+        self._update_status()
         if show_toast:
             if total == 0:
                 self.toast_overlay.add_toast(
@@ -1643,7 +1697,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 controls=self.controls,
             )
             self._refresh_profile_status_row()
-            self._update_status_pills()
+            self._update_status()
             if modified > 0:
                 self.toast_overlay.add_toast(
                     Adw.Toast.new(f"Auto-synced new profile controls ({total} total).")
