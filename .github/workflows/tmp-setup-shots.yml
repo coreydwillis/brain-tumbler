@@ -22,7 +22,9 @@ jobs:
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
             [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0,0,0,0,$bmp.Size)
-            $bmp.Save("$PWD\shots\$name.png")
+            $bmp.Save("$PWD\shots\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\shots\$name.jpg"))
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { "IMG $name " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
             "$name title=[$($p.MainWindowTitle)] exited=$($p.HasExited)"
             if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
           }
@@ -60,7 +62,7 @@ jobs:
           swift test 2>&1 | tail -4
           swift build 2>&1 | grep -E "warning|error|Compiling|Build" | tail -30
           bin=$(swift build --show-bin-path)/PsyCoopDX
-          shot() { "$bin" & p=$!; sleep 7; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill -0 $p && echo "$1 running"; kill $p || true; sleep 1; }
+          shot() { "$bin" & p=$!; sleep 7; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; sips -s format jpeg -s formatOptions 70 -Z 1600 "$GITHUB_WORKSPACE/shots/$1.png" --out "/tmp/$1.jpg" >/dev/null; base64 -i "/tmp/$1.jpg" | fold -w 4000 | sed "s/^/IMG $1 /"; kill -0 $p && echo "$1 running"; kill $p || true; sleep 1; }
           shot mac-none
           for d in /Applications "$HOME/Library/Application Support/Steam/steamapps/common/Psychonauts"; do
             mkdir -p "$d/Psychonauts.app/Contents/MacOS"; printf '#!/bin/sh\nsleep 1\n' > "$d/Psychonauts.app/Contents/MacOS/Psychonauts"; chmod +x "$d/Psychonauts.app/Contents/MacOS/Psychonauts"; done
