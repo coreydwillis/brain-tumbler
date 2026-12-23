@@ -103,11 +103,26 @@ on run {appID}
                     try
                         if (value of attribute "AXIdentifier" of element) is "Multiplayer" then
                             set label to "Multiplayer button:"
-                            repeat with part in {"AXTitle", "AXDescription", "AXValue", "AXLabel"}
-                                try
-                                    set label to label & " " & (value of attribute (part as text) of element)
-                                end try
-                            end repeat
+                            try
+                                set label to label & " AXDescription=" & (value of attribute "AXDescription" of element as text)
+                            on error problem
+                                set label to label & " AXDescription: " & problem
+                            end try
+                            try
+                                set label to label & " AXTitle=" & (value of attribute "AXTitle" of element as text)
+                            on error problem
+                                set label to label & " AXTitle: " & problem
+                            end try
+                            try
+                                set label to label & " AXValue=" & (value of attribute "AXValue" of element as text)
+                            on error problem
+                                set label to label & " AXValue: " & problem
+                            end try
+                            try
+                                set label to label & " description=" & (description of element as text)
+                            on error problem
+                                set label to label & " description: " & problem
+                            end try
                             if label contains "players online" then return label
                         end if
                     end try
