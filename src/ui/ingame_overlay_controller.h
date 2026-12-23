@@ -649,6 +649,7 @@ private:
         TogglePlayerCollision,
         ToggleFriendlyFire,
         ToggleCoopRevive,
+        ToggleHostMigration,
         ToggleSharedHealing,
         CycleGravity,
         CyclePlayerSpeed,
@@ -731,6 +732,7 @@ private:
                 return kHostPage * 10 + 3;
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
                 return kHostPage * 10 + 1;
+            case A::ToggleHostMigration:
             case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
             case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
@@ -857,6 +859,7 @@ private:
             case A::ToggleHubPortal: return "A portal at camp that leads to any world.";
             case A::TogglePlayerCollision: return "Whether players bump into each other or pass through.";
             case A::ToggleFriendlyFire: return "Whether players can hurt each other.";
+            case A::ToggleHostMigration: return "Another player becomes the host when you leave. Off ends the game for everyone.";
             case A::ToggleCoopRevive: return "Teammates can pick you up when you're knocked out.";
             case A::ToggleSharedHealing: return "Health one player picks up heals the whole group.";
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: return "Changes it for everyone. Enter steps through the choices.";
@@ -1153,6 +1156,7 @@ private:
                 const bool rc_on = rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca);
                 items.push_back({MenuActionId::StartReadyCheck, rc_on ? "Cancel the Ready Check" : "Start a Ready Check", ""});
             }
+            items.push_back({MenuActionId::ToggleHostMigration, std::string("New Host When You Leave: ") + (net.host_migration() ? "ON" : "OFF"), ""});
             const bool keep_cs = read_keep_cutscenes(net);
             if (mode == GameMode::Coop) {
                 items.push_back({MenuActionId::ToggleFreeRoam, std::string("Unlock All Areas: ") + (net.free_roam_override() ? "ON" : "OFF"), ""});
@@ -1524,6 +1528,10 @@ private:
             }
             case MenuActionId::ToggleFriendlyFire: {
                 net.set_friendly_fire(!net.friendly_fire(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleHostMigration: {
+                net.set_host_migration(!net.host_migration(), &adapter);
                 break;
             }
             case MenuActionId::ToggleCoopRevive: {

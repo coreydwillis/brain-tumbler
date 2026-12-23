@@ -15,6 +15,21 @@ UDP loses packets, and the PsyNet relay drops anything over 400 packets a second
 
 Joining, leaving and kicking don't use the channel, because it doesn't exist yet or is about to close.
 
+## When the Host Leaves
+
+If the host leaves or its game stops responding, another player becomes the host and the others join them. The room keeps its code, name, password and rules, and players keep their wins. A round that was running starts again once everyone's back. If the host crashed, moving can take up to a minute, because the last room has to time out first.
+
+The host can turn this off with **New Host When You Leave** in the Host page's Rules or the in-game menu, or `host_migration = false` in `psycoopdx.ini`. Then the game ends for everyone when they leave.
+
+How it works:
+
+- The host picks the player who's next and tells everyone in advance (`nextHost`). It's the lowest player number that others can reach.
+- Online, each guest makes a key for hosting and shares its fingerprint (`hostKey`). The others accept only that key, so nobody else can take the room code and pose as the next host. Invites from the last host stop working if they have a `#` part, so send a new one.
+- On a LAN, the host shares the next host's address. It only does this for home network and VPN addresses.
+- The new host moves to slot 0 and keeps what every guest already has: synced values, world events and collected items. `hostRules` holds the mode settings that only the host knows.
+
+What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. In Co-op, the new host can use `/save` to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
+
 ## Working with Older Versions
 
 A game says what it supports in one extra byte at the end of `Hello` and `Welcome`. Older versions ignore that byte and get plain packets, as before. Compatibility is kept from 1.5.0 on, so:

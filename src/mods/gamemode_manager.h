@@ -327,6 +327,11 @@ private:
     void custom_mode_failed(CoopNetworkManager& net, EngineAdapter* adapter);
     void publish_custom_modes(CoopNetworkManager& net);
     void track_players(CoopNetworkManager& net);
+    // Rules only the host knows, shared so another player can take over.
+    void share_rules(CoopNetworkManager& net, float dt_seconds);
+    // This player became the host when the last one left: takes on its rules, and plays the round again.
+    void take_over(CoopNetworkManager& net, EngineAdapter* adapter);
+    void restart_after_takeover(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void track_round(CoopNetworkManager& net, float dt_seconds);
     void handle_round_changes(CoopNetworkManager& net, RoundState before);
     std::string build_highlights(const CoopNetworkManager& net) const;
@@ -571,6 +576,10 @@ private:
         bool friendly_fire = false;
         bool one_hit_ko = false;
     };
+    std::uint32_t takeovers_seen_ = 0;
+    float share_rules_accum_ = 1.0f;
+    float takeover_restart_sec_ = 0.0f;   // above 0 while the others join again
+    int takeover_expected_ = 0;
     bool chaos_restore_valid_ = false;
     // A mode or rule vote that passed during a round, applied when the round ends.
     std::string held_vote_kind_;

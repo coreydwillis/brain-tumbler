@@ -3916,7 +3916,13 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
 
 void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return;
+    if (takeovers_seen_ != net.takeovers()) {
+        takeovers_seen_ = net.takeovers();
+        if (net.took_over()) take_over(net, adapter);
+    }
     mode_ = current_mode(net);
+    share_rules(net, dt_seconds);
+    restart_after_takeover(net, dt_seconds, adapter);
 
     // If Host warped to a new arena for King of the Mind or Mental Race, re-anchor beacons once Host arrives!
     // These modes wait until then, for at most 30 seconds.
@@ -4260,6 +4266,94 @@ std::string GameModeManager::build_highlights(const CoopNetworkManager& net) con
 
 // Runs before the round's own rules each tick, so someone who reconnects isn't taken for a late
 // joiner. Leaving clears a player's synced table, so their last values are kept here.
+void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
+    share_rules_accum_ += dt_seconds;
+    if (share_rules_accum_ < 1.0f) return;
+    share_rules_accum_ = 0.0f;
+    // What the host chose, not what a mutator, bounty or duel changed for now
+    ChaosRestorePoint base = chaos_restore_valid_ ? chaos_restore_
+        : ChaosRestorePoint{net.gravity_pct(), net.player_speed_pct(), net.player_scale_pct(),
+                            net.player_collision(), net.friendly_fire(), net.one_hit_ko()};
+    if (!chaos_restore_valid_ && bounty_ff_override_active_) base.friendly_fire = bounty_saved_ff_;
+    if (!chaos_restore_valid_ && duel_state_ == 2) base.friendly_fire = duel_saved_ff_;
+    std::ostringstream out;
+    out << rules_.hide_time_sec << ' ' << rules_.round_time_sec << ' ' << rules_.caught_join_seekers << ' '
+        << rules_.initial_seekers << ' ' << rules_.seeker_start_map << ' ' << rules_.tag_shield_sec << ' '
+        << rules_.score_goal << ' ' << rules_.match_wins << ' ' << base.gravity_pct << ' ' << base.speed_pct << ' '
+        << base.scale_pct << ' ' << base.collision << ' ' << base.friendly_fire << ' ' << base.one_hit_ko;
+    for (const float value : settings_) out << ' ' << value;
+    net.session().global_sync_table().set("hostRules", out.str());
+}
+
+void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter) {
+    auto& g = net.session().global_sync_table();
+    const bool playing = round_state(net) != RoundState::Waiting;
+    const auto text = [&](const char* key) {
+        const auto v = g.get(key);
+        return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+    };
+    const std::string id = text("gamemode");
+
+    reset_session();
+    GameModeRules rules = rules_;
+    ChaosRestorePoint base{};
+    std::istringstream in(text("hostRules"));
+    if (in >> rules.hide_time_sec >> rules.round_time_sec >> rules.caught_join_seekers >> rules.initial_seekers >>
+        rules.seeker_start_map >> rules.tag_shield_sec >> rules.score_goal >> rules.match_wins >> base.gravity_pct >>
+        base.speed_pct >> base.scale_pct >> base.collision >> base.friendly_fire >> base.one_hit_ko) {
+        if (!WorldRegistry::resolve_level_code(rules.seeker_start_map)) rules.seeker_start_map = "CAMA";
+        configure_rules(rules);
+        for (int i = 0; i < kSettingCount; ++i) {
+            float value = 0.0f;
+            if (!(in >> value)) break;
+            set_setting(net, static_cast<SettingId>(i), value);
+        }
+        if (net.gravity_pct() != base.gravity_pct || net.player_speed_pct() != base.speed_pct) {
+            net.set_physics_modifiers(base.gravity_pct, base.speed_pct, adapter);
+        }
+        if (net.player_scale_pct() != base.scale_pct) net.set_player_scale_pct(base.scale_pct, adapter);
+        if (net.player_collision() != base.collision) net.set_player_collision(base.collision, adapter);
+        if (net.friendly_fire() != base.friendly_fire) net.set_friendly_fire(base.friendly_fire, adapter);
+        if (net.one_hit_ko() != base.one_hit_ko) net.set_one_hit_ko(base.one_hit_ko, adapter);
+    }
+    for (const char* key : {"chaosMutator", "chaosVoteOptions", "roundHighlights"}) g.set(key, std::string());
+    g.set("chaosVote", false);
+
+    mode_ = mode_from_name(id).value_or(GameMode::FreeRoam);   // so set_mode doesn't change the rules for a new mode
+    if (!set_mode_by_id(net, id, adapter)) set_mode(net, GameMode::FreeRoam, adapter);
+    custom_modes_changed_ = true;
+
+    left_.clear();
+    for (const auto& p : net.former_players()) {
+        const auto wins = p.values.get("wins");
+        Remembered r;
+        r.name = p.name;
+        if (wins && std::holds_alternative<std::int64_t>(*wins)) r.wins = std::get<std::int64_t>(*wins);
+        left_.push_back(r);
+    }
+    takeover_expected_ = std::max<int>(1, static_cast<int>(net.former_players().size()) - 1);   // the last host left
+    takeover_restart_sec_ = playing && mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam ? 20.0f : 0.0f;
+    if (takeover_restart_sec_ > 0.0f) {
+        net.send_chat(net.session().network_players()[0].display_name + " is hosting now. The round starts again when everyone's back.");
+    }
+}
+
+void GameModeManager::restart_after_takeover(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    if (takeover_restart_sec_ <= 0.0f) return;
+    if (round_state(net) != RoundState::Waiting) {   // the new host started one by hand
+        takeover_restart_sec_ = 0.0f;
+        return;
+    }
+    int here = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) here += mode_player(net, i) ? 1 : 0;
+    // The last few seconds are for everyone's maps to be known.
+    if (here >= takeover_expected_) takeover_restart_sec_ = std::min(takeover_restart_sec_, 3.0f);
+    takeover_restart_sec_ -= dt_seconds;
+    if (takeover_restart_sec_ > 0.0f) return;
+    takeover_restart_sec_ = 0.0f;
+    if (here >= 2 || mode_ == GameMode::BossRush) start_active_mode_round(net, adapter);
+}
+
 void GameModeManager::track_players(CoopNetworkManager& net) {
     const auto& players = net.session().network_players();
     const auto connected_name = [&](std::uint8_t i) { return mode_player(net, i) ? players[i].display_name : std::string(); };

@@ -1277,8 +1277,11 @@ void test_laps_and_late_joiners(Lobby& lobby) {
         REQUIRE(gm.round_state(host) == RoundState::Active && lobby.number(1, "checkpoint") == cp);
         const std::string at = "raceCp" + std::to_string(cp % 5);
         lobby.game[1].state.position = Vec3{lobby.coordinate(at + "X"), lobby.coordinate(at + "Y"), lobby.coordinate(at + "Z")};
-        lobby.run();
-        gm.tick(host, 0.1f, &lobby.game[0]);
+        // Positions are sent once, so give a lost one time to be sent again.
+        for (int i = 0; i < 20 && lobby.number(1, "checkpoint") == cp && gm.round_state(host) == RoundState::Active; ++i) {
+            lobby.run();
+            gm.tick(host, 0.1f, &lobby.game[0]);
+        }
     }
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player1");
     gm.stop_round(host, nullptr);

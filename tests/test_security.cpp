@@ -387,6 +387,7 @@ int main() {
         CoopNetworkManager good_cli;
         host.set_lan_broadcast_enabled(false);
         host.configure_lobby_options("Secret Camp", "WhisperingRock!99", true);
+        host.configure_host_migration(false);   // so the room ends when the host quits
         PSY_CHECK(host.start_host(0, "HostRaz"));
         const std::uint16_t hport = host.local_port();
 

@@ -120,6 +120,7 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Player Size", "player_scale_pct", nullptr, &CoopConfig::player_scale_pct, nullptr,
          {{"55", "Tiny"}, {"75", "Small"}, {"100", "Normal"}, {"135", "Big"}, {"165", "Giant"}}, {}},
 
+        {"New Host When You Leave", "host_migration", &CoopConfig::host_migration, nullptr, nullptr, {}, {}},
         {"Always-On Host", "dedicated_host", &CoopConfig::dedicated_host, nullptr, nullptr, {}, {}},
     };
     const auto team_rules = std::find_if(rules.begin(), rules.end(),
@@ -127,7 +128,7 @@ inline const std::vector<MenuRule>& menu_rules() {
     const auto settings = mode_setting_rules();
     rules.insert(team_rules, settings.begin(), settings.end());
     for (const auto& o : shared_options()) {
-        rules.insert(rules.end() - 1, {o.label, o.key, o.flag, nullptr, nullptr, {}, {}});
+        rules.insert(rules.end() - 2, {o.label, o.key, o.flag, nullptr, nullptr, {}, {}});
     }
     return rules;
     }();
@@ -164,7 +165,7 @@ inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
 // The group a rule is shown under
 inline const char* rule_group(const MenuRule& r) {
     const std::string key = r.key;
-    if (key == "dedicated_host") return "HOST";
+    if (key == "dedicated_host" || key == "host_migration") return "HOST";
     for (const auto& o : shared_options()) {
         if (key == o.key) return "CHEATS AND FIXES";
     }

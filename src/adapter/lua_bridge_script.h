@@ -2635,7 +2635,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
                                           EngineAdapter& adapter,
                                           const std::string& configured_mode,
                                           bool& auto_started) {
-    if (net.role() != NetworkRole::Host || auto_started) {
+    // A player who took over keeps the mode that was on, not the one in their own settings.
+    if (net.role() != NetworkRole::Host || auto_started || net.took_over()) {
         return;
     }
     const GameMode parsed = parse_gamemode_name(configured_mode);
