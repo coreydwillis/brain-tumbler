@@ -1628,30 +1628,30 @@ void test_join_browser() {
     DiscoveredLobby local;
     local.server_name = "Local Camp";
     // A datagram can take a moment to arrive, so send it the way a host does, until it's seen
-    for (int i = 0; i < 40 && !(p.list.items.size() == 5 && p.list.items[2] == "Local Camp"); ++i) {
+    for (int i = 0; i < 40 && !(p.list.items.size() == 5 && p.list.items[1] == "Local Camp"); ++i) {
         PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         p.frames(2);
     }
-    PSY_CHECK(p.list.items.size() == 5 && p.list.items[2] == "Local Camp" && p.list.shortcuts[2] == "1/16 PLAYERS");
+    PSY_CHECK(p.list.items.size() == 5 && p.list.items[1] == "Local Camp" && p.list.shortcuts[1] == "1/16 PLAYERS");
     // One on another version is marked, and says who has to update
     local.version = 1;
-    for (int i = 0; i < 40 && p.list.shortcuts[2] != "OTHER VERSION"; ++i) {
+    for (int i = 0; i < 40 && p.list.shortcuts[1] != "OTHER VERSION"; ++i) {
         PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         p.frames(2);
     }
-    PSY_CHECK(p.list.shortcuts[2] == "OTHER VERSION");
-    p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.shortcuts[1] == "OTHER VERSION");
+    PSY_CHECK(p.list.items[2] == "Join by Code");
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.empty() && p.list.subtitle.find("older version") != std::string::npos);
-    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.chat.open && p.chat.prompt_title == "JOIN BY CODE");
     PSY_CHECK(p.chat.input_text.empty());
     p.press(&OverlayKeySnapshot::escape);
-    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.selected_index == 1);
+    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.items[p.list.selected_index] == "Join by Code");
     for (const char* other : {"my secret note", "someone@example.com", "CAMP"}) {
         p.menu.set_clipboard_reader([other] { return std::string(other); });
         p.press(&OverlayKeySnapshot::enter);
@@ -1663,7 +1663,7 @@ void test_join_browser() {
     PSY_CHECK(p.chat.input_text == "CAMP-9@psynet.example.com:27779#ABCDEFGHJKMNPQRS");
     p.press(&OverlayKeySnapshot::escape);
 
-    p.press(&OverlayKeySnapshot::up);
+    while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     wait_for_list("No public games right now.");
     p.press(&OverlayKeySnapshot::up); // Select Back while waiting for the next refresh.
@@ -1684,12 +1684,12 @@ void test_join_browser() {
     relay.poll_once();
 
     wait_for_list("Public games on PsyNet");
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[5].rfind("Online Camp - Co-op Campaign, Campgrounds, 3", 0) == 0 &&
-              p.list.items[5].ends_with(" ms") &&
-              p.list.shortcuts[5] == "2/8 PLAYERS");
-    // Lines before the games and before Back
-    PSY_CHECK(p.list.section_breaks.size() == 8 && !p.list.section_breaks[5].empty() && !p.list.section_breaks[6].empty() &&
-              p.list.section_breaks[4].empty());
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[1].rfind("Online Camp - Co-op Campaign, Campgrounds, 3", 0) == 0 &&
+              p.list.items[1].ends_with(" ms") &&
+              p.list.shortcuts[1] == "2/8 PLAYERS");
+    // Right after the switch, with lines around the games and before Help
+    PSY_CHECK(p.list.items[0] == "Switch to Local Games" && p.list.items[2] == "Join by Code");
+    PSY_CHECK(p.list.section_breaks == (std::vector<std::string>{"", "GAMES", "-", "", "", "", "-", ""}));
     PSY_CHECK(p.list.items[p.list.selected_index] == "Back");
     p.press(&OverlayKeySnapshot::up);
     // Help comes back to this list
@@ -1698,7 +1698,8 @@ void test_join_browser() {
     PSY_CHECK(p.list.title == "HELP" && p.list.items[3] == "What Each Mode Is");
     p.press(&OverlayKeySnapshot::escape);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE" && p.list.items[p.list.selected_index] == "Help");
-    p.press(&OverlayKeySnapshot::up);
+    while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::down); // the first game is one press away
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" &&
               p.started[0].relay_host == cfg.relay_host && p.started[0].relay_port == cfg.relay_port);
@@ -1788,16 +1789,23 @@ void test_saved_rooms() {
             p.frame();
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        PSY_CHECK(p.list.items.size() == 10 && p.list.items[3] == "Favorite and Recent Rooms");
-        PSY_CHECK(p.list.items[6].rfind("Big Room", 0) == 0 && p.list.items[7].rfind("Small Room", 0) == 0);
+        PSY_CHECK(p.list.items.size() == 10 && p.list.items[5] == "Favorite and Recent Rooms");
+        PSY_CHECK(p.list.items[1].rfind("Big Room", 0) == 0 && p.list.items[2].rfind("Small Room", 0) == 0);
         PSY_CHECK(p.list.subtitle.find("Server ping ") != std::string::npos);
         // F on a room moves it to the top, and the cursor goes with it
-        for (int i = 0; i < 7; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.footer_hint.find("F FAVORITE") == std::string::npos);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.footer_hint.find("F FAVORITE") != std::string::npos);
         p.type("f");
-        PSY_CHECK(p.list.items[6].rfind("* Small Room", 0) == 0 && p.list.selected_index == 6);
+        PSY_CHECK(p.list.items[1].rfind("* Small Room", 0) == 0 && p.list.selected_index == 1);
+        // Left and Right stay on the games
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.selected_index == 2);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.selected_index == 1);
 
-        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
+        for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.footer_hint.find("F FAVORITE") == std::string::npos);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "JOIN A GAME / FAVORITE AND RECENT" && p.list.items.size() == 4);
         PSY_CHECK(p.list.items[0] == "* Small Room  (SMALL-1)" && p.list.shortcuts[0] == "1/8 PLAYERS");
@@ -1807,7 +1815,7 @@ void test_saved_rooms() {
     {
         Player p(cfg, 1, file);
         p.open_door(kJoinDoor);
-        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+        while (p.list.items[p.list.selected_index] != "Favorite and Recent Rooms") p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.items[0] == "* Small Room  (SMALL-1)" && p.list.items.size() == 4);
         // A room on another server joins through that server
@@ -1961,24 +1969,25 @@ void test_online_filter() {
         }
         PSY_CHECK(p.list.items.size() == 10);
         // Most players first
-        PSY_CHECK(p.list.items[5].rfind("Full Milkman - Hide & Seek, Milkman Conspiracy", 0) == 0);
-        PSY_CHECK(p.list.shortcuts[5] == "FULL");
-        PSY_CHECK(p.list.items[6] == "Locked Tag - Psychic Tag, Campgrounds  (password)");
-        PSY_CHECK(p.list.items[7].rfind("Camp Friends", 0) == 0);
+        PSY_CHECK(p.list.items[1].rfind("Full Milkman - Hide & Seek, Milkman Conspiracy", 0) == 0);
+        PSY_CHECK(p.list.shortcuts[1] == "FULL");
+        PSY_CHECK(p.list.items[2] == "Locked Tag - Psychic Tag, Campgrounds  (password)");
+        PSY_CHECK(p.list.items[3].rfind("Camp Friends", 0) == 0);
 
-        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down); // Show
-        p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.items[3] == "Show: Has Room" && p.list.items.size() == 9);
+        const auto selected = [&] { return p.list.items[static_cast<std::size_t>(p.list.selected_index)]; };
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::down); // Show
+        p.press(&OverlayKeySnapshot::right); // the cursor stays on Show as games above it go
+        PSY_CHECK(selected() == "Show: Has Room" && p.list.items.size() == 9);
         PSY_CHECK(p.list.subtitle.rfind("Showing 2 of 3 public games", 0) == 0);
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.items[3] == "Show: Has Room, No Password" && p.list.items.size() == 8);
-        PSY_CHECK(p.list.items[5].rfind("Camp Friends", 0) == 0);
+        PSY_CHECK(selected() == "Show: Has Room, No Password" && p.list.items.size() == 8);
+        PSY_CHECK(p.list.items[1].rfind("Camp Friends", 0) == 0);
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.items[3] == "Show: All Games" && p.list.items.size() == 10);
+        PSY_CHECK(selected() == "Show: All Games" && p.list.items.size() == 10);
 
         p.press(&OverlayKeySnapshot::down); // Sort
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[4] == "Sort: Name" && p.list.items[5].rfind("Camp Friends", 0) == 0);
+        PSY_CHECK(selected() == "Sort: Name" && p.list.items[1].rfind("Camp Friends", 0) == 0);
 
         p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::up); // Search
@@ -1986,13 +1995,13 @@ void test_online_filter() {
         PSY_CHECK(p.chat.open && p.chat.prompt_title == "SEARCH GAMES");
         p.type("milkman");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[2] == "Search: milkman" && p.list.items.size() == 8 && p.list.selected_index == 2);
-        PSY_CHECK(p.list.items[5].rfind("Full Milkman", 0) == 0);
+        PSY_CHECK(selected() == "Search: milkman" && p.list.items.size() == 8);
+        PSY_CHECK(p.list.items[1].rfind("Full Milkman", 0) == 0);
         p.press(&OverlayKeySnapshot::enter); // every room's host is Raz, so a host search finds all three
         for (int i = 0; i < 7; ++i) p.press(&OverlayKeySnapshot::backspace);
         p.type("raz");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[2] == "Search: raz" && p.list.items.size() == 10);
+        PSY_CHECK(selected() == "Search: raz" && p.list.items.size() == 10);
         p.press(&OverlayKeySnapshot::enter);
         p.type("zzz"); // "razzzz" matches nothing
         p.press(&OverlayKeySnapshot::enter);
