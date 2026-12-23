@@ -1,6 +1,6 @@
 # Dedicated Server
 
-A dedicated server runs a PsyCoopDX room with no one playing on that machine, like a Mario 64 Co-op (sm64coopdx) server. Everyone who joins is a player; the server keeps the world going, runs the modes, and enforces the host rules.
+A dedicated server runs a multiplayer room with no one playing on that machine, like a Mario 64 Co-op (sm64coopdx) server. Everyone who joins is a player; the server keeps the world going, runs the modes, and enforces the host rules.
 
 ## How it differs from Always-On Host Mode
 

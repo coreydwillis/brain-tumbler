@@ -14,7 +14,7 @@ labels: bug
 3.
 
 ## Environment
-- **psycoopdx version:** (e.g., `v0.3.0-alpha.1`)
+- **Brain Tumbler version:** (e.g., `2.0.0`)
 - **Platform:** (Native Linux Flatpak / Native Linux tar.gz / Windows / macOS Whisky-CrossOver-Wine)
 - **Game Edition:** (GOG Linux / GOG Windows / Steam)
 - **Role:** (Host / Client)

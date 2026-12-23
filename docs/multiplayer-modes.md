@@ -210,7 +210,7 @@ A mod can add its own game modes. They appear in the mode lists with the built-i
 
 ## All 100 Playable Characters (Available in Every Level)
 
-On first launch, PsyCoopDX caches the roster's models, textures, and animations in WorkResource from your installed copy of *Psychonauts*. Alternate characters use the same controls and abilities as Raz. Available animations and voice lines vary by character. Oversized models are scaled to fit the default gameplay camera, and models that would sink into the floor are raised onto it. Only the picture changes: every character moves and collides like Raz.
+On first launch, Brain Tumbler caches the roster's models, textures, and animations in WorkResource from your installed copy of *Psychonauts*. Alternate characters use the same controls and abilities as Raz. Available animations and voice lines vary by character. Oversized models are scaled to fit the default gameplay camera, and models that would sink into the floor are raised onto it. Only the picture changes: every character moves and collides like Raz.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 

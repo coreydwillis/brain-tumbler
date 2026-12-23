@@ -21,6 +21,6 @@ Thank you for helping improve Brain Tumbler.
 ## Project Rules
 
 - **No game content** - Never include copyrighted game files, textures, audio, or scripts.
-- **Only talk to GitHub releases** - The launcher uses the network to check for, download, and verify updates and PsyCoopDX. Nothing else.
-- **Same options in multiplayer** - Cheats, gameplay options, and game fixes go into both the launcher and PsyCoopDX. See [shared/tweaks](../shared/tweaks/README.md).
+- **Only talk to GitHub releases** - The launcher uses the network to check for, download, and verify updates. Nothing else.
+- **Same options in multiplayer** - Cheats, gameplay options, and game fixes go into both single player and multiplayer. See [shared/tweaks](../shared/tweaks/README.md).
 - **Clear documentation** - Write short, plain sentences. Use bold for buttons and settings. Avoid em or en dashes.

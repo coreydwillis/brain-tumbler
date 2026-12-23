@@ -30,7 +30,7 @@ public enum JoinRequest {
 // parser, so a Discord join can do nothing a pasted psycoop:// link couldn't.
 // No Discord SDK is shipped; this is Discord's documented local RPC socket.
 public enum DiscordJoin {
-    // The Discord application that shows as "Playing PsyCoopDX". Public, not a secret. Empty keeps
+    // The Discord application that shows as "Playing Brain Tumbler". Public, not a secret. Empty keeps
     // Discord joins off. Keep in step with src/net/discord_presence.h and the other launchers.
     public static let appId = "1584431679290875946"
 

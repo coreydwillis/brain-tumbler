@@ -1,12 +1,12 @@
-# Working on psycoopdx Without the Game
+# Working on Brain Tumbler Without the Game
 
-This is the map for changing psycoopdx when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check.
+This is the map for changing Brain Tumbler when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check. Files, folders, commands and code still use the multiplayer mod's old name, `psycoopdx`.
 
 Read [Game Internals](game-internals.md) for how the game behaves, and [File Formats](game-files.md) for how to look up game functions, scripts, animations and sounds.
 
 ## How One Frame Runs
 
-Each system calls into psycoopdx once per drawn frame:
+Each system calls into Brain Tumbler once per drawn frame:
 
 | System | File | Called from |
 | :--- | :--- | :--- |
@@ -60,7 +60,7 @@ The **Online** list in the game's Join menu refreshes every 5 seconds (`kOnlineR
 
 ## The Lua Bridge
 
-psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The functions it needs are in `lua_bridge_script.h`, named `__psycoop_*`.
+Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. The functions it needs are in `lua_bridge_script.h`, named `__psycoop_*`.
 
 - C++ calls them with `do_string(L, "__psycoop_set_controls_paused(1)")`.
 - C++ reads answers from globals, such as `read_global_float(L, "__psycoop_in_hub_portal")`.
@@ -79,7 +79,7 @@ psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The f
 
 ### Effects on Other Players
 
-The game plays its own effects for your character. Other players are models without the game's player script, so psycoopdx adds theirs:
+The game plays its own effects for your character. Other players are models without the game's player script, so Brain Tumbler adds theirs:
 
 - `__psycoop_sync_actor_fx` adds objects that stay attached: the punching arm, levitation bubble and beam.
 - `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
@@ -127,7 +127,7 @@ These rules keep input from getting stuck:
 - If frames stop for half a second, hiding turns off by itself.
 - After a choice, the player stays paused until the button is released, for at most 0.75 seconds.
 
-Windows and macOS can't tell when the game's own pause menu is open, so psycoopdx's keys still work there. Linux can, and ignores them.
+Windows and macOS can't tell when the game's own pause menu is open, so Brain Tumbler's keys still work there. Linux can, and ignores them.
 
 ## Packets
 
@@ -187,7 +187,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 ## Cheats, Tweaks and Fixes
 
-[Psychonauts Launcher](../psychonauts-launcher/README.md) and psycoopdx have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
+[Psychonauts Launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
 
@@ -201,7 +201,7 @@ For a new on/off option, add a line to `src/core/shared_options.h` and a field t
 | `sync_tweaks.py` | Puts `shared/tweaks/tweaks.lua` into the game library |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
 | `generate_icons.py` | Makes every icon from the SVG |
-| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the starter |
+| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with multiplayer, without the starter |
 
 ## Releases
 

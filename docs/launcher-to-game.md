@@ -1,6 +1,6 @@
 # Launcher Options and Where They Live in the Game
 
-PsyCoopDX is dropping the launcher window. Opening it starts Psychonauts on its own multiplayer menu (see [In-Game Menu](in-game-menu.md)). This page lists every option the Windows, Linux and macOS launchers had, and where each one is now.
+Multiplayer no longer has a launcher window. Opening it starts Psychonauts on its own multiplayer menu (see [In-Game Menu](in-game-menu.md)). This page lists every option the Windows, Linux and macOS launchers had, and where each one is now.
 
 Items marked **Not in the game yet** keep their code in the shared launcher logic (`platforms/windows/launcher/PsyCoopCore.cs`, `launcher/psycoopdx_launcher/core.py` and `network_helpers.py`, `platforms/macos/Sources/LauncherCore`) or in the game's own code, so the game can use it later. Each has an Issue.
 
@@ -11,11 +11,11 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Find the Psychonauts folder | The starter finds it as the launcher did, from the saved folder or the usual Steam and GOG places |
 | Choose the game folder by hand (Browse) | The starter's setup window, when the game isn't found or there are several copies. See [Choosing Your Game](in-game-menu.md#choosing-your-game), which also says how to change it later |
 | Skip Opening Logos & Menu | Not needed: the game opens on its menu |
-| Install psycoopdx into the game folder | The starter does this before each start, as the launcher did |
-| Remove Mod (take psycoopdx out of the game folder) | Brain Tumbler on Windows: Menu > Remove Multiplayer From the Game. Linux and macOS add nothing to the game's folder |
+| Install multiplayer into the game folder | The starter does this before each start, as the launcher did |
+| Remove Mod (take multiplayer out of the game folder) | Brain Tumbler on Windows: Menu > Remove Multiplayer From the Game. Linux and macOS add nothing to the game's folder |
 | Update check and install | The starter checks before starting the game, and installs an update only if you asked for it. In the game: **U** on the brain, or Options > Install vX Next Start |
 | Check for Updates now | The starter checks every start |
-| Discord Join (friend presses Join while PsyCoopDX is closed) | The starter reads the invite from Discord and the game joins it from the menu |
+| Discord Join (friend presses Join while the game is closed) | The starter reads the invite from Discord and the game joins it from the menu |
 | Discord Join, or opening an invite, while the game is already running | The game leaves what it was in and joins from the menu. See [Discord Invites](discord.md) |
 | Opening a `psycoop://` link or `--join` | The game joins it from the menu |
 | Open Logs Folder, Open Network Log | Brain Tumbler: Menu > Open Multiplayer Logs. The log is `psycoopdx.log` in the game folder on Windows, `~/.local/share/psycoopdx` on Linux and `~/Library/Logs` on macOS |

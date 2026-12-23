@@ -114,7 +114,7 @@ void test_server_file() {
     apply_server_file(first, file);
     assert(std::filesystem::exists(file));
     assert(first.mode == "host" && first.dedicated_server && first.dedicated_host);
-    assert(first.server_name == "PsyCoopDX Dedicated Server" && first.player_name == "Server");
+    assert(first.server_name == "Brain Tumbler Dedicated Server" && first.player_name == "Server");
     assert(first.gamemode == "freeroam" && first.public_listing && first.port == 27777);
     assert(first.relay_host == "2.31.227.157" && first.relay_port == 27779);
     assert(first.room_code.size() == 12);

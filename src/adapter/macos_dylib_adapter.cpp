@@ -524,11 +524,11 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_log_line(message);
-        g_hud().push_message(message);
+        g_hud().push_message(without_log_tag(message));
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(message) + "')";
+        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(without_log_tag(message)) + "')";
         do_string(L, cmd.c_str());
     }
 

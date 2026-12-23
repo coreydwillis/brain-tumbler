@@ -1,6 +1,6 @@
 # Credits & Acknowledgements
 
-psycoopdx builds on work by these projects and people.
+Brain Tumbler builds on work by these projects and people.
 
 ## Primary Inspirations & Upstream References
 

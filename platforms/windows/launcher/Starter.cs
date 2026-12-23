@@ -204,7 +204,7 @@ namespace PsyCoopDX
                 var exe = Application.ExecutablePath;
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\psycoop"))
                 {
-                    k.SetValue("", "URL:PsyCoopDX invite");
+                    k.SetValue("", "URL:Brain Tumbler invite");
                     k.SetValue("URL Protocol", "");
                     using (var icon = k.CreateSubKey("DefaultIcon")) icon.SetValue("", "\"" + exe + "\",0");
                     using (var cmd = k.CreateSubKey(@"shell\open\command"))
