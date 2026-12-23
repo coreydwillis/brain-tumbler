@@ -64,7 +64,7 @@ foreach ($case in @(@("C:\My Games\Psychonauts", '--game-dir "C:\My Games\Psycho
     if ($start.Arguments -ne $case[1]) { throw "Unexpected PsyCoopDX arguments: $($start.Arguments)" }
 }
 $find = $mod.GetMethods($flags) | Where-Object { $_.Name -eq "FindExe" -and $_.GetParameters().Count -eq 1 }
-$app = Join-Path $env:TEMP ("brain-tumbler-" + [guid]::NewGuid())
+$app = [IO.Path]::Combine($env:TEMP, "brain-tumbler-" + [guid]::NewGuid())
 if ($null -ne $find.Invoke($null, [object[]]@($app))) { throw "Found multiplayer files that aren't there" }
 $null = New-Item -ItemType File -Force (Join-Path $app "multiplayer\PsyCoopDX.exe")
 if ($find.Invoke($null, [object[]]@($app)) -ne (Join-Path $app "multiplayer\PsyCoopDX.exe")) { throw "Didn't find the bundled multiplayer files" }
