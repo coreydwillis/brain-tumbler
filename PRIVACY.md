@@ -2,9 +2,9 @@
 
 Last updated: December 23, 2026
 
-This covers PsyCoopDX (the mod and its launchers), its Discord integration, and the default PsyNet server run by this project's maintainer.
+This covers Brain Tumbler (the launcher and its multiplayer mod), its Discord integration, and the default PsyNet server run by this project's maintainer.
 
-**In short:** there are no accounts, no ads, no analytics and no tracking. PsyCoopDX sends only what online play needs.
+**In short:** there are no accounts, no ads, no analytics and no tracking. Brain Tumbler goes online only for multiplayer, updates and downloads.
 
 ## What Stays on Your Computer
 
@@ -25,23 +25,23 @@ You can choose a different PsyNet server. This policy doesn't cover servers that
 
 ## Discord
 
-If the Discord desktop app is running while you play, PsyCoopDX gives it your game status: the mode, the world, how long you've been playing and, in an online room, the player count and the room's invite. The invite lets friends join. It never includes a room password or your IP address.
+If the Discord desktop app is running while you play, Brain Tumbler gives it your game status: the mode, the world, how long you've been playing and, in an online room, the player count and the room's invite. The invite lets friends join. It never includes a room password or your IP address.
 
-This goes to the Discord app on your computer, and Discord shows it under its own [Privacy Policy](https://discord.com/privacy). PsyCoopDX doesn't read your messages, friends or servers. It doesn't receive or store your Discord account details, and there's no PsyCoopDX bot.
+This goes to the Discord app on your computer, and Discord shows it under its own [Privacy Policy](https://discord.com/privacy). Brain Tumbler doesn't read your messages, friends or servers. It doesn't receive or store your Discord account details, and there's no Brain Tumbler bot.
 
 To turn it off, set `discord_presence = false` in `psycoopdx.ini`, or turn off activity sharing in Discord's **Activity Privacy** settings.
 
 ## GitHub
 
-The launchers contact GitHub to look for updates, find the default PsyNet server and get the blocked-name list. GitHub sees your IP address when they do, under its own [Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+Brain Tumbler contacts GitHub to look for updates and download them, find the default PsyNet server and get the blocked-name list. GitHub sees your IP address when they do, under its own [Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Children
 
-PsyCoopDX has no accounts and doesn't ask for anyone's age or real name. Online rooms include chat with other people. Please don't use your real name as a player name.
+Brain Tumbler has no accounts and doesn't ask for anyone's age or real name. Online rooms include chat with other people. Please don't use your real name as a player name.
 
 ## Your Choices
 
-Uninstall PsyCoopDX and delete its files to remove everything it stored. The PsyNet server has no accounts or player profiles, so there's no record of you there to look up.
+Uninstall Brain Tumbler and delete its files to remove everything it stored. The PsyNet server has no accounts or player profiles, so there's no record of you there to look up.
 
 ## Changes and Questions
 

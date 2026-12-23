@@ -1,16 +1,16 @@
 # Discord Invites
 
-psycoopdx shows your game in Discord and lets friends join with one click, the same way Mario 64 Co-op (sm64coopdx) does.
+Brain Tumbler shows your game in Discord and lets friends join with one click, the same way Mario 64 Co-op (sm64coopdx) does.
 
 ## For players
 
 When you're in an online (PsyNet) room and the Discord desktop app is running:
 
-- Your Discord status shows **Playing PsyCoopDX** with the mode, the world you're in, and how many players are in the room.
+- Your Discord status shows **Playing Brain Tumbler** with the mode, the world you're in, and how many players are in the room.
 - To invite friends, press `F2` (`⌥2` on macOS), pick **Invite Friends**, then **Invite on Discord**. Discord opens a window where you pick friends and channels. If the game is full screen, switch to Discord to see it.
-- You can also invite from any Discord chat: press **+** next to the message box and choose **Invite to Join PsyCoopDX**.
+- You can also invite from any Discord chat: press **+** next to the message box and choose **Invite to Join Brain Tumbler**.
 - Friends can press **Join** on your profile (public rooms only).
-- When a friend presses **Join**, Discord opens their PsyCoopDX, which starts the game and joins your room from its menu. If the room has a password, they type it, unless you include it in the invite (see below).
+- When a friend presses **Join**, Discord opens their Brain Tumbler, which starts the game and joins your room from its menu. If the room has a password, they type it, unless you include it in the invite (see below).
 
 ### Rooms With a Password
 
@@ -19,7 +19,7 @@ When your room has a password, you choose whether invites carry it. **Invites In
 - **OFF** (normal): friends type the password, even with an invite.
 - **ON**: friends you invite join without typing it. **Join** disappears from your Discord profile, even for a public room, so only people you invite can use it. **Copy Invite** includes the password too. Anyone who gets the invite can join, so don't post it in public.
 
-The password is encoded in the invite, not encrypted. `/invite` in chat never includes it. If the password is too long for Discord's 128-byte limit, Discord invites leave it out and friends type it. Friends need PsyCoopDX 1.9.6 or newer to use an invite with a password in it.
+The password is encoded in the invite, not encrypted. `/invite` in chat never includes it. If the password is too long for Discord's 128-byte limit, Discord invites leave it out and friends type it. Friends need Brain Tumbler, or PsyCoopDX 1.9.6, to use an invite with a password in it.
 
 ### Connection
 
@@ -39,7 +39,7 @@ Join also works while the game is already running:
 - **In a level or another room:** the game leaves it, loads the main menu and joins your friend's room from there.
 - **Hosting a game with other players in it:** the first Join only warns you, because joining closes your game for everyone. Press **Join** again within 30 seconds to do it.
 
-A `psycoop://` link or invite opened while the game runs does the same, instead of starting a second copy. If the game was started without PsyCoopDX, close it first.
+A `psycoop://` link or invite opened while the game runs does the same, instead of starting a second copy. If the game was started without multiplayer, close it first.
 
 Discord gets your room's normal invite (`psycoop://server:port/ROOM#FINGERPRINT`, where the last part lets your friend's game check it reached you), never your own IP address. Your password is only in it if you turn on **Invites Include Password**. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
 
@@ -55,13 +55,13 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 - The game's log says when Discord connects or is lost.
 - **Invite on Discord** sends Discord `OPEN_OVERLAY_ACTIVITY_INVITE` once Discord has the room's activity. Error 5006 in its answer means Discord is hiding the activity.
 - While the game runs, it asks Discord for `ACTIVITY_JOIN` events itself and hands the invite to the menu (`BrainMenu::request_join` in `src/ui/brain_menu.h`). If Discord was started after the game, this can take up to 35 seconds to connect.
-- When the game isn't running, PsyCoopDX on each system registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. If the game turns out to be running, it leaves the invite in `join-request.txt` in the settings folder. The game takes and deletes that file within about a second. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.
+- When the game isn't running, Brain Tumbler on each system registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. If the game turns out to be running, it leaves the invite in `join-request.txt` in the settings folder. The game takes and deletes that file within about a second. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.
 
 ## Setting up the Discord application (maintainers)
 
-Discord shows the game under a Discord application that the project owns. The PsyCoopDX application is already set up (Application ID `1584431679290875946`). These steps are for a fork that needs its own.
+Discord shows the game under a Discord application that the project owns. The Brain Tumbler application is already set up (Application ID `1584431679290875946`). These steps are for a fork that needs its own.
 
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application**, and name it **PsyCoopDX** (this is the name players see after "Playing").
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application**, and name it **Brain Tumbler** (this is the name players see after "Playing").
 2. Under **Rich Presence → Art Assets**, upload the app icon (`packaging/psycoopdx-256.png` scaled to 512×512 works) with the key `logo`.
    On the same page, upload `assets/discord/invite-cover.png` as the invite image, the wide picture on game invites.
 3. Copy the **Application ID** from **General Information**. It's public, not a secret.
