@@ -377,6 +377,10 @@ void test_party_deck(Lobby& lobby) {
     mod.round_sec = 60.0f;
     mod.min_players = 16;
     REQUIRE(gm.add_custom_mode(mod));
+    // They don't count towards the two modes the playlist needs
+    for (const GameMode kept : seen) {
+        gm.handle_chat_command(host, nullptr, "/playlist skip " + GameModeManager::builtin_modes()[static_cast<std::size_t>(kept)].id);
+    }
     std::set<std::string> ids;
     for (int i = 0; i < 12; ++i) {
         gm.advance_playlist_mode(host, nullptr, true);

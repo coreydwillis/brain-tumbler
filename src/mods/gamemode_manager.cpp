@@ -6369,9 +6369,12 @@ void GameModeManager::toggle_playlist_mode(CoopNetworkManager& net, EngineAdapte
         net.send_chat("Party Playlist: " + name + " is back in.");
         return;
     }
-    const auto left = std::count_if(modes.begin(), modes.end(), [&](const std::string& m) { return playlist_skipped_.count(m) == 0; });
-    if (left <= 2) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two modes.");
+    // Mods' modes don't count: they can need more players than there are, or go away with their mod
+    const auto is_mod = [](const std::string& m) { return m.rfind("mod_", 0) == 0; };
+    const auto left = std::count_if(modes.begin(), modes.end(),
+                                    [&](const std::string& m) { return !is_mod(m) && playlist_skipped_.count(m) == 0; });
+    if (!is_mod(id) && left <= 2) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two built-in modes.");
         return;
     }
     playlist_skipped_.insert(id);
