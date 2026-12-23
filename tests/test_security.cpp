@@ -387,6 +387,7 @@ int main() {
         CoopNetworkManager good_cli;
         host.set_lan_broadcast_enabled(false);
         host.configure_lobby_options("Secret Camp", "WhisperingRock!99", true);
+        host.configure_host_migration(false);   // so the room ends when the host quits
         PSY_CHECK(host.start_host(0, "HostRaz"));
         const std::uint16_t hport = host.local_port();
 
@@ -3078,12 +3079,12 @@ int main() {
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")) == "CHAOS");
         PSY_CHECK(build_coop_status_line(hnet, hgm).find("PLAYLIST+CHAOS") != std::string::npos);
 
-        // Start Hot Potato, end it, then advance past the 10s podium timer -> auto-rotates mode + rolls Chaos!
+        // Start Hot Potato, end it, then advance past the podium timer -> auto-rotates mode + rolls Chaos!
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/potatostart CAMA 8"));
         hgm.tick(hnet, 8.5f, &had);
         PSY_CHECK(hgm.round_state(hnet) == RoundState::Ended);
         const GameMode ended_mode = hgm.current_mode(hnet);
-        hgm.tick(hnet, 10.5f, &had);
+        hgm.tick(hnet, 15.5f, &had);   // 15 s with a chaos vote on
         PSY_CHECK(hgm.current_mode(hnet) != ended_mode);
         PSY_CHECK(hgm.current_mode(hnet) != GameMode::Coop);
         PSY_CHECK(!std::get<std::string>(*hnet.session().global_sync_table().get("chaosMutator")).empty());

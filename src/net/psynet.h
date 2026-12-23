@@ -1,5 +1,6 @@
 #pragma once
 #include "net/udp_transport.h"
+#include <array>
 #include <memory>
 
 namespace psycoop {
@@ -15,6 +16,9 @@ public:
     bool host_verified() const;        // client: the host's key matched the pin
     bool pin_mismatch() const;         // client: a key was offered that didn't match the pin
     static std::string fingerprint_of(const std::uint8_t* public_key); // 16 characters
+    // The key this player hosts with if the host leaves. Returns its fingerprint, which the others
+    // pin when they follow, so nobody else can take the room. The next start() as a host uses it.
+    std::string prepare_host_key();
     void reset();
     void request();
     void input(const std::vector<uint8_t>&);
@@ -31,5 +35,7 @@ public:
 private:
     struct State;
     std::unique_ptr<State> state;
+    std::array<std::uint8_t, 64> next_key{};   // public, then secret
+    bool has_next_key = false;
 };
 }

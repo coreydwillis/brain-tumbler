@@ -379,6 +379,10 @@ int main() {
     assert(!c1.session().network_players()[c2.local_global_index()].connected);
 
     // Test clean Host quit -> immediate Client disconnect, puppet despawn, and return to Main Menu!
+    // (test_host_migration covers another player taking over)
+    host.set_host_migration(false);
+    host.tick(host_ad, 0.05f);
+    c1.tick(c1_ad, 0.05f);
     c1.set_peer_timeout_sec(0.5f);
     host.stop();
     for (int i = 0; i < 15; ++i) {
@@ -672,6 +676,7 @@ int main() {
             CoopNetworkManager hq_host;
             CoopNetworkManager hq_cli;
             hq_cli.configure_world_entry(true, false, "CAMA");
+            hq_host.configure_host_migration(false);
             assert(hq_host.start_host(0, "QuitHost"));
             assert(hq_cli.start_client("localhost", hq_host.local_port(), "QuitClient"));
             for (int i = 0; i < 10; ++i) {

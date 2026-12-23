@@ -26,6 +26,9 @@ constexpr float kKeepAlivePeriodSec = 1.0f;
 constexpr float kLanBeaconPeriodSec = 1.5f;
 constexpr float kRelayHeartbeatPeriodSec = 5.0f;
 constexpr float kHandshakeRetrySec = 0.5f;
+// A host that crashed keeps its room code for 30 seconds, and the next one has to wait for it.
+constexpr float kTakeoverRegisterSec = 45.0f;
+constexpr float kFollowHostSec = 50.0f;
 constexpr std::uint8_t kGlobalSyncTableId = 0xFF;
 constexpr std::size_t kMaxChatLogEntries = 200;
 
@@ -133,6 +136,21 @@ void announce_progression_milestones(const SavedProgression& before,
 
 } // namespace
 
+namespace {
+bool global_flag(const CoopSession& session, const std::string& key, bool fallback) {
+    const auto v = session.global_sync_table().get(key);
+    return v && std::holds_alternative<bool>(*v) ? std::get<bool>(*v) : fallback;
+}
+
+// Home networks, and the ranges Tailscale, Hamachi and Radmin VPN use
+bool is_lan_address(const std::string& ip) {
+    int a = 0, b = 0;
+    if (std::sscanf(ip.c_str(), "%d.%d.", &a, &b) != 2) return false;
+    return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 169 && b == 254) ||
+           (a == 100 && b >= 64 && b <= 127) || a == 25 || a == 26;
+}
+} // namespace
+
 bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& display_name) {
     stop();
     if (!transport_.bind(port)) {
@@ -232,6 +250,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         session_.global_sync_table().set(shared_options()[i].key, shared_options_[i]);
     }
     session_.global_sync_table().set("coop_revive", coop_revive_);
+    session_.global_sync_table().set("host_migration", host_migration_);
+    session_.global_sync_table().set("roomName", server_name_);
+    session_.global_sync_table().set("roomPublic", public_listing_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
     session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
@@ -608,6 +629,246 @@ int CoopNetworkManager::countdown_seconds_left() const {
         return static_cast<int>(std::get<std::int64_t>(*v));
     }
     return -1;
+}
+
+bool CoopNetworkManager::host_migration() const {
+    if (role_ == NetworkRole::Client) return global_flag(session_, "host_migration", false);
+    return host_migration_;
+}
+
+void CoopNetworkManager::set_host_migration(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    host_migration_ = enabled;
+    session_.global_sync_table().set("host_migration", host_migration_);
+    choose_next_host();
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(host_migration_ ? "[psycoopdx] If you leave, another player becomes the host."
+                                                  : "[psycoopdx] If you leave, the game ends for everyone.");
+    }
+}
+
+// The host says who's next, so everyone agrees when it's gone. On a LAN it also gives that player's
+// address, which the others don't know. Internet games by IP can't move, since only the old host was reachable.
+void CoopNetworkManager::choose_next_host() {
+    if (role_ != NetworkRole::Host) return;
+    std::int64_t next = -1;
+    std::string address;
+    const auto& players = session_.network_players();
+    if (host_migration_ && !dedicated_server()) {
+        int guests = 0;
+        for (std::uint8_t i = 1; i < kMaxPlayers; ++i) guests += players[i].connected ? 1 : 0;
+        for (std::uint8_t i = 1; i < kMaxPlayers && next < 0; ++i) {
+            if (!players[i].connected) continue;
+            if (relay_enabled_) {
+                const auto key = session_.player_sync_table(i).get("hostKey");
+                if (key && std::holds_alternative<std::string>(*key) && std::get<std::string>(*key).size() == 16) next = i;
+                continue;
+            }
+            const Endpoint& ep = peer_endpoints_[i];
+            const bool this_pc = ep.ip.rfind("127.", 0) == 0;
+            bool all_here = this_pc;
+            for (std::uint8_t j = 1; j < kMaxPlayers && all_here; ++j) {
+                if (players[j].connected && peer_endpoints_[j].ip.rfind("127.", 0) != 0) all_here = false;
+            }
+            if (guests > 1 && !(this_pc ? all_here : is_lan_address(ep.ip))) continue;
+            next = i;
+            address = ep.ip + ":" + std::to_string(ep.port);
+        }
+    }
+    session_.global_sync_table().set("nextHost", next);
+    session_.global_sync_table().set("nextHostAt", address);
+}
+
+bool CoopNetworkManager::move_to_next_host(EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Client || following_host_ || !host_migration()) return false;
+    const auto& globals = session_.global_sync_table();
+    const auto slot = globals.get("nextHost");
+    if (!slot || !std::holds_alternative<std::int64_t>(*slot)) return false;
+    const std::int64_t next = std::get<std::int64_t>(*slot);
+    if (next < 1 || next >= static_cast<std::int64_t>(kMaxPlayers)) return false;
+
+    std::string key;
+    Endpoint address;
+    if (next != local_global_index_) {
+        if (relay_enabled_) {
+            const auto v = session_.player_sync_table(static_cast<std::size_t>(next)).get("hostKey");
+            if (!v || !std::holds_alternative<std::string>(*v) || std::get<std::string>(*v).size() != 16) return false;
+            key = std::get<std::string>(*v);
+        } else {
+            const auto v = globals.get("nextHostAt");
+            if (!v || !std::holds_alternative<std::string>(*v)) return false;
+            const std::string& at = std::get<std::string>(*v);
+            const auto colon = at.rfind(':');
+            if (colon == std::string::npos) return false;
+            address.ip = at.substr(0, colon);
+            const int port = std::atoi(at.c_str() + colon + 1);
+            if (port <= 0 || port > 65535 || UdpTransport::resolve_ipv4(address.ip) != address.ip) return false;
+            address.port = static_cast<std::uint16_t>(port);
+        }
+    }
+
+    stop_spectate(&adapter, false);
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (spawned_puppets_[i]) adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+        spawned_puppets_[i] = false;
+        interpolators_[i].reset();
+        latest_states_[i] = PlayerState{};
+        adapter.clear_world_portal(static_cast<std::uint8_t>(i));
+    }
+    adapter.set_local_controls_paused(false);
+    adapter.set_sky_drop_mode(false);
+    adapter.play_sound_cue("AlertDefault");
+    if (next == local_global_index_) {
+        become_host(adapter);
+        return true;
+    }
+
+    const std::string name = session_.network_players()[static_cast<std::size_t>(next)].display_name;
+    for (auto& p : session_.network_players()) {
+        p.connected = false;
+        p.is_area_host = false;
+    }
+    connected_ = false;
+    following_host_ = true;
+    host_reconnecting_ = true;
+    host_reconnect_elapsed_sec_ = 0.0f;
+    handshake_retry_accum_ = 0.0f;
+    relay_notfound_warned_ = true;   // the room is gone for a moment, which isn't worth a message
+    new_client_nonce();
+    adapter.show_hud_message("[psycoopdx] The host left. Joining " + name + ", who's hosting now...");
+    if (relay_enabled_) {
+        relay_host_pin_ = key;
+        relay_peer_resolved_ = false;
+        psynet_.start(transport_, relay_endpoint_, relay_room_code_, false, relay_host_pin_);
+    } else {
+        host_endpoint_ = address;
+        send_handshake_hello();
+    }
+    return true;
+}
+
+// Keeps what the last host shared as this player's own rules.
+void CoopNetworkManager::adopt_host_rules() {
+    const auto flag = [&](const char* key, bool& value) { value = global_flag(session_, key, value); };
+    const auto percent = [&](const char* key, int& value) {
+        const auto v = session_.global_sync_table().get(key);
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            value = static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 0, 500));
+        }
+    };
+    const auto text = [&](const char* key) {
+        const auto v = session_.global_sync_table().get(key);
+        return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+    };
+    gamemode_ = text("gamemode").empty() ? "coop" : text("gamemode");
+    flag("keep_cutscenes", keep_cutscenes_);
+    flag("unlock_all_powers", unlock_all_powers_);
+    flag("unlock_all_items", unlock_all_items_);
+    flag("player_collision", player_collision_);
+    flag("friendly_fire", friendly_fire_);
+    percent("enemy_damage_pct", enemy_damage_pct_);
+    percent("enemy_health_pct", enemy_health_pct_);
+    percent("enemy_speed_pct", enemy_speed_pct_);
+    percent("gravity_pct", gravity_pct_);
+    percent("player_speed_pct", player_speed_pct_);
+    percent("player_scale_pct", player_scale_pct_);
+    flag("one_hit_ko", one_hit_ko_);
+    flag("enemies_attack", enemies_attack_);
+    flag("attack_passive_animals", attack_passive_animals_);
+    flag("peaceful_aggressive_animals", peaceful_aggressive_animals_);
+    for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
+        shared_options_[i] = global_flag(session_, shared_options()[i].key, shared_options_[i]);
+    }
+    flag("coop_revive", coop_revive_);
+    flag("shared_healing", shared_healing_);
+    flag("free_roam_override", free_roam_override_);
+    flag("hub_warp_portal", hub_warp_portal_);
+    host_migration_ = true;
+    server_name_ = sanitize_printable_text(text("roomName"), 48);
+    for (char& c : server_name_) if (c == '|') c = '-';
+    public_listing_ = global_flag(session_, "roomPublic", false);
+}
+
+// The host is always slot 0, so this player moves there and the others join again.
+void CoopNetworkManager::become_host(EngineAdapter& adapter) {
+    auto& players = session_.network_players();
+    const std::uint8_t old_slot = local_global_index_;
+    former_players_.clear();
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].display_name.empty() && session_.player_sync_table(i).size() > 0) {
+            former_players_.push_back({players[i].display_name, session_.player_sync_table(i)});
+        }
+    }
+    NetworkPlayer me = players[old_slot];
+    const SyncTable mine = session_.player_sync_table(old_slot);
+    adopt_host_rules();
+
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        players[i] = NetworkPlayer{};
+        players[i].global_index = i;
+        session_.player_sync_table(i).clear();
+        session_.global_sync_table().set("portal_" + std::to_string(i), std::string());
+    }
+    me.connected = true;
+    me.global_index = 0;
+    me.is_server_host = true;
+    me.character = local_character_;
+    me.ping_ms = 0;
+    if (me.display_name.empty()) me.display_name = local_name_;
+    players[0] = me;
+    for (const auto& change : mine.snapshot_all()) {
+        if (change.key != "hostKey") session_.player_sync_table(0).set(change.key, change.value);
+    }
+    for (const char* key : {"serverLevel", "customModes"}) {
+        if (session_.global_sync_table().get(key)) session_.global_sync_table().set(key, std::string());
+    }
+
+    role_ = NetworkRole::Host;
+    connected_ = true;
+    local_global_index_ = 0;
+    host_reconnecting_ = false;
+    host_reconnect_elapsed_sec_ = 0.0f;
+    following_host_ = false;
+    dedicated_server_ = false;
+    lobby_locked_ = false;
+    client_joined_host_level_ = true;
+    intro_warp_sent_ = true;
+    // The story save belongs to the last host. /save starts one here, and won't write over another.
+    coop_save_slot_.clear();
+    loaded_from_save_ = false;
+    story_save_ours_ = false;
+    story_intro_played_ = true;
+    for (auto& channel : channels_) channel.reset();
+    for (auto& queue : legacy_pending_) queue.clear();
+    legacy_overflow_.fill(false);
+    peer_endpoints_.fill(Endpoint{});
+    peer_client_nonces_.fill(0);
+    peer_last_heard_sec_.fill(elapsed_sec_);
+    world_event_budget_.fill({});
+    combat_event_budget_.fill({});
+    collect_budget_.fill({});
+    flood_budget_.fill({});
+    countdown_active_ = false;
+    session_.recompute_area_hosts();
+    took_over_ = true;
+    ++takeovers_;
+    takeover_wait_sec_ = 0.0f;
+    next_host_accum_ = 1.0f;
+
+    adapter.show_hud_message("[psycoopdx] The host left, so you're hosting now. The others are joining you.");
+    if (relay_enabled_) {
+        ice_active_ = false;
+        relay_registered_ = false;
+        relay_peer_resolved_ = false;
+        psynet_.start(transport_, relay_endpoint_, relay_room_code_, true);
+        relay_heartbeat_accum_ = 0.0f;
+        send_relay_register();
+    } else if (lan_broadcast_enabled_) {
+        lan_discovery_.open_broadcaster();
+        lan_beacon_accum_ = kLanBeaconPeriodSec;
+    }
+    choose_next_host();
 }
 
 bool CoopNetworkManager::coop_revive() const {
@@ -1196,6 +1457,11 @@ void CoopNetworkManager::stop() {
         interp.reset();
     }
     session_ = CoopSession{};
+    took_over_ = false;
+    following_host_ = false;
+    takeover_wait_sec_ = 0.0f;
+    next_host_accum_ = 1.0f;
+    former_players_.clear();
 }
 
 void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
@@ -1238,7 +1504,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (relay_enabled_) {
         psynet_.tick();
-        if (role_ == NetworkRole::Client && !relay_peer_resolved_ && psynet_.pin_mismatch()) {
+        // While following the next host, the last one's room can still answer. That's retried below.
+        if (role_ == NetworkRole::Client && !relay_peer_resolved_ && !following_host_ && psynet_.pin_mismatch()) {
             last_disconnect_reason_ = "The room's host key doesn't match the invite";
             cleanup_to_main_menu(adapter,
                                  "[psycoopdx] This room's host doesn't match your invite, so it may not be the game "
@@ -1407,7 +1674,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     if (role_ == NetworkRole::Client && !connected_) {
         if (host_reconnecting_) {
             host_reconnect_elapsed_sec_ += dt;
-            if (host_reconnect_elapsed_sec_ >= host_reconnect_timeout_sec_) {
+            if (host_reconnect_elapsed_sec_ >= (following_host_ ? kFollowHostSec : host_reconnect_timeout_sec_)) {
+                if (move_to_next_host(adapter)) return;
                 last_disconnect_reason_ = "Host disconnected";
                 cleanup_to_main_menu(adapter,
                                      "[psycoopdx] Host disconnected - returning to Main Menu",
@@ -1429,6 +1697,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (!relay_peer_resolved_) {
                 if (handshake_retry_accum_ >= kHandshakeRetrySec) {
                     handshake_retry_accum_ = 0.0f;
+                    if (following_host_ && psynet_.pin_mismatch()) {
+                        psynet_.start(transport_, relay_endpoint_, relay_room_code_, false, relay_host_pin_);
+                    }
                     send_relay_join();
                 }
                 return;
@@ -1443,7 +1714,17 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     if (role_ == NetworkRole::Host && relay_enabled_) {
         relay_heartbeat_accum_ += std::max(0.0f, dt_seconds);
-        if (relay_heartbeat_accum_ >= kRelayHeartbeatPeriodSec) {
+        const bool waiting_for_code = took_over_ && !relay_registered_ && takeover_wait_sec_ < kTakeoverRegisterSec;
+        if (waiting_for_code) {
+            takeover_wait_sec_ += std::max(0.0f, dt_seconds);
+            if (takeover_wait_sec_ >= kTakeoverRegisterSec) {
+                // The last host is still there, so it was this player's connection that failed.
+                last_disconnect_reason_ = "Lost connection to the host";
+                cleanup_to_main_menu(adapter, "[psycoopdx] Lost connection to the host - returning to Main Menu", "AlertDefault");
+                return;
+            }
+        }
+        if (relay_heartbeat_accum_ >= (waiting_for_code ? 2.0f : kRelayHeartbeatPeriodSec)) {
             relay_heartbeat_accum_ = 0.0f;
             send_relay_register();
         }
@@ -1499,6 +1780,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (role_ == NetworkRole::Host) {
         check_peer_timeouts(adapter);
+        next_host_accum_ += dt;
+        if (next_host_accum_ >= 1.0f) {
+            next_host_accum_ = 0.0f;
+            choose_next_host();
+        }
         if (lan_broadcast_enabled_ && !relay_enabled_) {
             lan_beacon_accum_ += dt_seconds;
             if (lan_beacon_accum_ >= kLanBeaconPeriodSec) {
@@ -4116,6 +4402,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         relay_registered_ = false;   // the code is someone else's now, so nothing may invite to it
+        if (took_over_ && takeover_wait_sec_ < kTakeoverRegisterSec) return;   // the last host's room hasn't expired yet
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
     } else if (cmd == "INVALID_ROOM") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
@@ -4264,7 +4551,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 reason = sanitize_printable_text(r.read_string(), 96);
             }
             if (role_ == NetworkRole::Client && hdr.sender_global_index == 0 && peer_idx == 0) {
-                // Host cleanly ended or left the multiplayer session -> immediate graceful client cleanup!
+                // The host left. Someone else takes over if the host allowed it.
+                if (reason.empty() && move_to_next_host(adapter)) return;
                 last_disconnect_reason_ = reason.empty() ? "Host ended the multiplayer session" : reason;
                 cleanup_to_main_menu(adapter,
                                      "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
@@ -4591,6 +4879,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (relay_enabled_) psynet_.accept(host_endpoint_);
             connected_ = true;
             host_reconnecting_ = false;
+            following_host_ = false;
+            relay_notfound_warned_ = false;
             host_reconnect_elapsed_sec_ = 0.0f;
             last_disconnect_reason_.clear();
             peer_last_heard_sec_[0] = elapsed_sec_;
@@ -4638,6 +4928,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     adapter.show_hud_message("[psycoopdx] Joining " + players[0].display_name + " in " + start_level_ + "...");
                     warp_and_track_level(adapter, start_level_);
                 }
+            }
+            if (!was_connected && relay_enabled_) {
+                session_.player_sync_table(local_global_index_).set("hostKey", psynet_.prepare_host_key());
             }
             if (!was_connected) {
                 adapter.play_sound_cue("PopUpWindow");
@@ -4972,7 +5265,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host) {
                 // Enforce Host authority: clients may only mutate their own non-gamemode player sync keys
                 if (table_id != hdr.sender_global_index) return;
-                if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
+                if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "team" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
                     change.key == "joinedLate" || change.key == "brStormHits") {

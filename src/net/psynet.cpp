@@ -163,8 +163,12 @@ struct PsyNet::State {
 };
 
 PsyNet::PsyNet() = default;
-PsyNet::~PsyNet() = default;
-void PsyNet::reset() { state.reset(); }
+PsyNet::~PsyNet() { hydro_memzero(next_key.data(), next_key.size()); }
+void PsyNet::reset() {
+    state.reset();
+    hydro_memzero(next_key.data(), next_key.size());
+    has_next_key = false;
+}
 
 std::string PsyNet::fingerprint_of(const std::uint8_t* pk) {
     // 80 bits of a BLAKE2-based hash of the host key (unkeyed, with the context "PsyNetFP" for
@@ -196,11 +200,30 @@ static std::string normalize_pin(const std::string& raw) {
     return out.size() == 16 ? out : std::string();
 }
 
+std::string PsyNet::prepare_host_key() {
+    static_assert(hydro_kx_PUBLICKEYBYTES + hydro_kx_SECRETKEYBYTES == 64);
+    if (hydro_init() != 0) return {};
+    if (!has_next_key) {
+        hydro_kx_keypair key{};
+        hydro_kx_keygen(&key);
+        std::memcpy(next_key.data(), key.pk, sizeof key.pk);
+        std::memcpy(next_key.data() + sizeof key.pk, key.sk, sizeof key.sk);
+        hydro_memzero(&key, sizeof key);
+        has_next_key = true;
+    }
+    return fingerprint_of(next_key.data());
+}
+
 bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool host, const std::string& pin) {
     static const bool initialized = hydro_init() == 0;
     if (!initialized || room.empty() || room.size() > 32) return false;
     state = std::make_unique<State>(u,ep,room,host);
-    if (host) {
+    if (host && has_next_key) {
+        std::memcpy(state->host_key.pk, next_key.data(), sizeof state->host_key.pk);
+        std::memcpy(state->host_key.sk, next_key.data() + sizeof state->host_key.pk, sizeof state->host_key.sk);
+        hydro_memzero(next_key.data(), next_key.size());
+        has_next_key = false;
+    } else if (host) {
         hydro_kx_keygen(&state->host_key);
     } else {
         state->pin = normalize_pin(pin);

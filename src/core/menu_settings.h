@@ -146,7 +146,7 @@ inline bool load_menu_choices(const std::string& path, MenuChoices& out) {
         else if (key == "favorite_room") add_menu_line(out.favorite_rooms, val, kMaxFavoriteRooms);
         else if (key == "recent_server") add_menu_line(out.recent_servers, val, kMaxRecentServers);
         else if (key == "recent_character") add_menu_line(out.recent_characters, val, kMaxRecentCharacters);
-        else if (out.rules.size() < 64) out.rules.emplace_back(clean_menu_text(key, 48), clean_menu_text(val, 48));
+        else if (out.rules.size() < 256) out.rules.emplace_back(clean_menu_text(key, 48), clean_menu_text(val, 48));
     }
     return true;
 }

@@ -51,7 +51,7 @@ From left to right:
   - **Who Can Join** is **Anyone Online** (in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local).
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
-  - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
+  - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
   - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
 - **Rules**, in the Host panel, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
@@ -59,9 +59,9 @@ From left to right:
   | :--- | :--- |
   | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, tag-back shield and target score |
-  | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Bounty Hunt, Figment Hunt | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse or the safe zone size |
+  | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Bounty Hunt, Figment Hunt, Mental Race, Infection, Boss Rush | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse, the laps or which bosses to fight |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
-  | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), always-on host |
+  | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), [new host when you leave](networking.md#when-the-host-leaves) (on by default), always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
@@ -84,12 +84,12 @@ During a game, `F2` (`⌥2` on macOS) opens a menu with tabs. Left and Right cha
 
 | Tab | What's in it |
 | :--- | :--- |
-| Play | Votes and duels waiting for you, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, help, leaving |
+| Play | Votes, chaos picks and duels waiting for you, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, help, leaving |
 | Invite | **Invite on Discord**, **Copy Invite**, **Copy Room Code**, whether invites include the password, and locking the room (host) |
 | Character | Choose a character, next character, your merits and title |
 | Travel | Camp, the Collective Unconscious, portals and the group's checkpoint |
 | View | Leaderboard, last round's results, photo mode, compass radar, compact HUD |
-| Match (host) | Match length, party playlist, chaos rules, the current mode's own settings, bringing everyone to you, ready checks |
+| Match (host) | Match length, party playlist and how often each mode comes up in it, chaos rules and voting for them, the current mode's own settings, bringing everyone to you, ready checks |
 | Rules (host) | World, player and enemy rules |
 
 **Invite on Discord** opens Discord's own window for picking friends and channels. See [Discord Invites](discord.md). On Linux, copying needs `wl-copy`, `xclip` or `xsel`. Without one, the menu shows the invite so you can type it.

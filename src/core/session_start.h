@@ -5,6 +5,7 @@
 // `Runtime` is the platform's own state struct. They all share these member names.
 
 #include "core/config.h"
+#include "core/coop_save_store.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/discord_presence.h"
@@ -36,6 +37,7 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals);
     s.net.configure_hud_prefs(cfg.show_radar, cfg.compact_hud);
     s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
+    s.net.configure_host_migration(cfg.host_migration);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
 
@@ -94,6 +96,7 @@ void load_session_mods(Runtime& s, const std::filesystem::path& mods_dir, Log&& 
     if (loaded > 0) {
         log("[psycoopdx] Loaded " + std::to_string(loaded) + " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
     }
+    s.brain_menu.set_mod_modes(s.gamemode.custom_mode_infos());
 }
 
 // Starts hosting or joining. `tell` logs a line and also shows it on screen. False when it couldn't
@@ -107,8 +110,11 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
             log("[psycoopdx] ERROR: Failed to host on UDP port " + std::to_string(cfg.port));
             return false;
         }
-        const GameMode initial_mode = parse_gamemode_name(cfg.gamemode);
-        s.gamemode.set_mode(s.net, initial_mode);
+        if (!s.gamemode.set_mode_by_id(s.net, cfg.gamemode)) s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
+        const GameMode initial_mode = s.gamemode.current_mode(s.net);
+        if (const auto saves = CoopSaveStore::default_saves_dir(); !saves.empty()) {
+            s.gamemode.set_boss_times_file((saves / "boss-rush-times.txt").string());
+        }
         for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
             const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(i)];
             const auto set = cfg.mode_settings.find(def.key);

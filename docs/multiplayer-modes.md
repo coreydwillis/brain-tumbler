@@ -49,7 +49,8 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
-- Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. The host takes that player's word for it, because the boss only runs in their game. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
+- Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. The host takes that player's word for it, because the boss only runs in their game. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires beating every boss in the run.
+- The host can choose the bosses, how many there are and shared lives in the [mode settings](#mode-settings). The five best times for each set of bosses are kept in `boss-rush-times.txt`, next to the co-op saves on the host's computer. `/bossbest` shows them.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
@@ -89,12 +90,13 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### Starting and Finishing Rounds
 - **Starting:** the host presses `F10` (`⌥0` on macOS) or picks **Start Round** in the `F2` menu. A round also starts by itself, after a 3-second countdown, once everyone is ready (`/ready`).
-- **Results:** when a round ends, the scoreboard shows the podium, the MVP, who held the crown or bomb (or was IT or Most Wanted) the longest, and who ran the most. `/lastround` shows them again.
+- **Results:** when a round ends, the scoreboard shows the podium, the MVP, who held the crown or bomb (or was IT or Most Wanted) the longest, who ran the most, and what fits the mode: the most finds, passes, knockouts, bounties or steals, the closest escape from the lava, or how long each boss took. `/lastround` shows them again.
+- **Ready early:** between rounds, the next one starts as soon as everyone is ready (`/ready`, or **I'm Ready** in the `F2` menu). Otherwise it starts when the time runs out.
 - **Matches:** `/firstto 5` plays until someone has won 5 rounds (2 to 10, or `off`). Turning it on sets everyone's wins to 0. After a match is won, the next round starts a new one.
 - **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found or infected.
 
 ### Mode Settings
-The host can change these with `/modeset <name> <value>` or on the **Host** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back. Changes made in a game last until it ends.
+The host can change these with `/modeset <name> <value>` or on the **Match** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back. Changes made in a game last until it ends.
 
 To keep a setting, change it before hosting in **Host > Rules**.
 
@@ -110,27 +112,58 @@ To keep a setting, change it before hosting in **Host > Rules**.
 | `zone_end` | Battle Royale | Safe zone size at the end | 260 | 150 to 900 |
 | `bounty_step` | Bounty Hunt | Points the bounty gains every 10 seconds | 15 | 0 to 50 |
 | `hunt_maps` | Figment Hunt | Whether each new round moves to another map (1 is on, 0 is off) | 1 | 0 or 1 |
+| `potato_pass` | Hot Potato | How close you have to be to pass the bomb | 145 | 80 to 300 |
+| `race_laps` | Mental Race | Laps around the course. The time limit grows with them | 1 | 1 to 5 |
+| `infect_late` | Censor Infection | Whether late joiners become Censors (0 makes them wait for the next round) | 1 | 0 or 1 |
+| `boss_count` | Boss Rush | How many bosses a run has, picked at random from the ones that are on | 7 | 1 to 7 |
+| `boss_lives` | Boss Rush | Lives the team shares. Each knockout takes one, and the run ends when they're gone (0 is unlimited) | 0 | 0 to 15 |
+| `boss_linda`, `boss_tank`, `boss_kochamara`, `boss_den_mother`, `boss_jasper`, `boss_odio`, `boss_butcher` | Boss Rush | Whether that boss can come up | 1 | 0 or 1 |
+| `koth_teams`, `crown_teams`, `bounty_teams` | King of the Mind, Psychic Crown, Bounty Hunt | Red and blue [teams](#teams) | 0 | 0 or 1 |
 
 Distances are in game units, with 100 to a metre.
 
+### Teams
+
+King of the Mind, Psychic Crown and Bounty Hunt can be played in red and blue teams. Turn on **Red and Blue Teams** in the mode's settings. The next round starts in teams.
+
+- A team's points count together. The first team to the target score wins, and everyone on it gets the win.
+- Sides are kept even. To ask for one, use **My Team** in the `F2` menu or `/team red`, `/team blue` or `/team auto`. It counts from the next round. Anyone who joins late goes to the smaller team.
+- Teammates can't hurt each other, steal the crown from each other or claim each other's bounty. On the radar they're red or blue.
+- In King of the Mind, teammates in the beacon take turns scoring, so standing there together isn't faster. It does make the beacon harder to take.
+
 ### Game Modes From Mods
-A mod can add its own game modes. They appear in the mode list with the built-in ones, and only the host needs the mod. The Party Playlist includes the ones with a time limit when there are enough players. `/playlist skip <id>` leaves one out. See the [Modding API](modding-api.md#game-modes).
+A mod can add its own game modes. They appear in the mode lists with the built-in ones, in **Host a Game** too, and only the host needs the mod. The Party Playlist includes the ones with a time limit when there are enough players. `/playlist skip <id>` leaves one out. See the [Modding API](modding-api.md#game-modes).
 
 ### During a Round
-- **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
+- **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor, unless the host turned that off. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
 - **Staying on the map:** during a round everyone stays on the round's map. The game's own exits lead back to it, near where the player was, and `/hub`, `/goto`, `/warp`, `/tp` and portals wait until the round ends. The host's game brings back anyone who is somewhere else. Going to the main menu still works. This covers every mode except Co-op Campaign, Free-Roam Hangout, Boss Rush, which moves between maps, and modes from mods. In Hide & Seek, Seekers can still wait on their own map while everyone hides.
 - **Not making it back:** a player who is still away from the arena after 45 seconds is out in Floor Is Lava, Hot Potato and Battle Royale. In Hide & Seek a hider counts as caught, and in Censor Infection a survivor becomes a Censor. If nobody who chases is left in the arena for 45 seconds in Psychic Tag, Freeze Tag, Hide & Seek or Censor Infection, someone there takes over.
 - **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
 - **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
-- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of all seven. A mutator can't change during a Bounty Hunt, Battle Royale or Floor Is Lava round, which manage PvP themselves.
+- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of the whole run. A mutator can't change during a Bounty Hunt, Battle Royale or Floor Is Lava round, which manage PvP themselves.
 - **Round length and score goal:** Bounty Hunt follows the host's round time (45 to 360 s) and score goal (100 to 1000 PTS), and Battle Royale follows the round time (60 to 360 s after the sky drop).
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
 - **Per-Mode & Role 3-Slot PSI Power Loadouts (`/loadout`):** Every mode and role (such as Hide & Seek Hiders getting Invisibility/Levitation/Confusion while Seekers get Clairvoyance/Levitation/PSI-Blast, or Battle Royale fighters getting PSI-Blast/Shield/Levitation) automatically maps its 3 best powers into `RMB`, `E`, and `Q` once per round without overwriting manual remaps mid-round or touching Gated Story Co-op progression.
 - **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 15 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
 - **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **I'm Ready** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting).
-- **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules.
+- **Chaos Mutators (`/chaos`):** sets of silly rules for everyone. The host picks one in the `F2` menu or with `/chaos <number>`:
+
+  | Number | Name | What it does |
+  |---|---|---|
+  | 1 | Moon Giants | 50% gravity, 160% size |
+  | 2 | Tiny Turbo | 55% size, 165% speed |
+  | 3 | Heavy Brawlers | 150% gravity, 125% size, collision and PvP |
+  | 4 | Glass Cannon | 150% speed, one-hit KO |
+  | 5 | Psychic Anarchy | 75% gravity, 135% size, 135% speed, collision and PvP |
+  | 6 | Turbo | 150% speed |
+  | 7 | One-Hit KO | One hit knocks you out |
+  | 8 | Bumper Brawl | Collision and PvP |
+
+  - **Two at once:** `/chaos 1 6` stacks two that don't change the same thing.
+  - **Voting:** with `/chaos vote`, or **Vote for Chaos Rules** in the `F2` menu, everyone picks the next round's rules after each round. There are two single sets, a stacked pair and normal rules. Pick in the `F2` menu or with `/pick <number>`. A tie is settled at random, and if nobody picks, the rules stay as they are. The Party Playlist's Chaos setting always asks, and rolls the next set if nobody picks.
+  - The `F9` player list shows the rules that are on.
 - **Random Party Mode (`/randommode` / `/shuffle`):** The host can roll a random party mode. All 13 come up once before any repeats. Use `/randommode` or `F2 -> Roll Random Party Mode`.
 - **Multiplayer Lobby Map & Mode Voting (`/vote <mode|world>`, `/yes`, `/no`):** Any connected player (Host or Client) can propose switching modes (e.g. `/vote potato`, `/vote lava`) or warping the lobby to a map (`/vote milkman`, respects Co-op Gated mode and active competitive round locks). A live 20-second countdown banner (`VOTE: <label> (X/Y YES, Zs) - /yes or /no`) and dynamic `F2` Quick Menu **Vote YES / Vote NO** buttons appear for everyone; strict majority (`> 50%`) executes automatically.
 - **Server-Wide Gravity, Player Speed, Character Scale & One-Hit KO:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), character size (`50%`..`175%`, including **Tiny** and **Giant** modes), or enable **One-Hit KO Hardcore Mode** (`/onehit on|off`) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, `/giant`, and `/onehit`.
@@ -291,6 +324,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
 - `/tp [player]` - Teleport or warp to a specific teammate (not during a round)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
+- `/team [red|blue|auto]` - Ask for a side from the next round, or show which one you're on
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD). In a round-based mode, the round starts once everyone is ready
 - `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
 - `/merits` / `/title <name|next|clear>` - View all 10 Psychic Merit Badges and equip/cycle/clear your synced Roster title badge
@@ -304,11 +338,14 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/freezestart [world] [seconds]` - Start a Psychic Freeze Tag round (Host)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
 - `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
-- `/chaos [roll|off|1..5]` (aliases `/mutators`, `/mutator`) - Roll or select one of 5 Party Chaos Mutator presets, or `/chaos off` to reset normal rules (Host)
+- `/chaos [number] [number]` (alias `/mutator`) - Turn on the next Chaos Mutator, or the ones you name. `/chaos list` shows them, `/chaos off` goes back to normal rules, and `/chaos vote` lets everyone pick after each round (Host)
+- `/pick <number>` - Pick the next round's chaos rules while there's a vote
+- `/bossbest` - Show the best Boss Rush times for the bosses picked now (Host)
 - `/modeset [name value|reset]` - Show or change the settings of the current mode (Host)
 - `/firstto <2-10|off>` (alias `/match`) - Play until someone has won that many rounds (Host)
 - `/lastround` - Show the last round's results again
 - `/playlist skip <mode>` - Leave a mode out of the Party Playlist, or put it back (Host)
+- `/playlist twice <mode>` - Play a mode twice as often in the Party Playlist, or stop that (Host)
 - `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through all 13 competitive party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host)
 - `/randommode` (alias `/shuffle`) - Pick a random non-repeating competitive party mode (Host)
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
@@ -323,7 +360,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/spectate [player|next|off]` (alias `/spec`) - Enter, cycle, or exit invisible Ghost Cam following a teammate in your current level
 - `/photo [on|off]` (alias `/hud`) - Toggle Multiplayer Photo Mode (hide HUD overlays for screenshots while keeping `F2`, `B`, and `F3` interactive)
 - `/radar [on|off]` / `/compacthud [on|off]` (alias `/compact`) - Show or hide the Psychic Compass Radar independently of Photo Mode, or toggle Compact HUD layout (hides bottom hotkey strip and trims the status pill)
-- `/bossstart [1-7]` / `/nextboss` - Start the 7-stage Co-op Boss Rush Gauntlet (optionally at a specific stage) or manually advance to the next boss arena (Host)
+- `/bossstart [1-7]` / `/nextboss` - Start a Boss Rush run, or practice from one of the seven stages on or manually advance to the next boss arena (Host)
 - `/gravity <25-200|moon|low|normal|heavy>` / `/moon` - Change server-wide gravity or toggle 50% Moon Gravity (Host)
 - `/speed <50-250|slow|normal|fast|turbo|hyper>` / `/turbo` - Change server-wide player movement speed or toggle 150% Turbo Speed (Host)
 - `/checkpoint` (alias `/cp`) / `/returncp` / `/clearcp` - Drop, warp back to, or clear a shared Team Psychic Checkpoint beacon in your current map
