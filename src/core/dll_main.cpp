@@ -472,7 +472,7 @@ void install_main_exe_iat_hooks() {
 void ensure_win_video_skip_hooks() {
     install_main_exe_iat_hooks();
     std::call_once(g_config_flags_once, []() {
-        const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
+        const CoopConfig cfg = load_game_config(resolve_win_path("psycoopdx.ini"));
         const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
         g_mp_active.store(mp_active, std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -983,7 +983,7 @@ std::atomic<bool> g_win_runtime_ready{false};
 void ensure_win_runtime_initialized() {
     std::call_once(g_win_runtime_init_once, []() {
         g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
-        const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
+        const CoopConfig cfg = load_game_config(resolve_win_path("psycoopdx.ini"));
         ensure_win_video_skip_hooks();
         g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -1035,6 +1035,7 @@ void ensure_win_runtime_initialized() {
             load_session_mods(s, mods_dir, write_win_log);
         }
         s.brain_menu.set_settings_file(menu_settings_path());
+        s.brain_menu.set_hosting_file(hosting_path());
         s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
         s.brain_menu.set_join_request_file(join_request_path());
         s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);

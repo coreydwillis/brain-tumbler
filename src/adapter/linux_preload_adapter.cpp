@@ -926,7 +926,7 @@ static LinuxRuntime& linux_rt() {
 
 static void init_from_config() {
     auto& s = linux_rt();
-    const CoopConfig cfg = load_coop_config(resolve_linux_ini_path());
+    const CoopConfig cfg = load_game_config(resolve_linux_ini_path());
     const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -967,6 +967,7 @@ static void init_from_config() {
         load_session_mods(s, mods_dir, write_linux_log);
     }
     s.brain_menu.set_settings_file(menu_settings_path());
+    s.brain_menu.set_hosting_file(hosting_path());
     s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
     s.brain_menu.set_join_request_file(join_request_path());
     s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
@@ -1132,7 +1133,7 @@ static void psycoop_linux_on_load() {
     if (!psycoop::is_psychonauts_linux_exe()) {
         return;
     }
-    const psycoop::CoopConfig cfg = psycoop::load_coop_config(psycoop::resolve_linux_ini_path());
+    const psycoop::CoopConfig cfg = psycoop::load_game_config(psycoop::resolve_linux_ini_path());
     const bool mp_active = psycoop::is_session_mode(cfg) || psycoop::is_menu_mode(cfg);
     psycoop::g_mp_active.store(mp_active, std::memory_order_relaxed);
     psycoop::g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
