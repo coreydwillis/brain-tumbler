@@ -25,7 +25,7 @@ if command -v makepkg >/dev/null 2>&1; then
 elif command -v docker >/dev/null 2>&1; then
     docker run --rm \
         -e "PKGVER=${version}" \
-        -v "$PWD:/src:ro" \
+        -v "$(cd .. && pwd):/repo:ro" \
         -v "$PWD/out:/out" \
         archlinux:base-devel \
         bash -euo pipefail -c '
@@ -34,9 +34,9 @@ elif command -v docker >/dev/null 2>&1; then
             sed -e "s/^pkgver=.*/pkgver=${PKGVER}/" \
                 -e "s/^source=.*/source=()/" \
                 -e "s/^sha256sums=.*/sha256sums=()/" \
-                /src/packaging/arch/PKGBUILD > /build/PKGBUILD
+                /repo/psychonauts-launcher/packaging/arch/PKGBUILD > /build/PKGBUILD
             chown -R builder:builder /build
-            su - builder -c "cd /build && PSY_LOCAL_SRC=/src makepkg -d -f --noconfirm"
+            su - builder -c "cd /build && PSY_LOCAL_SRC=/repo/psychonauts-launcher makepkg -d -f --noconfirm"
             pkg=(/build/psychonauts-launcher-*.pkg.tar.zst)
             pacman -Qip "${pkg[0]}"
             pacman -Qlp "${pkg[0]}" | head -n 40

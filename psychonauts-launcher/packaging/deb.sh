@@ -42,7 +42,8 @@ if [ -f "build-sdl12-compat/libSDL-1.2.so.0" ]; then
     cp -L "build-sdl12-compat/libSDL-1.2.so.0" "$root/usr/share/psychonauts-launcher/lib32/libSDL-1.2.so.0"
 fi
 
-cp "packaging/$id.desktop" "$root/usr/share/applications/"
+cp "packaging/$id.desktop" "packaging/$id.Multiplayer.desktop" "$root/usr/share/applications/"
+sh ../packaging/stage-multiplayer.sh "$root/usr"
 cp "packaging/$id.metainfo.xml" "$root/usr/share/metainfo/"
 cp "packaging/$id.svg" "$root/usr/share/icons/hicolor/scalable/apps/"
 if [ -f "packaging/psychonauts-launcher-256.png" ]; then
@@ -66,6 +67,8 @@ Homepage: https://github.com/coreydwillis/psychonauts-launcher
 Installed-Size: $installed_size
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1
 Recommends: desktop-file-utils
+Conflicts: psycoopdx
+Replaces: psycoopdx
 Suggests: gamescope, libc6-i386
 Description: Modern settings and compatibility launcher for Psychonauts (2005)
  Configure display resolution, fullscreen, VSync, graphics quality, camera and

@@ -60,6 +60,8 @@ Builds the 32-bit `libpsygraphics.so` into `psychonauts_launcher/native/`. Uses 
 ./packaging/flatpak.sh
 ```
 
+Every Linux package includes multiplayer, so build `build-linux32/libpsycoopdx.so` in the repository root first. See [Development](../../docs/development.md). The Windows and macOS builds do this themselves.
+
 - Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
 - Bundles a 32-bit `sdl12-compat` from `build-sdl12-compat/` if present. The release workflow builds this from pinned SDL2 and sdl12-compat sources.
 - Validates the desktop and AppStream files.

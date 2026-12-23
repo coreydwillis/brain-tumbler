@@ -74,7 +74,6 @@ from ..core.updater import (  # noqa: E402
     can_self_install,
     check_for_update,
     install_update,
-    is_flatpak,
     relaunch_after_update,
 )
 
@@ -193,10 +192,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
-        self._mod_status = multiplayer.mod_status()
-        self._mod_release: ReleaseUpdate | None = None
-        self._mod_busy = False
-        self._mod_checking = False
         self._profile_note = "Auto-sync ready"
         self._loading = False
         self._watched_game_proc = None
@@ -970,7 +965,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self._populate_ui()
         self._check_updates_async(manual=False)
-        self._check_mod_async()
 
     def _make_binding_handler(self, action_key: str, *, gamepad: bool):
         def _handler(row: Adw.ComboRow, *_args) -> None:
@@ -1482,7 +1476,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.driver_row.set_selected(driver_idx)
             self.gamescope_row.set_active(bool(self.cfg.get("use_gamescope", True)) and self.has_gamescope)
             self.args_row.set_text(self.cfg.get("extra_args", ""))
-            self._refresh_mod_row()
 
             f = self.fixes
             c = self.controls
@@ -1827,7 +1820,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["use_gamescope"] = self.gamescope_row.get_active()
         self.cfg["extra_args"] = self.args_row.get_text()
         save_launcher_config(self.cfg)
-        self._refresh_mod_row()
         self._update_status()
 
     def _save_controls_and_fixes(self) -> None:
@@ -2102,168 +2094,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
 
     # ------------------------------------------------------------------
-    # Multiplayer (PsyCoopDX)
+    # Multiplayer
     # ------------------------------------------------------------------
-    def _refresh_mod_row(self) -> None:
-        self.play_content.set_label("Play Single Player")
-
-    def _check_mod_async(self) -> None:
-        """Looks for a newer PsyCoopDX, only when it's installed."""
-        status = self._mod_status
-        if not status.installed or self._mod_checking:
-            return
-        self._mod_checking = True
-
-        def worker() -> None:
-            release = None
-            try:
-                release = multiplayer.latest_mod_release(multiplayer.package_suffix(status))
-            except Exception:  # noqa: BLE001 - offline: just no update to show
-                pass
-            GLib.idle_add(done, release)
-
-        def done(release: ReleaseUpdate | None) -> bool:
-            self._mod_checking = False
-            self._mod_release = release
-            self._refresh_mod_row()
-            return False
-
-        threading.Thread(target=worker, daemon=True).start()
-
     def _play_multiplayer(self, game_dir: str) -> None:
-        if self._mod_busy:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"{multiplayer.MOD_NAME} is still installing."))
-            return
-        self._mod_status = multiplayer.mod_status()
-        status = self._mod_status
-        self._refresh_mod_row()
-        if multiplayer.version_unknown(status):
-            dlg = Adw.AlertDialog(
-                heading=f"Update {multiplayer.MOD_NAME}?",
-                body=(
-                    f"The launcher can't tell which version of {multiplayer.MOD_NAME} is installed. "
-                    f"Multiplayer needs {multiplayer.MENU_LINK_VERSION} or newer."
-                ),
+        program = multiplayer.find_multiplayer()
+        if program is None:
+            self.toast_overlay.add_toast(
+                Adw.Toast.new("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
             )
-            dlg.add_response("cancel", "Cancel")
-            dlg.add_response("play", "Play Anyway")
-            dlg.add_response("install", "Update")
-            dlg.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
-            dlg.set_default_response("install")
-
-            def on_response(_dlg, response: str) -> None:
-                if response == "install":
-                    self._install_mod()
-                elif response == "play":
-                    self._open_mod_link()
-
-            dlg.connect("response", on_response)
-            dlg.present(self)
-            return
-        if not status.installed or multiplayer.needs_newer_mod(status):
-            dlg = Adw.AlertDialog(
-                heading=f"Update {multiplayer.MOD_NAME}?" if status.installed else f"Install {multiplayer.MOD_NAME}?",
-                body=(
-                    f"This launcher needs {multiplayer.MOD_NAME} {multiplayer.MENU_LINK_VERSION} or newer."
-                    if status.installed
-                    else f"Multiplayer needs {multiplayer.MOD_NAME}, a free mod. It's downloaded from its GitHub releases."
-                ),
-            )
-            dlg.add_response("cancel", "Cancel")
-            dlg.add_response("install", "Update" if status.installed else "Install")
-            dlg.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
-            dlg.set_default_response("install")
-            dlg.connect("response", lambda _d, resp: self._install_mod() if resp == "install" else None)
-            dlg.present(self)
-            return
-        if is_flatpak():
-            self._open_mod_link()
             return
         try:
-            self._start_profile_watcher(multiplayer.launch_mod(status, game_dir))
+            self._start_profile_watcher(multiplayer.launch(program, game_dir))
             self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
         except OSError as exc:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"Could not start {multiplayer.MOD_NAME}: {exc}"))
-
-    def _open_mod_link(self) -> None:
-        Gtk.UriLauncher.new(multiplayer.MENU_LINK).launch(self, None, self._on_mod_link_opened, None)
-
-    def _on_mod_link_opened(self, launcher, result, _data=None) -> None:
-        try:
-            launcher.launch_finish(result)
-            self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
-        except GLib.Error as exc:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"Could not start {multiplayer.MOD_NAME}: {exc.message}"))
-
-    def _install_mod(self) -> None:
-        if self._mod_busy:
-            return
-        suffix = multiplayer.package_suffix(self._mod_status)
-        if not suffix:
-            Gtk.UriLauncher.new(multiplayer.RELEASES_PAGE).launch(self, None, None, None)
-            return
-        self._mod_busy = True
-        self.toast_overlay.add_toast(Adw.Toast.new("Preparing multiplayer runtime…"))
-
-        def progress(message: str) -> None:
-            GLib.idle_add(lambda: (self.toast_overlay.add_toast(Adw.Toast.new(message)), False)[1])
-
-        def worker() -> None:
-            try:
-                release = multiplayer.latest_mod_release(suffix)
-                if release is None:
-                    raise RuntimeError(f"No {multiplayer.MOD_NAME} release was found.")
-                package = multiplayer.install_mod(release, on_progress=progress)
-            except Exception as exc:  # noqa: BLE001 - shown to the player
-                GLib.idle_add(done, None, None, str(exc))
-                return
-            GLib.idle_add(done, release, package, "")
-
-        def done(release: ReleaseUpdate | None, package: Path | None, error: str) -> bool:
-            self._mod_busy = False
-            self._mod_status = multiplayer.mod_status()
-            if release is not None:
-                self._mod_release = release
-            self._refresh_mod_row()
-            if error:
-                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not install {multiplayer.MOD_NAME}: {error}"))
-            elif package is not None:
-                self._finish_mod_install(package)
-            else:
-                self.toast_overlay.add_toast(
-                    Adw.Toast.new(f"{multiplayer.MOD_NAME} {release.tag} is installed. Press Play to start.")
-                )
-            return False
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _finish_mod_install(self, package: Path) -> None:
-        """This launcher can't install packages itself here, so hand the checked download over."""
-        command = multiplayer.install_command(package)
-        dlg = Adw.AlertDialog(
-            heading=f"{multiplayer.MOD_NAME} Downloaded",
-            body=(
-                "Open it in your software center to finish installing. If that can't install it, "
-                f"run this in a terminal instead:\n\n{command}"
-            ),
-        )
-        dlg.add_response("close", "Close")
-        dlg.add_response("copy", "Copy Command")
-        dlg.add_response("open", "Open")
-        dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
-        dlg.set_default_response("open")
-
-        def on_response(_dlg, response: str) -> None:
-            if response == "open":
-                Gtk.FileLauncher.new(Gio.File.new_for_path(str(package))).launch(self, None, None, None)
-            elif response == "copy":
-                display = Gdk.Display.get_default()
-                if display is not None:
-                    display.get_clipboard().set(command)
-                self.toast_overlay.add_toast(Adw.Toast.new("Command copied. Paste it in a terminal."))
-
-        dlg.connect("response", on_response)
-        dlg.present(self)
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Multiplayer didn't start: {exc}"))
 
     def _refresh_profile_status_row(self) -> None:
         gdir = self.cfg.get("game_dir") or None
@@ -2307,9 +2151,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_window_active_changed(self, *_args) -> None:
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
-            if not self._mod_busy:
-                self._mod_status = multiplayer.mod_status()
-                self._refresh_mod_row()
 
     def _start_profile_watcher(self, proc) -> None:
         self._watched_game_proc = proc

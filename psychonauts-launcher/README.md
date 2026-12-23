@@ -38,7 +38,7 @@
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
 - **Play your way.** Stop bears and cougars from attacking, protect the harmless animals, or use cheats to unlock every ability and item, take less damage, and never run out of lives or ammo. Change enemy health and speed, gravity, or Raz's speed and size.
 - **Fix bugs in the original game.** **Fix Known Bugs** is on from the start. Turn it off or pick the fixes one by one on the **Fixes** tab.
-- **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings. On Windows it's part of the installer. On Mac and Linux the launcher downloads it the first time.
+- **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings. It's included, so there's nothing else to install.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
 
@@ -86,7 +86,7 @@ Then open **Psychonauts Launcher** from your app menu. If you use [Nebula](https
 
 ### Play Online
 
-Click **Multiplayer**. The game opens on the multiplayer menu, where you host or join a room. On Mac and Linux, the launcher offers to download multiplayer the first time. **Single Player** starts the normal game.
+Click **Multiplayer**. The game opens on the multiplayer menu, where you host or join a room. **Single Player** starts the normal game.
 
 > [!TIP]
 > Always start the game from Psychonauts Launcher. Some fixes only work when the launcher starts the game.

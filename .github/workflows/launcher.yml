@@ -3,9 +3,9 @@ name: Launcher
 on:
   push:
     branches: [main]
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'CMakeLists.txt', '.github/workflows/launcher.yml']
+    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'CMakeLists.txt', '.github/workflows/launcher.yml']
+    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
@@ -118,6 +118,11 @@ jobs:
         run: |
           clang -Wall -Wextra -o "$RUNNER_TEMP/test_symbols" tests/native/test_symbols.c
           "$RUNNER_TEMP/test_symbols"
+      - name: Check that multiplayer is inside the app
+        run: |
+          mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app/Contents"
+          test -x "$mod/MacOS/PsyCoopDX"
+          test -f "$mod/Resources/libpsycoopdx.dylib"
       - name: Take a picture of each tab
         run: |
           app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"
@@ -197,6 +202,8 @@ jobs:
           flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsychonautsLauncher.json
           flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher
           flatpak run --user io.github.coreydwillis.PsychonautsLauncher --help
+          flatpak run --user --command=psycoopdx-launcher io.github.coreydwillis.PsychonautsLauncher --help
+          flatpak run --user --command=test io.github.coreydwillis.PsychonautsLauncher -f /app/share/psycoopdx/libpsycoopdx.so
       - name: Upload Brain Tumbler Linux Flatpak
         uses: actions/upload-artifact@v7
         with:
