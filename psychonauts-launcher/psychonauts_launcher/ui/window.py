@@ -209,6 +209,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.set_content(self.toast_overlay)
 
         self._recomp_building = False
+        if not self.cfg.get("recomp_source"):
+            detected_src = recomp.auto_detect_windows_source()
+            if detected_src is not None:
+                self.cfg["recomp_source"] = str(detected_src)
+                save_launcher_config(self.cfg)
         self._recomp_readiness = recomp.check_recomp_readiness(
             Path(self.cfg.get("recomp_source", "")) if self.cfg.get("recomp_source") else None
         )
@@ -247,8 +252,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.tab_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, css_classes=["navigation-sidebar"])
         self.tab_list.set_size_request(220, -1)
         self.tab_list.connect("row-selected", self._on_tab_selected)
+        sidebar_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Find a setting…", margin_start=10, margin_end=10, margin_top=10)
+        self.search_entry.connect("search-changed", lambda e: self._on_search_changed(e.get_text()))
+        sidebar_col.append(self.search_entry)
+        sidebar_col.append(self.tab_list)
         self.sidebar = Gtk.Box()
-        self.sidebar.append(self.tab_list)
+        self.sidebar.append(sidebar_col)
         self.sidebar.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
         body = Gtk.Box()
         body.append(self.sidebar)
@@ -1058,6 +1068,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if row is not None:
             self.view_stack.set_visible_child_name(row.get_name())
 
+    def _on_search_changed(self, text: str) -> None:
+        q = (text or "").strip().lower()
+        if not q:
+            return
+        keywords = (
+            (0, ("display", "resolution", "fullscreen", "vsync", "gamma", "graphics", "lod", "fog", "fov", "shadow", "bloom", "engine", "recomp", "gog", "multiplayer", "psycoop")),
+            (1, ("camera", "control", "invert", "mouse", "gamepad", "xbox", "playstation", "switch", "deadzone", "rumble", "key", "bind")),
+            (2, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
+            (3, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
+        )
+        for tab_idx, words in keywords:
+            if any(w in q or q in w for w in words):
+                self._show_tab(tab_idx)
+                return
+
     def _show_home(self) -> None:
         self._refresh_home_status()
         self.root_stack.set_visible_child_name("home")
@@ -1102,11 +1127,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
                          margin_top=24, margin_bottom=16, margin_start=32, margin_end=32)
         title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         lbl_title = Gtk.Label(label="Brain Tumbler", xalign=0)
         lbl_title.add_css_class("bt-title")
+        lbl_ver = Gtk.Label(label=f"v{VERSION}", valign=Gtk.Align.CENTER)
+        lbl_ver.add_css_class("bt-version-pill")
+        title_row.append(lbl_title)
+        title_row.append(lbl_ver)
         lbl_sub = Gtk.Label(label="Launcher and multiplayer for Psychonauts", xalign=0)
         lbl_sub.add_css_class("bt-subtitle")
-        title_box.append(lbl_title)
+        title_box.append(title_row)
         title_box.append(lbl_sub)
         header.append(title_box)
 

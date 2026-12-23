@@ -55,7 +55,7 @@ $verCs = Join-Path $objDir "VersionInfo.generated.cs"
 using System.Reflection;
 
 [assembly: AssemblyCompany("Corey Willis")]
-[assembly: AssemblyProduct("Psychonauts Launcher")]
+[assembly: AssemblyProduct("Brain Tumbler")]
 [assembly: AssemblyVersion("$asmVer")]
 [assembly: AssemblyFileVersion("$asmVer")]
 [assembly: AssemblyInformationalVersion("$version")]
@@ -78,9 +78,9 @@ $commonSrc = Get-ChildItem "$PSScriptRoot\common\*.cs" | ForEach-Object { $_.Ful
 $launcherSrc = Get-ChildItem "$PSScriptRoot\launcher\*.cs" | ForEach-Object { $_.FullName }
 $setupSrc = Get-ChildItem "$PSScriptRoot\setup\*.cs" | ForEach-Object { $_.FullName }
 
-Write-Host "== Building PsychonautsLauncher.exe ($version)"
-$launcherExe = Join-Path $stageDir "PsychonautsLauncher.exe"
-Invoke-Checked "PsychonautsLauncher.exe" {
+Write-Host "== Building BrainTumbler.exe ($version)"
+$launcherExe = Join-Path $stageDir "BrainTumbler.exe"
+Invoke-Checked "BrainTumbler.exe" {
     & $csc @cscBase "/out:$launcherExe" $verCs @commonSrc @launcherSrc
 }
 
@@ -129,7 +129,7 @@ $payloadZip = Join-Path $objDir "payload.zip"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $payloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
-$setupName = "Psychonauts_Launcher_${version}_Windows_Setup.exe"
+$setupName = "Brain_Tumbler_${version}_Windows_Setup.exe"
 $setupExe = Join-Path $outDir $setupName
 Write-Host "== Building $setupName"
 Invoke-Checked $setupName {

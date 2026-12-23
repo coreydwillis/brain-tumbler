@@ -504,7 +504,7 @@ struct ReleaseUpdate: Equatable {
 
 /// 100% pure native Swift backend for macOS (zero Python dependency, zero Accessibility prompts).
 enum MacLauncherCore {
-    static let repo = "coreydwillis/psychonauts-launcher"
+    static let repo = "coreydwillis/psycoopdx"
     static let allowedHosts: Set<String> = [
         "github.com",
         "api.github.com",
@@ -1531,11 +1531,11 @@ enum MacLauncherCore {
     }
 
     static func checkForUpdate() async throws -> ReleaseUpdate? {
-        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: false)
+        try await findRelease(repo: repo, name: "Brain Tumbler", newerThan: "v\(currentVersion)", prereleases: false, assetPrefix: "Brain_Tumbler_")
     }
 
     /// The newest release of a repository after `newerThan`, with its disk image, or nil
-    static func findRelease(repo: String, name: String, newerThan: String, prereleases: Bool) async throws -> ReleaseUpdate? {
+    static func findRelease(repo: String, name: String, newerThan: String, prereleases: Bool, assetPrefix: String = "") async throws -> ReleaseUpdate? {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10") else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
@@ -1562,7 +1562,9 @@ enum MacLauncherCore {
                 for asset in assets {
                     let file = (asset["name"] as? String) ?? ""
                     let dl = (asset["browser_download_url"] as? String) ?? ""
-                    if file.lowercased().hasSuffix(".dmg"), isTrustedGitHubURL(dl) {
+                    if file.lowercased().hasSuffix(".dmg"),
+                       (assetPrefix.isEmpty || file.lowercased().hasPrefix(assetPrefix.lowercased())),
+                       isTrustedGitHubURL(dl) {
                         assetName = file
                         assetURL = dl
                         let digest = ((asset["digest"] as? String) ?? "").lowercased()
@@ -1587,9 +1589,9 @@ enum MacLauncherCore {
     static func installDMGUpdate(_ upd: ReleaseUpdate) async throws -> String {
         let target = Bundle.main.bundlePath.hasSuffix(".app")
             ? URL(fileURLWithPath: Bundle.main.bundlePath)
-            : URL(fileURLWithPath: "/Applications/Psychonauts Launcher.app")
-        try await installDMG(upd, appName: "Psychonauts Launcher.app", target: target)
-        return "Updated to Psychonauts Launcher \(upd.tag). Restarting…"
+            : URL(fileURLWithPath: "/Applications/Brain Tumbler.app")
+        try await installDMG(upd, appName: "Brain Tumbler.app", target: target)
+        return "Updated to Brain Tumbler \(upd.tag). Restarting…"
     }
 
     /// Downloads a release's disk image, checks it against the SHA-256 GitHub published for it and puts
@@ -1795,10 +1797,37 @@ enum SettingsReset: String {
     case gameDefaults = "Reset to Game Defaults"
 }
 
+enum BrainTumblerScreen {
+    case home
+    case chooseGame
+    case settings
+}
+
+private struct SettingSearchItem: Identifiable {
+    let title: String
+    let tab: LauncherTab
+    let keywords: String
+    var id: String { "\(tab.rawValue):\(title)" }
+
+    static let catalog: [SettingSearchItem] = [
+        .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .display, keywords: "engine recomp metal arm64 gog installer windows"),
+        .init(title: "Multiplayer (PsyCoopDX)", tab: .display, keywords: "multiplayer coop online friends psycoopdx"),
+        .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
+        .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
+        .init(title: "Enhanced Graphics (FOV, Draw Distance, Fog)", tab: .display, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur"),
+        .init(title: "Camera Behavior & Inversion", tab: .controls, keywords: "camera invert horizontal vertical auto center pitch"),
+        .init(title: "Controller Prompts & Swap A/B", tab: .controls, keywords: "controller gamepad xbox playstation switch prompts rumble deadzone"),
+        .init(title: "Keyboard & Gamepad Bindings", tab: .controls, keywords: "keyboard mouse rebind keys bindings sensitivity"),
+        .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
+        .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
+    ]
+}
+
 struct ContentView: View {
     private let displayInfo = MacDisplayModes.buildOptions()
 
-    @State private var showSettings = (Snapshot.folder != nil)
+    @State private var screen: BrainTumblerScreen = (Snapshot.folder != nil ? .settings : .home)
+    @State private var searchQuery = ""
     @State private var activeTab: LauncherTab = .display
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
@@ -1868,10 +1897,10 @@ struct ContentView: View {
             if !recompReadiness.hasSupportedWindowsExe {
                 return "Selected folder does not contain a supported Steam/GOG Psychonauts.exe."
             }
-            if !recompReadiness.missingTools.isEmpty {
-                return "Install missing build tools: \(recompReadiness.missingTools.joined(separator: ", "))."
+            if !recompReadiness.missingSystemTools.isEmpty {
+                return "Apple Command Line Tools are needed to build. Click Choose Game to install them."
             }
-            return "Click Build Apple Silicon Version under Engine to compile locally."
+            return "Click Build Apple Silicon Version under Choose Game to compile locally."
         }
         guard validGame else {
             return "Choose your Psychonauts folder or .app under Game."
@@ -1887,22 +1916,41 @@ struct ContentView: View {
     // bottom bar with the status and Play.
     var body: some View {
         Group {
-            if showSettings {
-                settingsShell
-            } else {
+            switch screen {
+            case .home:
                 BrainTumblerHomeView(
+                    version: MacLauncherCore.currentVersion,
+                    singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
+                    multiBadge: engineKind == .recomp ? "Native Engine Only" : (modApp != nil ? "PsyCoopDX Ready" : "PsyCoopDX"),
+                    statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
                     canPlayMulti: engineKind == .native && validGame,
                     onSinglePlayer: { launchFromHome(multiplayerMode: false) },
                     onMultiplayer: { launchFromHome(multiplayerMode: true) },
-                    onOpenSettings: { showSettings = true },
-                    onChangeGameCopy: {
-                        activeTab = .display
-                        showSettings = true
-                    }
+                    onOpenSettings: { screen = .settings },
+                    onChooseGame: { screen = .chooseGame }
                 )
+            case .chooseGame:
+                BrainTumblerGameChooserView(
+                    engineKind: $engineKind,
+                    nativeGameDir: $gameDir,
+                    nativeValid: validGame,
+                    windowsGameDir: $windowsGameDir,
+                    recompReadiness: recompReadiness,
+                    isBuildingRecomp: isBuildingRecomp,
+                    recompBuildLog: recompBuildLog,
+                    recompStatusIcon: recompStatusIcon,
+                    recompStatusColor: recompStatusColor,
+                    recompStatusText: recompStatusText,
+                    onChooseNative: { chooseGameDir() },
+                    onChooseWindowsOrGog: { chooseWindowsGameDir() },
+                    onBuildRecomp: { buildAppleSiliconRecomp() },
+                    onBack: { screen = .home }
+                )
+            case .settings:
+                settingsShell
             }
         }
         .onAppear {
@@ -1990,14 +2038,12 @@ struct ContentView: View {
     private func launchFromHome(multiplayerMode: Bool) {
         if multiplayerMode {
             if engineKind == .recomp {
-                activeTab = .display
-                showSettings = true
-                showToast("Multiplayer currently uses the Native macOS App engine. Switch Engine to Native macOS App to play multiplayer.")
+                screen = .chooseGame
+                showToast("Multiplayer currently uses the Native macOS App engine. Select Native macOS App to play multiplayer.")
                 return
             }
             guard validGame else {
-                activeTab = .display
-                showSettings = true
+                screen = .chooseGame
                 return
             }
             multiplayer = true
@@ -2006,8 +2052,7 @@ struct ContentView: View {
             return
         }
         if !canLaunchSelectedEngine {
-            activeTab = .display
-            showSettings = true
+            screen = .chooseGame
             return
         }
         if engineKind == .recomp {
@@ -2033,15 +2078,19 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     Text("Brain Tumbler")
                         .font(.title2.weight(.bold))
-                    StatusPill(text: "Unified Preview", tint: .orange)
+                    StatusPill(text: "v\(MacLauncherCore.currentVersion)", tint: .orange)
                 }
-                Text("Psychonauts Launcher + PsyCoopDX + Apple Silicon Recomp - v\(MacLauncherCore.currentVersion)")
+                Text("Settings, graphics, controls, fixes, and engine options")
                     .font(.subheadline)
                     .lineLimit(1)
             }
             Spacer(minLength: 12)
-            Button("Back") { showSettings = false }
-                .buttonStyle(.bordered)
+            Button {
+                screen = .home
+            } label: {
+                Label("Home", systemImage: "chevron.left")
+            }
+            .buttonStyle(.bordered)
             Menu("Menu") {
                 Button("Check for Updates") { checkUpdates(manual: true) }
                 Button("Reset to Recommended") { askReset = .recommended }
@@ -2070,8 +2119,47 @@ struct ContentView: View {
         .padding(12)
     }
 
+    private var filteredSearchItems: [SettingSearchItem] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        return SettingSearchItem.catalog.filter {
+            $0.title.lowercased().contains(q) || $0.keywords.lowercased().contains(q)
+        }
+    }
+
     private var sidebar: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
+            TextField("Find a setting…", text: $searchQuery)
+                .textFieldStyle(.roundedBorder)
+                .padding(.bottom, 6)
+
+            if !filteredSearchItems.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(filteredSearchItems) { item in
+                        Button {
+                            activeTab = item.tab
+                            searchQuery = ""
+                        } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
+                                Text(item.tab.rawValue)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.bottom, 6)
+                Divider()
+            }
+
             ForEach(LauncherTab.allCases) { tab in
                 Button {
                     activeTab = tab
@@ -2772,8 +2860,29 @@ struct ContentView: View {
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer
         let defaults = UserDefaults.standard
-        engineKind = RecompEngineKind(rawValue: defaults.string(forKey: RecompBuilder.engineDefaultsKey) ?? "") ?? .native
+        let savedEngineRaw = defaults.string(forKey: RecompBuilder.engineDefaultsKey)
+        engineKind = RecompEngineKind(rawValue: savedEngineRaw ?? "") ?? .native
         windowsGameDir = defaults.string(forKey: RecompBuilder.windowsDirDefaultsKey) ?? ""
+        if windowsGameDir.isEmpty {
+            let nativeFound = validGame
+            let hasSavedEngine = (savedEngineRaw != nil)
+            DispatchQueue.global(qos: .userInitiated).async {
+                if let detected = RecompBuilder.autoDetectWindowsSource() {
+                    let isArm64 = RecompBuilder.isAppleSiliconHost()
+                    DispatchQueue.main.async {
+                        if windowsGameDir.isEmpty {
+                            windowsGameDir = detected.path
+                            defaults.set(detected.path, forKey: RecompBuilder.windowsDirDefaultsKey)
+                            if !hasSavedEngine && !nativeFound && isArm64 {
+                                engineKind = .recomp
+                                defaults.set(RecompEngineKind.recomp.rawValue, forKey: RecompBuilder.engineDefaultsKey)
+                            }
+                            refreshRecompReadiness()
+                        }
+                    }
+                }
+            }
+        }
         refreshRecompReadiness()
         refreshMod()
         profilesFound = loaded.profilesFound
@@ -2977,7 +3086,7 @@ struct ContentView: View {
         if case .none = recompReadiness.sourceKind { return "xmark.octagon.fill" }
         if case .gogMissingParts = recompReadiness.sourceKind { return "exclamationmark.triangle.fill" }
         if case .installedFolder = recompReadiness.sourceKind, !recompReadiness.hasSupportedWindowsExe { return "xmark.octagon.fill" }
-        if !recompReadiness.missingTools.isEmpty { return "exclamationmark.triangle.fill" }
+        if !recompReadiness.missingSystemTools.isEmpty { return "exclamationmark.triangle.fill" }
         return "hammer.fill"
     }
 
@@ -2989,13 +3098,13 @@ struct ContentView: View {
         if case .none = recompReadiness.sourceKind { return .red }
         if case .gogMissingParts = recompReadiness.sourceKind { return .orange }
         if case .installedFolder = recompReadiness.sourceKind, !recompReadiness.hasSupportedWindowsExe { return .red }
-        if !recompReadiness.missingTools.isEmpty { return .orange }
+        if !recompReadiness.missingSystemTools.isEmpty { return .orange }
         return .accentColor
     }
 
     private var recompStatusText: String {
         if isBuildingRecomp {
-            return "Extracting/translating and compiling native arm64 Apple Silicon executable (1 to 2 minutes)..."
+            return "Setting up build tools, unpacking, and compiling native arm64 Apple Silicon app (1 to 2 minutes)..."
         }
         if let err = recompBuildError {
             return err
@@ -3004,7 +3113,7 @@ struct ContentView: View {
             return "Apple Silicon Metal build is ready to play (standalone native engine; multiplayer hooks in progress)."
         }
         if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Pick your Windows Steam/GOG Psychonauts folder OR your GOG offline installer (setup_psychonauts_*.exe + -1.bin + -2.bin)."
+            return "Download your GOG offline installer into Downloads (auto-detected) or pick your Windows Steam/GOG Psychonauts folder."
         }
         switch recompReadiness.sourceKind {
         case .none:
@@ -3015,15 +3124,15 @@ struct ContentView: View {
             if !recompReadiness.hasSupportedWindowsExe {
                 return "No supported Steam/GOG Psychonauts.exe found in the selected folder."
             }
-            if !recompReadiness.missingTools.isEmpty {
-                return "Missing build tools: \(recompReadiness.missingTools.joined(separator: ", ")). Install Xcode Command Line Tools and CMake (brew install cmake)."
+            if !recompReadiness.missingSystemTools.isEmpty {
+                return "Apple Command Line Tools are needed (missing \(recompReadiness.missingSystemTools.joined(separator: ", ")))."
             }
-            return "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile locally."
+            return "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile automatically."
         case .gogOfflineInstaller(let exe):
-            if !recompReadiness.missingTools.isEmpty {
-                return "Missing tools: \(recompReadiness.missingTools.joined(separator: ", ")). Install with xcode-select --install and brew install cmake innoextract."
+            if !recompReadiness.missingSystemTools.isEmpty {
+                return "Apple Command Line Tools are needed (missing \(recompReadiness.missingSystemTools.joined(separator: ", ")))."
             }
-            return "GOG offline installer detected (\(exe.lastPathComponent)). Click Build Apple Silicon Version to unpack via innoextract and compile locally."
+            return "GOG offline installer detected (\(exe.lastPathComponent)). Click Build Apple Silicon Version to unpack and build automatically."
         }
     }
 
@@ -3215,7 +3324,7 @@ struct ContentView: View {
                     showToast(msg)
                     let targetApp = Bundle.main.bundlePath.hasSuffix(".app")
                         ? Bundle.main.bundlePath
-                        : "/Applications/Psychonauts Launcher.app"
+                        : "/Applications/Brain Tumbler.app"
                     let relaunch = Process()
                     relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
                     relaunch.arguments = ["-c", "sleep 1 && open -n \"$1\"", "--", targetApp]
