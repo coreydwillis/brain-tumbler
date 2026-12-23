@@ -67,6 +67,12 @@ inline std::string menu_settings_path() {
     return dir.empty() ? std::string() : (std::filesystem::path(dir) / "in-game-menu.ini").string();
 }
 
+// The last hosting setup, which the launcher's Hosting tab reads and writes too (ui/hosting_file.h)
+inline std::string hosting_path() {
+    const std::string dir = menu_settings_dir();
+    return dir.empty() ? std::string() : (std::filesystem::path(dir) / "hosting.json").string();
+}
+
 // A second start with an invite leaves it here for the game that's already running, which takes the
 // file and deletes it. The starter sees it go and doesn't start another copy.
 inline std::string join_request_path() {

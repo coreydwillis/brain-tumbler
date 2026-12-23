@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace PsychonautsLauncher
 {
-    class LauncherForm : Form
+    partial class LauncherForm : Form
     {
         public static bool AutomaticChecks = true;
         const int W = 960, H = 700, NavW = 220, M = 20, CardW = 676;
@@ -131,6 +131,7 @@ namespace PsychonautsLauncher
             homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
             homePanel.MultiplayerClicked += () => LaunchFromHome(true);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
+            homePanel.HostClicked += () => { SetHomeVisible(false); ShowPage(HostingPageIndex); };
             homePanel.UpdateClicked += InstallUpdate;
             homePanel.WhatsNewClicked += OpenReleasePage;
             homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(5); };
@@ -144,7 +145,7 @@ namespace PsychonautsLauncher
                 // Not while a game is in front
                 onlineTimer.Tick += (o, e) => { if (ActiveForm == this) RefreshOnlinePlayers(); };
             }
-            Activated += (o, e) => { if (AutomaticChecks && !loading) { SyncProfiles(false); RefreshOnlinePlayers(); } };
+            Activated += (o, e) => { if (AutomaticChecks && !loading) { SyncProfiles(false); RefreshOnlinePlayers(); if (currentPage == HostingPageIndex) ReloadHosting(); } };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -307,6 +308,7 @@ namespace PsychonautsLauncher
             AddPage("Gameplay", Theme.GlyphPuzzle, "gameplay", BuildGameplayPage());
             AddPage("Fixes", Theme.GlyphSettings, "fixes", BuildFixesPage());
             AddPage("Launch", Theme.GlyphPlay, "launch", BuildLaunchPage());
+            AddPage("Hosting", Theme.GlyphPeople, "hosting", BuildHostingPage());
         }
 
         void BuildBottomBar()
@@ -355,6 +357,7 @@ namespace PsychonautsLauncher
                 pages[i].Visible = (i == idx);
                 navItems[i].Selected = (i == idx);
             }
+            if (idx == HostingPageIndex) ReloadHosting();
         }
 
         Surface NewPage()
@@ -1515,7 +1518,7 @@ namespace PsychonautsLauncher
         }
 
         // Multiplayer applies the settings the launcher saved, so save them before starting it
-        void PlayMultiplayer()
+        void PlayMultiplayer(bool host = false)
         {
             saveDebounce.Stop();
             SaveImmediate();
@@ -1524,8 +1527,8 @@ namespace PsychonautsLauncher
                 var exe = Multiplayer.FindExe();
                 if (exe == null)
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
-                Multiplayer.Launch(exe, tbGameDir.Text.Trim());
-                statusLabel.Text = "Opening the multiplayer menu...";
+                Multiplayer.Launch(exe, tbGameDir.Text.Trim(), host ? Hosting.FilePath : null, hostingPassword);
+                statusLabel.Text = host ? "Opening your room..." : "Opening the multiplayer menu...";
             }
             catch (Exception ex)
             {
@@ -1672,9 +1675,11 @@ namespace PsychonautsLauncher
                 saveDebounce.Stop();
                 SaveImmediate();
             }
+            if (hostingSave.Enabled) SaveHosting();
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
             onlineTimer.Dispose();
+            hostingSave.Dispose();
             base.OnFormClosed(e);
         }
     }

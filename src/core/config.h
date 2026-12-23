@@ -3,6 +3,7 @@
 #include "sync/sync_types.h"
 #include "ui/ui_scale.h"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -79,11 +80,38 @@ struct CoopConfig {
     int ui_scale = 100;               // UI Scale in percent, on top of the automatic size for the screen (src/ui/ui_scale.h)
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
     bool dedicated_server = false;    // Dedicated server: host is the authority but not a player (implies dedicated_host)
+    std::filesystem::path hosting_file; // A hosting setup to use (ui/hosting_file.h). In menu mode the menu hosts with it by itself
+    std::string hosting_error;        // Why hosting_file couldn't be used. Hosting doesn't start then
+    std::string hosting_note;         // What was left out of hosting_file
     std::string server_console;       // Folder psycoopdx-server uses for console commands and status.json
     bool discord_presence = true;     // Show "Playing Brain Tumbler" in Discord (needs the Discord desktop app)
     bool discord_invites = true;      // Add Discord's Join / Invite to Join buttons for online rooms
     std::string discord_app_id;       // Overrides the built-in Discord application (digits only)
 };
+
+// The smallest and largest value each number can have, wherever it was set
+struct NumberLimit {
+    int CoopConfig::*field;
+    int min;
+    int max;
+};
+
+inline const std::array<NumberLimit, 11>& number_limits() {
+    static constexpr std::array<NumberLimit, 11> kLimits = {{
+        {&CoopConfig::enemy_damage_pct, 0, 400},
+        {&CoopConfig::enemy_health_pct, 50, 500},
+        {&CoopConfig::enemy_speed_pct, 50, 250},
+        {&CoopConfig::gravity_pct, 25, 200},
+        {&CoopConfig::player_speed_pct, 50, 250},
+        {&CoopConfig::player_scale_pct, 50, 175},
+        {&CoopConfig::hide_time_sec, 5, 120},
+        {&CoopConfig::round_time_sec, 30, 1800},
+        {&CoopConfig::initial_seekers, 1, 3},
+        {&CoopConfig::tag_shield_sec, 0, 15},
+        {&CoopConfig::score_goal, 10, 5000},
+    }};
+    return kLimits;
+}
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
     std::string low;
@@ -205,6 +233,8 @@ inline constexpr const char* kNewServerFile =
     "; Empty makes a hard-to-guess code once and keeps it in server-room-code.txt\n"
     "room_code =\n"
     "port = 27777\n"
+    "; A hosting setup exported from Brain Tumbler, in this folder. What it says wins over this file.\n"
+    "; hosting = my-setup.json\n"
     "; Start the game again if it crashes\n"
     "restart = yes\n"
     "\n[rules]\n"
@@ -269,6 +299,7 @@ inline void apply_server_file(CoopConfig& cfg, const std::filesystem::path& path
             if (key == "name") cfg.server_name = val;
             else if (key == "host_name") cfg.player_name = val.empty() ? "Server" : val;
             else if (key == "directory") directory = val;
+            else if (key == "hosting") cfg.hosting_file = val.empty() ? std::filesystem::path() : path.parent_path() / std::filesystem::u8path(val);
             else if (key == "room_code") room_code = server_room_code(val);
             else if (key == "password" || key == "gamemode" || key == "public" || key == "port" || key == "start_level") {
                 if (!val.empty() || key == "password") apply_config_setting(cfg, key, val);
@@ -382,10 +413,13 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
 
     // After everything else, so what's in it wins
 #ifdef _WIN32
+    const wchar_t* hosting_file = _wgetenv(L"PSYCOOP_HOST_FILE");
     const wchar_t* server_file = _wgetenv(L"PSYCOOP_SERVER_FILE"); // the folder can have any letters in it
 #else
+    const char* hosting_file = std::getenv("PSYCOOP_HOST_FILE");
     const char* server_file = std::getenv("PSYCOOP_SERVER_FILE");
 #endif
+    if (hosting_file && *hosting_file) cfg.hosting_file = std::filesystem::path(hosting_file);
     if (server_file && *server_file) apply_server_file(cfg, std::filesystem::path(server_file));
     if (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout" || cfg.gamemode == "chill") {
         if (!cfg.enemies_attack_set) cfg.enemies_attack = false;
@@ -393,28 +427,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
         if (!cfg.peaceful_aggressive_animals_set) cfg.peaceful_aggressive_animals = true;
     }
 
-    if (cfg.enemy_damage_pct < 0) cfg.enemy_damage_pct = 0;
-    if (cfg.enemy_damage_pct > 400) cfg.enemy_damage_pct = 400;
-    if (cfg.enemy_health_pct < 50) cfg.enemy_health_pct = 50;
-    if (cfg.enemy_health_pct > 500) cfg.enemy_health_pct = 500;
-    if (cfg.enemy_speed_pct < 50) cfg.enemy_speed_pct = 50;
-    if (cfg.enemy_speed_pct > 250) cfg.enemy_speed_pct = 250;
-    if (cfg.gravity_pct < 25) cfg.gravity_pct = 25;
-    if (cfg.gravity_pct > 200) cfg.gravity_pct = 200;
-    if (cfg.player_speed_pct < 50) cfg.player_speed_pct = 50;
-    if (cfg.player_speed_pct > 250) cfg.player_speed_pct = 250;
-    if (cfg.player_scale_pct < 50) cfg.player_scale_pct = 50;
-    if (cfg.player_scale_pct > 175) cfg.player_scale_pct = 175;
-    if (cfg.hide_time_sec < 5) cfg.hide_time_sec = 5;
-    if (cfg.hide_time_sec > 120) cfg.hide_time_sec = 120;
-    if (cfg.round_time_sec < 30) cfg.round_time_sec = 30;
-    if (cfg.round_time_sec > 1800) cfg.round_time_sec = 1800;
-    if (cfg.initial_seekers < 1) cfg.initial_seekers = 1;
-    if (cfg.initial_seekers > 3) cfg.initial_seekers = 3;
-    if (cfg.tag_shield_sec < 0) cfg.tag_shield_sec = 0;
-    if (cfg.tag_shield_sec > 15) cfg.tag_shield_sec = 15;
-    if (cfg.score_goal < 10) cfg.score_goal = 10;
-    if (cfg.score_goal > 5000) cfg.score_goal = 5000;
+    for (const auto& l : number_limits()) cfg.*l.field = std::clamp(cfg.*l.field, l.min, l.max);
 
     return cfg;
 }

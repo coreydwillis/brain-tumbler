@@ -12,6 +12,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
     case gameplay = "Gameplay"
     case fixes = "Fixes"
     case launch = "Launch"
+    case hosting = "Hosting"
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .gameplay: return "slider.horizontal.3"
         case .fixes: return "wrench.and.screwdriver"
         case .launch: return "play.circle"
+        case .hosting: return "person.3"
         }
     }
 
@@ -34,6 +36,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .gameplay: return "4"
         case .fixes: return "5"
         case .launch: return "6"
+        case .hosting: return "7"
         }
     }
 }
@@ -1870,6 +1873,7 @@ private struct SettingSearchItem: Identifiable {
         .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
         .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
         .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .launch, keywords: "engine recomp metal arm64 gog installer windows launch arguments folder reset"),
+        .init(title: "Hosting a Multiplayer Game", tab: .hosting, keywords: "hosting multiplayer room password port rules import export json"),
     ]
 }
 
@@ -1903,6 +1907,7 @@ struct ContentView: View {
     @State private var pendingRecompCheck: DispatchWorkItem?
     @State private var extraArgs = ""
     @State private var multiplayer = false
+    @StateObject private var hosting = HostingModel()
     @State private var askReset: SettingsReset?
     @State private var profilesFound = 0
     @State private var profileNames: [String] = []
@@ -1988,6 +1993,10 @@ struct ContentView: View {
                     onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
                     onSinglePlayer: { launchFromHome(multiplayerMode: false) },
                     onMultiplayer: { launchFromHome(multiplayerMode: true) },
+                    onHostGame: {
+                        activeTab = .hosting
+                        screen = .settings
+                    },
                     onOpenSettings: { screen = .settings },
                     onChooseGame: { screen = .chooseGame }
                 )
@@ -2076,6 +2085,7 @@ struct ContentView: View {
             syncProfilesNow(showFeedback: false)
             refreshRecompReadiness()
             refreshOnlinePlayers()
+            hosting.reload()
         }
         .onReceive(onlineTimer) { _ in
             // Not while a game is in front
@@ -2106,7 +2116,7 @@ struct ContentView: View {
         }
     }
 
-    private func launchFromHome(multiplayerMode: Bool) {
+    private func launchFromHome(multiplayerMode: Bool, host: Bool = false) {
         if multiplayerMode {
             if engineKind == .recomp {
                 screen = .chooseGame
@@ -2119,7 +2129,7 @@ struct ContentView: View {
             }
             multiplayer = true
             saveImmediate()
-            playMultiplayer()
+            playMultiplayer(host: host)
             return
         }
         if !canLaunchSelectedEngine {
@@ -2315,6 +2325,12 @@ struct ContentView: View {
                 case .gameplay: gameplayTabSections
                 case .fixes: fixesTabSections
                 case .launch: launchTabSections
+                case .hosting:
+                    HostingSections(
+                        model: hosting,
+                        start: { launchFromHome(multiplayerMode: true, host: true) },
+                        notify: { showToast($0) }
+                    )
                 }
             }
             .formStyle(.grouped)
@@ -3298,17 +3314,26 @@ struct ContentView: View {
     }
 
     /// Multiplayer applies the settings the launcher saved, so save them before starting it
-    private func playMultiplayer() {
+    private func playMultiplayer(host: Bool = false) {
         saveImmediate()
         guard let app = Multiplayer.findApp() else {
             showToast("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
             return
         }
-        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir)) { error in
+        if host {
+            do {
+                try Hosting.save(hosting.setup)
+            } catch {
+                showToast("The hosting setup wasn't saved: \(error.localizedDescription)")
+                return
+            }
+        }
+        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir),
+                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password) { error in
             if let error {
                 showToast("Multiplayer didn't start: \(error.localizedDescription)")
             } else {
-                showToast("Opening the multiplayer menu…")
+                showToast(host ? "Opening your room…" : "Opening the multiplayer menu…")
             }
         }
     }
@@ -3479,6 +3504,8 @@ struct ContentView: View {
 
 @main
 struct PsychonautsLauncherApp: App {
+    init() { Hosting.runCheck() }
+
     var body: some Scene {
         WindowGroup("Brain Tumbler") {
             ContentView().frame(minWidth: 840, minHeight: 600)
