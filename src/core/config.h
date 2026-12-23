@@ -41,7 +41,7 @@ struct CoopConfig {
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
     bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors
     bool hub_warp_portal = true;      // Spawn a direct-warp Psychic Portal in Whispering Rock Main Grounds
-    bool show_story_intro = false;    // Co-op option: play Psychonauts opening story cutscene (INTRO.bik) before starting
+    bool show_story_intro = true;     // Co-op option: a new story starts with Psychonauts' opening movie (INTRO.bik)
     bool free_roam_override = false;  // Co-op option: override gated progression & unlock all 48 levels + Hub Portal
     std::string coop_save_slot;       // Optional Co-op multiplayer save slot ("slot1", "slot2", "slot3")
     int hide_time_sec = 20;           // Customizable Hide & Seek / Infection countdown seconds

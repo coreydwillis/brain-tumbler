@@ -300,6 +300,14 @@ public:
         do_string(L, cmd.c_str());
     }
 
+    void stage_story(const std::vector<WorldEvent>& story) override {
+        void* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, "__psycoop_staged_story = {} __psycoop_staged_count = 0");
+        for (const auto& ev : story) do_string(L, format_stage_story_lua(ev).c_str());
+    }
+
     std::vector<NpcSyncEntry> read_local_npc_states() override {
         void* L = active_lua_state();
         if (!L) return {};

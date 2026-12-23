@@ -209,6 +209,7 @@ std::atomic<DWORD> g_main_thread_id{0};
 std::once_flag g_config_flags_once;
 
 void tick_win32_game_frame();
+void tick_win32_movie_frame();
 
 bool patch_com_vtable_slot(void* com_obj, std::size_t slot_index, void* hook_fn, void** orig_out) {
     if (!com_obj || !hook_fn) return false;
@@ -258,6 +259,8 @@ HRESULT WINAPI hooked_d3d9_present(
         in_present_tick = true;
         tick_win32_game_frame();
         in_present_tick = false;
+    } else if (in_present_tick) {
+        tick_win32_movie_frame();
     }
     return hr;
 }
@@ -763,6 +766,14 @@ public:
         do_string(L, cmd.c_str());
     }
 
+    void stage_story(const std::vector<WorldEvent>& story) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, "__psycoop_staged_story = {} __psycoop_staged_count = 0");
+        for (const auto& ev : story) do_string(L, format_stage_story_lua(ev).c_str());
+    }
+
     std::vector<NpcSyncEntry> read_local_npc_states() override {
         lua_State* L = active_lua_state();
         if (!L) return {};
@@ -1087,6 +1098,17 @@ bool is_win_game_menu_open() {
     if (!app) return false;
     const auto* menu = *reinterpret_cast<const int* const*>(app + at->menu_offset);
     return menu && *menu == 1;
+}
+
+// The opening movie plays inside our tick and draws its own frames. This thread already holds the lock.
+void tick_win32_movie_frame() {
+    auto& s = win_rt();
+    if (!s.net.playing_movie()) return;
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+    if (dt < 0.004f) return;
+    s.last_frame = now;
+    s.net.tick_without_game(dt);
 }
 
 void tick_win32_game_frame() {

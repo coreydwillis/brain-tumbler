@@ -2049,6 +2049,13 @@ inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
            (ev.is_number ? "1" : "0") + ")";
 }
 
+// For a saved value, before the level loads
+inline std::string format_stage_story_lua(const WorldEvent& ev) {
+    return "__psycoop_stage_story('" + escape_lua_single_quoted_str(ev.scope, 32) + "', '" +
+           escape_lua_single_quoted_str(ev.key, 96) + "', '" + escape_lua_single_quoted_str(ev.value, 128) + "', " +
+           (ev.is_number ? "1" : "0") + ")";
+}
+
 // Parses newline-delimited NPC/enemy state lines produced by __psycoop_poll_npcs():
 //   "<entity_name>|<x>|<y>|<z>|<ry>|<anim>"
 inline std::vector<NpcSyncEntry> parse_npc_states_wire(const std::string& wire) {
@@ -3581,7 +3588,8 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
             SendMessage = function(...)
                 local target = arg[2]
                 local msg = arg[3]
-                if __psycoop_remote_event == 0 and __psycoop_is_synced_world_msg(msg) == 1 then
+                if __psycoop_remote_event == 0 and __psycoop_is_synced_world_msg(msg) == 1
+                   and __psycoop_starts_talk(target, msg) == 0 then
                     local tname = nil
                     if target and target ~= (Global and Global.player) then
                         if type(target) == "table" and type(target.Name) == "string" then
@@ -3706,7 +3714,7 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
             return 0
         end
         if strfind(t, "effects.", 1, 1) or strfind(t, "otherentities.", 1, 1) or strfind(t, "cutscenes.", 1, 1)
-           or strfind(t, "triggers.", 1, 1) or strfind(t, "ui.", 1, 1) then
+           or strfind(t, "triggers.", 1, 1) or strfind(t, "ui.", 1, 1) or strfind(t, ".characters.", 1, 1) then
             return 0
         end
         return 1
@@ -3715,6 +3723,7 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
     function __psycoop_apply_world_event(kind, scope, key, val, isNum)
         if not key or key == "" then return end
         if __psycoop_accept_remote_event and __psycoop_accept_remote_event(kind, key, val) ~= 1 then return end
+        if (kind == "SM" or kind == "KILL" or kind == "INV") and __psycoop_hold_for_scene(kind, scope, key, val, isNum) == 1 then return end
         __psycoop_remote_event = 1
         if kind == "S" then
             local v = val
@@ -3748,7 +3757,8 @@ R"lua(                Global.goalManager:deactivate(key)
         elseif kind == "SM" then
             if FindScriptObject and SendMessage and val ~= "" then
                 local tgt = FindScriptObject(key)
-                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar then
+                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar
+                   and __psycoop_starts_talk(tgt, val) == 0 then
                     local sender = (Global and Global.player) or tgt
                     SendMessage(sender, tgt, val, "")
                     if GamePrint then GamePrint('[psycoopdx] World sync msg: ' .. key .. ' -> ' .. val) end
@@ -3819,6 +3829,7 @@ R"lua(                Global.goalManager:deactivate(key)
     function __psycoop_mark_collected(name)
         if not name or name == "" or not FindScriptObject then return end
         if __psycoop_is_reserved_name(name) == 1 then return end
+        if __psycoop_hold_for_scene("GOT", "", name, "", 0) == 1 then return end
         local obj = FindScriptObject(name)
         if not obj then return end
         if obj == (Global and Global.player) or obj == __psycoop_local_avatar then return end
@@ -3855,6 +3866,107 @@ R"lua(                Global.goalManager:deactivate(key)
         __psycoop_game_paused = nil
         if keep or (__psycoop_local_downed or 0) == 1 then return end
         PausePlayerControls(0)
+    end
+)lua";
+
+// Joining, leaving and playing while someone is in a cutscene
+constexpr const char* kSharedLuaHelperChunkScenes = R"lua(
+    if not __psycoop_staged_story then
+        __psycoop_staged_story = {}
+        __psycoop_staged_count = 0
+    end
+
+    function __psycoop_reset_scene_hold()
+        __psycoop_scene_held = {}
+        __psycoop_scene_first = 1
+        __psycoop_scene_last = 0
+        __psycoop_scene_wait = 0
+        __psycoop_scene_releasing = 0
+        __psycoop_ended_scene_ticks = 0
+    end
+    __psycoop_reset_scene_hold()
+
+    function __psycoop_scene_playing()
+        if Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1 then return 1 end
+        return 0
+    end
+
+    -- "Activate" on a person starts their conversation, which takes over the camera and controls. It's for
+    -- the player who walked up to them. What comes of it is shared as saved values, goals and items.
+    function __psycoop_starts_talk(target, msg)
+        if msg ~= "Activate" and msg ~= "Deactivate" then return 0 end
+        if type(target) == "string" and FindScriptObject then target = FindScriptObject(target) end
+        if type(target) ~= "table" or type(target.Type) ~= "string" or not strfind or not strlower then return 0 end
+        if strfind(strlower(target.Type), ".characters.", 1, 1) then return 1 end
+        return 0
+    end
+
+    -- A scene waits for its actors and doors. Moving or removing one from outside can leave it waiting
+    -- forever, so what other players do to this level is kept until the scene is over.
+    function __psycoop_hold_for_scene(kind, scope, key, val, isNum)
+        if __psycoop_scene_releasing == 1 then return 0 end
+        if __psycoop_scene_playing() == 0 and __psycoop_scene_last < __psycoop_scene_first then return 0 end
+        __psycoop_scene_last = __psycoop_scene_last + 1
+        __psycoop_scene_held[__psycoop_scene_last] = {kind = kind, scope = scope, key = key, val = val, isNum = isNum}
+        return 1
+    end
+
+    function __psycoop_tick_scenes()
+        __psycoop_scene_releasing = 0
+        if __psycoop_scene_playing() == 1 then
+            __psycoop_scene_wait = 30 -- one scene often leads into the next
+            return
+        end
+        if __psycoop_ended_scene_ticks > 0 then
+            __psycoop_ended_scene_ticks = __psycoop_ended_scene_ticks - 1
+            -- A skipped scene can end before it gives the controls back
+            if __psycoop_ended_scene_ticks == 0 and __psycoop_controls_held ~= 1 and (__psycoop_local_downed or 0) ~= 1
+               and PausePlayerControls and ControlsArePaused and ControlsArePaused() == 1 then
+                PausePlayerControls(0)
+            end
+        end
+        if __psycoop_scene_wait > 0 then
+            __psycoop_scene_wait = __psycoop_scene_wait - 1
+            return
+        end
+        local n = 0
+        while __psycoop_scene_first <= __psycoop_scene_last and n < 16 and __psycoop_scene_playing() == 0 do
+            local e = __psycoop_scene_held[__psycoop_scene_first]
+            __psycoop_scene_held[__psycoop_scene_first] = nil
+            __psycoop_scene_first = __psycoop_scene_first + 1
+            n = n + 1
+            __psycoop_scene_releasing = 1
+            if e.kind == "GOT" then __psycoop_mark_collected(e.key)
+            else __psycoop_apply_world_event(e.kind, e.scope, e.key, e.val, e.isNum) end
+            __psycoop_scene_releasing = 0
+        end
+    end
+
+    -- For /unstuck: ends a scene that never finished and gives the controls back
+    function __psycoop_leave_scene()
+        if __psycoop_scene_playing() == 1 then
+            local cs = Global.cutsceneScript
+            __psycoop_ended_scene_ticks = 30
+            if cs.endCutscene then cs:endCutscene() end
+        elseif __psycoop_controls_held ~= 1 and (__psycoop_local_downed or 0) ~= 1 and PausePlayerControls then
+            PausePlayerControls(0)
+        end
+    end
+
+    -- The story so far, kept for __psycoop_warp_to_level to save after it starts a new game
+    function __psycoop_stage_story(scope, key, val, isNum)
+        if __psycoop_accept_remote_event("S", key, val) ~= 1 then return end
+        __psycoop_staged_count = __psycoop_staged_count + 1
+        __psycoop_staged_story[__psycoop_staged_count] = {scope = scope, key = key, val = val, isNum = isNum}
+    end
+
+    function __psycoop_apply_staged_story()
+        local i = 1
+        while i <= __psycoop_staged_count do
+            local e = __psycoop_staged_story[i]
+            __psycoop_apply_world_event("S", e.scope, e.key, e.val, e.isNum)
+            i = i + 1
+        end
     end
 )lua";
 
@@ -4393,6 +4505,8 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         if not saved then saved = {} end
         if not saved.Global then saved.Global = {} end
         saved.Global.bLoadedFromMainMenu = 1
+        -- Before the level loads, or its script starts scenes the group has already seen
+        __psycoop_apply_staged_story()
         if __psycoop_keep_cutscenes == 0 then
             if not saved.CA then saved.CA = {} end
             saved.CA.bFord2ScavengerProxPlayed = 1
@@ -5757,6 +5871,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_local_emote_override = nil
             __psycoop_spectating = 0
             __psycoop_cu_entry_done = 0
+            __psycoop_reset_scene_hold()
             PsyCoopTweakConstants = nil
             PsyCoopTweakGravityOff = 0
             if (__psycoop_tut_suppress_ticks or 0) > 0 then
@@ -5928,11 +6043,13 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                         __psycoop_skipped_cs_log[active_name] = 1
                         GamePrint('[psycoopdx] Open-world ended active cutscene: ' .. active_name)
                     end
+                    __psycoop_ended_scene_ticks = 30
                     if cs.endCutscene then cs:endCutscene()
                     elseif cs.skipCutscene then cs:skipCutscene() end
                 end
             end
         end
+        __psycoop_tick_scenes()
     end
 )lua";
 
@@ -9407,6 +9524,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk0,
     kSharedLuaHelperChunk0b,
+    kSharedLuaHelperChunkScenes,
     kSharedLuaHelperChunk1,
     kSharedLuaHelperChunk1a,
     kSharedLuaHelperChunk1b,

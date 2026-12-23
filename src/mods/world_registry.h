@@ -15,6 +15,9 @@ enum class WorldCategory : int {
     Velvetopia     = 4,
 };
 
+// Where the game puts Raz when a new story begins: the Kids' Cabins, after the opening movie
+inline constexpr const char* kStoryStartLevel = "CAKC";
+
 struct WorldDefinition {
     std::string code;          // Engine level code (e.g. "MMI1", "CAMA_NIGHT")
     std::string short_alias;   // Primary chat/autocomplete alias (e.g. "milkman")

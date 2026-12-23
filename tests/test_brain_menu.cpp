@@ -860,7 +860,7 @@ void test_character_during_jump() {
     p.frames(20); // jumping
     p.game.run("finish_jump()");
     p.frames(3); // going into the level
-    PSY_CHECK(p.game.warped == "CAMA");
+    PSY_CHECK(p.game.warped == "CAKC");
     PSY_CHECK(std::all_of(p.game.shown.begin(), p.game.shown.end(), [&](CharacterId c) { return c == milkman; }));
 }
 
@@ -885,7 +885,7 @@ void test_simple_hosting() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1);
         const CoopConfig& c = p.started[0];
-        PSY_CHECK(c.gamemode == "coop" && c.start_level == "CAMA" && c.gravity_pct == 100 && !c.friendly_fire && c.enemies_attack);
+        PSY_CHECK(c.gamemode == "coop" && c.start_level == "CAKC" && c.show_story_intro && c.gravity_pct == 100 && !c.friendly_fire && c.enemies_attack);
         PSY_CHECK(c.coop_save_slot == "slot2" && c.lobby_password == "pw" && c.server_name == "Test Camp");
         PSY_CHECK(p.menu.choices().gamemode == "hide_and_seek" && p.menu.choices().gravity_pct == 50);
     }
@@ -2006,6 +2006,46 @@ void test_online_filter() {
     std::remove(file.c_str());
 }
 
+// Joining while the host is still in the menu, or in the opening movie: wait on the brain, where Esc works
+void test_join_before_host_plays() {
+    Player host(base_config(27957));
+    host.open_advanced();
+    host.press(&OverlayKeySnapshot::enter);
+    CoopConfig cfg = base_config(27957);
+    const auto both = [&](Player& guest, int n) {
+        for (int i = 0; i < n; ++i) {
+            host.frame();
+            guest.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    };
+    const auto join = [&](Player& guest) {
+        guest.open_door(kJoinDoor);
+        guest.press(&OverlayKeySnapshot::down);
+        guest.press(&OverlayKeySnapshot::enter);
+        guest.type("127.0.0.1:27957");
+        guest.press(&OverlayKeySnapshot::enter);
+        host.game.level = "STMU";
+        both(guest, 100);
+        PSY_CHECK(guest.net.is_connected() && guest.list.subtitle == "Waiting for the host to start playing");
+        PSY_CHECK(guest.game.warped.empty() && guest.game.get("Global.levelScript.state_name") != "JumpToDoor");
+    };
+    {
+        Player guest(cfg);
+        join(guest);
+        guest.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(guest.net.role() == NetworkRole::Disconnected);
+    }
+    Player guest(cfg);
+    join(guest);
+    host.game.level = "CAKC";
+    both(guest, 30);
+    PSY_CHECK(guest.game.get("Global.levelScript.state_name") == "JumpToDoor" && guest.game.warped.empty());
+    guest.game.run("finish_jump()");
+    both(guest, 30);
+    PSY_CHECK(guest.game.warped == "CAKC");
+}
+
 void test_host_and_join() {
     Player host(base_config(27953));
     host.open_advanced();
@@ -2016,7 +2056,7 @@ void test_host_and_join() {
     PSY_CHECK(host.game.warped.empty()); // not until he's through the door
     host.game.run("finish_jump()");
     host.frames(3);
-    PSY_CHECK(host.game.warped == "CAMA" && host.game.get("picked") == "0");
+    PSY_CHECK(host.game.warped == "CAKC" && host.game.get("picked") == "0");
     host.game.level = "CAMA";
     host.frames(3);
 
@@ -2102,7 +2142,7 @@ void test_host_and_join() {
     PSY_CHECK(host.net.role() == NetworkRole::Host && host.started.size() == 2);
     // If the jump never reports back, the game still loads
     host.frames(180);
-    PSY_CHECK(host.game.warped == "CAMA");
+    PSY_CHECK(host.game.warped == "CAKC");
 
     // The host quits to the main menu: their game closes there, and they can host again
     host.game.level = "CAMA";
@@ -2261,6 +2301,7 @@ int main() {
     test_saved_rooms();
     test_room_codes();
     test_screen_keyboard();
+    test_join_before_host_plays();
     test_host_and_join();
     test_cancel_join();
     test_other_modes();

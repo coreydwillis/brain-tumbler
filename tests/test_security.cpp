@@ -847,7 +847,7 @@ int main() {
             GameModeManager gm;
             gm.set_random_roles(false);
             hnet.set_lan_broadcast_enabled(false);
-            hnet.configure_world_entry(true, false, "MMI1"); // Must be forced to CAMA in gated Co-op!
+            hnet.configure_world_entry(true, false, "MMI1"); // Gated Co-op ignores this
             hnet.configure_coop_options(false, false, "");
             PSY_CHECK(hnet.start_host(0, "GateHost"));
             PSY_CHECK(hnet.is_coop_gated());
