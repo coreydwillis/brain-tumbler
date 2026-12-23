@@ -247,12 +247,12 @@ public:
 
     void show_hud_message(const std::string& message) override {
         if (hooks_.on_hud_message) {
-            hooks_.on_hud_message(hooks_.user_data, message.c_str());
+            hooks_.on_hud_message(hooks_.user_data, without_log_tag(message).c_str());
         }
         void* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(message) + "')";
+        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(without_log_tag(message)) + "')";
         do_string(L, cmd.c_str());
     }
 

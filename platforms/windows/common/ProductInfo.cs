@@ -2,7 +2,7 @@ namespace PsyCoopDX
 {
     static partial class ProductInfo
     {
-        public const string Name = "PsyCoopDX";
+        public const string Name = "Brain Tumbler";
         public const string Kicker = "PSYCHONAUTS MULTIPLAYER";
         public const string Publisher = "Corey Willis";
         public const string RepoSlug = "coreydwillis/brain-tumbler";

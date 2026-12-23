@@ -50,7 +50,7 @@ namespace PsyCoopDX
 
             banner.Bounds = new Rectangle(Theme.S(M), Theme.S(M), Theme.S(W - 2 * M), Theme.S(96));
             banner.Paint += (o, e) => Banner.Paint(e.Graphics, banner.ClientRectangle, Theme.Window, ProductInfo.Kicker,
-                "Choose Your Game", "PsyCoopDX plays from your own copy of Psychonauts.");
+                "Choose Your Game", "Brain Tumbler plays from your own copy of Psychonauts.");
             status.Bounds = new Rectangle(Theme.S(M), 0, Theme.S(W - 2 * M), Theme.S(48));
 
             choose.Click += (o, e) => Browse();

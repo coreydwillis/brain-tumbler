@@ -1390,7 +1390,7 @@ public enum GameLauncher {
             throw NSError(
                 domain: "psycoopdx",
                 code: 5,
-                userInfo: [NSLocalizedDescriptionKey: "Missing bundled libpsycoopdx.dylib inside psycoopdx.app. Please reinstall psycoopdx."]
+                userInfo: [NSLocalizedDescriptionKey: "The multiplayer files are missing. Please reinstall Brain Tumbler."]
             )
         }
         appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL.path)")
