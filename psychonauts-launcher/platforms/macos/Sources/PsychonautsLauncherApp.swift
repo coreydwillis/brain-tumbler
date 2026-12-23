@@ -1915,7 +1915,8 @@ struct ContentView: View {
     @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: ReleaseUpdate?
     @State private var updateError: String?
-    @State private var startingGame = false
+    @State private var gameState: HomeGameState?
+    @State private var gameWatchTimer: Timer?
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
@@ -1983,6 +1984,7 @@ struct ContentView: View {
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
                     canPlayMulti: validGame,
+                    game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
@@ -2080,6 +2082,7 @@ struct ContentView: View {
             }
             profileWatchTimer?.invalidate()
             profileWatchTimer = nil
+            gameWatchTimer?.invalidate()
         }
     }
 
@@ -2097,7 +2100,7 @@ struct ContentView: View {
     }
 
     private func launchFromHome(multiplayerMode: Bool) {
-        guard !startingGame else { return } // a double click would start the game twice
+        guard gameState == nil else { return }
         if multiplayerMode {
             // Multiplayer always uses the original Mac version, also when single player uses the Recomp
             guard validGame else {
@@ -2105,25 +2108,64 @@ struct ContentView: View {
                 showToast("Multiplayer needs the original Mac version of Psychonauts. Choose it here first.")
                 return
             }
-            startingGame = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { startingGame = false }
-            multiplayer = true
-            saveImmediate()
-            playMultiplayer()
+            startFromHome(multiplayerMode: true) {
+                multiplayer = true
+                saveImmediate()
+                return playMultiplayer()
+            }
             return
         }
         if !canLaunchSelectedEngine {
             screen = .chooseGame
             return
         }
-        startingGame = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { startingGame = false }
-        if engineKind == .recomp {
-            play()
-        } else {
-            multiplayer = false
-            saveImmediate()
-            play()
+        startFromHome(multiplayerMode: false) {
+            if engineKind != .recomp {
+                multiplayer = false
+                saveImmediate()
+            }
+            return play()
+        }
+    }
+
+    /// Shows on the pressed button that the game is starting, and locks both until it closes or fails to start.
+    /// `start` returns false if it already showed why the game can't start.
+    private func startFromHome(multiplayerMode: Bool, start: @escaping () -> Bool) {
+        gameState = HomeGameState(
+            multiplayer: multiplayerMode, playing: false,
+            status: multiplayerMode ? "Opening the multiplayer menu…" : "Starting Psychonauts…"
+        )
+        DispatchQueue.main.async { // after the button has been drawn
+            if !GameProcess.isRunning(), !start() {
+                gameState = nil
+                return
+            }
+            let started = Date()
+            var lastSeen = started
+            var seen = false
+            gameWatchTimer?.invalidate()
+            gameWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { timer in
+                let playing = gameState?.playing ?? false
+                if GameProcess.isRunning() {
+                    seen = true
+                    lastSeen = Date()
+                    if !playing, GameProcess.hasOpened() || Date().timeIntervalSince(started) > 20 {
+                        gameState = HomeGameState(multiplayer: multiplayerMode, playing: true, status: "Psychonauts is running")
+                    }
+                    return
+                }
+                // Steam can close the game and start it again, so wait a little before giving up
+                let wait: TimeInterval = playing ? 2 : seen ? 8 : multiplayerMode ? 60 : 20
+                guard Date().timeIntervalSince(lastSeen) >= wait else { return }
+                timer.invalidate()
+                gameWatchTimer = nil
+                gameState = nil
+                if !playing {
+                    showToast(seen
+                        ? "Psychonauts closed before it opened. Try again, or try other settings."
+                        : "Psychonauts didn't start. Check your copy under Choose Game, then try again.")
+                }
+            }
         }
     }
 
@@ -3291,27 +3333,31 @@ struct ContentView: View {
     }
 
     /// Multiplayer applies the settings the launcher saved, so save them before starting it
-    private func playMultiplayer() {
+    private func playMultiplayer() -> Bool {
         saveImmediate()
         guard let app = Multiplayer.findApp() else {
             showToast("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
-            return
+            return false
         }
         Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir)) { error in
             if let error {
+                gameWatchTimer?.invalidate()
+                gameState = nil
                 showToast("Multiplayer didn't start: \(error.localizedDescription)")
             } else {
                 showToast("Opening the multiplayer menu…")
             }
         }
+        return true
     }
 
-    private func play() {
+    @discardableResult
+    private func play() -> Bool {
         if engineKind == .recomp {
             let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 showToast("Choose your Windows Steam/GOG Psychonauts folder first.")
-                return
+                return false
             }
             do {
                 let b: (Bool) -> String = { $0 ? "true" : "false" }
@@ -3366,10 +3412,11 @@ struct ContentView: View {
                 activateGame()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+                return true
             } catch {
                 showToast(error.localizedDescription)
+                return false
             }
-            return
         }
         do {
             let pid = try MacLauncherCore.launchGame(
@@ -3391,8 +3438,10 @@ struct ContentView: View {
             activateGame()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+            return true
         } catch {
             showToast(error.localizedDescription)
+            return false
         }
     }
 

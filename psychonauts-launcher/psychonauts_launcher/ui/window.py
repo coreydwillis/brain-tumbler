@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 import threading
+import time
 
 import gi
 
@@ -205,6 +206,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
+        self._game_status = ""  # while the game starts or runs
         self._profile_note = "Auto-sync ready"
         self._loading = False
         self._watched_game_proc = None
@@ -1250,14 +1252,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             text_box.append(t_lbl)
             text_box.append(s_lbl)
             box.append(text_box)
-            btn.set_child(box)
+            # Shown in the corner while the game starts or runs
+            btn.busy_box = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.END,
+                                   margin_bottom=28, visible=False)
+            btn.busy_box.add_css_class("bt-card-badge")
+            btn.busy_spinner = Gtk.Spinner()
+            btn.busy_label = Gtk.Label()
+            btn.busy_box.append(btn.busy_spinner)
+            btn.busy_box.append(btn.busy_label)
+            overlay = Gtk.Overlay(child=box)
+            overlay.add_overlay(btn.busy_box)
+            btn.set_child(overlay)
             btn.connect("clicked", lambda *_: on_click())
             return btn
 
-        cards.append(make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
-                                    lambda: self._play_from_home(multiplayer_mode=False)))
-        cards.append(make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
-                                    lambda: self._play_from_home(multiplayer_mode=True)))
+        self.home_single = make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
+                                          lambda: self._play_from_home(multiplayer_mode=False))
+        self.home_multi = make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
+                                         lambda: self._play_from_home(multiplayer_mode=True))
+        cards.append(self.home_single)
+        cards.append(self.home_multi)
         center.append(cards)
         self.home_cards = cards
 
@@ -1284,6 +1298,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _refresh_home_status(self) -> None:
         if not hasattr(self, "home_status_title"):
+            return
+        if self._game_status:
+            self.home_status_title.set_label(self._game_status)
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if mode == recomp.EngineMode.RECOMP:
@@ -1321,32 +1338,76 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     Adw.Toast.new("Multiplayer needs the original Linux version of Psychonauts. Choose its folder here first.")
                 )
                 return
-            self._pause_play_buttons()
             self._save_from_ui()
             self._save_launcher_opts()
             self._save_controls_and_fixes()
             self._save_enhanced_graphics()
             self._save_gameplay()
-            self._play_multiplayer(gdir)
+            self._start_from_home(True, lambda: self._play_multiplayer(gdir))
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
                 self._show_settings(5)
                 return
-            self._pause_play_buttons()
-            self._on_play()
+            self._start_from_home(False, self._on_play)
             return
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self._show_settings(5)
             return
-        self._pause_play_buttons()
-        self._on_play()
+        self._start_from_home(False, self._on_play)
 
-    def _pause_play_buttons(self) -> None:
-        """Ignores the big buttons for a moment, so a double click doesn't start the game twice."""
+    def _start_from_home(self, multiplayer_mode: bool, start) -> None:
+        """Shows on the pressed button that the game is starting, and locks both until it closes or fails to start."""
+        status = "Opening the multiplayer menu…" if multiplayer_mode else "Starting Psychonauts…"
+        self._set_game_state(multiplayer_mode, "Starting…", status, spin=True)
+
+        def begin() -> bool:
+            proc = start()
+            if proc is None:
+                self._clear_game_state()
+                return False
+            started = time.monotonic()
+            playing = False
+
+            def watch() -> bool:
+                nonlocal playing
+                if proc.poll() is None:
+                    if not playing and time.monotonic() - started > 8:
+                        playing = True
+                        self._set_game_state(multiplayer_mode, "Running", "Psychonauts is running", spin=False)
+                    return True
+                self._clear_game_state()
+                if not playing and proc.returncode != 0:
+                    self.toast_overlay.add_toast(Adw.Toast.new("Psychonauts closed before it opened. Try again, or try other settings."))
+                return False
+
+            GLib.timeout_add(500, watch)
+            return False
+
+        GLib.timeout_add(50, begin)  # after the button has been drawn
+
+    def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
         self.home_cards.set_sensitive(False)
-        GLib.timeout_add_seconds(4, lambda: (self.home_cards.set_sensitive(True), False)[1])
+        for card, multi in ((self.home_single, False), (self.home_multi, True)):
+            pressed = multi == multiplayer_mode
+            card.busy_box.set_visible(pressed)
+            card.busy_label.set_label(badge)
+            card.busy_spinner.set_visible(spin)
+            card.busy_spinner.set_spinning(spin and pressed)
+            if pressed:
+                card.add_css_class("bt-busy")
+        self._game_status = status
+        self._refresh_home_status()
+
+    def _clear_game_state(self) -> None:
+        self._game_status = ""
+        for card in (self.home_single, self.home_multi):
+            card.busy_box.set_visible(False)
+            card.busy_spinner.set_spinning(False)
+            card.remove_css_class("bt-busy")
+        self.home_cards.set_sensitive(True)
+        self._refresh_home_status()
 
     def _on_engine_changed(self) -> None:
         mode = recomp.EngineMode.RECOMP if self.engine_row.get_selected() == 1 else recomp.EngineMode.NATIVE
@@ -2225,7 +2286,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         folder.mkdir(parents=True, exist_ok=True)
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
 
-    def _on_play(self) -> None:
+    def _on_play(self):
+        """Starts single player. Returns its process, or None if it didn't start."""
         self._save_from_ui()
         self._save_launcher_opts()
         self._save_controls_and_fixes()
@@ -2272,13 +2334,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 env_overrides["PSY_RECOMP_GAMMA"] = f"{s.gamma_correction:.4f}"
                 raw_args = (self.cfg.get("extra_args") or "").strip()
                 extra_list = shlex.split(raw_args) if raw_args else []
-                recomp.launch_recomp(
+                proc = recomp.launch_recomp(
                     Path(src),
                     display_settings_ini=ini_text,
                     env_overrides=env_overrides,
                     extra_args=extra_list,
                 )
                 self.toast_overlay.add_toast(Adw.Toast.new("Launching Linux Recomp (Vulkan)…"))
+                return proc
             except Exception as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
             return
@@ -2301,13 +2364,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
+            return proc
         except Exception as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
 
     # ------------------------------------------------------------------
     # Multiplayer
     # ------------------------------------------------------------------
-    def _play_multiplayer(self, game_dir: str) -> None:
+    def _play_multiplayer(self, game_dir: str):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(
@@ -2315,8 +2379,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
             return
         try:
-            self._start_profile_watcher(multiplayer.launch(program, game_dir))
+            proc = multiplayer.launch(program, game_dir)
+            self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
+            return proc
         except OSError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Multiplayer didn't start: {exc}"))
 
