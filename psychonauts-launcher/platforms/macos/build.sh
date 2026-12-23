@@ -70,7 +70,7 @@ done
 # Verify bundled tools and dylibs are completely self-contained (no Homebrew/local refs, no missing libs)
 verify_macho_deps() {
     target="$1"
-    if otool -L "$target" | tail -n +2 | grep -E "^\s*(/opt/homebrew|/usr/local)/"; then
+    if otool -L "$target" | tail -n +2 | grep -E "^[[:space:]]*(/opt/homebrew|/usr/local)/"; then
         echo "ERROR: $target still references non-system dylibs" >&2
         exit 1
     fi

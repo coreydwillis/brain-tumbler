@@ -363,6 +363,12 @@ enum RecompBuilder {
         let gameData = extractedGameDataURL(appSupport: appSupport)
         let toolsDir = toolsRootURL(caches: caches)
         let bundledDir = bundledToolsDir()?.path ?? ""
+        let isGogSource: String
+        if case .gogOfflineInstaller = detectSource(at: windowsSource) {
+            isGogSource = "1"
+        } else {
+            isGogSource = "0"
+        }
 
         DispatchQueue.global(qos: .userInitiated).async {
             let script = """
@@ -375,6 +381,7 @@ enum RecompBuilder {
             TOOLS_DIR="$6"
             BUNDLED_DIR="$7"
             EXPECTED_SHA256="$8"
+            IS_GOG_SOURCE="$9"
 
             export PATH="$TOOLS_DIR/cmake/CMake.app/Contents/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
             if [ -n "$BUNDLED_DIR" ] && [ -d "$BUNDLED_DIR" ]; then
@@ -416,14 +423,16 @@ enum RecompBuilder {
             fi
 
             # If a previous GOG extraction failed partway, wipe stale tmp/partial files before retrying
-            if [ -f "$SOURCE_PATH" ] && [ ! -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
-                rm -rf "$EXTRACT_DIR"
-                mkdir -p "$EXTRACT_DIR"
-            elif [ -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
-                CUR_SHA="$(shasum -a 256 "$EXTRACT_DIR/Psychonauts.exe" | awk '{print $1}')"
-                if [ "$CUR_SHA" != "$EXPECTED_SHA256" ]; then
+            if [ "$IS_GOG_SOURCE" = "1" ]; then
+                if [ ! -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
                     rm -rf "$EXTRACT_DIR"
                     mkdir -p "$EXTRACT_DIR"
+                else
+                    CUR_SHA="$(shasum -a 256 "$EXTRACT_DIR/Psychonauts.exe" | awk '{print $1}')"
+                    if [ "$CUR_SHA" != "$EXPECTED_SHA256" ]; then
+                        rm -rf "$EXTRACT_DIR"
+                        mkdir -p "$EXTRACT_DIR"
+                    fi
                 fi
             fi
 
@@ -443,7 +452,7 @@ enum RecompBuilder {
                 echo "Error: expected arm64 binary at $OUT_BIN" >&2
                 exit 1
             fi
-            codesign --force --sign - "$OUT_BIN" >/dev/null 2>&1 || true
+            codesign --force --sign - "$OUT_BIN"
             """
 
             let process = Process()
@@ -451,7 +460,7 @@ enum RecompBuilder {
             process.arguments = [
                 "-c", script, "--",
                 decompRepo.path, windowsSource.path, outputBin.path, gameData.path,
-                pinnedDecompCommit, toolsDir.path, bundledDir, expectedWindowsExeSHA256
+                pinnedDecompCommit, toolsDir.path, bundledDir, expectedWindowsExeSHA256, isGogSource
             ]
 
             let pipe = Pipe()
