@@ -67,7 +67,7 @@ namespace PsychonautsLauncher
         // The newest PsyCoopDX release with its Windows installer, or null
         public static ReleaseUpdateInfo LatestRelease()
         {
-            return LauncherCore.FindRelease(RepoSlug, "", false);
+            return LauncherCore.FindRelease(RepoSlug, "", false, "PsyCoopDX_");
         }
 
         // Downloads the installer, checks it against the SHA-256 GitHub published for it and runs it.

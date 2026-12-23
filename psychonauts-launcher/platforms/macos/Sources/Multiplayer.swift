@@ -40,7 +40,7 @@ enum Multiplayer {
     }
 
     static func latestRelease() async throws -> ReleaseUpdate? {
-        try await MacLauncherCore.findRelease(repo: repo, name: modName, newerThan: "", prereleases: false)
+        try await MacLauncherCore.findRelease(repo: repo, name: modName, newerThan: "", prereleases: false, assetPrefix: "PsyCoopDX_")
     }
 
     /// Downloads the disk image, checks it against the SHA-256 GitHub published for it and installs the app.

@@ -136,7 +136,8 @@ public enum Updates {
                        let u = URL(string: dl),
                        isTrustedGitHubURL(u) {
                         let safeName = safeAssetFilename(rawName, fallback: "")
-                        if !safeName.isEmpty && safeName.lowercased().hasSuffix(".dmg") {
+                        // The repository also holds Brain Tumbler's files, which aren't updates for this app.
+                        if safeName.lowercased().hasPrefix("psycoopdx_") && safeName.lowercased().hasSuffix(".dmg") {
                             assetName = safeName
                             assetURL = u
                             if let digest = a["digest"] as? String,

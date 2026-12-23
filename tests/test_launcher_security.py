@@ -1149,6 +1149,16 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("__psycoop_is_passive_animal", bridge)
         self.assertIn("__psycoop_is_aggressive_animal", bridge)
 
+    def test_updater_ignores_the_other_app_in_the_repository(self) -> None:
+        from psycoopdx_launcher import updater
+
+        base = "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/"
+        names = ["Brain_Tumbler_9.9.9_Linux.flatpak", "PsyCoopDX_9.9.9_Linux.flatpak"]
+        assets = [{"name": n, "browser_download_url": base + n} for n in names]
+        upd = updater.parse_latest_release([{"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
+        assert upd is not None
+        self.assertEqual(upd.asset_name, names[1])
+
     def test_updater_sha256_digest_parsing_and_verification(self) -> None:
         import hashlib
         import io

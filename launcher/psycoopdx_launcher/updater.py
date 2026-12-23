@@ -139,7 +139,8 @@ def parse_latest_release(
                 sums_url = dl
             elif name == "SHA256SUMS.sig":
                 sig_url = dl
-            elif not asset_name and name and name.lower().endswith(want_suffix):
+            # The repository also holds Brain Tumbler's files, which aren't updates for this app.
+            elif not asset_name and name.lower().startswith("psycoopdx") and name.lower().endswith(want_suffix):
                 asset_name = name
                 asset_url = dl
                 digest = str(asset.get("digest") or "").strip()

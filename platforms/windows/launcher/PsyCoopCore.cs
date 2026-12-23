@@ -1366,7 +1366,9 @@ namespace PsyCoopDX
                     if (!IsTrustedUrl(dl)) continue;
                     if (name == "SHA256SUMS") info.SumsUrl = dl;
                     else if (name == "SHA256SUMS.sig") info.SigUrl = dl;
-                    else if (string.IsNullOrEmpty(info.AssetUrl) && name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase))
+                    // The repository also holds Brain Tumbler's files, which aren't updates for this app.
+                    else if (string.IsNullOrEmpty(info.AssetUrl) && name.StartsWith("PsyCoopDX_", StringComparison.OrdinalIgnoreCase)
+                        && name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         var digest = MiniJson.Str(a, "digest", "") ?? "";
                         info.AssetName = name;
