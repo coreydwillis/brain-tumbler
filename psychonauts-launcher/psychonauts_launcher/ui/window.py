@@ -54,6 +54,7 @@ from ..core.graphics import (  # noqa: E402
     load_enhanced_graphics,
 )
 from ..core import flatpak, multiplayer, recomp  # noqa: E402
+from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -186,7 +187,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.has_system_openal = system_openal_32bit_available()
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
-        if first_start and self.monitor_size:
+        self._picked_size = first_start or not display_settings_path().is_file()
+        if self._picked_size and self.monitor_size:
             self.settings.screen_width, self.settings.screen_height = self.monitor_size
         self.fixes = load_modernization_fixes(self.cfg)
         self.enhanced_graphics = load_enhanced_graphics(self.cfg)
@@ -1031,6 +1033,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._add_tab(launch_page, "launch", "Launch", "media-playback-start-symbolic")
 
         self._populate_ui()
+        self.connect("realize", self._on_realize)
         self._check_updates_async(manual=False)
 
     def _make_binding_handler(self, action_key: str, *, gamepad: bool):
@@ -2143,20 +2146,61 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
 
     @staticmethod
-    def _detect_monitor_size() -> tuple[int, int] | None:
-        try:
-            display = Gdk.Display.get_default()
-            if not display:
-                return None
-            monitors = display.get_monitors()
-            if monitors.get_n_items() == 0:
-                return None
-            mon = monitors.get_item(0)
-            geom = mon.get_geometry()
-            scale = max(1, int(round(mon.get_scale_factor())))
-            return (int(geom.width * scale), int(geom.height * scale))
-        except Exception:
-            return None
+    def _monitors() -> list[Gdk.Monitor]:
+        display = Gdk.Display.get_default()
+        return list(display.get_monitors()) if display else []
+
+    @staticmethod
+    def _monitor_pixels(monitor: Gdk.Monitor) -> tuple[int, int]:
+        geom = monitor.get_geometry()
+        return real_size(geom.width, geom.height, monitor.get_scale(), read_screen_modes())
+
+    def _detect_monitor_size(self) -> tuple[int, int] | None:
+        monitors = self._monitors()
+        return self._monitor_pixels(monitors[0]) if monitors else None
+
+    def _on_realize(self, *_args) -> None:
+        surface = self.get_surface()
+        handler = 0
+
+        def on_enter(_surface, monitor: Gdk.Monitor) -> None:
+            surface.disconnect(handler)
+            self._use_window_monitor(monitor)
+            self._correct_old_resolution()
+
+        handler = surface.connect("enter-monitor", on_enter)
+
+    def _use_window_monitor(self, monitor: Gdk.Monitor) -> None:
+        """With several screens, the right size is that of the one the launcher opened on."""
+        previous = self.monitor_size
+        self.monitor_size = self._monitor_pixels(monitor)
+        current = (self.settings.screen_width, self.settings.screen_height)
+        if self._picked_size and current == previous and current != self.monitor_size:
+            self.settings.screen_width, self.settings.screen_height = self.monitor_size
+            self._populate_ui()
+
+    def _correct_old_resolution(self) -> None:
+        """Replaces a size that an older version worked out wrong. Runs once, so a size picked later stays."""
+        if self.cfg.get("resolution_checked"):
+            return
+        self.cfg["resolution_checked"] = True
+        if self._picked_size:
+            return
+        saved = (self.settings.screen_width, self.settings.screen_height)
+        monitors = self._monitors()
+        was_wrong = any(
+            is_old_wrong_size(saved, m.get_geometry().width, m.get_geometry().height, m.get_scale_factor())
+            for m in monitors
+        )
+        if was_wrong and saved not in [self._monitor_pixels(m) for m in monitors]:
+            width, height = self.monitor_size
+            self.settings.screen_width, self.settings.screen_height = width, height
+            save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
+            self._populate_ui()
+            self.toast_overlay.add_toast(
+                Adw.Toast.new(f"Resolution changed to {width} × {height} to match your screen")
+            )
+        save_launcher_config(self.cfg)
 
     def _choose_game_dir(self) -> None:
         dialog = Gtk.FileDialog(title="Choose Psychonauts Folder")
