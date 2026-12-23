@@ -171,22 +171,25 @@ def read(path: Path, current: dict[str, Any] | None = None) -> tuple[dict[str, A
         raise HostingError("The file isn't JSON.") from None
 
 
-def to_text(setup: dict[str, Any], password: str = "", *, with_room_code: bool = True) -> str:
+def _fields(setup: dict[str, Any], with_room_code: bool = True) -> dict[str, Any]:
     out: dict[str, Any] = {"format": FORMAT, "version": VERSION}
     for key in defaults():
         if key != "rules" and (key != "room_code" or with_room_code):
             out[key] = setup[key]
-    if password:
-        out["password"] = password
     out["rules"] = {key: setup["rules"][key] for key in RULES}
-    return json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+    return out
 
 
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(text, encoding="utf-8")
-    temp.replace(path)
+def to_text(fields: dict[str, Any]) -> str:
+    return json.dumps(fields, indent=2, ensure_ascii=False) + "\n"
+
+
+def export_text(setup: dict[str, Any], password: str = "", *, with_room_code: bool = True) -> str:
+    """For a file the player chose. It has the password only when they asked for that."""
+    fields = _fields(setup, with_room_code)
+    if password:
+        fields["password"] = password
+    return to_text(fields)
 
 
 def load() -> dict[str, Any]:
@@ -201,4 +204,8 @@ def load() -> dict[str, Any]:
 
 def save(setup: dict[str, Any]) -> None:
     """Never with the password, which isn't kept anywhere."""
-    write(hosting_path(), to_text(setup))
+    path = hosting_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(to_text(_fields(setup)), encoding="utf-8")
+    temp.replace(path)

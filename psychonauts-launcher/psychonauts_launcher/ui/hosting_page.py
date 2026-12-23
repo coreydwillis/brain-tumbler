@@ -279,7 +279,7 @@ class HostingPage(Adw.PreferencesPage):
         dialog.present(self)
 
     def _save_as(self, private: bool) -> None:
-        text = hosting.to_text(self.setup, self.password if private else "", with_room_code=private)
+        text = hosting.export_text(self.setup, self.password if private else "", with_room_code=private)
 
         def chosen(dialog, result) -> None:
             try:

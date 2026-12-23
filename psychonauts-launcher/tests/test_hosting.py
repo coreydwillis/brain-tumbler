@@ -36,11 +36,11 @@ class TestHosting(IsolatedHome, unittest.TestCase):
 
     def test_export_leaves_out_private_settings(self) -> None:
         setup = hosting.defaults() | {"room_code": "CAMP-RAZ", "room_name": "Café"}
-        shared = json.loads(hosting.to_text(setup, with_room_code=False))
+        shared = json.loads(hosting.export_text(setup, with_room_code=False))
         self.assertNotIn("password", shared)
         self.assertNotIn("room_code", shared)
         self.assertEqual(shared["room_name"], "Café")
-        back, skipped = hosting.parse(hosting.to_text(setup, "secret"))
+        back, skipped = hosting.parse(hosting.export_text(setup, "secret"))
         self.assertEqual((back.pop("password"), skipped), ("secret", []))
         self.assertEqual(back, setup)
 
@@ -82,7 +82,7 @@ class TestHosting(IsolatedHome, unittest.TestCase):
         with patch.object(multiplayer.subprocess, "Popen") as popen:
             multiplayer.launch(Path("psycoopdx-launcher"), "/games/My Game", Path("/tmp/hosting.json"), "secret")
         command = popen.call_args.args[0]
-        self.assertEqual(command, ["psycoopdx-launcher", "--game-dir", "/games/My Game", "--host", "/tmp/hosting.json"])
+        self.assertEqual(command, ["psycoopdx-launcher", "--game-dir", "/games/My Game", "--host", str(Path("/tmp/hosting.json"))])
         self.assertEqual(popen.call_args.kwargs["env"]["PSYCOOP_HOST_PASSWORD"], "secret")
 
 
