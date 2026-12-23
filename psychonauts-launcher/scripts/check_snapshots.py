@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 import struct
 
-PAGES = ['display', 'controls', 'gameplay', 'fixes']
+PAGES = ['display', 'graphics', 'controls', 'gameplay', 'fixes', 'launch']
 
 def main():
     parser = argparse.ArgumentParser()

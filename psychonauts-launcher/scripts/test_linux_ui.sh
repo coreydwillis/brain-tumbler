@@ -24,18 +24,18 @@ for attempt in {1..30}; do
             cat captures/application.log
             exit 1
         fi
-        # Ctrl+2 opens the second tab
+        # Ctrl+2 opens the second tab (Graphics)
         xdotool windowfocus "$window"
         xdotool key ctrl+2
         sleep 2
-        import -window "$window" captures/linux-controls.png
-        if cmp -s captures/linux.png captures/linux-controls.png; then
+        import -window "$window" captures/linux-graphics.png
+        if cmp -s captures/linux.png captures/linux-graphics.png; then
             echo "Ctrl+2 didn't change the tab"
             exit 1
         fi
-        # Ctrl+3 and Ctrl+4 open the other two
-        last=captures/linux-controls.png
-        for tab in 3:gameplay 4:fixes; do
+        # Ctrl+3..6 open the remaining tabs
+        last=captures/linux-graphics.png
+        for tab in 3:controls 4:gameplay 5:fixes 6:launch; do
             xdotool key "ctrl+${tab%%:*}"
             sleep 2
             import -window "$window" "captures/linux-${tab#*:}.png"
