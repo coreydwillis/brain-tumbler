@@ -1562,6 +1562,42 @@ void test_online_filter() {
     room("MILK-202", 8, "hide_and_seek", "MMI1", "0", "Full Milkman");
     room("LOCK-303", 5, "tag", "CAMA", "1", "Locked Tag");
     {
+        // Changing the server while its rooms are loading doesn't show them as the new server's.
+        Player p(cfg);
+        p.open_door(kJoinDoor);   // asks, and gets no answer yet
+        PSY_CHECK(p.list.items.size() == 7);
+        p.press(&OverlayKeySnapshot::escape);
+        p.frames(4);
+        p.open_door(kPlayerDoor);
+        const auto go_to = [&](const std::string& item) {
+            PSY_CHECK(!p.list.items.empty());
+            for (int i = 0; i < 20 && p.list.items[static_cast<std::size_t>(p.list.selected_index)].rfind(item, 0) != 0; ++i) {
+                p.press(&OverlayKeySnapshot::down);
+            }
+            PSY_CHECK(p.list.items[static_cast<std::size_t>(p.list.selected_index)].rfind(item, 0) == 0);
+            p.press(&OverlayKeySnapshot::enter);
+        };
+        go_to("Options");
+        go_to("PsyNet Server");
+        p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        p.type("127.0.0.1:9");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.menu.choices().relay_port == 9);
+        for (int i = 0; i < 40; ++i) {   // the old server answers now
+            relay.poll_once();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::escape);
+        p.frames(4);
+        p.open_door(kJoinDoor);
+        for (int i = 0; i < 40; ++i) {
+            p.frame();
+            PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE" && p.list.items.size() == 7);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    {
         Player p(cfg, 1, file);
         p.open_door(kJoinDoor);
         for (int i = 0; i < 400 && p.list.items.size() < 10; ++i) {

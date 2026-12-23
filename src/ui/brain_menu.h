@@ -1654,6 +1654,7 @@ private:
         online_refresh_sec_ -= dt;
         if (!online_query_.valid() && online_refresh_sec_ <= 0.0f) {
             online_refresh_sec_ = kOnlineRefreshSec;
+            online_asked_ = cfg_.relay_host + ":" + std::to_string(cfg_.relay_port);
             try {
                 online_query_ = std::async(std::launch::async, query_online_lobbies, cfg_.relay_host, cfg_.relay_port);
             } catch (const std::system_error&) {
@@ -1663,6 +1664,10 @@ private:
         if (!online_query_.valid() || online_query_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
 
         OnlineLobbyList updated = online_query_.get();
+        if (online_asked_ != cfg_.relay_host + ":" + std::to_string(cfg_.relay_port)) {
+            online_refresh_sec_ = 0.0f;   // the server changed while its list was loading, so ask the new one
+            return;
+        }
         // Keep the cursor on the same room, or on Back, as the list changes.
         const std::vector<std::size_t> before = visible_online();
         const int index = selected_ - first_online_row();
@@ -2058,6 +2063,7 @@ private:
     std::string session_host_;             // the PsyNet room this session is in, if any
     std::string session_room_;
     std::future<OnlineLobbyList> online_query_;
+    std::string online_asked_;   // the server it asked
     OnlineLobbyList online_games_;
     std::string online_search_; // not saved: a new session starts with every game
     int online_show_ = 0;       // index into kShowLabels
