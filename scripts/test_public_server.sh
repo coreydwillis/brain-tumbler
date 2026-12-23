@@ -24,15 +24,35 @@ play() { # name door keys frames
         --command=psycoopdx-launcher "$app" --game-dir "$game" > "$out/$1.txt" 2>&1 || echo "$1 stopped with an error"
     cat "$home/.local/share/psycoopdx/game-standby.log" >> "$out/$1.txt" || true
 }
+code_in() { sed -n "s/.*$2 \([A-Z0-9-]*\).*/\1/p" "$1" 2>/dev/null | head -1; }
+
 play host 3 120:13 2400 &
-sleep 18
-# Down five times to the first room, then Enter
-play join 1 240:274,250:274,260:274,270:274,280:274,300:13 1200
+code=
+for _ in $(seq 30); do
+    code=$(code_in "$HOME/Games/PsyNetTest/host/.local/share/psycoopdx/game-standby.log" "PsyNet online room ready:")
+    [ -n "$code" ] && break
+    sleep 1
+done
+if [ -n "$code" ]; then
+    # Search the list for this room's code, so nobody else's room is ever joined:
+    # down to Search, Enter, the code, Enter, then down past Show and Sort to the only room left
+    keys=240:274,250:274,260:13
+    at=280
+    for ((i = 0; i < ${#code}; i++)); do
+        char=${code:i:1}
+        keys+=,$at:$(printf %d "'${char,,}")
+        at=$((at + 10))
+    done
+    keys+=,$at:13,$((at + 20)):274,$((at + 30)):274,$((at + 40)):274,$((at + 60)):13
+    play join 1 "$keys" 1200
+fi
 wait
+touch "$out/join.txt"
 for name in host join; do
     echo "== $name"
     cat "$out/$name.txt"
 done
-grep -q "PsyNet online room ready" "$out/host.txt" || { echo "FAILED: the host's room never opened"; exit 1; }
-grep -q "Connected to lobby" "$out/join.txt" || { echo "FAILED: the other player couldn't find or join the room"; exit 1; }
-echo "ok: hosted, listed and joined through the real server"
+[ -n "$code" ] || { echo "FAILED: the host's room never opened"; exit 1; }
+[ "$(code_in "$out/join.txt" "Joining PsyNet room")" = "$code" ] || { echo "FAILED: $code wasn't in the public list"; exit 1; }
+grep -q "Connected to lobby" "$out/join.txt" || { echo "FAILED: the other player couldn't join $code"; exit 1; }
+echo "ok: hosted, listed and joined $code through the real server"
