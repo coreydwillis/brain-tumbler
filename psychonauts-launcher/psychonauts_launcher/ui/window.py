@@ -315,6 +315,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_build_btn.add_css_class("suggested-action")
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
+        self.recomp_cancel_btn = Gtk.Button(label="Cancel", valign=Gtk.Align.CENTER, visible=False)
+        self.recomp_cancel_btn.connect("clicked", lambda *_: self._cancel_recomp_build())
+        self.recomp_status_row.add_suffix(self.recomp_cancel_btn)
         engine_group.add(self.recomp_status_row)
 
         self.recomp_progress_bar = Gtk.ProgressBar(
@@ -324,6 +327,23 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             visible=False,
         )
         engine_group.add(self.recomp_progress_bar)
+
+        self.recomp_log_view = Gtk.TextView(
+            editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+            left_margin=8, right_margin=8, top_margin=8, bottom_margin=8,
+        )
+        self.recomp_log_row = Adw.ExpanderRow(title="Build Log", visible=False)
+        self.recomp_log_row.add_row(Gtk.ScrolledWindow(child=self.recomp_log_view, height_request=180))
+        engine_group.add(self.recomp_log_row)
+
+        self.recomp_cache_row = Adw.ActionRow(
+            title="Build Cache",
+            subtitle="Downloaded source and compiled files. Your finished build, game files and saves stay.",
+        )
+        self.recomp_clear_btn = Gtk.Button(label="Clear Build Cache", valign=Gtk.Align.CENTER)
+        self.recomp_clear_btn.connect("clicked", lambda *_: self._clear_recomp_cache())
+        self.recomp_cache_row.add_suffix(self.recomp_clear_btn)
+        engine_group.add(self.recomp_cache_row)
         launch_page.add(engine_group)
         self._refresh_recomp_ui()
 
@@ -1295,6 +1315,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         is_recomp = self.engine_row.get_selected() == 1
         self.recomp_source_row.set_visible(is_recomp)
         self.recomp_status_row.set_visible(is_recomp)
+        self.recomp_cancel_btn.set_visible(self._recomp_building)
+        self.recomp_build_btn.set_visible(not self._recomp_building)
+        self.recomp_cache_row.set_visible(is_recomp and not self._recomp_building and recomp.decomp_repo_dir().exists())
+        self.recomp_log_row.set_visible(is_recomp and self.recomp_log_view.get_buffer().get_char_count() > 0)
         src_text = self.cfg.get("recomp_source", "")
         self.recomp_source_row.set_subtitle(
             _esc(src_text or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin")
@@ -1308,7 +1332,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
             self.recomp_build_btn.set_sensitive(False)
         elif r.can_launch:
-            self.recomp_status_row.set_subtitle("Linux Recomp (Vulkan) build is ready to play.")
+            self.recomp_status_row.set_subtitle(
+                "An engine update is available. Rebuild to get it, or keep playing this build."
+                if r.build_outdated else "Linux Recomp (Vulkan) build is ready to play."
+            )
             self.recomp_build_btn.set_label("Rebuild Linux Recomp")
             self.recomp_build_btn.set_sensitive(r.can_build)
         elif r.source_kind == recomp.SourceKind.NONE:
@@ -1337,6 +1364,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not src_text or self._recomp_building:
             return
         self._recomp_building = True
+        job = self._recomp_job = recomp.BuildJob()
+        self.recomp_cancel_btn.set_sensitive(True)
+        log = self.recomp_log_view.get_buffer()
+        log.set_text("")
+        self.recomp_log_row.set_visible(True)
         self.recomp_progress_bar.set_fraction(0.02)
         self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
         self.recomp_progress_bar.set_visible(True)
@@ -1349,9 +1381,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle(stage)
             return False
 
+        def add_log(line: str) -> bool:
+            log.insert(log.get_end_iter(), line)
+            if log.get_line_count() > 2000:
+                start = log.get_start_iter()
+                cut = log.get_start_iter()
+                cut.forward_lines(500)
+                log.delete(start, cut)
+            self.recomp_log_view.scroll_to_iter(log.get_end_iter(), 0.0, False, 0.0, 0.0)
+            return False
+
         def worker() -> None:
             ok, msg = recomp.build_recomp_local(
                 Path(src_text),
+                on_log=lambda line: GLib.idle_add(add_log, line),
+                job=job,
                 on_progress=lambda f, s: GLib.idle_add(update_progress, f, s),
             )
             GLib.idle_add(done, ok, msg)
@@ -1365,10 +1409,27 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 self.recomp_progress_bar.set_visible(False)
             self._refresh_recomp_ui()
             self._refresh_home_status()
-            self.toast_overlay.add_toast(Adw.Toast.new("Linux Recomp build finished!" if ok else f"Build failed: {msg}"))
+            text = "Linux Recomp build finished!" if ok else msg if job.cancelled else f"Build failed: {msg}"
+            self.toast_overlay.add_toast(Adw.Toast.new(text))
             return False
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _cancel_recomp_build(self) -> None:
+        self.recomp_cancel_btn.set_sensitive(False)
+        self.recomp_status_row.set_subtitle("Cancelling...")
+        self._recomp_job.cancel()
+
+    def _clear_recomp_cache(self) -> None:
+        if self._recomp_building:
+            return
+        try:
+            recomp.clear_build_cache()
+            text = "Build cache cleared."
+        except OSError as exc:
+            text = f"Couldn't clear the build cache: {exc}"
+        self.toast_overlay.add_toast(Adw.Toast.new(text))
+        self._refresh_recomp_ui()
 
     def _show_tab(self, index: int) -> None:
         self.root_stack.set_visible_child_name("settings")

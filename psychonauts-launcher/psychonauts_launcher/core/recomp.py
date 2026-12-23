@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import signal
 import subprocess
+import threading
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -48,6 +50,7 @@ class RecompReadiness:
     cached_binary_path: Path
     game_data_dir: Path
     save_dir: Path
+    build_outdated: bool = False  # built from another revision than PINNED_DECOMP_COMMIT
 
     @property
     def can_build(self) -> bool:
@@ -87,6 +90,27 @@ def decomp_repo_dir(cache_home: Path | None = None) -> Path:
 def recomp_binary_path(cache_home: Path | None = None) -> Path:
     base = cache_home if cache_home is not None else default_cache_home()
     return base / "brain-tumbler" / "recomp" / "psychonauts"
+
+
+def build_commit_path(cache_home: Path | None = None) -> Path:
+    """Holds the psychonauts-decomp revision the cached binary was built from."""
+    return recomp_binary_path(cache_home).with_name("psychonauts.commit")
+
+
+def is_build_outdated(cache_home: Path | None = None) -> bool:
+    if not recomp_binary_path(cache_home).is_file():
+        return False
+    try:
+        return build_commit_path(cache_home).read_text(encoding="utf-8").strip() != PINNED_DECOMP_COMMIT
+    except OSError:
+        return True
+
+
+def clear_build_cache(cache_home: Path | None = None) -> None:
+    """Delete the downloaded source and compiled files. The finished build, game files and saves stay."""
+    folder = decomp_repo_dir(cache_home)
+    if folder.exists():
+        shutil.rmtree(folder)
 
 
 def extracted_game_data_dir(data_home: Path | None = None) -> Path:
@@ -218,6 +242,7 @@ def check_recomp_readiness(
         cached_binary_path=bin_path,
         game_data_dir=game_data,
         save_dir=save_dir,
+        build_outdated=is_build_outdated(cache_home),
     )
 
 
@@ -254,10 +279,44 @@ def parse_build_progress(line: str, current: tuple[float, str]) -> tuple[float, 
     return current
 
 
+class BuildJob:
+    """Lets another thread cancel a running build, with every program it started."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen | None = None
+        self._cancelled = False
+
+    @property
+    def cancelled(self) -> bool:
+        with self._lock:
+            return self._cancelled
+
+    def attach(self, proc: subprocess.Popen) -> None:
+        with self._lock:
+            self._proc = proc
+            if self._cancelled:
+                self._stop()
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._cancelled = True
+            self._stop()
+
+    def _stop(self) -> None:
+        # The build has its own process group, so this doesn't reach the launcher
+        if self._proc is not None and self._proc.poll() is None:
+            try:
+                os.killpg(self._proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+
 def build_recomp_local(
     source_path: Path,
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[float, str], None] | None = None,
+    job: BuildJob | None = None,
     cache_home: Path | None = None,
     data_home: Path | None = None,
 ) -> tuple[bool, str]:
@@ -271,6 +330,10 @@ def build_recomp_local(
         'OUT_BIN="$3"\n'
         'EXTRACT_DIR="$4"\n'
         'DECOMP_COMMIT="$5"\n'
+        'IS_GOG_SOURCE="$6"\n'
+        'MARKER="$EXTRACT_DIR/.extract-complete"\n'
+        # An unpacking that was cancelled or failed can leave Psychonauts.exe without the rest
+        'if [ "$IS_GOG_SOURCE" = 1 ] && [ ! -f "$MARKER" ]; then rm -rf "$EXTRACT_DIR"; fi\n'
         'mkdir -p "$(dirname "$DECOMP_DIR")" "$(dirname "$OUT_BIN")" "$EXTRACT_DIR"\n'
         'if [ ! -d "$DECOMP_DIR/.git" ]; then\n'
         '  echo "Initializing psychonauts-decomp..."\n'
@@ -281,17 +344,23 @@ def build_recomp_local(
         'git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"\n'
         'git -C "$DECOMP_DIR" checkout --force FETCH_HEAD\n'
         'bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"\n'
+        'if [ "$IS_GOG_SOURCE" = 1 ]; then touch "$MARKER"; fi\n'
     )
     proc = subprocess.Popen(
         [
             "bash", "-c", script, "--",
             str(repo_dir), str(source_path), str(out_bin), str(game_data), PINNED_DECOMP_COMMIT,
+            "1" if detect_source(source_path)[0] == SourceKind.GOG_OFFLINE_INSTALLER else "0",
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        errors="replace",
+        start_new_session=True,
     )
     assert proc.stdout is not None
+    if job is not None:
+        job.attach(proc)
     progress = (0.02, "Starting Linux Recomp build...")
     if on_progress:
         on_progress(*progress)
@@ -303,8 +372,12 @@ def build_recomp_local(
             progress = updated
             if on_progress:
                 on_progress(*progress)
+    proc.stdout.close()
     rc = proc.wait()
+    if job is not None and job.cancelled:
+        return False, "Build cancelled."
     if rc == 0:
+        build_commit_path(cache_home).write_text(PINNED_DECOMP_COMMIT + "\n", encoding="utf-8")
         if on_progress:
             on_progress(1.0, "Linux Recomp build complete!")
         return True, str(out_bin)

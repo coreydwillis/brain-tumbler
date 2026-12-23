@@ -14,12 +14,16 @@ struct BrainTumblerGameChooserView: View {
     let isBuildingRecomp: Bool
     let recompBuildProgress: RecompBuildProgress
     let recompBuildLog: String
+    let isCancellingRecomp: Bool
+    let hasRecompBuildCache: Bool
     let recompStatusIcon: String
     let recompStatusColor: Color
     let recompStatusText: String
     let onChooseNative: () -> Void
     let onChooseWindowsOrGog: () -> Void
     let onBuildRecomp: () -> Void
+    let onCancelRecomp: () -> Void
+    let onClearRecompCache: () -> Void
     let onBack: () -> Void
 
     private static let bgTop = Color(red: 0x0f / 255.0, green: 0x17 / 255.0, blue: 0x2a / 255.0)
@@ -171,35 +175,17 @@ struct BrainTumblerGameChooserView: View {
                     .disabled(isBuildingRecomp || !recompReadiness.canBuild)
             }
 
-            if isBuildingRecomp {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(recompBuildProgress.stage.isEmpty ? "Building Apple Silicon version…" : recompBuildProgress.stage)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Self.textPrimary)
-                        Spacer()
-                        Text("\(Int((recompBuildProgress.fraction * 100).rounded()))%")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Self.goldAccent)
-                    }
-                    ProgressView(value: min(max(recompBuildProgress.fraction, 0.0), 1.0), total: 1.0)
-                        .progressViewStyle(.linear)
-                        .tint(Self.goldAccent)
-                }
-            }
-
-            if !recompBuildLog.isEmpty {
-                ScrollView {
-                    Text(verbatim: recompBuildLog)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Self.textPrimary.opacity(0.9))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .frame(height: 150)
-                .padding(10)
-                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
+            RecompBuildDetails(
+                isBuilding: isBuildingRecomp,
+                isCancelling: isCancellingRecomp,
+                progress: recompBuildProgress,
+                log: recompBuildLog,
+                hasBuildCache: hasRecompBuildCache,
+                onCancel: onCancelRecomp,
+                onClearCache: onClearRecompCache
+            )
+            .foregroundStyle(Self.textPrimary)
+            .tint(Self.goldAccent)
         }
         .padding(20)
         .background(Self.surfaceCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

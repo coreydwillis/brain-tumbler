@@ -26,6 +26,8 @@ struct RecompReadiness: Equatable {
     let cachedBinaryURL: URL
     let gameDataDirURL: URL
     let saveDirURL: URL
+    /// Built from another revision than `RecompBuilder.pinnedDecompCommit`
+    let buildOutdated: Bool
 
     var canBuild: Bool {
         guard missingSystemTools.isEmpty else { return false }
@@ -103,6 +105,63 @@ struct RecompBuildProgress: Equatable, Sendable {
     }
 }
 
+/// Lets the window cancel a running build, with every program it started.
+final class RecompBuildJob: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pid: pid_t = 0
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func started(_ pid: pid_t) {
+        lock.lock()
+        self.pid = pid
+        let stopNow = cancelled
+        lock.unlock()
+        if stopNow { Self.stopTree(pid) }
+    }
+
+    func finished() {
+        lock.lock()
+        pid = 0
+        lock.unlock()
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let root = pid
+        lock.unlock()
+        guard root > 0 else { return }
+        DispatchQueue.global(qos: .userInitiated).async { Self.stopTree(root) }
+    }
+
+    /// Stops the shell first, so it can't start anything new, then what it had started.
+    private static func stopTree(_ root: pid_t) {
+        let children = descendants(of: root)
+        kill(root, SIGTERM)
+        for child in children { kill(child, SIGTERM) }
+    }
+
+    private static func descendants(of pid: pid_t) -> [pid_t] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        process.arguments = ["-P", String(pid)]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return [] }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        let children = output.split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
+        return children + children.flatMap { descendants(of: $0) }
+    }
+}
+
 /// Manages auto-detection, local verification, automatic tool provisioning (bundled innoextract +
 /// portable universal CMake), GOG offline installer unpacking, building, and launching of the
 /// Apple Silicon static recompilation.
@@ -148,6 +207,30 @@ enum RecompBuilder {
 
     static func cachedBinaryURL(appSupport: URL = defaultAppSupport()) -> URL {
         appSupport.appendingPathComponent("BrainTumbler/recomp/psychonauts")
+    }
+
+    /// Holds the psychonauts-decomp revision the cached binary was built from.
+    static func buildCommitURL(appSupport: URL = defaultAppSupport()) -> URL {
+        cachedBinaryURL(appSupport: appSupport).appendingPathExtension("commit")
+    }
+
+    static func builtCommit(appSupport: URL = defaultAppSupport()) -> String? {
+        try? String(contentsOf: buildCommitURL(appSupport: appSupport), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func hasBuildCache(caches: URL = defaultCaches()) -> Bool {
+        [decompRepoURL(caches: caches), toolsRootURL(caches: caches)]
+            .contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Deletes the downloaded source, tools and compiled files. The finished build, game files and
+    /// saves stay.
+    static func clearBuildCache(caches: URL = defaultCaches()) throws {
+        for folder in [decompRepoURL(caches: caches), toolsRootURL(caches: caches)]
+        where FileManager.default.fileExists(atPath: folder.path) {
+            try FileManager.default.removeItem(at: folder)
+        }
     }
 
     static func extractedGameDataURL(appSupport: URL = defaultAppSupport()) -> URL {
@@ -395,7 +478,8 @@ enum RecompBuilder {
             willAutoProvisionTools: autoProvision,
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
-            saveDirURL: saves
+            saveDirURL: saves,
+            buildOutdated: hasBin && builtCommit(appSupport: appSupport) != pinnedDecompCommit
         )
     }
 
@@ -404,6 +488,7 @@ enum RecompBuilder {
     /// Terminal commands.
     static func build(
         windowsSource: URL,
+        job: RecompBuildJob,
         onLog: @escaping @Sendable (String) -> Void,
         onProgress: @escaping @Sendable (RecompBuildProgress) -> Void = { _ in },
         onFinish: @escaping @Sendable (String?) -> Void
@@ -526,6 +611,7 @@ enum RecompBuilder {
 
             do {
                 try process.run()
+                job.started(process.processIdentifier)
                 var progress = RecompBuildProgress.starting
                 onProgress(progress)
                 var lineBuffer = ""
@@ -554,12 +640,16 @@ enum RecompBuilder {
                     }
                 }
                 process.waitUntilExit()
+                job.finished()
                 let exitCode = process.terminationStatus
-                if exitCode == 0 {
+                if job.isCancelled {
+                    onFinish("Build cancelled.")
+                } else if exitCode == 0 {
+                    try? Data(pinnedDecompCommit.utf8).write(to: buildCommitURL(appSupport: appSupport))
                     onProgress(RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!"))
                     onFinish(nil)
                 } else {
-                    onFinish("Build exited with status \(exitCode). Check the log below.")
+                    onFinish("Build exited with status \(exitCode). Open the build log for details.")
                 }
             } catch {
                 onFinish(error.localizedDescription)

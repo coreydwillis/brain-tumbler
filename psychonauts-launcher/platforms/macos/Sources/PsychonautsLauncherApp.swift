@@ -1876,6 +1876,9 @@ struct ContentView: View {
     @State private var isBuildingRecomp = false
     @State private var recompBuildProgress = RecompBuildProgress.idle
     @State private var recompBuildLog = ""
+    @State private var recompBuildJob: RecompBuildJob? = nil
+    @State private var isCancellingRecomp = false
+    @State private var hasRecompBuildCache = RecompBuilder.hasBuildCache()
     @State private var recompBuildError: String? = nil
     @State private var pendingRecompCheck: DispatchWorkItem?
     @State private var extraArgs = ""
@@ -1973,12 +1976,16 @@ struct ContentView: View {
                     isBuildingRecomp: isBuildingRecomp,
                     recompBuildProgress: recompBuildProgress,
                     recompBuildLog: recompBuildLog,
+                    isCancellingRecomp: isCancellingRecomp,
+                    hasRecompBuildCache: hasRecompBuildCache,
                     recompStatusIcon: recompStatusIcon,
                     recompStatusColor: recompStatusColor,
                     recompStatusText: recompStatusText,
                     onChooseNative: { chooseGameDir() },
                     onChooseWindowsOrGog: { chooseWindowsGameDir() },
                     onBuildRecomp: { buildAppleSiliconRecomp() },
+                    onCancelRecomp: { cancelRecompBuild() },
+                    onClearRecompCache: { clearRecompBuildCache() },
                     onBack: { screen = .home }
                 )
             case .settings:
@@ -2510,37 +2517,19 @@ struct ContentView: View {
                 .disabled(isBuildingRecomp || !recompReadiness.canBuild)
             }
 
-            if isBuildingRecomp {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(recompBuildProgress.stage.isEmpty ? "Building Apple Silicon version…" : recompBuildProgress.stage)
-                            .font(.caption.weight(.medium))
-                        Spacer()
-                        Text("\(Int((recompBuildProgress.fraction * 100).rounded()))%")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: min(max(recompBuildProgress.fraction, 0.0), 1.0), total: 1.0)
-                        .progressViewStyle(.linear)
-                }
-            }
+            RecompBuildDetails(
+                isBuilding: isBuildingRecomp,
+                isCancelling: isCancellingRecomp,
+                progress: recompBuildProgress,
+                log: recompBuildLog,
+                hasBuildCache: hasRecompBuildCache,
+                onCancel: { cancelRecompBuild() },
+                onClearCache: { clearRecompBuildCache() }
+            )
 
             Text("Cached binary: \((recompReadiness.cachedBinaryURL.path as NSString).abbreviatingWithTildeInPath)")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-
-            if !recompBuildLog.isEmpty {
-                ScrollView {
-                    Text(verbatim: recompBuildLog)
-                        .font(.system(size: 11, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .frame(height: 130)
-                .padding(8)
-                .background(Color.black.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
         } else {
             Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and PsyCoopDX multiplayer.")
                 .font(.caption)
@@ -3100,7 +3089,7 @@ struct ContentView: View {
     private var recompStatusIcon: String {
         if isBuildingRecomp { return "gearshape.2.fill" }
         if recompBuildError != nil { return "xmark.octagon.fill" }
-        if recompReadiness.canLaunch { return "checkmark.circle.fill" }
+        if recompReadiness.canLaunch { return recompReadiness.buildOutdated ? "arrow.triangle.2.circlepath" : "checkmark.circle.fill" }
         if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "info.circle.fill" }
         if case .none = recompReadiness.sourceKind { return "xmark.octagon.fill" }
         if case .gogMissingParts = recompReadiness.sourceKind { return "exclamationmark.triangle.fill" }
@@ -3112,7 +3101,7 @@ struct ContentView: View {
     private var recompStatusColor: Color {
         if isBuildingRecomp { return .accentColor }
         if recompBuildError != nil { return .red }
-        if recompReadiness.canLaunch { return .green }
+        if recompReadiness.canLaunch { return recompReadiness.buildOutdated ? .orange : .green }
         if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .accentColor }
         if case .none = recompReadiness.sourceKind { return .red }
         if case .gogMissingParts = recompReadiness.sourceKind { return .orange }
@@ -3127,6 +3116,9 @@ struct ContentView: View {
         }
         if let err = recompBuildError {
             return err
+        }
+        if recompReadiness.canLaunch && recompReadiness.buildOutdated {
+            return "An engine update is available. Rebuild to get it, or keep playing this build."
         }
         if recompReadiness.canLaunch {
             return "Apple Silicon Metal build is ready to play (standalone native engine; multiplayer hooks in progress)."
@@ -3163,8 +3155,12 @@ struct ContentView: View {
         recompBuildLog = "Starting native Apple Silicon recompilation...\n"
         let dirURL = URL(fileURLWithPath: trimmed)
         recompBuildProgress = .starting
+        let job = RecompBuildJob()
+        recompBuildJob = job
+        isCancellingRecomp = false
         RecompBuilder.build(
             windowsSource: dirURL,
+            job: job,
             onLog: { chunk in
                 DispatchQueue.main.async {
                     recompBuildLog += chunk
@@ -3181,12 +3177,17 @@ struct ContentView: View {
             onFinish: { err in
                 DispatchQueue.main.async {
                     isBuildingRecomp = false
-                    recompBuildError = err
+                    isCancellingRecomp = false
+                    recompBuildJob = nil
+                    hasRecompBuildCache = RecompBuilder.hasBuildCache()
+                    recompBuildError = job.isCancelled ? nil : err
                     if err == nil {
                         recompBuildProgress = RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!")
                     }
                     refreshRecompReadiness()
-                    if let err {
+                    if job.isCancelled {
+                        showToast("Build cancelled.")
+                    } else if let err {
                         showToast("Apple Silicon build failed: \(err)")
                     } else {
                         showToast("Apple Silicon build finished! Ready to play.")
@@ -3194,6 +3195,23 @@ struct ContentView: View {
                 }
             }
         )
+    }
+
+    private func cancelRecompBuild() {
+        isCancellingRecomp = true
+        recompBuildJob?.cancel()
+    }
+
+    private func clearRecompBuildCache() {
+        guard !isBuildingRecomp else { return }
+        do {
+            try RecompBuilder.clearBuildCache()
+            showToast("Build cache cleared.")
+        } catch {
+            showToast("Couldn't clear the build cache: \(error.localizedDescription)")
+        }
+        hasRecompBuildCache = RecompBuilder.hasBuildCache()
+        refreshRecompReadiness()
     }
 
     private var modHasUpdate: Bool {
