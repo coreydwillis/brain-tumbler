@@ -440,6 +440,80 @@ void test_lava_sheet() {
     lua_close(L);
 }
 
+// Someone who is out runs out of health, flies as a figment, and comes back where they last stood
+void test_ghost() {
+    const std::string script = R"(
+        sqrt, sin = math.sqrt, function() return 0 end
+        PHYSICS_APPLYGRAVITY, PHYSICS_COLLIDER = 1, 2
+        raz = {x = 0, y = 0, z = 0, flags = {}, stats = {psiHealth = 10, maxHealth = 12}}
+        Global, fx, paused, stick, view = {player = raz}, {}, 0, {0, 0}, {0, -0.25, 1}
+        __psycoop_level, __psycoop_level_age, __psycoop_local_slot = "CAMA", 100, 1
+        __psycoop_trail = {{x = 5, y = 1, z = 6}}
+        function GetPosition(e) return e.x, e.y, e.z end
+        function SetPosition(e, x, y, z) e.x, e.y, e.z = x, y, z end
+        __psycoop_teleport_local = function(x, y, z) SetPosition(raz, x, y, z) end
+        function SetVelocity() end
+        function SetOrientation() end
+        function SetPhysicsFlag(e, f, v) e.flags[f] = v end
+        function SetEntitySolidColorIntensity(e, v) e.tint = v end
+        function SetSkeletonScale(e, x, y, z) e.sz = z end
+        function SetScale(e, x, y, z) e.sz = z end
+        function LoadAnim(e, a) e.anim = a end
+        function GetPlayerControlCameraRelativeVector() return stick[1], 0, stick[2] end
+        function GetCameraViewVector() return view[1], view[2], view[3] end
+        function __psycoop_burst_fx(n) fx[n] = (fx[n] or 0) + 1 end
+        function __psycoop_set_controls_paused(v) paused = v end
+        function __psycoop_set_ent_visible(e, v) e.visible = v end
+        function ticks(n) for i = 1, n do __psycoop_tick_ghost() end end
+    )" + std::string(kSharedLuaHelperChunkGhost) + R"(
+        ticks(5) assert(raz.stats.psiHealth == 10 and not raz.anim)
+        __psycoop_set_ghost(1, 0) ticks(1)
+        assert(__psycoop_ghost_state == 1 and paused == 1 and raz.anim == "anims/dartnew/death.jan")
+        ticks(20) assert(raz.stats.psiHealth > 0.01 and raz.stats.psiHealth < 6)
+        ticks(25) assert(raz.stats.psiHealth == 0.01)              -- never 0, which would cost a life
+        ticks(20) assert(__psycoop_ghost_state == 2 and raz.sz < 0.2 and raz.tint > 0)
+        assert(raz.flags[1] == 0 and raz.flags[2] == 0 and fx["Global.Effects.FigmentFX"] == 1)
+        local y = raz.y
+        stick = {0, 1} ticks(10) assert(raz.z > 300 and raz.y == y)     -- looking level
+        view = {0, 0.6, 0.8} ticks(10) assert(raz.y > y + 100)          -- looking up
+        view = {0, -0.8, 0.6} ticks(500) assert(raz.y == -1000 and raz.z <= 8001)
+        __psycoop_lava_y = 300 ticks(1) assert(raz.y == 360)            -- above the lava
+        __psycoop_controls_held = 1 local z = raz.z stick = {0, -1} ticks(5) assert(raz.z == z)   -- chat is open
+        __psycoop_set_ghost(1, 1) assert(__psycoop_ghost_state == 2)    -- being told again changes nothing
+        __psycoop_set_ghost(0)
+        assert(raz.x == 5 and raz.z == 6 and raz.stats.psiHealth == 12 and raz.sz == 1 and raz.tint == 0)
+        assert(raz.flags[1] == 1 and fx["Global.Effects.RazRespawnFX"] == 1)
+        ticks(5) assert(__psycoop_ghost_state == 0)
+        -- Late, or after a level change: no death
+        fx = {} __psycoop_set_ghost(1, 1) ticks(1)
+        assert(__psycoop_ghost_state == 2 and not fx["Global.Effects.RazPreDeathFX"])
+        __psycoop_set_ghost(0)
+        -- A fatal hit the host never confirms doesn't leave the player stuck
+        raz.stats.psiHealth = 3 __psycoop_start_dying() ticks(149) assert(__psycoop_ghost_state == 1)
+        ticks(1) assert(__psycoop_ghost_state == 0 and raz.stats.psiHealth == 3 and paused == 0)
+        -- The game's own death finishes first
+        raz.stats.psiHealth = 0 __psycoop_set_ghost(1, 0) ticks(100)
+        assert(__psycoop_ghost_state == 1 and raz.stats.psiHealth == 0)
+        raz.stats.psiHealth = 12 ticks(1) assert(__psycoop_ghost_state == 2)
+        __psycoop_set_ghost(0)
+        -- Other players
+        local pup = {} __psycoop_puppets = {[3] = pup}
+        __psycoop_puppet_last_x, __psycoop_puppet_last_y, __psycoop_puppet_last_z = {[3] = 1}, {[3] = 1}, {[3] = 1}
+        __psycoop_set_puppet_ghost(3, 0) assert(not pup.sz)
+        __psycoop_set_puppet_ghost(3, 1) assert(pup.sz < 0.2 and pup.visible == nil)
+        __psycoop_set_puppet_ghost(3, 2) assert(pup.visible == 0)
+        __psycoop_set_puppet_ghost(3, 0) assert(pup.sz == 1 and pup.visible == 1 and pup.tint == 0)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_settop(L, 0);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 } // namespace
 
 // The state goes in the pill, so the row's own text doesn't repeat it
@@ -491,6 +565,7 @@ int main() {
     test_control_lock();
     test_lava_sheet();
     test_lava_push();
+    test_ghost();
     test_locked_map();
     test_pointer();
     test_windows();

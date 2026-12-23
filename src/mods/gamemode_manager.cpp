@@ -4135,6 +4135,10 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
     }
 }
 
+void GameModeManager::remember_wins(const CoopNetworkManager& net) {
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) wins_before_[i] = read_player_int(net, i, "wins");
+}
+
 // Rounds start and end in many places, so everything that follows from it happens here.
 void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState before) {
     const RoundState now = round_state(net);
@@ -4148,6 +4152,7 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
         assign_teams(net, setting_for_teams(mode_));
         all_ready_announced_ = false;
         g.set("podiumSummary", std::string(""));
+        g.set("winnerSlots", std::string(""));
         g.set("roundHighlights", std::string(""));
         g.set("matchChampion", std::string(""));
         if (!chaos_vote_options_.empty()) {   // the round was started by hand before the vote was over
@@ -4163,6 +4168,11 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
         }
         if (match_over_) for (auto& p : left_) p.wins = 0;
         match_over_ = false;
+        remember_wins(net);
+        return;
+    }
+    if (running(now)) {
+        remember_wins(net);
         return;
     }
 
@@ -4172,6 +4182,11 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
     }
 
     if (now != RoundState::Ended || before == RoundState::Ended || mode_ == GameMode::Coop) return;
+    std::string winners = ",";   // each winner's own game makes them celebrate
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (mode_player(net, i) && read_player_int(net, i, "wins") > wins_before_[i]) winners += std::to_string(i) + ",";
+    }
+    g.set("winnerSlots", winners);
     const std::string podium = build_podium_summary(net);
     if (podium.empty()) return;
     g.set("podiumSummary", podium);
