@@ -41,7 +41,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak gcc-multilib
           if [ -n "$RUN" ]; then
-            gh run download "$RUN" -n brain-tumbler-linux-flatpak -D "$RUNNER_TEMP/app"
+            gh run download "$RUN" -p "*linux-flatpak*" -D "$RUNNER_TEMP/app"
           else
             tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
             gh release download "$tag" -p '*.flatpak' -D "$RUNNER_TEMP/app"
