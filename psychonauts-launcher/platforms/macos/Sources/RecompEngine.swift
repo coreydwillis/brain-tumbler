@@ -246,6 +246,14 @@ enum RecompBuilder {
         }
     }
 
+    private static func isWorkingSource(_ source: URL) -> Bool {
+        switch detectSource(at: source) {
+        case .installedFolder(let folder): return windowsExe(in: folder).map(isSupportedWindowsExe) ?? false
+        case .gogOfflineInstaller: return true
+        case .none, .gogMissingParts: return false
+        }
+    }
+
     static func hasEarlierWork(caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()) -> Bool {
         hasBuildCache(caches: caches) || [
             cachedBinaryURL(appSupport: appSupport), buildCommitURL(appSupport: appSupport),
@@ -254,15 +262,18 @@ enum RecompBuilder {
     }
 
     /// Deletes everything earlier builds made: the build cache, the finished build and the unpacked
-    /// GOG files. Saves stay, and so does the copy of the game that `source` points to.
+    /// GOG files. Saves stay. The unpacked files stay too unless `source` is a working copy of the
+    /// game somewhere else, because they could be the only copy.
     static func deleteEarlierWork(
         source: URL?, caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()
     ) throws {
         try clearBuildCache(caches: caches, appSupport: appSupport)
         var items = [cachedBinaryURL(appSupport: appSupport), buildCommitURL(appSupport: appSupport)]
         let gameData = extractedGameDataURL(appSupport: appSupport)
-        let kept = (source?.resolvingSymlinksInPath().path ?? "") + "/"
-        if !kept.hasPrefix(gameData.resolvingSymlinksInPath().path + "/") { items.append(gameData) }
+        if let source, isWorkingSource(source),
+           !(source.resolvingSymlinksInPath().path + "/").hasPrefix(gameData.resolvingSymlinksInPath().path + "/") {
+            items.append(gameData)
+        }
         for item in items where FileManager.default.fileExists(atPath: item.path) {
             try FileManager.default.removeItem(at: item)
         }

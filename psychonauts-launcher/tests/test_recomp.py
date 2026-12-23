@@ -207,16 +207,21 @@ class RecompTests(unittest.TestCase):
             recomp.delete_earlier_work(None, cache, data)  # nothing there yet
             fill()
             self.assertTrue(recomp.has_earlier_work(cache, data))
-            recomp.delete_earlier_work(game.parent, cache, data)
+            with mock.patch.object(recomp, "is_supported_windows_exe", return_value=True):
+                recomp.delete_earlier_work(game.parent, cache, data)
             self.assertFalse(recomp.has_earlier_work(cache, data))
             self.assertFalse(any(path.exists() for path in (*made, unpacked)))
             self.assertTrue(save.exists() and game.exists())
 
-            # The unpacked files are the only copy when the player chose that folder as the game
+            # The unpacked files could be the only copy if they were chosen, or nothing usable was
             fill()
-            for chosen in (unpacked.parent, unpacked):
+            for chosen in (None, Path(tmp) / "gone", game.parent):
                 recomp.delete_earlier_work(chosen, cache, data)
-                self.assertTrue(unpacked.exists())
+                self.assertTrue(unpacked.exists(), chosen)
+            with mock.patch.object(recomp, "is_supported_windows_exe", return_value=True):
+                for chosen in (unpacked.parent, unpacked):
+                    recomp.delete_earlier_work(chosen, cache, data)
+                    self.assertTrue(unpacked.exists(), chosen)
             self.assertFalse(any(path.exists() for path in made))
 
     def test_parse_build_progress_monotonic_stages(self) -> None:

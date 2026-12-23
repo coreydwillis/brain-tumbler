@@ -3253,14 +3253,12 @@ struct ContentView: View {
                 try RecompBuilder.deleteEarlierWork(source: path.isEmpty ? nil : URL(fileURLWithPath: path))
             }
             DispatchQueue.main.async {
-                let cancelled = isCancellingRecomp
                 isBuildingRecomp = false
-                isCancellingRecomp = false
                 checkEarlierRecompWork()
                 refreshRecompReadiness()
                 if case .failure(let error) = result {
                     recompBuildError = "Couldn't delete the earlier build files: \(error.localizedDescription)"
-                } else if rebuild && !cancelled {
+                } else if rebuild {
                     buildAppleSiliconRecomp()
                 } else {
                     showToast("Earlier build files deleted.")

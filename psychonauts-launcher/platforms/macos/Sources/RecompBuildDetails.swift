@@ -26,8 +26,9 @@ struct RecompBuildDetails: View {
                     Spacer()
                     Text("\(Int((progress.fraction * 100).rounded()))%")
                         .font(.callout.weight(.semibold).monospacedDigit())
+                    // Start Fresh deletes files at 0%, which can't be stopped partway
                     Button("Cancel", action: onCancel)
-                        .disabled(isCancelling)
+                        .disabled(isCancelling || progress.fraction == 0)
                 }
                 ProgressView(value: min(max(progress.fraction, 0.0), 1.0), total: 1.0)
                     .progressViewStyle(.linear)
@@ -76,7 +77,7 @@ struct RecompBuildDetails: View {
                 Button("Delete Only", role: .destructive) { onStartFresh(false) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This deletes the finished build, the downloaded source and tools, the compiled files and the unpacked GOG files. The next build takes longer. Your saves and your own copy of the game stay.")
+                Text("This deletes the finished build, the downloaded source and tools, and the compiled files. It deletes the unpacked GOG files too if the game you chose above can replace them. The next build takes longer. Your saves and your own copy of the game stay.")
             }
         }
     }

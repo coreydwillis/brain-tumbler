@@ -1377,8 +1377,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         dlg = Adw.AlertDialog(
             heading="Start Fresh?",
             body=(
-                "This deletes the finished build, the downloaded source, the compiled files and the unpacked "
-                "GOG files. The next build takes longer. Your saves and your own copy of the game stay."
+                "This deletes the finished build, the downloaded source and the compiled files. It deletes the "
+                "unpacked GOG files too if the game you chose can replace them. The next build takes longer. Your saves and your own copy of the game stay."
             ),
         )
         dlg.add_response("cancel", "Cancel")
@@ -1399,7 +1399,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         self._recomp_building = True
         job = self._recomp_job = recomp.BuildJob()
-        self.recomp_cancel_btn.set_sensitive(True)
+        self.recomp_cancel_btn.set_sensitive(not fresh)  # deleting can't be stopped partway
         log = self.recomp_log_view.get_buffer()
         log.set_text("")
         self.recomp_progress_bar.set_fraction(0.02)
@@ -1430,9 +1430,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 if fresh:
                     GLib.idle_add(update_progress, 0.0, "Deleting earlier build files...")
                     recomp.delete_earlier_work(Path(src_text) if src_text else None)
-                if fresh == "delete" or job.cancelled:
-                    GLib.idle_add(done, fresh == "delete", "Build cancelled.")
-                    return
+                    if fresh == "delete":
+                        GLib.idle_add(done, True, "")
+                        return
+                    GLib.idle_add(self.recomp_cancel_btn.set_sensitive, True)
                 ok, msg = recomp.build_recomp_local(
                     Path(src_text),
                     on_log=lambda line: GLib.idle_add(add_log, line),

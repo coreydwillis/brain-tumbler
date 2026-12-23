@@ -126,12 +126,19 @@ def delete_earlier_work(
     source_path: Path | None, cache_home: Path | None = None, data_home: Path | None = None
 ) -> None:
     """Delete everything earlier builds made: the build cache, the finished build and the unpacked GOG
-    files. Saves stay, and so does the copy of the game that source_path points to."""
+    files. Saves stay. The unpacked files stay too unless source_path is a working copy of the game
+    somewhere else, because they could be the only copy."""
     clear_build_cache(cache_home)
     recomp_binary_path(cache_home).unlink(missing_ok=True)
     build_commit_path(cache_home).unlink(missing_ok=True)
     game_data = extracted_game_data_dir(data_home)
-    if game_data.exists() and not (source_path and source_path.resolve().is_relative_to(game_data.resolve())):
+    kind, resolved = detect_source(source_path)
+    exe = find_windows_exe(resolved) if kind == SourceKind.INSTALLED_FOLDER else None
+    if (
+        game_data.exists()
+        and (kind == SourceKind.GOG_OFFLINE_INSTALLER or (exe is not None and is_supported_windows_exe(exe)))
+        and not source_path.resolve().is_relative_to(game_data.resolve())
+    ):
         shutil.rmtree(game_data)
 
 
