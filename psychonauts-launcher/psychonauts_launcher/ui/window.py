@@ -84,6 +84,11 @@ def _esc(text: str) -> str:
     return GLib.markup_escape_text(text or "")
 
 
+def _can_offer_recomp() -> bool:
+    """A Flatpak can't use the computer's compiler, so it needs its own."""
+    return not is_flatpak() or recomp.FLATPAK_TOOLS.is_dir()
+
+
 def _downloads_dir() -> Path:
     """The Downloads folder, which has another name in other languages."""
     folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
@@ -216,8 +221,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.set_content(self.toast_overlay)
 
         self._recomp_building = False
-        if is_flatpak():
-            # It has no compiler, so it can't build Recomp
+        if not _can_offer_recomp():
             if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
                 self.cfg["engine_mode"] = recomp.EngineMode.NATIVE.value
                 save_launcher_config(self.cfg)
@@ -301,16 +305,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         engine_group = Adw.PreferencesGroup(
             title="Engine",
             description=(
-                "The Flatpak runs the native Linux build." if is_flatpak() else
+                "This Flatpak runs the native Linux build." if not _can_offer_recomp() else
                 "Run the native Linux build or compile the local Linux Recomp (Vulkan) from a Windows Steam/GOG copy or GOG offline installer."
             ),
         )
         self.engine_row = _make_combo_row(
             "Runtime Engine",
-            ["Native Linux"] if is_flatpak() else ["Native Linux", "Linux Recomp (Vulkan)"],
+            ["Native Linux", "Linux Recomp (Vulkan)"] if _can_offer_recomp() else ["Native Linux"],
             subtitle=(
-                "Linux Recomp has to be built on your computer, and the Flatpak has no compiler. To use it, install the .deb or Arch package."
-                if is_flatpak() else "Switch between the store's Linux build and the local static recompilation."
+                "Linux Recomp has to be built on your computer, and this Flatpak has no compiler. To use it, install the .deb or Arch package."
+                if not _can_offer_recomp() else "Switch between the store's Linux build and the local static recompilation."
             ),
         )
         self.engine_row.set_selected(1 if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP else 0)
@@ -1301,7 +1305,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         else:
             self.home_status_title.set_label("Choose your game copy")
             self.home_status_sub.set_label(
-                "Select your Psychonauts folder under Change Game Copy." if is_flatpak()
+                "Select your Psychonauts folder under Change Game Copy." if not _can_offer_recomp()
                 else "Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy."
             )
 

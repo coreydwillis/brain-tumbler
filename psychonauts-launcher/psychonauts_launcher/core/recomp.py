@@ -21,6 +21,8 @@ from typing import Callable
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 PINNED_DECOMP_COMMIT = "d415b38238d604413b0515f87cae077663d7c5dc"
 REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "clang", "clang++")
+# The Flatpak brings its own tools, because it can't use the computer's. packaging/recomp-tools.sh gathers them.
+FLATPAK_TOOLS = Path("/app/lib/recomp-tools")
 # SDL and the shader compiler are built against these. Name: header, Debian package, Arch package
 REQUIRED_HEADERS = {
     "shaderc": ("shaderc/shaderc.h", "libshaderc-dev", "shaderc"),
@@ -259,6 +261,9 @@ def missing_tools(
     include_innoextract: bool = False, search_path: str | None = None, include_dir: Path = Path("/usr/include")
 ) -> tuple[str, ...]:
     """What a build needs and this computer doesn't have: programs, then libraries."""
+    if FLATPAK_TOOLS.is_dir():
+        return ()
+
     def lacks(tool: str) -> bool:
         return shutil.which(tool, path=search_path) is None
 
@@ -391,6 +396,23 @@ class BuildJob:
                 pass
 
 
+def build_environment(tools: Path = FLATPAK_TOOLS) -> dict[str, str] | None:
+    """What build_recomp.sh needs to find the Flatpak's own tools. None elsewhere, to use the computer's."""
+    if not tools.is_dir():
+        return None
+    env = os.environ.copy()
+    env.update(
+        PATH=f"{tools}/usr/bin:{env.get('PATH', '/usr/bin')}",
+        LD_LIBRARY_PATH=f"{tools}/lib",
+        PYTHONPATH=f"{tools}/python",
+        GIT_EXEC_PATH=f"{tools}/usr/libexec/git-core",
+        CMAKE_TOOLCHAIN_FILE=f"{tools}/toolchain.cmake",
+        RECOMP_CC="gcc",
+        RECOMP_CXX="g++",
+    )
+    return env
+
+
 def build_recomp_local(
     source_path: Path,
     on_log: Callable[[str], None] | None = None,
@@ -438,6 +460,7 @@ def build_recomp_local(
         text=True,
         errors="replace",
         start_new_session=True,
+        env=build_environment(),
     )
     assert proc.stdout is not None
     if job is not None:

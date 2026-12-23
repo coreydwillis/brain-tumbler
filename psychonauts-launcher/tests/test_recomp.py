@@ -102,6 +102,16 @@ class RecompTests(unittest.TestCase):
             installed.add("apt-get")
             self.assertEqual(recomp.install_command(missing), "sudo apt install clang python3-venv unar libxi-dev")
 
+    def test_flatpak_builds_with_its_own_tools(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            env = recomp.build_environment(tools)
+            self.assertTrue(env["PATH"].startswith(f"{tools}/usr/bin:"))
+            self.assertEqual((env["RECOMP_CC"], env["RECOMP_CXX"]), ("gcc", "g++"))
+            self.assertIsNone(recomp.build_environment(tools / "missing"))
+            with mock.patch.object(recomp, "FLATPAK_TOOLS", tools):
+                self.assertEqual(recomp.missing_tools(True, search_path="", include_dir=tools), ())
+
     def test_auto_detect_uses_the_given_downloads_folder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             dl = Path(tmp) / "Téléchargements"
