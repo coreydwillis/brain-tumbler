@@ -46,7 +46,7 @@ def _run(build) -> object:
 
 
 def show_error(text: str) -> None:
-    print(f"PsyCoopDX: {text}", file=sys.stderr)
+    print(f"Brain Tumbler: {text}", file=sys.stderr)
 
     def build(app, finish) -> None:
         _Gio, _GLib, Gtk = _gtk()

@@ -1,6 +1,6 @@
 # Brain Tumbler in Nebula
 
-[Nebula](https://github.com/coreydwillis/nebula-gog) can install Brain Tumbler as a companion app for *Psychonauts*. One entry covers single player and multiplayer, so it doesn't need a separate one for psycoopdx.
+[Nebula](https://github.com/coreydwillis/nebula-gog) can install Brain Tumbler as a companion app for *Psychonauts*. One entry covers single player and multiplayer, so multiplayer doesn't need a separate one.
 
 The entry in `nebula_app/core/companions.py`:
 

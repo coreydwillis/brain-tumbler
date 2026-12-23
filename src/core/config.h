@@ -80,7 +80,7 @@ struct CoopConfig {
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
     bool dedicated_server = false;    // Dedicated server: host is the authority but not a player (implies dedicated_host)
     std::string server_console;       // Folder psycoopdx-server uses for console commands and status.json
-    bool discord_presence = true;     // Show "Playing PsyCoopDX" in Discord (needs the Discord desktop app)
+    bool discord_presence = true;     // Show "Playing Brain Tumbler" in Discord (needs the Discord desktop app)
     bool discord_invites = true;      // Add Discord's Join / Invite to Join buttons for online rooms
     std::string discord_app_id;       // Overrides the built-in Discord application (digits only)
 };
@@ -193,7 +193,7 @@ inline constexpr const char* kNewServerFile =
     "; What each one does: https://github.com/coreydwillis/brain-tumbler/blob/main/docs/dedicated-server.md\n"
     "\n[server]\n"
     "; The room's name in the online list, and the server's name among the players\n"
-    "name = PsyCoopDX Dedicated Server\n"
+    "name = Brain Tumbler Dedicated Server\n"
     "host_name = Server\n"
     "password =\n"
     "gamemode = freeroam\n"
@@ -245,7 +245,7 @@ inline void apply_server_file(CoopConfig& cfg, const std::filesystem::path& path
     cfg.mode = "host";
     cfg.dedicated_server = true;
     cfg.dedicated_host = true;
-    cfg.server_name = "PsyCoopDX Dedicated Server";
+    cfg.server_name = "Brain Tumbler Dedicated Server";
     cfg.player_name = "Server";
     cfg.gamemode = "freeroam";
     std::string directory = "2.31.227.157:27779";

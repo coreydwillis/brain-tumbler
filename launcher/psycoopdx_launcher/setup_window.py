@@ -20,10 +20,10 @@ GOG_STORE = "https://www.gog.com/en/game/psychonauts"
 NOT_FOUND = ("Psychonauts wasn't found. If it's installed, choose its folder. If not, install it "
              "and come back here.")
 SEVERAL = "Choose the copy to use for multiplayer. You're only asked once."
-WINDOWS_ONLY = ("Only the Windows version was found, and PsyCoopDX for Linux needs the Linux one. In Steam, open "
+WINDOWS_ONLY = ("Only the Windows version was found, and Brain Tumbler for Linux needs the Linux one. In Steam, open "
                 "Psychonauts > Properties > Compatibility and turn off the forced compatibility tool.")
 
-PICKED_WINDOWS = "That's the Windows version, which PsyCoopDX for Linux can't use. You can still play the chosen copy."
+PICKED_WINDOWS = "That's the Windows version, which Brain Tumbler for Linux can't use. You can still play the chosen copy."
 
 
 def shown_path(path: Path) -> str:
@@ -70,7 +70,7 @@ def choose_game(current: Path | None = None) -> Path | None:
         gi.require_version("Adw", "1")
         from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
     except (ImportError, ValueError):
-        print("PsyCoopDX: Psychonauts wasn't found. Start again with --game-dir and its folder.", file=sys.stderr)
+        print("Brain Tumbler: Psychonauts wasn't found. Start again with --game-dir and its folder.", file=sys.stderr)
         return None
 
     result: list[Path] = []
@@ -92,7 +92,7 @@ def choose_game(current: Path | None = None) -> Path | None:
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        window = Adw.ApplicationWindow(application=application, title="PsyCoopDX", default_width=640, resizable=False)
+        window = Adw.ApplicationWindow(application=application, title="Brain Tumbler", default_width=640, resizable=False)
         window.set_icon_name(APP_ID)
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         header = Adw.HeaderBar()
@@ -106,7 +106,7 @@ def choose_game(current: Path | None = None) -> Path | None:
         banner.add_css_class("psy-setup-banner")
         banner.append(label("PSYCHONAUTS MULTIPLAYER", "caption"))
         banner.append(label("Choose Your Game", "title-1"))
-        banner.append(label("PsyCoopDX plays from your own copy of Psychonauts."))
+        banner.append(label("Brain Tumbler plays from your own copy of Psychonauts."))
         body.append(banner)
 
         status = Gtk.Box(spacing=12)

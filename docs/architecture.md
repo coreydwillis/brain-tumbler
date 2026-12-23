@@ -1,8 +1,8 @@
-# psycoopdx Architecture
+# Brain Tumbler Architecture
 
-To find the file for a change, see [Working on psycoopdx Without the Game](developer-guide.md).
+To find the file for a change, see [Working on Brain Tumbler Without the Game](developer-guide.md).
 
-psycoopdx has two phases. Phase 1 is what players use today: it loads into the retail game. Phase 2 will connect to [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) once that project can build a playable game. Everything outside `src/adapter/` is shared by both.
+Brain Tumbler has two phases. Phase 1 is what players use today: it loads into the retail game. Phase 2 will connect to [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) once that project can build a playable game. Everything outside `src/adapter/` is shared by both.
 
 ## 1. Core Layers
 
@@ -10,10 +10,10 @@ psycoopdx has two phases. Phase 1 is what players use today: it loads into the r
 | :--- | :--- | :--- |
 | **Engine Adapter** | `src/adapter/` | Abstracts `Psychonauts.exe` hooks + Lua 4.0 VM bridge (Phase 1) vs. native decomp calls (Phase 2). |
 | **Sync Engine** | `src/sync/` | `PlayerState`, `NetworkPlayer`, `SavedProgression`, `SyncTable` (`gGlobalSyncTable` / `gPlayerSyncTable`). |
-| **Networking** | `src/net/` | psycoopdx's own UDP protocol, LAN discovery, and PsyNet 2 online play (libjuice for direct connections, libhydrogen for encryption). |
+| **Networking** | `src/net/` | Brain Tumbler's own UDP protocol, LAN discovery, and PsyNet 2 online play (libjuice for direct connections, libhydrogen for encryption). |
 | **Session & Area Host** | `src/core/` | Independent-level presence tracking and automatic per-level Area-Host authority migration. |
 | **Mod Lua Runtime** | `src/mods/` | Lua 5.4 sandbox exposing a `sm64coopdx`-inspired Mod API bridged to the game's Lua 4.0 VM. |
-| **UI Overlay** | `src/ui/` | psycoopdx's own overlay for chat, menus, the player roster, the emote wheel and mod HUDs. Drawn with OpenGL on Linux and macOS, and GDI on Windows. |
+| **UI Overlay** | `src/ui/` | Brain Tumbler's own overlay for chat, menus, the player roster, the emote wheel and mod HUDs. Drawn with OpenGL on Linux and macOS, and GDI on Windows. |
 
 ## 2. Independent Levels & Area-Host Authority
 

@@ -1,6 +1,6 @@
 # Platform parity
 
-PsyCoopDX has no launcher window. On each system a small starter installs updates, then starts Psychonauts on its own multiplayer menu (docs/in-game-menu.md). `parity/features.json` records what each starter does on Linux, macOS and Windows, with source evidence. Run `python scripts/check_parity.py` from the repository root. The checker fails when a platform or its evidence is missing, and publishes source locations in the GitHub Actions summary.
+Multiplayer has no launcher window. On each system a small starter installs updates, then starts Psychonauts on its own multiplayer menu (docs/in-game-menu.md). `parity/features.json` records what each starter does on Linux, macOS and Windows, with source evidence. Run `python scripts/check_parity.py` from the repository root. The checker fails when a platform or its evidence is missing, and publishes source locations in the GitHub Actions summary.
 
 When you add something to a starter, add it to the contract for all three systems. Use more than one evidence entry when a feature has both a caller and a handler. Avoid evidence that is only a comment or documentation.
 

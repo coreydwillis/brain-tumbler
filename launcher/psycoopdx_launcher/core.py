@@ -933,7 +933,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
     staged_so = stage_so_for_host()
     if not staged_so:
         raise FileNotFoundError(
-            "Could not find libpsycoopdx.so to inject multiplayer. Please reinstall or rebuild psycoopdx."
+            "Could not find libpsycoopdx.so to inject multiplayer. Please reinstall Brain Tumbler."
         )
 
     write_ini(game_dir, cfg)

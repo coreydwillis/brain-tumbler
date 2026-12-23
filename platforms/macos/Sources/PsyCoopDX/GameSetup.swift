@@ -22,7 +22,7 @@ enum GameSetup {
         )
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.title = "Brain Tumbler / PsyCoopDX"
+        window.title = "Brain Tumbler"
         let content = NSHostingController(rootView: GameSetupView(model: model))
         content.sizingOptions = .preferredContentSize
         window.contentViewController = content
@@ -365,7 +365,7 @@ struct GameSetupView: View {
     private var banner: some View {
         let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB)?.blended(withFraction: 0.55, of: .black) ?? .black
         return VStack(alignment: .leading, spacing: 2) {
-            Text("BRAIN TUMBLER / PSYCOOPDX").font(.caption)
+            Text("BRAIN TUMBLER").font(.caption)
             Text("Choose Your Game").font(.title.bold())
             Text("Play from your native macOS copy or build the native Apple Silicon recomp from your Windows copy.")
         }

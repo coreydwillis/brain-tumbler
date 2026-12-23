@@ -2,7 +2,7 @@
 
 See also [File Formats](game-files.md), and the [list of every game function](game-reference/functions.md).
 
-What psycoopdx relies on inside the game: its scripting engine, model rules, script functions and where psycoopdx hooks in on each system. Some facts and symbol names come from [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (GPL-3.0). No code is copied from it.
+What Brain Tumbler relies on inside the game: its scripting engine, model rules, script functions and where Brain Tumbler hooks in on each system. Some facts and symbol names come from [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (GPL-3.0). No code is copied from it.
 
 ---
 
@@ -54,7 +54,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | `SetEntityColor` | `(entity, r, g, b [, time])` | Tints fallback Raz puppets/avatars (`0.0..1.0` RGB) |
 | `EnableAuras` / `SetEntityAuraColor` | `(0\|1)` / `(ent, r, g, b, a)` | Highlights Seekers & IT players with a red psychic aura in Hide & Seek and Tag |
 | `PausePlayerControls` | `(0\|1 [, arg2])` | Stops the player from moving during chat, menus, the emote wheel and some modes. See [Control Pause](#5-control-pause-and-input) |
-| `ControlsArePaused` | `() -> 1\|0` | Tells whether the game or psycoopdx has paused the player |
+| `ControlsArePaused` | `() -> 1\|0` | Tells whether the game or Brain Tumbler has paused the player |
 | `CollectiblePickedUp` | `(entity)` | Native engine hook that updates `saved.<LEVEL>.Collectibles` / `GIOCollectibles` & figment textures; wrapped in Lua for real-time co-op collectible sync |
 | `EnablePower` / `IsPowerEnabled` | `(0..7, bQuiet)` / `(0..7)` | Reads and quietly enables the 8 PSI powers (`8` = `kPOWER_ALL`) |
 | `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |
@@ -78,7 +78,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 - `PausePlayerControls` sets one on/off flag. It doesn't count calls, so a single `PausePlayerControls(0)` undoes every earlier pause, including the game's own. Check `ControlsArePaused()` first and only undo your own.
 - It stops the player character. It doesn't stop the game reading the mouse and keyboard.
 - **Windows** reads input with DirectInput 8. The mouse is buffered (`GetDeviceData`, 20-byte events, at most six a frame) and the keyboard is a 256-byte state (`GetDeviceState`).
-- **Linux** uses SDL 1.2. psycoopdx intercepts `SDL_PollEvent` and `SDL_GetRelativeMouseState`. Which of them the game uses for the camera hasn't been confirmed in the game.
+- **Linux** uses SDL 1.2. Brain Tumbler intercepts `SDL_PollEvent` and `SDL_GetRelativeMouseState`. Which of them the game uses for the camera hasn't been confirmed in the game.
 - **macOS** input passes through the application's `nextEventMatchingMask`.
 
 ### Windows Addresses

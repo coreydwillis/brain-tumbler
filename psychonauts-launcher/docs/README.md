@@ -12,5 +12,5 @@
 
 ## Related Projects
 
-- [PsyCoopDX](../../README.md): online multiplayer for *Psychonauts*. The launcher can install and start it. See [Multiplayer and Nebula](how-it-works.md#multiplayer-and-nebula).
+- [Multiplayer](../../README.md): online multiplayer for *Psychonauts*, included with the launcher. See [Multiplayer and Nebula](how-it-works.md#multiplayer-and-nebula).
 - [Nebula](https://github.com/coreydwillis/nebula-gog): a GOG library app that installs and updates Psychonauts Launcher automatically.

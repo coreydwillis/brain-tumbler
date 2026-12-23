@@ -37,7 +37,7 @@ keep_cutscenes = false
 ; Starting level when skip_intro = true (CAMA = Whispering Rock Campground, CASA = Sasha's Lab, CAGP = GPC & Wilderness, MMI1 = Milkman, BVES = Black Velvetopia)
 start_level = CAMA
 
-; Discord (needs the Discord desktop app): show "Playing PsyCoopDX" with the mode and world
+; Discord (needs the Discord desktop app): show "Playing Brain Tumbler" with the mode and world
 discord_presence = true
 ; Add Discord's Join and Invite to Join buttons for online (PsyNet) rooms. Never shares your IP.
 discord_invites = true

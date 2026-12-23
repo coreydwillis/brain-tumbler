@@ -25,9 +25,9 @@ The GOG Mac build is Intel-only and hasn't been updated in years. It runs native
 
 ## Next
 
-- **[Issue 144](https://github.com/coreydwillis/brain-tumbler/issues/144): start straight into the game.** Opening PsyCoopDX starts the game on its own multiplayer menu, where players host, join, pick a character and set their options. The update choices and status show in that menu too, but a small starter still finds the game and downloads and checks updates before the game opens, because the game can't replace its own files while it runs.
+- **[Issue 144](https://github.com/coreydwillis/brain-tumbler/issues/144): start straight into the game.** **Multiplayer** starts the game on its own multiplayer menu, where players host, join, pick a character and set their options. The update choices and status show in that menu too, but a small starter still finds the game and downloads and checks updates before the game opens, because the game can't replace its own files while it runs.
 - **[Issue 147](https://github.com/coreydwillis/brain-tumbler/issues/147): play on every build.** Steam, GOG and recomp builds on all three systems, with a native Apple Silicon build for macOS.
 - **[Issue 148](https://github.com/coreydwillis/brain-tumbler/issues/148): starters and updates for each build.** Find the builds a player has, start the right one, and install the update files for it.
 - **[Issue 6](https://github.com/coreydwillis/brain-tumbler/issues/6): run on the recompiled game.** Connect `src/adapter/decomp_engine_adapter.h` to the recomp's engine interface. That allows native 64-bit versions and a server that doesn't need the game open. The adapter and its tests exist, but nothing uses them yet.
 
-The in-game menu, the network protocol and PsyNet don't depend on which build is running. Only the adapter and the way psycoopdx is loaded differ.
+The in-game menu, the network protocol and PsyNet don't depend on which build is running. Only the adapter and the way Brain Tumbler is loaded differ.

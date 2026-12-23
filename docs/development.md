@@ -1,6 +1,6 @@
 # Development Guide
 
-How to build and test psycoopdx. To find where something is, see [Working on psycoopdx Without the Game](developer-guide.md).
+How to build and test the multiplayer part of Brain Tumbler. To find where something is, see [Working on Brain Tumbler Without the Game](developer-guide.md).
 
 ## Building from Source
 
@@ -21,7 +21,7 @@ ctest --test-dir build-linux32 --output-on-failure
 
 ### Building the App
 
-Brain Tumbler's packages include psycoopdx. See its [development guide](../psychonauts-launcher/docs/development.md).
+Brain Tumbler's packages include multiplayer. See the launcher's [development guide](../psychonauts-launcher/docs/development.md).
 
 ### Windows (32-bit `dinput8.dll` Proxy)
 ```powershell

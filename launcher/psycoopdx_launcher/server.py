@@ -52,7 +52,7 @@ _RESERVED = {"mode", "host", "dedicated_host", "dedicated_server", "server_conso
 @dataclasses.dataclass
 class ServerSettings:
     game_dir: str = ""
-    name: str = "PsyCoopDX Dedicated Server"   # lobby name in the online list
+    name: str = "Brain Tumbler Dedicated Server"   # lobby name in the online list
     host_name: str = "Server"                  # what players see in the roster
     password: str = ""
     gamemode: str = "freeroam"
@@ -457,7 +457,7 @@ def _read_console(console: Console, sup: Supervisor) -> None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="psycoopdx-server",
-        description="Run a dedicated PsyCoopDX server: the host runs the world but isn't a player.",
+        description="Run a dedicated Brain Tumbler server: the host runs the world but isn't a player.",
     )
     p.add_argument("--config", type=Path, help="server.ini (see docs/dedicated-server.md)")
     p.add_argument("--game-dir", help="Psychonauts folder (native Linux build)")

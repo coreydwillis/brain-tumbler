@@ -48,7 +48,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](../../README.md) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [Multiplayer](../../README.md) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -161,7 +161,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |
 
-These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](../../README.md). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
+These are the same options, cheats, and fixes that hosts have in [multiplayer](../../README.md). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
 
 ### Cheats
 
@@ -191,7 +191,7 @@ The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Ps
 
 The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `shared/tweaks/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, and macOS. No game file or save is changed directly, and with nothing turned on the script never runs.
 
-In multiplayer the launcher's script does nothing. PsyCoopDX runs its own copy of it, with the rules that the host picked.
+In multiplayer the launcher's script does nothing. Multiplayer runs its own copy of it, with the rules that the host picked.
 
 The library finds the game's Lua functions by name on Linux and macOS, and by their code on Windows. If it can't find them, `psygraphics.log` says `lua=0`, and these options have no effect.
 
@@ -324,9 +324,9 @@ It can't use your computer's compiler, so it carries its own tools for building 
 
 ## Multiplayer and Nebula
 
-PsyCoopDX is the multiplayer part. It's installed with the launcher and updated with it. Its files never go in the game folder.
+Multiplayer is installed with the launcher and updated with it. Its files never go in the game folder.
 
-**Multiplayer** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
+**Multiplayer** saves your settings and starts the multiplayer starter, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 
 | Platform | Where it is | How it's started |
 | :--- | :--- | :--- |
@@ -336,7 +336,7 @@ PsyCoopDX is the multiplayer part. It's installed with the launcher and updated 
 
 It also opens `psycoop://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop`. The `.deb` and Arch packages replace a separate `psycoopdx` package.
 
-**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
+**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX file in the game folder.
 
 The code is in `psychonauts_launcher/core/multiplayer.py`, `platforms/windows/launcher/Multiplayer.cs`, and `platforms/macos/Sources/Multiplayer.swift`.
 

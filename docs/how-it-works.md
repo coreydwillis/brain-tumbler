@@ -1,6 +1,6 @@
-# How psycoopdx Works
+# How Brain Tumbler Works
 
-This page explains how psycoopdx turns a single-player game from 2005 into an online multiplayer game. If you just want to play, the [main README](../README.md) and [Getting Started](getting-started.md) are all you need.
+This page explains how Brain Tumbler turns a single-player game from 2005 into an online multiplayer game. If you just want to play, the [main README](../README.md) and [Getting Started](getting-started.md) are all you need.
 
 Each section links to a more detailed reference if you want to go deeper still.
 
@@ -23,7 +23,7 @@ Each section links to a more detailed reference if you want to go deeper still.
 
 ## The Big Picture
 
-*Psychonauts* was never built for multiplayer, and its source code is not public. psycoopdx works by **loading a small library into the retail game process** at startup. Once inside, it:
+*Psychonauts* was never built for multiplayer, and its source code is not public. Brain Tumbler works by **loading a small library into the retail game process** at startup. Once inside, it:
 
 1. Hooks the game's once-per-frame render call so it gets a chance to run every frame.
 2. Finds the game's built-in **Lua 4.0** scripting engine and uses it to read Raz's position, spawn "puppet" entities for other players, play animations, and read or write save progress.
@@ -48,29 +48,29 @@ flowchart LR
 
 ## Getting Inside the Game
 
-Each platform needs a different trick to load psycoopdx into the game. No game files are modified on disk.
+Each platform needs a different trick to load Brain Tumbler into the game. No game files are modified on disk.
 
-| Platform | Game binary | How psycoopdx loads | Per-frame hook |
+| Platform | Game binary | How Brain Tumbler loads | Per-frame hook |
 | :--- | :--- | :--- | :--- |
-| **Linux** | GOG or Steam 32-bit x86 ELF | `LD_PRELOAD` of the psycoopdx shared library | Intercepts `SDL_GL_SwapBuffers`, plus a thread that keeps the network going when the game stops drawing |
+| **Linux** | GOG or Steam 32-bit x86 ELF | `LD_PRELOAD` of the Brain Tumbler shared library | Intercepts `SDL_GL_SwapBuffers`, plus a thread that keeps the network going when the game stops drawing |
 | **macOS** | GOG native 64-bit `Psychonauts.app` (runs under Rosetta 2 on Apple Silicon) | `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` | Swizzles `-[NSOpenGLContext flushBuffer]` plus a `CFRunLoopTimer` |
 | **Windows** | Steam or GOG 32-bit `Psychonauts.exe` | Drop-in `dinput8.dll` proxy placed next to the game | Hooks Direct3D 9 `Present` |
 | **Wine / Proton / CrossOver** | Windows build | Same `dinput8.dll`, with the `dinput8=n,b` DLL override | Same as Windows |
 
-On Windows, game builds differ between Steam and GOG and Windows randomizes memory addresses (ASLR). psycoopdx uses a multi-strategy PE auto-detector (`detect_win32_offsets_in_image()`) that combines known Steam offsets with signature and string-reference scanning to find the functions it needs. Advanced users can override offsets in the `[win32_offsets]` section of `psycoopdx.ini`.
+On Windows, game builds differ between Steam and GOG and Windows randomizes memory addresses (ASLR). Brain Tumbler uses a multi-strategy PE auto-detector (`detect_win32_offsets_in_image()`) that combines known Steam offsets with signature and string-reference scanning to find the functions it needs. Advanced users can override offsets in the `[win32_offsets]` section of `psycoopdx.ini`.
 
 Full details, including verified addresses: [Game Internals: Cross-Platform Binary Hook Map](game-internals.md#4-cross-platform-binary-hook-map).
 
 ## Talking to the Game's Lua Scripts
 
-*Psychonauts* runs most of its gameplay logic in a customized **Lua 4.0** interpreter. psycoopdx locates that interpreter (`EScriptVM::m_spScriptVM`) and calls the game's own script functions, such as:
+*Psychonauts* runs most of its gameplay logic in a customized **Lua 4.0** interpreter. Brain Tumbler locates that interpreter (`EScriptVM::m_spScriptVM`) and calls the game's own script functions, such as:
 
 - `SpawnScript` / `KillScript` to create and remove other players' puppets.
 - `LoadMesh` / `LoadAnim` to give those puppets the right model and animation.
 - `SetPhysics` and `SetEntityCollideIgnoreEntity` so puppets float where the network says, without bumping into you.
 - The game's `Saved` tables to read and write campaign progress.
 
-A few quirks matter here. The game's Lua is version 4.0 with `float` numbers and different type constants from modern Lua, and a model can only be loaded if it is packed into the current level's `.ppf` packfile. See [Game Internals](game-internals.md) for the verified function signatures, packfile rules, and the crash-avoidance tricks psycoopdx uses.
+A few quirks matter here. The game's Lua is version 4.0 with `float` numbers and different type constants from modern Lua, and a model can only be loaded if it is packed into the current level's `.ppf` packfile. See [Game Internals](game-internals.md) for the verified function signatures, packfile rules, and the crash-avoidance tricks Brain Tumbler uses.
 
 ## Keeping Everyone in Sync
 
@@ -96,13 +96,13 @@ Even when players are in different minds, progression is merged across the whole
 
 ### Sync tables and late joiners
 
-Like sm64coopdx, psycoopdx provides `gGlobalSyncTable` (lobby-wide state) and `gPlayerSyncTable[i]` (per-player state). Changes replicate automatically with revision-based conflict resolution. Players who join late receive a full snapshot of both tables during the handshake. A 1 Hz keep-alive heartbeat detects dropped players, who are removed after 5 seconds.
+Like sm64coopdx, Brain Tumbler provides `gGlobalSyncTable` (lobby-wide state) and `gPlayerSyncTable[i]` (per-player state). Changes replicate automatically with revision-based conflict resolution. Players who join late receive a full snapshot of both tables during the handshake. A 1 Hz keep-alive heartbeat detects dropped players, who are removed after 5 seconds.
 
 More: [Multiplayer Architecture](multiplayer.md) and [Technical Architecture](architecture.md).
 
 ## Networking
 
-psycoopdx uses a custom fixed-width, little-endian **UDP** protocol that works the same on Linux, macOS, and Windows, which is what makes crossplay possible.
+Brain Tumbler uses a custom fixed-width, little-endian **UDP** protocol that works the same on Linux, macOS, and Windows, which is what makes crossplay possible.
 
 | Port | Purpose |
 | :--- | :--- |
@@ -131,9 +131,9 @@ More: [Game Networking](networking.md), [Host a PsyNet 2 Server](psynet-2.md) an
 
 ## Playable Characters
 
-All 100 characters are built from **your own installed copy of the game**. The first time you play, psycoopdx reads the character models, animations, and voice lines out of your game's packfiles and caches what it needs locally ([where portraits go](game-files.md#character-portraits)). Nothing copyrighted is stored in this repository or in the release downloads.
+All 100 characters are built from **your own installed copy of the game**. The first time you play, Brain Tumbler reads the character models, animations, and voice lines out of your game's packfiles and caches what it needs locally ([where portraits go](game-files.md#character-portraits)). Nothing copyrighted is stored in this repository or in the release downloads.
 
-Because Raz's player entity crashes if you give it another character's skeleton, psycoopdx uses a different approach. It spawns a physics-disabled visual avatar with the chosen character's model, hides Raz's mesh, and drives the avatar's animations from Raz's movement. Animations are native where available and retargeted otherwise. If a character's model isn't available in the current level, it falls back to a tinted Raz model.
+Because Raz's player entity crashes if you give it another character's skeleton, Brain Tumbler uses a different approach. It spawns a physics-disabled visual avatar with the chosen character's model, hides Raz's mesh, and drives the avatar's animations from Raz's movement. Animations are native where available and retargeted otherwise. If a character's model isn't available in the current level, it falls back to a tinted Raz model.
 
 More: [Game Modes & Characters](multiplayer-modes.md#all-100-playable-characters-available-in-every-level) and [Game Internals: Packfile Mesh & Skeleton Rules](game-internals.md#2-packfile-mesh--skeleton-rules-playable-characters).
 
@@ -149,13 +149,13 @@ Full reference: [Game Modes & Characters](multiplayer-modes.md), including the c
 
 ### Lua 5.4 mods
 
-psycoopdx embeds its own **Lua 5.4** runtime, kept separate from the game's Lua 4.0 so the two never collide. Community scripts in `mods/*.lua` get an sm64coopdx-style API (`gGlobalSyncTable`, `gPlayerSyncTable`, `gNetworkPlayers`, `hook_event`, `hook_chat_command`). Mods run in a strict sandbox with an instruction budget, so a runaway script can't freeze the game. `/mods` lists loaded mods and `/reloadmods` hot-reloads them.
+Brain Tumbler embeds its own **Lua 5.4** runtime, kept separate from the game's Lua 4.0 so the two never collide. Community scripts in `mods/*.lua` get an sm64coopdx-style API (`gGlobalSyncTable`, `gPlayerSyncTable`, `gNetworkPlayers`, `hook_event`, `hook_chat_command`). Mods run in a strict sandbox with an instruction budget, so a runaway script can't freeze the game. `/mods` lists loaded mods and `/reloadmods` hot-reloads them.
 
 Full reference: [Lua 5.4 Modding API](modding-api.md).
 
 ## The In-Game Overlay
 
-The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by psycoopdx itself:
+The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by Brain Tumbler itself:
 
 - **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
 - **Windows:** a double-buffered, layered Win32 GDI overlay window.
@@ -164,7 +164,7 @@ The radar rotates with your camera and shows teammates and objectives. Ping in t
 
 ## Starters and Packaging
 
-[Brain Tumbler](../psychonauts-launcher/README.md) includes a small starter for multiplayer on each system. It finds your game, writes `psycoopdx.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with psycoopdx loaded.
+[Brain Tumbler](../psychonauts-launcher/README.md) includes a small starter for multiplayer on each system. It finds your game, writes `psycoopdx.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with Brain Tumbler loaded.
 
 | Platform | Starter | Package |
 | :--- | :--- | :--- |
@@ -180,12 +180,12 @@ The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`psycoopdx.i
 
 ## Working with Psychonauts Launcher and Nebula
 
-- **[Psychonauts Launcher](../psychonauts-launcher/README.md):** when installed on the same system, psycoopdx detects it and inherits its display, compatibility, and control fixes, so you only configure them once. The launcher can also start psycoopdx: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
-- **[Nebula](https://github.com/coreydwillis/nebula-gog):** psycoopdx's Flatpak can be registered as an optional add-on for *Psychonauts* in Nebula. See [Nebula GOG Integration](nebula-integration.md).
+- **[Psychonauts Launcher](../psychonauts-launcher/README.md):** multiplayer reads the launcher's display, compatibility, and control fixes, so you only configure them once. The launcher also starts multiplayer: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
+- **[Nebula](https://github.com/coreydwillis/nebula-gog):** Nebula can install Brain Tumbler as a companion app for *Psychonauts*. See [Nebula GOG Integration](nebula-integration.md).
 
 ## The Long-Term Plan: Native Decomp Support
 
-psycoopdx uses a **two-phase architecture**:
+Brain Tumbler uses a **two-phase architecture**:
 
 - **Phase 1 (today):** inject into the retail game, as described above.
 - **Phase 2 (future):** link directly into [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), the community decompilation, once it builds a playable game. That would mean native 64-bit builds with no injection needed.
@@ -209,4 +209,4 @@ All game-specific calls go through an **engine adapter** layer (`src/adapter/`),
 | `mods/` | Bundled sample Lua mods |
 | `tests/` | Unit and regression tests (run with CTest) |
 
-Ready to change something? See [Working on psycoopdx Without the Game](developer-guide.md). To build it, see the [Development Guide](development.md).
+Ready to change something? See [Working on Brain Tumbler Without the Game](developer-guide.md). To build it, see the [Development Guide](development.md).

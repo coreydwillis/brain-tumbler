@@ -1,6 +1,6 @@
 # Psychonauts File Formats
 
-What psycoopdx knows about the game's files, so you can work on it without the game installed. Everything here was worked out by reading an installed copy. The repository holds names and layouts only, never game content.
+What Brain Tumbler knows about the game's files, so you can work on it without the game installed. Everything here was worked out by reading an installed copy. The repository holds names and layouts only, never game content.
 
 For names, search the generated lists in [game-reference](game-reference/):
 
@@ -54,7 +54,7 @@ A script is stored as a `u16` name length, the name, a zero byte, a `u32` size, 
 
 Differences from standard Lua 4.0:
 
-- Instructions are 16 bits: 6 for the opcode, 10 for the argument. This limits the size of one function, so psycoopdx's own scripts are split into chunks.
+- Instructions are 16 bits: 6 for the opcode, 10 for the argument. This limits the size of one function, so Brain Tumbler's own scripts are split into chunks.
 - Numbers are 32-bit floats. Whole numbers above 16,777,216 lose precision.
 
 The source name is always `(none)` and there are no line numbers, so the game's script errors don't say where they happened.
@@ -68,7 +68,7 @@ Textures come first, after `TPAK`. Models and scripts come after `MPAK`. Names a
 | Position | Meaning |
 | :--- | :--- |
 | 1 | Pixel format: 0 BGRA, 1 BGR, 2 RGB565, 3 ARGB1555, 4 ARGB4444, 9 DXT1, 10 DXT3, 11 DXT5 |
-| 2 | 1 for a kind of texture psycoopdx doesn't read. Skip these |
+| 2 | 1 for a kind of texture Brain Tumbler doesn't read. Skip these |
 | 4, 5 | Width, height |
 | 6 | Number of sizes stored |
 | 0, 3, 7 to 10 | Unknown |
@@ -174,4 +174,4 @@ Cue names in `.icb` files are UTF-16. A spoken line is named like `BBAP008RA`:
 | `008` | The line number |
 | `RA` | Who speaks: `RA` is Raz, `LI` Lili, `DO` Dogen, `SA` Sasha, `MI` Milla |
 
-The same name is the key for its text in the `.lub` tables. A cue is only heard if its sound bank is loaded. psycoopdx writes these as `CUE@bank` and loads the bank first.
+The same name is the key for its text in the `.lub` tables. A cue is only heard if its sound bank is loaded. Brain Tumbler writes these as `CUE@bank` and loads the bank first.
