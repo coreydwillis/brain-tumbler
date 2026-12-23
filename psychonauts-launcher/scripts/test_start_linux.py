@@ -54,8 +54,11 @@ sys.exit(main(["--game-dir", sys.argv[2]]))
 def play(game: Path, button: str, env: dict[str, str]) -> list[str]:
     report = game / "fake-game.txt"
     report.unlink(missing_ok=True)
-    subprocess.run([sys.executable, "-c", PRESS, str(SHARE / "psychonauts-launcher"), str(game), button],
-                   env=env, check=True, timeout=60)
+    app = subprocess.run([sys.executable, "-c", PRESS, str(SHARE / "psychonauts-launcher"), str(game), button],
+                         env=env, stderr=subprocess.PIPE, text=True, timeout=60)
+    # An error while drawing doesn't stop the app, but leaves a part of the window empty
+    if app.returncode or "Traceback" in app.stderr or "TypeError" in app.stderr:
+        raise SystemExit(f"{button}: the app reported an error\n{app.stderr[-4000:]}")
     for _ in range(40):
         if report.is_file():
             return report.read_text(encoding="utf-8").splitlines()

@@ -9,6 +9,7 @@ This is a test version of 2.0. It passed the automatic checks, but nobody has pl
 - Single player and multiplayer have the same cheats, gameplay options and fixes.
 - Enhanced graphics and controller settings now work in multiplayer on Linux and Mac.
 - On current versions of macOS, the app looked for some of the game's functions in the wrong file. It now looks in the game.
+- The Ubuntu, Debian and Arch packages install a drawing library that the front page needs for its pictures.
 - The Mac app opens on Intel Macs. The betas only opened on Apple Silicon.
 
 ## Download

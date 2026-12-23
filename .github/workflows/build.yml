@@ -157,7 +157,7 @@ jobs:
         run: |
           ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
           foreach ($req in "PsyCoopDX.exe", "dinput8.dll", "psycoop_relay.exe", "mods\character-select\main.lua") {
-            if (-not (Test-Path (Join-Path "platforms/windows/out/obj/stage" $req))) { throw "Missing file: $req" }
+            if (-not (Test-Path (Join-Path "$env:GITHUB_WORKSPACE\platforms\windows\out\obj\stage" $req))) { throw "Missing file: $req" }
           }
 
   build-macos-x86_64:

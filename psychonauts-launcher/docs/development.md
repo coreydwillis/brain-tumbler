@@ -19,7 +19,7 @@ See [How It Works](how-it-works.md) for what each part does.
 
 ## Running from Source (Linux)
 
-Requires Python 3, PyGObject, GTK4, and libadwaita:
+Requires Python 3, PyGObject, pycairo, GTK4, and libadwaita:
 
 ```bash
 ./psychonauts-launcher
