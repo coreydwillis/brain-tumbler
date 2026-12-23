@@ -83,68 +83,6 @@ APPLESCRIPT
 has() { if grep -q -- "$1" "$report"; then echo "ok: $2"; else cat "$report"; echo "FAILED: $2"; exit 1; fi; }
 hasnt() { if grep -q -- "$1" "$report"; then cat "$report"; echo "FAILED: $2"; exit 1; else echo "ok: $2"; fi; }
 
-# The front page's player count, from a stand-in for the PsyNet server with 3 and 2 players in its games
-python3 "$(dirname "$source")/../fake_psynet.py" 27790 3 2 &
-server=$!
-PSYCOOP_DIRECTORY=127.0.0.1:27790 "$app/Contents/MacOS/PsychonautsLauncher" >"$work/app.log" 2>&1 &
-pid=$!
-label=$(osascript - "$pid" <<'APPLESCRIPT'
-on run {appID}
-    set label to "no Multiplayer button"
-    tell application "System Events"
-        repeat 30 times
-            delay 1
-            try
-                set target to item 1 of (every process whose unix id is (appID as integer))
-                set frontmost of target to true
-                set found to entire contents of window 1 of target
-                repeat with n from 1 to count of found
-                    set element to item n of found
-                    try
-                        if (value of attribute "AXIdentifier" of element) is "Multiplayer" then
-                            set label to "Multiplayer button:"
-                            try
-                                set found_text to value of attribute "AXDescription" of element
-                                set label to label & " AXDescription=" & (found_text as text)
-                            on error problem
-                                set label to label & " AXDescription: " & problem
-                            end try
-                            try
-                                set found_text to value of attribute "AXTitle" of element
-                                set label to label & " AXTitle=" & (found_text as text)
-                            on error problem
-                                set label to label & " AXTitle: " & problem
-                            end try
-                            try
-                                set found_text to value of attribute "AXValue" of element
-                                set label to label & " AXValue=" & (found_text as text)
-                            on error problem
-                                set label to label & " AXValue: " & problem
-                            end try
-                            try
-                                set found_text to description of element
-                                set label to label & " description=" & (found_text as text)
-                            on error problem
-                                set label to label & " description: " & problem
-                            end try
-                            if label contains "players online" then return label
-                        end if
-                    end try
-                end repeat
-            end try
-        end repeat
-    end tell
-    return label
-end run
-APPLESCRIPT
-)
-kill "$pid" "$server" 2>/dev/null || true
-wait "$pid" "$server" 2>/dev/null || true
-case "$label" in
-    *"5 players online"*) echo "ok: The front page shows 5 players online" ;;
-    *) cat "$work/app.log"; echo "FAILED: The front page shows the player count ($label)"; exit 1 ;;
-esac
-
 press "Single Player"
 has "folder .*/Psychonauts.app/Contents$" "Single Player starts in the game's data folder"
 has "library .*libpsygraphics.dylib" "Single Player loads the graphics library"

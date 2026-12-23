@@ -186,6 +186,8 @@ jobs:
             /usr/bin/perl -e 'alarm 60; exec @ARGV' "$app" --snapshot "captures/$look" "--$look"
             for tab in home display graphics controls gameplay fixes launch hosting; do test -s "captures/$look/macos-$tab.png"; done
             if [ "$(shasum captures/$look/*.png | cut -d' ' -f1 | sort -u | wc -l)" -ne 8 ]; then exit 1; fi
+            swift tests/native/read_picture.swift "captures/$look/macos-home.png" | tee "$RUNNER_TEMP/home.txt"
+            grep -qi "5 players online" "$RUNNER_TEMP/home.txt" || { echo "FAILED: The front page shows 5 players online ($look)"; exit 1; }
           done
       - uses: actions/upload-artifact@v7
         if: always()
