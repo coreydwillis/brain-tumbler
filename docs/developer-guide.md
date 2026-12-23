@@ -25,6 +25,8 @@ All three then do the same steps:
 
 The game can stop drawing, for example when its window is hidden. On macOS, timers keep running the steps. On Linux, a thread calls `net.tick_without_game` after 2 seconds without a frame, which keeps a hosted game listed and lets players join, without touching the game. Windows has neither.
 
+The opening movie plays inside step 1 and draws its own frames. Those only run `net.tick_without_game`, so players can join meanwhile.
+
 **The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
 
 ## Where to Make a Change
@@ -71,6 +73,7 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | Chunk | What's in it |
 | :--- | :--- |
 | `0`, `0b` | Cutscene skipping, sharing collectibles, doors and kills, control pause |
+| `Scenes` | Holding other players' changes during a cutscene, and the story saved before a level loads |
 | `1`, `1a` | Sounds, voice lines, messages, pings, emote effects, warping |
 | `1b` | Portals, effects on other players, creature sharing |
 | `2`, `2b` | Your own character's model and animations, reading your position and state |
@@ -175,6 +178,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
+| `test_coop_scenes` | Where the co-op story starts, and joining, leaving and skipping around cutscenes |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
@@ -252,4 +256,4 @@ The workflows in `.github/workflows` use GitHub's own actions, like `actions/che
 To keep checks fast:
 
 - A new push to a pull request cancels the CI Build, Platform Parity and Launcher runs it replaces.
-- CI Build skips a merge to main when its files are identical to a pull request that already passed. Direct pushes get the full build.
+- CI Build and Launcher skip a merge to main when its files are identical to a pull request that already passed them (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.

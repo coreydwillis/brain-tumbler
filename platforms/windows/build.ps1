@@ -61,7 +61,7 @@ if (-not (Test-Path $dllPath) -or -not (Test-Path $relayPath)) {
     Invoke-Checked "cmake configure" { & $cmake -S $repoRoot -B $BuildDir -A Win32 }
     Invoke-Checked "cmake build" { & $cmake --build $BuildDir --config Release }
     if ($ctest -and (Test-Path $ctest)) {
-        Invoke-Checked "ctest" { & $ctest --test-dir $BuildDir -C Release --output-on-failure }
+        Invoke-Checked "ctest" { & $ctest --test-dir $BuildDir -C Release --output-on-failure -j 4 }
     }
 }
 

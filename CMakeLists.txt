@@ -15,6 +15,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Visual Studio builds one file of a project at a time without this
+if (MSVC)
+    add_compile_options(/MP)
+endif()
+
 option(PSYCOOPDX_BUILD_TESTS "Build unit tests for psycoopdx_core" ON)
 option(PSYCOOPDX_BUILD_DLL "Build the Windows/macOS-Wine x86 dinput8.dll proxy" ${WIN32})
 option(PSYCOOPDX_BUILD_LINUX_PRELOAD "Build the 32-bit Linux LD_PRELOAD adapter (.so) for native GOG/Steam Psychonauts" OFF)
@@ -239,6 +244,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_overlay_mouse PRIVATE psycoopdx_core psycoopdx_lua54)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
+    add_executable(test_coop_scenes tests/test_coop_scenes.cpp)
+    target_link_libraries(test_coop_scenes PRIVATE psycoopdx_core psycoopdx_lua54)
+    add_test(NAME test_coop_scenes COMMAND test_coop_scenes)
+
     add_executable(test_character_fit tests/test_character_fit.cpp)
     target_link_libraries(test_character_fit PRIVATE psycoopdx_core psycoopdx_lua54)
     add_test(NAME test_character_fit COMMAND test_character_fit)
@@ -278,6 +287,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_decomp_adapter
         test_overlay_mouse
         test_character_fit
+        test_coop_scenes
     )
     foreach(test_target IN LISTS PSYCOOPDX_TEST_TARGETS)
         if (MSVC)

@@ -3,9 +3,9 @@ name: Launcher
 on:
   push:
     branches: [main]
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', '.github/workflows/launcher.yml']
+    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', '.github/workflows/launcher.yml']
+    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,31 @@ defaults:
     working-directory: psychonauts-launcher
 
 jobs:
+  # A merge to main with exactly the files a pull request already passed with has
+  # nothing new to test. Anything else, like a direct push, gets the full build.
+  already-tested:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.compare.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+      - name: Compare with the merged pull request
+        id: compare
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The workflow's default folder is the launcher's
+        working-directory: .
+        run: bash scripts/already_tested.sh launcher.yml
+
   windows:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -110,6 +134,8 @@ jobs:
           if-no-files-found: error
 
   feature-contract:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -122,6 +148,8 @@ jobs:
         run: python -m unittest discover -s parity/tests -v
 
   macos-native:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -173,6 +201,8 @@ jobs:
           if-no-files-found: error
 
   linux-sources:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -195,6 +225,8 @@ jobs:
         run: ./scripts/test_tweaks.sh decomp/src/lua
 
   linux-ui:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 10
@@ -220,6 +252,8 @@ jobs:
           if-no-files-found: warn
 
   flatpak-builder:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -245,6 +279,8 @@ jobs:
           if-no-files-found: error
 
   windows-native:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

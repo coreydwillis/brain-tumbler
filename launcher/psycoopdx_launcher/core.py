@@ -496,7 +496,7 @@ class LauncherConfig:
     unlock_all_powers: bool = False
     unlock_all_items: bool = False
     hub_warp_portal: bool = True
-    show_story_intro: bool = False
+    show_story_intro: bool = True
     free_roam_override: bool = False
     coop_save_slot: str = ""
     hide_time_sec: int = 20

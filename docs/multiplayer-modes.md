@@ -8,9 +8,10 @@ Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows
 
 ### 1. Co-op Campaign (`coop`)
 Explore Whispering Rock and Mental Worlds together or independently while sharing PSI powers, PSI rank, arrowheads, collectibles, broken objects, quest goals, doors/switches, shared inventory items, and 10 Hz Area-Host NPC/enemy sync.
-- **Natural Gated Progression (Default):** Co-op Campaign starts at Whispering Rock Main Grounds (`CAMA`) and respects Psychonauts' natural gated world progression unless the Host enables **Override Gated Progression (Free-Roam)** in the launcher or live via `/freeroam on` (which unlocks all 48 maps and the Hub Psychic Warp Portal).
+- **Natural Gated Progression (Default):** A new Co-op Campaign starts where the game does: the opening movie, then the Kids' Cabins (`CAKC`). A saved one continues in its last level, without the movie. It respects Psychonauts' natural gated world progression unless the Host enables **Override Gated Progression (Free-Roam)** in the launcher or live via `/freeroam on` (which unlocks all 48 maps and the Hub Psychic Warp Portal).
 - **Multiplayer Co-op Saves:** Choose **Save Slot 1, 2, or 3** in the launcher to persist your team's shared PSI rank, arrowheads, unlocked powers, collected items, synced world flags, and last visited map across sessions (auto-saved on map transitions, progression updates, and session exit, or manually anytime via `/save` or `F2`/`⌥2`).
-- **Opening Story Cutscene & In-Game Cutscenes:** Toggle whether to play the opening story intro movie (`INTRO.bik`) before starting, and choose whether to skip or keep in-game cutscenes.
+- **Opening Story Cutscene & In-Game Cutscenes:** The opening movie (`INTRO.bik`) plays for the host when a new story starts. Turn it off with **Opening Story Movie** in the rules. **Story Cutscenes** keeps or skips the scenes inside levels.
+- **Joining During a Cutscene:** If the host is still in the menu or watching the opening movie, joining players wait at the menu until the host is in a level. In a level, each player watches their own scenes. Changes other players make to the level wait until your scene ends. If a scene never ends, use `/unstuck`.
 - **Map Join / Leave Notifications:** Players automatically get a chime and HUD alert whenever a teammate joins or leaves the map they are currently in.
 - **Co-op Discovery Feed:** Shows a banner and plays a sound whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
@@ -354,7 +355,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/stats` - Display live Team Stats (PSI Rank, Arrowheads, unlocked PSI Powers, collectibles, active portals, and player count)
 - `/portal [on|off]` - Toggle the 3D Hub Psychic Warp Portal in Main Campgrounds (Host)
 - `/worlds` - Show quick overview of all 48 playable Psychonauts worlds and aliases
-- `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
+- `/unstuck` - Ends a cutscene that won't finish, then repositions you upward (or beside a nearby Co-op teammate) (10s cooldown; also in `F2`/`⌥2` Quick Menu)
 - `/tp [player]` - Teleport or warp to a specific teammate (not during a round)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/team [red|blue|auto]` - Ask for a side from the next round, or show which one you're on
