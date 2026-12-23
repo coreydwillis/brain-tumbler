@@ -819,6 +819,7 @@ void test_locked_map() {
     lobby.run();
     REQUIRE(lock(0) == "__psycoop_locked_map = 'CAMA'" && lock(1) == lock(0));
     REQUIRE(!lobby.net[1].return_to_main_hub(lobby.game[1]) && !lobby.net[1].goto_world("milkman", lobby.game[1]));
+    REQUIRE(!host.drop_world_portal("", lobby.game[0]));
     gm.handle_chat_command(host, &lobby.game[0], "/warp milkman");
     REQUIRE(lobby.game[0].level == "CAMA");
 
@@ -852,6 +853,15 @@ void test_locked_map() {
     gm.start_boss_rush(host, nullptr);
     REQUIRE(host.locked_map().empty());
     gm.stop_round(host, nullptr);
+    // So do modes from mods: players can still go back to the hub
+    auto& shared = host.session().global_sync_table();
+    shared.set("gamemode", std::string("mod_dash"));
+    shared.set("roundState", std::int64_t{2});
+    lobby.game[0].level = "MMI1";
+    lobby.run();
+    REQUIRE(host.is_teleport_blocked_by_mode() && host.locked_map().empty());
+    REQUIRE(host.drop_world_portal("", lobby.game[0]));
+    REQUIRE(host.return_to_main_hub(lobby.game[0]) && lobby.game[0].level == "CAMA");
 }
 
 void test_round_starts(Lobby& lobby) {

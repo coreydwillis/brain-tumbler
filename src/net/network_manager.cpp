@@ -2384,7 +2384,7 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
         return false;
     }
     std::string blocked_mode;
-    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+    if (!locked_map().empty() && is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] You can't leave the map during " + blocked_mode + " rounds!");
         return false;
@@ -2540,11 +2540,12 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         }
     }
 
-    if (dest_code != "CAMA") {
+    if (dest_code != "CAMA" || !locked_map().empty()) {
         std::string blocking_mode;
         if (is_teleport_blocked_by_mode(&blocking_mode)) {
             adapter.play_sound_cue("MenuCancel");
-            adapter.show_hud_message("[psycoopdx] Destination portals are disabled during active " + blocking_mode + " rounds (Town Portal to Hub still works!).");
+            adapter.show_hud_message("[psycoopdx] Destination portals are disabled during active " + blocking_mode + " rounds" +
+                                     (locked_map().empty() ? " (Town Portal to Hub still works!)." : "."));
             return false;
         }
         if (is_coop_gated() && !hub_warp_portal_ && !(dest_code == "CU" && unlock_all_items())) {

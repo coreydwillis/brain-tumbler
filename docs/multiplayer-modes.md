@@ -269,7 +269,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character (type `/char` alone to list all character IDs, or `/char random` for a surprise pick)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
-- `/hub` (alias `/camp`) - Leave the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`), except during a round
+- `/hub` (alias `/camp`) - Leave the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`), except during a round that keeps players on its map
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked
 - `/cuportal` - Drop a glowing golden shared door right in front of you that warps any teammate pressing `E` straight into the Collective Unconscious
 - `/allitems [on|off]` - Toggle server-wide Unlock All Key Items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Ford's Bacon) and unlock all 10 Collective Unconscious doors (Host)
