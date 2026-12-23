@@ -12,6 +12,7 @@ struct BrainTumblerGameChooserView: View {
     @Binding var windowsGameDir: String
     let recompReadiness: RecompReadiness
     let isBuildingRecomp: Bool
+    let recompBuildProgress: RecompBuildProgress
     let recompBuildLog: String
     let recompStatusIcon: String
     let recompStatusColor: Color
@@ -165,12 +166,26 @@ struct BrainTumblerGameChooserView: View {
                     .foregroundStyle(Self.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                if isBuildingRecomp {
-                    ProgressView().controlSize(.small)
-                }
                 Button(recompReadiness.hasCachedBinary ? "Rebuild Apple Silicon" : "Build Apple Silicon Version", action: onBuildRecomp)
                     .buttonStyle(.borderedProminent)
                     .disabled(isBuildingRecomp || !recompReadiness.canBuild)
+            }
+
+            if isBuildingRecomp {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(recompBuildProgress.stage.isEmpty ? "Building Apple Silicon version…" : recompBuildProgress.stage)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Self.textPrimary)
+                        Spacer()
+                        Text("\(Int((recompBuildProgress.fraction * 100).rounded()))%")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Self.goldAccent)
+                    }
+                    ProgressView(value: min(max(recompBuildProgress.fraction, 0.0), 1.0), total: 1.0)
+                        .progressViewStyle(.linear)
+                        .tint(Self.goldAccent)
+                }
             }
 
             if !recompBuildLog.isEmpty {

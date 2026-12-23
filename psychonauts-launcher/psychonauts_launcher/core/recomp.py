@@ -221,9 +221,43 @@ def check_recomp_readiness(
     )
 
 
+def parse_build_progress(line: str, current: tuple[float, str]) -> tuple[float, str]:
+    """Parse build_recomp.sh / CMake stdout into a monotonic (fraction, stage) tuple."""
+    frac, stage = current
+    text = line.strip()
+    if not text:
+        return current
+    if "Initializing psychonauts-decomp" in text or "Fetching pinned psychonauts-decomp" in text:
+        return (max(frac, 0.10), "Fetching psychonauts-decomp...")
+    if "Extracting GOG offline installer" in text:
+        return (max(frac, 0.14), "Extracting GOG offline installer...")
+    if "Using previously extracted GOG game data" in text:
+        return (max(frac, 0.35), "Using extracted GOG game data...")
+    if text.endswith("... OK.") or text.startswith('- "'):
+        if 0.14 <= frac < 0.35:
+            return (min(0.35, frac + 0.0008), "Extracting GOG game files...")
+    if "Creating local Python virtual environment" in text or "Installing translator dependencies" in text:
+        return (max(frac, 0.38), "Installing Python dependencies...")
+    if text.startswith("Translating "):
+        return (max(frac, 0.42), "Translating Psychonauts.exe into C...")
+    if "Configuring and building native binary" in text:
+        return (max(frac, 0.50), "Configuring native CMake build (SDL3)...")
+    if "Built native recomp binary" in text:
+        return (max(frac, 0.96), "Finalizing native binary...")
+    if text.startswith("[") and "%]" in text:
+        end = text.index("%]")
+        num = text[1:end].strip()
+        if num.isdigit():
+            pct = int(num)
+            if 0 <= pct <= 100:
+                return (max(frac, 0.50 + 0.45 * (pct / 100.0)), f"Compiling native binary ({pct}%)...")
+    return current
+
+
 def build_recomp_local(
     source_path: Path,
     on_log: Callable[[str], None] | None = None,
+    on_progress: Callable[[float, str], None] | None = None,
     cache_home: Path | None = None,
     data_home: Path | None = None,
 ) -> tuple[bool, str]:
@@ -258,11 +292,21 @@ def build_recomp_local(
         text=True,
     )
     assert proc.stdout is not None
+    progress = (0.02, "Starting Linux Recomp build...")
+    if on_progress:
+        on_progress(*progress)
     for line in proc.stdout:
         if on_log:
             on_log(line)
+        updated = parse_build_progress(line, progress)
+        if updated != progress:
+            progress = updated
+            if on_progress:
+                on_progress(*progress)
     rc = proc.wait()
     if rc == 0:
+        if on_progress:
+            on_progress(1.0, "Linux Recomp build complete!")
         return True, str(out_bin)
     return False, f"Build exited with status {rc}."
 

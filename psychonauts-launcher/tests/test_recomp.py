@@ -113,6 +113,25 @@ class RecompTests(unittest.TestCase):
             self.assertEqual(env["PSY_RECOMP_FULLSCREEN"], "1")
             self.assertEqual(env["PSY_TWEAKS"], "fix_raz_lines")
 
+    def test_parse_build_progress_monotonic_stages(self) -> None:
+        cur = (0.02, "Starting")
+        lines = [
+            "Fetching pinned psychonauts-decomp commit 496bc79...",
+            "Extracting GOG offline installer setup_psychonauts_2.2.0.13.exe...",
+            "  game/Psychonauts.exe (4150272 B)... OK.",
+            "Translating /tmp/Psychonauts.exe into private local C...",
+            "Configuring and building native binary in /tmp/out...",
+            "[ 20%] Building C object CMakeFiles/guest.dir/guest_00.c.o",
+            "[ 80%] Building C object CMakeFiles/guest.dir/guest_50.c.o",
+            "Built native recomp binary: /tmp/psychonauts",
+        ]
+        prev = 0.0
+        for line in lines:
+            cur = recomp.parse_build_progress(line, cur)
+            self.assertGreater(cur[0], prev)
+            prev = cur[0]
+        self.assertGreaterEqual(cur[0], 0.95)
+
 
 if __name__ == "__main__":
     unittest.main()
