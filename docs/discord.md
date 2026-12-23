@@ -63,6 +63,7 @@ Discord shows the game under a Discord application that the project owns. The Ps
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application**, and name it **PsyCoopDX** (this is the name players see after "Playing").
 2. Under **Rich Presence → Art Assets**, upload the app icon (`packaging/psycoopdx-256.png` scaled to 512×512 works) with the key `logo`.
+   On the same page, upload `assets/discord/invite-cover.png` as the invite image, the wide picture on game invites.
 3. Copy the **Application ID** from **General Information**. It's public, not a secret.
 4. Put it in all four places (a test checks they match):
    - `src/net/discord_presence.h`: `kDefaultDiscordAppId`
