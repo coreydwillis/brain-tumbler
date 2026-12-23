@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import tempfile
 import re
 import unittest
@@ -311,6 +312,41 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertEqual(env_direct["SDL_VIDEODRIVER"], "wayland")
             self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pulse")
             self.assertEqual(env_direct["PSYCOOP_UNINVERT_CAMERA"], "1")
+
+    def test_brain_tumbler_camera_and_controller_settings_reach_multiplayer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            data = {"controls": {"auto_level_camera_pitch": False}, "sdl_controller_config": "guid,Pad,a:b1,"}
+            config.write_text(json.dumps(data), encoding="utf-8")
+            settings = load_psychonauts_launcher_settings([config])
+            self.assertEqual(settings.graphics_env, {"PSY_CAM_NO_AUTO_LEVEL": "1"})
+            settings.graphics_lib_path = Path("/lib/libpsygraphics.so")
+            with mock.patch.dict(os.environ, {"SDL_GAMECONTROLLERCONFIG": ""}):
+                env = build_inherited_linux_env(settings, using_gamescope=False)
+            self.assertEqual(env["PSY_CAM_NO_AUTO_LEVEL"], "1")
+            self.assertEqual(env["SDL_GAMECONTROLLERCONFIG"], "guid,Pad,a:b1,")
+
+            data["controls"]["auto_level_camera_pitch"] = True
+            config.write_text(json.dumps(data), encoding="utf-8")
+            self.assertIsNone(load_psychonauts_launcher_settings([config]).graphics_env)
+
+    def test_graphics_library_beside_multiplayer_is_found_first(self):
+        from psycoopdx_launcher import launcher_sync
+
+        with tempfile.TemporaryDirectory() as tmp:
+            share = Path(tmp) / "share"
+            native = share / "psychonauts-launcher" / "psychonauts_launcher" / "native"
+            staged = Path(tmp) / ".local" / "share" / "Psychonauts"
+            for folder in (native, staged):
+                folder.mkdir(parents=True)
+                (folder / "libpsygraphics.so").write_bytes(b"\x7fELF\x01")
+            here = share / "psycoopdx" / "psycoopdx_launcher" / "launcher_sync.py"
+            with mock.patch.object(launcher_sync, "__file__", str(here)), \
+                    mock.patch.object(Path, "home", return_value=Path(tmp)):
+                found = launcher_sync.find_inherited_linux_graphics_so()
+                self.assertEqual(found, native.resolve() / "libpsygraphics.so")
+                (native / "libpsygraphics.so").unlink()
+                self.assertEqual(launcher_sync.find_inherited_linux_graphics_so(), staged / "libpsygraphics.so")
 
     def test_parse_host_port_and_out_of_order_releases(self):
         self.assertIsNone(parse_host_port(":27779"))

@@ -372,6 +372,7 @@ namespace PsychonautsLauncher
                 @"C:\Program Files\Steam\steamapps\common\Psychonauts",
                 @"C:\Program Files\Epic Games\Psychonauts",
                 @"C:\XboxGames\Psychonauts\Content",
+                GogInstaller.InstallDir,
             };
 
             try

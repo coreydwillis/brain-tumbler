@@ -26,6 +26,8 @@ struct RecompReadiness: Equatable {
     let cachedBinaryURL: URL
     let gameDataDirURL: URL
     let saveDirURL: URL
+    /// Built from another revision than `RecompBuilder.pinnedDecompCommit`
+    let buildOutdated: Bool
 
     var canBuild: Bool {
         guard missingSystemTools.isEmpty else { return false }
@@ -49,6 +51,119 @@ struct RecompReadiness: Equatable {
         case .none, .gogMissingParts:
             return false
         }
+    }
+}
+
+struct RecompBuildProgress: Equatable, Sendable {
+    var fraction: Double
+    var stage: String
+
+    static let idle = RecompBuildProgress(fraction: 0.0, stage: "")
+    static let starting = RecompBuildProgress(fraction: 0.02, stage: "Starting Apple Silicon build…")
+
+    /// Advances build progress from a single log line emitted by RecompBuilder / build_recomp.sh / CMake.
+    static func advance(from line: String, current: RecompBuildProgress) -> RecompBuildProgress {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return current }
+
+        var next = current
+        if trimmed.contains("Downloading portable CMake") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.05), stage: "Downloading portable CMake…")
+        } else if trimmed.contains("Preparing psychonauts-decomp") || trimmed.contains("Fetching pinned psychonauts-decomp") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.10), stage: "Fetching psychonauts-decomp…")
+        } else if trimmed.contains("Extracting GOG offline installer") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.14), stage: "Extracting GOG offline installer…")
+        } else if trimmed.contains("Using previously extracted GOG game data") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.35), stage: "Using extracted GOG game data…")
+        } else if trimmed.hasSuffix("... OK.") || trimmed.hasPrefix("- \"") {
+            if current.fraction >= 0.14 && current.fraction < 0.35 {
+                next = RecompBuildProgress(
+                    fraction: min(0.35, current.fraction + 0.0008),
+                    stage: "Extracting GOG game files…"
+                )
+            }
+        } else if trimmed.contains("Creating local Python virtual environment") || trimmed.contains("Installing translator dependencies") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.38), stage: "Installing Python dependencies…")
+        } else if trimmed.hasPrefix("Translating ") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.42), stage: "Translating Psychonauts.exe into C…")
+        } else if trimmed.contains("Configuring and building native binary") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.50), stage: "Configuring native CMake build (SDL3)…")
+        } else if trimmed.contains("Built native recomp binary") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.96), stage: "Verifying & signing native binary…")
+        } else if trimmed.hasPrefix("["), let pctEnd = trimmed.range(of: "%]") {
+            let numStr = trimmed[trimmed.index(after: trimmed.startIndex)..<pctEnd.lowerBound]
+                .trimmingCharacters(in: .whitespaces)
+            if let pct = Int(numStr), (0...100).contains(pct) {
+                let mapped = 0.50 + 0.45 * (Double(pct) / 100.0)
+                next = RecompBuildProgress(
+                    fraction: max(current.fraction, mapped),
+                    stage: "Compiling native binary…"
+                )
+            }
+        }
+        return next
+    }
+}
+
+/// Lets the window cancel a running build, with every program it started.
+final class RecompBuildJob: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pid: pid_t = 0
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func started(_ pid: pid_t) {
+        lock.lock()
+        self.pid = pid
+        let stopNow = cancelled
+        lock.unlock()
+        if stopNow { Self.stopTree(pid) }
+    }
+
+    func finished() {
+        lock.lock()
+        pid = 0
+        lock.unlock()
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let root = pid
+        lock.unlock()
+        guard root > 0 else { return }
+        DispatchQueue.global(qos: .userInitiated).async { Self.stopTree(root) }
+    }
+
+    /// Pauses each program before looking for what it started, so nothing new starts meanwhile.
+    /// Then ends them all with SIGTERM, which lets git remove its lock files.
+    private static func stopTree(_ root: pid_t) {
+        let tree = pauseTree(root)
+        for pid in tree { kill(pid, SIGTERM) }
+        for pid in tree { kill(pid, SIGCONT) }
+    }
+
+    private static func pauseTree(_ pid: pid_t) -> [pid_t] {
+        kill(pid, SIGSTOP)
+        return [pid] + children(of: pid).flatMap { pauseTree($0) }
+    }
+
+    private static func children(of pid: pid_t) -> [pid_t] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        process.arguments = ["-P", String(pid)]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return [] }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return output.split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
     }
 }
 
@@ -97,6 +212,32 @@ enum RecompBuilder {
 
     static func cachedBinaryURL(appSupport: URL = defaultAppSupport()) -> URL {
         appSupport.appendingPathComponent("BrainTumbler/recomp/psychonauts")
+    }
+
+    /// Holds the psychonauts-decomp revision the cached binary was built from.
+    static func buildCommitURL(appSupport: URL = defaultAppSupport()) -> URL {
+        cachedBinaryURL(appSupport: appSupport).appendingPathExtension("commit")
+    }
+
+    static func builtCommit(appSupport: URL = defaultAppSupport()) -> String? {
+        try? String(contentsOf: buildCommitURL(appSupport: appSupport), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func hasBuildCache(caches: URL = defaultCaches()) -> Bool {
+        [decompRepoURL(caches: caches), toolsRootURL(caches: caches)]
+            .contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Deletes the downloaded source, tools and compiled files. The finished build, game files and
+    /// saves stay.
+    static func clearBuildCache(caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()) throws {
+        // A build that stopped partway leaves its output beside the finished one
+        let unfinished = cachedBinaryURL(appSupport: appSupport).appendingPathExtension("new")
+        for item in [decompRepoURL(caches: caches), toolsRootURL(caches: caches), unfinished]
+        where FileManager.default.fileExists(atPath: item.path) {
+            try FileManager.default.removeItem(at: item)
+        }
     }
 
     static func extractedGameDataURL(appSupport: URL = defaultAppSupport()) -> URL {
@@ -344,7 +485,8 @@ enum RecompBuilder {
             willAutoProvisionTools: autoProvision,
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
-            saveDirURL: saves
+            saveDirURL: saves,
+            buildOutdated: hasBin && builtCommit() != pinnedDecompCommit
         )
     }
 
@@ -353,7 +495,9 @@ enum RecompBuilder {
     /// Terminal commands.
     static func build(
         windowsSource: URL,
+        job: RecompBuildJob,
         onLog: @escaping @Sendable (String) -> Void,
+        onProgress: @escaping @Sendable (RecompBuildProgress) -> Void = { _ in },
         onFinish: @escaping @Sendable (String?) -> Void
     ) {
         let appSupport = defaultAppSupport()
@@ -447,16 +591,18 @@ enum RecompBuilder {
             git -C "$DECOMP_DIR" checkout -q --force FETCH_HEAD
 
             echo "Building native arm64 Apple Silicon binary..."
-            /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"
+            /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN.new" "$EXTRACT_DIR"
             rm -rf "$EXTRACT_DIR/tmp"
             if [ "$IS_GOG_SOURCE" = "1" ]; then
                 touch "$EXTRACT_DIR/.extract-complete"
             fi
-            if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
-                echo "Error: expected arm64 binary at $OUT_BIN" >&2
+            if ! lipo -archs "$OUT_BIN.new" 2>/dev/null | grep -qw arm64; then
+                echo "Error: expected arm64 binary at $OUT_BIN.new" >&2
                 exit 1
             fi
-            codesign --force --sign - "$OUT_BIN"
+            codesign --force --sign - "$OUT_BIN.new"
+            # Replaced in one step, so a cancelled build leaves the old one whole
+            mv -f "$OUT_BIN.new" "$OUT_BIN"
             """
 
             let process = Process()
@@ -474,18 +620,45 @@ enum RecompBuilder {
 
             do {
                 try process.run()
+                job.started(process.processIdentifier)
+                var progress = RecompBuildProgress.starting
+                onProgress(progress)
+                var lineBuffer = ""
                 let handle = pipe.fileHandleForReading
                 while true {
                     let data = handle.availableData
                     if data.isEmpty { break }
-                    onLog(String(decoding: data, as: UTF8.self))
+                    let chunk = String(decoding: data, as: UTF8.self)
+                    onLog(chunk)
+                    lineBuffer += chunk
+                    while let nl = lineBuffer.firstIndex(of: "\n") {
+                        let line = String(lineBuffer[..<nl])
+                        lineBuffer.removeSubrange(...nl)
+                        let updated = RecompBuildProgress.advance(from: line, current: progress)
+                        if updated != progress {
+                            progress = updated
+                            onProgress(progress)
+                        }
+                    }
+                }
+                if !lineBuffer.isEmpty {
+                    let updated = RecompBuildProgress.advance(from: lineBuffer, current: progress)
+                    if updated != progress {
+                        progress = updated
+                        onProgress(progress)
+                    }
                 }
                 process.waitUntilExit()
+                job.finished()
                 let exitCode = process.terminationStatus
-                if exitCode == 0 {
+                if job.isCancelled {
+                    onFinish("Build cancelled.")
+                } else if exitCode == 0 {
+                    try Data(pinnedDecompCommit.utf8).write(to: buildCommitURL(appSupport: appSupport))
+                    onProgress(RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!"))
                     onFinish(nil)
                 } else {
-                    onFinish("Build exited with status \(exitCode). Check the log below.")
+                    onFinish("Build exited with status \(exitCode). Open the build log for details.")
                 }
             } catch {
                 onFinish(error.localizedDescription)
@@ -535,6 +708,15 @@ enum RecompBuilder {
         proc.arguments = [runtimeGameDir.path, saves.path] + extraArgs
         proc.currentDirectoryURL = runtimeGameDir
         proc.environment = env
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/BrainTumbler", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let logURL = logsDir.appendingPathComponent("recomp.log")
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        if let logHandle = try? FileHandle(forWritingTo: logURL) {
+            proc.standardOutput = logHandle
+            proc.standardError = logHandle
+        }
         try proc.run()
         return proc.processIdentifier
     }

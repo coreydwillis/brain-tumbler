@@ -38,6 +38,9 @@ class PsychonautsLauncherSettings:
     graphics_env: dict[str, str] | None = None
     graphics_lib_path: Path | None = None
 
+    # SDL button mappings for controllers, with the launcher's A/B and X/Y swap
+    sdl_controller_config: str = ""
+
 
 def candidate_launcher_config_paths() -> list[Path]:
     """Returns native & Flatpak config.json locations for Psychonauts Launcher on Linux."""
@@ -110,6 +113,9 @@ def load_psychonauts_launcher_settings(
         elif audio not in ("auto", "pulse", "alsa"):
             audio = "auto"
         gfx_env = build_inherited_graphics_env(data.get("enhanced_graphics"))
+        controls = data.get("controls")
+        if isinstance(controls, dict) and not controls.get("auto_level_camera_pitch", False):
+            gfx_env["PSY_CAM_NO_AUTO_LEVEL"] = "1"  # the graphics library holds the camera's pitch too
         gfx_lib = find_inherited_linux_graphics_so() if gfx_env else None
         return PsychonautsLauncherSettings(
             found=True,
@@ -125,6 +131,7 @@ def load_psychonauts_launcher_settings(
             linux_audio_driver=audio,
             graphics_env=gfx_env or None,
             graphics_lib_path=gfx_lib,
+            sdl_controller_config=str(data.get("sdl_controller_config", "") or "").strip(),
         )
     return PsychonautsLauncherSettings(found=False)
 
@@ -340,6 +347,10 @@ def build_inherited_linux_env(
     env["PSYCOOP_UNINVERT_CAMERA"] = "1" if settings.uninvert_camera else "0"
     env["PSYCOOP_DISABLE_SMART_CAMERA"] = "1" if settings.disable_smart_camera else "0"
 
+    if settings.sdl_controller_config:
+        existing = os.environ.get("SDL_GAMECONTROLLERCONFIG", "").strip()
+        env["SDL_GAMECONTROLLERCONFIG"] = "\n".join(filter(None, (existing, settings.sdl_controller_config)))
+
     if settings.linux_audio_driver in ("pulse", "alsa"):
         env["SDL_AUDIODRIVER"] = settings.linux_audio_driver
 
@@ -470,8 +481,10 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
 
 
 def find_inherited_linux_graphics_so() -> Path | None:
-    """Finds Psychonauts Launcher's staged 32-bit libpsygraphics.so if installed."""
+    """Finds Brain Tumbler's 32-bit libpsygraphics.so: in the folder beside this one, or a copy it staged."""
+    launcher = Path(__file__).resolve().parents[2] / "psychonauts-launcher" / "psychonauts_launcher"
     for cand in (
+        launcher / "native" / "libpsygraphics.so",
         Path.home() / ".local" / "share" / "Psychonauts" / "libpsygraphics.so",
         Path.home() / ".local" / "share" / "psychonauts-launcher" / "libpsygraphics.so",
     ):

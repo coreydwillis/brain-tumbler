@@ -48,6 +48,7 @@ from ..core.graphics import (  # noqa: E402
     SHADOW_RESOLUTION_LEVELS,
     SHARPNESS_LEVELS,
     EnhancedGraphicsSettings,
+    build_graphics_env_vars,
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
@@ -74,6 +75,7 @@ from ..core.updater import (  # noqa: E402
     can_self_install,
     check_for_update,
     install_update,
+    is_flatpak,
     relaunch_after_update,
 )
 
@@ -310,7 +312,35 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_build_btn.add_css_class("suggested-action")
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
+        self.recomp_cancel_btn = Gtk.Button(label="Cancel", valign=Gtk.Align.CENTER, visible=False)
+        self.recomp_cancel_btn.connect("clicked", lambda *_: self._cancel_recomp_build())
+        self.recomp_status_row.add_suffix(self.recomp_cancel_btn)
         engine_group.add(self.recomp_status_row)
+
+        self.recomp_progress_bar = Gtk.ProgressBar(
+            show_text=True,
+            margin_top=6,
+            margin_bottom=6,
+            visible=False,
+        )
+        engine_group.add(self.recomp_progress_bar)
+
+        self.recomp_log_view = Gtk.TextView(
+            editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+            left_margin=8, right_margin=8, top_margin=8, bottom_margin=8,
+        )
+        self.recomp_log_row = Adw.ExpanderRow(title="Build Log", visible=False)
+        self.recomp_log_row.add_row(Gtk.ScrolledWindow(child=self.recomp_log_view, height_request=180))
+        engine_group.add(self.recomp_log_row)
+
+        self.recomp_cache_row = Adw.ActionRow(
+            title="Build Cache",
+            subtitle="Downloaded source and compiled files. Your finished build, game files and saves stay.",
+        )
+        self.recomp_clear_btn = Gtk.Button(label="Clear Build Cache", valign=Gtk.Align.CENTER)
+        self.recomp_clear_btn.connect("clicked", lambda *_: self._clear_recomp_cache())
+        self.recomp_cache_row.add_suffix(self.recomp_clear_btn)
+        engine_group.add(self.recomp_cache_row)
         launch_page.add(engine_group)
         self._refresh_recomp_ui()
 
@@ -1281,6 +1311,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         is_recomp = self.engine_row.get_selected() == 1
         self.recomp_source_row.set_visible(is_recomp)
         self.recomp_status_row.set_visible(is_recomp)
+        self.recomp_cancel_btn.set_visible(self._recomp_building)
+        self.recomp_progress_bar.set_visible(is_recomp and self._recomp_building)
+        self.recomp_build_btn.set_visible(not self._recomp_building)
+        self.recomp_cache_row.set_visible(is_recomp and not self._recomp_building and recomp.decomp_repo_dir().exists())
+        self.recomp_log_row.set_visible(is_recomp and (self._recomp_building or self.recomp_log_view.get_buffer().get_char_count() > 0))
         src_text = self.cfg.get("recomp_source", "")
         self.recomp_source_row.set_subtitle(
             _esc(src_text or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin")
@@ -1294,7 +1329,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
             self.recomp_build_btn.set_sensitive(False)
         elif r.can_launch:
-            self.recomp_status_row.set_subtitle("Linux Recomp (Vulkan) build is ready to play.")
+            self.recomp_status_row.set_subtitle(
+                "An engine update is available. Rebuild to get it, or keep playing this build."
+                if r.build_outdated else "Linux Recomp (Vulkan) build is ready to play."
+            )
             self.recomp_build_btn.set_label("Rebuild Linux Recomp")
             self.recomp_build_btn.set_sensitive(r.can_build)
         elif r.source_kind == recomp.SourceKind.NONE:
@@ -1304,7 +1342,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle("GOG installer .exe found, but missing sibling -1.bin and/or -2.bin parts in the same folder.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.missing_tools:
-            self.recomp_status_row.set_subtitle(f"Missing tools: {', '.join(r.missing_tools)}.")
+            text = f"Missing tools: {', '.join(r.missing_tools)}."
+            if is_flatpak():
+                text = "The Flatpak has no compiler, so it can't build this. Use the .deb or Arch package instead."
+            self.recomp_status_row.set_subtitle(text)
             self.recomp_build_btn.set_sensitive(False)
         elif r.source_kind == recomp.SourceKind.GOG_OFFLINE_INSTALLER:
             self.recomp_status_row.set_subtitle("GOG offline installer detected. Click Build Linux Recomp to extract via innoextract and compile.")
@@ -1323,17 +1364,68 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not src_text or self._recomp_building:
             return
         self._recomp_building = True
+        job = self._recomp_job = recomp.BuildJob()
+        self.recomp_cancel_btn.set_sensitive(True)
+        log = self.recomp_log_view.get_buffer()
+        log.set_text("")
+        self.recomp_progress_bar.set_fraction(0.02)
+        self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
         self._refresh_recomp_ui()
+
+        def update_progress(frac: float, stage: str) -> bool:
+            pct = int(round(max(0.0, min(1.0, frac)) * 100))
+            self.recomp_progress_bar.set_fraction(max(0.0, min(1.0, frac)))
+            self.recomp_progress_bar.set_text(f"{stage} ({pct}%)")
+            self.recomp_status_row.set_subtitle(stage)
+            return False
+
+        def add_log(line: str) -> bool:
+            log.insert(log.get_end_iter(), line)
+            if log.get_line_count() > 2000:
+                start = log.get_start_iter()
+                cut = log.get_start_iter()
+                cut.forward_lines(500)
+                log.delete(start, cut)
+            self.recomp_log_view.scroll_to_iter(log.get_end_iter(), 0.0, False, 0.0, 0.0)
+            return False
+
         def worker() -> None:
-            ok, msg = recomp.build_recomp_local(Path(src_text))
+            try:
+                ok, msg = recomp.build_recomp_local(
+                    Path(src_text),
+                    on_log=lambda line: GLib.idle_add(add_log, line),
+                    job=job,
+                    on_progress=lambda f, s: GLib.idle_add(update_progress, f, s),
+                )
+            except OSError as error:
+                ok, msg = False, str(error)
             GLib.idle_add(done, ok, msg)
+
         def done(ok: bool, msg: str) -> bool:
             self._recomp_building = False
             self._refresh_recomp_ui()
             self._refresh_home_status()
-            self.toast_overlay.add_toast(Adw.Toast.new("Linux Recomp build finished!" if ok else f"Build failed: {msg}"))
+            text = "Linux Recomp build finished!" if ok else msg if job.cancelled else f"Build failed: {msg}"
+            self.toast_overlay.add_toast(Adw.Toast.new(text))
             return False
+
         threading.Thread(target=worker, daemon=True).start()
+
+    def _cancel_recomp_build(self) -> None:
+        self.recomp_cancel_btn.set_sensitive(False)
+        self.recomp_status_row.set_subtitle("Cancelling...")
+        self._recomp_job.cancel()
+
+    def _clear_recomp_cache(self) -> None:
+        if self._recomp_building:
+            return
+        try:
+            recomp.clear_build_cache()
+            text = "Build cache cleared."
+        except OSError as exc:
+            text = f"Couldn't clear the build cache: {exc}"
+        self.toast_overlay.add_toast(Adw.Toast.new(text))
+        self._refresh_recomp_ui()
 
     def _show_tab(self, index: int) -> None:
         self.root_stack.set_visible_child_name("settings")
@@ -1572,7 +1664,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             parts.append("Gamescope")
         if self.has_graphics_mod and self.enhanced_graphics.needs_native_hook():
             parts.append("Enhanced Graphics")
-        if self.has_graphics_mod and not self.cfg.get("multiplayer") and build_tweak_list(self.gameplay, self.fixes):
+        if self.has_graphics_mod and build_tweak_list(self.gameplay, self.fixes):
             parts.append("Gameplay Changes")
         parts.append(self._profile_note)
         self.status_detail.set_label(" · ".join(parts))
@@ -2015,7 +2107,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._save_controls_and_fixes()
         self._save_enhanced_graphics()
         self._save_gameplay()
-        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP and not self.cfg.get("multiplayer"):
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
             src = self.cfg.get("recomp_source", "")
             if not src:
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose a Windows Psychonauts folder or GOG offline installer first."))
@@ -2045,12 +2137,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     game_dir=None,
                     controls=self.controls,
                 )
-                env_overrides: dict[str, str] = {}
-                if hasattr(self.enhanced_graphics, "to_env"):
-                    env_overrides.update(self.enhanced_graphics.to_env())
+                env_overrides = build_graphics_env_vars(self.enhanced_graphics)
                 if not self.controls.auto_level_camera_pitch:
                     env_overrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
-                tweaks = self.gameplay.tweak_list(self.fixes) if hasattr(self.gameplay, "tweak_list") else ""
+                tweaks = build_tweak_list(self.gameplay, self.fixes)
                 if tweaks:
                     env_overrides["PSY_TWEAKS"] = tweaks
                 env_overrides["PSY_RECOMP_FULLSCREEN"] = "1" if s.fullscreen else "0"
@@ -2071,9 +2161,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
-            return
-        if self.cfg.get("multiplayer"):
-            self._play_multiplayer(gdir)
             return
         try:
             proc = launch_psychonauts(

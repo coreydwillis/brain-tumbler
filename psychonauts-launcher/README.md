@@ -97,7 +97,7 @@ Click **Multiplayer**. The game opens on the multiplayer menu, where you host or
 Yes, it's free. No, it doesn't include the game. It works with the copy you already own.
 
 **Does it work with Steam and GOG?**
-Yes, both. It finds most Steam and GOG installs automatically.
+Yes, both. It finds most Steam and GOG installs automatically. On Windows it can also install the game from GOG's offline backup installer: keep `setup_psychonauts_*.exe` and its two `.bin` files together in Downloads, then click **Choose Game** and **Install...**
 
 **Will it mess up my game or my saves?**
 No. It updates the game's settings files (resolution, camera, and bindings) and leaves your save progress alone. The one exception is the **Unlock All Items** cheat, because the items stay in your save. If you select a custom button prompt pack, the original `.tga` icons are backed up automatically and restored when you switch back to **Original**. On Windows, the optional `d3d9.dll` and `xinput1_3.dll` proxies are removed automatically when their options are turned off, and third-party DLLs are never overwritten.
@@ -119,8 +119,10 @@ On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Dis
 
 **Requirements & local paths:**
 - Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
+- On Linux, building needs `git`, `cmake` and `clang`, plus `innoextract` for a GOG installer. The .deb installs `innoextract` by default. The Flatpak has no compiler, so it can't build Recomp.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
 - Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Caches/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
+- **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. When a launcher update brings a newer engine, the launcher tells you to rebuild.
 - Apple Silicon Recomp currently launches standalone (single-player) while multiplayer hooks for the recompiled engine are in progress.
 
 ## Documentation

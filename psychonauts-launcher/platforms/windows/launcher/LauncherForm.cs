@@ -92,6 +92,8 @@ namespace PsychonautsLauncher
 
         // Game
         TextField tbGameDir, tbExtraArgs;
+        FluentButton btnGogInstall;
+        bool gogInstallerFound;
 
         // Bottom buttons
         FluentButton btnPlay;
@@ -632,6 +634,20 @@ namespace PsychonautsLauncher
             dirCard.Controls.Add(btnBrowse);
             y += 74;
 
+            var gogCard = AddCard(page, y, 58);
+            var gogTitle = Theme.Label("GOG Backup Installer", Theme.BodyStrong);
+            gogTitle.Location = new Point(16, 10);
+            gogCard.Controls.Add(gogTitle);
+            var gogSub = Theme.Label("Install the game from setup_psychonauts_*.exe and its .bin files", Theme.Caption, Ink.Secondary);
+            gogSub.Location = new Point(16, 32);
+            gogCard.Controls.Add(gogSub);
+            btnGogInstall = Theme.Button("Install...", false).Fit(116);
+            btnGogInstall.Location = new Point(gogCard.Width - btnGogInstall.Width - 14, 13);
+            btnGogInstall.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnGogInstall.Click += (o, e) => InstallFromGog();
+            gogCard.Controls.Add(btnGogInstall);
+            y += 74;
+
             y = AddHeading(page, "Extra Launch Arguments", y);
             var argsCard = AddCard(page, y, 64);
             tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -1046,6 +1062,7 @@ namespace PsychonautsLauncher
             tbExtraArgs.Text = st.ExtraArgs;
 
             loading = false;
+            gogInstallerFound = AutomaticChecks && !st.ValidGame && GogInstaller.Find() != null;
             UpdateStatusBars(st.ValidGame, st.ProfilesFound, st.ProfileNames);
         }
 
@@ -1159,6 +1176,48 @@ namespace PsychonautsLauncher
             }
         }
 
+        void InstallFromGog()
+        {
+            var installer = GogInstaller.Find();
+            if (installer != null)
+            {
+                var answer = MessageDialog.Choose(this, "Install Psychonauts",
+                    "Found your GOG installer:\n" + installer + "\n\nThe game goes in " + GogInstaller.InstallDir + ". Windows may ask for permission.",
+                    Severity.Info, "Install", "Choose Another...");
+                if (answer == DialogResult.Cancel) return;
+                if (answer == DialogResult.No) installer = null;
+            }
+            if (installer == null)
+            {
+                using (var dialog = new OpenFileDialog
+                {
+                    Title = "Choose the GOG Installer",
+                    Filter = "GOG installer (setup_psychonauts*.exe)|setup_psychonauts*.exe",
+                })
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    installer = dialog.FileName;
+                }
+                if (!GogInstaller.IsInstaller(installer))
+                {
+                    MessageDialog.Show(this, "Install Psychonauts", "That isn't a GOG installer for Psychonauts. Its name starts with setup_psychonauts.", Severity.Error);
+                    return;
+                }
+            }
+            btnGogInstall.Enabled = false;
+            statusLabel.Text = "Installing Psychonauts...";
+            Task.Factory.StartNew(() => GogInstaller.Install(installer)).ContinueWith(t => OnUi(() =>
+            {
+                btnGogInstall.Enabled = true;
+                statusLabel.Text = "";
+                if (t.IsFaulted)
+                    MessageDialog.Show(this, "Install Psychonauts", t.Exception.InnerException.Message, Severity.Error);
+                else if (t.Result != null)
+                    tbGameDir.Text = t.Result;
+                SaveImmediate(); // also shows whether the game is ready
+            }));
+        }
+
         void UpdateStatusBars(bool validGame, int profiles, List<string> names)
         {
             var gameDir = tbGameDir.Text.Trim();
@@ -1170,7 +1229,9 @@ namespace PsychonautsLauncher
             else
             {
                 gameStatusBar.Severity = Severity.Warning;
-                gameStatusBar.Text = "Psychonauts.exe wasn't found. Choose your game folder below.";
+                gameStatusBar.Text = gogInstallerFound
+                    ? "Psychonauts isn't installed yet. Install it from your GOG installer below."
+                    : "Psychonauts.exe wasn't found. Choose your game folder below.";
             }
             btnPlay.Enabled = validGame;
             const string ready = "Ready to Play", required = "Game Folder Required";
@@ -1178,7 +1239,9 @@ namespace PsychonautsLauncher
                 statusLabel.Text = validGame ? ready : required;
             homePanel.SetStatus(
                 validGame ? "Ready to play" : "Choose your game copy",
-                validGame ? ("Psychonauts ready at " + gameDir) : "Select your Psychonauts folder under Choose Game.",
+                validGame ? ("Psychonauts ready at " + gameDir) : gogInstallerFound
+                    ? "Found your GOG installer. Click Choose Game to install it."
+                    : "Select your Psychonauts folder under Choose Game.",
                 validGame
             );
 
@@ -1461,7 +1524,7 @@ namespace PsychonautsLauncher
                         else if (manual)
                         {
                             statusLabel.Text = "You are up to date (v" + ProductInfo.Version + ").";
-                            MessageDialog.Show(this, ProductInfo.Name, "Psychonauts Launcher v" + ProductInfo.Version + " is up to date.", Severity.Success);
+                            MessageDialog.Show(this, ProductInfo.Name, ProductInfo.Name + " " + ProductInfo.Version + " is up to date.", Severity.Success);
                         }
                     }));
                 }
