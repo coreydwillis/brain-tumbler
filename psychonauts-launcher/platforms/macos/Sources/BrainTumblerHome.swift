@@ -145,23 +145,16 @@ struct BrainTumblerHomeView: View {
     let onOpenSettings: () -> Void
     let onChooseGame: () -> Void
 
-    private static let bgTop = Color(red: 0x0f / 255.0, green: 0x17 / 255.0, blue: 0x2a / 255.0)
-    private static let bgBottom = Color(red: 0x13 / 255.0, green: 0x24 / 255.0, blue: 0x38 / 255.0)
-    private static let surfaceCard = Color(red: 0x1a / 255.0, green: 0x26 / 255.0, blue: 0x3b / 255.0)
-    private static let surfaceBtn = Color(red: 0x24 / 255.0, green: 0x33 / 255.0, blue: 0x4d / 255.0)
-    private static let hairline = Color.white.opacity(0.11)
     private static let goldTop = Color(red: 0xf7 / 255.0, green: 0xc8 / 255.0, blue: 0x4c / 255.0)
     private static let goldBottom = Color(red: 0xe0 / 255.0, green: 0x99 / 255.0, blue: 0x1d / 255.0)
     private static let goldInk = Color(red: 0x1a / 255.0, green: 0x12 / 255.0, blue: 0x04 / 255.0)
     private static let cyanTop = Color(red: 0x62 / 255.0, green: 0xd6 / 255.0, blue: 0xe8 / 255.0)
     private static let cyanBottom = Color(red: 0x2b / 255.0, green: 0x9f / 255.0, blue: 0xb8 / 255.0)
     private static let cyanInk = Color(red: 0x05 / 255.0, green: 0x19 / 255.0, blue: 0x1e / 255.0)
-    private static let textPrimary = Color(red: 0xf5 / 255.0, green: 0xf7 / 255.0, blue: 0xfb / 255.0)
-    private static let textSecondary = Color(red: 0xb6 / 255.0, green: 0xc4 / 255.0, blue: 0xd8 / 255.0)
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Self.bgTop, Self.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Color(nsColor: .windowBackgroundColor)
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -171,38 +164,30 @@ struct BrainTumblerHomeView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 44, height: 44)
-                            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                            .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text("Brain Tumbler")
                                 .font(.system(size: 23, weight: .bold, design: .rounded))
-                                .foregroundStyle(Self.textPrimary)
+                                .foregroundStyle(.primary)
                             Text("v\(version)")
                                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(Self.textSecondary)
+                                .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(Color.white.opacity(0.08), in: Capsule())
+                                .background(Color.primary.opacity(0.08), in: Capsule())
                         }
                         Text("Launcher and multiplayer for Psychonauts")
                             .font(.system(size: 13.5))
-                            .foregroundStyle(Self.textSecondary)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button(action: onOpenSettings) {
                         Label("Settings", systemImage: "slider.horizontal.3")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Self.textPrimary)
-                            .padding(.horizontal, 16)
-                            .frame(height: 38)
-                            .background(Self.surfaceCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(Self.hairline, lineWidth: 1)
-                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                 }
                 .padding(.horizontal, 34)
                 .padding(.top, 26)
@@ -243,39 +228,30 @@ struct BrainTumblerHomeView: View {
                     Circle()
                         .fill(statusReady ? Color.green : Color.orange)
                         .frame(width: 10, height: 10)
-                        .shadow(color: (statusReady ? Color.green : Color.orange).opacity(0.6), radius: 5)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(statusTitle)
                             .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(Self.textPrimary)
+                            .foregroundStyle(.primary)
                         Text(statusSubtitle)
                             .font(.system(size: 13))
-                            .foregroundStyle(Self.textSecondary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     Spacer(minLength: 12)
                     Button(action: onChooseGame) {
                         Label("Choose Game", systemImage: "folder.badge.gearshape")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(Self.textPrimary)
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .background(Self.surfaceBtn, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(Self.hairline, lineWidth: 1)
-                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 15)
-                .background(Self.surfaceCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Self.hairline, lineWidth: 1)
+                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
                 )
                 .padding(.horizontal, 34)
                 .padding(.top, 22)
@@ -284,6 +260,5 @@ struct BrainTumblerHomeView: View {
             }
             .frame(maxWidth: 1080)
         }
-        .environment(\.colorScheme, .dark)
     }
 }
