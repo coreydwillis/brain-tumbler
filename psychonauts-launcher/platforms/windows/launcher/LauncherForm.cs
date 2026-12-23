@@ -1162,7 +1162,8 @@ namespace PsychonautsLauncher
                 statusLabel.Text = validGame ? ready : required;
             homePanel.SetStatus(
                 validGame ? "Ready to play" : "Choose your game copy",
-                validGame ? ("Psychonauts ready at " + gameDir) : "Select your Psychonauts folder under Change Game Copy."
+                validGame ? ("Psychonauts ready at " + gameDir) : "Select your Psychonauts folder under Choose Game.",
+                validGame
             );
 
             if (profiles > 0)

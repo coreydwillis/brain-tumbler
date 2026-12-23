@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.coreydwillis.PsychonautsLauncher</id>
-  <name>Psychonauts Launcher</name>
-  <summary>Configure graphics and controls for Psychonauts</summary>
+  <name>Brain Tumbler</name>
+  <summary>Launcher and multiplayer for Psychonauts</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <developer id="io.github.coreydwillis">

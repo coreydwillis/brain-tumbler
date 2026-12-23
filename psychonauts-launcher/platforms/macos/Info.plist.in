@@ -8,8 +8,10 @@
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.coreydwillis.PsychonautsLauncher</string>
+    <key>CFBundleDisplayName</key>
+    <string>Brain Tumbler</string>
     <key>CFBundleName</key>
-    <string>Psychonauts Launcher</string>
+    <string>Brain Tumbler</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

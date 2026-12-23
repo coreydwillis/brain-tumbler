@@ -62,6 +62,18 @@ class RecompTests(unittest.TestCase):
             self.assertFalse(r.can_build)
             self.assertFalse(r.can_launch)
 
+    def test_auto_detect_gog_installer_in_downloads(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp)
+            dl = fake_home / "Downloads"
+            dl.mkdir()
+            exe = dl / "setup_psychonauts_2.2.0.13.exe"
+            exe.write_bytes(b"exe")
+            (dl / "setup_psychonauts_2.2.0.13-1.bin").write_bytes(b"bin1")
+            (dl / "setup_psychonauts_2.2.0.13-2.bin").write_bytes(b"bin2")
+            detected = recomp.auto_detect_windows_source(home=fake_home)
+            self.assertEqual(detected, exe)
+
 
 if __name__ == "__main__":
     unittest.main()

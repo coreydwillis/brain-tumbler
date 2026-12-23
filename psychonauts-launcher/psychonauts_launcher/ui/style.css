@@ -1,11 +1,11 @@
-/* Brain Tumbler unified styling + libadwaita settings styling. */
+/* Brain Tumbler unified visual language harmonized with the navy/gold/cyan app icon. */
 
 .psy-banner {
   margin: 6px 12px 10px 12px;
   padding: 12px 20px;
   border-radius: 10px;
   color: white;
-  background-image: linear-gradient(to right, mix(@accent_bg_color, black, 0.76), #101010);
+  background-image: linear-gradient(135deg, #13243b, #0f172a);
 }
 
 .psy-play-bar {
@@ -13,77 +13,98 @@
 }
 
 .bt-home {
-  background-color: #1d1f24;
-  color: #f4f4f6;
+  background-image: linear-gradient(145deg, #0f172a, #132438);
+  color: #f5f7fb;
 }
 
 .bt-title {
   font-size: 24px;
   font-weight: 700;
-  color: #f4f4f6;
+  color: #f5f7fb;
+}
+
+.bt-version-pill {
+  background-color: rgba(255, 255, 255, 0.09);
+  color: #b6c4d8;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .bt-subtitle {
-  color: #c3c7d1;
+  color: #b6c4d8;
 }
 
 .bt-quiet-btn {
-  background-color: #2a2d35;
-  color: #f4f4f6;
-  border: 1px solid #565b68;
-  border-radius: 8px;
+  background-color: #1a263b;
+  color: #f5f7fb;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
   padding: 8px 18px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .bt-quiet-btn:hover {
-  background-color: #3a3e48;
+  background-color: #24334d;
 }
 
 .bt-card-single {
-  background-color: #f2b63a;
-  color: #1c1608;
-  border-radius: 20px;
+  background-image: linear-gradient(145deg, #f7c84c, #e0991d);
+  color: #1a1204;
+  border-radius: 22px;
   padding: 28px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
 }
 
 .bt-card-single:hover {
-  background-color: #f7c355;
+  background-image: linear-gradient(145deg, #fbd261, #e8a328);
 }
 
 .bt-card-multi {
-  background-color: #55c7d9;
-  color: #06191d;
-  border-radius: 20px;
+  background-image: linear-gradient(145deg, #62d6e8, #2b9fb8);
+  color: #05191e;
+  border-radius: 22px;
   padding: 28px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
 }
 
 .bt-card-multi:hover {
-  background-color: #6cd1e1;
+  background-image: linear-gradient(145deg, #74dfef, #34aec8);
+}
+
+.bt-card-badge {
+  background-color: rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .bt-card-heading {
-  font-size: 36px;
+  font-size: 34px;
   font-weight: 700;
 }
 
 .bt-card-sub {
-  font-size: 16px;
+  font-size: 15px;
+  opacity: 0.88;
 }
 
 .bt-status-bar {
-  background-color: #2a2d35;
-  border-radius: 12px;
-  padding: 14px 20px;
+  background-color: #1a263b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 15px 20px;
 }
 
 .bt-status-title {
   font-weight: 600;
-  color: #f4f4f6;
+  color: #f5f7fb;
 }
 
 .bt-status-sub {
-  color: #c3c7d1;
+  color: #b6c4d8;
 }

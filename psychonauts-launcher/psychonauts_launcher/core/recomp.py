@@ -136,6 +136,27 @@ def has_gog_parts(installer_exe: Path) -> bool:
     return part1.is_file() and part2.is_file()
 
 
+def auto_detect_windows_source(home: Path | None = None) -> Path | None:
+    """Auto-detect a GOG offline installer or installed Windows Psychonauts folder in common locations."""
+    base = home if home is not None else Path.home()
+    candidates = (
+        base / "Downloads",
+        base / "Desktop",
+        base / "Documents",
+        base / "Games" / "Psychonauts",
+        base / "GOG Games" / "Psychonauts",
+    )
+    for folder in candidates:
+        kind, resolved = detect_source(folder)
+        if kind == SourceKind.GOG_OFFLINE_INSTALLER and resolved is not None:
+            return resolved
+        if kind == SourceKind.INSTALLED_FOLDER and resolved is not None:
+            exe = find_windows_exe(resolved)
+            if exe is not None and is_supported_windows_exe(exe):
+                return resolved
+    return None
+
+
 def detect_source(path: Path | None) -> tuple[SourceKind, Path | None]:
     if path is None:
         return SourceKind.NONE, None
