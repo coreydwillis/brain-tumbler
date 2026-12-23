@@ -8,7 +8,10 @@ app=$(cd "$1" && pwd)
 source=$(cd "$(dirname "$0")/.." && pwd)/tests/native/fake_game.c
 work=$(mktemp -d)
 game="$work/My Games/Psychonauts.app"
-mkdir -p "$game/Contents/MacOS" "$game/Contents/WorkResource"
+# Makes the stand-in game. Its data has to be there before it's signed.
+make_game() {
+rm -rf "$game"
+mkdir -p "$game/Contents/MacOS"
 clang -arch x86_64 -Wall -Wextra -o "$game/Contents/MacOS/Psychonauts" "$source"
 cat > "$game/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -18,7 +21,11 @@ cat > "$game/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
+mkdir -p "$game/Contents/$1"
+[ -z "${2:-}" ] || : > "$game/Contents/$1/$2"
 codesign --force --sign - "$game"
+}
+make_game WorkResource
 support="$HOME/Library/Application Support"
 mkdir -p "$support/Psychonauts Launcher" "$support/Psychonauts"
 printf '{"game_dir": "%s"}\n' "$game" > "$support/Psychonauts Launcher/config.json"
@@ -114,10 +121,7 @@ has "setting PSYCOOP_DEDICATED_SERVER=1" "The dedicated server has no player"
 has "setting PSYCOOP_SERVER_FILE=.*my server.ini" "The dedicated server gets its settings file"
 
 # Some copies keep their data in Contents/Resources, as a package
-rm -r "$game/Contents/WorkResource"
-mkdir -p "$game/Contents/Resources"
-: > "$game/Contents/Resources/Psychonautsdata2.pkg"
-codesign --force --sign - "$game"
+make_game Resources Psychonautsdata2.pkg
 press "Single Player"
 has "folder .*/Psychonauts.app/Contents/Resources$" "Single Player finds data in Resources"
 press "Multiplayer"
