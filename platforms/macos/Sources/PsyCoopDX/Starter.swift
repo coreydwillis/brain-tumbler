@@ -244,6 +244,23 @@ enum Starter {
         }
     }
 
+    /// Starts the locally built Apple Silicon static recompilation using the user's read-only
+    /// Windows game folder and a dedicated macOS save folder.
+    static func startRecompGame(windowsGameDir: URL) -> Result<Process, Error> {
+        let bin = RecompEngine.cachedBinaryURL()
+        let saves = RecompEngine.saveDirURL()
+        do {
+            try FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
+            let proc = Process()
+            proc.executableURL = bin
+            proc.arguments = RecompEngine.launchArguments(gameDir: windowsGameDir, saveDir: saves)
+            try proc.run()
+            return .success(proc)
+        } catch {
+            return .failure(error)
+        }
+    }
+
     /// The community's PsyNet directory, as the old launcher found it
     static func discoverDirectory() async throws -> String {
         let env = (ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
