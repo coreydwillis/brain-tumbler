@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "d415b38238d604413b0515f87cae077663d7c5dc"
+PINNED_DECOMP_COMMIT = "b4ab4fbc53d2a23e322933b8e69c105dbf62d3d4"
 REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "clang", "clang++")
 # The Flatpak brings its own tools, because it can't use the computer's. packaging/recomp-tools.sh gathers them.
 FLATPAK_TOOLS = Path("/app/lib/recomp-tools")
