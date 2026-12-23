@@ -424,7 +424,8 @@ enum RecompBuilder {
 
             # If a previous GOG extraction failed partway, wipe stale tmp/partial files before retrying
             if [ "$IS_GOG_SOURCE" = "1" ]; then
-                if [ ! -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
+                MARKER="$EXTRACT_DIR/.extract-complete"
+                if [ ! -f "$MARKER" ] || [ ! -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
                     rm -rf "$EXTRACT_DIR"
                     mkdir -p "$EXTRACT_DIR"
                 else
@@ -448,6 +449,9 @@ enum RecompBuilder {
             echo "Building native arm64 Apple Silicon binary..."
             /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"
             rm -rf "$EXTRACT_DIR/tmp"
+            if [ "$IS_GOG_SOURCE" = "1" ]; then
+                touch "$EXTRACT_DIR/.extract-complete"
+            fi
             if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
                 echo "Error: expected arm64 binary at $OUT_BIN" >&2
                 exit 1
