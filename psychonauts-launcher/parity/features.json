@@ -208,7 +208,7 @@
       "linux": [
         [
           "psychonauts_launcher/ui/window.py",
-          "Play in Multiplayer"
+          "Host or join a game with friends"
         ],
         [
           "psychonauts_launcher/core/multiplayer.py",
@@ -221,8 +221,8 @@
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
-          "Play in Multiplayer"
+          "platforms/macos/Sources/BrainTumblerHome.swift",
+          "Multiplayer"
         ],
         [
           "platforms/macos/Sources/Multiplayer.swift",
@@ -235,8 +235,8 @@
       ],
       "windows": [
         [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Play in Multiplayer"
+          "platforms/windows/launcher/BrainTumblerHomePanel.cs",
+          "Multiplayer"
         ],
         [
           "platforms/windows/launcher/Multiplayer.cs",

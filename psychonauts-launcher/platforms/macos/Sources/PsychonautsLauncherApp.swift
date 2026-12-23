@@ -1811,7 +1811,6 @@ private struct SettingSearchItem: Identifiable {
 
     static let catalog: [SettingSearchItem] = [
         .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .display, keywords: "engine recomp metal arm64 gog installer windows"),
-        .init(title: "Multiplayer (PsyCoopDX)", tab: .display, keywords: "multiplayer coop online friends psycoopdx"),
         .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
         .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
         .init(title: "Enhanced Graphics (FOV, Draw Distance, Fog)", tab: .display, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur"),
@@ -1880,7 +1879,7 @@ struct ContentView: View {
         if engineKind == .recomp {
             return isBuildingRecomp ? "Building…" : "Play Apple Silicon"
         }
-        return multiplayer ? "Play Multiplayer" : "Play Psychonauts"
+        return "Play Single Player"
     }
 
     private var launchBarSubtitle: String {
@@ -1921,7 +1920,7 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
-                    multiBadge: engineKind == .recomp ? "Native Engine Only" : (modApp != nil ? "PsyCoopDX Ready" : "PsyCoopDX"),
+                    multiBadge: engineKind == .recomp ? "Native Engine Only" : "Online & LAN",
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
@@ -2307,27 +2306,6 @@ struct ContentView: View {
             UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
             recompBuildError = nil
             scheduleRecompReadinessCheck(immediate: false)
-        }
-
-        Section("Multiplayer") {
-            Toggle(isOn: $multiplayer) {
-                Text("Play in Multiplayer")
-                Text("Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.")
-            }
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Multiplayer.modName)
-                    Text(modStatus)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if modBusy {
-                    ProgressView().controlSize(.small)
-                } else if modApp == nil || modHasUpdate {
-                    Button(modApp == nil ? "Install" : "Update") { installMod(playAfter: false) }
-                }
-            }
         }
 
         Section("Reset All Settings") {

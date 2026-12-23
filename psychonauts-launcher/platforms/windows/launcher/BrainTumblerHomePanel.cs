@@ -82,7 +82,7 @@ namespace PsychonautsLauncher
             btnMulti = new HeroCardButton(
                 "Multiplayer",
                 "Host or join an online co-op or party game with friends",
-                "PsyCoopDX",
+                "Online & LAN",
                 CyanTop, CyanBottom, CyanInk, true)
             {
                 AccessibleName = "Multiplayer - Host or join a game with friends",

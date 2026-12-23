@@ -93,10 +93,8 @@ namespace PsychonautsLauncher
         // Game
         TextField tbGameDir, tbExtraArgs;
 
-        // Multiplayer (PsyCoopDX)
-        ToggleSwitch tgMultiplayer;
-        InkLabel lblModStatus;
-        FluentButton btnInstallMod;
+        // Multiplayer runtime state (launched from the Brain Tumbler Home screen)
+        bool multiplayerRequested;
         ReleaseUpdateInfo modRelease;
         bool modBusy;
 
@@ -472,23 +470,6 @@ namespace PsychonautsLauncher
             page.Controls.Add(gameStatusBar);
             y += 58;
             int beforeBelowStatusCount = page.Controls.Count;
-
-            y = AddHeading(page, "Multiplayer", y);
-            y = AddToggleRow(page, y, "Play in Multiplayer", "Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.", out tgMultiplayer);
-            tgMultiplayer.CheckedChanged += (o, e) => RefreshModRow();
-            var modCard = AddCard(page, y, 58);
-            var modTitle = Theme.Label(Multiplayer.ModName, Theme.BodyStrong);
-            modTitle.Location = new Point(16, 10);
-            modCard.Controls.Add(modTitle);
-            lblModStatus = Theme.Label("", Theme.Caption, Ink.Secondary);
-            lblModStatus.Location = new Point(16, 32);
-            modCard.Controls.Add(lblModStatus);
-            btnInstallMod = Theme.Button("Install", true, Theme.GlyphDownload).Fit(126);
-            btnInstallMod.Location = new Point(modCard.Width - btnInstallMod.Width - 16, 13);
-            btnInstallMod.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnInstallMod.Click += (o, e) => InstallMod(false);
-            modCard.Controls.Add(btnInstallMod);
-            y += 72;
 
             y = AddHeading(page, "Reset All Settings", y);
             y = AddResetRow(page, y, "Reset to Recommended", "See farther with more detail and a wider view, and use modern controls", ApplyRecommendedDefaults);
@@ -1025,7 +1006,6 @@ namespace PsychonautsLauncher
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
             tbGameDir.Text = st.GameDir;
             tbExtraArgs.Text = st.ExtraArgs;
-            tgMultiplayer.Checked = st.Multiplayer;
 
             loading = false;
             RefreshModRow();
@@ -1128,7 +1108,7 @@ namespace PsychonautsLauncher
             try
             {
                 bool valid; int total; List<string> names;
-                LauncherCore.SaveAll(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), tgMultiplayer.Checked, out valid, out total, out names);
+                LauncherCore.SaveAll(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), false, out valid, out total, out names);
                 UpdateStatusBars(valid, total, names);
                 statusLabel.Text = valid ? "Saved. Ready to Play" : "Saved. Game Folder Required";
             }
@@ -1224,7 +1204,6 @@ namespace PsychonautsLauncher
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
             tbExtraArgs.Text = "";
-            tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
             statusLabel.Text = "Reset all settings to recommended.";
@@ -1266,7 +1245,6 @@ namespace PsychonautsLauncher
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
             tbExtraArgs.Text = "";
-            tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
             statusLabel.Text = "Reset all settings to game defaults.";
@@ -1354,8 +1332,15 @@ namespace PsychonautsLauncher
                 ShowPage(0);
                 return;
             }
-            tgMultiplayer.Checked = multiplayerMode;
-            LaunchGame();
+            multiplayerRequested = multiplayerMode;
+            if (multiplayerMode)
+            {
+                PlayMultiplayer();
+            }
+            else
+            {
+                LaunchGame();
+            }
         }
 
         void LaunchGame()
@@ -1364,11 +1349,6 @@ namespace PsychonautsLauncher
             {
                 DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
                 Collect(out s, out f, out c, out eg, out g);
-                if (tgMultiplayer.Checked)
-                {
-                    PlayMultiplayer();
-                    return;
-                }
                 LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
                 statusLabel.Text = "Psychonauts launched.";
             }
@@ -1404,24 +1384,8 @@ namespace PsychonautsLauncher
 
         void RefreshModRow()
         {
-            if (btnPlay == null || lblModStatus == null) return;
-            btnPlay.Text = tgMultiplayer.Checked ? "Play Multiplayer" : "Play Psychonauts";
-            if (modBusy) return;
-            var exe = Multiplayer.FindExe();
-            var version = Multiplayer.InstalledVersion(exe);
-            btnInstallMod.Enabled = true;
-            if (exe == null)
-            {
-                lblModStatus.Text = "Not installed. It's a free download from its GitHub releases.";
-                btnInstallMod.Text = "Install";
-                btnInstallMod.Visible = true;
-                return;
-            }
-            var installed = version.Length > 0 ? "Version " + version + " is installed." : "Installed.";
-            bool update = modRelease != null && Multiplayer.IsNewer(modRelease.Tag, version);
-            lblModStatus.Text = update ? installed + " " + modRelease.Tag + " is available." : installed;
-            btnInstallMod.Text = "Update";
-            btnInstallMod.Visible = update;
+            if (btnPlay == null) return;
+            btnPlay.Text = "Play Single Player";
         }
 
         // Looks for a newer PsyCoopDX, only when it's installed. Offline, there's just no update to show.
@@ -1440,11 +1404,7 @@ namespace PsychonautsLauncher
         {
             if (modBusy) return;
             modBusy = true;
-            btnInstallMod.Visible = true;
-            btnInstallMod.Enabled = false;
-            btnInstallMod.Text = "Installing...";
-            lblModStatus.Text = "Downloading and installing " + Multiplayer.ModName + "...";
-            statusLabel.Text = lblModStatus.Text;
+            statusLabel.Text = "Preparing multiplayer runtime...";
             Task.Factory.StartNew(() =>
             {
                 var release = Multiplayer.LatestRelease();
@@ -1465,8 +1425,8 @@ namespace PsychonautsLauncher
                         MessageDialog.Show(this, ProductInfo.Name, "Couldn't install " + Multiplayer.ModName + ": " + error, Severity.Error);
                         return;
                     }
-                    statusLabel.Text = Multiplayer.ModName + " " + release.Tag + " is installed.";
-                    if (playAfter && tgMultiplayer.Checked) LaunchGame();
+                    statusLabel.Text = "Multiplayer is ready.";
+                    if (playAfter && multiplayerRequested) PlayMultiplayer();
                 });
             });
         }
