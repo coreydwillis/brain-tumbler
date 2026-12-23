@@ -131,11 +131,10 @@ namespace PsychonautsLauncher
             homePanel.Dock = DockStyle.Fill;
             homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
             homePanel.MultiplayerClicked += () => LaunchFromHome(true);
-            homePanel.SettingsClicked += () => { homePanel.Visible = false; };
-            homePanel.ChangeGameCopyClicked += () => { homePanel.Visible = false; ShowPage(0); };
+            homePanel.SettingsClicked += () => SetHomeVisible(false);
+            homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(0); };
             Controls.Add(homePanel);
-            homePanel.BringToFront();
-            homePanel.Visible = AutomaticChecks;
+            SetHomeVisible(AutomaticChecks);
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
@@ -262,7 +261,7 @@ namespace PsychonautsLauncher
             var backButton = Theme.Button("Back", false).Fit(78);
             backButton.Location = new Point(hero.Width - menuButton.Width - backButton.Width - 20, 24);
             backButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            backButton.Click += (o, e) => { homePanel.Visible = true; homePanel.BringToFront(); };
+            backButton.Click += (o, e) => SetHomeVisible(true);
             hero.Controls.Add(backButton);
             hero.Controls.Add(menuButton);
 
@@ -1324,11 +1323,34 @@ namespace PsychonautsLauncher
             tgNoMotionBlur.Checked = eg.NoMotionBlur;
         }
 
+        void SetHomeVisible(bool showHome)
+        {
+            homePanel.Visible = showHome;
+            hero.Visible = !showHome;
+            nav.Visible = !showHome;
+            content.Visible = !showHome;
+            bottom.Visible = !showHome;
+            if (showHome) homePanel.BringToFront();
+        }
+
+        public void SaveHomeSnapshot(string filePath)
+        {
+            SetHomeVisible(true);
+            PerformLayout();
+            homePanel.PerformLayout();
+            Application.DoEvents();
+            using (var bmp = new Bitmap(ClientSize.Width, ClientSize.Height))
+            {
+                DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
         void LaunchFromHome(bool multiplayerMode)
         {
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
-                homePanel.Visible = false;
+                SetHomeVisible(false);
                 ShowPage(0);
                 return;
             }
