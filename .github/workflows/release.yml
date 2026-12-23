@@ -195,5 +195,5 @@ jobs:
             gh release create "$TAG_NAME" artifacts/* \
               --title "Brain Tumbler $TAG_NAME" \
               --prerelease \
-              --generate-notes
+              --notes-file .github/release-notes.md
           fi
