@@ -569,7 +569,7 @@ private:
     // Who can join a hosted room, one choice made of the online and public settings
     static constexpr const char* kWhoLabels[] = {"Anyone Online", "Friends I Invite", "My Network Only"};
     static constexpr const char* kWhoHelp[] = {
-        "Your room is in the public list. You can invite friends too.",
+        "Your room is in the public list. Set a password to limit who can join.",
         "Online, but not in the public list. Friends join with your invite or room code.",
         "Local only. People on the same network find it in Join a Game, Local."};
     int who() const { return !online_ ? 2 : (public_ ? 0 : 1); }
@@ -676,7 +676,7 @@ private:
                 out.push_back({std::string("Sort: ") + kSortLabels[online_sort_], "< >", Action::CycleSort});
                 for (const std::size_t i : visible_online()) {
                     const auto& room = online_games_.rooms[i];
-                    out.push_back({(is_favorite(listed_room(room)) ? "* " : "") + room_label(room), room_badge(room.compatible, room.players, room.capacity),
+                    out.push_back({(is_favorite(listed_room(room)) ? "* " : "") + room_label(room), room_badge(room.compatible(), room.players, room.capacity),
                                    Action::JoinOnline, i});
                 }
             } else {
@@ -684,7 +684,7 @@ private:
                     const auto& lobby = lan_games_[i].lobby;
                     const std::string name = lobby.server_name.empty() ? lobby.host_name + "'s Lobby" : lobby.server_name;
                     out.push_back({name + (lobby.has_password ? "  (password)" : ""),
-                                   room_badge(true, lobby.player_count, lobby.max_players), Action::JoinLan, i});
+                                   room_badge(lobby.version == kProtocolVersion, lobby.player_count, lobby.max_players), Action::JoinLan, i});
                 }
             }
             out.push_back({"Help", "", Action::OpenHelp});
@@ -1066,7 +1066,7 @@ private:
     std::string saved_room_badge(const SavedRoom& room) const {
         if (room.host != cfg_.relay_host || room.port != cfg_.relay_port) return "OTHER SERVER";
         for (const auto& r : online_games_.rooms) {
-            if (r.room_code == room.code) return room_badge(r.compatible, r.players, r.capacity);
+            if (r.room_code == room.code) return room_badge(r.compatible(), r.players, r.capacity);
         }
         return online_loaded_ && online_games_.reachable ? "NOT LISTED" : "";
     }
@@ -1275,8 +1275,8 @@ private:
             break;
         case Action::JoinOnline: {
             const auto& room = online_games_.rooms[row.index];
-            if (!room.compatible) {
-                error_ = "This room uses a different version of PsyCoopDX.";
+            if (!room.compatible()) {
+                error_ = version_mismatch(kProtocolVersion, room.version);
                 adapter.play_sound_cue("AlertDefault");
                 return;
             }
@@ -1284,6 +1284,11 @@ private:
             return;
         }
         case Action::JoinLan: {
+            if (lan_games_[row.index].lobby.version != kProtocolVersion) {
+                error_ = version_mismatch(kProtocolVersion, lan_games_[row.index].lobby.version);
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
             JoinTarget target;
             target.host = lan_games_[row.index].lobby.host_ip;
             target.port = lan_games_[row.index].lobby.game_port;
@@ -1604,6 +1609,7 @@ private:
         c.keep_cutscenes = cfg_.keep_cutscenes;
         c.play_online = online_;
         c.public_listing = public_;
+        const bool default_online = online_;
         if (!load_menu_choices(settings_file_, c)) return;
         // A file from another version can name things this one doesn't have. Keep what's known.
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
@@ -1647,8 +1653,10 @@ private:
             }
         }
         bool peaceful_known = false;
+        bool online_known = false;
         for (const auto& [key, value] : c.rules) {
             if (key == "peaceful_hangout") peaceful_known = true;
+            if (key == "online_chosen") online_known = true;
             for (const auto& rule : menu_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
             }
@@ -1662,6 +1670,8 @@ private:
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
             if (key == "online_sort" && (value == "0" || value == "1" || value == "2")) online_sort_ = value[0] - '0';
         }
+        // Earlier versions could save the old launcher's LAN choice as if the player had picked it here
+        if (!online_known && default_online) online_ = true;
         // Saved before Free-Roam had peaceful defaults, so its rules are the normal ones, not a choice
         if (!peaceful_known && is_hangout_mode(cfg_.gamemode)) make_peaceful();
     }
@@ -1691,6 +1701,7 @@ private:
         c.rules.emplace_back("room_code", cfg_.room_code);
         c.rules.emplace_back("online_show", std::to_string(online_show_));
         c.rules.emplace_back("online_sort", std::to_string(online_sort_));
+        c.rules.emplace_back("online_chosen", "1");    // play_online is what this menu showed, not an old launcher's
         c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
         save_menu_choices(settings_file_, c);
     }
@@ -1758,7 +1769,7 @@ private:
         std::stable_sort(out.begin(), out.end(), [&](std::size_t a, std::size_t b) {
             const auto& x = online_games_.rooms[a];
             const auto& y = online_games_.rooms[b];
-            if (x.compatible != y.compatible) return x.compatible; // rooms you can join first
+            if (x.compatible() != y.compatible()) return x.compatible(); // rooms you can join first
             if (const bool fx = is_favorite(listed_room(x)); fx != is_favorite(listed_room(y))) return fx;
             if (online_sort_ == 0 && x.players != y.players) return x.players > y.players;
             if (online_sort_ == 2 && x.ping_ms != y.ping_ms) return x.ping_ms - 1 < y.ping_ms - 1; // unknown ones last
@@ -1850,7 +1861,7 @@ private:
         case Action::ToggleInvitePassword:
             return cfg_.invite_password ? "Invited friends skip typing it. Anyone who gets the invite can join."
                                         : "Friends type the password, even with an invite.";
-        case Action::EditPassword: return "Players need it to join. It isn't saved.";
+        case Action::EditPassword: return "Players need it to join, so it limits who can. It isn't saved.";
         default: return "Back to the brain. Your choices are kept.";
         }
     }
@@ -1958,7 +1969,8 @@ private:
                                        : "UP/DOWN SELECT | LEFT/RIGHT CHANGE OR PAGE | ENTER PICK | ESC BACK";
             if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";
             else if (!online_loaded_) out_menu.subtitle = "Looking for public games...";
-            else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet. Retrying...";
+            else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet at " + cfg_.relay_host + ":" +
+                                                                         std::to_string(cfg_.relay_port) + ". Retrying...";
             else if (online_games_.rooms.empty()) out_menu.subtitle = "No public games right now.";
             else if (const auto shown = visible_online().size(); shown == online_games_.rooms.size())
                 out_menu.subtitle = "Public games on PsyNet";

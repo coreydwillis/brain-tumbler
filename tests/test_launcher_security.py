@@ -29,6 +29,7 @@ from psycoopdx_launcher.launcher_sync import (
     patch_profile_ini,
 )
 from psycoopdx_launcher.network_helpers import (
+    PROTOCOL_VERSION,
     classify_join_target,
     explain_relay_error,
     generate_room_code,
@@ -435,11 +436,11 @@ class LauncherSecurityTests(unittest.TestCase):
                     srv.sendto(b"PSYRELAY1|LIST_CHALLENGE|12-34", addr)
                 elif msg == "PSYRELAY1|LIST3|psychonauts|12-34":
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|1".encode("utf-8"),
+                        f"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|1".encode("utf-8"),
+                        f"PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
@@ -650,6 +651,12 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(parsed_lan["RazHost"].has_password)
         self.assertEqual(parsed_lan["RazHost"].server_name, "Secret Camp")
         self.assertFalse(parsed_lan["OpenHost"].has_password)
+        self.assertFalse(parsed_lan["OpenHost"].joinable)   # versions up to 2.0 don't send a version
+        scanner._parse(f"PSYCOOP1|27779|1|16|tag|MMI1|SameHost|0|Camp|{PROTOCOL_VERSION}", "192.168.1.46", 100.0)
+        scanner._parse(f"PSYCOOP1|27780|1|16|tag|MMI1|NewHost|0|Camp|{PROTOCOL_VERSION + 1}", "192.168.1.47", 100.0)
+        parsed_lan = {l.host_name: l for l in scanner._lobbies.values()}
+        self.assertTrue(parsed_lan["SameHost"].joinable)
+        self.assertFalse(parsed_lan["NewHost"].joinable)
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg = LauncherConfig(
@@ -1426,14 +1433,12 @@ class StarterTests(unittest.TestCase):
         self.assertEqual((cfg.mode, cfg.name, cfg.character, cfg.port, cfg.show_radar), ("menu", "Lili", "lili", 28000, False))
         self.assertEqual((cfg.relay_host, cfg.relay_port), ("psynet.example.com", 4000))
         self.assertEqual((cfg.room_code, cfg.lobby_password, cfg.dedicated_server, cfg.gravity_pct), ("", "", False, 100))
-        own = self.starter.menu_config({"relay_server": "mine.example.com"}, "psynet.example.com:4000")
-        self.assertEqual((own.relay_host, own.relay_port), ("mine.example.com", 27779))
+        # The old launcher's own server and LAN choice don't carry over, or a forgotten one would hide every game
+        own = self.starter.menu_config({"relay_server": "127.0.0.1:27889", "host_conn_mode": "lan"}, "psynet.example.com:4000")
+        self.assertEqual((own.relay_host, own.relay_port, own.play_online), ("psynet.example.com", 4000, True))
         # Keep My IP Private is on for a fresh install, and off only when the player turned it off
         self.assertTrue(own.relay_only and cfg.relay_only)
         self.assertFalse(self.starter.menu_config({"relay_only": False}, "psynet.example.com:4000").relay_only)
-        # The old Host page's Online or LAN choice carries over, online unless LAN was picked
-        self.assertTrue(own.play_online)
-        self.assertFalse(self.starter.menu_config({"host_conn_mode": "lan"}, "psynet.example.com:4000").play_online)
 
     def test_an_invite_goes_to_the_running_game(self):
         import threading

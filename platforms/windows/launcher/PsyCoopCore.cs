@@ -581,31 +581,11 @@ namespace PsyCoopDX
                             if (!text.StartsWith("PSYCOOP1|", StringComparison.Ordinal)) continue;
                             var parts = text.Split('|');
                             if (parts.Length < 7) continue;
-                            int port;
-                            if (!int.TryParse(parts[1], out port) || port < 1 || port > 65535) continue;
-                            var senderIp = ep.Address.ToString();
-                            var key = parts[6].Trim().ToLowerInvariant() + ":" + port;
-                            var chosenIp = senderIp;
+                            var key = parts[6].Trim().ToLowerInvariant() + ":" + parts[1];
                             LobbyEntry prev;
-                            if (found.TryGetValue(key, out prev) && prev.Ip != senderIp && !string.IsNullOrEmpty(localSub))
-                            {
-                                bool exSame = prev.Ip.StartsWith(localSub + ".");
-                                bool newSame = senderIp.StartsWith(localSub + ".");
-                                if (exSame && !newSame) chosenIp = prev.Ip;
-                            }
-                            bool hasPw = parts.Length >= 8 && parts[7].Trim() == "1";
-                            var sName = parts.Length >= 9 && !string.IsNullOrWhiteSpace(parts[8]) ? SanitizeIniValue(parts[8], 48) : (SanitizeIniValue(parts[6], 32) + "'s Lobby");
-                            found[key] = new LobbyEntry
-                            {
-                                Ip = chosenIp,
-                                Port = port,
-                                Players = SanitizeIniValue(parts[2], 8) + "/" + SanitizeIniValue(parts[3], 8),
-                                Mode = SanitizeIniValue(parts[4], 24),
-                                Level = SanitizeIniValue(parts[5], 16),
-                                Host = SanitizeIniValue(parts[6], 32),
-                                HasPassword = hasPw,
-                                ServerName = sName,
-                            };
+                            found.TryGetValue(key, out prev);
+                            var entry = ParseLanBeacon(text, ep.Address.ToString(), localSub, prev);
+                            if (entry != null) found[key] = entry;
                         }
                         catch (SocketException) { }
                     }
@@ -643,6 +623,8 @@ namespace PsyCoopDX
                 Host = SanitizeIniValue(parts[6], 32),
                 HasPassword = hasPw,
                 ServerName = sName,
+                // Versions up to 2.0 don't send it, and use version 1.
+                Joinable = (parts.Length >= 10 ? parts[9].Trim() : "1") == ProtocolVersion,
             };
         }
 
@@ -701,7 +683,7 @@ namespace PsyCoopDX
                 if (a == null || b == null) return false;
                 return a.Ip == b.Ip && a.Port == b.Port && a.Players == b.Players &&
                        a.Mode == b.Mode && a.Level == b.Level && a.Host == b.Host &&
-                       a.HasPassword == b.HasPassword && a.ServerName == b.ServerName;
+                       a.HasPassword == b.HasPassword && a.ServerName == b.ServerName && a.Joinable == b.Joinable;
             }
 
             void RunLoop()
@@ -788,7 +770,7 @@ namespace PsyCoopDX
 
         // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
         const string PsyNetGame = "psychonauts";
-        const string ProtocolVersion = "1";
+        const string ProtocolVersion = "2";
 
         static RelayQueryResult UnsupportedGame(Tuple<string, int> server)
         {

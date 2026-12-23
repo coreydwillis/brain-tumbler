@@ -1,8 +1,12 @@
 # Troubleshooting
 
+## "This Game Needs a Newer Version" or "The Host Has an Older Version"
+- Everyone in a game needs a matching version of Brain Tumbler. Whoever has the older one updates it, from the [latest release](https://github.com/coreydwillis/brain-tumbler/releases/latest).
+- Rooms marked **OTHER VERSION** in the online and local lists can't be joined for the same reason.
+
 ## Public Online Lobbies Don't Load or Room Shows "Not Found"
-- Make sure both players are running the same version of Brain Tumbler, from the [latest release](https://github.com/coreydwillis/brain-tumbler/releases/latest).
 - Confirm outbound UDP traffic on port `27779` (PsyNet 2) and port `3478` (STUN) is not blocked by your firewall or network.
+- On every computer, check that **PsyNet Server** in the game's Options is the same, and that the Host's **Who Can Join** isn't **My Network Only**. The game says so when the server isn't answering.
 - Make sure the Host has chosen **Start Hosting** and is in-game before friends try to join the room code (e.g. `CAMP-571`).
 - If you are connecting to a self-hosted PsyNet 2 server instead of the community directory, check **PsyNet Server** in the game's Options and verify the server address (`hostname:27779`). You can also test reachability with [`check_psynet.py`](https://github.com/coreydwillis/psynet-server/blob/main/scripts/check_psynet.py).
 - If direct connections fail behind a strict router, turn on **Keep My IP Private** in the game's Options. It's on by default, and sends online games through the PsyNet server.

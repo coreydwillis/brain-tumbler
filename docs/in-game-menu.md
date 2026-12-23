@@ -48,7 +48,7 @@ From left to right:
 | 4 | Options | Options (the game's own) |
 
 - **Host** starts from the settings you used last, or in **Free-Roam Hangout** the first time. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
-  - **Who Can Join** is **Anyone Online** (in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local).
+  - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
@@ -64,7 +64,7 @@ From left to right:
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), [new host when you leave](networking.md#when-the-host-leaves) (on by default), always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
-  - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players, the name or the lowest ping first. A room's ping, like **80 ms**, is your ping to the PsyNet server plus its host's. It's missing for hosts on an older version, and on servers older than psynet-server 2.3. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
+  - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players, the name or the lowest ping first. A room's ping, like **80 ms**, is your ping to the PsyNet server plus its host's. It's missing for hosts on an older version, and on servers older than psynet-server 2.3. Rooms on another version come last, and picking one says who has to update. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
   - On a room, Left and Right move ten rooms at a time. `F` (`Y` on a controller) marks it as a favorite, or takes the mark off. Favorites have a `*` and come first.
   - The top line shows the server's ping: how long it takes to answer. It isn't the ping to a room's host, which the server doesn't know.
   - **Favorite and Recent Rooms** shows once you have any: your favorites, then the last rooms you joined by code or from the list, up to eight. A room that says **NOT LISTED** may be closed or private, and you can still try it. This is most useful with friends who set their own room code, because other rooms get a new one each time.
@@ -134,7 +134,7 @@ The menu remembers your name, character, game mode, starting world, story cutsce
 | Linux | `$XDG_CONFIG_HOME/psycoopdx`, or `~/.config/psycoopdx` |
 | macOS | `~/Library/Application Support/PsyCoopDX` |
 
-These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again.
+These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again. Its PsyNet server and LAN choice don't carry over.
 
 ## Other Players in the Menu
 

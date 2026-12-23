@@ -18,6 +18,7 @@
 #include "ui/ingame_overlay_controller.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <cerrno>
 #include <chrono>
 #include <cstdarg>
@@ -30,9 +31,13 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <pthread.h>
+#include <csignal>
 #include <sstream>
 #include <string>
 #include <sys/mman.h>
+#include <thread>
 #include <unistd.h>
 #include <unordered_map>
 #include <vector>
@@ -866,7 +871,57 @@ struct LinuxRuntime {
     int menu_sound_resume_ticks = 0;
     LoadedProfileSettings profile_settings{};
     std::chrono::steady_clock::time_point last_frame{};
+
+    // Everything runs when the game draws a frame. Linux stops frames when the window can't be seen, so
+    // this thread keeps the network going until they come back.
+    std::mutex mutex; // held while a frame or the thread uses anything above
+    std::chrono::steady_clock::time_point last_net_tick{};
+    std::thread net_thread;
+    std::condition_variable net_wake;
+    std::mutex net_wake_mutex;
+    bool net_stopping = false;
 };
+
+constexpr auto kNoFramesAfter = std::chrono::seconds(2); // most level loads are over before this
+
+static float seconds_between(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) {
+    return std::chrono::duration<float>(to - from).count();
+}
+
+static void run_net_without_frames(LinuxRuntime& s) {
+    std::unique_lock<std::mutex> wake(s.net_wake_mutex);
+    while (!s.net_wake.wait_for(wake, std::chrono::milliseconds(50), [&s] { return s.net_stopping; })) {
+        // Never wait for the lock: the game can quit, or load a level, while a frame holds it
+        std::unique_lock<std::mutex> lock(s.mutex, std::try_to_lock);
+        if (!lock.owns_lock()) continue;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - s.last_frame < kNoFramesAfter) continue;
+        s.net.tick_without_game(seconds_between(s.last_net_tick, now));
+        s.last_net_tick = now;
+    }
+}
+
+static void start_net_thread(LinuxRuntime& s) {
+    // The game's own threads get its signals
+    sigset_t all, before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &before);
+    try {
+        s.net_thread = std::thread(run_net_without_frames, std::ref(s));
+    } catch (const std::system_error&) {
+        write_linux_log("[psycoopdx] Couldn't start the network thread. A hosted game is only listed while the game draws.");
+    }
+    pthread_sigmask(SIG_SETMASK, &before, nullptr);
+}
+
+static void stop_net_thread(LinuxRuntime& s) {
+    {
+        std::lock_guard<std::mutex> wake(s.net_wake_mutex);
+        s.net_stopping = true;
+    }
+    s.net_wake.notify_all();
+    if (s.net_thread.joinable()) s.net_thread.join();
+}
 
 static void sync_linux_user_profile(LinuxRuntime& s) {
     if (!s.adapter.is_lua_ready()) {
@@ -951,6 +1006,7 @@ static void init_from_config() {
     }
     s.adapter.initialize();
     s.last_frame = std::chrono::steady_clock::now();
+    s.last_net_tick = s.last_frame;
 
     const auto tell = [](const std::string& line) {
         write_linux_log(line);
@@ -1000,14 +1056,18 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     }
 
     auto& s = psycoop::linux_rt();
+    std::unique_lock<std::mutex> lock(s.mutex);
     if (!s.initialized) {
         s.initialized = true;
         psycoop::init_from_config();
+        psycoop::start_net_thread(s);
     }
 
     const auto now = std::chrono::steady_clock::now();
-    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+    const float dt = psycoop::seconds_between(s.last_frame, now);
+    const float net_dt = psycoop::seconds_between(s.last_net_tick, now); // shorter if the thread filled in
     s.last_frame = now;
+    s.last_net_tick = now;
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
@@ -1027,7 +1087,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.was_native_menu_open = native_menu_open;
 
     psycoop::sync_linux_user_profile(s);
-    s.net.tick(s.adapter, dt);
+    s.net.tick(s.adapter, net_dt);
     psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
                                            s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
@@ -1122,6 +1182,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         psycoop::write_linux_log(diag);
     }
 
+    lock.unlock(); // the real one can wait for as long as the window is hidden
     if (real_swap) {
         real_swap();
     }
@@ -1273,6 +1334,7 @@ static void psycoop_linux_on_unload() {
     }
     auto& s = psycoop::linux_rt();
     if (s.initialized) {
+        psycoop::stop_net_thread(s);
         psycoop::set_linux_mp_no_pause_menu(false);
         s.net.stop();
         s.adapter.shutdown();
