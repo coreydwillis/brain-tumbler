@@ -67,6 +67,17 @@ namespace PsyCoopDX
             catch (Exception) { }
         }
 
+        public static bool IsPartOfBrainTumbler()
+        {
+            return File.Exists(Path.Combine(PsyCoopCore.AppDir, "..", "BrainTumbler.exe"));
+        }
+
+        // The in-game menu would otherwise offer an update that an older, separate PsyCoopDX found
+        public static void ForgetUpdateStatus()
+        {
+            try { File.Delete(Path.Combine(SettingsDir, "update-status.ini")); } catch (Exception) { }
+        }
+
         // Checks for an update, and installs it only when the player asked for that version in the
         // game. True when the installer is running: it starts PsyCoopDX
         // again once it's done, so this copy should exit.

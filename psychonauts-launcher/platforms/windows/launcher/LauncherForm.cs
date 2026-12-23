@@ -70,7 +70,7 @@ namespace PsychonautsLauncher
         InfoBar profilesBar;
         FluentCombo cbCamHoriz, cbCamVert, cbFpVert, cbControllerPrompts;
         ToggleSwitch tgAutoCenter, tgAutoLevel, tgRumble, tgSpinFix, tgHotplugFix, tgSwapAbxy;
-        static readonly string[] PromptModes = { "original", "xbox", "playstation", "switch" };
+        static readonly string[] PromptModes = { "auto", "original", "xbox", "playstation", "switch" };
         FluentSlider slMouseSens, slDeadzone;
         InkLabel lblMouseSens, lblDeadzone;
         readonly Dictionary<string, string> kbBindings = new Dictionary<string, string>(LauncherCore.ModernKbPreset, StringComparer.OrdinalIgnoreCase);
@@ -92,11 +92,6 @@ namespace PsychonautsLauncher
 
         // Game
         TextField tbGameDir, tbExtraArgs;
-
-        // Multiplayer runtime state (launched from the Brain Tumbler Home screen)
-        bool multiplayerRequested;
-        ReleaseUpdateInfo modRelease;
-        bool modBusy;
 
         // Bottom buttons
         FluentButton btnPlay;
@@ -136,8 +131,8 @@ namespace PsychonautsLauncher
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
-                Shown += (o, e) => BeginInvoke(new Action(() => { CheckUpdatesAsync(false); CheckModAsync(); }));
-            Activated += (o, e) => { if (AutomaticChecks && !loading) { SyncProfiles(false); RefreshModRow(); } };
+                Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+            Activated += (o, e) => { if (AutomaticChecks && !loading) SyncProfiles(false); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -710,7 +705,7 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Enable force feedback on gamepads", out tgRumble);
             y = AddToggleRow(page, y, "Fix Modern Controller Camera Spin", "Remaps right stick axes (JoyRotX / JoyRotY)", out tgSpinFix);
             y = AddComboRow(page, y, "In-Game Button Prompts", "Replaces button prompt icons (originals are backed up safely)",
-                new[] { "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" },
+                new[] { "Auto (Match Your Controller)", "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" },
                 out cbControllerPrompts);
             y = AddToggleRow(page, y, "Controller Hot-Plug & Any-Slot Fix", "Routes any active XInput controller to slot 0 and enables hot-plugging", out tgHotplugFix);
             y = AddToggleRow(page, y, "Swap Nintendo Switch A/B & X/Y Buttons", "Matches physical Nintendo Switch face-button layout via XInput proxy", out tgSwapAbxy);
@@ -1051,7 +1046,6 @@ namespace PsychonautsLauncher
             tbExtraArgs.Text = st.ExtraArgs;
 
             loading = false;
-            RefreshModRow();
             UpdateStatusBars(st.ValidGame, st.ProfilesFound, st.ProfileNames);
         }
 
@@ -1243,6 +1237,7 @@ namespace PsychonautsLauncher
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
             SetOriginalGameplay();
+            foreach (var fix in BugFixes) fix.Checked = true;
             tgHighDpi.Checked = true;
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
@@ -1272,7 +1267,7 @@ namespace PsychonautsLauncher
             tgAutoLevel.Checked = true;
             tgRumble.Checked = true;
             tgSpinFix.Checked = false;
-            cbControllerPrompts.SelectedIndex = 0;
+            cbControllerPrompts.SelectedIndex = Array.IndexOf(PromptModes, "original");
             tgHotplugFix.Checked = false;
             tgSwapAbxy.Checked = false;
             slMouseSens.Value = 50;
@@ -1372,10 +1367,9 @@ namespace PsychonautsLauncher
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
                 SetHomeVisible(false);
-                ShowPage(0);
+                ShowPage(5); // Launch, where the game folder is
                 return;
             }
-            multiplayerRequested = multiplayerMode;
             if (multiplayerMode)
             {
                 PlayMultiplayer();
@@ -1401,77 +1395,23 @@ namespace PsychonautsLauncher
             }
         }
 
-        // PsyCoopDX applies the settings the launcher saved, so save them before starting it
+        // Multiplayer applies the settings the launcher saved, so save them before starting it
         void PlayMultiplayer()
         {
-            if (modBusy)
-            {
-                statusLabel.Text = Multiplayer.ModName + " is still installing.";
-                return;
-            }
             saveDebounce.Stop();
             SaveImmediate();
-            var exe = Multiplayer.FindExe();
-            RefreshModRow();
-            if (exe == null)
+            try
             {
-                if (MessageDialog.Ask(this, ProductInfo.Name,
-                    "Multiplayer needs " + Multiplayer.ModName + ", a free mod. Download it from its GitHub releases and install it now?",
-                    Severity.Info, "Install"))
-                    InstallMod(true);
-                return;
+                var exe = Multiplayer.FindExe();
+                if (exe == null)
+                    throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
+                Multiplayer.Launch(exe, tbGameDir.Text.Trim());
+                statusLabel.Text = "Opening the multiplayer menu...";
             }
-            Multiplayer.Launch(exe, tbGameDir.Text.Trim());
-            statusLabel.Text = "Opening the multiplayer menu...";
-        }
-
-        void RefreshModRow()
-        {
-            if (btnPlay == null) return;
-            btnPlay.Text = "Play Single Player";
-        }
-
-        // Looks for a newer PsyCoopDX, only when it's installed. Offline, there's just no update to show.
-        void CheckModAsync()
-        {
-            if (Multiplayer.FindExe() == null) return;
-            Task.Factory.StartNew(() => Multiplayer.LatestRelease()).ContinueWith(t =>
+            catch (Exception ex)
             {
-                var release = t.IsFaulted ? null : t.Result;
-                if (t.IsFaulted) t.Exception.Handle(ex => true);
-                OnUi(() => { if (release != null) modRelease = release; RefreshModRow(); });
-            });
-        }
-
-        void InstallMod(bool playAfter)
-        {
-            if (modBusy) return;
-            modBusy = true;
-            statusLabel.Text = "Preparing multiplayer runtime...";
-            Task.Factory.StartNew(() =>
-            {
-                var release = Multiplayer.LatestRelease();
-                Multiplayer.Install(release);
-                return release;
-            }).ContinueWith(t =>
-            {
-                var error = t.IsFaulted ? t.Exception.GetBaseException().Message : null;
-                var release = t.IsFaulted ? null : t.Result;
-                OnUi(() =>
-                {
-                    modBusy = false;
-                    if (release != null) modRelease = release;
-                    RefreshModRow();
-                    if (error != null)
-                    {
-                        statusLabel.Text = Multiplayer.ModName + " wasn't installed.";
-                        MessageDialog.Show(this, ProductInfo.Name, "Couldn't install " + Multiplayer.ModName + ": " + error, Severity.Error);
-                        return;
-                    }
-                    statusLabel.Text = "Multiplayer is ready.";
-                    if (playAfter && multiplayerRequested) PlayMultiplayer();
-                });
-            });
+                MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+            }
         }
 
         void OnUi(Action action)
