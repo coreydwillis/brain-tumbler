@@ -48,7 +48,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -128,7 +128,7 @@ If your bindings don't match any layout, the launcher shows **Custom**. Rebindin
 
 - **Windows (`xinput1_3.dll` proxy):** When controller hot-plug/slot routing or Nintendo Switch A/B and X/Y button swap is enabled, the launcher installs a 32-bit `xinput1_3.dll` proxy into the game folder and writes `psycontroller.ini` (also configurable via `PSY_CTRL_HOTPLUG`, `PSY_CTRL_SWAP_ABXY`, and `PSY_CTRL_TRIGGER_DEADZONE`). It routes active controllers across XInput slots 0 to 3 so controllers plugged in after launch or assigned to slots 1 to 3 still work, filters resting trigger noise with a deadzone, and optionally swaps A/B and X/Y for Switch controllers. The game looks for a controller only once, at startup, and shows controller prompts for the whole session if it finds one. So the proxy reports a controller only when one is really connected, checks again every second, and turns the game's controller mode on or off as controllers come and go. The DLL exports the `PSYLAUNCHER_XINPUT_PROXY_V1` marker so third-party `xinput1_3.dll` wrappers are never overwritten, and both `xinput1_3.dll` and `psycontroller.ini` are removed when disabled.
 - **Linux and macOS (`SDL_GAMECONTROLLERCONFIG`):** On launch, the launcher passes curated `SDL_GAMECONTROLLERCONFIG` mappings for Sony DualShock 4 (USB and Bluetooth), Sony DualSense (PS5), Nintendo Switch Pro Controller (with optional A/B and X/Y button swap), and Xbox One/Series controllers.
-- **In-game button prompt packs (all platforms):** Choose **Original**, **Xbox**, **PlayStation**, or **Nintendo Switch** button prompts. When a custom pack is selected, the launcher writes 64x64 RGBA `.tga` icons into `<game>/WorkResource/Textures/Icons/UI_Icons/` (or `<game>/game/WorkResource/Textures/Icons/UI_Icons/` on Linux GOG). Before modifying any file, it makes a one-time backup of the original `.tga` files in `.psylauncher_orig_backup/` and records generated filenames in `.psylauncher_prompts_manifest`. Switching back to **Original** restores the backed-up `.tga` files and removes launcher-created ones.
+- **In-game button prompt packs (all platforms):** **Auto**, the default, picks a pack from the connected controller each time the game starts, and leaves the original prompts when there isn't one it knows. Or choose **Original**, **Xbox**, **PlayStation**, or **Nintendo Switch** button prompts. When a custom pack is selected, the launcher writes 64x64 RGBA `.tga` icons into `<game>/WorkResource/Textures/Icons/UI_Icons/` (or `<game>/game/WorkResource/Textures/Icons/UI_Icons/` on Linux GOG). Before modifying any file, it makes a one-time backup of the original `.tga` files in `.psylauncher_orig_backup/` and records generated filenames in `.psylauncher_prompts_manifest`. Switching back to **Original** restores the backed-up `.tga` files and removes launcher-created ones.
 
 ## Finding Your Game
 
@@ -176,7 +176,7 @@ These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](htt
 
 ## Original Game Fixes
 
-These are bugs in the game's own scripts. **Fix Known Bugs** on the **Fixes** tab turns them all on. **Show All Fixes** lists them, so you can pick. They're off by default until they've had more play-testing.
+These are bugs in the game's own scripts. **Fix Known Bugs** on the **Fixes** tab turns them all on. **Show All Fixes** lists them, so you can pick. They're on by default. A config saved before that change has them turned on once; after that, your choice is kept.
 
 | Fix | The bug | Name |
 | :--- | :--- | :--- |
@@ -318,24 +318,23 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
 
 ## Multiplayer and Nebula
 
-[PsyCoopDX](https://github.com/coreydwillis/psycoopdx) is a separate app. The launcher never puts its files in the game folder. It only installs PsyCoopDX and starts it.
+PsyCoopDX is the multiplayer part. On Windows it's installed with the launcher, in its `multiplayer` folder, and updated with it. On macOS and Linux it's still a separate app that the launcher installs. Its files never go in the game folder.
 
-**When Play in Multiplayer is on**, **Play** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
+**Multiplayer** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 
 | Platform | How PsyCoopDX is found | How it's started |
 | :--- | :--- | :--- |
-| Windows | Its uninstall entry, then `%LOCALAPPDATA%\Programs\PsyCoopDX` | `PsyCoopDX.exe --game-dir "<folder>"` |
+| Windows | `multiplayer\PsyCoopDX.exe` beside the launcher | `PsyCoopDX.exe --game-dir "<folder>"` |
 | macOS | `/Applications`, `~/Applications`, then its app ID | `PsyCoopDX.app` with `--game-dir <Psychonauts.app>` |
 | Linux `.deb` and Arch | `psycoopdx-launcher`, then its Flatpak | `psycoopdx-launcher --game-dir <folder>` or `flatpak run` |
 | Linux Flatpak | Its Flatpak | Opens `psycoop://menu` |
 
 The Flatpak is sandboxed and can't start other programs, so it opens a link instead. PsyCoopDX understands `psycoop://menu` from 1.9.0, and the launcher asks you to update an older one. On other systems, a version before 1.9.0 may open its own launcher window first, and on macOS it ignores the folder and finds the game itself.
 
-**When it's off**, the game starts on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
+**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
 
-**Install** and **Update** get the newest stable release from PsyCoopDX's GitHub releases. The file must match the SHA-256 checksum GitHub lists for it, or it isn't installed.
+On macOS and Linux, **Install** and **Update** get the newest stable release from PsyCoopDX's GitHub releases. The file must match the SHA-256 checksum GitHub lists for it, or it isn't installed.
 
-- **Windows** runs the setup silently. Close the game first.
 - **macOS** copies the app to **Applications**, or over the copy you have.
 - **Linux** uses `flatpak install --user` when it can. From the Flatpak, and for `.deb` packages, the launcher opens the download in your software center and offers the terminal command as a backup. On other systems it opens the Releases page.
 

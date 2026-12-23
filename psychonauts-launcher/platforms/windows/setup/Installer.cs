@@ -48,8 +48,8 @@ namespace PsychonautsLauncher
 
         public static bool IsAppRunning(string dir)
         {
-            var exeName = Path.GetFileNameWithoutExtension(ProductInfo.ExeName);
-            foreach (var p in Process.GetProcessesByName(exeName))
+            var names = new[] { Path.GetFileNameWithoutExtension(ProductInfo.ExeName), "PsyCoopDX", "psycoop_relay" };
+            foreach (var p in names.SelectMany(Process.GetProcessesByName))
             {
                 try
                 {
@@ -153,6 +153,7 @@ namespace PsychonautsLauncher
             }
 
             Register(dir, installedFiles);
+            RegisterInviteLinks(Path.Combine(dir, "multiplayer", "PsyCoopDX.exe"));
             log("Registered in Windows Apps & Features.");
             log("Done.");
         }
@@ -218,6 +219,8 @@ namespace PsychonautsLauncher
 
             if (RegisteredFor(ProductInfo.UninstallKey, dir))
                 Registry.CurrentUser.DeleteSubKeyTree(ProductInfo.UninstallKey, false);
+            RemoveLink(InviteLinkKey, dir);
+            RemoveLink(DiscordLinkKey, dir);
             log("Removed Windows Apps & Features entry.");
             log("Uninstall complete. Your settings in AppData were preserved.");
         }
@@ -275,6 +278,44 @@ namespace PsychonautsLauncher
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 k.SetValue("EstimatedSize", kb, RegistryValueKind.DWord);
             }
+        }
+
+        const string InviteLinkKey = @"Software\Classes\psycoop";
+        // PsyCoopDX.exe adds this one when it runs. The number is AppId in its DiscordJoin.cs.
+        const string DiscordLinkKey = @"Software\Classes\discord-1584431679290875946";
+
+        // psycoop:// invite links open multiplayer, even before it has been started once
+        static void RegisterInviteLinks(string exe)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(InviteLinkKey))
+                {
+                    k.SetValue("", "URL:Brain Tumbler invite");
+                    k.SetValue("URL Protocol", "");
+                    using (var icon = k.CreateSubKey("DefaultIcon")) icon.SetValue("", "\"" + exe + "\",0");
+                    using (var cmd = k.CreateSubKey(@"shell\open\command"))
+                        cmd.SetValue("", "\"" + exe + "\" --join \"%1\"");
+                }
+            }
+            catch (Exception) { }
+        }
+
+        // Removes a link type, but only if it still opens this installation
+        static void RemoveLink(string key, string dir)
+        {
+            try
+            {
+                string command;
+                using (var k = Registry.CurrentUser.OpenSubKey(key + @"\shell\open\command"))
+                    command = k == null ? null : k.GetValue("") as string;
+                if (command == null) return;
+                var exe = command.TrimStart('"');
+                var end = exe.IndexOf('"');
+                if (end > 0) exe = exe.Substring(0, end);
+                if (IsInside(exe, dir)) Registry.CurrentUser.DeleteSubKeyTree(key, false);
+            }
+            catch (Exception) { }
         }
 
         void DeleteShortcut(string lnk, string dir)

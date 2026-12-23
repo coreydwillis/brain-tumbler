@@ -120,6 +120,17 @@ if ($vcvars) {
     throw "MSVC x86 toolset not found; required to build psygraphics_d3d9.dll and xinput1_3.dll."
 }
 
+# Multiplayer goes in its own folder beside the launcher.
+$multiplayer = Join-Path (Split-Path $repoRoot -Parent) "platforms\windows"
+$multiplayerStage = Join-Path $multiplayer "out\obj\stage"
+Write-Host "== Building multiplayer"
+& (Join-Path $multiplayer "build.ps1") | Out-Host
+Set-Location $PSScriptRoot
+Copy-Item -Recurse $multiplayerStage (Join-Path $stageDir "multiplayer")
+foreach ($file in "PsyCoopDX.exe", "dinput8.dll", "psycoop_relay.exe") {
+    if (-not (Test-Path (Join-Path $stageDir "multiplayer\$file"))) { throw "Multiplayer is missing $file" }
+}
+
 Copy-Item (Join-Path $repoRoot "LICENSE") $stageDir
 Copy-Item (Join-Path $repoRoot "README.md") $stageDir
 Copy-Item (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") $stageDir

@@ -240,7 +240,7 @@
         ],
         [
           "platforms/windows/launcher/Multiplayer.cs",
-          "public static void Install("
+          "internal static string FindExe("
         ],
         [
           "platforms/windows/launcher/Multiplayer.cs",

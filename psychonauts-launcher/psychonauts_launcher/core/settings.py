@@ -28,6 +28,7 @@ from .graphics import (
     sync_windows_d3d9_proxy,
 )
 from .fixes import (
+    BUG_FIXES,
     ModernizationFixes,
     apply_linux_openal_fix,
     apply_profile_fixes,
@@ -80,6 +81,25 @@ def launcher_config_path() -> Path:
     return path
 
 
+# Settings saved before Brain Tumbler have no defaults_version. They get the bug fixes, recommended graphics
+# and automatic button prompts once, unless the player had changed the graphics or picked prompts.
+DEFAULTS_VERSION = 2
+
+
+def _use_new_defaults(data: dict[str, Any]) -> None:
+    fixes = data.get("fixes")
+    if isinstance(fixes, dict):
+        for name in BUG_FIXES:
+            fixes.pop(name, None)
+    graphics = data.get("enhanced_graphics")
+    if not isinstance(graphics, dict) or EnhancedGraphicsSettings.from_dict(graphics).is_default():
+        data["enhanced_graphics"] = EnhancedGraphicsSettings.recommended().to_dict()
+    controls = data.get("controls")
+    if isinstance(controls, dict) and controls.get("controller_prompts") == "original":
+        controls["controller_prompts"] = "auto"
+    data["defaults_version"] = DEFAULTS_VERSION
+
+
 def load_launcher_config() -> dict[str, Any]:
     """Saved settings. A new install starts with the recommended graphics."""
     defaults: dict[str, Any] = {
@@ -89,6 +109,7 @@ def load_launcher_config() -> dict[str, Any]:
         "extra_args": "",
         "multiplayer": False,    # Play starts PsyCoopDX instead of the game on its own
         "fixes": ModernizationFixes().to_dict(),
+        "defaults_version": DEFAULTS_VERSION,
     }
     p = launcher_config_path()
     if not p.is_file():
@@ -97,6 +118,8 @@ def load_launcher_config() -> dict[str, Any]:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                if "defaults_version" not in data:
+                    _use_new_defaults(data)
                 raw_fixes = data.get("fixes")
                 defaults.update(data)
                 defaults["fixes"] = ModernizationFixes.from_dict(

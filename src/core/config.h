@@ -59,7 +59,7 @@ struct CoopConfig {
     bool regenerate_health = false;   // These four are the ones in core/shared_options.h
     bool unlimited_lives = false;
     bool unlimited_ammo = false;
-    bool fix_known_bugs = false;
+    bool fix_known_bugs = true;
     // The ini file or environment sets these three, so Free-Roam's peaceful defaults leave them alone
     bool enemies_attack_set = false;
     bool attack_passive_animals_set = false;

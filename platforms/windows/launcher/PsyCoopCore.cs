@@ -51,7 +51,7 @@ namespace PsyCoopDX
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
-        public bool FixKnownBugs = false;
+        public bool FixKnownBugs = true;
         public bool EnemiesAttack = true;
         public bool AttackPassiveAnimals = true;
         public bool PeacefulAggressiveAnimals = false;

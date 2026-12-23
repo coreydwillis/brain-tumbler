@@ -1,6 +1,7 @@
 """Unit tests for EnhancedGraphicsSettings and Linux libpsygraphics env wiring."""
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from unittest.mock import patch
@@ -39,15 +40,23 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertGreater(best.fov_override, 104)  # the game's own field of view
         self.assertEqual(EnhancedGraphicsSettings.from_dict(best.to_dict()), best)
 
-    def test_only_a_new_install_starts_with_recommended(self) -> None:
+    def test_recommended_is_the_default_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.json"
             with patch("psychonauts_launcher.core.settings.launcher_config_path", return_value=config):
                 new = load_enhanced_graphics(load_launcher_config())
                 config.write_text("{}", encoding="utf-8")
-                existing = load_enhanced_graphics(load_launcher_config())
+                before_brain_tumbler = load_enhanced_graphics(load_launcher_config())
+                changed = EnhancedGraphicsSettings(fov_override=110).to_dict()
+                config.write_text(json.dumps({"enhanced_graphics": changed}), encoding="utf-8")
+                kept = load_enhanced_graphics(load_launcher_config())
+                original = EnhancedGraphicsSettings().to_dict()
+                config.write_text(json.dumps({"defaults_version": 2, "enhanced_graphics": original}), encoding="utf-8")
+                turned_off = load_enhanced_graphics(load_launcher_config())
         self.assertEqual(new, EnhancedGraphicsSettings.recommended())
-        self.assertTrue(existing.is_default())
+        self.assertEqual(before_brain_tumbler, EnhancedGraphicsSettings.recommended())
+        self.assertEqual(kept.to_dict(), changed)
+        self.assertTrue(turned_off.is_default())
 
     def test_every_platform_recommends_the_same(self) -> None:
         best = EnhancedGraphicsSettings.recommended()

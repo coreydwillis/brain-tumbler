@@ -22,10 +22,10 @@ class ModernizationFixes:
     fix_controller_spin: bool = True
 
     # Bugs in the original game's scripts, fixed while it runs (shared/tweaks/tweaks.lua)
-    fix_raz_lines: bool = False
-    fix_boyd_items: bool = False
-    fix_fred_props: bool = False
-    fix_cleaver_fire: bool = False
+    fix_raz_lines: bool = True
+    fix_boyd_items: bool = True
+    fix_fred_props: bool = True
+    fix_cleaver_fire: bool = True
 
     # Linux-specific
     linux_use_system_openal: bool = False
@@ -73,6 +73,8 @@ class ModernizationFixes:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+
+BUG_FIXES = ("fix_raz_lines", "fix_boyd_items", "fix_fred_props", "fix_cleaver_fire")
 
 _IGNORED_INI_NAMES = frozenset({
     "displaysettings.ini",

@@ -281,7 +281,7 @@ class ControlSettings:
     enable_rumble: bool = True              # Maps to EnableRumble in [Global]
     mouse_sensitivity: float = 0.50         # Maps to MouseSensitivity (0.10 - 2.00)
     joystick_deadzone: float = 0.15         # Maps to JoystickDeadzone (0.05 - 0.40)
-    controller_prompts: str = "original"    # "original" | "xbox" | "playstation" | "switch"
+    controller_prompts: str = "auto"        # "auto" | "original" | "xbox" | "playstation" | "switch"
     controller_hotplug_fix: bool = True     # Windows XInput hot-plug & slot routing proxy
     controller_swap_abxy: bool = False      # Swap A/B & X/Y for Nintendo Switch controllers
 
@@ -319,8 +319,8 @@ class ControlSettings:
             dz = defaults.joystick_deadzone
 
         prompts = str(data.get("controller_prompts", defaults.controller_prompts)).strip().lower()
-        if prompts not in ("original", "xbox", "playstation", "switch"):
-            prompts = defaults.controller_prompts
+        if prompts not in ("auto", "original", "xbox", "playstation", "switch"):
+            prompts = "original"
 
         return cls(
             modern_cam_horiz=bool(data.get("modern_cam_horiz", defaults.modern_cam_horiz)),

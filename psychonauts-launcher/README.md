@@ -37,8 +37,8 @@
 - **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation (DualShock 4 and DualSense), Nintendo Switch, and Steam Deck controllers. Includes hot-plug and multi-slot support, optional Switch A/B and X/Y button swap, matching in-game button prompt packs, and full per-button rebinding.
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
 - **Play your way.** Stop bears and cougars from attacking, protect the harmless animals, or use cheats to unlock every ability and item, take less damage, and never run out of lives or ammo. Change enemy health and speed, gravity, or Raz's speed and size.
-- **Fix bugs in the original game.** Turn on **Fix Known Bugs** on the **Fixes** tab, or pick the fixes one by one.
-- **Play online with friends.** Turn on **Play in Multiplayer** to start the [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) multiplayer mod with the same settings. The launcher can download and install it for you.
+- **Fix bugs in the original game.** **Fix Known Bugs** is on from the start. Turn it off or pick the fixes one by one on the **Fixes** tab.
+- **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings. On Windows it's part of the installer. On Mac and Linux the launcher downloads it the first time.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
 
@@ -81,17 +81,12 @@ Then open **Psychonauts Launcher** from your app menu. If you use [Nebula](https
 ## How to Use It
 
 1. **Open Psychonauts Launcher.** It looks for your game automatically. If it doesn't find it, choose the folder where *Psychonauts* is installed.
-2. **Pick your settings.** Start with your screen resolution. If you play with a controller, open the **Camera & Controls** tab to pick the **Modern Controller** layout, choose a button prompt pack (Xbox, PlayStation, Nintendo Switch, or Original), and toggle Switch A/B and X/Y button swap if needed.
-3. **Change the rules, if you like.** The **Gameplay** and **Fixes** tabs have optional tweaks, cheats, and bug fixes. They're for single player and off by default. To start over, use **Reset to Recommended** or **Reset to Game Defaults** on the **Display & Launch** tab.
-4. **Click Play.** Your settings are saved, so next time you can just click **Play**.
+2. **Click Single Player or Multiplayer.** The first time, the launcher uses your screen's resolution, the recommended graphics, the bug fixes, and button prompts that match your controller.
+3. **Change anything you like in Settings.** **Gameplay** has optional tweaks and cheats for single player, all off by default. To start over, use **Reset to Recommended** or **Reset to Game Defaults**. Your settings are saved.
 
 ### Play Online
 
-1. Turn on **Play in Multiplayer** on the **Display & Launch** tab.
-2. If PsyCoopDX isn't installed, click **Install** below the switch.
-3. Click **Play Multiplayer**. The game opens on the multiplayer menu, where you host or join a room.
-
-Turn the switch off to play the normal game. PsyCoopDX stays installed but doesn't start.
+Click **Multiplayer**. The game opens on the multiplayer menu, where you host or join a room. On Mac and Linux, the launcher offers to download multiplayer the first time. **Single Player** starts the normal game.
 
 > [!TIP]
 > Always start the game from Psychonauts Launcher. Some fixes only work when the launcher starts the game.

@@ -56,22 +56,16 @@ foreach ($fixtureText in "MZ third-party", "$legacy PSYCOOP_MULTIPLAYER", $legac
     }
 }
 
-# PsyCoopDX: how it's started, which versions count as newer, and that nothing runs without a checksum
+# Multiplayer: how it's started, and that the files installed with the launcher are the ones used
 $flags = [Reflection.BindingFlags]"NonPublic,Public,Static"
 $mod = $assembly.GetType("PsychonautsLauncher.Multiplayer")
 foreach ($case in @(@("C:\My Games\Psychonauts", '--game-dir "C:\My Games\Psychonauts"'), @("C:\", '--game-dir "C:\\"'))) {
     $start = $mod.GetMethod("StartInfo", $flags).Invoke($null, [object[]]@("C:\Mods\PsyCoopDX.exe", $case[0]))
     if ($start.Arguments -ne $case[1]) { throw "Unexpected PsyCoopDX arguments: $($start.Arguments)" }
 }
-$newer = $mod.GetMethod("IsNewer", $flags)
-foreach ($case in @(@("v1.9.0", "1.8.0", $true), @("v1.10.0", "1.9.0", $true), @("v1.8.0", "1.8.0", $false), @("v1.9.0", "", $false))) {
-    if ($newer.Invoke($null, [object[]]@($case[0], $case[1])) -ne $case[2]) { throw "Wrong version order: $case" }
-}
-$release = [Activator]::CreateInstance($assembly.GetType("PsychonautsLauncher.ReleaseUpdateInfo"))
-$release.AssetName = "PsyCoopDX_1.9.0_Windows_Setup.exe"
-foreach ($case in @(@("https://github.com/x/y.exe", "checksum"), @("https://example.com/y.exe", "No PsyCoopDX installer"))) {
-    $release.AssetUrl = $case[0]
-    $message = ""
-    try { $mod.GetMethod("Install", $flags).Invoke($null, [object[]]@($release)) } catch { $message = "$($_.Exception.InnerException.Message)" }
-    if ($message -notlike "*$($case[1])*") { throw "PsyCoopDX installer wasn't refused: '$message'" }
-}
+$find = $mod.GetMethods($flags) | Where-Object { $_.Name -eq "FindExe" -and $_.GetParameters().Count -eq 1 }
+$app = [IO.Path]::Combine($env:TEMP, "brain-tumbler-" + [guid]::NewGuid())
+if ($null -ne $find.Invoke($null, [object[]]@($app))) { throw "Found multiplayer files that aren't there" }
+$null = New-Item -ItemType File -Force (Join-Path $app "multiplayer\PsyCoopDX.exe")
+if ($find.Invoke($null, [object[]]@($app)) -ne (Join-Path $app "multiplayer\PsyCoopDX.exe")) { throw "Didn't find the bundled multiplayer files" }
+Remove-Item -Recurse $app

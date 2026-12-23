@@ -62,7 +62,9 @@ namespace PsyCoopDX
 
             // An update restarts PsyCoopDX without these arguments, so a start that joins a room or names
             // a folder skips it this time. The next plain start installs it.
-            bool checkUpdates = joinInvite == null && !discordLaunch && string.IsNullOrEmpty(gameDir);
+            // Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
+            if (Starter.IsPartOfBrainTumbler()) Starter.ForgetUpdateStatus();
+            bool checkUpdates = !Starter.IsPartOfBrainTumbler() && joinInvite == null && !discordLaunch && string.IsNullOrEmpty(gameDir);
             if (checkUpdates && Starter.UpdateIfWanted()) return 0;
             Environment.SetEnvironmentVariable("PSYCOOP_UPDATE_CHECKED", checkUpdates ? "1" : "0");
             var error = Starter.StartGame(chosen, joinInvite);
