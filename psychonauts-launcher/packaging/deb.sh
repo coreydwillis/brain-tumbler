@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds a native Debian/Ubuntu/Linux Mint .deb package:
-#   out/Psychonauts_Launcher_<version>_Linux_amd64.deb
+#   out/Brain_Tumbler_<version>_Linux_amd64.deb
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -42,7 +42,8 @@ if [ -f "build-sdl12-compat/libSDL-1.2.so.0" ]; then
     cp -L "build-sdl12-compat/libSDL-1.2.so.0" "$root/usr/share/psychonauts-launcher/lib32/libSDL-1.2.so.0"
 fi
 
-cp "packaging/$id.desktop" "$root/usr/share/applications/"
+cp "packaging/$id.desktop" "packaging/$id.Multiplayer.desktop" "$root/usr/share/applications/"
+sh ../packaging/stage-multiplayer.sh "$root/usr"
 cp "packaging/$id.metainfo.xml" "$root/usr/share/metainfo/"
 cp "packaging/$id.svg" "$root/usr/share/icons/hicolor/scalable/apps/"
 if [ -f "packaging/psychonauts-launcher-256.png" ]; then
@@ -57,15 +58,17 @@ installed_size=$(du -sk "$root/usr" | awk '{print $1}')
 
 cat > "$root/DEBIAN/control" <<EOF
 Package: $pkg
-Version: $version
+Version: $(echo "$version" | tr - "~")
 Section: games
 Priority: optional
 Architecture: amd64
 Maintainer: Corey Willis <coreydwillis@users.noreply.github.com>
-Homepage: https://github.com/coreydwillis/psychonauts-launcher
+Homepage: https://github.com/coreydwillis/psycoopdx
 Installed-Size: $installed_size
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1
 Recommends: desktop-file-utils
+Conflicts: psycoopdx
+Replaces: psycoopdx
 Suggests: gamescope, libc6-i386
 Description: Modern settings and compatibility launcher for Psychonauts (2005)
  Configure display resolution, fullscreen, VSync, graphics quality, camera and
@@ -98,7 +101,7 @@ EOF
 chmod 0755 "$root/DEBIAN/postrm"
 
 mkdir -p out
-out_deb="out/Psychonauts_Launcher_${version}_Linux_amd64.deb"
+out_deb="out/Brain_Tumbler_${version}_Linux_amd64.deb"
 dpkg-deb --build --root-owner-group "$root" "$out_deb"
 rm -rf "$work"
 dpkg-deb --info "$out_deb"

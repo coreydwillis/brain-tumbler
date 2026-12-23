@@ -4,7 +4,7 @@ pkgver=1.2.1
 pkgrel=1
 pkgdesc="Modern settings and compatibility launcher for Psychonauts (2005)"
 arch=('x86_64')
-url="https://github.com/coreydwillis/psychonauts-launcher"
+url="https://github.com/coreydwillis/psycoopdx"
 license=('MIT')
 depends=('python' 'python-gobject' 'gtk4' 'libadwaita')
 optdepends=(
@@ -13,6 +13,8 @@ optdepends=(
     'lib32-sdl2: native Wayland support via sdl12-compat'
     'gamescope: optional compositor for fullscreen scaling'
 )
+conflicts=('psycoopdx')
+replaces=('psycoopdx')
 options=('!strip' '!debug')
 # Packages the checkout it's in, so nothing is downloaded
 source=()
@@ -44,6 +46,9 @@ package() {
 
     install -Dm644 "${src_root}/packaging/${id}.desktop" \
         "${pkgdir}/usr/share/applications/${id}.desktop"
+    install -Dm644 "${src_root}/packaging/${id}.Multiplayer.desktop" \
+        "${pkgdir}/usr/share/applications/${id}.Multiplayer.desktop"
+    sh "${src_root}/../packaging/stage-multiplayer.sh" "${pkgdir}/usr"
     install -Dm644 "${src_root}/packaging/${id}.metainfo.xml" \
         "${pkgdir}/usr/share/metainfo/${id}.metainfo.xml"
     install -Dm644 "${src_root}/packaging/${id}.svg" \

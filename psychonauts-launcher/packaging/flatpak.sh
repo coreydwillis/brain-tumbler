@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds out/Psychonauts_Launcher_<version>_Linux.flatpak
+# Builds out/Brain_Tumbler_<version>_Linux.flatpak
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -45,7 +45,8 @@ cp LICENSE "$files/share/licenses/$id/"
 if [ -f "THIRD_PARTY_NOTICES.md" ]; then
     cp THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
 fi
-cp "packaging/$id.desktop" "$files/share/applications/"
+cp "packaging/$id.desktop" "packaging/$id.Multiplayer.desktop" "$files/share/applications/"
+sh ../packaging/stage-multiplayer.sh "$files"
 cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
 cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
 if [ -f "packaging/psychonauts-launcher-256.png" ]; then
@@ -93,9 +94,9 @@ PY
 # Fully sandboxed least-privilege permissions (no host-spawn portal escape, no forced X11 socket):
 #   - 32-bit Psychonauts runs directly inside the sandbox via Compat.i386 + GL32 + bundled sdl12-compat (native Wayland)
 #   - --device=dri provides GPU OpenGL acceleration without exposing raw host devices
-#   - --share=network is used strictly for GitHub Releases update checks and downloads
+#   - --share=network is used strictly for GitHub Releases update checks and downloads, and for multiplayer
 #   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging,
-#     plus a read-only look at the installed Flatpaks to tell whether PsyCoopDX is one of them
+#     plus the multiplayer files and Discord's socket, for invites
 flatpak build-finish "$app" --command=psychonauts-launcher \
     --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
     --share=ipc --share=network \
@@ -104,14 +105,25 @@ flatpak build-finish "$app" --command=psychonauts-launcher \
     --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
     --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psychonauts-launcher:create \
-    --filesystem=~/.local/share/flatpak/app:ro --filesystem=/var/lib/flatpak/app:ro \
+    --filesystem=~/.local/share/psycoopdx:create \
+    --filesystem=xdg-run/discord-ipc-0 \
+    --filesystem=xdg-run/discord-ipc-1 \
+    --filesystem=xdg-run/discord-ipc-2 \
+    --filesystem=xdg-run/discord-ipc-3 \
+    --filesystem=xdg-run/discord-ipc-4 \
+    --filesystem=xdg-run/discord-ipc-5 \
+    --filesystem=xdg-run/discord-ipc-6 \
+    --filesystem=xdg-run/discord-ipc-7 \
+    --filesystem=xdg-run/discord-ipc-8 \
+    --filesystem=xdg-run/discord-ipc-9 \
+    --filesystem=xdg-run/app/com.discordapp.Discord:create \
     --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw \
     --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
 
 flatpak build-export "$work/repo" "$app" stable
-flatpak build-bundle "$work/repo" "out/Psychonauts_Launcher_${version}_Linux.flatpak" "$id" stable \
+flatpak build-bundle "$work/repo" "out/Brain_Tumbler_${version}_Linux.flatpak" "$id" stable \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 rm -rf "$work"
 ls -lh out/*.flatpak

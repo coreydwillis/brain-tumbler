@@ -1,12 +1,12 @@
-title: "Psychonauts Launcher"
+title: "Brain Tumbler"
 description: "Fix resolution, camera, controller and graphics problems in the original Psychonauts (2005) on Windows, Linux, Steam Deck and Mac."
 url: "https://coreydwillis.github.io"
 baseurl: "/psychonauts-launcher"
-repo_url: "https://github.com/coreydwillis/psychonauts-launcher"
-releases_url: "https://github.com/coreydwillis/psychonauts-launcher/releases/latest"
+repo_url: "https://github.com/coreydwillis/psycoopdx"
+releases_url: "https://github.com/coreydwillis/psycoopdx/releases/latest"
 icon: "/assets/icon.svg"
 social_image: "/docs/images/launcher-display-dark.png"
-footer: "Psychonauts Launcher is MIT licensed. Unofficial fan project, no game files included"
+footer: "Brain Tumbler is MIT licensed. Unofficial fan project, no game files included"
 
 # Sidebar links, in order.
 nav:
@@ -27,7 +27,7 @@ nav:
       - name: "Development"
         url: "/docs/development.html"
       - name: "Contributing"
-        url: "https://github.com/coreydwillis/psychonauts-launcher/blob/main/CONTRIBUTING.md"
+        url: "https://github.com/coreydwillis/psycoopdx/blob/main/psychonauts-launcher/CONTRIBUTING.md"
       - name: "Third-Party Notices"
         url: "/THIRD_PARTY_NOTICES.html"
   - heading: "Related Projects"

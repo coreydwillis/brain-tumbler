@@ -314,29 +314,23 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
   - `~/Games`, `~/GOG Games`, and `/run/media` (external drives).
   - `~/.local/share/Psychonauts` (the game's settings) and `~/.local/share/psychonauts-launcher`.
   - The Psychonauts folder and `libraryfolders.vdf` in both regular and Flatpak Steam.
-  - `~/.local/share/flatpak/app` and `/var/lib/flatpak/app`, read-only, to tell whether PsyCoopDX is installed.
+  - `~/.local/share/psycoopdx` and Discord's socket, for multiplayer.
 
 ## Multiplayer and Nebula
 
-PsyCoopDX is the multiplayer part. On Windows it's installed with the launcher, in its `multiplayer` folder, and updated with it. On macOS and Linux it's still a separate app that the launcher installs. Its files never go in the game folder.
+PsyCoopDX is the multiplayer part. It's installed with the launcher and updated with it. Its files never go in the game folder.
 
 **Multiplayer** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 
-| Platform | How PsyCoopDX is found | How it's started |
+| Platform | Where it is | How it's started |
 | :--- | :--- | :--- |
 | Windows | `multiplayer\PsyCoopDX.exe` beside the launcher | `PsyCoopDX.exe --game-dir "<folder>"` |
-| macOS | `/Applications`, `~/Applications`, then its app ID | `PsyCoopDX.app` with `--game-dir <Psychonauts.app>` |
-| Linux `.deb` and Arch | `psycoopdx-launcher`, then its Flatpak | `psycoopdx-launcher --game-dir <folder>` or `flatpak run` |
-| Linux Flatpak | Its Flatpak | Opens `psycoop://menu` |
+| macOS | `Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app` | `PsyCoopDX.app` with `--game-dir <Psychonauts.app>` |
+| Linux | `share/psycoopdx`, beside `share/psychonauts-launcher` | `psycoopdx-launcher --game-dir <folder>` |
 
-The Flatpak is sandboxed and can't start other programs, so it opens a link instead. PsyCoopDX understands `psycoop://menu` from 1.9.0, and the launcher asks you to update an older one. On other systems, a version before 1.9.0 may open its own launcher window first, and on macOS it ignores the folder and finds the game itself.
+It also opens `psycoop://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop`. The `.deb` and Arch packages replace a separate `psycoopdx` package.
 
 **Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
-
-On macOS and Linux, **Install** and **Update** get the newest stable release from PsyCoopDX's GitHub releases. The file must match the SHA-256 checksum GitHub lists for it, or it isn't installed.
-
-- **macOS** copies the app to **Applications**, or over the copy you have.
-- **Linux** uses `flatpak install --user` when it can. From the Flatpak, and for `.deb` packages, the launcher opens the download in your software center and offers the terminal command as a backup. On other systems it opens the Releases page.
 
 The code is in `psychonauts_launcher/core/multiplayer.py`, `platforms/windows/launcher/Multiplayer.cs`, and `platforms/macos/Sources/Multiplayer.swift`.
 

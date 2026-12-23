@@ -29,10 +29,10 @@
     <color type="primary" scheme_preference="light">#dce9f7</color>
     <color type="primary" scheme_preference="dark">#1a3b6e</color>
   </branding>
-  <url type="homepage">https://github.com/coreydwillis/psychonauts-launcher</url>
-  <url type="bugtracker">https://github.com/coreydwillis/psychonauts-launcher/issues</url>
-  <url type="vcs-browser">https://github.com/coreydwillis/psychonauts-launcher</url>
-  <url type="help">https://github.com/coreydwillis/psychonauts-launcher#readme</url>
+  <url type="homepage">https://github.com/coreydwillis/psycoopdx</url>
+  <url type="bugtracker">https://github.com/coreydwillis/psycoopdx/issues</url>
+  <url type="vcs-browser">https://github.com/coreydwillis/psycoopdx</url>
+  <url type="help">https://github.com/coreydwillis/psycoopdx/tree/main/psychonauts-launcher</url>
   <categories>
     <category>Game</category>
   </categories>
@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.0-beta.1" type="development" date="2026-12-23">
+      <description>
+        <p>Psychonauts Launcher is now Brain Tumbler, with multiplayer included. Bug fixes and better graphics are on from the start, and the screen size and button prompts are set for you.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-21">
       <description>
         <p>On Windows, the game no longer shows controller prompts when no controller is connected. The launcher now has the same tabs and layout on Windows, macOS and Linux.</p>

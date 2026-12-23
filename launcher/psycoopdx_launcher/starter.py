@@ -75,6 +75,19 @@ def write_status(current: str, latest: str, state: str, message: str = "") -> No
         pass
 
 
+def is_part_of_brain_tumbler() -> bool:
+    """Whether this copy was installed with Brain Tumbler, in the folder beside it."""
+    return (Path(__file__).resolve().parents[2] / "psychonauts-launcher" / "psychonauts_launcher").is_dir()
+
+
+def forget_update_status() -> None:
+    """The in-game menu would otherwise offer an update that an older, separate PsyCoopDX found."""
+    try:
+        (settings_dir() / "update-status.ini").unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def update_if_wanted() -> bool:
     """Checks for an update, and installs it only when the player asked for that version in the
     game. True when a new copy has been started, so this one should exit."""

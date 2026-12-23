@@ -212,11 +212,11 @@
         ],
         [
           "psychonauts_launcher/core/multiplayer.py",
-          "def install_mod"
+          "def find_multiplayer"
         ],
         [
           "psychonauts_launcher/core/multiplayer.py",
-          "def launch_mod"
+          "def launch("
         ]
       ],
       "macos": [
@@ -226,7 +226,7 @@
         ],
         [
           "platforms/macos/Sources/Multiplayer.swift",
-          "static func install("
+          "static func findApp("
         ],
         [
           "platforms/macos/Sources/Multiplayer.swift",

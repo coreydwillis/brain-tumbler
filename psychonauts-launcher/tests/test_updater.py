@@ -30,9 +30,9 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(parse_semver_tuple("not-a-version"), (0, 0, 0, 0, 0))
 
     def test_trusted_github_url_validation(self) -> None:
-        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/psychonauts-launcher/releases"))
+        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/psycoopdx/releases"))
         self.assertTrue(is_trusted_github_url("https://objects.githubusercontent.com/some-asset"))
-        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/psychonauts-launcher/releases"))
+        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/psycoopdx/releases"))
         self.assertFalse(is_trusted_github_url("https://evil.example.com/github.com/file.flatpak"))
         self.assertFalse(is_trusted_github_url(""))
 
@@ -49,16 +49,16 @@ class TestUpdater(unittest.TestCase):
                 "tag_name": "v0.3.0",
                 "name": "Psychonauts Launcher 0.3.0",
                 "body": "Modernization fixes",
-                "html_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/tag/v0.3.0",
+                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.3.0",
                 "prerelease": False,
                 "assets": [
                     {
                         "name": "Psychonauts_Launcher_0.3.0_Linux.flatpak",
-                        "browser_download_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Linux.flatpak",
+                        "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Linux.flatpak",
                     },
                     {
                         "name": "Psychonauts_Launcher_0.3.0_macOS.dmg",
-                        "browser_download_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_macOS.dmg",
+                        "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_macOS.dmg",
                     },
                     {
                         "name": "Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
@@ -92,9 +92,9 @@ class TestUpdater(unittest.TestCase):
             tag="v0.3.0",
             title="Psychonauts Launcher 0.3.0",
             notes="",
-            html_url="https://github.com/coreydwillis/psychonauts-launcher/releases/tag/v0.3.0",
+            html_url="https://github.com/coreydwillis/psycoopdx/releases/tag/v0.3.0",
             asset_name="Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
-            asset_url="https://github.com/coreydwillis/psychonauts-launcher/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
+            asset_url="https://github.com/coreydwillis/psycoopdx/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
         )
         self.assertTrue(can_self_install(trusted_win, os_name="windows"))
 

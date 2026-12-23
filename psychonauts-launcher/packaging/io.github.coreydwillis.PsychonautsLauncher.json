@@ -18,8 +18,18 @@
     "--filesystem=/run/media:rw",
     "--filesystem=~/.local/share/Psychonauts:create",
     "--filesystem=~/.local/share/psychonauts-launcher:create",
-    "--filesystem=~/.local/share/flatpak/app:ro",
-    "--filesystem=/var/lib/flatpak/app:ro",
+    "--filesystem=~/.local/share/psycoopdx:create",
+    "--filesystem=xdg-run/discord-ipc-0",
+    "--filesystem=xdg-run/discord-ipc-1",
+    "--filesystem=xdg-run/discord-ipc-2",
+    "--filesystem=xdg-run/discord-ipc-3",
+    "--filesystem=xdg-run/discord-ipc-4",
+    "--filesystem=xdg-run/discord-ipc-5",
+    "--filesystem=xdg-run/discord-ipc-6",
+    "--filesystem=xdg-run/discord-ipc-7",
+    "--filesystem=xdg-run/discord-ipc-8",
+    "--filesystem=xdg-run/discord-ipc-9",
+    "--filesystem=xdg-run/app/com.discordapp.Discord:create",
     "--filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw",
     "--filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro",
     "--filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw",
@@ -62,14 +72,17 @@
       "build-commands": [
         "cmake -S sdl12-compat -B build-sdl12-compat -DCMAKE_BUILD_TYPE=Release -DSDL2_INCLUDE_DIR=\"$PWD/SDL2/include\" -DSDL12TESTS=OFF -DSDL12DEVEL=OFF",
         "cmake --build build-sdl12-compat --parallel",
-        "mkdir -p psychonauts_launcher/native",
-        "$CC -shared -fPIC -O2 -o psychonauts_launcher/native/libpsygraphics.so native/linux/psygraphics.c -ldl -lm",
-        "sh packaging/install-app.sh /app"
+        "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON -DPSYCOOPDX_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
+        "cmake --build build-linux32 --parallel",
+        "mkdir -p psychonauts-launcher/psychonauts_launcher/native",
+        "$CC -shared -fPIC -O2 -o psychonauts-launcher/psychonauts_launcher/native/libpsygraphics.so psychonauts-launcher/native/linux/psygraphics.c -ldl -lm",
+        "cp -R build-sdl12-compat psychonauts-launcher/",
+        "cd psychonauts-launcher && sh packaging/install-app.sh /app"
       ],
       "sources": [
         {
           "type": "dir",
-          "path": ".."
+          "path": "../.."
         },
         {
           "type": "archive",
@@ -82,6 +95,33 @@
           "url": "https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78.tar.gz",
           "sha256": "bdc5277cf3a8ae18c7493a7d4d0867c53439a9e5a661133dcf1f2eb0b9ddca4d",
           "dest": "sdl12-compat"
+        },
+        {
+          "type": "archive",
+          "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
+          "sha256": "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30",
+          "dest": "lua54"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/jedisct1/libhydrogen/tar.gz/05d569efd91bde52f722f29b5937df99c75d22bc",
+          "sha256": "ed7396161899b010cab7297051d9ca1d34f9b6def4855c01bc54d7ccc2bdd99b",
+          "dest": "hydrogen"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/paullouisageneau/libjuice/tar.gz/v1.7.6",
+          "sha256": "eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062",
+          "dest": "juice"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/v2.0.0",
+          "sha256": "c842e5f0adc60258e4ce14d7ffdbff782f76da7cf1cf0878c06c4f9982695a74",
+          "dest": "psynet-server"
         }
       ]
     }

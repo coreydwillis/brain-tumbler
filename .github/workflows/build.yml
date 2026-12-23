@@ -104,16 +104,28 @@ jobs:
             -DSDL12DEVEL=OFF
           cmake --build build-sdl12-compat --parallel
           file -L build-sdl12-compat/libSDL-1.2.so.0 | grep -q "ELF 32-bit"
-      - name: Verify Flatpak bundle build & contents
+      - name: Build and check the Brain Tumbler packages
         run: |
-          chmod +x packaging/flatpak.sh launcher/psycoopdx-launcher
-          ./packaging/flatpak.sh
-          python3 -m unittest discover -s tests -v
+          cp -R build-sdl12-compat psychonauts-launcher/
+          cd psychonauts-launcher
+          ./scripts/build_linux_graphics.sh
+          sh packaging/flatpak.sh
+          sh packaging/deb.sh
+          sh packaging/arch.sh
+          sudo apt-get install -y ./out/Brain_Tumbler_*_Linux_amd64.deb
+          psycoopdx-launcher --help
+          test -x /usr/bin/psychonauts-launcher
+          test -f /usr/share/psycoopdx/libpsycoopdx.so
+          mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
+      - name: Run the Python tests
+        run: python3 -m unittest discover -s tests -v
 
       - uses: actions/upload-artifact@v7
         with:
-          name: psynet-linux-flatpak
-          path: out/PsyCoopDX_*_Linux.flatpak
+          name: brain-tumbler-linux-packages
+          path: |
+            Brain_Tumbler_*
+            *.pkg.tar.zst
           if-no-files-found: error
 
   build-win32:

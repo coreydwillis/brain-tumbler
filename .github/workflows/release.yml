@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 jobs:
-  build-linux-x86:
+  build-linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -67,32 +67,23 @@ jobs:
           cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-linux-x86/
           tar -czf psycoopdx-linux-x86.tar.gz -C dist psycoopdx-linux-x86
 
-      - name: Build nebula-gog compatible Flatpak bundle
+      - name: Build and check the Brain Tumbler packages
         run: |
-          chmod +x packaging/flatpak.sh launcher/psycoopdx-launcher
-          ./packaging/flatpak.sh
-          mv out/*.flatpak .
-
-      - name: Build and verify Debian/Ubuntu/Mint .deb package
-        run: |
-          chmod +x packaging/deb.sh
-          ./packaging/deb.sh
-          sudo apt-get install -y ./out/PsyCoopDX_*_Linux_amd64.deb
-          test -x /usr/bin/psycoopdx-launcher
+          cp -R build-sdl12-compat psychonauts-launcher/
+          cd psychonauts-launcher
+          ./scripts/build_linux_graphics.sh
+          sh packaging/flatpak.sh
+          sh packaging/deb.sh
+          sh packaging/arch.sh
+          sudo apt-get install -y ./out/Brain_Tumbler_*_Linux_amd64.deb
+          psycoopdx-launcher --help
+          test -x /usr/bin/psychonauts-launcher
           test -f /usr/share/psycoopdx/libpsycoopdx.so
-          python3 -c "import sys; sys.path.insert(0, '/usr/share/psycoopdx'); import psycoopdx_launcher; print('Installed PsyCoopDX', psycoopdx_launcher.VERSION)"
-          sudo apt-get remove -y psycoopdx
-          mv out/*.deb .
-
-      - name: Build and verify Arch Linux .pkg.tar.zst package
-        run: |
-          chmod +x packaging/arch.sh
-          ./packaging/arch.sh
-          mv out/*.pkg.tar.zst .
+          mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
 
       - uses: actions/upload-artifact@v7
         with:
-          name: psycoopdx-linux-x86
+          name: brain-tumbler-linux
           path: |
             psycoopdx-linux-x86.tar.gz
             *.flatpak
@@ -104,41 +95,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build Windows Fluent launcher, dinput8.dll, and Setup installer
+      - name: Build the Brain Tumbler installer
         shell: pwsh
-        run: ./platforms/windows/build.ps1
+        run: ./psychonauts-launcher/platforms/windows/build.ps1
 
-      - name: Verify silent install and uninstall
-        shell: pwsh
-        run: |
-          $setup = (Get-Item platforms/windows/out/PsyCoopDX_*_Windows_Setup.exe).FullName
-          $testDir = Join-Path $env:RUNNER_TEMP "psycoopdx-install-test"
-          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
-          foreach ($req in "PsyCoopDX.exe", "PsyCoopDX_Setup.exe", "dinput8.dll", "psycoop_relay.exe") {
-            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
-          }
-          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
-          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
-          if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
-
+      # The Launcher workflow installs and uninstalls the same build on every pull request.
       - uses: actions/upload-artifact@v7
         with:
-          name: psycoopdx-windows
+          name: brain-tumbler-windows
           path: |
-            platforms/windows/out/*_Windows_Setup.exe
-            platforms/windows/out/*_Windows_Setup.exe.sha256
+            psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe
+            psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe.sha256
+          if-no-files-found: error
 
-  build-macos-x86_64:
-    runs-on: macos-latest
+  build-macos:
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build native macOS psycoopdx.app + .dmg + libpsycoopdx.dylib
+      - name: Install the GOG unpacking tools that go inside the app
+        run: brew install innoextract unar dylibbundler
+      - name: Build the Brain Tumbler app and disk image
         run: |
-          chmod +x platforms/macos/build.sh
-          ./platforms/macos/build.sh --dmg
-          mv platforms/macos/out/*.dmg .
+          ./psychonauts-launcher/platforms/macos/build.sh
+          mv psychonauts-launcher/platforms/macos/out/*.dmg .
 
       - name: Package macOS CLI archive (optional)
         run: |
@@ -155,13 +135,13 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: psycoopdx-macos-x86_64
+          name: brain-tumbler-macos
           path: |
             *.dmg
             psycoopdx-macos-x86_64.tar.gz
 
   publish-release:
-    needs: [build-linux-x86, build-windows, build-macos-x86_64]
+    needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     # Keep PSYCOOP_SIGNING_KEY as a secret of this environment, with required reviewers and only
     # v* tags allowed to deploy, so no other workflow or branch can read it (docs/release-signing.md).
@@ -213,7 +193,7 @@ jobs:
             gh release upload "$TAG_NAME" artifacts/* --clobber
           else
             gh release create "$TAG_NAME" artifacts/* \
-              --title "psycoopdx $TAG_NAME" \
+              --title "Brain Tumbler $TAG_NAME" \
               --prerelease \
               --generate-notes
           fi
