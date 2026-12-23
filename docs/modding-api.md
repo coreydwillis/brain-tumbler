@@ -34,7 +34,7 @@ Place optional comment headers at the top of your `main.lua`:
 
 - **`gGlobalSyncTable.<key>`** - Replicated Host-to-Clients key-value store supporting `boolean`, `integer`, `number`, `string`, and `nil`.
 - **`gPlayerSyncTable[idx].<key>`** - Per-player (`0..15`) replicated key-value store.
-- Mods can read but not write the round's own keys: `gamemode`, `roundState`, `roundNumber`, `timer`, `winner`, `arenaLevel`, `modeName`, `customModes`, `matchWins` and `matchChampion`. During a built-in mode's round they also can't write `isSeeker` or `isCaught`. To run your own rounds, [add a game mode](#game-modes).
+- Mods can read but not write the round's own keys: `gamemode`, `roundState`, `roundNumber`, `timer`, `winner`, `arenaLevel`, `modeName`, `customModes`, `matchWins`, `matchChampion` and `winnerSlots`. During a built-in mode's round they also can't write `isSeeker` or `isCaught`. To run your own rounds, [add a game mode](#game-modes).
 - **`gNetworkPlayers[idx]`** - Read-only table for player slot `0..15` with fields:
   - `.connected`, `.playing` (false for a dedicated server, which fills a slot but doesn't play), `.name`, `.level`, `.character` (numeric ID), `.characterName` (short name), `.isServerHost`, `.isAreaHost`, `.pingMs`, `.x`, `.y`, `.z`, `.yaw`, `.hp`, `.globalIndex`.
 
