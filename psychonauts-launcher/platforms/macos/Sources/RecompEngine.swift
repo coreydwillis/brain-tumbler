@@ -21,13 +21,14 @@ struct RecompReadiness: Equatable {
     let sourceKind: RecompSourceKind
     let hasSupportedWindowsExe: Bool
     let hasCachedBinary: Bool
-    let missingTools: [String]
+    let missingSystemTools: [String]
+    let willAutoProvisionTools: [String]
     let cachedBinaryURL: URL
     let gameDataDirURL: URL
     let saveDirURL: URL
 
     var canBuild: Bool {
-        guard missingTools.isEmpty else { return false }
+        guard missingSystemTools.isEmpty else { return false }
         switch sourceKind {
         case .installedFolder: return hasSupportedWindowsExe
         case .gogOfflineInstaller: return true
@@ -51,8 +52,9 @@ struct RecompReadiness: Equatable {
     }
 }
 
-/// Manages local verification, GOG offline installer unpacking, building, and launching
-/// of the Apple Silicon static recompilation.
+/// Manages auto-detection, local verification, automatic tool provisioning (bundled innoextract +
+/// portable universal CMake), GOG offline installer unpacking, building, and launching of the
+/// Apple Silicon static recompilation.
 enum RecompBuilder {
     /// Pinned Steam/GOG Windows Psychonauts.exe SHA-256 (byte-identical across both stores).
     static let expectedWindowsExeSHA256 =
@@ -61,7 +63,8 @@ enum RecompBuilder {
     /// Pinned reviewed commit of coreydwillis/psychonauts-decomp (includes GOG offline installer support).
     static let pinnedDecompCommit = "4814d985ca669293e62ad2d12e17592b6d460278"
 
-    static let requiredTools = ["git", "python3", "cmake", "clang", "clang++"]
+    /// Core Apple Command Line Tools (auto-provisioned tools like cmake/innoextract are handled automatically).
+    static let systemTools = ["git", "python3", "clang", "clang++"]
 
     static let engineDefaultsKey = "braintumbler.engineKind"
     static let windowsDirDefaultsKey = "braintumbler.windowsGameDir"
@@ -69,6 +72,16 @@ enum RecompBuilder {
     static func defaultAppSupport() -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+    }
+
+    static func toolsRootURL(appSupport: URL = defaultAppSupport()) -> URL {
+        appSupport.appendingPathComponent("BrainTumbler/tools", isDirectory: true)
+    }
+
+    static func bundledToolsDir() -> URL? {
+        guard let res = Bundle.main.resourceURL else { return nil }
+        let dir = res.appendingPathComponent("tools", isDirectory: true)
+        return FileManager.default.fileExists(atPath: dir.path) ? dir : nil
     }
 
     static func decompRepoURL(appSupport: URL = defaultAppSupport()) -> URL {
@@ -87,28 +100,55 @@ enum RecompBuilder {
         appSupport.appendingPathComponent("BrainTumbler/saves", isDirectory: true)
     }
 
+    /// Auto-detects an installed Windows Psychonauts folder or GOG offline backup installer
+    /// in common user folders (Downloads, Desktop, Documents, Steam/GOG folders).
+    static func autoDetectWindowsSource() -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let candidates = [
+            home.appendingPathComponent("Downloads", isDirectory: true),
+            home.appendingPathComponent("Desktop", isDirectory: true),
+            home.appendingPathComponent("Documents", isDirectory: true),
+            home.appendingPathComponent("Games/Psychonauts", isDirectory: true),
+            home.appendingPathComponent("GOG Games/Psychonauts", isDirectory: true),
+            home.appendingPathComponent("Library/Application Support/Steam/steamapps/common/Psychonauts", isDirectory: true),
+        ]
+        for dir in candidates {
+            switch detectSource(at: dir) {
+            case .gogOfflineInstaller(let exe):
+                return exe
+            case .installedFolder(let folder):
+                if let exe = windowsExe(in: folder), isSupportedWindowsExe(exe) {
+                    return folder
+                }
+            case .none, .gogMissingParts:
+                continue
+            }
+        }
+        return nil
+    }
+
     static func defaultToolSearchPaths() -> [String] {
+        var dirs: [String] = []
+        if let bundled = bundledToolsDir() {
+            dirs.append(bundled.path)
+        }
+        let managedCmakeBin = toolsRootURL().appendingPathComponent("cmake/CMake.app/Contents/bin").path
+        dirs.append(managedCmakeBin)
         let envPaths = (ProcessInfo.processInfo.environment["PATH"] ?? "")
             .split(separator: ":").map(String.init)
         let extras = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         var seen = Set<String>()
         var result: [String] = []
-        for dir in envPaths + extras where !dir.isEmpty && seen.insert(dir).inserted {
+        for dir in dirs + envPaths + extras where !dir.isEmpty && seen.insert(dir).inserted {
             result.append(dir)
         }
         return result
     }
 
-    static func missingTools(
-        includeInnoextract: Bool = false,
-        searchPaths: [String] = defaultToolSearchPaths()
-    ) -> [String] {
+    static func hasTool(_ tool: String, searchPaths: [String] = defaultToolSearchPaths()) -> Bool {
         let fm = FileManager.default
-        let tools = includeInnoextract ? (requiredTools + ["innoextract"]) : requiredTools
-        return tools.filter { tool in
-            !searchPaths.contains { dir in
-                fm.isExecutableFile(atPath: URL(fileURLWithPath: dir).appendingPathComponent(tool).path)
-            }
+        return searchPaths.contains { dir in
+            fm.isExecutableFile(atPath: URL(fileURLWithPath: dir).appendingPathComponent(tool).path)
         }
     }
 
@@ -248,29 +288,37 @@ enum RecompBuilder {
                 hasExe = false
             }
             needsInnoextract = false
-        case .gogOfflineInstaller:
-            hasExe = false
-            needsInnoextract = true
-        case .gogMissingParts:
+        case .gogOfflineInstaller, .gogMissingParts:
             hasExe = false
             needsInnoextract = true
         case .none:
             hasExe = false
             needsInnoextract = false
         }
+        let paths = defaultToolSearchPaths()
+        let missingSys = systemTools.filter { !hasTool($0, searchPaths: paths) }
+        var autoProvision: [String] = []
+        if !hasTool("cmake", searchPaths: paths) {
+            autoProvision.append("cmake")
+        }
+        if needsInnoextract && !hasTool("innoextract", searchPaths: paths) {
+            autoProvision.append("innoextract")
+        }
         return RecompReadiness(
             sourceKind: source,
             hasSupportedWindowsExe: hasExe,
             hasCachedBinary: hasBin,
-            missingTools: missingTools(includeInnoextract: needsInnoextract),
+            missingSystemTools: missingSys,
+            willAutoProvisionTools: autoProvision,
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
             saveDirURL: saves
         )
     }
 
-    /// Runs the local Apple Silicon recomp build off the main thread, streaming log chunks to `onLog`
-    /// and invoking `onFinish` with nil on success or an error message on failure.
+    /// Runs the local Apple Silicon recomp build off the main thread, automatically provisioning
+    /// portable CMake (and using bundled or Homebrew innoextract) so the user never has to run
+    /// Terminal commands.
     static func build(
         windowsSource: URL,
         onLog: @escaping @Sendable (String) -> Void,
@@ -280,29 +328,62 @@ enum RecompBuilder {
         let decompRepo = decompRepoURL(appSupport: appSupport)
         let outputBin = cachedBinaryURL(appSupport: appSupport)
         let gameData = extractedGameDataURL(appSupport: appSupport)
+        let toolsDir = toolsRootURL(appSupport: appSupport)
+        let bundledDir = bundledToolsDir()?.path ?? ""
 
         DispatchQueue.global(qos: .userInitiated).async {
             let script = """
             set -euo pipefail
-            export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
             DECOMP_DIR="$1"
             SOURCE_PATH="$2"
             OUT_BIN="$3"
             EXTRACT_DIR="$4"
             DECOMP_COMMIT="$5"
-            mkdir -p "$(dirname "$DECOMP_DIR")" "$(dirname "$OUT_BIN")" "$EXTRACT_DIR"
+            TOOLS_DIR="$6"
+            BUNDLED_DIR="$7"
+
+            export PATH="$TOOLS_DIR/cmake/CMake.app/Contents/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+            if [ -n "$BUNDLED_DIR" ] && [ -d "$BUNDLED_DIR" ]; then
+                export PATH="$BUNDLED_DIR:$PATH"
+            fi
+
+            mkdir -p "$(dirname "$DECOMP_DIR")" "$(dirname "$OUT_BIN")" "$EXTRACT_DIR" "$TOOLS_DIR"
+
+            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" != "1" ]; then
+                echo "Error: Apple Silicon Recomp requires an Apple Silicon (arm64) Mac." >&2
+                exit 1
+            fi
+
+            # Automatically fetch official universal macOS CMake if not already installed
+            if ! command -v cmake >/dev/null 2>&1; then
+                echo "Downloading portable CMake for macOS..."
+                CMAKE_VER="3.31.6"
+                CMAKE_TGZ="$TOOLS_DIR/cmake-${CMAKE_VER}.tar.gz"
+                curl -fL --retry 3 "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VER}/cmake-${CMAKE_VER}-macos-universal.tar.gz" -o "$CMAKE_TGZ"
+                rm -rf "$TOOLS_DIR/cmake"
+                mkdir -p "$TOOLS_DIR/cmake"
+                tar -xzf "$CMAKE_TGZ" --strip-components=1 -C "$TOOLS_DIR/cmake"
+                rm -f "$CMAKE_TGZ"
+                export PATH="$TOOLS_DIR/cmake/CMake.app/Contents/bin:$PATH"
+            fi
+
+            # Automatically install innoextract via Homebrew if not bundled and not already installed
+            if ! command -v innoextract >/dev/null 2>&1; then
+                if command -v brew >/dev/null 2>&1; then
+                    echo "Installing innoextract via Homebrew..."
+                    brew install innoextract
+                fi
+            fi
+
             if [ ! -d "$DECOMP_DIR/.git" ]; then
-                echo "Initializing psychonauts-decomp..."
+                echo "Preparing psychonauts-decomp..."
                 git init "$DECOMP_DIR"
                 git -C "$DECOMP_DIR" remote add origin https://github.com/coreydwillis/psychonauts-decomp.git
             fi
             echo "Fetching pinned psychonauts-decomp commit $DECOMP_COMMIT..."
             git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"
             git -C "$DECOMP_DIR" checkout --force FETCH_HEAD
-            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" != "1" ]; then
-                echo "Error: Apple Silicon Recomp requires an Apple Silicon (arm64) Mac." >&2
-                exit 1
-            fi
+
             echo "Building native arm64 Apple Silicon binary..."
             /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"
             if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
@@ -315,7 +396,8 @@ enum RecompBuilder {
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
             process.arguments = [
                 "-c", script, "--",
-                decompRepo.path, windowsSource.path, outputBin.path, gameData.path, pinnedDecompCommit
+                decompRepo.path, windowsSource.path, outputBin.path, gameData.path,
+                pinnedDecompCommit, toolsDir.path, bundledDir
             ]
 
             let pipe = Pipe()

@@ -1,7 +1,7 @@
 {
-  "name": "Psychonauts Launcher",
-  "version": "1.2.1",
+  "name": "Brain Tumbler",
+  "version": "2.0.0-beta.1",
   "appId": "io.github.coreydwillis.PsychonautsLauncher",
-  "repository": "https://github.com/coreydwillis/psychonauts-launcher",
+  "repository": "https://github.com/coreydwillis/psycoopdx",
   "license": "MIT"
 }

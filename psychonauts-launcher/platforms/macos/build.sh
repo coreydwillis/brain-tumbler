@@ -1,13 +1,13 @@
 #!/bin/sh
-# Builds out/Psychonauts Launcher.app (with AppIcon.icns) and
-# out/Psychonauts_Launcher_<version>_macOS.dmg with a drag-to-Applications symlink.
+# Builds out/Brain Tumbler.app (with AppIcon.icns) and
+# out/Brain_Tumbler_<version>_macOS.dmg with a drag-to-Applications symlink.
 set -eu
 cd "$(dirname "$0")"
 
 version=$(python3 -c "import json; print(json.load(open('../shared/product.json'))['version'])")
 swift build -c release
 
-app="out/Psychonauts Launcher.app"
+app="out/Brain Tumbler.app"
 rm -rf out
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
@@ -40,20 +40,38 @@ if [ -f AppIcon.png ]; then
     rm -rf "$iconset"
 fi
 
-# Ad-hoc sign embedded dylib first, then the app bundle (inside-out)
+# Bundle self-contained arm64 innoextract inside Brain Tumbler.app/Contents/Resources/tools
+# so users can unpack GOG offline backup installers with zero Homebrew or Terminal commands.
+if command -v innoextract >/dev/null 2>&1; then
+    tools_dir="$app/Contents/Resources/tools"
+    mkdir -p "$tools_dir"
+    cp "$(command -v innoextract)" "$tools_dir/innoextract"
+    chmod +x "$tools_dir/innoextract"
+    if command -v dylibbundler >/dev/null 2>&1; then
+        dylibbundler -of -b -x "$tools_dir/innoextract" -d "$tools_dir/libs" -p "@executable_path/libs/"
+    fi
+fi
+
+# Ad-hoc sign embedded tools & dylibs first, then the app bundle (inside-out)
+if [ -d "$app/Contents/Resources/tools/libs" ]; then
+    find "$app/Contents/Resources/tools/libs" -type f -name '*.dylib' -exec codesign --force --sign - {} \;
+fi
+if [ -f "$app/Contents/Resources/tools/innoextract" ]; then
+    codesign --force --sign - "$app/Contents/Resources/tools/innoextract"
+fi
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
 fi
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
-# Stage DMG with Psychonauts Launcher.app and a drag-to-Applications symlink
+# Stage DMG with Brain Tumbler.app and a drag-to-Applications symlink
 stage=out/dmg
 mkdir -p "$stage"
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 
-dmg="out/Psychonauts_Launcher_${version}_macOS.dmg"
-hdiutil create -volname "Psychonauts Launcher" -srcfolder "$stage" -ov -format UDZO "$dmg"
+dmg="out/Brain_Tumbler_${version}_macOS.dmg"
+hdiutil create -volname "Brain Tumbler" -srcfolder "$stage" -ov -format UDZO "$dmg"
 rm -rf "$stage"
 ls -lh out/*.dmg
