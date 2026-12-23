@@ -150,6 +150,10 @@ struct BrainTumblerHomeView: View {
     let statusSubtitle: String
     let canPlaySingle: Bool
     let canPlayMulti: Bool
+    let update: ReleaseUpdate?
+    let isUpdating: Bool
+    let updateError: String?
+    let onUpdate: () -> Void
     let onSinglePlayer: () -> Void
     let onMultiplayer: () -> Void
     let onOpenSettings: () -> Void
@@ -161,6 +165,45 @@ struct BrainTumblerHomeView: View {
     private static let cyanTop = Color(red: 0x62 / 255.0, green: 0xd6 / 255.0, blue: 0xe8 / 255.0)
     private static let cyanBottom = Color(red: 0x2b / 255.0, green: 0x9f / 255.0, blue: 0xb8 / 255.0)
     private static let cyanInk = Color(red: 0x05 / 255.0, green: 0x19 / 255.0, blue: 0x1e / 255.0)
+
+    private func updateNotice(_ upd: ReleaseUpdate) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.title2)
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isUpdating ? "Downloading Brain Tumbler \(upd.tag)…" : "Brain Tumbler \(upd.tag) is available")
+                    .font(.system(size: 14.5, weight: .semibold))
+                if let updateError, !isUpdating {
+                    Text("The update wasn't installed. \(updateError)")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 12)
+            if upd.canSelfInstall {
+                if let url = URL(string: upd.htmlURL) {
+                    Link("What's New", destination: url)
+                }
+                Button(isUpdating ? "Updating…" : (updateError == nil ? "Update Now" : "Retry"), action: onUpdate)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(isUpdating)
+                    .accessibilityIdentifier("Update Now")
+            } else if let url = URL(string: upd.htmlURL) {
+                Link("View Release", destination: url)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
+        )
+        .padding(.horizontal, 34)
+    }
 
     var body: some View {
         ZStack {
@@ -202,6 +245,10 @@ struct BrainTumblerHomeView: View {
                 .padding(.horizontal, 34)
                 .padding(.top, 26)
                 .padding(.bottom, 18)
+
+                if let update {
+                    updateNotice(update)
+                }
 
                 Spacer(minLength: 14)
 
