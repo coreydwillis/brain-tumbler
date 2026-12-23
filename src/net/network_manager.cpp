@@ -1637,8 +1637,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         story_here = sent && std::holds_alternative<std::int64_t>(*sent) &&
                      std::get<std::int64_t>(*sent) == static_cast<std::int64_t>(local_client_nonce_);
         if (!story_here) {
+            // A slow connection can take a while. Go ahead in the end, so a lost marker can't hold a player here.
             story_wait_sec_ += dt;
-            story_here = story_wait_sec_ >= 3.0f;
+            story_here = story_wait_sec_ >= 30.0f;
         }
     }
     const auto stage_story = [&] {
@@ -2535,6 +2536,10 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Teleporting is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
+    if (adapter.is_in_cutscene()) {
+        adapter.show_hud_message("[psycoopdx] Wait for this scene to end, or use /unstuck.");
+        return false;
+    }
     const auto& players = session_.network_players();
     std::vector<std::uint8_t> candidates;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -2567,10 +2572,6 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         return true;
     }
 
-    if (adapter.is_in_cutscene()) {
-        adapter.show_hud_message("[psycoopdx] Wait for this scene to end, or use /unstuck.");
-        return false;
-    }
     if (interpolators_[target].has_state()) {
         Vec3 dest = latest_states_[target].position;
         dest.x += 160.0f;
@@ -2596,6 +2597,10 @@ bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdap
         adapter.show_hud_message("[psycoopdx] Teleporting is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
+    if (adapter.is_in_cutscene()) {
+        adapter.show_hud_message("[psycoopdx] Wait for this scene to end, or use /unstuck.");
+        return false;
+    }
     const std::uint8_t target = find_connected_player_by_name(query, true);
     if (target == 0xFF) {
         adapter.play_sound_cue("MenuCancel");
@@ -2612,10 +2617,6 @@ bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdap
         adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
         warp_and_track_level(adapter, tp.level_code);
         return true;
-    }
-    if (adapter.is_in_cutscene()) {
-        adapter.show_hud_message("[psycoopdx] Wait for this scene to end, or use /unstuck.");
-        return false;
     }
     if (interpolators_[target].has_state()) {
         Vec3 dest = latest_states_[target].position;

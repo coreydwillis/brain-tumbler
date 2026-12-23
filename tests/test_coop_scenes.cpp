@@ -187,6 +187,13 @@ void test_scene_and_teleports() {
     REQUIRE(!guest.net.teleport_to_player("Raz", guest.game) && guest.game.teleports == 0);
     guest.game.in_scene = false; // skipped, while the host still watches
     REQUIRE(guest.net.teleport_to_player("Raz", guest.game) && guest.game.teleports == 1);
+    // A player in another level can't be warped to during a scene either
+    host.game.level = "CAMA";
+    guest.game.in_scene = true;
+    run({&host, &guest}, 60);
+    REQUIRE(guest.net.session().network_players()[0].level_code == "CAMA" && guest.game.level == "CAKC");
+    REQUIRE(!guest.net.teleport_to_player("Raz", guest.game) && !guest.net.teleport_to_teammate(guest.game));
+    REQUIRE(guest.game.level == "CAKC");
     guest.net.stop(); // leaves during the host's scene
     run({&host}, 5);
     REQUIRE(!host.net.session().network_players()[1].connected);
