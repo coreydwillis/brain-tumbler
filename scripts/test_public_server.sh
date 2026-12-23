@@ -22,5 +22,9 @@ sleep 18
 # Down five times to the first room, then Enter
 play join 1 240:274,250:274,260:274,270:274,280:274,300:13 1200
 wait
+if [ ! -s "$out/host.txt" ]; then
+    ls -la "$HOME"/Games/host/.local/share/psycoopdx "$game"
+    flatpak run --user --env=FRAMES=5 --env=LD_DEBUG=libs,files --command=sh "$app" -c "cd $game; LD_PRELOAD=/app/share/psycoopdx/libpsycoopdx.so LD_LIBRARY_PATH=/app/share/psycoopdx/lib32:/app/lib/i386-linux-gnu:. ./Psychonauts; echo exit \$?" 2>&1 | tail -60
+fi
 for name in host join; do echo "== $name"; cat "$out/$name.txt"; done
 grep -q "PsyNet online room ready" "$out/host.txt" && grep -q "Connected to lobby" "$out/join.txt"
