@@ -15,6 +15,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 cp "$bin/PsychonautsLauncher" "$app/Contents/MacOS/PsychonautsLauncher"
 lipo "$app/Contents/MacOS/PsychonautsLauncher" -verify_arch arm64 x86_64
+cp ../../psychonauts_launcher/core/hosting-options.json "$app/Contents/Resources/"
 sed "s/@VERSION@/$version/g" Info.plist.in > "$app/Contents/Info.plist"
 
 # Build universal (x86_64 + arm64) macOS runtime graphics enhancer dylib

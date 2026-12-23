@@ -239,6 +239,26 @@
           "Couldn't start Psychonauts"
         ]
       ]
+    },
+    "host with a setup": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "PSYCOOP_HOST_FILE"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "static func hostArgument"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Program.cs",
+          "PSYCOOP_HOST_FILE"
+        ]
+      ]
     }
   }
 }

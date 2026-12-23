@@ -47,13 +47,20 @@ From left to right:
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the settings you used last, or in **Free-Roam Hangout** the first time. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
+- **Host** opens a short list first:
+  - **Play Co-op** starts a co-op game right away, from camp, with the normal rules.
+  - **Other Game Modes** lists the modes. Pick one, and **Start Hosting** is next, with the few settings people change most and a way to **All Settings**. The mode starts with its normal rules.
+  - **Advanced** has everything. It starts from the settings you used last, or in **Free-Roam Hangout** the first time.
+  - **Who Can Join** and **Password** are here too, for all three.
+
+  You can also host from [Brain Tumbler's Hosting tab](hosting-setups.md), which has the same settings.
+- In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
   - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
-- **Rules**, in the Host panel, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
+- **Rules**, in **Advanced**, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
   | Group | Rules |
   | :--- | :--- |

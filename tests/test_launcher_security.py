@@ -143,10 +143,10 @@ class LauncherSecurityTests(unittest.TestCase):
                      patch.object(core, "stage_so_for_host", return_value=injected), \
                      patch.object(core, "_gamescope_available", return_value=gamescope), \
                      patch.object(core.subprocess, "Popen") as spawn:
-                    core.launch_psychonauts(game, core.LauncherConfig(lobby_password="test-only-room-password"))
+                    core.launch_psychonauts(game, core.LauncherConfig(lobby_password=" test-only-room-password "))
                     args, kwargs = spawn.call_args
                     self.assertNotIn("test-only-room-password", str(args[0]))
-                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], "test-only-room-password")
+                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], " test-only-room-password ")
 
     def test_public_name_character_policy(self):
         from psycoopdx_launcher.content_filter import valid_public_name
@@ -1462,6 +1462,18 @@ class StarterTests(unittest.TestCase):
         self.assertTrue(self.starter.give_to_running_game(" psycoop://a.example.com/CAMP-1 ", timeout=4))
         thread.join()
         self.assertEqual(seen, ["psycoop://a.example.com/CAMP-1\n"])
+
+    def test_hosting_waits_for_a_running_game(self):
+        from psycoopdx_launcher import __main__ as program, dialogs
+
+        with self.mock.patch.dict(os.environ), \
+                self.mock.patch.object(self.starter, "give_to_running_game", return_value=True), \
+                self.mock.patch.object(dialogs, "show_error") as error, \
+                self.mock.patch.object(self.starter, "start_game") as start:
+            self.assertEqual(program.main(["--host", "setup.json"]), 1)
+            error.assert_called_once()
+            start.assert_not_called()
+            self.assertNotIn("PSYCOOP_HOST_FILE", os.environ)
 
     def test_update_status_for_the_game(self):
         from psycoopdx_launcher.updater import ReleaseUpdate

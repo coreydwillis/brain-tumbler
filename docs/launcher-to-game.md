@@ -23,6 +23,8 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 
 ## Host
 
+Brain Tumbler's [Hosting tab](hosting-setups.md) has these too. In the game, everything below is under Host > **Advanced**.
+
 | Launcher | In the game |
 | :--- | :--- |
 | Game Mode | Host > Mode |

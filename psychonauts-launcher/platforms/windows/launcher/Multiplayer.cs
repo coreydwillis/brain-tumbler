@@ -36,10 +36,19 @@ namespace PsychonautsLauncher
             };
         }
 
-        // Starts Psychonauts on the multiplayer menu
-        public static void Launch(string exe, string gameDir)
+        // Starts Psychonauts on the multiplayer menu, or hosting with a setup when there's a `hostFile`. The
+        // password goes in the environment, so it's never in a file or in the list of running programs.
+        public static void Launch(string exe, string gameDir, string hostFile = null, string password = "")
         {
-            using (var p = Process.Start(StartInfo(exe, gameDir)))
+            var start = StartInfo(exe, gameDir);
+            start.EnvironmentVariables.Remove("PSYCOOP_HOST_FILE");
+            start.EnvironmentVariables.Remove("PSYCOOP_HOST_PASSWORD");
+            if (hostFile != null)
+            {
+                start.Arguments += " --host \"" + hostFile + "\"";
+                if (!string.IsNullOrEmpty(password)) start.EnvironmentVariables["PSYCOOP_HOST_PASSWORD"] = password;
+            }
+            using (var p = Process.Start(start))
             {
                 if (p == null) throw new InvalidOperationException("Multiplayer didn't start.");
             }

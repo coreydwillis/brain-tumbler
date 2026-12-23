@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -20,6 +21,7 @@ namespace PsyCoopDX
             string gameDir = Arg(args, "--game-dir=");
             string joinInvite = Arg(args, "--join=");
             string serverFile = Arg(args, "--server=");
+            string hostFile = Arg(args, "--host="); // a setup exported from Brain Tumbler
             bool discordLaunch = false, chooseGame = false;
             for (int i = 0; i < args.Length; i++)
             {
@@ -27,6 +29,8 @@ namespace PsyCoopDX
                     gameDir = args[++i];
                 else if (string.Equals(args[i], "--join", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     joinInvite = args[++i];
+                else if (string.Equals(args[i], "--host", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    hostFile = args[++i];
                 else if (string.Equals(args[i], "--server", StringComparison.OrdinalIgnoreCase))
                     serverFile = i + 1 < args.Length && !args[i + 1].StartsWith("-") ? args[++i] : Starter.DefaultServerFile;
                 else if (string.Equals(args[i], "--choose-game", StringComparison.OrdinalIgnoreCase))
@@ -39,6 +43,16 @@ namespace PsyCoopDX
 
             if (serverFile != null) return RunServer(serverFile, gameDir);
             if (Starter.IsMenuLink(joinInvite)) joinInvite = null;
+            if (hostFile != null)
+            {
+                if (Starter.IsGameRunning())
+                {
+                    MessageDialog.Show(null, ProductInfo.Name, "Psychonauts is already running. Close it first.", Severity.Warning);
+                    return 1;
+                }
+                joinInvite = null;
+                Environment.SetEnvironmentVariable("PSYCOOP_HOST_FILE", Path.GetFullPath(hostFile)); // the game reads it
+            }
 
             // Discord starts PsyCoopDX through this link when a friend presses Join
             DiscordJoin.RegisterLaunchHandler();
@@ -68,7 +82,7 @@ namespace PsyCoopDX
             // a folder skips it this time. The next plain start installs it.
             // Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
             if (Starter.IsPartOfBrainTumbler()) Starter.ForgetUpdateStatus();
-            bool checkUpdates = !Starter.IsPartOfBrainTumbler() && joinInvite == null && !discordLaunch && string.IsNullOrEmpty(gameDir);
+            bool checkUpdates = !Starter.IsPartOfBrainTumbler() && joinInvite == null && hostFile == null && !discordLaunch && string.IsNullOrEmpty(gameDir);
             if (checkUpdates && Starter.UpdateIfWanted()) return 0;
             Environment.SetEnvironmentVariable("PSYCOOP_UPDATE_CHECKED", checkUpdates ? "1" : "0");
             var error = Starter.StartGame(chosen, joinInvite);

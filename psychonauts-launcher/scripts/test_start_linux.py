@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Starts the installed Linux app, presses its big buttons, and checks what a stand-in game was given.
+"""Starts the installed Linux app, presses its main buttons, and checks what a stand-in game was given.
 
 Usage: test_start_linux.py <folder that holds psychonauts-launcher and psycoopdx>
 Needs a display (xvfb-run) and a 32-bit compiler. It uses its own home folder.
@@ -26,22 +26,27 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk
 from psychonauts_launcher.__main__ import main
 
-def find(widget, css_class):
-    if widget.has_css_class(css_class):
+def find(widget, wanted):
+    if widget.has_css_class(wanted) or isinstance(widget, Gtk.Button) and widget.get_label() == wanted:
         return widget
     child = widget.get_first_child()
     while child:
-        found = find(child, css_class)
+        found = find(child, wanted)
         if found:
             return found
         child = child.get_next_sibling()
 
+steps = sys.argv[3:]
+
 def press():
     window = next(iter(Gtk.Window.list_toplevels()), None)
-    button = window and find(window, sys.argv[3])
+    button = window and find(window, steps[0])
     if not button or not button.get_mapped():
         return True
     button.emit("clicked")
+    steps.pop(0)
+    if steps:
+        return True
     GLib.timeout_add(1500, window.close)
     return False
 
@@ -51,10 +56,11 @@ sys.exit(main(["--game-dir", sys.argv[2]]))
 """
 
 
-def play(game: Path, button: str, env: dict[str, str]) -> list[str]:
+def play(game: Path, env: dict[str, str], *buttons: str) -> list[str]:
+    button = buttons[-1]
     report = game / "fake-game.txt"
     report.unlink(missing_ok=True)
-    app = subprocess.run([sys.executable, "-c", PRESS, str(SHARE / "psychonauts-launcher"), str(game), button],
+    app = subprocess.run([sys.executable, "-c", PRESS, str(SHARE / "psychonauts-launcher"), str(game), *buttons],
                          env=env, stderr=subprocess.PIPE, text=True, timeout=60)
     # An error while drawing doesn't stop the app, but leaves a part of the window empty
     if app.returncode or "Traceback" in app.stderr or "TypeError" in app.stderr:
@@ -83,14 +89,14 @@ def main() -> None:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "PSY"))}
         env.update(HOME=str(home), GDK_BACKEND="x11", GTK_A11Y="none", XDG_RUNTIME_DIR=str(home))
 
-        lines = play(game, "bt-card-single", env)
+        lines = play(game, env, "bt-card-single")
         libraries = [line for line in lines if line.startswith("library ")]
         check(any("libpsygraphics.so" in line for line in libraries), "Single Player loads the graphics library", lines)
         check(not any("libpsycoopdx.so" in line for line in libraries), "Single Player leaves multiplayer out", lines)
         check(any(line.startswith("setting PSY_TWEAKS=") and "fix" in line for line in lines),
               "Single Player has the bug fixes on", lines)
 
-        lines = play(game, "bt-card-multi", env)
+        lines = play(game, env, "bt-card-multi")
         libraries = [line for line in lines if line.startswith("library ")]
         check(any("libpsycoopdx.so" in line for line in libraries), "Multiplayer loads the mod", lines)
         check(any("libpsygraphics.so" in line for line in libraries), "Multiplayer loads the graphics library", lines)
@@ -98,8 +104,16 @@ def main() -> None:
         check(not any(line.startswith("setting PSY_TWEAKS=") for line in lines),
               "Multiplayer leaves the rules to the host", lines)
         check((game / "psycoopdx.ini").is_file(), "Multiplayer writes its settings", lines)
+        check(not any(line.startswith("setting PSYCOOP_HOST_FILE=") for line in lines),
+              "Multiplayer opens the menu without hosting", lines)
 
-        lines = play(game, "bt-card-single", env)
+        lines = play(game, env, "Host a Game", "Start Hosting")
+        check(any("libpsycoopdx.so" in line for line in lines), "Start Hosting loads the mod", lines)
+        setups = [Path(line.split("=", 1)[1]) for line in lines if line.startswith("setting PSYCOOP_HOST_FILE=")]
+        check(len(setups) == 1 and json.loads(setups[0].read_text(encoding="utf-8"))["format"] == "brain-tumbler-hosting",
+              "Start Hosting gives the game its setup", lines)
+
+        lines = play(game, env, "bt-card-single")
         check(not any("libpsycoopdx.so" in line for line in lines), "Single Player works after Multiplayer", lines)
         configs = list(home.rglob("config.json"))
         check(bool(configs) and all(json.loads(p.read_text(encoding="utf-8")) for p in configs),

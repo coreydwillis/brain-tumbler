@@ -27,6 +27,8 @@ start_level = CAMA
 headless = auto
 ; Restart the game if it crashes
 restart = yes
+; A hosting setup exported from Brain Tumbler. Its room and rules win over the ones here.
+; hosting = my-setup.json
 
 [rules]
 ; Any host setting from the launcher, by its psycoopdx.ini name, for example:

@@ -175,6 +175,47 @@ inline const char* rule_group(const MenuRule& r) {
     return "PLAYERS";
 }
 
+// One line about what a rule does. Empty when its name says it all.
+inline std::string rule_help(const MenuRule& r) {
+    static const std::vector<std::pair<std::string, std::string>> kHelp = {
+        {"coop_save_slot", "Where the group's story progress is kept."},
+        {"unlock_all_powers", "Everyone has every PSI power from the start."},
+        {"unlock_all_items", "Everyone has the key items and tools from the start."},
+        {"free_roam_override", "Opens every world, and lets you pick where the story starts."},
+        {"show_story_intro", "Plays the game's opening movie first."},
+        {"round_time_sec", "How long a round lasts."},
+        {"hide_time_sec", "How long hiders get before the seekers can move."},
+        {"initial_seekers", "How many players start on the other side."},
+        {"seeker_start_map", "Where seekers wait while everyone hides."},
+        {"caught_join_seekers", "Hiders who are caught help look for the rest."},
+        {"tag_shield_sec", "How long a player who was just IT can't be tagged back."},
+        {"score_goal", "The points that win a round."},
+        {"coop_revive", "Players who go down wait for a teammate instead of dying at once."},
+        {"shared_healing", "A health pickup also heals teammates in the same world."},
+        {"friendly_fire", "Players can hurt each other."},
+        {"player_collision", "Players can't walk through each other."},
+        {"one_hit_ko", "Any hit knocks a player out."},
+        {"enemies_attack", "When off, enemies and bosses leave players alone."},
+        {"attack_passive_animals", "Players can hurt squirrels, birds and other harmless animals."},
+        {"peaceful_aggressive_animals", "Bears, cougars and other dangerous animals leave players alone."},
+        {"enemy_damage_pct", "How much players are hurt by anything but each other."},
+        {"enemy_health_pct", "How many hits enemies and bosses take."},
+        {"enemy_speed_pct", "How fast enemies and bosses move."},
+        {"gravity_pct", "How fast players fall. Lower also means higher jumps."},
+        {"player_speed_pct", "How fast players run."},
+        {"player_scale_pct", "How big players are."},
+        {"host_migration", "When you leave, another player becomes the host and the game goes on."},
+        {"dedicated_host", "Changes modes by itself and lets players vote for the next one."},
+    };
+    for (const auto& [key, text] : kHelp) {
+        if (key == r.key) return text;
+    }
+    for (const auto& o : shared_options()) {
+        if (std::string(o.key) == r.key) return o.help;
+    }
+    return {};
+}
+
 inline std::string rule_value(const MenuRule& r, const CoopConfig& cfg) {
     if (r.flag) return cfg.*r.flag ? "1" : "0";
     if (r.number) return std::to_string(cfg.*r.number);

@@ -164,13 +164,14 @@ struct Player {
     std::vector<CoopConfig> started;
 
     explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "", const std::string& status = "",
-                    const std::string& directory = "", bool checked_updates = true) {
+                    const std::string& directory = "", bool checked_updates = true, const std::string& hosting = "") {
         cfg.mode = "menu";
         cfg.update_checked = checked_updates;
         game.run("new_level(" + std::to_string(saved_game) + ")");
         menu.set_clipboard_reader([] { return std::string(); });
         menu.set_settings_file(settings);
         menu.set_update_status_file(status);
+        menu.set_hosting_file(hosting);
         menu.set_default_directory(directory);
         menu.configure(cfg, [this](const CoopConfig& c) {
             started.push_back(c);
@@ -208,6 +209,12 @@ struct Player {
             frame(k);
             frame();
         }
+    }
+    // Host, with every setting
+    void open_advanced() {
+        open_door(3);
+        for (int i = 0; i < 2; ++i) press(&OverlayKeySnapshot::down);
+        press(&OverlayKeySnapshot::enter);
     }
     void open_door(int door) {
         game.run("Global.levelScript.currentDoor = " + std::to_string(door) + "; Global.levelScript:onItemSelected(1)");
@@ -494,7 +501,7 @@ void test_online_choices() {
     CoopConfig cfg = base_config(27952);
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
-    p.open_door(kHostDoor);
+    p.open_advanced();
     // Start, Mode, Story, Rules, Who Can Join, Room Name, Password, Help, Back. The story starts at camp, so
     // there's no world to pick. No room code: a local game.
     PSY_CHECK(p.list.items.size() == 9 && p.list.items[3] == "Rules" && p.list.items[4] == "Who Can Join: My Network Only");
@@ -515,7 +522,7 @@ void test_online_choices() {
     online.relay_host = "relay.example.com";
     online.play_online = true;
     Player q(online);
-    q.open_door(kHostDoor);
+    q.open_advanced();
     PSY_CHECK(q.list.items[4] == "Who Can Join: Anyone Online");
 
     // Up to 2.0.0-rc.2, the old launcher's LAN choice was saved as the player's. Online wins once.
@@ -523,7 +530,7 @@ void test_online_choices() {
     std::ofstream(file) << "name = Raz\nplay_online = 0\npublic_listing = 1\n";
     {
         Player old(online, 1, file);
-        old.open_door(kHostDoor);
+        old.open_advanced();
         PSY_CHECK(old.list.items[4] == "Who Can Join: Anyone Online");
         for (int i = 0; i < 4; ++i) old.press(&OverlayKeySnapshot::down);
         PSY_CHECK(old.list.subtitle.find("password") != std::string::npos);
@@ -532,7 +539,7 @@ void test_online_choices() {
     }
     {
         Player chosen(online, 1, file);   // picked in this menu, so it's kept
-        chosen.open_door(kHostDoor);
+        chosen.open_advanced();
         PSY_CHECK(chosen.list.items[4] == "Who Can Join: My Network Only");
     }
     std::remove(file.c_str());
@@ -546,7 +553,7 @@ void test_host_settings() {
     cfg.server_name.clear();
     {
         Player p(cfg, 1, file);
-        p.open_door(kHostDoor);
+        p.open_advanced();
         PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Story Cutscenes");
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
@@ -596,7 +603,7 @@ void test_host_settings() {
         p.press(&OverlayKeySnapshot::left);
         PSY_CHECK(p.list.shortcuts[static_cast<std::size_t>(gravity)] == "Moon");
         p.press(&OverlayKeySnapshot::escape);
-        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[static_cast<std::size_t>(p.list.selected_index)] == "Rules");
+        PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[static_cast<std::size_t>(p.list.selected_index)] == "Rules");
 
         // Hide & Seek shows its own rules
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
@@ -617,7 +624,7 @@ void test_host_settings() {
     {
         // A new launch remembers everything but the password
         Player p(cfg, 1, file);
-        p.open_door(kHostDoor);
+        p.open_advanced();
         PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" &&
                   p.list.items[4] == "Who Can Join: Friends I Invite" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE" &&
                   p.list.items[7] == "Room Code: New Each Time" && p.menu.choices().invite_password);
@@ -644,8 +651,8 @@ void test_host_settings() {
 void test_mode_and_world_pickers() {
     CoopConfig cfg = base_config(27959);
     Player p(cfg);
-    p.open_door(kHostDoor);
-    PSY_CHECK(p.list.title == "HOST A GAME");
+    p.open_advanced();
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED");
     // Host menu groups Match, Room, and Back with section breaks
     PSY_CHECK(p.list.section_breaks.size() == p.list.items.size());
     PSY_CHECK(p.list.section_breaks[1] == "MATCH");
@@ -665,7 +672,7 @@ void test_mode_and_world_pickers() {
     p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.subtitle == modes[1].blurb);
     p.press(&OverlayKeySnapshot::escape);
-    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Co-op Campaign");
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[1] == "Game Mode: Co-op Campaign");
 
     // Open again and pick Free-Roam Hangout -> friendly peaceful defaults apply automatically
     p.press(&OverlayKeySnapshot::enter);
@@ -673,7 +680,7 @@ void test_mode_and_world_pickers() {
     p.press(&OverlayKeySnapshot::up);
     PSY_CHECK(p.list.selected_index == 0);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[1] == "Game Mode: Free-Roam Hangout");
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[1] == "Game Mode: Free-Roam Hangout");
     PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
               p.menu.choices().peaceful_aggressive_animals);
 
@@ -688,14 +695,14 @@ void test_mode_and_world_pickers() {
     p.press(&OverlayKeySnapshot::right);
     PSY_CHECK(p.list.selected_index == 10);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[2] == "Start In: " + worlds[10].display_name);
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[2] == "Start In: " + worlds[10].display_name);
     PSY_CHECK(p.list.selected_index == 2);
 
     // Esc from world picker keeps the current world
     p.press(&OverlayKeySnapshot::enter);
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::escape);
-    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[2] == "Start In: " + worlds[10].display_name);
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[2] == "Start In: " + worlds[10].display_name);
 
     // Switching back to Co-op Campaign restores normal combat/wildlife defaults
     p.press(&OverlayKeySnapshot::up);
@@ -738,13 +745,13 @@ void test_hangout_is_the_default() {
     write(ini, "mode = menu\nport = 27968\n");
     {
         Player p(load_coop_config(ini), 1, saved);
-        p.open_door(kHostDoor);
+        p.open_advanced();
         PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" && !p.menu.choices().enemies_attack);
     }
     write(saved, "gamemode = coop\n");
     {
         Player p(load_coop_config(ini), 1, saved);
-        p.open_door(kHostDoor);
+        p.open_advanced();
         PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign");
         PSY_CHECK(p.menu.choices().enemies_attack && p.menu.choices().attack_passive_animals &&
                   !p.menu.choices().peaceful_aggressive_animals);
@@ -796,7 +803,7 @@ void test_hangout_rules_at_start() {
         own.attack_passive_animals = false;
         own.enemies_attack_set = from_ini;
         Player p(own);
-        p.open_door(kHostDoor);
+        p.open_advanced();
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
         for (int i = 0; i < 20 && p.menu.choices().gamemode != "freeroam"; ++i) p.press(&OverlayKeySnapshot::right);
@@ -822,7 +829,7 @@ void test_hangout_rules_at_start() {
         Player p(base_config(27967), 1, file);
         PSY_CHECK(!p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
                   p.menu.choices().peaceful_aggressive_animals);
-        p.open_door(kHostDoor);
+        p.open_advanced();
         const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
         for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
@@ -847,7 +854,7 @@ void test_character_during_jump() {
     Player p(cfg);
     p.frames(3);
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == milkman);
-    p.open_door(kHostDoor);
+    p.open_advanced();
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.game.get("Global.levelScript.state_name") == "JumpToDoor");
     p.frames(20); // jumping
@@ -857,12 +864,157 @@ void test_character_during_jump() {
     PSY_CHECK(std::all_of(p.game.shown.begin(), p.game.shown.end(), [&](CharacterId c) { return c == milkman; }));
 }
 
+// Host opens on the simple choices. They use the normal rules, and leave the ones in Advanced alone.
+void test_simple_hosting() {
+    CoopConfig cfg = base_config(27972);
+    cfg.gamemode = "hide_and_seek";
+    cfg.gravity_pct = 50;
+    cfg.friendly_fire = true;
+    cfg.free_roam_override = true;
+    cfg.start_level = "CASA";
+    cfg.coop_save_slot = "slot2";
+    cfg.lobby_password = "pw";
+    cfg.play_online = true; // as every starter says
+    cfg.relay_host = "relay.example.com";
+    {
+        Player p(cfg);
+        p.open_door(kHostDoor);
+        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items.size() == 7 && p.list.items[0] == "Play Co-op" &&
+                  p.list.items[1] == "Other Game Modes" && p.list.items[2] == "Advanced" &&
+                  p.list.items[3] == "Who Can Join: Anyone Online" && p.list.items[4] == "Password" && p.list.shortcuts[4] == "SET");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1);
+        const CoopConfig& c = p.started[0];
+        PSY_CHECK(c.gamemode == "coop" && c.start_level == "CAMA" && c.gravity_pct == 100 && !c.friendly_fire && c.enemies_attack);
+        PSY_CHECK(c.coop_save_slot == "slot2" && c.lobby_password == "pw" && c.server_name == "Test Camp");
+        PSY_CHECK(p.menu.choices().gamemode == "hide_and_seek" && p.menu.choices().gravity_pct == 50);
+    }
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A GAME MODE" && p.list.items.size() == GameModeManager::builtin_modes().size() - 1);
+    PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Co-op Campaign") == p.list.items.end());
+    PSY_CHECK(p.list.items[static_cast<std::size_t>(p.list.selected_index)] == "Hide & Seek");
+    PSY_CHECK(p.list.subtitle.find("Hide, then") == 0);
+    const auto pick = [&](const std::string& name) {
+        for (int i = 0; i < 30 && p.list.items[static_cast<std::size_t>(p.list.selected_index)] != name; ++i) {
+            p.press(&OverlayKeySnapshot::down);
+        }
+        p.press(&OverlayKeySnapshot::enter);
+    };
+    pick("Psychic Tag");
+    PSY_CHECK(p.list.title == "HOST A GAME / PSYCHIC TAG" && p.list.selected_index == 0 && p.list.items[0] == "Start Hosting" &&
+              p.list.items[1] == "Start In: Sasha's Underground Lab" && p.list.items[2] == "Round Length");
+    // A world and Rules go back to where they were opened from
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A WORLD");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME / PSYCHIC TAG" && p.list.selected_index == 1);
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.shortcuts[2] == "4:00");
+    // Back to the list, back to the first panel, and into every setting
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "CHOOSE A GAME MODE");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.selected_index == 1);
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[1] == "Game Mode: Psychic Tag");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "HOST A GAME" && p.list.selected_index == 2);
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    pick("Free-Roam Hangout");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" && !p.started[0].enemies_attack &&
+              p.started[0].round_time_sec == 240 && p.started[0].gravity_pct == 100 && p.started[0].start_level == "CASA");
+}
+
+// The launcher's Hosting tab and --host start the game with a setup: it hosts with no stop at the menu
+void test_hosting_setup() {
+    const auto dir = std::filesystem::temp_directory_path() / "psycoop_hosting_menu_test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const std::string saved = (dir / "hosting.json").string();
+    const std::string given = (dir / "given.json").string();
+    const auto write = [](const std::string& path, const std::string& text) { std::ofstream(path) << text; };
+    const std::string head = "{\"format\": \"brain-tumbler-hosting\", \"version\": 1, ";
+
+    CoopConfig cfg = base_config(27973);
+    cfg.relay_host = "127.0.0.1";
+    cfg.hosting_file = given;
+    write(given, head + "\"game_mode\": \"tag\", \"start_level\": \"CASA\", \"who_can_join\": \"network\", "
+                        "\"password\": \"pw\", \"rules\": {\"gravity_pct\": 60, \"nonsense\": 1}}");
+    {
+        Player p(cfg, 1, "", "", "", true, saved);
+        p.frames(3);
+        PSY_CHECK(p.started.size() == 1 && p.net.role() == NetworkRole::Host);
+        PSY_CHECK(p.started[0].mode == "host" && p.started[0].gamemode == "tag" && p.started[0].start_level == "CASA" &&
+                  p.started[0].gravity_pct == 60 && p.started[0].lobby_password == "pw" && p.started[0].room_code.empty());
+        PSY_CHECK(std::any_of(p.game.hud.begin(), p.game.hud.end(),
+                              [](const std::string& m) { return m.find("nonsense") != std::string::npos; }));
+    }
+    // One that can't be read hosts nothing and says so
+    write(given, "{\"game_mode\": \"tag\"}");
+    {
+        Player p(cfg, 1, "", "", "", true, saved);
+        p.frames(3);
+        PSY_CHECK(p.started.empty() && !p.menu.is_open() && !p.game.hud.empty());
+    }
+    // The menu's own choices are kept in the same file, without the password, and win over the older one
+    cfg.hosting_file.clear();
+    {
+        Player p(cfg, 1, "", "", "", true, saved);
+        p.open_advanced();
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::right);
+    }
+    {
+        std::ifstream in(saved);
+        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        PSY_CHECK(text.find("\"game_mode\": \"hide_and_seek\"") != std::string::npos && text.find("\"password\"") == std::string::npos);
+        Player p(cfg, 1, "", "", "", true, saved);
+        PSY_CHECK(p.menu.choices().gamemode == "hide_and_seek" && p.started.empty());
+    }
+    // The launcher's password is used to host, and changing settings afterwards doesn't save it
+#ifndef _WIN32
+    write(given, head + "\"who_can_join\": \"network\"}");
+    const std::string settings = (dir / "menu.ini").string();
+    cfg.hosting_file = given;
+    setenv("PSYCOOP_HOST_PASSWORD", "CANARY-7731", 1);
+    {
+        Player p(cfg, 1, settings, "", "", true, saved);
+        p.frames(3);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].lobby_password == "CANARY-7731");
+        p.net.stop();
+        p.game.run("new_level(1)");
+        p.frames(5);
+        p.open_advanced();
+        PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED");
+        for (int i = 0; i < 10; ++i) {
+            p.press(&OverlayKeySnapshot::right);
+            p.press(&OverlayKeySnapshot::down);
+        }
+    }
+    unsetenv("PSYCOOP_HOST_PASSWORD");
+    for (const std::string& path : {saved, settings}) {
+        std::ifstream in(path);
+        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        PSY_CHECK(!text.empty() && text.find("CANARY") == std::string::npos);
+    }
+#endif
+    std::filesystem::remove_all(dir);
+}
+
 void test_boss_rush_start() {
     CoopConfig cfg = base_config(27961);
     cfg.gamemode = "boss_rush";
     cfg.start_level = "CAMA";
     Player p(cfg);
-    p.open_door(kHostDoor);
+    p.open_advanced();
     PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
                            [](const std::string& s) { return s.rfind("Start In", 0) == 0; })); // it picks its own
     p.press(&OverlayKeySnapshot::enter);
@@ -874,7 +1026,7 @@ void test_no_dedicated_from_menu() {
     cfg.dedicated_server = true; // the launcher's saved choice, passed by a starter
     cfg.dedicated_host = true;
     Player p(cfg);
-    p.open_door(kHostDoor);
+    p.open_advanced();
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && !p.started[0].dedicated_server && !p.started[0].dedicated_host);
 }
@@ -911,7 +1063,7 @@ void test_join_while_running() {
 
     // On the brain, with a panel open: it closes and the join starts
     Player p(base_config(27968));
-    p.open_door(kHostDoor);
+    p.open_advanced();
     PSY_CHECK(p.menu.is_open());
     p.menu.request_join(invite);
     p.frames(2);
@@ -929,7 +1081,7 @@ void test_join_while_running() {
 
     // In a level: back to the main menu, then the join. Nothing happens while a level loads.
     Player q(base_config(27969));
-    q.open_door(kHostDoor);
+    q.open_advanced();
     q.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(q.net.role() == NetworkRole::Host);
     q.game.level.clear();
@@ -947,7 +1099,7 @@ void test_join_while_running() {
 
     // A host with someone in the game has to ask twice
     Player host(base_config(27970));
-    host.open_door(kHostDoor);
+    host.open_advanced();
     host.press(&OverlayKeySnapshot::enter);
     host.game.level = "CASA";
     host.frames(3);
@@ -1024,7 +1176,7 @@ void test_seeker_start_map() {
     CoopConfig cfg = base_config(27965);
     cfg.gamemode = "hide_and_seek";
     Player p(cfg);
-    p.open_door(kHostDoor);
+    p.open_advanced();
     const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
     for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
@@ -1046,7 +1198,7 @@ void test_mode_settings() {
     CoopConfig cfg = base_config(27966);
     cfg.gamemode = "hot_potato";
     const auto open_rules = [](Player& p) {
-        p.open_door(kHostDoor);
+        p.open_advanced();
         while (p.list.items[static_cast<std::size_t>(p.list.selected_index)] != "Rules") p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
     };
@@ -1096,7 +1248,7 @@ void test_private_ip_from_launcher() {
 
 void test_story_world() {
     Player p(base_config(27959));
-    p.open_door(kHostDoor);
+    p.open_advanced();
     PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Start In: Campgrounds") == p.list.items.end());
     const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
     for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
@@ -1228,7 +1380,7 @@ void test_options_and_help() {
         MenuChoices saved;
         PSY_CHECK(load_menu_choices(file, saved) && !saved.auto_update && saved.install_update.empty() && saved.relay_only);
         // Hosting and joining use the player's server and port
-        p.open_door(kHostDoor);
+        p.open_advanced();
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].port == 28000 && !p.started[0].show_radar);
     }
@@ -1584,7 +1736,7 @@ void test_mod_modes() {
     {
         Player p(cfg, 1, file);
         p.menu.set_mod_modes({{"mod_coin_rush", "Coin Rush", "First to 100 points wins."}});
-        p.open_door(kHostDoor);
+        p.open_advanced();
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.items.size() == GameModeManager::builtin_modes().size() + 1);
@@ -1856,7 +2008,7 @@ void test_online_filter() {
 
 void test_host_and_join() {
     Player host(base_config(27953));
-    host.open_door(kHostDoor);
+    host.open_advanced();
     host.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(host.net.role() == NetworkRole::Host && !host.menu.is_open());
     PSY_CHECK(host.game.get("Global.levelScript.state_name") == "JumpToDoor");
@@ -1870,10 +2022,12 @@ void test_host_and_join() {
 
     // A second copy can't use the same port. The panel says so and stays open.
     Player second(base_config(27953));
-    second.open_door(kHostDoor);
+    second.open_advanced();
     second.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(second.menu.is_open() && second.net.role() == NetworkRole::Disconnected);
     PSY_CHECK(second.list.subtitle.find("27953") != std::string::npos);
+    second.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(second.menu.is_open() && second.list.title == "HOST A GAME"); // Esc goes back one panel
     second.press(&OverlayKeySnapshot::escape);
     second.frames(4);
 
@@ -1943,7 +2097,7 @@ void test_host_and_join() {
     host.game.warped.clear();
     host.game.run("new_level(1)");
     host.frames(4);
-    host.open_door(kHostDoor);
+    host.open_advanced();
     host.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(host.net.role() == NetworkRole::Host && host.started.size() == 2);
     // If the jump never reports back, the game still loads
@@ -1962,8 +2116,8 @@ void test_host_and_join() {
                         "[psycoopdx] Closed your multiplayer game at the Main Menu") != host.game.hud.end());
     host.frames(200);
     PSY_CHECK(host.game.warped.empty());
-    host.open_door(kHostDoor);
-    PSY_CHECK(host.list.title == "HOST A GAME");
+    host.open_advanced();
+    PSY_CHECK(host.list.title == "HOST A GAME / ADVANCED");
     host.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(host.net.role() == NetworkRole::Host && host.started.size() == 3);
 }
@@ -2083,6 +2237,8 @@ int main() {
     test_host_settings();
     test_mode_and_world_pickers();
     test_story_world();
+    test_simple_hosting();
+    test_hosting_setup();
     test_boss_rush_start();
     test_hangout_is_the_default();
     test_hangout_rules_at_start();

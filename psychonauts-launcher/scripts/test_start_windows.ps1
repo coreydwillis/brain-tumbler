@@ -1,4 +1,4 @@
-# Starts the installed Windows app, presses its big buttons, and checks what a stand-in game was given.
+# Starts the installed Windows app, presses its main buttons, and checks what a stand-in game was given.
 # It saves settings for the current Windows user, so it runs only on a build machine.
 param([Parameter(Mandatory)][string]$InstallDir)
 
@@ -20,18 +20,19 @@ $ui = [System.Windows.Automation.AutomationElement]
 $tree = [System.Windows.Automation.TreeScope]
 Add-Type -Namespace Native -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);'
 
-function Start-Game([string]$button) {
+function Start-Game([string[]]$buttons) {
     Remove-Item $report -ErrorAction SilentlyContinue
     $app = Start-Process (Join-Path $InstallDir "BrainTumbler.exe") -ArgumentList "--game-dir", "`"$game`"" -PassThru
     try {
         $mine = New-Object System.Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $app.Id)
+        foreach ($button in $buttons) {
         $found = $null
         for ($i = 0; $i -lt 60 -and -not $found; $i++) {
             Start-Sleep -Milliseconds 500
             $window = $ui::RootElement.FindFirst($tree::Children, $mine)
             if ($window) {
                 $found = $window.FindAll($tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
-                    Where-Object { $_.Current.Name -eq $button -and $_.Current.NativeWindowHandle } | Select-Object -First 1
+                    Where-Object { $_.Current.Name -eq $button -and $_.Current.NativeWindowHandle }
             }
         }
         if (-not $found) {
@@ -44,7 +45,13 @@ function Start-Game([string]$button) {
             }
             throw "The $button button didn't appear"
         }
-        $null = [Native.Window]::PostMessage([IntPtr]$found.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
+        # The app's own small buttons take the space bar, and a label with the same name ignores it
+        foreach ($match in @($found)) {
+            $window = [IntPtr]$match.Current.NativeWindowHandle
+            if ($button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
+            else { $null = [Native.Window]::PostMessage($window, 0x100, [IntPtr]0x20, [IntPtr]::Zero) } # WM_KEYDOWN
+        }
+        }
         for ($i = 0; $i -lt 60 -and -not (Test-Path $report); $i++) { Start-Sleep -Milliseconds 500 }
         if (-not (Test-Path $report)) {
             Get-Content (Join-Path $game "fake-game.tmp"), (Join-Path $game "*.log") -ErrorAction SilentlyContinue | Out-Host
@@ -75,6 +82,15 @@ Assert ($lines -contains $graphics) "Multiplayer loads the graphics library" $li
 Assert ($lines -contains "setting PSYCOOP_MULTIPLAYER=1") "Multiplayer turns the mod on" $lines
 Assert (-not ($lines -like "setting PSY_TWEAKS=?*")) "Multiplayer leaves the rules to the host" $lines
 Assert ([bool](Select-String -Path (Join-Path $game "psycoopdx.ini") -SimpleMatch "fix_known_bugs = true")) "Multiplayer has the bug fixes on" $lines
+
+Assert (-not ($lines -like "setting PSYCOOP_HOST_FILE=?*")) "Multiplayer opens the menu without hosting" $lines
+
+$lines = Start-Game "Host a Game", "Start Hosting"
+$setup = Join-Path $env:APPDATA "PsyCoopDX\hosting.json"
+Assert ($lines -contains $mod) "Start Hosting loads the mod" $lines
+Assert ($lines -contains "setting PSYCOOP_HOST_FILE=$setup") "Start Hosting gives the game its setup" $lines
+Assert ((Get-Content $setup -Raw | ConvertFrom-Json).format -eq "brain-tumbler-hosting") "The hosting setup is saved" $lines
+Assert (-not (Select-String -Path $setup -SimpleMatch '"password"')) "The hosting setup has no password" $lines
 
 $lines = Start-Game "Single Player"
 Assert (-not ($lines -like "setting PSYCOOP_*")) "Single Player works after Multiplayer, with the mod off" $lines
