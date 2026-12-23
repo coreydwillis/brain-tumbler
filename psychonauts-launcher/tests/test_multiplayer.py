@@ -100,7 +100,8 @@ class TestMultiplayer(IsolatedHome, unittest.TestCase):
 
     def release_unserved(self):
         found = updater.parse_latest_release(
-            releases(), "", include_prereleases=False, asset_suffix=".flatpak", repo=multiplayer.MOD_REPO
+            releases(), "", include_prereleases=False, asset_suffix=".flatpak",
+            asset_prefixes=("psycoopdx",), repo=multiplayer.MOD_REPO,
         )
         assert found is not None
         return found

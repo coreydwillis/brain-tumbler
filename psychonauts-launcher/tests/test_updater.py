@@ -57,10 +57,12 @@ class TestUpdater(unittest.TestCase):
                     {
                         "name": "Psychonauts_Launcher_0.3.0_Linux.flatpak",
                         "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Linux.flatpak",
+                        "digest": "sha256:" + "a" * 64,
                     },
                     {
                         "name": "Psychonauts_Launcher_0.3.0_macOS.dmg",
                         "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_macOS.dmg",
+                        "digest": "sha256:" + "a" * 64,
                     },
                     {
                         "name": "Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
