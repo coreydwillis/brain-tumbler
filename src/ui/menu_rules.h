@@ -49,7 +49,7 @@ inline std::vector<MenuRule> mode_setting_rules() {
         const int steps = static_cast<int>((def.max - def.min) / def.step + 0.5f);
         for (int n = 0; n <= steps; ++n) {
             const std::string value = mode_setting_text(def.min + def.step * static_cast<float>(n));
-            const bool on_off = def.unit[0] == '\0';
+            const bool on_off = def.min == 0.0f && def.max == 1.0f;
             rule.choices.emplace_back(value, on_off ? (n ? "ON" : "OFF") : value + def.unit);
         }
         rule.modes = {GameModeManager::builtin_modes()[static_cast<std::size_t>(def.mode)].id};

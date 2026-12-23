@@ -61,7 +61,7 @@ end)
 
 ## Game Modes
 
-`register_mode` adds a game mode. It shows up in the `F2` mode list, `/mode <id>` and `/vote <id>`, and gets a timer, scoreboard, results and matches like the built-in ones. The mod runs on the host only, so other players don't need it.
+`register_mode` adds a game mode. It shows up in **Host a Game**, the `F2` mode list, `/mode <id>` and `/vote <id>`, and gets a timer, scoreboard, results and matches like the built-in ones. The mod runs on the host only, so other players don't need it.
 
 ```lua
 -- name: Coin Rush

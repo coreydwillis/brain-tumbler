@@ -1404,6 +1404,36 @@ void test_join_browser() {
 }
 
 // Favorite rooms come first, are marked, and stay after a restart with the rooms played in before
+// A mod's mode is picked in Host like the built-in ones, and one that's gone is forgotten
+void test_mod_modes() {
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_mod_modes.ini").string();
+    std::remove(file.c_str());
+    const CoopConfig cfg = base_config(27967);
+    {
+        Player p(cfg, 1, file);
+        p.menu.set_mod_modes({{"mod_coin_rush", "Coin Rush", "First to 100 points wins."}});
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items.size() == GameModeManager::builtin_modes().size() + 1);
+        PSY_CHECK(p.list.items.back() == "Coin Rush" && p.list.shortcuts.back() == "MOD");
+        for (int i = 0; i < 20 && p.list.items[static_cast<std::size_t>(p.list.selected_index)] != "Coin Rush"; ++i) {
+            p.press(&OverlayKeySnapshot::down);
+        }
+        PSY_CHECK(p.list.subtitle == "First to 100 points wins.");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Coin Rush" && p.list.items[2].rfind("Start In", 0) == 0);
+        p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "mod_coin_rush");
+    }
+    MenuChoices saved;
+    PSY_CHECK(load_menu_choices(file, saved) && saved.gamemode == "mod_coin_rush");
+    Player p(cfg, 1, file);   // without the mod
+    PSY_CHECK(p.menu.choices().gamemode == cfg.gamemode);
+    std::remove(file.c_str());
+}
+
 void test_saved_rooms() {
     PsyCoopRelayServer relay;
     PSY_CHECK(relay.start(0));
@@ -1897,6 +1927,7 @@ int main() {
     test_join_browser();
     test_room_label();
     test_online_filter();
+    test_mod_modes();
     test_saved_rooms();
     test_room_codes();
     test_screen_keyboard();

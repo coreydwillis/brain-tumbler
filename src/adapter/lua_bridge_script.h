@@ -339,7 +339,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             if (!podium.empty()) {
                 panel.role_banner = podium;
             }
-        } else if (rs == RoundState::Waiting) {
+        }
+        if (rs == RoundState::Waiting || rs == RoundState::Ended) {
             int rdy = 0;
             int tot = 0;
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -545,7 +546,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         const std::int64_t cp = read_sync_int(net.session().player_sync_table(me_idx), "checkpoint");
         const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
         if (cp >= 0 && cp < total_cp) {
-            const std::string pfx = "raceCp" + std::to_string(cp);
+            const std::string pfx = "raceCp" + std::to_string(cp % GameModeManager::kRaceCheckpointCount);
             Vec3 cp_pos{
                 static_cast<float>(read_sync_double(gst, pfx + "X")),
                 static_cast<float>(read_sync_double(gst, pfx + "Y")),
@@ -788,8 +789,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
     const bool me_caught = read_sync_bool(net.session().player_sync_table(me_idx), "isCaught");
     // Someone who joined mid-round wasn't eliminated.
     const bool me_late = read_sync_bool(net.session().player_sync_table(me_idx), "joinedLate");
-    const auto out_banner = [me_late](const char* eliminated) {
-        return std::string(me_late ? "ROUND IN PROGRESS: YOU PLAY NEXT ROUND. /spectate TO WATCH" : eliminated);
+    const auto out_banner = [me_late, timer](const char* eliminated) {
+        if (!me_late) return std::string(eliminated);
+        // Not every mode has a clock, and a round can end early
+        return "YOU PLAY NEXT ROUND" + (timer > 0 ? ", IN " + format_mmss(timer) + " OR LESS" : std::string()) +
+               ". WATCH FROM THE F2 MENU";
     };
 
     if (mode == GameMode::HideAndSeek) {
@@ -995,6 +999,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         } else if (rs == RoundState::Active) {
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  CP: " +
                              std::to_string(my_cp) + "/" + std::to_string(total_cp);
+            if (total_cp > GameModeManager::kRaceCheckpointCount) {
+                const std::int64_t laps = total_cp / GameModeManager::kRaceCheckpointCount;
+                panel.subtitle += "  |  LAP " + std::to_string(std::min(laps, my_cp / GameModeManager::kRaceCheckpointCount + 1)) +
+                                  "/" + std::to_string(laps);
+            }
             panel.role_banner = "HIT NEXT CYAN BEACON (+25 | FINISH +100)";
             if (read_sync_bool(gst, "raceHold")) {
                 panel.role_banner = "AT THE START LINE: WAIT FOR GO";
@@ -1036,7 +1045,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         panel.title = "BOSS RUSH" + (stage > 0 ? ("  STAGE " + std::to_string(stage) + "/" + std::to_string(total_stages)) : "");
         if (rs == RoundState::Waiting) {
             panel.accent = ModeHudAccent::Red;
-            panel.subtitle = "7-BOSS CO-OP GAUNTLET  |  ALL POWERS ON";
+            panel.subtitle = "BOSS AFTER BOSS, TOGETHER  |  ALL POWERS ON";
             panel.role_banner = (net.role() == NetworkRole::Host)
                                     ? kStartRoundHint
                                     : "WAIT FOR HOST TO START BOSS RUSH";
@@ -1044,6 +1053,9 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = ModeHudAccent::Red;
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  BOSS: " +
                              (stage_name.empty() ? "ARENA" : stage_name);
+            if (const std::int64_t lives = read_sync_int(gst, "bossLives", -1); lives > 0) {
+                panel.subtitle += "  |  LIVES: " + std::to_string(lives);
+            }
             if (!boss_name.empty() && !my_lvl.empty() && boss_lvl == my_lvl) {
                 const std::int64_t bhp = std::max<std::int64_t>(0, std::min<std::int64_t>(100, read_sync_int(gst, "bossHpPct", 100)));
                 const std::string btgt = read_sync_str(gst, "bossTarget");
@@ -1505,7 +1517,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
     for (const auto& r : rows) {
-        if (!r.seeker) ++survivors_left;
+        if (!r.seeker && !read_sync_bool(net.session().player_sync_table(r.idx), "isCaught")) ++survivors_left;
     }
     const std::int64_t cd = read_sync_int(gst, "tagCooldown");
     if (rs == RoundState::Waiting) {
@@ -1522,10 +1534,10 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         }
         panel.role_banner = me_seeker
                                 ? "ROLE: CENSOR - INFECT SURVIVORS (+100)"
-                                : "ROLE: SURVIVOR - EVADE CENSORS (+15/3s)";
+                                : me_caught ? out_banner("OUT UNTIL THE NEXT ROUND") : "ROLE: SURVIVOR - EVADE CENSORS (+15/3s)";
         panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 90.0f));
         panel.progress_label = "SURVIVE " + format_mmss(timer);
-        if (survivors_left == 1 && rows.size() >= 3) {
+        if (survivors_left == 1 && rows.size() >= 3 && !me_caught) {
             panel.center_alert = me_seeker ? "ONE SURVIVOR LEFT! HUNT THEM DOWN!"
                                            : "YOU ARE THE LAST SURVIVOR! HOLD OUT!";
         } else if (me_seeker && cd > 0) {
@@ -1543,7 +1555,8 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         const auto& r = rows[k];
         std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                            std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
-        line += r.seeker ? " [CENSOR]" : " [ALIVE]";
+        line += r.seeker ? " [CENSOR]"
+                         : read_sync_bool(net.session().player_sync_table(r.idx), "isCaught") ? " [NEXT ROUND]" : " [ALIVE]";
         if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
         panel.scoreboard_lines.push_back(line);
     }
@@ -1563,6 +1576,12 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
     for (std::string line; std::getline(highlights, line, '|');) {
         const auto start = line.find_first_not_of(' ');
         if (start != std::string::npos) panel.scoreboard_lines.push_back(line.substr(start));
+    }
+    const auto choices = GameModeManager::chaos_choices(net);
+    for (std::size_t i = 1; i <= choices.size(); ++i) {   // normal rules, choice 0, last
+        const auto& choice = choices[i % choices.size()];
+        panel.scoreboard_lines.push_back("/pick " + std::to_string(i % choices.size()) + "  " + choice.name +
+                                         (choice.votes ? "  (" + std::to_string(choice.votes) + ")" : ""));
     }
     const std::string champion = read_sync_str(gst, "matchChampion");
     if (!champion.empty() && !read_sync_bool(gst, "readyCheckActive") && !read_sync_bool(gst, "voteActive")) {
@@ -1586,6 +1605,8 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
 #else
                     "  |  PRESS F9 TO TOGGLE");
 #endif
+    const std::string chaos = read_sync_str(net.session().global_sync_table(), "chaosMutator");
+    if (!chaos.empty()) lines.push_back("CHAOS: " + chaos);
     const GameMode mode = gm.current_mode(net);
     const std::uint8_t local_idx = net.local_global_index();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -2428,7 +2449,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90) end");
         }
         if (!fx.objective_beacon_active || fx.active_beacon_slot != 91 || timer != fx.last_timer || checkpoint != fx.last_local_checkpoint) {
-            const std::string pfx = "raceCp" + std::to_string(checkpoint);
+            const std::string pfx = "raceCp" + std::to_string(checkpoint % GameModeManager::kRaceCheckpointCount);
             const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
             char lua_buf[256];
             std::snprintf(lua_buf, sizeof(lua_buf),

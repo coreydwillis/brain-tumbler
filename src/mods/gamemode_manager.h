@@ -139,7 +139,8 @@ public:
     static constexpr std::size_t kMaxCustomModes = 16;
 
     enum SettingId : int { PotatoFuse, PotatoShrink, KothMove, LavaRise, LavaRest, LavaTime,
-                           ZoneStart, ZoneEnd, BountyStep, HuntMaps, kSettingCount };
+                           ZoneStart, ZoneEnd, BountyStep, HuntMaps, PotatoPass, RaceLaps, InfectLate,
+                           BossCount, BossLives, BossPick, kSettingCount = BossPick + kBossRushStageCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
     // Clamped to the setting's range. Changes the next round, or the current one where it can.
@@ -158,6 +159,10 @@ public:
     // The ids the Party Playlist goes through: the competitive modes, then mods' modes with a time
     // limit. One without a limit could hold up the playlist for good.
     std::vector<std::string> playlist_modes() const;
+
+    // Switches to any mode by its synced name, a mod's too. False if there's no such mode.
+    bool set_mode_by_id(CoopNetworkManager& net, const std::string& id, EngineAdapter* adapter = nullptr);
+    std::vector<GameModeInfo> custom_mode_infos() const;
 
     // Mod game modes. False if the name is taken, not allowed, or there are too many.
     bool add_custom_mode(CustomMode mode);
@@ -248,10 +253,28 @@ public:
                            float duration_seconds = 20.0f);
     bool cancel_ready_check(CoopNetworkManager& net, EngineAdapter* adapter);
     bool is_ready_check_active() const { return readycheck_active_; }
-    void apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx = -1);
+    // One set of silly rules, or two that don't clash. 0 is off, below 0 is the next one.
+    void apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx = -1, int second = 0);
+    static constexpr int kChaosCount = 8;
+    static const char* chaos_name(int mutator_idx);
+    static bool chaos_can_stack(int a, int b);
+    // After each round, everyone picks the next round's mutator from three.
+    void set_chaos_vote(CoopNetworkManager& net, bool on);
+    bool chaos_vote_enabled() const { return chaos_vote_; }
+    // The open vote's choices with how many picked each. Empty when there's no vote. Works on guests too.
+    struct ChaosChoice { std::string name; int votes = 0; };
+    static std::vector<ChaosChoice> chaos_choices(const CoopNetworkManager& net);
+    static void pick_chaos_choice(CoopNetworkManager& net, int choice);   // 0 is normal rules
+    // Where the best Boss Rush times are kept. None are without it.
+    void set_boss_times_file(std::string path) { boss_times_file_ = std::move(path); }
     GameMode pick_random_party_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void set_party_playlist(CoopNetworkManager& net, EngineAdapter* adapter, bool enabled, bool with_chaos = false);
     GameMode advance_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, bool auto_start = true);
+    // How often a mode comes up in the playlist: 0, 1 or 2 times each time around
+    int playlist_share(const std::string& id) const {
+        return playlist_skipped_.count(id) ? 0 : playlist_doubled_.count(id) ? 2 : 1;
+    }
+    void set_playlist_share(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name, int share);
     bool is_party_playlist_enabled() const { return playlist_enabled_; }
     bool is_party_playlist_chaos() const { return playlist_enabled_ && playlist_chaos_; }
     int last_chaos_mutator() const { return last_chaos_mutator_; }
@@ -321,6 +344,19 @@ private:
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void open_chaos_vote(CoopNetworkManager& net);
+    // Applies what won. False when there was no vote or nobody picked.
+    bool close_chaos_vote(CoopNetworkManager& net, EngineAdapter* adapter);
+    void finish_boss_rush(CoopNetworkManager& net, const std::string& winner, const std::string& chat);
+    void track_boss_lives(CoopNetworkManager& net);
+    std::vector<int> picked_bosses() const;
+    struct BossTime { std::string run; std::int64_t sec = 0; std::string names; };
+    std::vector<BossTime> load_boss_times() const;
+    // The best times for this run's bosses, fastest first
+    std::vector<BossTime> best_boss_times(const std::string& run) const;
+    void save_boss_time(CoopNetworkManager& net, std::int64_t sec);
+    std::string boss_run_key() const;
+    int race_checkpoint_total() const { return kRaceCheckpointCount * static_cast<int>(settings_[RaceLaps]); }
     void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
     void clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter);
     void apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
@@ -349,7 +385,6 @@ private:
     // different slot each round, so they don't favour the host.
     std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
                                 const std::function<bool(std::uint8_t)>& eligible) const;
-    void toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -369,7 +404,14 @@ private:
     std::string custom_winner_text_;
 
     // What each player did this round, for the highlights at the end.
-    struct RoundStats { float role_sec = 0.0f; float moved = 0.0f; Vec3 last{}; bool seen = false; };
+    struct RoundStats {
+        float role_sec = 0.0f, hold_sec = 0.0f, best_hold_sec = 0.0f;   // hold: without losing it
+        float moved = 0.0f;
+        float escape = -1.0f;   // the closest the lava came, in units, or below 0
+        int steals = 0;
+        Vec3 last{};
+        bool seen = false;
+    };
     std::array<RoundStats, kMaxPlayers> round_stats_{};
     std::int64_t observed_round_ = 0;
     bool match_over_ = false;
@@ -414,7 +456,12 @@ private:
     bool first_find_awarded_ = false;
     bool last_survivor_announced_ = false;
     bool all_ready_announced_ = false;
-    int boss_rush_stage_ = 0;
+    int boss_rush_stage_ = 0;   // a place in boss_rush_order_
+    std::vector<int> boss_rush_order_;
+    std::vector<std::pair<int, float>> boss_rush_splits_;   // boss, seconds
+    int boss_rush_lives_ = 0;
+    std::array<bool, kMaxPlayers> boss_rush_downed_{};
+    std::string boss_times_file_;
     int boss_rush_defeated_ = 0;
     float boss_rush_elapsed_sec_ = 0.0f;
     float boss_rush_stage_elapsed_sec_ = 0.0f;
@@ -505,11 +552,16 @@ private:
     float race_go_sec_ = -1.0f;     // until GO, or below 0 while players load in
     float race_wait_sec_ = 0.0f;
     std::uint32_t race_lined_mask_ = 0;
+    int race_total_ = kRaceCheckpointCount;   // checkpoints in every lap together
     bool readycheck_active_ = false;
     std::int64_t readycheck_id_ = 0;
     float readycheck_remaining_sec_ = 0.0f;
     std::int64_t last_published_readycheck_sec_ = -1;
     int last_chaos_mutator_ = 0;
+    int second_chaos_mutator_ = 0;
+    bool chaos_vote_ = false;
+    std::int64_t chaos_vote_id_ = 0;
+    std::vector<std::pair<int, int>> chaos_vote_options_;   // open while there are any
     // The rules in force before the first Chaos mutator, which /chaos off puts back.
     struct ChaosRestorePoint {
         int gravity_pct = 100;
@@ -533,6 +585,7 @@ private:
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;
     std::set<std::string> playlist_skipped_;   // mode ids
+    std::set<std::string> playlist_doubled_;   // these come up twice as often
     bool vote_active_ = false;
     std::int64_t vote_id_ = 0;
     std::string vote_kind_;
