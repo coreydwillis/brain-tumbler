@@ -201,7 +201,7 @@ namespace PsychonautsLauncher
         public string AssetName = "";
         public string Sha256 = "";
         public long Size = 0;
-        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
+        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
     }
 
     sealed class LoadedState
@@ -992,7 +992,8 @@ namespace PsychonautsLauncher
                         foreach (var line in File.ReadAllLines(manifestPath))
                         {
                             var fname = line.Trim();
-                            if (string.IsNullOrEmpty(fname)) continue;
+                            // The list is in the game folder, so never follow a path out of the icons folder.
+                            if (!Regex.IsMatch(fname, @"^[A-Za-z0-9_.-]+\.tga$", RegexOptions.IgnoreCase)) continue;
                             var target = Path.Combine(iconsDir, fname);
                             if (File.Exists(target) && !File.Exists(Path.Combine(backupDir, fname)))
                                 File.Delete(target);

@@ -48,7 +48,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](../../README.md) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -161,7 +161,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |
 
-These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](https://github.com/coreydwillis/psycoopdx). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
+These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](../../README.md). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
 
 ### Cheats
 
@@ -318,7 +318,7 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
 
 ## Multiplayer and Nebula
 
-[PsyCoopDX](https://github.com/coreydwillis/psycoopdx) is a separate app. The launcher never puts its files in the game folder. It only installs PsyCoopDX and starts it.
+[PsyCoopDX](../../README.md) is a separate app. The launcher never puts its files in the game folder. It only installs PsyCoopDX and starts it.
 
 **When Play in Multiplayer is on**, **Play** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 

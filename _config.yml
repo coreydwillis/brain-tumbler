@@ -1,12 +1,12 @@
-title: "psycoopdx"
-description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 100 characters."
+title: "Brain Tumbler"
+description: "Launcher and multiplayer for the original Psychonauts (2005) on Windows, Linux, Steam Deck and Mac."
 url: "https://coreydwillis.github.io"
-baseurl: "/psycoopdx"
-repo_url: "https://github.com/coreydwillis/psycoopdx"
-releases_url: "https://github.com/coreydwillis/psycoopdx/releases/latest"
+baseurl: "/brain-tumbler"
+repo_url: "https://github.com/coreydwillis/brain-tumbler"
+releases_url: "https://github.com/coreydwillis/brain-tumbler/releases/latest"
 icon: "/assets/icon.svg"
 social_image: "/assets/icon-256.png"
-footer: "psycoopdx is MIT licensed. Unofficial fan project, no game files included"
+footer: "Brain Tumbler is MIT licensed. Unofficial fan project, no game files included"
 
 # Sidebar links, in order.
 nav:
@@ -56,7 +56,7 @@ nav:
         url: "/PRIVACY.html"
   - heading: "Related Projects"
     links:
-      - name: "Psychonauts Launcher"
+      - name: "Psychonauts Launcher (older app)"
         url: "https://coreydwillis.github.io/psychonauts-launcher/"
       - name: "Nebula"
         url: "https://coreydwillis.github.io/nebula-gog/"

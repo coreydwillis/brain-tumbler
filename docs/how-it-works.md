@@ -180,7 +180,7 @@ The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`psycoopdx.i
 
 ## Working with Psychonauts Launcher and Nebula
 
-- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher):** when installed on the same system, psycoopdx detects it and inherits its display, compatibility, and control fixes, so you only configure them once. The launcher can also start psycoopdx: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
+- **[Psychonauts Launcher](../psychonauts-launcher/README.md):** when installed on the same system, psycoopdx detects it and inherits its display, compatibility, and control fixes, so you only configure them once. The launcher can also start psycoopdx: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog):** psycoopdx's Flatpak can be registered as an optional add-on for *Psychonauts* in Nebula. See [Nebula GOG Integration](nebula-integration.md).
 
 ## The Long-Term Plan: Native Decomp Support

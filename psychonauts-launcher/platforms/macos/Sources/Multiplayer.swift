@@ -6,7 +6,7 @@ import Foundation
 /// settings are the same with multiplayer on or off.
 enum Multiplayer {
     static let modName = "PsyCoopDX"
-    static let repo = "coreydwillis/psycoopdx"
+    static let repo = "coreydwillis/brain-tumbler"
     static let bundleID = "io.github.coreydwillis.PsyCoopDX"
 
     struct Failure: LocalizedError {

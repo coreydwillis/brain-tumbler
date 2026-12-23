@@ -265,7 +265,7 @@ enum Starter {
     static func discoverDirectory() async throws -> String {
         let env = (ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !env.isEmpty { return env }
-        var request = URLRequest(url: URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!)
+        var request = URLRequest(url: URL(string: "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt")!)
         request.timeoutInterval = 5
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,

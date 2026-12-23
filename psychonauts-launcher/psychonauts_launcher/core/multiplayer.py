@@ -19,7 +19,7 @@ from . import updater
 from .updater import ReleaseUpdate, is_flatpak, parse_latest_release, parse_semver_tuple
 
 MOD_NAME = "PsyCoopDX"
-MOD_REPO = "coreydwillis/psycoopdx"
+MOD_REPO = "coreydwillis/brain-tumbler"
 MOD_APP_ID = "io.github.coreydwillis.PsyCoopDX"
 MOD_COMMAND = "psycoopdx-launcher"
 RELEASES_PAGE = f"https://github.com/{MOD_REPO}/releases/latest"
@@ -94,7 +94,8 @@ def latest_mod_release(suffix: str) -> ReleaseUpdate | None:
     if not isinstance(releases, list):
         return None
     return parse_latest_release(
-        releases, "", include_prereleases=False, asset_suffix=suffix or "\0none", repo=MOD_REPO, app_name=MOD_NAME
+        releases, "", include_prereleases=False, asset_suffix=suffix or "\0none", asset_prefixes=("psycoopdx",),
+        repo=MOD_REPO, app_name=MOD_NAME,
     )
 
 

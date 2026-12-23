@@ -6,7 +6,7 @@ GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a 
 
 ### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
-2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
+2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/brain-tumbler/releases), open it, and drag **psycoopdx.app** to **Applications**.
 3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
 4. PsyCoopDX starts Psychonauts on its main menu. Walk to the left door, **Join a Game**, to pick a public room or type a room code (like `CAMP-571`), or to the right door, **Host a Game**, to make your own. If PsyCoopDX can't find Psychonauts, or finds more than one copy, it [asks which one to use](in-game-menu.md#choosing-your-game).
 

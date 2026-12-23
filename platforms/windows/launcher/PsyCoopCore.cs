@@ -344,7 +344,7 @@ namespace PsyCoopDX
                 if (String.IsNullOrWhiteSpace(spec))
                 {
                     ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-                    var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt");
+                    var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt");
                     request.Timeout = request.ReadWriteTimeout = 5000;
                     request.AllowAutoRedirect = false;
                     using (var response = request.GetResponse())
@@ -509,7 +509,7 @@ namespace PsyCoopDX
                 var file = NamesPath;
                 if (File.Exists(file) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalDays < 7) return;
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt");
+                var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/moderation/blocked-names.txt");
                 request.Timeout = request.ReadWriteTimeout = 8000;
                 request.AllowAutoRedirect = false;
                 using (var response = (HttpWebResponse)request.GetResponse())
@@ -1353,7 +1353,7 @@ namespace PsyCoopDX
                 if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ver, bestVer) <= 0) continue;
 
                 var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
-                if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/psycoopdx/releases/", StringComparison.OrdinalIgnoreCase))
+                if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/brain-tumbler/releases/", StringComparison.OrdinalIgnoreCase))
                     htmlUrl = ProductInfo.RepoUrl + "/releases";
 
                 var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };

@@ -17,7 +17,7 @@ namespace PsychonautsLauncher
     static class Multiplayer
     {
         public const string ModName = "PsyCoopDX";
-        public const string RepoSlug = "coreydwillis/psycoopdx";
+        public const string RepoSlug = "coreydwillis/brain-tumbler";
         const string ExeName = "PsyCoopDX.exe";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\PsyCoopDX";
         const long MaxSetupBytes = 256L * 1024 * 1024;

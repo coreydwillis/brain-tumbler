@@ -500,12 +500,13 @@ struct ReleaseUpdate: Equatable {
 
     var canSelfInstall: Bool {
         !assetURL.isEmpty && assetName.lowercased().hasSuffix(".dmg")
+            && sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
     }
 }
 
 /// 100% pure native Swift backend for macOS (zero Python dependency, zero Accessibility prompts).
 enum MacLauncherCore {
-    static let repo = "coreydwillis/psycoopdx"
+    static let repo = "coreydwillis/brain-tumbler"
     static let allowedHosts: Set<String> = [
         "github.com",
         "api.github.com",
@@ -1319,7 +1320,8 @@ enum MacLauncherCore {
             if let manifestText = try? String(contentsOf: manifestURL, encoding: .utf8) {
                 for line in manifestText.components(separatedBy: .newlines) {
                     let fname = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !fname.isEmpty else { continue }
+                    // The list is in the game folder, so never follow a path out of the icons folder.
+                    guard fname.range(of: "^[A-Za-z0-9_.-]+\\.tga$", options: [.regularExpression, .caseInsensitive]) != nil else { continue }
                     let dst = iconsDir.appendingPathComponent(fname)
                     let bak = backupDir.appendingPathComponent(fname)
                     if fm.fileExists(atPath: dst.path) && !fm.fileExists(atPath: bak.path) {

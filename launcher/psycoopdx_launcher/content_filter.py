@@ -12,7 +12,7 @@ from . import VERSION
 
 USER_AGENT = f"PsyCoopDX-Launcher/{VERSION}"
 
-DEFAULT_WORDLIST_URL = "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt"
+DEFAULT_WORDLIST_URL = "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/moderation/blocked-names.txt"
 TRUSTED_WORDLIST_HOSTS = frozenset({"raw.githubusercontent.com"})
 CACHE_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "names_v1.txt"
 CACHE_TTL_SECONDS = 7 * 24 * 3600

@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="packaging/io.github.coreydwillis.PsyCoopDX.svg" alt="psycoopdx logo" width="128" height="128">
+  <img src="psychonauts-launcher/packaging/io.github.coreydwillis.PsychonautsLauncher.svg" alt="Brain Tumbler logo" width="128" height="128">
 </p>
 
-<h1 align="center">psycoopdx</h1>
+<h1 align="center">Brain Tumbler</h1>
 
 <p align="center">
-  <b>Play the original Psychonauts with your friends.</b><br>
-  A free, fan-made online multiplayer mod for Psychonauts (2005) on Windows, Linux, and Mac.
+  <b>Launcher and multiplayer for Psychonauts.</b><br>
+  A free fan project for the original Psychonauts (2005) on Windows, Linux, Steam Deck, and Mac.
 </p>
 
 <p align="center">
-  <a href="https://github.com/coreydwillis/psycoopdx/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psycoopdx?label=release" alt="Latest release"></a>
+  <a href="https://github.com/coreydwillis/brain-tumbler/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/brain-tumbler?label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Native)%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS (Native), Windows">
-  <a href="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml"><img src="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml/badge.svg" alt="CI Build"></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, Windows">
+  <a href="https://github.com/coreydwillis/brain-tumbler/actions/workflows/build.yml"><img src="https://github.com/coreydwillis/brain-tumbler/actions/workflows/build.yml/badge.svg" alt="CI Build"></a>
 </p>
 
 <p align="center">
@@ -28,27 +28,41 @@
 
 ## What Is This?
 
-Ever wanted to run around Whispering Rock with your friends? **psycoopdx** adds online multiplayer to the original 2005 *Psychonauts*. If you've heard of the Super Mario 64 co-op mod ([sm64coopdx](https://github.com/coop-deluxe/sm64coopdx)), it's the same idea for Raz and the gang.
+Brain Tumbler puts two projects in one app: **Psychonauts Launcher**, which sets up the original game for modern computers, and **PsyCoopDX**, which adds online multiplayer. It opens with two buttons, **Single Player** and **Multiplayer**.
 
-- **Play the story together.** Everyone shares progress. Unlock a PSI power, earn a rank, or find a collectible, and the whole group gets it.
-- **Go where you want.** You don't have to stick together. One friend can be in the Milkman Conspiracy while you're in Black Velvetopia.
-- **Be anyone.** Play as Raz, Lili, Sasha, Milla, Coach Oleander, Boyd, Fred, Gloria, the campers, the bosses, and more. There are 100 characters, and every one works in every level.
-- **Party games.** There are 15 modes beyond the story, including Hide & Seek, Tag, Battle Royale, Floor Is Lava, Boss Rush, races, and a relaxed Free-Roam Hangout with every power unlocked.
-- **Play with anyone.** Windows, Linux (including Steam Deck), and Mac players can all join the same game.
-- **Chat and goof around.** You get in-game chat, an emote wheel with character voice lines, a teammate radar, waypoint pings, and a photo mode.
+> [!IMPORTANT]
+> Brain Tumbler has no release yet. The downloads here are still the separate multiplayer app, PsyCoopDX. The launcher is in the [old launcher repository](https://github.com/coreydwillis/psychonauts-launcher/releases) until Brain Tumbler replaces both.
+
+### Single player
+
+- **Runs properly on modern computers.** Pick your resolution, and fix the spinning camera, inverted look, and controller problems.
+- **Looks better.** See further, with sharper textures, a wider view, and anti-aliasing.
+- **Plays your way.** Fix bugs in the original game, calm the wild animals, or turn on cheats.
+
+[More about single player](psychonauts-launcher/README.md)
+
+### Multiplayer
+
+- **Play the story together.** Everyone shares PSI powers, ranks, and collectibles, and you can each be in a different level.
+- **Be anyone.** Choose from 100 characters, including Raz, Lili, the campers, the teachers, and the bosses.
+- **Party games.** There are 15 modes beyond the story, including Hide & Seek, Tag, Battle Royale, Floor Is Lava, and races.
+- **Play with anyone.** Windows, Linux, Steam Deck, and Mac players can join the same game.
+- **Chat and goof around.** There's chat, an emote wheel with character voice lines, a teammate radar, and a photo mode.
 
 > [!NOTE]
-> psycoopdx is an unofficial fan project. It is **free**, and it **does not include any game files**. You need your own copy of *Psychonauts*. Please purchase it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
+> Brain Tumbler is an unofficial fan project. It is **free**, and it **does not include any game files**. You need your own copy of *Psychonauts*. Please buy it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
 
 ## What You Need
 
-- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It's an Intel build, so it runs natively on Intel Macs and through Rosetta 2 on Apple Silicon. It isn't expected to run on macOS 28; a native Apple Silicon build is planned ([Roadmap](docs/roadmap.md)).
+- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It's an Intel build, so it runs natively on Intel Macs and through Rosetta 2 on Apple Silicon.
 - **A Windows 10/11 PC, a Linux PC or Steam Deck, or a Mac.**
-- **Friends to play with.** Everyone in the group needs psycoopdx and their own copy of the game.
+- **For multiplayer, friends.** Everyone needs the multiplayer app and their own copy of the game.
 
 ## Install
 
-Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/psycoopdx/releases)**.
+These steps install the current release, PsyCoopDX.
+
+Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/brain-tumbler/releases)**.
 
 ### Windows
 
@@ -139,7 +153,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 
 ## Works Great With
 
-- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher)** fixes resolution, controller, and display problems in the original game. psycoopdx automatically uses your Psychonauts Launcher settings when both are installed. From 1.2.0, the launcher can also install psycoopdx and start multiplayer with a switch.
+- **Psychonauts Launcher** ([download](https://github.com/coreydwillis/psychonauts-launcher/releases)) fixes resolution, controller, and display problems in the original game. psycoopdx uses its settings when both are installed.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog)** is a GOG game library app for Linux, Mac, and Windows that can install and launch psycoopdx for you.
 
 ## Documentation
@@ -157,7 +171,7 @@ Bug reports, ideas, and pull requests are welcome. See [CONTRIBUTING.md](CONTRIB
 
 ## About AI
 
-psycoopdx was built with the help of AI coding assistants under the maintainer's direction, testing, and review.
+Brain Tumbler was built with the help of AI coding assistants under the maintainer's direction, testing, and review.
 
 ## Credits
 
@@ -172,6 +186,6 @@ See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md
 
 ## License
 
-psycoopdx is released under the [MIT License](LICENSE).
+Brain Tumbler is released under the [MIT License](LICENSE).
 
 *Psychonauts* and all related characters, names, and assets are the property of Double Fine Productions / Xbox Game Studios. This is an unofficial fan project, is not affiliated with them, and contains no copyrighted game files.

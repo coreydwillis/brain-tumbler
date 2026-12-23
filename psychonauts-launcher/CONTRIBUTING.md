@@ -4,7 +4,7 @@ Thank you for helping improve Psychonauts Launcher.
 
 ## Report a Bug or Suggest a Feature
 
-1. Search the [open issues](https://github.com/coreydwillis/psychonauts-launcher/issues) first.
+1. Search the [open issues](https://github.com/coreydwillis/brain-tumbler/issues) first.
 2. Open a new issue with your OS, desktop environment, Psychonauts edition (GOG or Steam), and steps to reproduce.
 
 ## Submit a Pull Request

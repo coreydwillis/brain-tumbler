@@ -2382,7 +2382,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             developer_name="Corey Willis",
             comments="Pre-launch graphics, display, camera, and control configurator for Psychonauts.",
             license_type=Gtk.License.MIT_X11,
-            website="https://github.com/coreydwillis/psychonauts-launcher",
-            issue_url="https://github.com/coreydwillis/psychonauts-launcher/issues",
+            website="https://github.com/coreydwillis/brain-tumbler",
+            issue_url="https://github.com/coreydwillis/brain-tumbler/issues",
         )
         about.present(self)

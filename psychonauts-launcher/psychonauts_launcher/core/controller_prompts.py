@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 import shutil
 import struct
 from pathlib import Path
@@ -254,6 +255,9 @@ def apply_controller_prompt_pack(game_dir: Path | str | None, style: str) -> tup
                     if line.strip()
                 ]
                 for fname in created_names:
+                    # The list is in the game folder, so never follow a path out of the icons folder.
+                    if not re.fullmatch(r"[A-Za-z0-9_.-]+\.tga", fname, re.IGNORECASE):
+                        continue
                     target = icons_dir / fname
                     if target.is_file() and not (backup_dir / fname).is_file():
                         target.unlink()

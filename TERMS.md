@@ -41,4 +41,4 @@ If you use Discord or GitHub with PsyCoopDX, their own terms apply too.
 
 ## Changes and Questions
 
-Changes appear on this page with a new date, and its [history](https://github.com/coreydwillis/psycoopdx/commits/main/TERMS.md) is public. If you keep using PsyCoopDX after a change, you accept the new terms. For questions, [open an issue](https://github.com/coreydwillis/psycoopdx/issues).
+Changes appear on this page with a new date, and its [history](https://github.com/coreydwillis/brain-tumbler/commits/main/TERMS.md) is public. If you keep using PsyCoopDX after a change, you accept the new terms. For questions, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues).

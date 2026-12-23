@@ -10,7 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coreydwillis/psychonauts-launcher/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psychonauts-launcher?label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, and Windows">
 </p>
@@ -38,7 +37,7 @@
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
 - **Play your way.** Stop bears and cougars from attacking, protect the harmless animals, or use cheats to unlock every ability and item, take less damage, and never run out of lives or ammo. Change enemy health and speed, gravity, or Raz's speed and size.
 - **Fix bugs in the original game.** Turn on **Fix Known Bugs** on the **Fixes** tab, or pick the fixes one by one.
-- **Play online with friends.** Turn on **Play in Multiplayer** to start the [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) multiplayer mod with the same settings. The launcher can download and install it for you.
+- **Play online with friends.** Turn on **Play in Multiplayer** to start the [PsyCoopDX](https://github.com/coreydwillis/brain-tumbler) multiplayer mod with the same settings. The launcher can download and install it for you.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
 
@@ -47,7 +46,7 @@
 
 ## Install
 
-Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/psychonauts-launcher/releases)**.
+Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/psychonauts-launcher/releases)**. These are the last releases of the separate launcher, until [Brain Tumbler](../README.md) replaces it.
 
 ### Windows
 
@@ -111,10 +110,10 @@ No. It updates the game's settings files (resolution, camera, and bindings) and 
 No. It's only for the original 2005 *Psychonauts*.
 
 **Can I play online with friends?**
-Yes, with **[PsyCoopDX](https://github.com/coreydwillis/psycoopdx)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
+Yes, with **[PsyCoopDX](https://github.com/coreydwillis/brain-tumbler)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
 
 **Something isn't working.**
-Please [open an issue](https://github.com/coreydwillis/psychonauts-launcher/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
+Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
 
 ## Apple Silicon Recomp Mode (macOS Preview)
 

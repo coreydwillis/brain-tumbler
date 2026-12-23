@@ -29,10 +29,10 @@
     <color type="primary" scheme_preference="light">#dce9f7</color>
     <color type="primary" scheme_preference="dark">#1a3b6e</color>
   </branding>
-  <url type="homepage">https://github.com/coreydwillis/psychonauts-launcher</url>
-  <url type="bugtracker">https://github.com/coreydwillis/psychonauts-launcher/issues</url>
-  <url type="vcs-browser">https://github.com/coreydwillis/psychonauts-launcher</url>
-  <url type="help">https://github.com/coreydwillis/psychonauts-launcher#readme</url>
+  <url type="homepage">https://github.com/coreydwillis/brain-tumbler</url>
+  <url type="bugtracker">https://github.com/coreydwillis/brain-tumbler/issues</url>
+  <url type="vcs-browser">https://github.com/coreydwillis/brain-tumbler</url>
+  <url type="help">https://github.com/coreydwillis/brain-tumbler#readme</url>
   <categories>
     <category>Game</category>
   </categories>

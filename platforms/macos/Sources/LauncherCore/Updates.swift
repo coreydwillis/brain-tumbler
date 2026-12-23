@@ -29,7 +29,7 @@ public struct ReleaseUpdate: Sendable, Equatable {
 }
 
 public enum Updates {
-    public static let repo = "coreydwillis/psycoopdx"
+    public static let repo = "coreydwillis/brain-tumbler"
     public static let releasesURL = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10")!
 
     /// Base64 of the Ed25519 public key that signs each release's SHA256SUMS. Empty until the

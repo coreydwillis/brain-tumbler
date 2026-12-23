@@ -20,7 +20,7 @@ DIGEST = hashlib.sha256(PACKAGE).hexdigest()
 
 
 def releases(digest: str = f"sha256:{DIGEST}") -> list[dict]:
-    base = "https://github.com/coreydwillis/psycoopdx/releases/download/v1.9.0/"
+    base = "https://github.com/coreydwillis/brain-tumbler/releases/download/v1.9.0/"
     names = ["PsyCoopDX_1.9.0_Linux.flatpak", "PsyCoopDX_1.9.0_Linux_amd64.deb"]
     return [
         {"tag_name": "v2.0.0-beta.1", "prerelease": True, "assets": []},

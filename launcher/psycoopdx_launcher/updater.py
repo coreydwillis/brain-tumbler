@@ -17,7 +17,7 @@ from . import VERSION
 from .core import is_flatpak
 from .release_signature import RELEASE_SIGNING_PUBLIC_KEY, signed_sha256
 
-PSYCOOP_REPO = "coreydwillis/psycoopdx"
+PSYCOOP_REPO = "coreydwillis/brain-tumbler"
 RELEASES_URL = f"https://api.github.com/repos/{PSYCOOP_REPO}/releases?per_page=10"
 USER_AGENT = f"psycoopdx/{VERSION} (Linux)"
 MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
