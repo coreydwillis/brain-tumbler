@@ -18,7 +18,7 @@ if nm -gU "$root/build-macos/libpsycoopdx.dylib" | grep -E ' _lua'; then
     echo "ERROR: libpsycoopdx.dylib exported lua_* symbols!"
     exit 1
 fi
-ctest --test-dir "$root/build-macos" --output-on-failure
+ctest --test-dir "$root/build-macos" --output-on-failure -j 4
 
 echo "== Running SwiftPM LauncherCoreTests"
 swift test

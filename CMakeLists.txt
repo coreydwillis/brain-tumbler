@@ -15,6 +15,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Visual Studio builds one file of a project at a time without this
+if (MSVC)
+    add_compile_options(/MP)
+endif()
+
 option(PSYCOOPDX_BUILD_TESTS "Build unit tests for psycoopdx_core" ON)
 option(PSYCOOPDX_BUILD_DLL "Build the Windows/macOS-Wine x86 dinput8.dll proxy" ${WIN32})
 option(PSYCOOPDX_BUILD_LINUX_PRELOAD "Build the 32-bit Linux LD_PRELOAD adapter (.so) for native GOG/Steam Psychonauts" OFF)
