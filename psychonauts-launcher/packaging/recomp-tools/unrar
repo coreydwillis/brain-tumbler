@@ -1,0 +1,15 @@
+#!/bin/bash
+# innoextract unpacks GOG's .bin files by running "unrar x <options> -- <archive> <folder>/". This does it with 7-Zip.
+set -eu
+[ "${1:-}" = x ] || { echo "Only unpacking is supported" >&2; exit 2; }
+shift
+password=
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    case $1 in
+        -p-) ;;
+        -p*) password=$1 ;;
+    esac
+    shift
+done
+shift
+exec 7zz x -y -bso0 -bsp0 ${password:+"$password"} ${2:+"-o$2"} -- "$1"

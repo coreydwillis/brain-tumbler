@@ -312,12 +312,15 @@ The Linux updater also checks that every redirect stays on a trusted GitHub host
 The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Compat.i386` and `GL32` extensions for the 32-bit game. It asks for:
 
 - **Display and sound:** Wayland, X11 fallback, PulseAudio, and GPU access.
-- **Network:** only used for update checks.
+- **Network:** update checks, multiplayer, and downloading the engine's source for a Recomp build.
 - **Files:**
   - `~/Games`, `~/GOG Games`, and `/run/media` (external drives).
+  - Downloads, read only, to find a GOG installer.
   - `~/.local/share/Psychonauts` (the game's settings) and `~/.local/share/psychonauts-launcher`.
   - The Psychonauts folder and `libraryfolders.vdf` in both regular and Flatpak Steam.
   - `~/.local/share/psycoopdx` and Discord's socket, for multiplayer.
+
+It can't use your computer's compiler, so it carries its own tools for building Recomp in `/app/lib/recomp-tools`: GCC, CMake, Git, SDL, innoextract and 7-Zip. They add about 55 MB to the download.
 
 ## Multiplayer and Nebula
 

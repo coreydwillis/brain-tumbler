@@ -219,6 +219,7 @@ jobs:
           flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher
           flatpak run --user io.github.coreydwillis.PsychonautsLauncher --help
           flatpak run --user --command=psycoopdx-launcher io.github.coreydwillis.PsychonautsLauncher --help
+          flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - < scripts/test_recomp_tools.py
           flatpak run --user --command=test io.github.coreydwillis.PsychonautsLauncher -f /app/share/psycoopdx/libpsycoopdx.so
       - name: Upload Brain Tumbler Linux Flatpak
         uses: actions/upload-artifact@v7

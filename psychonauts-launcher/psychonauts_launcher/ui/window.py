@@ -86,6 +86,17 @@ def _esc(text: str) -> str:
     return GLib.markup_escape_text(text or "")
 
 
+def _can_offer_recomp() -> bool:
+    """A Flatpak can't use the computer's compiler, so it needs its own."""
+    return not is_flatpak() or recomp.FLATPAK_TOOLS.is_dir()
+
+
+def _downloads_dir() -> Path:
+    """The Downloads folder, which has another name in other languages."""
+    folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+    return Path(folder) if folder else Path.home() / "Downloads"
+
+
 _ACTION_LABELS = {k: lbl for k, lbl, _ in INPUT_ACTIONS}
 _KB_TOKENS = [tok for tok, _ in KEYBOARD_MOUSE_OPTIONS]
 _KB_LABELS = [lbl for _, lbl in KEYBOARD_MOUSE_OPTIONS]
@@ -177,8 +188,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.set_content(self.toast_overlay)
 
         self._recomp_building = False
-        if not self.cfg.get("recomp_source"):
-            detected_src = recomp.auto_detect_windows_source()
+        if not _can_offer_recomp():
+            if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
+                self.cfg["engine_mode"] = recomp.EngineMode.NATIVE.value
+                save_launcher_config(self.cfg)
+        elif not self.cfg.get("recomp_source"):
+            detected_src = recomp.auto_detect_windows_source(downloads=_downloads_dir())
             if detected_src is not None:
                 self.cfg["recomp_source"] = str(detected_src)
                 save_launcher_config(self.cfg)
@@ -256,20 +271,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # ---- Engine group (Native Linux vs Linux Recomp) ----
         engine_group = Adw.PreferencesGroup(
             title="Engine",
-            description="Run the native Linux build or compile the local Linux Recomp (Vulkan) from a Windows Steam/GOG copy or GOG offline installer.",
+            description=(
+                "This Flatpak runs the native Linux build." if not _can_offer_recomp() else
+                "Run the native Linux build or compile the local Linux Recomp (Vulkan) from a Windows Steam/GOG copy or GOG offline installer."
+            ),
         )
         self.engine_row = _make_combo_row(
             "Runtime Engine",
-            ["Native Linux", "Linux Recomp (Vulkan)"],
-            subtitle="Switch between the store's Linux build and the local static recompilation.",
+            ["Native Linux", "Linux Recomp (Vulkan)"] if _can_offer_recomp() else ["Native Linux"],
+            subtitle=(
+                "Linux Recomp has to be built on your computer, and this Flatpak has no compiler. To use it, install the .deb or Arch package."
+                if not _can_offer_recomp() else "Switch between the store's Linux build and the local static recompilation."
+            ),
         )
         self.engine_row.set_selected(1 if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP else 0)
         self.engine_row.connect("notify::selected", lambda *_: self._on_engine_changed())
         engine_group.add(self.engine_row)
 
         self.recomp_source_row = Adw.ActionRow(
-            title="Windows Folder or GOG Offline Installer",
-            subtitle=_esc(self.cfg.get("recomp_source") or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin"),
+            title="Windows Copy or GOG Offline Installer",
+            subtitle=_esc(self.cfg.get("recomp_source") or "Pick Psychonauts.exe in a Windows copy, or GOG's setup_psychonauts_*.exe with its .bin files beside it"),
         )
         self.recomp_browse_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
         self.recomp_browse_btn.connect("clicked", lambda *_: self._choose_recomp_source())
@@ -281,6 +302,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_build_btn.add_css_class("suggested-action")
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
+        self.recomp_copy_btn = Gtk.Button(label="Copy Command", valign=Gtk.Align.CENTER, visible=False)
+        self.recomp_copy_btn.connect("clicked", lambda *_: self._copy_recomp_command())
+        self.recomp_status_row.add_suffix(self.recomp_copy_btn)
         self.recomp_cancel_btn = Gtk.Button(label="Cancel", valign=Gtk.Align.CENTER, visible=False)
         self.recomp_cancel_btn.connect("clicked", lambda *_: self._cancel_recomp_build())
         self.recomp_status_row.add_suffix(self.recomp_cancel_btn)
@@ -1264,7 +1288,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
         else:
             self.home_status_title.set_label("Choose your game copy")
-            self.home_status_sub.set_label("Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy.")
+            self.home_status_sub.set_label(
+                "Select your Psychonauts folder under Change Game Copy." if not _can_offer_recomp()
+                else "Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy."
+            )
 
     def _play_from_home(self, multiplayer_mode: bool, host: bool = False) -> None:
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
@@ -1306,18 +1333,28 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._refresh_home_status()
 
     def _choose_recomp_source(self) -> None:
-        dlg = Gtk.FileDialog(title="Choose Folder Containing Psychonauts.exe or GOG Installer Parts")
+        # A folder picker hides files, so the installer looked missing
+        exe_filter = Gtk.FileFilter(name="Psychonauts.exe or GOG setup_psychonauts_*.exe")
+        exe_filter.add_suffix("exe")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(exe_filter)
+        dlg = Gtk.FileDialog(title="Choose Psychonauts.exe or GOG Offline Installer", filters=filters)
+        src_text = self.cfg.get("recomp_source", "")
+        src = Path(src_text) if src_text else None
+        start = _downloads_dir() if src is None else src if src.is_dir() else src.parent
+        if start.is_dir():
+            dlg.set_initial_folder(Gio.File.new_for_path(str(start)))
         def on_done(dialog, res) -> None:
             try:
-                folder = dialog.select_folder_finish(res)
+                file = dialog.open_finish(res)
             except GLib.Error:
                 return
-            if folder and folder.get_path():
-                self.cfg["recomp_source"] = folder.get_path()
+            if file and file.get_path():
+                self.cfg["recomp_source"] = file.get_path()
                 save_launcher_config(self.cfg)
                 self._refresh_recomp_ui()
                 self._refresh_home_status()
-        dlg.select_folder(self, None, on_done)
+        dlg.open(self, None, on_done)
 
     def _refresh_recomp_ui(self) -> None:
         if not hasattr(self, "engine_row"):
@@ -1333,16 +1370,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_log_row.set_visible(is_recomp and (self._recomp_building or self.recomp_log_view.get_buffer().get_char_count() > 0))
         src_text = self.cfg.get("recomp_source", "")
         self.recomp_source_row.set_subtitle(
-            _esc(src_text or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin")
+            _esc(src_text or "Pick Psychonauts.exe in a Windows copy, or GOG's setup_psychonauts_*.exe with its .bin files beside it")
         )
         if not is_recomp:
             return
         src_path = Path(src_text) if src_text else None
         r = recomp.check_recomp_readiness(src_path)
         self._recomp_readiness = r
+        needs_install = not self._recomp_building and (not r.can_launch or r.build_outdated) and r.source_kind in (
+            recomp.SourceKind.INSTALLED_FOLDER, recomp.SourceKind.GOG_OFFLINE_INSTALLER
+        ) and bool(r.missing_tools) and recomp.install_command(r.missing_tools) is not None
+        self.recomp_copy_btn.set_visible(needs_install)
+        self.recomp_build_btn.set_visible(not self._recomp_building and not needs_install)
         if self._recomp_building:
             self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
             self.recomp_build_btn.set_sensitive(False)
+        elif r.can_launch and needs_install:
+            self.recomp_status_row.set_subtitle(
+                "An engine update is available, and you can keep playing this build. To rebuild, run this in a terminal first:\n"
+                + (recomp.install_command(r.missing_tools) or "")
+            )
         elif r.can_launch:
             self.recomp_status_row.set_subtitle(
                 "An engine update is available. Rebuild to get it, or keep playing this build."
@@ -1351,16 +1398,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_build_btn.set_label("Rebuild Linux Recomp")
             self.recomp_build_btn.set_sensitive(r.can_build)
         elif r.source_kind == recomp.SourceKind.NONE:
-            self.recomp_status_row.set_subtitle("Select a Windows Steam/GOG folder or GOG offline installer folder.")
+            self.recomp_status_row.set_subtitle("Choose Psychonauts.exe in a Windows Steam or GOG copy, or GOG's setup_psychonauts_*.exe.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.source_kind == recomp.SourceKind.GOG_MISSING_PARTS:
             self.recomp_status_row.set_subtitle("GOG installer .exe found, but missing sibling -1.bin and/or -2.bin parts in the same folder.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.missing_tools:
-            text = f"Missing tools: {', '.join(r.missing_tools)}."
-            if is_flatpak():
-                text = "The Flatpak has no compiler, so it can't build this. Use the .deb or Arch package instead."
-            self.recomp_status_row.set_subtitle(text)
+            command = recomp.install_command(r.missing_tools)
+            self.recomp_status_row.set_subtitle(
+                f"Building needs a few more packages. Run this in a terminal, then come back:\n{command}"
+                if command else f"Building needs these first: {', '.join(r.missing_tools)}."
+            )
             self.recomp_build_btn.set_sensitive(False)
         elif r.source_kind == recomp.SourceKind.GOG_OFFLINE_INSTALLER:
             self.recomp_status_row.set_subtitle("GOG offline installer detected. Click Build Linux Recomp to extract via innoextract and compile.")
@@ -1462,6 +1510,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_cancel_btn.set_sensitive(False)
         self.recomp_status_row.set_subtitle("Cancelling...")
         self._recomp_job.cancel()
+
+    def _copy_recomp_command(self) -> None:
+        self.get_clipboard().set(recomp.install_command(self._recomp_readiness.missing_tools) or "")
+        self.toast_overlay.add_toast(Adw.Toast.new("Copied. Paste it into a terminal."))
 
     def _clear_recomp_cache(self) -> None:
         if self._recomp_building:
@@ -2308,6 +2360,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
             self._reload_hosting()
+            if self._recomp_readiness.missing_tools and not self._recomp_building:
+                self._refresh_recomp_ui()  # they may have just been installed
+                self._refresh_home_status()
 
     def _start_profile_watcher(self, proc) -> None:
         self._watched_game_proc = proc

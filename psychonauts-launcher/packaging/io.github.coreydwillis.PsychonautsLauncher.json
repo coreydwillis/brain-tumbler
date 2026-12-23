@@ -13,6 +13,7 @@
     "--device=dri",
     "--allow=multiarch",
     "--env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu",
+    "--filesystem=xdg-download:ro",
     "--filesystem=~/Games:create",
     "--filesystem=~/GOG Games:rw",
     "--filesystem=/run/media:rw",
@@ -66,6 +67,57 @@
     }
   },
   "modules": [
+    {
+      "name": "recomp-tools",
+      "buildsystem": "simple",
+      "build-commands": [
+        "mkdir python && unzip -q pefile.whl -d python && unzip -q capstone.whl -d python",
+        "sh packaging/recomp-tools.sh /app/lib/recomp-tools sdl innoextract 7zip python"
+      ],
+      "sources": [
+        {
+          "type": "file",
+          "path": "recomp-tools.sh",
+          "dest": "packaging"
+        },
+        {
+          "type": "dir",
+          "path": "recomp-tools",
+          "dest": "packaging/recomp-tools"
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz",
+          "sha256": "e9fff7467fb60f037e6708da18b25560649e4c63edc2a69bb871b960d9cbfbba",
+          "dest": "sdl"
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-linux.tar.xz",
+          "sha256": "008efe5011476ccc4aae17c3e22038b5a1bc5c7aad2b9d4d869537bf3874d21f",
+          "dest": "innoextract"
+        },
+        {
+          "type": "archive",
+          "strip-components": 0,
+          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz",
+          "sha256": "4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4",
+          "dest": "7zip"
+        },
+        {
+          "type": "file",
+          "url": "https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl",
+          "sha256": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f",
+          "dest-filename": "pefile.whl"
+        },
+        {
+          "type": "file",
+          "url": "https://files.pythonhosted.org/packages/d1/39/17747862222bb062e86b501f1f148d5ff589b77908b080d30f7f085cbfb7/capstone-5.0.9-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "sha256": "273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e",
+          "dest-filename": "capstone.whl"
+        }
+      ]
+    },
     {
       "name": "psychonauts-launcher",
       "buildsystem": "simple",
