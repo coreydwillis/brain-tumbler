@@ -8,7 +8,7 @@ game=$HOME/Games/Psychonauts
 out=${1:?folder for the logs}
 mkdir -p "$game" "$out"
 gcc -m32 -shared -fPIC -Wl,-soname,libmenugame.so -o "$game/libmenugame.so" tests/menu_game_sdl.c
-gcc -m32 -rdynamic -w -o "$game/Psychonauts" tests/menu_game.c -L"$game" -lmenugame
+gcc -m32 -no-pie -rdynamic -w -o "$game/Psychonauts" tests/menu_game.c -L"$game" -lmenugame
 mkdir -p "$game/WorkResource"
 
 play() { # name door keys frames
