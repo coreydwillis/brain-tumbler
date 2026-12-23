@@ -9,6 +9,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <system_error>
 
 namespace psycoop {
 namespace {
@@ -80,7 +81,11 @@ void MenuPlayers::tick(float dt, const std::string& host, std::uint16_t port, co
     lookup_sec_ -= dt;
     if (endpoint_.ip.empty() && !looking_up_.valid() && lookup_sec_ <= 0.0f) {
         lookup_sec_ = kRetrySec; // tries again if this one finds nothing
-        looking_up_ = std::async(std::launch::async, [host] { return UdpTransport::resolve_ipv4(host); });
+        try {
+            looking_up_ = std::async(std::launch::async, [host] { return UdpTransport::resolve_ipv4(host); });
+        } catch (const std::system_error&) {
+            return; // no thread to spare, so later
+        }
     }
     if (looking_up_.valid()) {
         if (looking_up_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
@@ -103,6 +108,7 @@ void MenuPlayers::tick(float dt, const std::string& host, std::uint16_t port, co
             const std::string token = text.substr(challenge.size());
             if (token.size() <= 41 && token.find_first_not_of("0123456789-") == token.npos) send(hello + "|" + token);
         } else if (text == std::string(kPrefix) + "MENU" || text.rfind(std::string(kPrefix) + "MENU|", 0) == 0) {
+            if (silent_sec_ >= kGoneSec) send_sec_ = 0.0f; // it's back, so stop waiting for the next retry
             silent_sec_ = 0.0f;
             receive(text);
         }
