@@ -69,3 +69,17 @@ if ($null -ne $find.Invoke($null, [object[]]@($app))) { throw "Found multiplayer
 $null = New-Item -ItemType File -Force (Join-Path $app "multiplayer\PsyCoopDX.exe")
 if ($find.Invoke($null, [object[]]@($app)) -ne (Join-Path $app "multiplayer\PsyCoopDX.exe")) { throw "Didn't find the bundled multiplayer files" }
 Remove-Item -Recurse $app
+
+# GOG backup installer: found only with both .bin files, and started without its wizard
+$gog = $assembly.GetType("PsychonautsLauncher.GogInstaller")
+$gogFind = $gog.GetMethods($flags) | Where-Object { $_.Name -eq "Find" -and $_.GetParameters().Count -eq 1 }
+$downloads = [IO.Path]::Combine($env:TEMP, "gog-" + [guid]::NewGuid())
+$setup = [IO.Path]::Combine($downloads, "setup_psychonauts_2.2.0.13.exe")
+$null = New-Item -ItemType File -Force $setup
+$null = New-Item -ItemType File (Join-Path $downloads "setup_psychonauts_2.2.0.13-1.bin")
+if ($null -ne $gogFind.Invoke($null, [object[]]@(, [string[]]@($downloads)))) { throw "Found a GOG installer with a part missing" }
+$null = New-Item -ItemType File (Join-Path $downloads "setup_psychonauts_2.2.0.13-2.bin")
+if ($gogFind.Invoke($null, [object[]]@(, [string[]]@("C:\missing", $downloads))) -ne $setup) { throw "Didn't find the GOG installer" }
+$start = $gog.GetMethod("StartInfo", $flags).Invoke($null, [object[]]@($setup, "C:\My Games\Psychonauts"))
+if ($start.Arguments -notmatch '/SILENT .*/DIR="C:\\My Games\\Psychonauts"$') { throw "Unexpected GOG installer arguments: $($start.Arguments)" }
+Remove-Item -Recurse $downloads

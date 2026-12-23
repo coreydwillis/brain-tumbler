@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,8 @@ from tests.isolation import IsolatedHome
 
 from psychonauts_launcher.core import multiplayer
 from psychonauts_launcher.core.cli_bridge import main as bridge_main
-from psychonauts_launcher.core.settings import load_launcher_config
+from psychonauts_launcher.core.controller_prompts import build_sdl_gamecontroller_config
+from psychonauts_launcher.core.settings import load_launcher_config, save_launcher_config
 
 
 class TestMultiplayer(IsolatedHome, unittest.TestCase):
@@ -40,6 +42,14 @@ class TestMultiplayer(IsolatedHome, unittest.TestCase):
         with patch("sys.stdout", io.StringIO()):
             self.assertEqual(bridge_main(["save", json.dumps({"multiplayer": True})]), 0)
         self.assertTrue(load_launcher_config()["multiplayer"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Windows uses its own controller file")
+    def test_button_swap_is_saved_for_multiplayer(self) -> None:
+        for swap in (False, True):
+            save_launcher_config({"controls": {"controller_swap_abxy": swap}})
+            self.assertEqual(
+                load_launcher_config()["sdl_controller_config"], build_sdl_gamecontroller_config(swap_abxy=swap)
+            )
 
 
 if __name__ == "__main__":

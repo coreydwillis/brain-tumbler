@@ -175,6 +175,10 @@ def sync_fixes_from_controls(fixes: ModernizationFixes, controls: ControlSetting
 def save_launcher_config(cfg: dict[str, Any]) -> None:
     p = launcher_config_path()
     p.parent.mkdir(parents=True, exist_ok=True)
+    if current_os() == "linux" and isinstance(cfg.get("controls"), dict):
+        # Multiplayer reads this, so the A/B and X/Y swap works there too
+        swap = ControlSettings.from_dict(cfg["controls"]).controller_swap_abxy
+        cfg = {**cfg, "sdl_controller_config": build_sdl_gamecontroller_config(swap_abxy=swap)}
     # Write beside the file and swap it in, so a crash can't leave half a config behind
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")

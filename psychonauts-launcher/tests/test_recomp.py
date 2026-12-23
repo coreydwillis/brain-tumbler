@@ -1,7 +1,10 @@
 """Tests for Brain Tumbler Linux recomp helpers (installed folder + GOG offline installer)."""
+import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from psychonauts_launcher.core import recomp
 
@@ -112,6 +115,96 @@ class RecompTests(unittest.TestCase):
             env = popen.call_args.kwargs["env"]
             self.assertEqual(env["PSY_RECOMP_FULLSCREEN"], "1")
             self.assertEqual(env["PSY_TWEAKS"], "fix_raz_lines")
+
+    def test_build_outdated_until_built_from_the_pinned_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td)
+            self.assertFalse(recomp.is_build_outdated(cache))  # nothing built yet
+            binary = recomp.recomp_binary_path(cache)
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"x")
+            self.assertTrue(recomp.is_build_outdated(cache))
+            recomp.build_commit_path(cache).write_text(recomp.PINNED_DECOMP_COMMIT + "\n")
+            self.assertFalse(recomp.is_build_outdated(cache))
+            source = recomp.decomp_repo_dir(cache)
+            source.mkdir(parents=True)
+            unfinished = binary.with_name("psychonauts.new")
+            unfinished.write_bytes(b"x")
+            recomp.clear_build_cache(cache)
+            self.assertFalse(source.exists())
+            self.assertFalse(unfinished.exists())
+            self.assertTrue(binary.exists())
+
+    @unittest.skipIf(os.name == "nt", "Recomp builds run on Linux and macOS")
+    def test_cancel_stops_everything_the_build_started(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tools = root / "bin"
+            tools.mkdir()
+            # Stands in for git: starts a program of its own and waits on it, as a compiler run does
+            git = tools / "git"
+            git.write_text("#!/bin/sh\necho working\nsleep 60 &\necho $! > \"$CHILD_FILE\"\nwait\n")
+            git.chmod(0o755)
+            child_file = root / "child"
+            job = recomp.BuildJob()
+            env = {"PATH": f"{tools}:{os.environ['PATH']}", "CHILD_FILE": str(child_file)}
+
+            def on_log(line: str) -> None:
+                if line.strip() == "working":
+                    for _ in range(200):
+                        if child_file.exists() and child_file.read_text().strip():
+                            break
+                        time.sleep(0.01)
+                    job.cancel()
+
+            with mock.patch.dict(os.environ, env):
+                started = time.monotonic()
+                ok, message = recomp.build_recomp_local(
+                    root, on_log=on_log, job=job, cache_home=root / "cache", data_home=root / "data"
+                )
+            self.assertFalse(ok)
+            self.assertEqual(message, "Build cancelled.")
+            self.assertLess(time.monotonic() - started, 30)  # the output pipe closed, so the child is gone too
+            self.assertFalse(recomp.build_commit_path(root / "cache").exists())
+
+    @unittest.skipIf(os.name == "nt", "Recomp builds run on Linux and macOS")
+    def test_build_fails_cleanly_when_its_version_cannot_be_saved(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cache = root / "cache"
+            tools = root / "bin"
+            tools.mkdir()
+            git = tools / "git"
+            git.write_text("#!/bin/sh\nexit 0\n")
+            git.chmod(0o755)
+            script = recomp.decomp_repo_dir(cache) / "recomp" / "build_recomp.sh"
+            script.parent.mkdir(parents=True)
+            script.write_text('echo built > "$2"\n')
+            recomp.build_commit_path(cache).mkdir(parents=True)  # a folder in the way, so the write fails
+            with mock.patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
+                ok, message = recomp.build_recomp_local(root, cache_home=cache, data_home=root / "data")
+            self.assertFalse(ok)
+            self.assertIn("version couldn't be saved", message)
+            self.assertTrue(recomp.recomp_binary_path(cache).exists())
+
+    def test_parse_build_progress_monotonic_stages(self) -> None:
+        cur = (0.02, "Starting")
+        lines = [
+            "Fetching pinned psychonauts-decomp commit 496bc79...",
+            "Extracting GOG offline installer setup_psychonauts_2.2.0.13.exe...",
+            "  game/Psychonauts.exe (4150272 B)... OK.",
+            "Translating /tmp/Psychonauts.exe into private local C...",
+            "Configuring and building native binary in /tmp/out...",
+            "[ 20%] Building C object CMakeFiles/guest.dir/guest_00.c.o",
+            "[ 80%] Building C object CMakeFiles/guest.dir/guest_50.c.o",
+            "Built native recomp binary: /tmp/psychonauts",
+        ]
+        prev = 0.0
+        for line in lines:
+            cur = recomp.parse_build_progress(line, cur)
+            self.assertGreater(cur[0], prev)
+            prev = cur[0]
+        self.assertGreaterEqual(cur[0], 0.95)
 
 
 if __name__ == "__main__":

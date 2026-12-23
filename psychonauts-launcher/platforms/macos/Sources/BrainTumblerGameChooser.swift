@@ -12,13 +12,18 @@ struct BrainTumblerGameChooserView: View {
     @Binding var windowsGameDir: String
     let recompReadiness: RecompReadiness
     let isBuildingRecomp: Bool
+    let recompBuildProgress: RecompBuildProgress
     let recompBuildLog: String
+    let isCancellingRecomp: Bool
+    let hasRecompBuildCache: Bool
     let recompStatusIcon: String
     let recompStatusColor: Color
     let recompStatusText: String
     let onChooseNative: () -> Void
     let onChooseWindowsOrGog: () -> Void
     let onBuildRecomp: () -> Void
+    let onCancelRecomp: () -> Void
+    let onClearRecompCache: () -> Void
     let onBack: () -> Void
 
     private static let bgTop = Color(red: 0x0f / 255.0, green: 0x17 / 255.0, blue: 0x2a / 255.0)
@@ -165,26 +170,22 @@ struct BrainTumblerGameChooserView: View {
                     .foregroundStyle(Self.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                if isBuildingRecomp {
-                    ProgressView().controlSize(.small)
-                }
                 Button(recompReadiness.hasCachedBinary ? "Rebuild Apple Silicon" : "Build Apple Silicon Version", action: onBuildRecomp)
                     .buttonStyle(.borderedProminent)
                     .disabled(isBuildingRecomp || !recompReadiness.canBuild)
             }
 
-            if !recompBuildLog.isEmpty {
-                ScrollView {
-                    Text(verbatim: recompBuildLog)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Self.textPrimary.opacity(0.9))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .frame(height: 150)
-                .padding(10)
-                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
+            RecompBuildDetails(
+                isBuilding: isBuildingRecomp,
+                isCancelling: isCancellingRecomp,
+                progress: recompBuildProgress,
+                log: recompBuildLog,
+                hasBuildCache: hasRecompBuildCache,
+                onCancel: onCancelRecomp,
+                onClearCache: onClearRecompCache
+            )
+            .foregroundStyle(Self.textPrimary)
+            .tint(Self.goldAccent)
         }
         .padding(20)
         .background(Self.surfaceCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

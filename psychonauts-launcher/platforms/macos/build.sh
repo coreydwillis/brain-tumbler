@@ -5,13 +5,16 @@ set -eu
 cd "$(dirname "$0")"
 
 version=$(python3 -c "import json; print(json.load(open('../shared/product.json'))['version'])")
-swift build -c release
+# Both processor types, because the game runs on Intel Macs too
+swift build -c release --arch arm64 --arch x86_64
+bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 
 app="out/Brain Tumbler.app"
 rm -rf out
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-cp .build/release/PsychonautsLauncher "$app/Contents/MacOS/PsychonautsLauncher"
+cp "$bin/PsychonautsLauncher" "$app/Contents/MacOS/PsychonautsLauncher"
+lipo "$app/Contents/MacOS/PsychonautsLauncher" -verify_arch arm64 x86_64
 sed "s/@VERSION@/$version/g" Info.plist.in > "$app/Contents/Info.plist"
 
 # Build universal (x86_64 + arm64) macOS runtime graphics enhancer dylib

@@ -66,10 +66,10 @@ Maintainer: Corey Willis <coreydwillis@users.noreply.github.com>
 Homepage: https://github.com/coreydwillis/brain-tumbler
 Installed-Size: $installed_size
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1
-Recommends: desktop-file-utils
+Recommends: desktop-file-utils, innoextract
 Conflicts: psycoopdx
 Replaces: psycoopdx
-Suggests: gamescope, libc6-i386
+Suggests: gamescope, libc6-i386, git, cmake, clang
 Description: Modern settings and compatibility launcher for Psychonauts (2005)
  Configure display resolution, fullscreen, VSync, graphics quality, camera and
  controller remapping, and modern compatibility fixes before launching
