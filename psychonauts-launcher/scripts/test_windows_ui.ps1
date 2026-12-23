@@ -86,7 +86,7 @@ if ($rules["enemy_health_pct"] -ne 175 -or $rules["gravity_pct"] -ne 100) { thro
 $file = [IO.Path]::GetTempFileName()
 foreach ($secret in $true, $false) {
     $password = if ($secret) { "fixture" } else { $null }
-    $text = $hosting.GetMethod("ToText", $flags).Invoke($null, [object[]]@($new, $password, $secret))
+    $text = $hosting.GetMethod("ExportText", $flags).Invoke($null, [object[]]@($new, $password, $secret))
     [IO.File]::WriteAllText($file, $text)
     if ($text.Contains("room_code") -ne $secret -or (& $get (& $read $file) "Password") -ne $password) { throw "Unexpected export" }
 }

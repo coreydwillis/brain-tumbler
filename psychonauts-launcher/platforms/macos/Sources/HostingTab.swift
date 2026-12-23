@@ -204,7 +204,7 @@ struct HostingSections: View {
         panel.nameFieldStringValue = "hosting-setup.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try Hosting.write(setup, to: url, password: include ? model.password : "", withRoomCode: include)
+            try Hosting.export(setup, to: url, password: include ? model.password : "", withRoomCode: include)
             notify("Setup exported.")
         } catch {
             _ = ask("The Setup Wasn't Exported", error.localizedDescription, ["OK"])

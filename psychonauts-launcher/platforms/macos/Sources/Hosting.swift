@@ -269,7 +269,7 @@ enum Hosting {
         return try parse(try file.read(upToCount: maxFile + 1) ?? Data(), current: current)
     }
 
-    static func write(_ setup: HostingSetup, to url: URL, password: String = "", withRoomCode: Bool = true) throws {
+    private static func fields(_ setup: HostingSetup, withRoomCode: Bool = true) -> [String: Any] {
         var fields: [String: Any] = [
             "format": format, "version": version, "game_mode": setup.mode, "start_level": setup.startLevel,
             "story_cutscenes": setup.storyCutscenes, "room_name": setup.roomName, "who_can_join": setup.who,
@@ -277,7 +277,17 @@ enum Hosting {
             "rules": setup.rules.mapValues(\.json),
         ]
         if withRoomCode { fields["room_code"] = setup.roomCode }
+        return fields
+    }
+
+    /// Saves a file the player chose. It has the password only when they asked for that.
+    static func export(_ setup: HostingSetup, to url: URL, password: String, withRoomCode: Bool) throws {
+        var fields = Self.fields(setup, withRoomCode: withRoomCode)
         if !password.isEmpty { fields["password"] = password }
+        try write(fields, to: url)
+    }
+
+    private static func write(_ fields: [String: Any], to url: URL) throws {
         let data = try JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(to: url, options: .atomic)
     }
@@ -290,7 +300,7 @@ enum Hosting {
     /// Never with the password, which isn't kept anywhere
     static func save(_ setup: HostingSetup) throws {
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try write(setup, to: fileURL)
+        try write(fields(setup), to: fileURL)
     }
 
     /// `--check-hosting FILE` prints what a file has wrong and quits. The checks on GitHub use it.
@@ -301,7 +311,7 @@ enum Hosting {
             let given = try read(URL(fileURLWithPath: args[i + 1]), current: HostingSetup())
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("hosting-check-\(UUID().uuidString).json")
             defer { try? FileManager.default.removeItem(at: copy) }
-            try write(given.setup, to: copy)
+            try write(fields(given.setup), to: copy)
             let back = try read(copy, current: HostingSetup())
             guard back.setup == given.setup, back.skipped.isEmpty, back.password == nil, !rules.isEmpty else {
                 print("The setup changed when it was saved")

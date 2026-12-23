@@ -219,7 +219,7 @@ namespace PsychonautsLauncher
             }
         }
 
-        public static string ToText(HostingSetup setup, string password, bool withRoomCode)
+        static Dictionary<string, object> Fields(HostingSetup setup, bool withRoomCode)
         {
             var data = new Dictionary<string, object>
             {
@@ -229,8 +229,15 @@ namespace PsychonautsLauncher
             if (withRoomCode) data["room_code"] = setup.RoomCode;
             data["invites_include_password"] = setup.InvitesIncludePassword;
             data["port"] = setup.Port;
-            if (!string.IsNullOrEmpty(password)) data["password"] = password;
             data["rules"] = Rules.ToDictionary(r => r.Key, r => setup.Rules[r.Key]);
+            return data;
+        }
+
+        // For a file the player chose. It has the password only when they asked for that.
+        public static string ExportText(HostingSetup setup, string password, bool withRoomCode)
+        {
+            var data = Fields(setup, withRoomCode);
+            if (!string.IsNullOrEmpty(password)) data["password"] = password;
             return MiniJson.Write(data);
         }
 
@@ -245,7 +252,7 @@ namespace PsychonautsLauncher
         public static void Save(HostingSetup setup)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-            FileUtil.WriteAtomic(FilePath, new UTF8Encoding(false).GetBytes(ToText(setup, null, true)));
+            FileUtil.WriteAtomic(FilePath, new UTF8Encoding(false).GetBytes(MiniJson.Write(Fields(setup, true))));
         }
     }
 }

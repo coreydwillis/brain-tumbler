@@ -319,7 +319,7 @@ namespace PsychonautsLauncher
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    File.WriteAllText(dialog.FileName, Hosting.ToText(hosting, include ? hostingPassword : null, include), new UTF8Encoding(false));
+                    File.WriteAllText(dialog.FileName, Hosting.ExportText(hosting, include ? hostingPassword : null, include), new UTF8Encoding(false));
                     statusLabel.Text = "Setup exported.";
                 }
                 catch (Exception ex)
