@@ -52,7 +52,7 @@ jobs:
           else
             gh run download 51406885003 -n brain-tumbler-linux-flatpak -D "$RUNNER_TEMP/app"
           fi
-          flatpak install --user -y --noninteractive flathub org.gnome.Platform//50
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.freedesktop.Platform.Compat.i386//25.08
           flatpak install --user -y --noninteractive "$RUNNER_TEMP"/app/*.flatpak
           flatpak list --user --columns=application,branch
       - name: Ask the server from inside the Flatpak
