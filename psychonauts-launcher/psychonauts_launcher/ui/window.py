@@ -806,13 +806,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.hostile_animals_row = self._add_tweak_row(
             animals_group,
-            "Hostile Animals at Camp",
-            "When off, bears and cougars leave Raz alone, and he can't hurt them.",
+            "Friendly Animals at Camp",
+            "Bears and cougars leave Raz alone, and he can't hurt them.",
         )
         self.protect_animals_row = self._add_tweak_row(
             animals_group,
             "Protect Harmless Animals",
-            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Turn off for the Holiday Dinner achievement.",
+            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Leave off for the Holiday Dinner achievement.",
         )
         gameplay_page.add(animals_group)
 
@@ -1482,7 +1482,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.audio_driver_row.set_selected(audio_idx)
 
             g = self.gameplay
-            self.hostile_animals_row.set_active(g.hostile_camp_animals)
+            self.hostile_animals_row.set_active(not g.hostile_camp_animals)
             self.protect_animals_row.set_active(g.protect_animals)
             self.enemies_attack_row.set_active(g.enemies_attack)
             self.one_hit_ko_row.set_active(g.one_hit_ko)
@@ -1690,7 +1690,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         self._refresh_bug_fixes()
         self.gameplay = GameplaySettings(
-            hostile_camp_animals=self.hostile_animals_row.get_active(),
+            hostile_camp_animals=not self.hostile_animals_row.get_active(),
             protect_animals=self.protect_animals_row.get_active(),
             enemies_attack=self.enemies_attack_row.get_active(),
             one_hit_ko=self.one_hit_ko_row.get_active(),

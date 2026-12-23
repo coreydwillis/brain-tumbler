@@ -2543,11 +2543,14 @@ struct ContentView: View {
     @ViewBuilder
     private var gameplayTabSections: some View {
         Section {
-            toggle("Hostile Animals at Camp",
-                   "When off, bears and cougars leave Raz alone, and he can't hurt them.",
-                   isOn: $gameplay.hostile_camp_animals)
+            toggle("Friendly Animals at Camp",
+                   "Bears and cougars leave Raz alone, and he can't hurt them.",
+                   isOn: Binding(
+                       get: { !gameplay.hostile_camp_animals },
+                       set: { gameplay.hostile_camp_animals = !$0 }
+                   ))
             toggle("Protect Harmless Animals",
-                   "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Turn off for the Holiday Dinner achievement.",
+                   "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Leave off for the Holiday Dinner achievement.",
                    isOn: $gameplay.protect_animals)
         } header: {
             Text("Animals")

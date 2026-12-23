@@ -774,8 +774,8 @@ namespace PsychonautsLauncher
             int y = AddNote(page, 4, "Gameplay options are for single player. In multiplayer, the host picks the rules.");
 
             y = AddHeading(page, "Animals", y);
-            y = AddToggleRow(page, y, "Hostile Animals at Camp", "When off, bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
-            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Turn off for Holiday Dinner", out tgProtectAnimals);
+            y = AddToggleRow(page, y, "Friendly Animals at Camp", "Bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
+            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Leave off for the Holiday Dinner achievement", out tgProtectAnimals);
 
             y += 8;
             y = AddHeading(page, "Difficulty", y);
@@ -979,7 +979,7 @@ namespace PsychonautsLauncher
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
 
-            tgHostileAnimals.Checked = st.Gameplay.HostileCampAnimals;
+            tgHostileAnimals.Checked = !st.Gameplay.HostileCampAnimals;
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
             tgOneHitKo.Checked = st.Gameplay.OneHitKo;
@@ -1040,7 +1040,7 @@ namespace PsychonautsLauncher
             };
             g = new GameplayData
             {
-                HostileCampAnimals = tgHostileAnimals.Checked,
+                HostileCampAnimals = !tgHostileAnimals.Checked,
                 ProtectAnimals = tgProtectAnimals.Checked,
                 EnemiesAttack = tgEnemiesAttack.Checked,
                 OneHitKo = tgOneHitKo.Checked,
@@ -1250,7 +1250,7 @@ namespace PsychonautsLauncher
 
         void SetOriginalGameplay()
         {
-            tgHostileAnimals.Checked = true;
+            tgHostileAnimals.Checked = false;
             tgProtectAnimals.Checked = false;
             tgEnemiesAttack.Checked = true;
             tgOneHitKo.Checked = false;

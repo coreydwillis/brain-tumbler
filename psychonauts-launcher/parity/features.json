@@ -252,7 +252,7 @@
       "linux": [
         [
           "psychonauts_launcher/ui/window.py",
-          "Hostile Animals at Camp"
+          "Friendly Animals at Camp"
         ],
         [
           "psychonauts_launcher/ui/window.py",
@@ -314,7 +314,7 @@
       "macos": [
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
-          "Hostile Animals at Camp"
+          "Friendly Animals at Camp"
         ],
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
@@ -376,7 +376,7 @@
       "windows": [
         [
           "platforms/windows/launcher/LauncherForm.cs",
-          "Hostile Animals at Camp"
+          "Friendly Animals at Camp"
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",

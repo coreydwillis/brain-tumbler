@@ -1,6 +1,6 @@
 {
   "options": [
-    {"name": "Hostile Animals at Camp", "launcher": "peaceful_predators", "multiplayer": "peaceful_aggressive_animals"},
+    {"name": "Friendly Animals at Camp", "launcher": "peaceful_predators", "multiplayer": "peaceful_aggressive_animals"},
     {"name": "Protect Harmless Animals", "launcher": "protect_animals", "multiplayer": "attack_passive_animals"},
     {"name": "Enemies Attack", "launcher": "peaceful_enemies", "multiplayer": "enemies_attack"},
     {"name": "Enemy Health", "launcher": "enemy_health", "multiplayer": "enemy_health_pct", "choices": [[50, "0.5x"], [100, "1x"], [150, "1.5x"], [200, "2x"], [300, "3x"], [500, "5x"]]},
