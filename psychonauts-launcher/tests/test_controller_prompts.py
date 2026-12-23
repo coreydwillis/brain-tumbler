@@ -135,19 +135,19 @@ class TestControllerPrompts(unittest.TestCase):
             {
                 "tag_name": "v0.9.0",
                 "name": "Old Patch",
-                "html_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/tag/v0.9.0",
+                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.9.0",
                 "assets": [],
             },
             {
                 "tag_name": "v1.2.0",
                 "name": "Newest Release",
-                "html_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/tag/v1.2.0",
+                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v1.2.0",
                 "assets": [],
             },
             {
                 "tag_name": "v1.1.0",
                 "name": "Mid Release",
-                "html_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/tag/v1.1.0",
+                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v1.1.0",
                 "assets": [],
             },
         ]

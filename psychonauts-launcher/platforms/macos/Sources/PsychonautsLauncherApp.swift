@@ -1879,11 +1879,6 @@ struct ContentView: View {
     @State private var pendingRecompCheck: DispatchWorkItem?
     @State private var extraArgs = ""
     @State private var multiplayer = false
-    @State private var modApp: URL?
-    @State private var modVersion = ""
-    @State private var modRelease: ReleaseUpdate?
-    @State private var modBusy = false
-    @State private var askInstallMod = false
     @State private var askReset: SettingsReset?
     @State private var profilesFound = 0
     @State private var profileNames: [String] = []
@@ -1990,7 +1985,7 @@ struct ContentView: View {
                 return
             }
             checkUpdates(manual: false)
-            checkMod()
+            Multiplayer.registerInviteLinks()
         }
         .onChange(of: selectedResID) { _, newID in
             guard !isLoading else { return }
@@ -2017,12 +2012,6 @@ struct ContentView: View {
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
         .onChange(of: multiplayer) { _, _ in scheduleAutoSave() }
-        .alert("Install \(Multiplayer.modName)?", isPresented: $askInstallMod) {
-            Button("Install") { installMod(playAfter: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Multiplayer needs \(Multiplayer.modName), a free mod. It's downloaded from its GitHub releases.")
-        }
         .alert(
             "\(askReset?.rawValue ?? "Reset")?",
             isPresented: Binding(get: { askReset != nil }, set: { if !$0 { askReset = nil } }),
@@ -2038,7 +2027,6 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             guard !isLoading else { return }
             syncProfilesNow(showFeedback: false)
-            refreshMod()
             refreshRecompReadiness()
         }
         .onDisappear {
@@ -2884,7 +2872,6 @@ struct ContentView: View {
             }
         }
         refreshRecompReadiness()
-        refreshMod()
         profilesFound = loaded.profilesFound
         profileNames = loaded.profileNames
         syncResolutionSelection()
@@ -3173,73 +3160,16 @@ struct ContentView: View {
         )
     }
 
-    private var modHasUpdate: Bool {
-        Multiplayer.isNewer(modRelease?.tag ?? "", than: modVersion)
-    }
-
-    private var modStatus: String {
-        if modBusy { return "Downloading and installing…" }
-        if modApp == nil { return "Not installed. It's a free download from its GitHub releases." }
-        let installed = modVersion.isEmpty ? "Installed." : "Version \(modVersion) is installed."
-        return modHasUpdate ? "\(installed) \(modRelease?.tag ?? "") is available." : installed
-    }
-
-    private func refreshMod() {
-        guard !modBusy else { return }
-        modApp = Multiplayer.findApp()
-        modVersion = Multiplayer.installedVersion(modApp)
-    }
-
-    /// Looks for a newer PsyCoopDX, only when it's installed. Offline, there's just no update to show.
-    private func checkMod() {
-        guard modApp != nil else { return }
-        Task.detached {
-            guard let release = try? await Multiplayer.latestRelease() else { return }
-            await MainActor.run { modRelease = release }
-        }
-    }
-
-    private func installMod(playAfter: Bool) {
-        guard !modBusy else { return }
-        modBusy = true
-        Task.detached {
-            do {
-                guard let release = try await Multiplayer.latestRelease() else {
-                    throw Multiplayer.Failure("No \(Multiplayer.modName) release was found.")
-                }
-                try await Multiplayer.install(release)
-                await MainActor.run {
-                    modBusy = false
-                    modRelease = release
-                    refreshMod()
-                    showToast("\(Multiplayer.modName) \(release.tag) is installed.")
-                    if playAfter && multiplayer { play() }
-                }
-            } catch {
-                await MainActor.run {
-                    modBusy = false
-                    refreshMod()
-                    showToast("Couldn't install \(Multiplayer.modName): \(error.localizedDescription)")
-                }
-            }
-        }
-    }
-
-    /// PsyCoopDX applies the settings the launcher saved, so save them before starting it
+    /// Multiplayer applies the settings the launcher saved, so save them before starting it
     private func playMultiplayer() {
-        guard !modBusy else {
-            showToast("\(Multiplayer.modName) is still installing.")
-            return
-        }
         saveImmediate()
-        refreshMod()
-        guard let app = modApp else {
-            askInstallMod = true
+        guard let app = Multiplayer.findApp() else {
+            showToast("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
             return
         }
         Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir)) { error in
             if let error {
-                showToast("Couldn't start \(Multiplayer.modName): \(error.localizedDescription)")
+                showToast("Multiplayer didn't start: \(error.localizedDescription)")
             } else {
                 showToast("Opening the multiplayer menu…")
             }

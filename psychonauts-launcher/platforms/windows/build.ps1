@@ -1,5 +1,5 @@
 # Builds PsychonautsLauncher.exe (C# .NET Framework 4 Fluent UI), psygraphics_d3d9.dll (MSVC x86),
-# and the single-file installer platforms/windows/out/Psychonauts_Launcher_<version>_Windows_Setup.exe + .sha256.
+# and the single-file installer platforms/windows/out/Brain_Tumbler_<version>_Windows_Setup.exe + .sha256.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 

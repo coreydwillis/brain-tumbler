@@ -22,6 +22,11 @@ if [ -f ../../native/macos/psygraphics.c ]; then
         -o "$app/Contents/Resources/libpsygraphics.dylib"
 fi
 
+# Multiplayer goes inside the app. Its build signs it.
+../../../platforms/macos/build.sh
+mkdir -p "$app/Contents/Helpers"
+cp -R ../../../platforms/macos/out/psycoopdx.app "$app/Contents/Helpers/PsyCoopDX.app"
+
 # Generate AppIcon.icns from 1024x1024 AppIcon.png
 if [ -f AppIcon.png ]; then
     iconset=out/AppIcon.iconset
