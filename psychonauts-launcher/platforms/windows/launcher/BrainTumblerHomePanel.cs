@@ -409,8 +409,8 @@ namespace PsychonautsLauncher
                 var c2 = hover ? ControlPaint.Light(bottomColor, 0.08f) : bottomColor;
                 if (Busy != null || (isPressed && Enabled))
                 {
-                    c1 = ControlPaint.Dark(c1, 0.02f);
-                    c2 = ControlPaint.Dark(c2, 0.02f);
+                    c1 = Color.FromArgb(c1.R * 9 / 10, c1.G * 9 / 10, c1.B * 9 / 10);
+                    c2 = Color.FromArgb(c2.R * 9 / 10, c2.G * 9 / 10, c2.B * 9 / 10);
                 }
                 bool showFocus = Focused && ShowFocusCues;
                 using (var p = RoundedRect(r, Theme.S(14)))
