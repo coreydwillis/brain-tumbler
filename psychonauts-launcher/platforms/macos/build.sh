@@ -42,17 +42,20 @@ fi
 
 # Bundle self-contained arm64 innoextract + unar inside Brain Tumbler.app/Contents/Resources/tools
 # so users can unpack GOG offline backup installers (including RAR-packed .bin parts) with zero Homebrew or Terminal commands.
+# Pass all helpers to a single dylibbundler invocation so -od does not wipe previously bundled dylibs.
 tools_dir="$app/Contents/Resources/tools"
+set --
 for helper in innoextract unar; do
     if command -v "$helper" >/dev/null 2>&1; then
         mkdir -p "$tools_dir/libs"
         cp "$(command -v "$helper")" "$tools_dir/$helper"
         chmod +x "$tools_dir/$helper"
-        if command -v dylibbundler >/dev/null 2>&1; then
-            dylibbundler -od -b -x "$tools_dir/$helper" -d "$tools_dir/libs" -p "@executable_path/libs/"
-        fi
+        set -- "$@" -x "$tools_dir/$helper"
     fi
 done
+if [ "$#" -gt 0 ] && command -v dylibbundler >/dev/null 2>&1; then
+    dylibbundler -od -b "$@" -d "$tools_dir/libs" -p "@executable_path/libs/"
+fi
 
 # Ad-hoc sign embedded tools & dylibs first, then the app bundle (inside-out)
 if [ -d "$tools_dir/libs" ]; then
@@ -61,8 +64,19 @@ fi
 for helper in innoextract unar; do
     if [ -f "$tools_dir/$helper" ]; then
         codesign --force --sign - "$tools_dir/$helper"
+        # Verify every bundled @executable_path/libs/ dependency exists on disk
+        otool -L "$tools_dir/$helper" | awk '/@executable_path\/libs\// { print $1 }' | while read -r ref; do
+            libname="${ref#@executable_path/libs/}"
+            if [ ! -f "$tools_dir/libs/$libname" ]; then
+                echo "ERROR: $helper references missing bundled dylib: $libname" >&2
+                exit 1
+            fi
+        done
     fi
 done
+if [ -f "$tools_dir/innoextract" ]; then
+    "$tools_dir/innoextract" --version >/dev/null
+fi
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
 fi
