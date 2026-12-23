@@ -194,7 +194,7 @@ For a new on/off option, add a line to `src/core/shared_options.h` and a field t
 
 ## Releases
 
-Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
+Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file, write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
 
 The version in `CMakeLists.txt` and `launcher/psycoopdx_launcher/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes.
 
@@ -210,6 +210,5 @@ The workflows in `.github/workflows` use GitHub's own actions, like `actions/che
 
 To keep checks fast:
 
-- A new push to a pull request cancels the CI Build, Platform Parity and Flatpak runs it replaces.
+- A new push to a pull request cancels the CI Build, Platform Parity and Launcher runs it replaces.
 - CI Build skips a merge to main when its files are identical to a pull request that already passed. Direct pushes get the full build.
-- `.github/workflows/flatpak.yml` builds the Flatpak manifest on main, and on pull requests that change `packaging/` or `CMakeLists.txt`. Run it by hand from Actions to check another branch.

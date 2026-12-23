@@ -241,7 +241,7 @@ class DiscordAppIdConsistencyTests(unittest.TestCase):
         self.assertEqual(len(set(ids.values())), 1, ids)
         if ids["game"]:
             self.assertTrue(discord_join.is_valid_app_id(ids["game"]))
-            desktop = (ROOT / "packaging/io.github.coreydwillis.PsyCoopDX.desktop").read_text(encoding="utf-8")
+            desktop = (ROOT / "psychonauts-launcher/packaging/io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop").read_text(encoding="utf-8")
             self.assertIn(f"x-scheme-handler/discord-{ids['game']};", desktop)
 
 

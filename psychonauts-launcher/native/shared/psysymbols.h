@@ -15,8 +15,19 @@
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
 
+/* Libraries that were put into the game can come before it in dyld's list, so it isn't always image 0. */
+static uint32_t psy_program_image(void) {
+    uint32_t i;
+    for (i = 0; i < _dyld_image_count(); i++) {
+        const struct mach_header *header = _dyld_get_image_header(i);
+        if (header && header->filetype == MH_EXECUTE) return i;
+    }
+    return 0;
+}
+
 static void *psy_symtab_lookup(const char *name) {
-    const struct mach_header_64 *header = (const struct mach_header_64 *)_dyld_get_image_header(0);
+    const uint32_t image = psy_program_image();
+    const struct mach_header_64 *header = (const struct mach_header_64 *)_dyld_get_image_header(image);
     const struct symtab_command *table = NULL;
     const struct segment_command_64 *linkedit = NULL;
     const struct load_command *cmd;
@@ -38,7 +49,7 @@ static void *psy_symtab_lookup(const char *name) {
     }
     if (!table || !linkedit) return NULL;
 
-    slide = (uintptr_t)_dyld_get_image_vmaddr_slide(0);
+    slide = (uintptr_t)_dyld_get_image_vmaddr_slide(image);
     base = (uintptr_t)linkedit->vmaddr - (uintptr_t)linkedit->fileoff + slide;
     symbols = (const struct nlist_64 *)(base + table->symoff);
     names = (const char *)(base + table->stroff);

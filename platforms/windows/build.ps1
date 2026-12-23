@@ -1,6 +1,6 @@
 # Builds dinput8.dll (MSVC x86 for 32-bit Psychonauts.exe), psycoop_relay.exe,
-# PsyCoopDX.exe (native C# .NET Framework 4 Fluent UI launcher), and the single-file installer
-# platforms/windows/out/PsyCoopDX_<version>_Windows_Setup.exe + .sha256.
+# and PsyCoopDX.exe (the C# .NET Framework 4 starter) into platforms/windows/out/obj/stage.
+# Brain Tumbler's build.ps1 puts that folder in its installer.
 param([string]$BuildDir = "")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -99,7 +99,6 @@ namespace PsyCoopDX
 
 $commonSrc = Get-ChildItem "$PSScriptRoot\common\*.cs" | ForEach-Object { $_.FullName }
 $launcherSrc = Get-ChildItem "$PSScriptRoot\launcher\*.cs" | ForEach-Object { $_.FullName }
-$setupSrc = Get-ChildItem "$PSScriptRoot\setup\*.cs" | ForEach-Object { $_.FullName }
 
 Write-Host "== Building PsyCoopDX.exe ($version)"
 $launcherExe = Join-Path $stageDir "PsyCoopDX.exe"
@@ -107,7 +106,7 @@ Invoke-Checked "PsyCoopDX.exe" {
     & $csc @cscBase "/out:$launcherExe" $verCs @commonSrc @launcherSrc
 }
 
-# Stage payload files
+# The rest of the multiplayer folder
 Copy-Item $dllPath $stageDir
 Copy-Item $relayPath $stageDir
 Copy-Item (Join-Path $repoRoot "psycoopdx.ini.example") $stageDir
@@ -119,19 +118,4 @@ if (Test-Path (Join-Path $repoRoot "mods")) {
     Copy-Item -Recurse (Join-Path $repoRoot "mods") (Join-Path $stageDir "mods")
 }
 
-Write-Host "== Packing embedded installer payload"
-$payloadZip = Join-Path $objDir "payload.zip"
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $payloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-
-$setupName = "PsyCoopDX_${version}_Windows_Setup.exe"
-$setupExe = Join-Path $outDir $setupName
-Write-Host "== Building $setupName"
-Invoke-Checked $setupName {
-    & $csc @cscBase "/out:$setupExe" "/resource:$payloadZip,payload.zip" $verCs @commonSrc @setupSrc
-}
-
-$hash = (Get-FileHash $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash *$setupName" | Set-Content -LiteralPath "$setupExe.sha256" -Encoding ASCII
-Write-Host ("== Done: {0} ({1:N2} MB) SHA256 {2}" -f $setupExe, ((Get-Item $setupExe).Length / 1MB), $hash)
-Get-Item "$outDir\*_Setup.exe*"
+Write-Host "== Done: $stageDir"

@@ -19,7 +19,7 @@ See [How It Works](how-it-works.md) for what each part does.
 
 ## Running from Source (Linux)
 
-Requires Python 3, PyGObject, GTK4, and libadwaita:
+Requires Python 3, PyGObject, pycairo, GTK4, and libadwaita:
 
 ```bash
 ./psychonauts-launcher
@@ -43,6 +43,16 @@ After changing `shared/tweaks/tweaks.lua`, run `python3 scripts/embed_tweaks.py`
 ```
 
 This doesn't replace trying a change in the real game. A new option needs the same name in `core/gameplay.py`, `LauncherCore.cs`, `PsychonautsLauncherApp.swift`, `tweaks.lua`, and `options.json`, and it has to go into PsyCoopDX too. See [The Rule](../../shared/tweaks/README.md#the-rule).
+
+### Starting a stand-in game
+
+`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player** and **Multiplayer**, and check the result:
+
+```bash
+xvfb-run -a python3 scripts/test_start_linux.py /usr/share
+```
+
+`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs.
 
 ## Building
 
@@ -119,7 +129,8 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 `.github/workflows/launcher.yml`, at the top of the repository, runs when the launcher or `shared/` changes:
 
 - **Tests:** the unit tests on Windows and Linux, the gameplay script in Lua 4.0, and `scripts/check_parity.py`.
-- **Builds:** the Windows Setup, with a silent install and uninstall, the macOS app, and the Flatpak manifest.
+- **Builds:** the Windows Setup, with an update from the first beta and a silent uninstall, the macOS app, and the Flatpak manifest.
+- **Starting the game:** the installed Windows and macOS apps with a stand-in game. CI Build does the same with the Linux `.deb`.
 - **Pictures:** each tab on all three systems, in light and dark.
 
 See [Releases](../../docs/developer-guide.md#releases).

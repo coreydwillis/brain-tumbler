@@ -19,10 +19,9 @@ cmake --build build-linux32 --parallel
 ctest --test-dir build-linux32 --output-on-failure
 ```
 
-### Building the Flatpak Bundle Locally
-```bash
-./packaging/flatpak.sh
-```
+### Building the App
+
+Brain Tumbler's packages include psycoopdx. See its [development guide](../psychonauts-launcher/docs/development.md).
 
 ### Windows (32-bit `dinput8.dll` Proxy)
 ```powershell

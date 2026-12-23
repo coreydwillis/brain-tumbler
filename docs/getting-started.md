@@ -1,42 +1,42 @@
 # Getting Started
 
-This guide walks you through installing psycoopdx and starting your first multiplayer session.
+This guide walks you through installing Brain Tumbler and starting your first multiplayer session.
 
-## 1. Install `psycoopdx`
+## 1. Install Brain Tumbler
 
 Download the installer for your platform from [Releases](https://github.com/coreydwillis/brain-tumbler/releases).
 
 ### Windows
-1. Download and run `PsyCoopDX_<version>_Windows_Setup.exe` (no extra runtimes required).
-2. Open **PsyCoopDX** from the Start Menu or Desktop shortcut. It detects Steam and GOG installs automatically, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed.
+1. Download and run `Brain_Tumbler_<version>_Windows_Setup.exe` (no extra runtimes required).
+2. Open **Brain Tumbler** from the Start Menu or Desktop shortcut and choose **Multiplayer**. It finds Steam and GOG copies of the game by itself.
 
 ### Linux and Steam Deck
 - **Ubuntu, Debian, and Linux Mint (`.deb`):**
   ```bash
-  sudo apt install ./PsyCoopDX_<version>_Linux_amd64.deb
+  sudo apt install ./Brain_Tumbler_<version>_Linux_amd64.deb
   ```
 - **Arch Linux (`.pkg.tar.zst`):**
   ```bash
-  sudo pacman -U psycoopdx-<version>-1-x86_64.pkg.tar.zst
+  sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
   ```
 - **Steam Deck, Bazzite, and Flatpak desktops (`.flatpak`):**
   ```bash
-  flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
+  flatpak install --user -y Brain_Tumbler_<version>_Linux.flatpak
   ```
 - **Standalone archive (`.tar.gz`):** Extract `psycoopdx-linux-x86.tar.gz`, copy `psycoopdx.ini.example` to `psycoopdx.ini` in your game directory, and run `./launch_linux_gog.sh`.
 
-Open **psycoopdx** from your application menu or via **Nebula GOG**.
+Open **Brain Tumbler** from your application menu and choose **Multiplayer**.
 
 ### macOS
 1. Install *Psychonauts* from GOG to `/Applications/Psychonauts.app`.
-2. Download `PsyCoopDX_<version>_macOS.dmg`, open it, and drag `psycoopdx.app` into `/Applications`.
+2. Download `Brain_Tumbler_<version>_macOS.dmg`, open it, and drag **Brain Tumbler** into **Applications**.
 3. On first launch, go to **System Settings > Privacy & Security** and click **Open Anyway** (the app is ad hoc signed). See the [macOS Guide](macos-guide.md) for Rosetta 2, CLI, and Wine/CrossOver details.
 
 ---
 
 ## 2. How to Join a Game
 
-PsyCoopDX starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
+Brain Tumbler starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
 
 - **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. Direct P2P via libjuice/ICE is used automatically, with encrypted relay fallback if a router blocks direct UDP. No port forwarding or VPN is needed.
 - **Switch to Local Games:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.

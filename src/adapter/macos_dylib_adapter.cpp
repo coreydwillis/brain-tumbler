@@ -104,12 +104,24 @@ static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
 static std::atomic<bool> g_show_story_intro{false};
 
+// Libraries that were put into the game can come before it in dyld's list, so the game isn't always image 0.
+std::uint32_t main_image_index() {
+    static const std::uint32_t index = [] {
+        for (std::uint32_t i = 0; i < _dyld_image_count(); ++i) {
+            const auto* mh = _dyld_get_image_header(i);
+            if (mh && mh->filetype == MH_EXECUTE) return i;
+        }
+        return std::uint32_t{0};
+    }();
+    return index;
+}
+
 void* find_main_macho_symbol(const char* sym_name) {
-    const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0));
+    const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(main_image_index()));
     if (!mh || mh->magic != MH_MAGIC_64 || !sym_name) {
         return nullptr;
     }
-    const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    const std::intptr_t slide = _dyld_get_image_vmaddr_slide(main_image_index());
     const symtab_command* symtab = nullptr;
     const segment_command_64* linkedit = nullptr;
     const auto* cmd = reinterpret_cast<const load_command*>(mh + 1);
@@ -199,7 +211,7 @@ T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
         write_log_line(std::string("[psycoopdx] Resolved ") + sym_name + " via Mach-O symtab");
         return reinterpret_cast<T>(p);
     }
-    const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    const std::intptr_t slide = _dyld_get_image_vmaddr_slide(main_image_index());
     const auto addr = static_cast<std::uintptr_t>(static_cast<std::intptr_t>(unslid_addr) + slide);
     char buf[160];
     std::snprintf(buf, sizeof(buf), "[psycoopdx] Resolved %s via slide (slide=0x%llx addr=0x%llx)",
@@ -251,7 +263,7 @@ struct MacSymbols {
         if (void* p = find_main_macho_symbol("__ZN7EUIMenu18IsInGameMenuActiveEv")) {
             is_game_menu_active = reinterpret_cast<bool (*)(void*)>(p);
             unsigned long size = 0;
-            const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0));
+            const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(main_image_index()));
             const auto* text = getsectiondata(mh, "__TEXT", "__text", &size);
             if (text) game_menu_offset = find_macos_game_menu_offset(text, reinterpret_cast<std::uintptr_t>(text), size,
                                                                      reinterpret_cast<std::uintptr_t>(p));
