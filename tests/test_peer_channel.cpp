@@ -22,7 +22,7 @@ using Bytes = PeerChannel::Bytes;
 
 Bytes message(PacketType type, std::uint8_t sender, std::uint32_t n, std::size_t size = 40) {
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, type, sender, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, type, sender, 0});
     w.write_u32(n);
     while (w.bytes().size() < size) w.write_u8(0);
     w.finalize_header();
@@ -245,20 +245,22 @@ void test_session_over_bad_connection() {
     host.stop();
 }
 
-// 1.6.0 and earlier: no feature byte in the Hello, and plain packets back.
-void test_older_client() {
+// A client that doesn't bundle packets gets plain ones back.
+void test_unbundled_client() {
     CoopNetworkManager host;
     Adapter host_ad;
     REQUIRE(host.start_host(0, "Host"));
     UdpTransport old;
     REQUIRE(old.bind(0));
     PacketWriter hello;
-    hello.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeHello, 0, 0});
+    hello.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
     hello.write_string("Old");
     hello.write_string("CASA");
     hello.write_u16(0);
     hello.write_string("");
     hello.write_u32(1234);
+    hello.write_u8(0);
+    hello.write_u16(kProtocolVersion);
     hello.finalize_header();
     old.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
     int welcome = 0, bundles = 0, sync = 0;
@@ -277,12 +279,14 @@ void test_older_client() {
 
     // A joiner whose Welcome was lost asks again; it can't use that to change its name.
     PacketWriter again;
-    again.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeHello, 0, 0});
+    again.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
     again.write_string("Renamed");
     again.write_string("CASA");
     again.write_u16(0);
     again.write_string("");
     again.write_u32(1234);
+    again.write_u8(0);
+    again.write_u16(kProtocolVersion);
     again.finalize_header();
     old.send_to(Endpoint{"127.0.0.1", host.local_port()}, again.bytes());
     for (int i = 0; i < 10; ++i) {
@@ -293,6 +297,76 @@ void test_older_client() {
     host.stop();
 }
 
+// Players on different versions are told who has to update, on whichever side notices.
+void test_versions() {
+    CoopNetworkManager host;
+    Adapter host_ad;
+    host.configure_lobby_options("Camp", "secret");
+    REQUIRE(host.start_host(0, "Host"));
+    UdpTransport joiner;
+    REQUIRE(joiner.bind(0));
+    // What the host answers to a Hello with that version, where 1 sends none, as up to 2.0
+    const auto answer = [&](std::uint16_t version) {
+        PacketWriter hello;
+        hello.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
+        hello.write_string("Lili");
+        hello.write_string("CAMA");
+        hello.write_u16(0);
+        hello.write_string("");
+        hello.write_u32(77);
+        hello.write_u8(kNetFeatureChannel);
+        if (version > 1) hello.write_u16(version);
+        hello.finalize_header();
+        joiner.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
+        std::string text;
+        for (int i = 0; i < 40 && text.empty(); ++i) {
+            host.tick(host_ad, 0.035f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ReceivedDatagram d;
+            while (joiner.poll_receive(d)) {
+                PacketReader r(d.payload.data(), d.payload.size());
+                if (r.read_header().type == PacketType::HandshakeReject) text = r.read_string();
+            }
+        }
+        REQUIRE(!host.session().network_players()[1].connected);
+        return text;
+    };
+    REQUIRE(answer(1).find("needs a newer version") != std::string::npos);
+    REQUIRE(answer(kProtocolVersion + 1).find("older version") != std::string::npos);
+    REQUIRE(answer(kProtocolVersion).find("Password required") != std::string::npos);
+    host.stop();
+
+    // A host on 2.0 or earlier lets everyone in without a version. The client leaves by itself.
+    UdpTransport old_host;
+    REQUIRE(old_host.bind(0));
+    CoopNetworkManager client;
+    Adapter client_ad;
+    REQUIRE(client.start_client("127.0.0.1", old_host.local_port(), "Raz"));
+    bool left = false;
+    for (int i = 0; i < 200 && !left; ++i) {
+        client.tick(client_ad, 0.035f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ReceivedDatagram d;
+        while (old_host.poll_receive(d)) {
+            PacketReader r(d.payload.data(), d.payload.size());
+            const PacketHeader hdr = r.read_header();
+            if (hdr.type == PacketType::PeerDisconnect) left = hdr.sender_global_index == 3 && r.read_u8() == 3;
+            if (hdr.type != PacketType::HandshakeHello) continue;
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeWelcome, 0, 0});
+            w.write_u8(3);
+            w.write_saved(SavedProgression{});
+            w.write_u8(0);
+            w.write_u32(0);
+            w.write_u8(kNetFeatureChannel);
+            w.finalize_header();
+            old_host.send_to(d.from, w.bytes());
+        }
+    }
+    REQUIRE(left && !client.is_connected() && client.role() == NetworkRole::Disconnected);
+    REQUIRE(client.last_disconnect_reason().find("older version") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -300,6 +374,7 @@ int main() {
     test_false_ack();
     test_bundles();
     test_session_over_bad_connection();
-    test_older_client();
+    test_unbundled_client();
+    test_versions();
     std::cout << "peer channel: OK\n";
 }

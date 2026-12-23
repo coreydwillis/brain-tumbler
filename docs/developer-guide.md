@@ -130,7 +130,14 @@ Windows and macOS can't tell when the game's own pause menu is open, so psycoopd
 
 `PacketType` in `src/net/packet.h` lists them all. Numbers are fixed-width and little-endian.
 
-To change what's sent, add fields at the end and let the reader cope without them, or raise `kProtocolVersion`. Raising it means players on the old version can't join, and it must be raised in each launcher too. A test compares them.
+Players can only play together on the same `kProtocolVersion`. Both sides compare it when someone joins, and the online and local lists mark rooms with another one. Raise it by one, in `packet.h` and in each launcher (a test compares them), when players on the last release shouldn't join:
+
+- a packet's layout or meaning changed
+- there's a new game mode or shared rule that the last release doesn't know
+
+Once per release is enough. Fixes that work with the last release don't need it.
+
+Don't change `kPacketFormat`, the byte in front of every packet, or the start of the Hello, Welcome and Reject packets. Add fields at the end. An older game must still be able to read them, or it times out instead of being told to update.
 
 Anything received is untrusted. Check lengths, clean text, and check that the sender is allowed to do it.
 
@@ -197,7 +204,7 @@ For a new on/off option, add a line to `src/core/shared_options.h` and a field t
 
 Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file, write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
 
-The version in `CMakeLists.txt` and `launcher/psycoopdx_launcher/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes.
+The version in `CMakeLists.txt` and `launcher/psycoopdx_launcher/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes. It doesn't decide who can play together: that's [`kProtocolVersion`](#packets).
 
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 

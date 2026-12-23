@@ -31,6 +31,9 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(lobby?.gamemode, "hide_and_seek")
         XCTAssertEqual(lobby?.hostLevel, "CASA")
         XCTAssertEqual(lobby?.hostName, "HostRaz")
+        XCTAssertEqual(lobby?.joinable, false)   // versions up to 2.0 don't send a version
+        let same = NetworkUtils.parseBeacon("PSYCOOP1|27777|3|16|coop|CASA|Raz|0|Camp|\(NetworkUtils.protocolVersion)", senderIP: "192.168.1.10")
+        XCTAssertEqual(same?.joinable, true)
     }
 
     func testUpdatesSemverAndParsing() throws {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "net/packet.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -12,11 +14,12 @@ struct OnlineLobby {
     unsigned players = 0;
     unsigned capacity = 0;
     bool has_password = false;
-    bool compatible = false;
+    unsigned version = 0; // the room's protocol version
     std::string mode;  // the host's game mode name, such as "coop". Empty when the room didn't send a usable one.
     std::string level; // the level the host is in, such as "CAMA"
     std::string host;  // the host player's name
     unsigned ping_ms = 0; // from this player to the PsyNet server and on to the host. 0 when it isn't known.
+    bool compatible() const { return version == kProtocolVersion; }
 };
 
 struct OnlineLobbyList {

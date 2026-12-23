@@ -67,7 +67,7 @@ std::optional<OnlineLobby> parse_lobby(const std::array<std::string_view, 14>& f
     };
     const auto host_ping = number(fields[13]); // servers before 2.3 don't send it
     return OnlineLobby{std::string(code), std::move(label), *players, *capacity, fields[10] == "1",
-                       *version == kProtocolVersion, token(fields[7]), token(fields[8]), std::move(host),
+                       *version, token(fields[7]), token(fields[8]), std::move(host),
                        host_ping && *host_ping <= 5000 ? *host_ping : 0};
 }
 

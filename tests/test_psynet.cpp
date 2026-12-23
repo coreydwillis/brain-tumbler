@@ -1,3 +1,4 @@
+#include "net/packet.h"
 #include "net/psynet.h"
 #include "net/relay_server.h"
 #include <array>
@@ -16,7 +17,7 @@ int main(int argc, char**) {
     UdpTransport sockets[3];
     PsyNet links[3];
     for (auto& socket:sockets) REQUIRE(socket.bind(0));
-    const std::string registration = "PSYRELAY1|REGISTER3|TEST|1|16|coop|CAMA|Raz|1|0|My camp|psychonauts|1";
+    const std::string registration = "PSYRELAY1|REGISTER3|TEST|1|16|coop|CAMA|Raz|1|0|My camp|psychonauts|" + std::to_string(psycoop::kProtocolVersion);
     REQUIRE(sockets[0].send_to(ep,{registration.begin(),registration.end()}));
     REQUIRE(links[0].start(sockets[0],ep,"TEST",true));
     std::this_thread::sleep_for(10ms);

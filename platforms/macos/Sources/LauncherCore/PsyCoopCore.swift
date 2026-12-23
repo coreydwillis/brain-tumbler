@@ -37,13 +37,15 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
     public let lastSeen: Date
     public let hasPassword: Bool
     public let serverName: String
+    public let version: Int
+    public var joinable: Bool { version == NetworkUtils.protocolVersion }
 
     public static func == (lhs: LanLobby, rhs: LanLobby) -> Bool {
         lhs.hostIP == rhs.hostIP && lhs.gamePort == rhs.gamePort &&
         lhs.playerCount == rhs.playerCount && lhs.maxPlayers == rhs.maxPlayers &&
         lhs.gamemode == rhs.gamemode && lhs.hostLevel == rhs.hostLevel &&
         lhs.hostName == rhs.hostName && lhs.hasPassword == rhs.hasPassword &&
-        lhs.serverName == rhs.serverName
+        lhs.serverName == rhs.serverName && lhs.version == rhs.version
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -60,7 +62,8 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
 
     public init(hostIP: String, gamePort: UInt16, playerCount: Int, maxPlayers: Int,
                 gamemode: String, hostLevel: String, hostName: String, lastSeen: Date = Date(),
-                hasPassword: Bool = false, serverName: String = "") {
+                hasPassword: Bool = false, serverName: String = "", version: Int = NetworkUtils.protocolVersion) {
+        self.version = version
         self.hostIP = hostIP
         self.gamePort = gamePort
         self.playerCount = playerCount
@@ -680,6 +683,8 @@ public enum NetworkUtils {
         }
         let hasPw = parts.count >= 8 && parts[7].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
         let sname = parts.count >= 9 ? sanitizeBeaconField(parts[8], maxLen: 48) : ""
+        // Versions up to 2.0 don't send it, and use version 1.
+        guard let version = parts.count >= 10 ? UInt16(parts[9]) : 1 else { return nil }
         return LanLobby(
             hostIP: sanitizeBeaconField(senderIP, maxLen: 64),
             gamePort: port,
@@ -690,7 +695,8 @@ public enum NetworkUtils {
             hostName: sanitizeBeaconField(parts[6], maxLen: 32),
             lastSeen: now,
             hasPassword: hasPw,
-            serverName: sname
+            serverName: sname,
+            version: Int(version)
         )
     }
     public struct RelayPingResult: Sendable {
@@ -913,7 +919,7 @@ public enum NetworkUtils {
 
     // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
     public static let psyNetGame = "psychonauts"
-    public static let protocolVersion = 1
+    public static let protocolVersion = 2
 
     public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
         guard isValidHost(relayHost), relayPort > 0 else {
@@ -1163,7 +1169,8 @@ public final class LanLobbyScanner {
                         hostName: incoming.hostName,
                         lastSeen: now,
                         hasPassword: incoming.hasPassword,
-                        serverName: incoming.serverName
+                        serverName: incoming.serverName,
+                        version: incoming.version
                     )
                 }
             }

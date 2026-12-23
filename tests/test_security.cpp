@@ -136,7 +136,7 @@ int main() {
     // 2. PacketReader rejects truncated/oversized payload_size & >1024 strings
     {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::ChatMessage, 0, 500});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::ChatMessage, 0, 500});
         w.write_u8(1);
         PacketReader r(w.bytes().data(), w.bytes().size());
         (void)r.read_header();
@@ -173,7 +173,7 @@ int main() {
 
         {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, 0, 0});
             w.write_string("MMI1");
             w.finalize_header();
             rogue.send_to(c1_ep, w.bytes());
@@ -184,7 +184,7 @@ int main() {
         // Rogue socket spoofs sender_global_index = 1 to try disconnecting Client 2 on Host
         {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, c1.local_global_index(), 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, c1.local_global_index(), 0});
             w.write_u8(c2.local_global_index());
             w.finalize_header();
             rogue.send_to(host_ep, w.bytes());
@@ -193,7 +193,7 @@ int main() {
         // Rogue socket tries to mutate GlobalSyncTable on Host
         {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::SyncTableDelta, c1.local_global_index(), 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SyncTableDelta, c1.local_global_index(), 0});
             w.write_u8(0xFF); // kGlobalSyncTableId
             SyncChange ch;
             ch.key = "gamemode";
@@ -429,7 +429,7 @@ int main() {
         PSY_CHECK(rogue.bind(0));
         {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
             w.write_u8(0);
             w.finalize_header();
             rogue.send_to(Endpoint{"127.0.0.1", good_cli.local_port()}, w.bytes());
@@ -1957,11 +1957,12 @@ int main() {
         DiscoveredLobby parsed{};
         PSY_CHECK(LanDiscovery::parse_beacon(wire, "192.168.1.10", parsed));
         PSY_CHECK(parsed.has_password);
-        PSY_CHECK(parsed.server_name == "Whispering Fortress");
+        PSY_CHECK(parsed.server_name == "Whispering Fortress" && parsed.version == kProtocolVersion);
+        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|27777|1|16|coop|CAMA|Host|0|Camp|x", "192.168.1.10", parsed));
         // Backward compatibility with legacy 7-field beacons
         DiscoveredLobby legacy{};
         PSY_CHECK(LanDiscovery::parse_beacon("PSYCOOP1|27777|1|16|coop|CAMA|OldHost", "192.168.1.11", legacy));
-        PSY_CHECK(!legacy.has_password);
+        PSY_CHECK(!legacy.has_password && legacy.version == 1);
 
         // Verify Emote Wheel UI + In-Game Masked Password Retry + Varied Per-Map KotM Spawns
         class Feature55Adapter final : public EngineAdapter {
@@ -3570,12 +3571,14 @@ int main() {
 
         auto send_hello_and_recv_reject = [&](std::uint32_t nonce, const std::string& pw) -> std::string {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeHello, 0, 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
             w.write_string("Attacker");
             w.write_string("CAMA");
             w.write_u16(static_cast<std::uint16_t>(CharacterId::Raz));
             w.write_string(hash_lobby_password(pw));
             w.write_u32(nonce);
+            w.write_u8(0);
+            w.write_u16(kProtocolVersion);
             w.finalize_header();
             att_link.send(host_peer, w.bytes());
 

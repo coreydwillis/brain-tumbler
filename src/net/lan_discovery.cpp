@@ -151,13 +151,14 @@ std::string LanDiscovery::serialize_beacon(const DiscoveredLobby& info) {
         << sanitize_field(info.host_level) << "|"
         << sanitize_field(info.host_name) << "|"
         << (info.has_password ? "1" : "0") << "|"
-        << sanitize_field(info.server_name);
+        << sanitize_field(info.server_name) << "|"
+        << info.version;
     return oss.str();
 }
 
 bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& sender_ip, DiscoveredLobby& out) {
     std::istringstream iss(payload);
-    std::string magic, port_s, count_s, max_s, mode, level, name, has_pw_s, server_name;
+    std::string magic, port_s, count_s, max_s, mode, level, name, has_pw_s, server_name, version_s;
     if (!std::getline(iss, magic, '|') || magic != "PSYCOOP1") return false;
     if (!std::getline(iss, port_s, '|')) return false;
     if (!std::getline(iss, count_s, '|')) return false;
@@ -166,7 +167,8 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
     if (!std::getline(iss, level, '|')) return false;
     if (!std::getline(iss, name, '|')) return false;
     const bool has_pw_field = static_cast<bool>(std::getline(iss, has_pw_s, '|'));
-    const bool has_sname_field = has_pw_field && static_cast<bool>(std::getline(iss, server_name));
+    const bool has_sname_field = has_pw_field && static_cast<bool>(std::getline(iss, server_name, '|'));
+    std::getline(iss, version_s);
 
     auto trim_cr = [](std::string& s) {
         while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) s.pop_back();
@@ -174,6 +176,7 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
     trim_cr(name);
     trim_cr(has_pw_s);
     trim_cr(server_name);
+    trim_cr(version_s);
 
     auto parse_strict_uint = [](const std::string& s, unsigned long& out_val) -> bool {
         if (s.empty() || s.size() > 6) return false;
@@ -191,6 +194,9 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
         if (!parse_strict_uint(port_s, port_v) || port_v < 1 || port_v > 65535) return false;
         if (!parse_strict_uint(count_s, count_v) || count_v > 255) return false;
         if (!parse_strict_uint(max_s, max_v) || max_v < 1 || max_v > 255) return false;
+        unsigned long version_v = 1;   // versions up to 2.0 don't send it
+        if (!version_s.empty() && (!parse_strict_uint(version_s, version_v) || version_v > 65535)) return false;
+        out.version = static_cast<std::uint16_t>(version_v);
         out.host_ip = sender_ip;
         out.game_port = static_cast<std::uint16_t>(port_v);
         out.player_count = static_cast<std::uint8_t>(count_v);
