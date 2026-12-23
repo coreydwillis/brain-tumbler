@@ -1891,6 +1891,7 @@ struct ContentView: View {
     @State private var recompBuildJob: RecompBuildJob? = nil
     @State private var isCancellingRecomp = false
     @State private var hasRecompBuildCache = RecompBuilder.hasBuildCache()
+    @State private var hasEarlierRecompWork = RecompBuilder.hasEarlierWork()
     @State private var recompBuildError: String? = nil
     @State private var pendingRecompCheck: DispatchWorkItem?
     @State private var extraArgs = ""
@@ -1928,7 +1929,7 @@ struct ContentView: View {
     private var launchBarSubtitle: String {
         if engineKind == .recomp {
             if isBuildingRecomp {
-                return "Compiling native arm64 Apple Silicon executable..."
+                return "\(recompBuildProgress.stage) \(Int((recompBuildProgress.fraction * 100).rounded()))%"
             }
             if recompReadiness.canLaunch {
                 return "Apple Silicon Recomp (Metal) · \((windowsGameDir as NSString).abbreviatingWithTildeInPath)"
@@ -1990,6 +1991,7 @@ struct ContentView: View {
                     recompBuildLog: recompBuildLog,
                     isCancellingRecomp: isCancellingRecomp,
                     hasRecompBuildCache: hasRecompBuildCache,
+                    hasEarlierRecompWork: hasEarlierRecompWork,
                     recompStatusIcon: recompStatusIcon,
                     recompStatusColor: recompStatusColor,
                     recompStatusText: recompStatusText,
@@ -1998,6 +2000,7 @@ struct ContentView: View {
                     onBuildRecomp: { buildAppleSiliconRecomp() },
                     onCancelRecomp: { cancelRecompBuild() },
                     onClearRecompCache: { clearRecompBuildCache() },
+                    onStartFreshRecomp: { startFreshRecomp(rebuild: $0) },
                     onBack: { screen = .home }
                 )
             case .settings:
@@ -2543,8 +2546,11 @@ struct ContentView: View {
                 progress: recompBuildProgress,
                 log: recompBuildLog,
                 hasBuildCache: hasRecompBuildCache,
+                hasEarlierWork: hasEarlierRecompWork,
+                canBuild: recompReadiness.canBuild,
                 onCancel: { cancelRecompBuild() },
-                onClearCache: { clearRecompBuildCache() }
+                onClearCache: { clearRecompBuildCache() },
+                onStartFresh: { startFreshRecomp(rebuild: $0) }
             )
 
             Text("Cached binary: \((recompReadiness.cachedBinaryURL.path as NSString).abbreviatingWithTildeInPath)")
@@ -3198,7 +3204,7 @@ struct ContentView: View {
                     isBuildingRecomp = false
                     isCancellingRecomp = false
                     recompBuildJob = nil
-                    hasRecompBuildCache = RecompBuilder.hasBuildCache()
+                    checkEarlierRecompWork()
                     recompBuildError = job.isCancelled ? nil : err
                     if err == nil {
                         recompBuildProgress = RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!")
@@ -3229,8 +3235,42 @@ struct ContentView: View {
         } catch {
             showToast("Couldn't clear the build cache: \(error.localizedDescription)")
         }
-        hasRecompBuildCache = RecompBuilder.hasBuildCache()
+        checkEarlierRecompWork()
         refreshRecompReadiness()
+    }
+
+    private func checkEarlierRecompWork() {
+        hasRecompBuildCache = RecompBuilder.hasBuildCache()
+        hasEarlierRecompWork = RecompBuilder.hasEarlierWork()
+    }
+
+    private func startFreshRecomp(rebuild: Bool) {
+        guard !isBuildingRecomp else { return }
+        let path = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Deleting takes a while, so it shows as the first part of the build
+        isBuildingRecomp = true
+        isCancellingRecomp = false
+        recompBuildJob = nil
+        recompBuildError = nil
+        recompBuildLog = ""
+        recompBuildProgress = RecompBuildProgress(fraction: 0.0, stage: "Deleting earlier build files…")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result {
+                try RecompBuilder.deleteEarlierWork(source: path.isEmpty ? nil : URL(fileURLWithPath: path))
+            }
+            DispatchQueue.main.async {
+                isBuildingRecomp = false
+                checkEarlierRecompWork()
+                refreshRecompReadiness()
+                if case .failure(let error) = result {
+                    recompBuildError = "Couldn't delete the earlier build files: \(error.localizedDescription)"
+                } else if rebuild {
+                    buildAppleSiliconRecomp()
+                } else {
+                    showToast("Earlier build files deleted.")
+                }
+            }
+        }
     }
 
     /// Multiplayer applies the settings the launcher saved, so save them before starting it
