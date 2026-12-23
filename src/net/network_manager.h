@@ -233,6 +233,10 @@ public:
     // a level yet, so Raz can finish jumping through the door.
     void hold_world_entry(bool held) { world_entry_held_ = held; }
     bool world_entry_held() const { return world_entry_held_; }
+    // Connected, but the host is still in the menu or watching the opening movie
+    bool waiting_for_host_level() const { return waiting_for_host_level_; }
+    // The opening movie is playing inside tick(). Frames drawn meanwhile call tick_without_game.
+    bool playing_movie() const { return playing_movie_; }
     void configure_hub_portal(bool enabled) {
         hub_warp_portal_ = enabled;
     }
@@ -439,6 +443,10 @@ private:
     bool lan_broadcast_enabled_ = true;
     bool skip_intro_ = false;
     bool world_entry_held_ = false;
+    bool waiting_for_host_level_ = false;
+    bool playing_movie_ = false;
+    float story_wait_sec_ = 0.0f;
+    std::string last_played_level_;      // the last level that wasn't a menu
     bool keep_cutscenes_ = true;
     bool unlock_all_powers_ = false;
     bool unlock_all_items_ = false;
@@ -461,7 +469,7 @@ private:
     std::string last_published_boss_hud_;
     std::string last_published_hit_by_;
     bool hub_warp_portal_ = true;
-    bool show_story_intro_ = false;
+    bool show_story_intro_ = true;
     bool story_intro_played_ = false;
     bool free_roam_override_ = false;
     bool loaded_from_save_ = false;

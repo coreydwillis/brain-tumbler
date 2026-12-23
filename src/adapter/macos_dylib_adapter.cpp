@@ -578,6 +578,14 @@ public:
         do_string(L, cmd.c_str());
     }
 
+    void stage_story(const std::vector<WorldEvent>& story) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, "__psycoop_staged_story = {} __psycoop_staged_count = 0");
+        for (const auto& ev : story) do_string(L, format_stage_story_lua(ev).c_str());
+    }
+
     std::vector<NpcSyncEntry> read_local_npc_states() override {
         lua_State* L = active_lua_state();
         if (!L) return {};
@@ -863,6 +871,18 @@ static void tick_from_macos_loop() {
         return;
     }
     auto& s = rt();
+    // The opening movie plays inside our tick and draws its own frames, and timers can run too. This
+    // thread already holds the lock.
+    static bool in_tick = false;
+    if (in_tick) {
+        const auto movie_now = std::chrono::steady_clock::now();
+        const float movie_dt = std::chrono::duration<float>(movie_now - s.last_frame).count();
+        if (s.net.playing_movie() && movie_dt >= 0.005f) {
+            s.last_frame = movie_now;
+            s.net.tick_without_game(movie_dt);
+        }
+        return;
+    }
     std::lock_guard<std::mutex> lock(s.tick_mutex);
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::chrono::duration<float>(now - s.last_frame).count();
@@ -870,6 +890,10 @@ static void tick_from_macos_loop() {
         return;
     }
     s.last_frame = now;
+    struct InTick {
+        InTick() { in_tick = true; }
+        ~InTick() { in_tick = false; }
+    } const in_this_tick;
     static bool s_logged_first_tick = false;
     if (!s_logged_first_tick) {
         s_logged_first_tick = true;
@@ -977,7 +1001,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     }
     tick_from_macos_loop();
 
-    if (pthread_main_np()) {
+    if (pthread_main_np() && !s.net.playing_movie()) {
         std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
         if (lock.owns_lock()) {
             using CgKeyStateFn = bool (*)(int, std::uint16_t);

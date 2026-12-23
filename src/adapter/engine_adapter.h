@@ -55,6 +55,8 @@ public:
     // Live co-op world event synchronization (Global:save, goalManager, doors/switches/enemies)
     virtual std::vector<WorldEvent> drain_local_world_events() { return {}; }
     virtual void apply_remote_world_event(const WorldEvent& /*ev*/) {}
+    // The story's saved values, for the next warp_to_level to put in place before the level loads
+    virtual void stage_story(const std::vector<WorldEvent>& /*story*/) {}
 
     // Area-Host authoritative NPC & enemy movement/animation sync
     virtual std::vector<NpcSyncEntry> read_local_npc_states() { return {}; }
