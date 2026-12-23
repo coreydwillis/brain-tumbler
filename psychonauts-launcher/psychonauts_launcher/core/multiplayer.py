@@ -6,6 +6,7 @@ controller settings are the same with multiplayer on or off.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -21,9 +22,17 @@ def find_multiplayer(launcher_dir: Path = LAUNCHER_DIR) -> Path | None:
     return None
 
 
-def launch(program: Path, game_dir: str | Path) -> subprocess.Popen:
-    """Starts Psychonauts on the multiplayer menu."""
+def launch(program: Path, game_dir: str | Path, host_file: Path | None = None, password: str = "") -> subprocess.Popen:
+    """Starts Psychonauts on the multiplayer menu, or hosting with a setup when there's a `host_file`.
+
+    The password goes in the environment, so it's never in a file or in the list of running programs."""
+    command = [str(program), "--game-dir", str(game_dir)]
+    env = {key: value for key, value in os.environ.items() if key not in ("PSYCOOP_HOST_FILE", "PSYCOOP_HOST_PASSWORD")}
+    if host_file is not None:
+        command += ["--host", str(host_file)]
+        if password:
+            env["PSYCOOP_HOST_PASSWORD"] = password
     return subprocess.Popen(
-        [str(program), "--game-dir", str(game_dir)],
+        command, env=env,
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
     )
