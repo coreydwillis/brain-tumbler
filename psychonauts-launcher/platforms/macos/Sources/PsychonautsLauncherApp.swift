@@ -1404,7 +1404,7 @@ enum MacLauncherCore {
         try? (written.joined(separator: "\n") + "\n").write(to: manifestURL, atomically: true, encoding: .utf8)
     }
 
-    private static func splitShellArgs(_ raw: String) -> [String] {
+    static func splitShellArgs(_ raw: String) -> [String] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var args: [String] = []
