@@ -1324,7 +1324,7 @@ void CoopNetworkManager::stop() {
     }
     if (connected_ && role_ == NetworkRole::Host) {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
         w.write_u8(0); // peer_idx 0 = Host shutting down lobby
         w.finalize_header();
         // Send 3 copies for UDP delivery reliability so joiners react instantly
@@ -1335,7 +1335,7 @@ void CoopNetworkManager::stop() {
         }
     } else if (connected_ && role_ == NetworkRole::Client) {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, local_global_index_, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, local_global_index_, 0});
         w.write_u8(local_global_index_);
         w.finalize_header();
         for (int rep = 0; rep < 3; ++rep) send_now_to_host(w.bytes());
@@ -2059,7 +2059,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                             ++n;
                         }
                         PacketWriter w;
-                        w.write_header(PacketHeader{0x5043, 1, PacketType::NpcStateBatch, local_global_index_, 0});
+                        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::NpcStateBatch, local_global_index_, 0});
                         w.write_string(last_local_level_);
                         w.write_u8(static_cast<std::uint8_t>(n));
                         for (std::size_t k = 0; k < n; ++k) {
@@ -2242,7 +2242,7 @@ void CoopNetworkManager::publish_saved_progression(const SavedProgression& delta
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::SavedDelta, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SavedDelta, local_global_index_, 0});
     w.write_saved(saved_);
     w.finalize_header();
 
@@ -2266,7 +2266,7 @@ bool CoopNetworkManager::publish_entity_state(const EntityState& state) {
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::EntitySnapshot, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::EntitySnapshot, local_global_index_, 0});
     w.write_entity_state(state);
     w.finalize_header();
 
@@ -2299,7 +2299,7 @@ bool CoopNetworkManager::publish_collected_entity(const std::string& level_code,
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::EntitySnapshot, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::EntitySnapshot, local_global_index_, 0});
     w.write_entity_state(state);
     w.finalize_header();
 
@@ -2323,7 +2323,7 @@ void CoopNetworkManager::set_local_character(CharacterId character, EngineAdapte
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::PlayerCharacter, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PlayerCharacter, local_global_index_, 0});
     w.write_u16(static_cast<std::uint16_t>(character));
     w.finalize_header();
 
@@ -2633,7 +2633,7 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
     dest.y += 25.0f;
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, 0, 0});
     w.write_string(last_local_level_);
     w.write_bool(true);
     w.write_vec3(dest);
@@ -2896,7 +2896,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         send_chat(p.owner_name + " opened a " + kind + " -> " + friendly + "! Walk up and press [E] to enter.");
     } else {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PortalAction, local_global_index_, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PortalAction, local_global_index_, 0});
         w.write_u8(1); // open
         w.write_string(cur_level);
         w.write_string(dest_code);
@@ -2918,7 +2918,7 @@ bool CoopNetworkManager::close_local_world_portal(EngineAdapter* adapter) {
         }
     } else {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PortalAction, local_global_index_, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PortalAction, local_global_index_, 0});
         w.write_u8(0); // close
         w.write_string("");
         w.write_string("");
@@ -2965,7 +2965,7 @@ bool CoopNetworkManager::drop_team_checkpoint(EngineAdapter& adapter) {
         send_chat(owner + " placed a Team Checkpoint in " + WorldRegistry::short_label(cur_level) + "! Use /returncp or F2 to warp back.");
     } else {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PortalAction, local_global_index_, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PortalAction, local_global_index_, 0});
         w.write_u8(2); // set team checkpoint
         w.write_string(cur_level);
         w.write_string("");
@@ -3023,7 +3023,7 @@ bool CoopNetworkManager::clear_team_checkpoint(EngineAdapter* adapter) {
         send_chat("Team Checkpoint cleared.");
     } else {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PortalAction, local_global_index_, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PortalAction, local_global_index_, 0});
         w.write_u8(3); // clear team checkpoint
         w.write_string("");
         w.write_string("");
@@ -3165,7 +3165,7 @@ bool CoopNetworkManager::kick_player(const std::string& query,
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
     w.write_u8(target);
     w.write_string(final_reason);
     w.finalize_header();
@@ -3268,7 +3268,7 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
     adapter.show_hud_message("[psycoopdx] Dropped psychic ping beacon! (F5)");
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::PlayerPing, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PlayerPing, local_global_index_, 0});
     w.write_string(ping.level_code);
     w.write_vec3(ping.position);
     w.finalize_header();
@@ -3554,7 +3554,7 @@ bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
         return false;
     }
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, local_global_index_, 0});
     w.write_string(last_local_level_);
     w.finalize_header();
     broadcast_from_host(w.bytes());
@@ -3574,7 +3574,7 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, local_global_index_, 0});
     w.write_string(level_code);
     w.finalize_header();
     broadcast_from_host(w.bytes());
@@ -3589,7 +3589,7 @@ void CoopNetworkManager::move_player_to(std::uint8_t target_index, const Vec3& p
         return;
     }
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, 0, 0});
     w.write_string(target.level_code);
     w.write_bool(true);
     w.write_vec3(position);
@@ -3616,7 +3616,7 @@ void CoopNetworkManager::warp_player_to_level(std::uint8_t target_index,
         return;
     }
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, 0, 0});
     w.write_string(level_code);
     w.write_bool(false); // level warp only, keep default spawn position
     w.write_vec3(Vec3{});
@@ -3638,7 +3638,7 @@ void CoopNetworkManager::send_chat(const std::string& raw_text) {
     pending_local_hud_.push_back("[" + local_name_ + "] " + text);
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::ChatMessage, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::ChatMessage, local_global_index_, 0});
     w.write_string(text);
     w.finalize_header();
 
@@ -3673,7 +3673,7 @@ bool CoopNetworkManager::send_whisper(const std::string& target_query,
     adapter.play_sound_cue("MenuLetterToggle");
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::ChatMessage, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::ChatMessage, local_global_index_, 0});
     w.write_string(text);
     w.write_u8(target);
     w.finalize_header();
@@ -3688,13 +3688,14 @@ bool CoopNetworkManager::send_whisper(const std::string& target_query,
 
 void CoopNetworkManager::send_handshake_hello() {
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeHello, 0, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
     w.write_string(local_name_);
     w.write_string(last_local_level_);
     w.write_u16(static_cast<std::uint16_t>(local_character_));
     w.write_string(password_hash_);
     w.write_u32(local_client_nonce_);
-    w.write_u8(kNetFeatureChannel);   // older hosts ignore this
+    w.write_u8(kNetFeatureChannel);
+    w.write_u16(kProtocolVersion);   // older hosts ignore this
     w.finalize_header();
     send_packet_to_host(w.bytes());
 }
@@ -3702,7 +3703,7 @@ void CoopNetworkManager::send_handshake_hello() {
 void CoopNetworkManager::send_keepalive() {
     const std::uint32_t now_ms = static_cast<std::uint32_t>(static_cast<std::uint64_t>(elapsed_sec_ * 1000.0));
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::KeepAlive, local_global_index_, 0});
     w.write_u8(0); // ping request
     w.write_u32(now_ms);
     w.finalize_header();
@@ -3716,7 +3717,7 @@ void CoopNetworkManager::send_keepalive() {
 
 void CoopNetworkManager::send_level_change(const std::string& level_code) {
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::PlayerLevelChange, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PlayerLevelChange, local_global_index_, 0});
     w.write_string(level_code);
     w.finalize_header();
 
@@ -3764,7 +3765,7 @@ void CoopNetworkManager::send_local_snapshot(const PlayerState& state) {
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::PlayerSnapshot, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PlayerSnapshot, local_global_index_, 0});
     w.write_player_state(state);
     w.finalize_header();
 
@@ -3779,7 +3780,7 @@ void CoopNetworkManager::send_sync_snapshot_to_peer(std::uint8_t target_index) {
     auto send_table = [this, target_index](std::uint8_t table_id, const SyncTable& table) {
         for (const auto& change : table.snapshot_all()) {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::SyncTableDelta, 0, 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SyncTableDelta, 0, 0});
             w.write_u8(table_id);
             w.write_sync_change(change);
             w.finalize_header();
@@ -4059,7 +4060,7 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
     }
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::WorldEvent, local_global_index_, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WorldEvent, local_global_index_, 0});
     w.write_u8(static_cast<std::uint8_t>(ev.kind));
     w.write_string(ev.scope);
     w.write_string(ev.key);
@@ -4088,7 +4089,7 @@ void CoopNetworkManager::send_world_events_to_peer(std::uint8_t target_index) {
         if (it == world_events_.end()) continue;
         const WorldEvent& ev = it->second;
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::WorldEvent, 0, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WorldEvent, 0, 0});
         w.write_u8(static_cast<std::uint8_t>(ev.kind));
         w.write_string(ev.scope);
         w.write_string(ev.key);
@@ -4105,7 +4106,7 @@ void CoopNetworkManager::send_level_entities_to_peer(std::uint8_t target_index, 
     }
     for (const auto& ent : entity_store_.list_for_level(level_code)) {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::EntitySnapshot, 0, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::EntitySnapshot, 0, 0});
         w.write_entity_state(ent);
         w.finalize_header();
         send_packet_to_peer(target_index, w.bytes());
@@ -4116,7 +4117,7 @@ void CoopNetworkManager::flush_dirty_sync_tables() {
     auto send_changes = [this](std::uint8_t table_id, const std::vector<SyncChange>& changes) {
         for (const auto& change : changes) {
             PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::SyncTableDelta, local_global_index_, 0});
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SyncTableDelta, local_global_index_, 0});
             w.write_u8(table_id);
             w.write_sync_change(change);
             w.finalize_header();
@@ -4195,7 +4196,7 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
 
     if (notify_others && role_ == NetworkRole::Host) {
         PacketWriter w;
-        w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
         w.write_u8(peer_index);
         w.finalize_header();
         broadcast_from_host(w.bytes(), peer_index);
@@ -4563,7 +4564,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (!r.ok()) return;
                 if (is_pong == 0) {
                     PacketWriter w;
-                    w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, local_global_index_, 0});
+                    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::KeepAlive, local_global_index_, 0});
                     w.write_u8(1); // pong reply
                     w.write_u32(ts_ms);
                     if (role_ == NetworkRole::Host) {
@@ -4675,7 +4676,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             auto send_reject = [&](const std::string& reason) {
                 PacketWriter rw;
-                rw.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeReject, 0, 0});
+                rw.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeReject, 0, 0});
                 rw.write_string(reason);
                 rw.write_u32(client_nonce);
                 rw.finalize_header();
@@ -4685,6 +4686,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     transport_.send_to(dgram.from, rw.bytes());
                 }
             };
+            // Versions up to 2.0 don't send theirs, and they show the reason too
+            if (const std::uint16_t version = r.remaining() >= 2 ? r.read_u16() : std::uint16_t{1}; version != kProtocolVersion) {
+                send_reject(version_mismatch(version, kProtocolVersion));
+                return;
+            }
             if (!password_hash_.empty()) {
                 // Under PsyNet 2 (relay_enabled_), dgram.from.ip is the 16-byte peer link.id
                 // bound to the encrypted channel rather than attacker-controlled client_nonce.
@@ -4822,7 +4828,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             for (std::uint8_t target = 1; target < kMaxPlayers; ++target) {
                 if (!players[target].connected || (same_connection && target != assigned)) continue;
                 PacketWriter w;
-                w.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeWelcome, 0, 0});
+                w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeWelcome, 0, 0});
                 w.write_u8(target);
                 w.write_saved(saved_);
                 std::uint8_t count = 0;
@@ -4839,7 +4845,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     w.write_string(p.level_code);
                 }
                 w.write_u32(peer_client_nonces_[target]);
-                if (channels_[target].active()) w.write_u8(kNetFeatureChannel);
+                w.write_u8(channels_[target].active() ? kNetFeatureChannel : std::uint8_t{0});
+                w.write_u16(kProtocolVersion);
                 w.finalize_header();
                 // The Welcome that answers a Hello opens the channel, so it can't go through it.
                 if (target == assigned) send_now_to_peer(target, w.bytes());
@@ -4893,12 +4900,25 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             const std::uint8_t features = r.remaining() >= 1 ? r.read_u8() : std::uint8_t{0};
 
+            const std::uint16_t host_version = r.remaining() >= 2 ? r.read_u16() : std::uint16_t{1};
+
             const bool was_connected = connected_;
             // Over relay, never adopt another peer's slot assignment during initial handshake!
             if (relay_enabled_ && target_nonce != 0 && local_client_nonce_ != 0 && target_nonce != local_client_nonce_) {
                 if (!was_connected) {
                     return;
                 }
+            }
+            if (!was_connected && host_version != kProtocolVersion) {
+                // Versions up to 2.0 let anyone in, so leave again
+                PacketWriter bye;
+                bye.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, assigned, 0});
+                bye.write_u8(assigned);
+                bye.finalize_header();
+                for (int rep = 0; rep < 3; ++rep) send_now_to_host(bye.bytes());
+                last_disconnect_reason_ = version_mismatch(kProtocolVersion, host_version);
+                cleanup_to_main_menu(adapter, "[psycoopdx] Can't join: " + last_disconnect_reason_, "AlertDefault");
+                return;
             }
             if (!was_connected) {
                 const bool bundled = (features & kNetFeatureChannel) && target_nonce != 0 && target_nonce == local_client_nonce_;
@@ -5129,7 +5149,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host) {
                 // Relay the clamped values, so peers never see out-of-range progression.
                 PacketWriter relay;
-                relay.write_header(PacketHeader{0x5043, 1, PacketType::SavedDelta, hdr.sender_global_index, 0});
+                relay.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SavedDelta, hdr.sender_global_index, 0});
                 relay.write_saved(incoming);
                 relay.finalize_header();
                 broadcast_from_host(relay.bytes(), hdr.sender_global_index);
