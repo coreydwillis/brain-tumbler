@@ -609,6 +609,15 @@ enum RecompBuilder {
         proc.arguments = [runtimeGameDir.path, saves.path] + extraArgs
         proc.currentDirectoryURL = runtimeGameDir
         proc.environment = env
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/BrainTumbler", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let logURL = logsDir.appendingPathComponent("recomp.log")
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        if let logHandle = try? FileHandle(forWritingTo: logURL) {
+            proc.standardOutput = logHandle
+            proc.standardError = logHandle
+        }
         try proc.run()
         return proc.processIdentifier
     }
