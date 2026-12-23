@@ -52,6 +52,57 @@ struct RecompReadiness: Equatable {
     }
 }
 
+struct RecompBuildProgress: Equatable, Sendable {
+    var fraction: Double
+    var stage: String
+
+    static let idle = RecompBuildProgress(fraction: 0.0, stage: "")
+    static let starting = RecompBuildProgress(fraction: 0.02, stage: "Starting Apple Silicon build…")
+
+    /// Advances build progress from a single log line emitted by RecompBuilder / build_recomp.sh / CMake.
+    static func advance(from line: String, current: RecompBuildProgress) -> RecompBuildProgress {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return current }
+
+        var next = current
+        if trimmed.contains("Downloading portable CMake") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.05), stage: "Downloading portable CMake…")
+        } else if trimmed.contains("Preparing psychonauts-decomp") || trimmed.contains("Fetching pinned psychonauts-decomp") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.10), stage: "Fetching psychonauts-decomp…")
+        } else if trimmed.contains("Extracting GOG offline installer") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.14), stage: "Extracting GOG offline installer…")
+        } else if trimmed.contains("Using previously extracted GOG game data") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.35), stage: "Using extracted GOG game data…")
+        } else if trimmed.hasSuffix("... OK.") || trimmed.hasPrefix("- \"") {
+            if current.fraction >= 0.14 && current.fraction < 0.35 {
+                next = RecompBuildProgress(
+                    fraction: min(0.35, current.fraction + 0.0008),
+                    stage: "Extracting GOG game files…"
+                )
+            }
+        } else if trimmed.contains("Creating local Python virtual environment") || trimmed.contains("Installing translator dependencies") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.38), stage: "Installing Python dependencies…")
+        } else if trimmed.hasPrefix("Translating ") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.42), stage: "Translating Psychonauts.exe into C…")
+        } else if trimmed.contains("Configuring and building native binary") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.50), stage: "Configuring native CMake build (SDL3)…")
+        } else if trimmed.contains("Built native recomp binary") {
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.96), stage: "Verifying & signing native binary…")
+        } else if trimmed.hasPrefix("["), let pctEnd = trimmed.range(of: "%]") {
+            let numStr = trimmed[trimmed.index(after: trimmed.startIndex)..<pctEnd.lowerBound]
+                .trimmingCharacters(in: .whitespaces)
+            if let pct = Int(numStr), (0...100).contains(pct) {
+                let mapped = 0.50 + 0.45 * (Double(pct) / 100.0)
+                next = RecompBuildProgress(
+                    fraction: max(current.fraction, mapped),
+                    stage: "Compiling native binary (\(pct)%)…"
+                )
+            }
+        }
+        return next
+    }
+}
+
 /// Manages auto-detection, local verification, automatic tool provisioning (bundled innoextract +
 /// portable universal CMake), GOG offline installer unpacking, building, and launching of the
 /// Apple Silicon static recompilation.
@@ -354,6 +405,7 @@ enum RecompBuilder {
     static func build(
         windowsSource: URL,
         onLog: @escaping @Sendable (String) -> Void,
+        onProgress: @escaping @Sendable (RecompBuildProgress) -> Void = { _ in },
         onFinish: @escaping @Sendable (String?) -> Void
     ) {
         let appSupport = defaultAppSupport()
@@ -474,15 +526,37 @@ enum RecompBuilder {
 
             do {
                 try process.run()
+                var progress = RecompBuildProgress.starting
+                onProgress(progress)
+                var lineBuffer = ""
                 let handle = pipe.fileHandleForReading
                 while true {
                     let data = handle.availableData
                     if data.isEmpty { break }
-                    onLog(String(decoding: data, as: UTF8.self))
+                    let chunk = String(decoding: data, as: UTF8.self)
+                    onLog(chunk)
+                    lineBuffer += chunk
+                    while let nl = lineBuffer.firstIndex(of: "\n") {
+                        let line = String(lineBuffer[..<nl])
+                        lineBuffer.removeSubrange(...nl)
+                        let updated = RecompBuildProgress.advance(from: line, current: progress)
+                        if updated != progress {
+                            progress = updated
+                            onProgress(progress)
+                        }
+                    }
+                }
+                if !lineBuffer.isEmpty {
+                    let updated = RecompBuildProgress.advance(from: lineBuffer, current: progress)
+                    if updated != progress {
+                        progress = updated
+                        onProgress(progress)
+                    }
                 }
                 process.waitUntilExit()
                 let exitCode = process.terminationStatus
                 if exitCode == 0 {
+                    onProgress(RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!"))
                     onFinish(nil)
                 } else {
                     onFinish("Build exited with status \(exitCode). Check the log below.")
@@ -535,6 +609,15 @@ enum RecompBuilder {
         proc.arguments = [runtimeGameDir.path, saves.path] + extraArgs
         proc.currentDirectoryURL = runtimeGameDir
         proc.environment = env
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/BrainTumbler", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let logURL = logsDir.appendingPathComponent("recomp.log")
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        if let logHandle = try? FileHandle(forWritingTo: logURL) {
+            proc.standardOutput = logHandle
+            proc.standardError = logHandle
+        }
         try proc.run()
         return proc.processIdentifier
     }

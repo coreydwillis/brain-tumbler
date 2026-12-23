@@ -316,6 +316,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
         engine_group.add(self.recomp_status_row)
+
+        self.recomp_progress_bar = Gtk.ProgressBar(
+            show_text=True,
+            margin_top=6,
+            margin_bottom=6,
+            visible=False,
+        )
+        engine_group.add(self.recomp_progress_bar)
         launch_page.add(engine_group)
         self._refresh_recomp_ui()
 
@@ -1329,16 +1337,37 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not src_text or self._recomp_building:
             return
         self._recomp_building = True
+        self.recomp_progress_bar.set_fraction(0.02)
+        self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
+        self.recomp_progress_bar.set_visible(True)
         self._refresh_recomp_ui()
+
+        def update_progress(frac: float, stage: str) -> bool:
+            pct = int(round(max(0.0, min(1.0, frac)) * 100))
+            self.recomp_progress_bar.set_fraction(max(0.0, min(1.0, frac)))
+            self.recomp_progress_bar.set_text(f"{stage} ({pct}%)")
+            self.recomp_status_row.set_subtitle(stage)
+            return False
+
         def worker() -> None:
-            ok, msg = recomp.build_recomp_local(Path(src_text))
+            ok, msg = recomp.build_recomp_local(
+                Path(src_text),
+                on_progress=lambda f, s: GLib.idle_add(update_progress, f, s),
+            )
             GLib.idle_add(done, ok, msg)
+
         def done(ok: bool, msg: str) -> bool:
             self._recomp_building = False
+            if ok:
+                self.recomp_progress_bar.set_fraction(1.0)
+                self.recomp_progress_bar.set_text("Linux Recomp build complete! (100%)")
+            else:
+                self.recomp_progress_bar.set_visible(False)
             self._refresh_recomp_ui()
             self._refresh_home_status()
             self.toast_overlay.add_toast(Adw.Toast.new("Linux Recomp build finished!" if ok else f"Build failed: {msg}"))
             return False
+
         threading.Thread(target=worker, daemon=True).start()
 
     def _show_tab(self, index: int) -> None:

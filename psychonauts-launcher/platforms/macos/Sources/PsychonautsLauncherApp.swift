@@ -1874,6 +1874,7 @@ struct ContentView: View {
     @State private var windowsGameDir = ""
     @State private var recompReadiness = RecompBuilder.readiness(windowsGameDir: nil)
     @State private var isBuildingRecomp = false
+    @State private var recompBuildProgress = RecompBuildProgress.idle
     @State private var recompBuildLog = ""
     @State private var recompBuildError: String? = nil
     @State private var pendingRecompCheck: DispatchWorkItem?
@@ -1970,6 +1971,7 @@ struct ContentView: View {
                     windowsGameDir: $windowsGameDir,
                     recompReadiness: recompReadiness,
                     isBuildingRecomp: isBuildingRecomp,
+                    recompBuildProgress: recompBuildProgress,
                     recompBuildLog: recompBuildLog,
                     recompStatusIcon: recompStatusIcon,
                     recompStatusColor: recompStatusColor,
@@ -2501,14 +2503,26 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if isBuildingRecomp {
-                    ProgressView().controlSize(.small)
-                }
                 Button(recompReadiness.hasCachedBinary ? "Rebuild Apple Silicon" : "Build Apple Silicon Version") {
                     buildAppleSiliconRecomp()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(isBuildingRecomp || !recompReadiness.canBuild)
+            }
+
+            if isBuildingRecomp {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(recompBuildProgress.stage.isEmpty ? "Building Apple Silicon version…" : recompBuildProgress.stage)
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Text("\(Int((recompBuildProgress.fraction * 100).rounded()))%")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: min(max(recompBuildProgress.fraction, 0.0), 1.0), total: 1.0)
+                        .progressViewStyle(.linear)
+                }
             }
 
             Text("Cached binary: \((recompReadiness.cachedBinaryURL.path as NSString).abbreviatingWithTildeInPath)")
@@ -3148,6 +3162,7 @@ struct ContentView: View {
         recompBuildError = nil
         recompBuildLog = "Starting native Apple Silicon recompilation...\n"
         let dirURL = URL(fileURLWithPath: trimmed)
+        recompBuildProgress = .starting
         RecompBuilder.build(
             windowsSource: dirURL,
             onLog: { chunk in
@@ -3158,10 +3173,18 @@ struct ContentView: View {
                     }
                 }
             },
+            onProgress: { progress in
+                DispatchQueue.main.async {
+                    recompBuildProgress = progress
+                }
+            },
             onFinish: { err in
                 DispatchQueue.main.async {
                     isBuildingRecomp = false
                     recompBuildError = err
+                    if err == nil {
+                        recompBuildProgress = RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!")
+                    }
                     refreshRecompReadiness()
                     if let err {
                         showToast("Apple Silicon build failed: \(err)")
