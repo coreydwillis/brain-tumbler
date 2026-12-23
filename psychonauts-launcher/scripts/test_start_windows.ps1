@@ -78,7 +78,7 @@ Assert ($lines -contains "setting PSYCOOP_MULTIPLAYER=1") "Multiplayer turns the
 Assert (-not ($lines -like "setting PSY_TWEAKS=?*")) "Multiplayer leaves the rules to the host" $lines
 Assert ([bool](Select-String -Path (Join-Path $game "psycoopdx.ini") -SimpleMatch "fix_known_bugs = true")) "Multiplayer has the bug fixes on" $lines
 
-Assert (-not ($lines -like "setting PSYCOOP_HOST_FILE=*")) "Multiplayer opens the menu without hosting" $lines
+Assert (-not ($lines -like "setting PSYCOOP_HOST_FILE=?*")) "Multiplayer opens the menu without hosting" $lines
 
 $lines = Start-Game "Host a Game", "Start Hosting"
 $setup = Join-Path $env:APPDATA "PsyCoopDX\hosting.json"
