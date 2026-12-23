@@ -32,7 +32,7 @@ function Start-Game([string[]]$buttons) {
             $window = $ui::RootElement.FindFirst($tree::Children, $mine)
             if ($window) {
                 $found = $window.FindAll($tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
-                    Where-Object { $_.Current.Name -eq $button -and $_.Current.NativeWindowHandle } | Select-Object -First 1
+                    Where-Object { $_.Current.Name -eq $button -and $_.Current.NativeWindowHandle }
             }
         }
         if (-not $found) {
@@ -45,7 +45,12 @@ function Start-Game([string[]]$buttons) {
             }
             throw "The $button button didn't appear"
         }
-        $null = [Native.Window]::PostMessage([IntPtr]$found.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
+        # The app's own small buttons take the space bar, and a label with the same name ignores it
+        foreach ($match in @($found)) {
+            $window = [IntPtr]$match.Current.NativeWindowHandle
+            if ($button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
+            else { $null = [Native.Window]::PostMessage($window, 0x100, [IntPtr]0x20, [IntPtr]::Zero) } # WM_KEYDOWN
+        }
         }
         for ($i = 0; $i -lt 60 -and -not (Test-Path $report); $i++) { Start-Sleep -Milliseconds 500 }
         if (-not (Test-Path $report)) {
