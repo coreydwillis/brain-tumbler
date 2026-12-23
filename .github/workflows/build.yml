@@ -116,6 +116,10 @@ jobs:
           psycoopdx-launcher --help
           test -x /usr/bin/psychonauts-launcher
           test -f /usr/share/psycoopdx/libpsycoopdx.so
+          sudo apt-get install -y xvfb xauth dbus-x11
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 scripts/test_start_linux.py /usr/share
+          sudo apt-get remove -y psychonauts-launcher
+          if [ -e /usr/bin/psychonauts-launcher ] || [ -e /usr/share/psycoopdx ]; then echo "Files left behind after removing the package"; exit 1; fi
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
       - name: Run the Python tests
         run: python3 -m unittest discover -s tests -v
