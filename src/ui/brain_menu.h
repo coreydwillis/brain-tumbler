@@ -719,7 +719,7 @@ private:
                 out.push_back({std::string("Sort: ") + kSortLabels[online_sort_], "< >", Action::CycleSort});
                 for (const std::size_t i : visible_online()) {
                     const auto& room = online_games_.rooms[i];
-                    out.push_back({(is_favorite(listed_room(room)) ? "* " : "") + room_label(room), room_badge(room.compatible, room.players, room.capacity),
+                    out.push_back({(is_favorite(listed_room(room)) ? "* " : "") + room_label(room), room_badge(room.compatible(), room.players, room.capacity),
                                    Action::JoinOnline, i});
                 }
             } else {
@@ -727,7 +727,7 @@ private:
                     const auto& lobby = lan_games_[i].lobby;
                     const std::string name = lobby.server_name.empty() ? lobby.host_name + "'s Lobby" : lobby.server_name;
                     out.push_back({name + (lobby.has_password ? "  (password)" : ""),
-                                   room_badge(true, lobby.player_count, lobby.max_players), Action::JoinLan, i});
+                                   room_badge(lobby.version == kProtocolVersion, lobby.player_count, lobby.max_players), Action::JoinLan, i});
                 }
             }
             out.push_back({"Help", "", Action::OpenHelp});
@@ -1128,7 +1128,7 @@ private:
     std::string saved_room_badge(const SavedRoom& room) const {
         if (room.host != cfg_.relay_host || room.port != cfg_.relay_port) return "OTHER SERVER";
         for (const auto& r : online_games_.rooms) {
-            if (r.room_code == room.code) return room_badge(r.compatible, r.players, r.capacity);
+            if (r.room_code == room.code) return room_badge(r.compatible(), r.players, r.capacity);
         }
         return online_loaded_ && online_games_.reachable ? "NOT LISTED" : "";
     }
@@ -1348,8 +1348,8 @@ private:
             break;
         case Action::JoinOnline: {
             const auto& room = online_games_.rooms[row.index];
-            if (!room.compatible) {
-                error_ = "This room uses a different version of PsyCoopDX.";
+            if (!room.compatible()) {
+                error_ = version_mismatch(kProtocolVersion, room.version);
                 adapter.play_sound_cue("AlertDefault");
                 return;
             }
@@ -1357,6 +1357,11 @@ private:
             return;
         }
         case Action::JoinLan: {
+            if (lan_games_[row.index].lobby.version != kProtocolVersion) {
+                error_ = version_mismatch(kProtocolVersion, lan_games_[row.index].lobby.version);
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
             JoinTarget target;
             target.host = lan_games_[row.index].lobby.host_ip;
             target.port = lan_games_[row.index].lobby.game_port;
@@ -1890,7 +1895,7 @@ private:
         std::stable_sort(out.begin(), out.end(), [&](std::size_t a, std::size_t b) {
             const auto& x = online_games_.rooms[a];
             const auto& y = online_games_.rooms[b];
-            if (x.compatible != y.compatible) return x.compatible; // rooms you can join first
+            if (x.compatible() != y.compatible()) return x.compatible(); // rooms you can join first
             if (const bool fx = is_favorite(listed_room(x)); fx != is_favorite(listed_room(y))) return fx;
             if (online_sort_ == 0 && x.players != y.players) return x.players > y.players;
             if (online_sort_ == 2 && x.ping_ms != y.ping_ms) return x.ping_ms - 1 < y.ping_ms - 1; // unknown ones last

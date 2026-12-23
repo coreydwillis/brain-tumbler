@@ -65,7 +65,7 @@ public:
 
     void write_header(const PacketHeader& h) {
         write_u16(h.magic);
-        write_u8(h.protocol_version);
+        write_u8(h.format);
         write_u8(static_cast<std::uint8_t>(h.type));
         write_u8(h.sender_global_index);
         write_u16(h.payload_size);
@@ -227,11 +227,11 @@ public:
     PacketHeader read_header() {
         PacketHeader h;
         h.magic = read_u16();
-        h.protocol_version = read_u8();
+        h.format = read_u8();
         h.type = static_cast<PacketType>(read_u8());
         h.sender_global_index = read_u8();
         h.payload_size = read_u16();
-        if (h.magic != 0x5043 || h.protocol_version != kProtocolVersion || h.payload_size > remaining()) {
+        if (h.magic != 0x5043 || h.format != kPacketFormat || h.payload_size > remaining()) {
             ok_ = false;
         } else {
             size_ = pos_ + h.payload_size;
