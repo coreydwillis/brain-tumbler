@@ -1259,6 +1259,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         cards.append(make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
                                     lambda: self._play_from_home(multiplayer_mode=True)))
         center.append(cards)
+        self.home_cards = cards
 
         status_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         status_bar.add_css_class("bt-status-bar")
@@ -1312,16 +1313,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _play_from_home(self, multiplayer_mode: bool) -> None:
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
-            if mode == recomp.EngineMode.RECOMP:
-                self._show_settings(5)
-                self.toast_overlay.add_toast(
-                    Adw.Toast.new("Multiplayer currently uses the Native Linux engine. Switch Runtime Engine to Native Linux to play multiplayer.")
-                )
-                return
+            # Multiplayer always uses the original Linux version, also when single player uses the Recomp
             gdir = self.cfg.get("game_dir", "")
             if not is_valid_game_dir(gdir):
                 self._show_settings(5)
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new("Multiplayer needs the original Linux version of Psychonauts. Choose its folder here first.")
+                )
                 return
+            self._pause_play_buttons()
             self._save_from_ui()
             self._save_launcher_opts()
             self._save_controls_and_fixes()
@@ -1333,13 +1333,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if not self._recomp_readiness.can_launch:
                 self._show_settings(5)
                 return
+            self._pause_play_buttons()
             self._on_play()
             return
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self._show_settings(5)
             return
+        self._pause_play_buttons()
         self._on_play()
+
+    def _pause_play_buttons(self) -> None:
+        """Ignores the big buttons for a moment, so a double click doesn't start the game twice."""
+        self.home_cards.set_sensitive(False)
+        GLib.timeout_add_seconds(4, lambda: (self.home_cards.set_sensitive(True), False)[1])
 
     def _on_engine_changed(self) -> None:
         mode = recomp.EngineMode.RECOMP if self.engine_row.get_selected() == 1 else recomp.EngineMode.NATIVE

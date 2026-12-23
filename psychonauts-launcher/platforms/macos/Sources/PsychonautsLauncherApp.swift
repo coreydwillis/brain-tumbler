@@ -1642,6 +1642,10 @@ enum MacLauncherCore {
         let target = Bundle.main.bundlePath.hasSuffix(".app")
             ? URL(fileURLWithPath: Bundle.main.bundlePath)
             : URL(fileURLWithPath: "/Applications/Brain Tumbler.app")
+        // Opened from the disk image, or moved by macOS to a read-only copy because it was never put in a folder
+        if target.path.hasPrefix("/Volumes/") || target.path.contains("/AppTranslocation/") {
+            throw NSError(domain: "PsychonautsLauncher", code: 7, userInfo: [NSLocalizedDescriptionKey: "Move Brain Tumbler to your Applications folder, open it from there, and try again."])
+        }
         try await installDMG(upd, appName: "Brain Tumbler.app", target: target)
         return "Updated to Brain Tumbler \(upd.tag). Restarting…"
     }
@@ -1911,6 +1915,7 @@ struct ContentView: View {
     @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: ReleaseUpdate?
     @State private var updateError: String?
+    @State private var startingGame = false
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
@@ -1972,12 +1977,12 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
-                    multiBadge: engineKind == .recomp ? "Native Engine Only" : "Online & LAN",
+                    multiBadge: engineKind == .recomp ? "Original Mac Version" : "Online & LAN",
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: engineKind == .native && validGame,
+                    canPlayMulti: validGame,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
@@ -2015,6 +2020,7 @@ struct ContentView: View {
                 settingsShell
             }
         }
+        .overlay(alignment: .bottom) { toast }
         .onAppear {
             load()
             if let folder = Snapshot.folder {
@@ -2091,16 +2097,16 @@ struct ContentView: View {
     }
 
     private func launchFromHome(multiplayerMode: Bool) {
+        guard !startingGame else { return } // a double click would start the game twice
         if multiplayerMode {
-            if engineKind == .recomp {
-                screen = .chooseGame
-                showToast("Multiplayer currently uses the Native macOS App engine. Select Native macOS App to play multiplayer.")
-                return
-            }
+            // Multiplayer always uses the original Mac version, also when single player uses the Recomp
             guard validGame else {
                 screen = .chooseGame
+                showToast("Multiplayer needs the original Mac version of Psychonauts. Choose it here first.")
                 return
             }
+            startingGame = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { startingGame = false }
             multiplayer = true
             saveImmediate()
             playMultiplayer()
@@ -2110,6 +2116,8 @@ struct ContentView: View {
             screen = .chooseGame
             return
         }
+        startingGame = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { startingGame = false }
         if engineKind == .recomp {
             play()
         } else {
@@ -2267,54 +2275,55 @@ struct ContentView: View {
     }
 
     private var page: some View {
-        ZStack(alignment: .bottom) {
-            Form {
-                if let upd = availableUpdate {
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.accentColor)
-                            Text("Brain Tumbler \(upd.tag) is available.")
-                                .font(.subheadline.weight(.medium))
-                            Spacer()
-                            if upd.canSelfInstall {
-                                Button(isUpdating ? "Updating…" : "Install Update") {
-                                    installUpdate(upd)
-                                }
-                                .disabled(isUpdating)
-                                .buttonStyle(.borderedProminent)
-                            } else if let url = URL(string: upd.htmlURL) {
-                                Link("View Release", destination: url)
+        Form {
+            if let upd = availableUpdate {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.accentColor)
+                        Text("Brain Tumbler \(upd.tag) is available.")
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        if upd.canSelfInstall {
+                            Button(isUpdating ? "Updating…" : "Install Update") {
+                                installUpdate(upd)
                             }
+                            .disabled(isUpdating)
+                            .buttonStyle(.borderedProminent)
+                        } else if let url = URL(string: upd.htmlURL) {
+                            Link("View Release", destination: url)
                         }
-                        .padding(.vertical, 2)
                     }
-                }
-
-                switch activeTab {
-                case .display: displayTabSections
-                case .graphics: graphicsTabSections
-                case .controls: controlsTabSections
-                case .gameplay: gameplayTabSections
-                case .fixes: fixesTabSections
-                case .launch: launchTabSections
+                    .padding(.vertical, 2)
                 }
             }
-            .formStyle(.grouped)
-            .id(activeTab) // each tab opens at its top
 
-            if let msg = toastMessage {
-                Text(msg)
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                    .padding(.bottom, 14)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            switch activeTab {
+            case .display: displayTabSections
+            case .graphics: graphicsTabSections
+            case .controls: controlsTabSections
+            case .gameplay: gameplayTabSections
+            case .fixes: fixesTabSections
+            case .launch: launchTabSections
             }
+        }
+        .formStyle(.grouped)
+        .id(activeTab) // each tab opens at its top
+    }
+
+    /// A short message at the bottom of any screen
+    @ViewBuilder private var toast: some View {
+        if let msg = toastMessage {
+            Text(msg)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                .padding(.bottom, screen == .settings ? 84 : 14)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 

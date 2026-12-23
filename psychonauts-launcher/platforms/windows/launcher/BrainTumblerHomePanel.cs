@@ -33,6 +33,8 @@ namespace PsychonautsLauncher
         string statusTitle = "Ready to play";
         string statusSubtitle = "Checking your Psychonauts copy...";
         bool statusReady = false;
+        string starting;
+        readonly Timer startingTimer = new Timer { Interval = 5000 };
         Bitmap appIconBmp;
 
         // Computed DPI-scaled layout rectangles
@@ -106,6 +108,13 @@ namespace PsychonautsLauncher
             Controls.Add(btnSingle);
             Controls.Add(btnMulti);
             Controls.Add(btnChangeCopy);
+            startingTimer.Tick += (o, e) =>
+            {
+                startingTimer.Stop();
+                starting = null;
+                btnSingle.Enabled = btnMulti.Enabled = true;
+                Invalidate();
+            };
             LayoutChildren();
         }
 
@@ -132,6 +141,16 @@ namespace PsychonautsLauncher
             LayoutChildren();
         }
 
+        // Says that the game is starting, and ignores the big buttons meanwhile so it doesn't start twice
+        public void ShowStarting(string message)
+        {
+            starting = message;
+            btnSingle.Enabled = btnMulti.Enabled = false;
+            startingTimer.Stop();
+            startingTimer.Start();
+            Invalidate();
+        }
+
         public void HideUpdate()
         {
             updateShown = false;
@@ -141,6 +160,7 @@ namespace PsychonautsLauncher
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing) startingTimer.Dispose();
             if (disposing && appIconBmp != null) { appIconBmp.Dispose(); appIconBmp = null; }
             base.Dispose(disposing);
         }
@@ -315,12 +335,12 @@ namespace PsychonautsLauncher
 
                 int statusTextX = dotX + dotSize + Theme.S(14);
                 int statusTextW = Math.Max(Theme.S(100), btnChangeCopy.Left - statusTextX - Theme.S(16));
-                var stTitleSz = TextRenderer.MeasureText(g, statusTitle, fStatusTitle, Size.Empty, noPrefix);
+                var stTitleSz = TextRenderer.MeasureText(g, starting ?? statusTitle, fStatusTitle, Size.Empty, noPrefix);
                 var stSubSz = TextRenderer.MeasureText(g, statusSubtitle, fSub, Size.Empty, noPrefix);
                 int stTotalH = stTitleSz.Height + Theme.S(3) + stSubSz.Height;
                 int stY = rectStatus.Y + Math.Max(Theme.S(8), (rectStatus.Height - stTotalH) / 2);
 
-                TextRenderer.DrawText(g, statusTitle, fStatusTitle,
+                TextRenderer.DrawText(g, starting ?? statusTitle, fStatusTitle,
                     new Rectangle(statusTextX, stY, statusTextW, stTitleSz.Height + Theme.S(2)),
                     Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(g, statusSubtitle, fSub,

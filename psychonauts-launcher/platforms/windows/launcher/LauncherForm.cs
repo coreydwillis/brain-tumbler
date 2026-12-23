@@ -1468,15 +1468,15 @@ namespace PsychonautsLauncher
             }
             if (multiplayerMode)
             {
-                PlayMultiplayer();
+                if (PlayMultiplayer()) homePanel.ShowStarting("Opening the multiplayer menu...");
             }
             else
             {
-                LaunchGame();
+                if (LaunchGame()) homePanel.ShowStarting("Starting Psychonauts...");
             }
         }
 
-        void LaunchGame()
+        bool LaunchGame()
         {
             try
             {
@@ -1484,15 +1484,17 @@ namespace PsychonautsLauncher
                 Collect(out s, out f, out c, out eg, out g);
                 LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
                 statusLabel.Text = "Psychonauts launched.";
+                return true;
             }
             catch (Exception ex)
             {
                 MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+                return false;
             }
         }
 
         // Multiplayer applies the settings the launcher saved, so save them before starting it
-        void PlayMultiplayer()
+        bool PlayMultiplayer()
         {
             saveDebounce.Stop();
             SaveImmediate();
@@ -1503,10 +1505,12 @@ namespace PsychonautsLauncher
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
                 Multiplayer.Launch(exe, tbGameDir.Text.Trim());
                 statusLabel.Text = "Opening the multiplayer menu...";
+                return true;
             }
             catch (Exception ex)
             {
                 MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+                return false;
             }
         }
 
@@ -1596,6 +1600,12 @@ namespace PsychonautsLauncher
             if (!pendingUpdate.CanSelfInstall)
             {
                 OpenReleasePage();
+                return;
+            }
+            // Setup can't replace files that multiplayer is using
+            if (Process.GetProcessesByName("PsyCoopDX").Length > 0 || Process.GetProcessesByName("Psychonauts").Length > 0)
+            {
+                MessageDialog.Show(this, ProductInfo.Name, "Close Psychonauts first, then update.", Severity.Info);
                 return;
             }
             updating = true;
