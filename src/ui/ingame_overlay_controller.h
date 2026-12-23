@@ -13,9 +13,11 @@
 #include "net/network_manager.h"
 #include "net/discord_presence.h"
 #include "ui/clipboard.h"
+#include "ui/help_pages.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
 #include "ui/pad_input.h"
+#include "ui/screen_keyboard.h"
 
 #include <algorithm>
 #include <array>
@@ -77,11 +79,12 @@ public:
         else if (keys.enter || keys.space || keys.escape || keys.tab || keys.nav() || keys.mouse.clicked ||
                  keys.mouse.cancelled || keys.mouse.scroll != 0) pad_ = false;
     }
+    bool pad() const { return pad_; }
     std::string text(std::string hint) const {
         if (!pad_) return hint;
         static constexpr std::pair<const char*, const char*> kSwaps[] = {
             {"LEFT/RIGHT", "D-PAD L/R"}, {"UP/DOWN", "D-PAD"}, {"MOUSE/ARROWS", "D-PAD"}, {"CLICK/ENTER", "A"}, {"ENTER", "A"},
-            {"ESC/B", "B"}, {"ESC", "B"}, {"TAB", "Y"}};
+            {"ESC/B", "B"}, {"ESC", "B"}, {"TAB", "Y"}, {"F FAVORITE", "Y FAVORITE"}};
         for (const auto& [from, to] : kSwaps) {
             if (const auto at = hint.find(from); at != std::string::npos) hint.replace(at, std::strlen(from), to);
         }
@@ -123,7 +126,7 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
     // Where Invite on Discord goes. Without it, the row says Discord is off.
     void set_discord(DiscordPresence* discord) { discord_ = discord; }
@@ -142,7 +145,7 @@ public:
     int menu_page() const { return menu_page_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
@@ -170,10 +173,24 @@ public:
         hints_.update(keys);
         // The game's own menu came up, such as from Start on a controller. Only one menu at a time.
         if (keys.game_menu) close_panels();
-        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_;
+        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || help_open_;
         // Enter and A send or confirm typed text. In lists, Space and a left click pick too.
         const bool pad_a = (keys.pad & ~prev_.pad & kPadA) != 0;
-        const bool enter_pressed = (keys.enter && !prev_.enter) || pad_a ||
+        // A controller types with the keyboard on screen, where A picks a letter instead of sending
+        const bool pad_types = hints_.pad() && is_chat_open();
+        ScreenKeyboard::Result typed;
+        if (!pad_types) {
+            keyboard_.reset();
+        } else {
+            typed = keyboard_.tick(keys.pad, prev_.pad, dt_seconds);
+            if (typed.erase && !input_.empty()) input_.pop_back();
+            if (typed.typed && input_.size() < kMaxInputLen) input_.push_back(typed.typed);
+            if (typed.erase || typed.typed) {
+                history_cursor_ = -1;
+                reset_tab_cycle();
+            }
+        }
+        const bool enter_pressed = (keys.enter && !prev_.enter) || (pad_types ? typed.done : pad_a) ||
                                    (list_open && ((keys.space && !prev_.space) || keys.mouse.clicked));
         const bool esc_pressed = (keys.back() && !prev_.back()) || (list_open && keys.mouse.cancelled);
 
@@ -192,6 +209,7 @@ public:
             emote_wheel_open_ = false;
             char_picker_open_ = false;
             mode_picker_open_ = false;
+            help_open_ = false;
             menu_page_ = 0;
             leave_confirm_armed_ = false;
             if (net.needs_password_prompt()) {
@@ -237,10 +255,10 @@ public:
         }
         password_prompt_open_ = false;
 
-        const bool f2_pressed = keys.f2 && !prev_.f2;
+        const bool f2_pressed = (keys.f2 && !prev_.f2) || (keys.pad & ~prev_.pad & kPadSticks) != 0;
         const bool f3_pressed = keys.f3 && !prev_.f3;
         const bool slash_pressed = !keys.alt && keys.slash && !prev_.slash;
-        const bool tab_pressed = (keys.tab && !prev_.tab) || (keys.pad & ~prev_.pad & kPadY) != 0;
+        const bool tab_pressed = (keys.tab && !prev_.tab) || (!pad_types && (keys.pad & ~prev_.pad & kPadY) != 0);
         // Holding a key scrolls the menus and pickers. In chat it's one step through the history.
         const bool typing = chat_open_;
         // A direction still held from walking when a panel opened doesn't move its cursor.
@@ -433,6 +451,24 @@ public:
                     adapter.play_sound_cue("MenuPopup");
                 }
             }
+        } else if (help_open_) {
+            const auto& pages = help_pages();
+            const int total = static_cast<int>(pages[static_cast<std::size_t>(help_page_)].lines.size());
+            if (f2_pressed) {
+                help_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (esc_pressed) {
+                help_open_ = false;
+                open_menu(net, adapter);
+            } else if (left_pressed || right_pressed) {
+                const int n = static_cast<int>(pages.size());
+                help_page_ = (help_page_ + (right_pressed ? 1 : n - 1)) % n;
+                help_selected_ = 0;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (up_pressed || down_pressed) {
+                help_selected_ = (help_selected_ + (down_pressed ? 1 : total - 1)) % total;
+                adapter.play_sound_cue("MenuLetterToggle");
+            }
         } else if (menu_open_) {
             const auto actions = build_page_actions(net, gm);
             // Entries come and go, such as a vote starting. Stay on the one that was picked, so
@@ -536,7 +572,7 @@ public:
 
 private:
     void close_panels() {
-        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = false;
+        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = help_open_ = false;
         leave_confirm_armed_ = false;
         input_.clear();
         reset_tab_cycle();
@@ -638,6 +674,7 @@ private:
         CopyInvite,
         CopyCode,
         ToggleInvitePassword,
+        OpenHelp,
     };
 
     struct MenuAction {
@@ -663,7 +700,7 @@ private:
             case A::OpenChat: case A::QuickEmote: case A::DropPing: case A::WarpToTeammate: case A::ToggleSpectate:
             case A::NextSpectateTarget:
                 return kPlayPage * 10 + 3;
-            case A::SaveCoopProgress: case A::Unstuck: case A::LeaveMultiplayer:
+            case A::SaveCoopProgress: case A::Unstuck: case A::OpenHelp: case A::LeaveMultiplayer:
                 return kPlayPage * 10 + 4;
             case A::InviteDiscord: case A::CopyInvite: case A::CopyCode: case A::ShowInvite:
                 return kInvitePage * 10;
@@ -757,6 +794,7 @@ private:
             case A::NextSpectateTarget: return "Watch the next player in this map.";
             case A::SaveCoopProgress: return "Saves the group's story progress on this computer.";
             case A::Unstuck: return "Moves you to a safe spot when you're stuck.";
+            case A::OpenHelp: return "How to play, the hotkeys, chat commands and what each mode is.";
             case A::LeaveMultiplayer:
                 if (leave_confirm_armed_) return "Pick it once more to leave.";
                 return host ? "Back to the main menu. This closes the game for everyone in it." : "Back to the main menu. The others keep playing.";
@@ -1146,6 +1184,7 @@ private:
             }
         }
 
+        items.push_back({MenuActionId::OpenHelp, "Help", ""});
         items.push_back({MenuActionId::LeaveMultiplayer, leave_confirm_armed_ ? "CONFIRM: Leave the Game" : "Leave the Game", kLeaveKey});
         return items;
     }
@@ -1332,6 +1371,13 @@ private:
             case MenuActionId::Unstuck:
                 net.unstuck_local_player(adapter);
                 menu_open_ = false;
+                break;
+            case MenuActionId::OpenHelp:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                help_open_ = true;
+                help_selected_ = 0;
+                adapter.play_sound_cue("MenuPopup");
                 break;
             case MenuActionId::ToggleReady:
                 net.toggle_local_ready(adapter);
@@ -2067,6 +2113,7 @@ private:
                                            : net.password_prompt_reason();
             st.recent_lines.push_back(reason);
             st.hint_line = "TYPE PASSWORD | ENTER RECONNECT | ESC CANCEL";
+            show_keyboard(st);
             return st;
         }
         st.open = chat_open_;
@@ -2132,7 +2179,15 @@ private:
         for (std::size_t i = start; i < log.size(); ++i) {
             st.recent_lines.push_back(log[i].sender_name + ": " + log[i].text);
         }
+        show_keyboard(st);
         return st;
+    }
+
+    void show_keyboard(ChatOverlayState& st) const {
+        if (!hints_.pad()) return;
+        if (st.recent_lines.size() > 1) st.recent_lines.erase(st.recent_lines.begin(), st.recent_lines.end() - 1);
+        for (auto& line : keyboard_.lines()) st.recent_lines.push_back(std::move(line));
+        st.hint_line = ScreenKeyboard::kHint;
     }
 
     QuickMenuOverlayState build_menu_state(const CoopNetworkManager& net,
@@ -2222,6 +2277,25 @@ private:
             }
             return st;
         }
+        if (help_open_) {
+            const auto& pages = help_pages();
+            const auto& page = pages[static_cast<std::size_t>(help_page_)];
+            const std::string& about = page.lines[static_cast<std::size_t>(help_selected_)].about;
+            st.open = true;
+            st.show_row_numbers = false;
+            st.steady = true;
+            st.title = "HELP";
+            st.subtitle = about.empty() ? page.title : about;
+            st.footer_hint = "LEFT/RIGHT TAB | UP/DOWN SCROLL | ESC BACK";
+            for (const auto& p : pages) st.tabs.push_back(p.tab);
+            st.tab_index = help_page_;
+            st.selected_index = help_selected_;
+            for (const auto& line : page.lines) {
+                st.items.push_back(line.text);
+                st.shortcuts.push_back(line.badge);
+            }
+            return st;
+        }
         st.open = menu_open_;
         if (!menu_open_) {
             return st;
@@ -2268,6 +2342,10 @@ private:
     bool menu_open_ = false;
     bool portal_picker_open_ = false;
     bool char_picker_open_ = false;
+    bool help_open_ = false;
+    int help_page_ = 0;
+    int help_selected_ = 0;
+    ScreenKeyboard keyboard_;
     int char_picker_selected_ = 0;
     bool emote_wheel_open_ = false;
     int emote_wheel_selected_ = 0;

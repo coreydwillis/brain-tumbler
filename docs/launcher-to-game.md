@@ -33,7 +33,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Lobby Name | Host > Room Name |
 | Lobby Password | Host > Password |
 | UDP Port | Options > Game Port |
-| Room Code, Random Code | The room gets a new code each time. Choosing your own code is **not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)) |
+| Room Code, Random Code | Host > Room Code. It gets a new code each time unless you set one |
 | Copy Invite | In a game: the quick menu's Show Room Code, or `/invite` |
 | Co-op Save Slot | Host > Rules > Save Slot |
 | Unlock All 8 PSI Powers, Key Items, Free-Roam Override, Story Intro | Host > Rules |
@@ -51,7 +51,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | :--- | :--- |
 | Public online lobbies, Refresh | Join opens on them and refreshes by itself |
 | Filter Lobbies | Join > Search and Show |
-| Ping column | **Not in the game yet** ([#140](https://github.com/coreydwillis/brain-tumbler/issues/140)) |
+| Ping column | The top line of the online list shows the server's ping, as the launchers' column did |
 | Room code, invite code, IP:port, Paste | Join > Join by Code |
 | Lobby password | The game asks when a room needs one |
 | LAN lobbies | Join > Switch to Local Games |
@@ -65,8 +65,8 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Show Teammate & Objective Radar, Compact HUD | Options |
 | Keep my IP private | Options > Keep My IP Private |
 | Discord status and Join buttons | Options |
-| Custom PsyNet Server, Recent Relays | Options > PsyNet Server. A list of recent servers is **not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)) |
-| Test relay latency | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)) |
+| Custom PsyNet Server, Recent Relays | Options > PsyNet Server, with the last five |
+| Test relay latency | Options > PsyNet Server shows each one's ping |
 | Start Local Relay | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)). `psycoop_relay` runs one by hand |
 | Open Lua Mods Folder | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)). Mods are in `psycoopdx_mods` in the game folder; `/mods` and `/reloadmods` in a game |
-| Guide page | Profile & Options > Help |
+| Guide page | Help, on every main panel and in the F2 menu |

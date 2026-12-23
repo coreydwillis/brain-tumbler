@@ -450,7 +450,18 @@ void test_held_key_and_player() {
 
     // Re-opening Choose a Character starts on the picked character
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 1);
+    // It's also at the top now, under Recent. Left and Right move between the groups.
+    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 0 && p.list.items.size() == all.size() + 1);
+    PSY_CHECK(p.list.items[0] == all[1].display_name && p.list.section_breaks[0] == "RECENT" && p.list.section_breaks[1] == "CAMPERS");
+    PSY_CHECK(p.game.shown.back() == all[1].id);
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.selected_index == 1);
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.section_breaks[static_cast<std::size_t>(p.list.selected_index)] == "COUNSELORS AND ASYLUM");
+    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.section_breaks[static_cast<std::size_t>(p.list.selected_index)] == "CREATURES");
+    for (int i = 0; i < 5; ++i) p.press(&OverlayKeySnapshot::left);
+    PSY_CHECK(p.list.selected_index == 0);
     p.press(&OverlayKeySnapshot::escape);
 
     // Changing the name from Profile
@@ -480,9 +491,9 @@ void test_online_choices() {
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
     p.open_door(kHostDoor);
-    // Start, Mode, Story, Rules, Who Can Join, Room Name, Password, Back. The story starts at camp, so
+    // Start, Mode, Story, Rules, Who Can Join, Room Name, Password, Help, Back. The story starts at camp, so
     // there's no world to pick. No room code: a local game.
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[3] == "Rules" && p.list.items[4] == "Who Can Join: My Network Only");
+    PSY_CHECK(p.list.items.size() == 9 && p.list.items[3] == "Rules" && p.list.items[4] == "Who Can Join: My Network Only");
     for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.subtitle.find("Local only") == 0); // the top line explains the highlighted row
     p.press(&OverlayKeySnapshot::left);
@@ -490,7 +501,7 @@ void test_online_choices() {
     p.press(&OverlayKeySnapshot::right);
     PSY_CHECK(p.list.items[4] == "Who Can Join: My Network Only");
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[4] == "Who Can Join: Anyone Online");
+    PSY_CHECK(p.list.items.size() == 10 && p.list.items[7] == "Room Code: New Each Time" && p.list.items[4] == "Who Can Join: Anyone Online");
     for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
@@ -586,7 +597,7 @@ void test_host_settings() {
         p.open_door(kHostDoor);
         PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" &&
                   p.list.items[4] == "Who Can Join: Friends I Invite" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE" &&
-                  p.list.items[7] == "Back" && p.menu.choices().invite_password);
+                  p.list.items[7] == "Room Code: New Each Time" && p.menu.choices().invite_password);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" &&
                   p.started[0].start_level == WorldRegistry::builtins().back().code && p.started[0].server_name == "camp" &&
@@ -615,7 +626,7 @@ void test_mode_and_world_pickers() {
     // Host menu groups Match, Room, and Back with section breaks
     PSY_CHECK(p.list.section_breaks.size() == p.list.items.size());
     PSY_CHECK(p.list.section_breaks[1] == "MATCH");
-    PSY_CHECK(p.list.section_breaks.back() == "-");
+    PSY_CHECK(p.list.section_breaks[p.list.section_breaks.size() - 2] == "-"); // before Help and Back
 
     // Enter on Game Mode opens the full mode picker list instead of cycling one by one
     p.press(&OverlayKeySnapshot::down);
@@ -1135,6 +1146,10 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[7] == "PsyNet Server: 127.0.0.1:9 (default)");
         p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "OPTIONS / PSYNET SERVER" && p.list.items.size() == 3 && p.list.selected_index == 1 &&
+                  p.list.items[1] == "Usual Server: 127.0.0.1:9  (in use)");
+        p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
         p.type("a:b");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.chat.open && p.chat.recent_lines[0].find("psynet.example.com") != std::string::npos);
@@ -1142,6 +1157,15 @@ void test_options_and_help() {
         p.type("psynet.example.com:4000");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.menu.choices().relay_host == "psynet.example.com" && p.menu.choices().relay_port == 4000);
+        // It stays in the list, so going back to the usual one and to it again needs no typing
+        PSY_CHECK(p.list.items.size() == 4 && p.list.selected_index == 2 && p.list.items[2] == "psynet.example.com:4000  (in use)");
+        p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "OPTIONS" && p.list.selected_index == 7 && p.menu.choices().relay_host == "127.0.0.1");
+        p.press(&OverlayKeySnapshot::enter);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "OPTIONS" && p.menu.choices().relay_host == "psynet.example.com");
 
         p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[8] == "Install v1.9.0 Next Start" && p.list.shortcuts[8] == "OFF" && p.list.items.size() == 10);
@@ -1155,10 +1179,10 @@ void test_options_and_help() {
         PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 2);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 4 && p.list.items[1] == "Hotkeys");
+        PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 5 && p.list.items[1] == "Hotkeys");
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "HELP / Hotkeys" && p.list.items[1] == "Chat and commands");
+        PSY_CHECK(p.list.title == "HELP / Hotkeys" && p.list.items[2] == "Chat and commands");
         p.press(&OverlayKeySnapshot::escape);
         PSY_CHECK(p.list.title == "HELP" && p.list.selected_index == 1);
         p.press(&OverlayKeySnapshot::escape);
@@ -1288,18 +1312,18 @@ void test_join_browser() {
     cfg.relay_port = relay.local_port();
     Player p(cfg);
     const auto wait_for_list = [&](const std::string& subtitle) {
-        for (int i = 0; i < 400 && p.list.subtitle != subtitle; ++i) {
+        for (int i = 0; i < 400 && p.list.subtitle.rfind(subtitle, 0) != 0; ++i) {
             relay.poll_once();
             p.frame();
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        PSY_CHECK(p.list.subtitle == subtitle);
+        PSY_CHECK(p.list.subtitle.rfind(subtitle, 0) == 0);
     };
 
     p.open_door(kJoinDoor);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
     PSY_CHECK(p.list.items == (std::vector<std::string>{"Switch to Local Games", "Join by Code", "Search: Everything",
-                                                        "Show: All Games", "Sort: Most Players", "Back"}));
+                                                        "Show: All Games", "Sort: Most Players", "Help", "Back"}));
     wait_for_list("No public games right now.");
 
     p.press(&OverlayKeySnapshot::enter);
@@ -1309,12 +1333,12 @@ void test_join_browser() {
     DiscoveredLobby local;
     local.server_name = "Local Camp";
     // A datagram can take a moment to arrive, so send it the way a host does, until it's seen
-    for (int i = 0; i < 40 && !(p.list.items.size() == 4 && p.list.items[2] == "Local Camp"); ++i) {
+    for (int i = 0; i < 40 && !(p.list.items.size() == 5 && p.list.items[2] == "Local Camp"); ++i) {
         PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         p.frames(2);
     }
-    PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Local Camp");
+    PSY_CHECK(p.list.items.size() == 5 && p.list.items[2] == "Local Camp");
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.chat.open && p.chat.prompt_title == "JOIN BY CODE");
@@ -1349,12 +1373,19 @@ void test_join_browser() {
     register_room("CAMP-483", "0", "Private Camp");
 
     wait_for_list("Public games on PsyNet");
-    PSY_CHECK(p.list.items.size() == 7 && p.list.items[5] == "Online Camp - Co-op Campaign, Campgrounds" &&
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[5] == "Online Camp - Co-op Campaign, Campgrounds" &&
               p.list.shortcuts[5] == "2/8 PLAYERS");
     // Lines before the games and before Back
-    PSY_CHECK(p.list.section_breaks.size() == 7 && !p.list.section_breaks[5].empty() && !p.list.section_breaks[6].empty() &&
+    PSY_CHECK(p.list.section_breaks.size() == 8 && !p.list.section_breaks[5].empty() && !p.list.section_breaks[6].empty() &&
               p.list.section_breaks[4].empty());
     PSY_CHECK(p.list.items[p.list.selected_index] == "Back");
+    p.press(&OverlayKeySnapshot::up);
+    // Help comes back to this list
+    PSY_CHECK(p.list.items[p.list.selected_index] == "Help");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "HELP" && p.list.items[3] == "What Each Mode Is");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE" && p.list.items[p.list.selected_index] == "Help");
     p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" &&
@@ -1364,6 +1395,127 @@ void test_join_browser() {
     p.frames(4);
     p.open_door(kJoinDoor);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+}
+
+// Favorite rooms come first, are marked, and stay after a restart with the rooms played in before
+void test_saved_rooms() {
+    PsyCoopRelayServer relay;
+    PSY_CHECK(relay.start(0));
+    CoopConfig cfg = base_config(27966);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = relay.local_port();
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_saved_rooms.ini").string();
+    std::remove(file.c_str());
+    MenuChoices before;
+    before.recent_rooms = {"OLD-CAMP@127.0.0.1:" + std::to_string(cfg.relay_port) + " Old Camp", "FAR-1@psynet.example.com:4000 Far",
+                           "not a room", "CAMP-5 Nowhere"};
+    PSY_CHECK(save_menu_choices(file, before));
+    UdpTransport host;
+    PSY_CHECK(host.bind(0));
+    const auto room = [&](const std::string& code, int players, const std::string& name) {
+        const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|" + std::to_string(players) +
+                                "|8|coop|CAMA|Raz|1|0|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+        PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
+        relay.poll_once();
+    };
+    room("BIG-1", 6, "Big Room");
+    room("SMALL-1", 1, "Small Room");
+    {
+        Player p(cfg, 1, file);
+        p.open_door(kJoinDoor);
+        for (int i = 0; i < 400 && p.list.items.size() < 10; ++i) {
+            relay.poll_once();
+            p.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        PSY_CHECK(p.list.items.size() == 10 && p.list.items[3] == "Favorite and Recent Rooms");
+        PSY_CHECK(p.list.items[6].rfind("Big Room", 0) == 0 && p.list.items[7].rfind("Small Room", 0) == 0);
+        PSY_CHECK(p.list.subtitle.find("Server ping ") != std::string::npos);
+        // F on a room moves it to the top, and the cursor goes with it
+        for (int i = 0; i < 7; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.footer_hint.find("F FAVORITE") != std::string::npos);
+        p.type("f");
+        PSY_CHECK(p.list.items[6].rfind("* Small Room", 0) == 0 && p.list.selected_index == 6);
+
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "JOIN A GAME / FAVORITE AND RECENT" && p.list.items.size() == 4);
+        PSY_CHECK(p.list.items[0] == "* Small Room  (SMALL-1)" && p.list.shortcuts[0] == "1/8 PLAYERS");
+        PSY_CHECK(p.list.items[1] == "Old Camp  (OLD-CAMP)" && p.list.shortcuts[1] == "NOT LISTED");
+        PSY_CHECK(p.list.items[2] == "Far  (FAR-1)" && p.list.shortcuts[2] == "OTHER SERVER");
+    }
+    {
+        Player p(cfg, 1, file);
+        p.open_door(kJoinDoor);
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[0] == "* Small Room  (SMALL-1)" && p.list.items.size() == 4);
+        // A room on another server joins through that server
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "FAR-1" && p.started[0].relay_port == 4000);
+    }
+    std::remove(file.c_str());
+}
+
+void test_room_codes() {
+    PSY_CHECK(clean_room_code(" camp-raz ") == "CAMP-RAZ" && clean_room_code("TEAM_1") == "TEAM_1");
+    for (const char* bad : {"", "abc", "1234", "PSY-0102-0304-0506", "a.b.c", "camp raz", "camp@home", "localhost"}) {
+        PSY_CHECK(!clean_room_code(bad));
+    }
+}
+
+// A controller types with the keyboard on screen. A real keyboard still works beside it.
+void test_screen_keyboard() {
+    ScreenKeyboard k;
+    PSY_CHECK(k.lines().size() == 6 && k.lines()[1].rfind("[q]", 0) == 0);
+    std::string typed;
+    const auto push = [&](std::uint32_t button) {
+        const auto out = k.tick(button, 0, 0.05f);
+        k.tick(0, button, 0.05f);
+        if (out.typed) typed.push_back(out.typed);
+        return out;
+    };
+    push(kPadA);
+    push(kPadRight);
+    push(kPadA);
+    push(kPadY);
+    PSY_CHECK(typed == "qw " && push(kPadX).erase);
+    push(kPadUp);
+    push(kPadUp); // wraps to the bottom, on Shift
+    PSY_CHECK(k.lines()[5].rfind("[SHIFT]", 0) == 0);
+    push(kPadA);
+    push(kPadLeft);
+    PSY_CHECK(k.lines()[5].find("[DONE]") != std::string::npos && push(kPadA).done);
+    push(kPadUp);
+    PSY_CHECK(k.lines()[4].find('[') != std::string::npos && k.lines()[1].find('Q') != std::string::npos);
+    k.reset();
+    // Held, a direction repeats after a moment
+    k.tick(kPadRight, 0, 0.05f);
+    for (int i = 0; i < 12; ++i) k.tick(kPadRight, kPadRight, 0.05f);
+    PSY_CHECK(k.lines()[1].find("[r]") == std::string::npos && k.lines()[1].find("[w]") == std::string::npos);
+
+    Player p(base_config(27967));
+    const auto pad = [&](std::uint32_t buttons) {
+        OverlayKeySnapshot keys;
+        keys.pad = buttons;
+        p.frame(keys);
+        p.frame();
+    };
+    p.open_door(kPlayerDoor);
+    pad(kPadDown);
+    pad(kPadA);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "YOUR NAME" && p.chat.recent_lines.size() == 7 &&
+              p.chat.hint_line == ScreenKeyboard::kHint);
+    pad(kPadX);
+    pad(kPadA);
+    PSY_CHECK(p.chat.open && p.chat.input_text == "Raq");
+    pad(kPadUp);
+    pad(kPadUp);
+    pad(kPadLeft);
+    pad(kPadA);
+    PSY_CHECK(!p.chat.open && p.menu.choices().player_name == "Raq");
 }
 
 // A mode or world this version doesn't know still shows, by the room's own word for it
@@ -1406,12 +1558,12 @@ void test_online_filter() {
     {
         Player p(cfg, 1, file);
         p.open_door(kJoinDoor);
-        for (int i = 0; i < 400 && p.list.items.size() < 9; ++i) {
+        for (int i = 0; i < 400 && p.list.items.size() < 10; ++i) {
             relay.poll_once();
             p.frame();
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        PSY_CHECK(p.list.items.size() == 9);
+        PSY_CHECK(p.list.items.size() == 10);
         // Most players first
         PSY_CHECK(p.list.items[5].rfind("Full Milkman - Hide & Seek, Milkman Conspiracy", 0) == 0);
         PSY_CHECK(p.list.shortcuts[5] == "FULL");
@@ -1420,13 +1572,13 @@ void test_online_filter() {
 
         for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down); // Show
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.items[3] == "Show: Has Room" && p.list.items.size() == 8);
-        PSY_CHECK(p.list.subtitle == "Showing 2 of 3 public games");
+        PSY_CHECK(p.list.items[3] == "Show: Has Room" && p.list.items.size() == 9);
+        PSY_CHECK(p.list.subtitle.rfind("Showing 2 of 3 public games", 0) == 0);
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.items[3] == "Show: Has Room, No Password" && p.list.items.size() == 7);
+        PSY_CHECK(p.list.items[3] == "Show: Has Room, No Password" && p.list.items.size() == 8);
         PSY_CHECK(p.list.items[5].rfind("Camp Friends", 0) == 0);
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.items[3] == "Show: All Games" && p.list.items.size() == 9);
+        PSY_CHECK(p.list.items[3] == "Show: All Games" && p.list.items.size() == 10);
 
         p.press(&OverlayKeySnapshot::down); // Sort
         p.press(&OverlayKeySnapshot::enter);
@@ -1438,17 +1590,17 @@ void test_online_filter() {
         PSY_CHECK(p.chat.open && p.chat.prompt_title == "SEARCH GAMES");
         p.type("milkman");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[2] == "Search: milkman" && p.list.items.size() == 7 && p.list.selected_index == 2);
+        PSY_CHECK(p.list.items[2] == "Search: milkman" && p.list.items.size() == 8 && p.list.selected_index == 2);
         PSY_CHECK(p.list.items[5].rfind("Full Milkman", 0) == 0);
         p.press(&OverlayKeySnapshot::enter); // every room's host is Raz, so a host search finds all three
         for (int i = 0; i < 7; ++i) p.press(&OverlayKeySnapshot::backspace);
         p.type("raz");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[2] == "Search: raz" && p.list.items.size() == 9);
+        PSY_CHECK(p.list.items[2] == "Search: raz" && p.list.items.size() == 10);
         p.press(&OverlayKeySnapshot::enter);
         p.type("zzz"); // "razzzz" matches nothing
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items.size() == 6 && p.list.subtitle == "No games match. Change Search or Show to see all 3.");
+        PSY_CHECK(p.list.items.size() == 7 && p.list.subtitle.rfind("No games match. Change Search or Show to see all 3.", 0) == 0);
     }
     {
         Player p(cfg, 1, file); // Show and Sort are saved, Search isn't
@@ -1703,6 +1855,9 @@ int main() {
     test_join_browser();
     test_room_label();
     test_online_filter();
+    test_saved_rooms();
+    test_room_codes();
+    test_screen_keyboard();
     test_host_and_join();
     test_cancel_join();
     test_other_modes();

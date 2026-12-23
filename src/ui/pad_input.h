@@ -22,6 +22,7 @@ enum PadButton : std::uint32_t {
     kPadB = 1u << 5,
     kPadX = 1u << 6,
     kPadY = 1u << 7,
+    kPadSticks = 1u << 8, // both sticks pressed in at once, which opens the quick menu
 };
 
 // How far a stick must go to count as a direction, out of 32767
@@ -106,6 +107,7 @@ public:
         if (pad.buttons & 0x2000) out |= kPadB;
         if (pad.buttons & 0x4000) out |= kPadX;
         if (pad.buttons & 0x8000) out |= kPadY;
+        if ((pad.buttons & 0x00C0) == 0x00C0) out |= kPadSticks;
         return out;
     }
     void apply(bool hide, std::uint32_t& packet, Gamepad& pad) {

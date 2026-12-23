@@ -2175,6 +2175,44 @@ int main() {
         press(right_click);
         PSY_CHECK(!overlay.is_menu_open());
 
+        // Both sticks pressed in open it from a controller. Help is in it, and B goes back to the menu.
+        press(k0);
+        OverlayKeySnapshot sticks{};
+        sticks.pad = kPadSticks;
+        press(sticks);
+        PSY_CHECK(menu_st.open && menu_st.title.rfind("HOSTING", 0) == 0);
+        press(k0);
+        OverlayKeySnapshot pad_left{};
+        pad_left.pad = kPadLeft;
+        for (int i = 0; i < 10 && menu_st.tab_index != 0; ++i) {
+            press(pad_left);
+            press(k0);
+        }
+        for (int i = 0; i < 40 && menu_st.items[static_cast<std::size_t>(menu_st.selected_index)] != "Help"; ++i) {
+            press(pad_down);
+            press(k0);
+        }
+        OverlayKeySnapshot pad_a{};
+        pad_a.pad = kPadA;
+        press(pad_a);
+        press(k0);
+        PSY_CHECK(menu_st.title == "HELP" && menu_st.tabs.size() == 4 && overlay.hides_game_keys());
+        press(pad_b);
+        press(k0);
+        PSY_CHECK(menu_st.title.rfind("HOSTING", 0) == 0);
+        press(pad_b);
+        press(k0);
+
+        // With a controller, chat shows a keyboard. A types, and only Done sends.
+        press(kchat);
+        press(k0);
+        press(pad_a);
+        press(k0);
+        PSY_CHECK(chat_st.open && chat_st.input_text == "q" && chat_st.recent_lines.size() >= 6);
+        press(pad_b);
+        press(k0);
+        PSY_CHECK(!overlay.is_chat_open());
+
         // Our menu makes way for the game's own
         press(k0);
         press(kf2);

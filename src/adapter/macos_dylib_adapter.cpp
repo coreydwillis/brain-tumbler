@@ -960,6 +960,7 @@ static std::uint32_t read_macos_pads() {
     for (const auto& [index, bit] : kButtons) {
         if (sdl.button(pad, index)) out |= bit;
     }
+    if (sdl.button(pad, 7) && sdl.button(pad, 8)) out |= kPadSticks; // SDL's left and right stick buttons
     return out;
 }
 

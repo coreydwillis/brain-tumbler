@@ -17,8 +17,10 @@
 #include "net/online_lobbies.h"
 #include "net/discord_presence.h"
 #include "ui/clipboard.h"
+#include "ui/help_pages.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/menu_rules.h"
+#include "ui/screen_keyboard.h"
 
 #include <algorithm>
 #include <array>
@@ -29,6 +31,7 @@
 #include <functional>
 #include <future>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -165,6 +168,35 @@ inline std::string random_room_code() {
     std::random_device rd;
     return std::string(kWords[rd() % std::size(kWords)]) + "-" + std::to_string(100 + rd() % 900);
 }
+
+// A room code a host can pick: 4 to 32 letters, digits, - and _, that also reads back as a room code
+// when a friend types it. Letters become capitals, so nobody has to match them.
+inline std::optional<std::string> clean_room_code(const std::string& typed) {
+    std::string code = trim_copy(typed);
+    for (char& c : code) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (code.size() < 4 || code == "LOCALHOST") return std::nullopt;
+    const auto target = parse_join_target(code, "server", 27779);
+    if (!target || target->host != "server" || target->room_code != code) return std::nullopt;
+    return code;
+}
+
+// A room the menu remembers, saved as "CODE@server:port Name"
+struct SavedRoom {
+    std::string code;
+    std::string host;
+    std::uint16_t port = 27779;
+    std::string name;
+
+    bool same(const SavedRoom& o) const { return code == o.code && host == o.host && port == o.port; }
+    std::string line() const { return code + "@" + host + ":" + std::to_string(port) + " " + name; }
+    static std::optional<SavedRoom> read(const std::string& line) {
+        const std::size_t space = line.find(' ');
+        const auto target = parse_join_target(line.substr(0, space), "", 27779);
+        if (!target || target->room_code.empty()) return std::nullopt;
+        const std::string name = space == std::string::npos ? std::string() : trim_copy(line.substr(space + 1));
+        return SavedRoom{target->room_code, target->host, target->port, name.empty() ? target->room_code : name};
+    }
+};
 
 class BrainMenu {
 public:
@@ -371,6 +403,10 @@ public:
         }
 
         if (state_ == State::Connecting && net.is_connected()) {
+            if (joining_room_) {
+                remember_room(*joining_room_);
+                joining_room_.reset();
+            }
             close_panel();
             adapter.execute_game_lua("if __psycoop_brain_menu_jump then __psycoop_brain_menu_jump() end");
             state_ = State::Jumping;
@@ -420,7 +456,8 @@ public:
             }
         } else if (is_open()) {
             if (ready) handle_keys(keys, dt, adapter);
-            if (panel_ == Panel::JoinOnline) update_online(dt);
+            if (panel_ == Panel::JoinOnline || panel_ == Panel::Rooms) update_online(dt);
+            if (panel_ == Panel::Servers) update_servers();
             if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
@@ -441,17 +478,20 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Typing, Profile, Characters, Options, Help, HelpPage };
+    enum class Panel { None, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
     // What the Typing panel is for
-    enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
+    enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
     enum class Action {
         StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
+        OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstLobbyRow = 2;  // local list: after Online Servers and Join by Code
-    static constexpr int kFirstOnlineRow = 5; // online list: also after Search, Show and Sort
+    static constexpr int kRowsAfterGames = 2; // Help and Back
+    // Online list: also after Search, Show and Sort, and Favorite and Recent Rooms once there are any
+    int first_online_row() const { return favorites_.empty() && recent_rooms_.empty() ? 5 : 6; }
     static constexpr const char* kShowLabels[] = {"All Games", "Has Room", "Has Room, No Password"};
     static constexpr const char* kSortLabels[] = {"Most Players", "Name"};
     struct Row {
@@ -536,6 +576,11 @@ private:
             if (!cfg_.lobby_password.empty() && online_) {
                 out.push_back({"Invites Include Password", cfg_.invite_password ? "ON" : "OFF", Action::ToggleInvitePassword});
             }
+            if (online_) {
+                out.push_back({"Room Code: " + (cfg_.room_code.empty() ? std::string("New Each Time") : cfg_.room_code), "",
+                               Action::EditRoomCode});
+            }
+            out.push_back({"Help", "", Action::OpenHelp});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Modes) {
             const auto& modes = GameModeManager::builtin_modes();
@@ -563,7 +608,7 @@ private:
                 out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
             }
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
-            out.push_back({"PsyNet Server: " + server_text(), "", Action::EditServer});
+            out.push_back({"PsyNet Server: " + server_text(), "", Action::OpenServers});
             if (can_install()) {
                 out.push_back({"Install " + update_.latest + " Next Start", install_asked() ? "ON" : "OFF",
                                Action::InstallNextStart});
@@ -571,11 +616,27 @@ private:
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Help) {
             for (std::size_t i = 0; i < help_pages().size(); ++i) {
-                out.push_back({help_pages()[i].first, "", Action::OpenHelpPage, i});
+                out.push_back({help_pages()[i].title, "", Action::OpenHelpPage, i});
             }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::HelpPage) {
-            for (const auto& [line, keys] : help_pages()[help_page_].second) out.push_back({line, keys, Action::Back});
+            for (const auto& line : help_pages()[help_page_].lines) out.push_back({line.text, line.badge, Action::Back});
+        } else if (panel_ == Panel::Servers) {
+            out.push_back({"Type a Server", "", Action::EditServer});
+            const std::vector<std::string> servers = server_choices();
+            for (std::size_t i = 0; i < servers.size(); ++i) {
+                out.push_back({(i == 0 ? "Usual Server: " : "") + servers[i] + (i == server_in_use() ? "  (in use)" : ""),
+                               ping_badge(servers[i]), Action::PickServer, i});
+            }
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Rooms) {
+            const std::vector<SavedRoom> rooms = saved_rooms();
+            for (std::size_t i = 0; i < rooms.size(); ++i) {
+                out.push_back({(is_favorite(rooms[i]) ? "* " : "") + rooms[i].name +
+                                   (rooms[i].name == rooms[i].code ? "" : "  (" + rooms[i].code + ")"),
+                               saved_room_badge(rooms[i]), Action::JoinSaved, i});
+            }
+            out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const bool online = panel_ == Panel::JoinOnline;
             out.push_back({online ? "Switch to Local Games" : "Switch to Online Games", "", Action::SwitchServerList});
@@ -583,11 +644,12 @@ private:
             if (online) {
                 out.push_back({"Search: " + (online_search_.empty() ? std::string("Everything") : online_search_), "",
                                Action::Search});
+                if (first_online_row() == 6) out.push_back({"Favorite and Recent Rooms", "", Action::OpenRooms});
                 out.push_back({std::string("Show: ") + kShowLabels[online_show_], "< >", Action::CycleShow});
                 out.push_back({std::string("Sort: ") + kSortLabels[online_sort_], "< >", Action::CycleSort});
                 for (const std::size_t i : visible_online()) {
                     const auto& room = online_games_.rooms[i];
-                    out.push_back({room_label(room), room_badge(room.compatible, room.players, room.capacity),
+                    out.push_back({(is_favorite(listed_room(room)) ? "* " : "") + room_label(room), room_badge(room.compatible, room.players, room.capacity),
                                    Action::JoinOnline, i});
                 }
             } else {
@@ -598,6 +660,7 @@ private:
                                    room_badge(true, lobby.player_count, lobby.max_players), Action::JoinLan, i});
                 }
             }
+            out.push_back({"Help", "", Action::OpenHelp});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Profile) {
             const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
@@ -608,7 +671,7 @@ private:
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Characters) {
             const auto& all = CharacterRegistry::builtins();
-            for (std::size_t i = 0; i < all.size(); ++i) {
+            for (const std::size_t i : character_rows()) {
                 out.push_back({all[i].display_name, all[i].short_name == cfg_.character ? "PICKED" : "",
                                Action::PickCharacter, i});
             }
@@ -619,7 +682,11 @@ private:
     void handle_keys(const OverlayKeySnapshot& keys, float dt, EngineAdapter& adapter) {
         // Enter and A confirm typed text. In lists, Space and a left click pick too.
         const bool list_pick = panel_ != Panel::Typing && (pressed(keys.space, prev_.space) || keys.mouse.clicked);
-        const bool confirm = pressed(keys.enter, prev_.enter) || (keys.pad & ~prev_.pad & kPadA) != 0 || list_pick;
+        ScreenKeyboard::Result pad_typed;
+        const bool pad_types = panel_ == Panel::Typing && hints_.pad();
+        if (pad_types) pad_typed = keyboard_.tick(keys.pad, prev_.pad, dt);
+        const bool pad_pick = pad_types ? pad_typed.done : (keys.pad & ~prev_.pad & kPadA) != 0;
+        const bool confirm = pressed(keys.enter, prev_.enter) || pad_pick || list_pick;
         const bool back = pressed(keys.back(), prev_.back()) || keys.mouse.cancelled;
         if (panel_ == Panel::Typing) {
             if (back) {
@@ -630,6 +697,9 @@ private:
             } else if (confirm) {
                 finish_typing(adapter);
             } else {
+                if (pad_typed.erase && !typed_.empty()) typed_.pop_back();
+                if (pad_typed.typed && typed_.size() < kMaxTyped) typed_.push_back(pad_typed.typed);
+                if (pad_typed.erase || pad_typed.typed) error_.clear();
                 type(keys, dt);
             }
             return;
@@ -642,6 +712,7 @@ private:
         const bool down = repeat(keys.nav_down(), prev_.nav_down(), dt, down_sec_) || keys.mouse.scroll > 0;
         const bool left = pressed(keys.nav_left(), prev_.nav_left());
         const bool right = pressed(keys.nav_right(), prev_.nav_right());
+        const bool favorite = pressed(keys.letters['f' - 'a'], prev_.letters['f' - 'a']) || (keys.pad & ~prev_.pad & kPadY) != 0;
         const Row& row = list[static_cast<std::size_t>(selected_)];
         if ((back || (confirm && row.action == Action::Back)) &&
             (panel_ == Panel::Rules || panel_ == Panel::Modes || panel_ == Panel::Worlds)) {
@@ -649,7 +720,8 @@ private:
                                 : (panel_ == Panel::Worlds ? Action::CycleWorld : Action::OpenRules);
             back_to_host(adapter, target);
         } else if ((back || (confirm && row.action == Action::Back)) &&
-                   (panel_ == Panel::Characters || panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage)) {
+                   (panel_ == Panel::Characters || panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage ||
+                    panel_ == Panel::Servers || panel_ == Panel::Rooms)) {
             back_from_sub_panel(adapter);
         } else if (back) {
             leave_panel(adapter);
@@ -657,7 +729,14 @@ private:
             selected_ = (selected_ + (down ? 1 : total - 1)) % total;
             error_.clear();
             adapter.play_sound_cue("MenuLetterToggle");
-        } else if ((panel_ == Panel::Characters || panel_ == Panel::Worlds) && (left || right)) {
+        } else if (favorite && row.action == Action::JoinOnline) {
+            toggle_favorite(listed_room(online_games_.rooms[row.index]), adapter);
+        } else if (favorite && row.action == Action::JoinSaved) {
+            toggle_favorite(saved_rooms()[row.index], adapter);
+        } else if (panel_ == Panel::Characters && (left || right)) {
+            step_character_group(right ? 1 : -1);
+            adapter.play_sound_cue("MenuLetterToggle");
+        } else if (panel_ == Panel::Worlds && (left || right)) {
             selected_ = std::clamp(selected_ + (right ? 10 : -10), 0, total - 1);
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
@@ -666,7 +745,7 @@ private:
                    (row.action == Action::CycleShow || row.action == Action::CycleSort)) {
             step_online_view(row.action, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::JoinOnline && (left || right) && row.action == Action::JoinOnline) {
-            selected_ = std::clamp(selected_ + (right ? 10 : -10), kFirstOnlineRow, total - 2); // pages, stops before Back
+            selected_ = std::clamp(selected_ + (right ? 10 : -10), first_online_row(), total - 1 - kRowsAfterGames); // pages, stops at the last room
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Rules && (left || right) && row.action == Action::StepRule) {
             step(row.index, right ? 1 : -1, adapter);
@@ -819,54 +898,24 @@ private:
         return update_.latest + " is out. Press U on the brain, or pick it in Options.";
     }
 
-    using HelpPage = std::pair<std::string, std::vector<std::pair<std::string, std::string>>>;
-    static const std::vector<HelpPage>& help_pages() {
-#if defined(__APPLE__)
-        static const char* k[] = {"OPT+2", "OPT+3 OR /", "B", "OPT+4", "OPT+5", "OPT+6", "OPT+7", "OPT+8", "OPT+9", "OPT+0", "OPT+DEL"};
-#else
-        static const char* k[] = {"F2", "F3 OR /", "B", "F4", "F5", "F6", "F7", "F8", "TAB OR F9", "F10", "F12"};
-#endif
-        static const std::vector<HelpPage> pages = {
-            {"How to Play Together",
-             {{"Join a Game: pick a room from the online list, a local game,", ""},
-              {"or type a room code, an invite or an address.", ""},
-              {"Host a Game: pick a mode and world, then Start Hosting.", ""},
-              {"Online rooms get a code like CAMP-482 to share with friends.", ""},
-              {"Profile: your character, name, Options and this Help.", ""},
-              {"Leave a game any time to come back to the brain.", ""}}},
-            {"Hotkeys",
-             {{"Quick menu and character browser", k[0]},
-              {"Chat and commands", k[1]},
-              {"Emote wheel", k[2]},
-              {"Quick emote and rally", k[3]},
-              {"Drop a waypoint ping", k[4]},
-              {"Next character", k[5]},
-              {"Warp to a teammate", k[6]},
-              {"Bring everyone to you (host)", k[7]},
-              {"Players, ping and scores", k[8]},
-              {"Start or restart a round (host)", k[9]},
-              {"Leave the game (press twice)", k[10]}}},
-            {"Chat Commands",
-             {{"Type /help in chat for every command.", ""},
-              {"/char <name> or /char random", "CHARACTER"},
-              {"/tp <player>, /unstuck", "MOVING"},
-              {"/mode <name>, /vote <mode>", "MODES"},
-              {"/ready, /readycheck", "ROUNDS"},
-              {"/w <player> <message>, /players", "PLAYERS"},
-              {"/invite", "SHARE"},
-              {"/radar, /compacthud, /photo", "HUD"},
-              {"/kick, /ban, /lock (host)", "HOST"}}},
-        };
-        return pages;
-    }
-
     void back_from_sub_panel(EngineAdapter& adapter) {
         const Panel from = panel_;
-        panel_ = from == Panel::HelpPage ? Panel::Help : Panel::Profile;
-        if (from == Panel::HelpPage) selected_ = static_cast<int>(help_page_);
-        else if (from == Panel::Characters) selected_ = 0;
-        else if (from == Panel::Options) selected_ = 2;
-        else selected_ = 3;
+        if (from == Panel::HelpPage) {
+            panel_ = Panel::Help;
+            selected_ = static_cast<int>(help_page_);
+        } else if (from == Panel::Help) {
+            panel_ = help_back_;
+            select_row(Action::OpenHelp);
+        } else if (from == Panel::Servers) {
+            panel_ = Panel::Options;
+            select_row(Action::OpenServers);
+        } else if (from == Panel::Rooms) {
+            panel_ = Panel::JoinOnline;
+            select_row(first_online_row() == 6 ? Action::OpenRooms : Action::TypeCode);
+        } else {
+            panel_ = Panel::Profile;
+            select_row(from == Panel::Characters ? Action::OpenCharacters : Action::OpenOptions);
+        }
         error_.clear();
         adapter.play_sound_cue("MenuCancel");
     }
@@ -891,13 +940,169 @@ private:
 
     void back_to_host(EngineAdapter& adapter, Action target = Action::OpenRules, const char* cue = "MenuCancel") {
         panel_ = Panel::Host;
-        selected_ = 0;
-        const std::vector<Row> list = rows();
-        for (std::size_t i = 0; i < list.size(); ++i) {
-            if (list[i].action == target) selected_ = static_cast<int>(i);
-        }
+        select_row(target);
         error_.clear();
         adapter.play_sound_cue(cue);
+    }
+
+    // Puts the cursor on the first row that does this
+    void select_row(Action target) {
+        const std::vector<Row> list = rows();
+        const auto it = std::find_if(list.begin(), list.end(), [&](const Row& r) { return r.action == target; });
+        selected_ = it == list.end() ? 0 : static_cast<int>(it - list.begin());
+    }
+
+    // Moves a line to the front of a list, newest first
+    static void remember(std::vector<std::string>& list, const std::string& line, std::size_t max) {
+        list.erase(std::remove(list.begin(), list.end(), line), list.end());
+        list.insert(list.begin(), line);
+        if (list.size() > max) list.resize(max);
+    }
+    static void remember(std::vector<SavedRoom>& list, const SavedRoom& room, std::size_t max) {
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const SavedRoom& r) { return r.same(room); }), list.end());
+        list.insert(list.begin(), room);
+        if (list.size() > max) list.resize(max);
+    }
+
+    // Choose a Character: the last few picks, then everyone by group, as positions in builtins()
+    std::vector<std::size_t> character_rows() const {
+        std::vector<std::size_t> out;
+        const auto& all = CharacterRegistry::builtins();
+        for (const std::string& name : recent_characters_) {
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (all[i].short_name == name) out.push_back(i);
+            }
+        }
+        const auto& groups = CharacterRegistry::by_group();
+        out.insert(out.end(), groups.begin(), groups.end());
+        return out;
+    }
+    std::size_t recent_character_rows() const { return character_rows().size() - CharacterRegistry::builtins().size(); }
+    // The title above each row that starts a group. Empty for the others.
+    std::vector<std::string> character_titles() const {
+        const std::vector<std::size_t> list = character_rows();
+        const std::size_t recent = recent_character_rows();
+        std::vector<std::string> out(list.size());
+        if (recent > 0) out[0] = "RECENT";
+        for (std::size_t i = recent; i < list.size(); ++i) {
+            const auto group = CharacterRegistry::group_of(CharacterRegistry::builtins()[list[i]].id);
+            if (i == recent || group != CharacterRegistry::group_of(CharacterRegistry::builtins()[list[i - 1]].id)) {
+                out[i] = CharacterRegistry::group_name(group);
+            }
+        }
+        return out;
+    }
+    // Right goes to the next group, Left to the start of this one and then the one before
+    void step_character_group(int by) {
+        const std::vector<std::string> titles = character_titles();
+        const int n = static_cast<int>(titles.size());
+        for (int i = selected_ + by; i >= 0 && i < n; i += by) {
+            if (titles[static_cast<std::size_t>(i)].empty()) continue;
+            selected_ = i;
+            return;
+        }
+    }
+
+    // Rooms
+    SavedRoom listed_room(const OnlineLobby& room) const {
+        return SavedRoom{room.room_code, cfg_.relay_host, cfg_.relay_port, clean_menu_text(room.name, 48)};
+    }
+    bool is_favorite(const SavedRoom& room) const {
+        return std::any_of(favorites_.begin(), favorites_.end(), [&](const SavedRoom& r) { return r.same(room); });
+    }
+    std::vector<SavedRoom> saved_rooms() const {
+        std::vector<SavedRoom> out = favorites_;
+        for (const SavedRoom& room : recent_rooms_) {
+            if (!is_favorite(room)) out.push_back(room);
+        }
+        return out;
+    }
+    std::string saved_room_badge(const SavedRoom& room) const {
+        if (room.host != cfg_.relay_host || room.port != cfg_.relay_port) return "OTHER SERVER";
+        for (const auto& r : online_games_.rooms) {
+            if (r.room_code == room.code) return room_badge(r.compatible, r.players, r.capacity);
+        }
+        return online_loaded_ && online_games_.reachable ? "NOT LISTED" : "";
+    }
+    void toggle_favorite(const SavedRoom& room, EngineAdapter& adapter) {
+        const bool had = is_favorite(room);
+        // Adding or removing one can add the Favorite and Recent Rooms row above, or move the room itself
+        if (had) {
+            favorites_.erase(std::remove_if(favorites_.begin(), favorites_.end(), [&](const SavedRoom& r) { return r.same(room); }),
+                             favorites_.end());
+            if (panel_ == Panel::Rooms) remember(recent_rooms_, room, kMaxRecentRooms); // still there to undo
+        } else {
+            remember(favorites_, room, kMaxFavoriteRooms);
+        }
+        const std::vector<Row> list = rows();
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].action == Action::JoinOnline && online_games_.rooms[list[i].index].room_code == room.code) selected_ = static_cast<int>(i);
+            if (list[i].action == Action::JoinSaved && saved_rooms()[list[i].index].same(room)) selected_ = static_cast<int>(i);
+        }
+        save_choices();
+        adapter.play_sound_cue(had ? "MenuCancel" : "MenuSelect");
+    }
+
+    // Joining by code only knows the code, so a name from before is kept
+    void remember_room(SavedRoom room) {
+        for (const SavedRoom& known : saved_rooms()) {
+            if (known.same(room) && room.name == room.code) room.name = known.name;
+        }
+        for (SavedRoom& known : favorites_) {
+            if (known.same(room)) known.name = room.name;
+        }
+        remember(recent_rooms_, room, kMaxRecentRooms);
+        save_choices();
+    }
+
+    // PsyNet servers: the usual one, then the player's own
+    std::vector<std::string> server_choices() const {
+        std::vector<std::string> out{launcher_relay_host_.empty() ? "none" : launcher_relay_host_ + ":" + std::to_string(launcher_relay_port_)};
+        if (!psynet_server_.empty() &&
+            std::find(recent_servers_.begin(), recent_servers_.end(), psynet_server_) == recent_servers_.end()) {
+            out.push_back(psynet_server_);
+        }
+        out.insert(out.end(), recent_servers_.begin(), recent_servers_.end());
+        return out;
+    }
+    std::size_t server_in_use() const {
+        if (psynet_server_.empty()) return 0;
+        const std::vector<std::string> all = server_choices();
+        return static_cast<std::size_t>(std::find(all.begin() + 1, all.end(), psynet_server_) - all.begin());
+    }
+    std::string ping_badge(const std::string& server) const {
+        const auto it = server_pings_.find(server);
+        if (it == server_pings_.end()) return "...";
+        return it->second == 0 ? "NO ANSWER" : std::to_string(it->second) + " MS";
+    }
+    // Asks each server in the list once, one at a time
+    void update_servers() {
+        if (server_query_.valid()) {
+            if (server_query_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            const OnlineLobbyList answer = server_query_.get();
+            server_pings_[server_asked_] = answer.reachable ? answer.ping_ms : 0;
+        }
+        for (const std::string& server : server_choices()) {
+            if (server_pings_.count(server) != 0) continue;
+            std::string host;
+            std::uint16_t port = 27779;
+            server_asked_ = server;
+            if (parse_menu_host_port(server, host, port, 27779) && server != "none") {
+                try {
+                    server_query_ = std::async(std::launch::async, query_online_lobbies, host, port);
+                    return;
+                } catch (const std::system_error&) {
+                }
+            }
+            server_pings_[server] = 0;
+        }
+    }
+    void use_server(const std::string& server) {
+        psynet_server_ = server;
+        if (!server.empty()) remember(recent_servers_, server, kMaxRecentServers);
+        apply_psynet_server();
+        online_games_ = {}; // another server's rooms
+        online_loaded_ = false;
     }
 
     void run(const Row& row, EngineAdapter& adapter) {
@@ -943,10 +1148,10 @@ private:
             return;
         case Action::OpenCharacters: {
             panel_ = Panel::Characters;
-            const auto& all = CharacterRegistry::builtins();
+            const std::vector<std::size_t> list = character_rows();
             selected_ = 0;
-            for (std::size_t i = 0; i < all.size(); ++i) {
-                if (all[i].short_name == cfg_.character) selected_ = static_cast<int>(i);
+            for (std::size_t i = list.size(); i-- > 0;) {
+                if (CharacterRegistry::builtins()[list[i]].short_name == cfg_.character) selected_ = static_cast<int>(i);
             }
             turn_deg_ = 0.0f;
             preview_wait_sec_ = 0.0f;
@@ -959,6 +1164,7 @@ private:
             error_.clear();
             break;
         case Action::OpenHelp:
+            help_back_ = panel_;
             panel_ = Panel::Help;
             selected_ = 0;
             error_.clear();
@@ -984,6 +1190,31 @@ private:
         case Action::EditServer:
             start_typing(Field::Server, psynet_server_);
             break;
+        case Action::OpenServers:
+            panel_ = Panel::Servers;
+            selected_ = 1 + static_cast<int>(server_in_use());
+            server_pings_.clear();
+            error_.clear();
+            break;
+        case Action::PickServer:
+            use_server(row.index == 0 ? std::string() : server_choices()[row.index]);
+            save_choices();
+            panel_ = Panel::Options;
+            select_row(Action::OpenServers);
+            break;
+        case Action::EditRoomCode:
+            start_typing(Field::RoomCode, cfg_.room_code);
+            break;
+        case Action::OpenRooms:
+            panel_ = Panel::Rooms;
+            selected_ = 0;
+            error_.clear();
+            break;
+        case Action::JoinSaved: {
+            const SavedRoom room = saved_rooms()[row.index];
+            join({room.host, room.port, room.code, "", ""}, room.name, adapter);
+            return;
+        }
         case Action::EditRoomName:
             start_typing(Field::RoomName, cfg_.server_name);
             break;
@@ -1000,7 +1231,7 @@ private:
                 adapter.play_sound_cue("AlertDefault");
                 return;
             }
-            join({cfg_.relay_host, cfg_.relay_port, room.room_code, ""}, row.label, adapter);
+            join({cfg_.relay_host, cfg_.relay_port, room.room_code, "", ""}, room.name, adapter);
             return;
         }
         case Action::JoinLan: {
@@ -1012,6 +1243,7 @@ private:
         }
         case Action::PickCharacter:
             cfg_.character = CharacterRegistry::builtins()[row.index].short_name;
+            remember(recent_characters_, cfg_.character, kMaxRecentCharacters);
             save_choices();
             panel_ = Panel::Profile;
             selected_ = 0;
@@ -1066,6 +1298,7 @@ private:
         field_ = field;
         typed_ = text;
         panel_ = Panel::Typing;
+        keyboard_.reset();
         error_.clear();
     }
 
@@ -1105,18 +1338,26 @@ private:
                 adapter.play_sound_cue("AlertDefault");
                 return;
             }
-            psynet_server_ = text;
-            apply_psynet_server();
+            use_server(text);
         } else if (field_ == Field::RoomName) {
             cfg_.server_name = clean_menu_text(typed_, 48);
+        } else if (field_ == Field::RoomCode) {
+            const auto code = clean_room_code(typed_);
+            if (!trim_copy(typed_).empty() && !code) {
+                error_ = "Use 4 to 32 letters, digits and dashes, with at least one letter.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            cfg_.room_code = code.value_or("");
         } else if (field_ == Field::Search) {
             online_search_ = clean_menu_text(typed_, 32);
-            selected_ = 2; // stay on Search
         } else {
             cfg_.lobby_password = typed_.substr(0, 64); // not saved to disk
         }
         save_choices();
         panel_ = typing_back_;
+        if (field_ == Field::Search) select_row(Action::Search);
+        if (field_ == Field::Server) selected_ = 1 + static_cast<int>(server_in_use());
         error_.clear();
         adapter.play_sound_cue("MenuLetterToggle");
     }
@@ -1220,6 +1461,10 @@ private:
             error_.clear();
             session_host_ = uses_relay(cfg) ? cfg.relay_host : std::string();
             session_room_ = uses_relay(cfg) ? cfg.room_code : std::string();
+            joining_room_.reset();
+            if (!session_room_.empty() && cfg.mode == "client") {
+                joining_room_ = SavedRoom{session_room_, cfg.relay_host, cfg.relay_port, clean_menu_text(shown, 48)};
+            }
             state_ = State::Connecting;
             adapter.play_sound_cue("MenuPopup");
         } else {
@@ -1233,11 +1478,22 @@ private:
     CharacterId wanted_character() const {
         const auto& all = CharacterRegistry::builtins();
         if (panel_ == Panel::Characters && selected_ >= 0) {
+            const std::vector<std::size_t> list = character_rows();
             const auto i = static_cast<std::size_t>(selected_);
-            if (i < all.size()) return all[i].id;
+            if (i < list.size()) return all[list[i]].id;
         }
         const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
         return def ? def->id : CharacterId::Raz;
+    }
+
+    // The character's own line and its first emote, once, when it comes up in Choose a Character
+    static void introduce(CharacterId id, EngineAdapter& adapter) {
+        const auto& def = CharacterRegistry::find_by_id(id);
+        adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
+        adapter.play_random_sound_cue(def.joined_spawn_cues());
+        const std::string anim = CharacterRegistry::select_emote_anim(def, 0);
+        if (anim.empty() || anim.find_first_of("'\\") != std::string::npos) return;
+        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + anim + "') end");
     }
 
     void update_preview(float dt, EngineAdapter& adapter) {
@@ -1255,6 +1511,7 @@ private:
         if ((!shown_ || (changing && fade_ <= 0.0f)) && preview_wait_sec_ <= 0.0f) {
             if (adapter.set_local_character(want)) {
                 if (!shown_) fade_ = 1.0f;
+                else if (panel_ == Panel::Characters) introduce(want, adapter);
                 shown_ = want;
                 sent_fade_ = -1; // the new model starts solid
             } else {
@@ -1316,6 +1573,27 @@ private:
         set_relay_only(relay_only_);
         old_auto_update_ = c.auto_update;
         install_update_ = c.install_update;
+        recent_rooms_.clear();
+        favorites_.clear();
+        for (const auto& line : c.recent_rooms) {
+            if (const auto room = SavedRoom::read(line)) recent_rooms_.push_back(*room);
+        }
+        for (const auto& line : c.favorite_rooms) {
+            if (const auto room = SavedRoom::read(line)) favorites_.push_back(*room);
+        }
+        recent_servers_.clear();
+        for (const auto& server : c.recent_servers) {
+            std::string host;
+            std::uint16_t port = 27779;
+            if (parse_menu_host_port(server, host, port, 27779)) recent_servers_.push_back(server);
+        }
+        recent_characters_.clear();
+        for (const auto& name : c.recent_characters) {
+            const bool twice = std::find(recent_characters_.begin(), recent_characters_.end(), name) != recent_characters_.end();
+            if (const auto def = CharacterRegistry::find_by_short_name(name); def && def->short_name == name && !twice) {
+                recent_characters_.push_back(name);
+            }
+        }
         bool peaceful_known = false;
         for (const auto& [key, value] : c.rules) {
             if (key == "peaceful_hangout") peaceful_known = true;
@@ -1328,6 +1606,7 @@ private:
             if (key == "port") {
                 if (const auto port = parse_menu_port(value); port && *port >= 1024) cfg_.port = *port;
             }
+            if (key == "room_code") cfg_.room_code = clean_room_code(value).value_or("");
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
             if (key == "online_sort" && (value == "0" || value == "1")) online_sort_ = value[0] - '0';
         }
@@ -1349,9 +1628,14 @@ private:
         c.psynet_server = psynet_server_;
         c.relay_only = relay_only_;
         c.install_update = install_update_;
+        for (const auto& room : recent_rooms_) c.recent_rooms.push_back(room.line());
+        for (const auto& room : favorites_) c.favorite_rooms.push_back(room.line());
+        c.recent_servers = recent_servers_;
+        c.recent_characters = recent_characters_;
         for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         for (const auto& rule : menu_option_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         c.rules.emplace_back("port", std::to_string(cfg_.port));
+        c.rules.emplace_back("room_code", cfg_.room_code);
         c.rules.emplace_back("online_show", std::to_string(online_show_));
         c.rules.emplace_back("online_sort", std::to_string(online_sort_));
         c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
@@ -1380,22 +1664,22 @@ private:
         OnlineLobbyList updated = online_query_.get();
         // Keep the cursor on the same room, or on Back, as the list changes.
         const std::vector<std::size_t> before = visible_online();
-        const int index = selected_ - kFirstOnlineRow;
+        const int index = selected_ - first_online_row();
         std::string code;
         const bool on_room = index >= 0 && static_cast<std::size_t>(index) < before.size();
         if (on_room) code = online_games_.rooms[before[static_cast<std::size_t>(index)]].room_code;
         online_games_ = std::move(updated);
         online_loaded_ = true;
-        if (index < 0) return;
+        if (index < 0 || panel_ != Panel::JoinOnline) return;
         const std::vector<std::size_t> after = visible_online();
         if (!on_room) {
-            selected_ = kFirstOnlineRow + static_cast<int>(after.size()); // Back
+            selected_ += static_cast<int>(after.size()) - static_cast<int>(before.size()); // Help or Back
             return;
         }
         const auto it = std::find_if(after.begin(), after.end(), [&](std::size_t i) {
             return online_games_.rooms[i].room_code == code;
         });
-        selected_ = it == after.end() ? 0 : kFirstOnlineRow + static_cast<int>(it - after.begin());
+        selected_ = it == after.end() ? 0 : first_online_row() + static_cast<int>(it - after.begin());
     }
 
     // The rooms the online list shows, as indexes into online_games_.rooms, filtered and sorted.
@@ -1417,6 +1701,7 @@ private:
             const auto& x = online_games_.rooms[a];
             const auto& y = online_games_.rooms[b];
             if (x.compatible != y.compatible) return x.compatible; // rooms you can join first
+            if (const bool fx = is_favorite(listed_room(x)); fx != is_favorite(listed_room(y))) return fx;
             if (online_sort_ == 0 && x.players != y.players) return x.players > y.players;
             return lower_copy(x.name) < lower_copy(y.name);
         });
@@ -1460,9 +1745,9 @@ private:
     }
 
     void add_lan_game(const DiscoveredLobby& lobby) {
-        const bool on_back = selected_ == kFirstLobbyRow + static_cast<int>(lan_games_.size());
+        const bool after_games = selected_ >= kFirstLobbyRow + static_cast<int>(lan_games_.size());
         lan_games_.push_back(LanGame{lobby, 0.0f});
-        if (on_back) ++selected_;
+        if (after_games) ++selected_;
     }
 
     void type(const OverlayKeySnapshot& keys, float dt) {
@@ -1500,6 +1785,9 @@ private:
         case Action::OpenRules: return "Everything else about " + mode.name + ": players, enemies and more.";
         case Action::CycleWho: return kWhoHelp[who()];
         case Action::EditRoomName: return "The name people see when they look for a game.";
+        case Action::EditRoomCode:
+            return "Friends can keep using your own code. Add a password if it's easy to guess.";
+        case Action::OpenHelp: return "How to play, hotkeys, and what each mode is.";
         case Action::ToggleInvitePassword:
             return cfg_.invite_password ? "Invited friends skip typing it. Anyone who gets the invite can join."
                                         : "Friends type the password, even with an invite.";
@@ -1518,7 +1806,7 @@ private:
             if (r.action == Action::StepRule) group = rule_group(menu_rules()[r.index]);
             else if (r.action == Action::StepUiScale || (r.action == Action::ToggleOption && r.index < 2)) group = "SCREEN";
             else if (r.action == Action::ToggleOption && r.index < 4) group = discord_title();
-            else if (r.action == Action::ToggleOption || r.action == Action::EditPort || r.action == Action::EditServer) group = "NETWORK";
+            else if (r.action == Action::ToggleOption || r.action == Action::EditPort || r.action == Action::OpenServers) group = "NETWORK";
             else if (r.action == Action::InstallNextStart) group = "UPDATE";
             if (group != last) out[i] = group;
             last = group;
@@ -1534,7 +1822,7 @@ private:
         out_menu = QuickMenuOverlayState{};
         if (panel_ == Panel::Typing) {
             static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
-                                                      "PSYNET SERVER", "SEARCH GAMES"};
+                                                      "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE"};
             static constexpr const char* kHelp[] = {
                 "Room code, invite or address, such as CAMP-482",
                 "The name other players see, up to 32 letters",
@@ -1542,7 +1830,8 @@ private:
                 "Players need this to join. Leave it empty for an open room.",
                 "The UDP port for local and direct games. The usual one is 27777.",
                 "A PsyNet server as name:port. Leave it empty for the usual one.",
-                "Part of a room, host, mode or world name. Leave it empty to see every game."};
+                "Part of a room, host, mode or world name. Leave it empty to see every game.",
+                "Your own code, such as CAMP-RAZ. Leave it empty for a new one each time."};
             const auto f = static_cast<std::size_t>(field_);
             out_chat = ChatOverlayState{};
             out_chat.open = true;
@@ -1551,6 +1840,10 @@ private:
             out_chat.input_text = typed_;
             out_chat.recent_lines.push_back(error_.empty() ? kHelp[f] : error_);
             out_chat.hint_line = field_ == Field::Code ? "TYPE | ENTER JOIN | ESC BACK" : "TYPE | ENTER SAVE | ESC CANCEL";
+            if (hints_.pad()) {
+                for (auto& line : keyboard_.lines()) out_chat.recent_lines.push_back(std::move(line));
+                out_chat.hint_line = ScreenKeyboard::kHint;
+            }
             return;
         }
         out_menu.open = true;
@@ -1580,16 +1873,31 @@ private:
                                     ? std::string("PsyCoopDX v" PSYCOOPDX_VERSION)
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
-            out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].first;
-            out_menu.subtitle = "How to play, hotkeys and chat commands";
+            out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;
+            out_menu.subtitle = "How to play, hotkeys, chat commands and modes";
+            if (panel_ == Panel::HelpPage) {
+                const auto& lines = help_pages()[help_page_].lines;
+                const auto i = static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(lines.size()) - 1));
+                if (!lines[i].about.empty()) out_menu.subtitle = lines[i].about;
+            }
             out_menu.footer_hint = "UP/DOWN SCROLL | ESC BACK";
         } else if (panel_ == Panel::Rules) {
             out_menu.title = "HOST A GAME / RULES";
             out_menu.subtitle = "Rules for " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].name;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ESC BACK";
+        } else if (panel_ == Panel::Servers) {
+            out_menu.title = "OPTIONS / PSYNET SERVER";
+            out_menu.subtitle = "Where online rooms are listed. The time is how long each one takes to answer.";
+            out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
+        } else if (panel_ == Panel::Rooms) {
+            out_menu.title = "JOIN A GAME / FAVORITE AND RECENT";
+            out_menu.subtitle = "Rooms you marked, then ones you joined. A private room can be open without being listed.";
+            out_menu.footer_hint = "UP/DOWN SELECT | ENTER JOIN | F FAVORITE | ESC BACK";
         } else if (panel_ == Panel::JoinOnline) {
             out_menu.title = "JOIN A GAME / ONLINE";
-            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE OR PAGE | ENTER PICK | ESC BACK";
+            out_menu.footer_hint = selected_ >= first_online_row()
+                                       ? "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER JOIN | F FAVORITE | ESC BACK"
+                                       : "UP/DOWN SELECT | LEFT/RIGHT CHANGE OR PAGE | ENTER PICK | ESC BACK";
             if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";
             else if (!online_loaded_) out_menu.subtitle = "Looking for public games...";
             else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet. Retrying...";
@@ -1602,6 +1910,9 @@ private:
             else
                 out_menu.subtitle = "Showing " + std::to_string(shown) + " of " +
                                     std::to_string(online_games_.rooms.size()) + " public games";
+            if (online_games_.reachable && online_games_.ping_ms > 0) {
+                out_menu.subtitle += "  |  Server ping " + std::to_string(online_games_.ping_ms) + " ms";
+            }
         } else if (panel_ == Panel::JoinLocal) {
             out_menu.title = "JOIN A GAME / LOCAL";
             if (!lan_listening_) out_menu.subtitle = "Couldn't start local discovery.";
@@ -1614,14 +1925,16 @@ private:
             out_menu.title = "CHOOSE A CHARACTER";
             out_menu.dock_left = true; // the turning 3D character stays in view to the right
             const auto& all = CharacterRegistry::builtins();
+            const std::vector<std::size_t> list = character_rows();
+            const int recent = static_cast<int>(recent_character_rows());
             const int i = selected_;
-            if (i >= 0 && static_cast<std::size_t>(i) < all.size()) {
-                out_menu.subtitle = "Showing " + all[static_cast<std::size_t>(i)].display_name + "  (" +
-                                    std::to_string(i + 1) + " of " + std::to_string(all.size()) + ")";
+            if (i >= 0 && static_cast<std::size_t>(i) < list.size()) {
+                out_menu.subtitle = "Showing " + all[list[static_cast<std::size_t>(i)]].display_name;
+                if (i >= recent) out_menu.subtitle += "  (" + std::to_string(i - recent + 1) + " of " + std::to_string(all.size()) + ")";
             } else {
                 out_menu.subtitle = "Playing " + playing;
             }
-            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
+            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT GROUP | ENTER PICK | ESC BACK";
         }
         if (!error_.empty()) out_menu.subtitle = error_;
         const std::vector<Row> list = rows();
@@ -1631,10 +1944,16 @@ private:
         }
         // Section dividers so menus read as clear groups rather than flat walls of rows
         if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
-            const std::size_t first = panel_ == Panel::JoinOnline ? kFirstOnlineRow : kFirstLobbyRow;
+            const std::size_t first = panel_ == Panel::JoinOnline ? first_online_row() : kFirstLobbyRow;
             out_menu.section_breaks.assign(list.size(), "");
-            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "GAMES" : "";
-            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "-";
+            const std::size_t after = list.size() - kRowsAfterGames;
+            if (after > first) out_menu.section_breaks[first] = "GAMES";
+            out_menu.section_breaks[after] = "-";
+        } else if (panel_ == Panel::Characters) {
+            out_menu.section_breaks = character_titles();
+        } else if (panel_ == Panel::Rooms || panel_ == Panel::Servers) {
+            out_menu.section_breaks.assign(list.size(), "");
+            if (list.size() > 1) out_menu.section_breaks.back() = "-";
         } else if (panel_ == Panel::Host) {
             out_menu.section_breaks.assign(list.size(), "");
             bool room_marked = false;
@@ -1644,7 +1963,7 @@ private:
                 } else if (!room_marked && (list[i].action == Action::CycleWho || list[i].action == Action::EditRoomName)) {
                     out_menu.section_breaks[i] = "ROOM";
                     room_marked = true;
-                } else if (list[i].action == Action::Back && i > 0) {
+                } else if (list[i].action == Action::OpenHelp) {
                     out_menu.section_breaks[i] = "-";
                 }
             }
@@ -1689,6 +2008,16 @@ private:
     bool at_home_ = false;         // on the brain, with no panel or session
     std::string install_update_;
     std::size_t help_page_ = 0;
+    Panel help_back_ = Panel::Profile; // where Help was opened from
+    std::vector<SavedRoom> recent_rooms_;
+    std::vector<SavedRoom> favorites_;
+    std::optional<SavedRoom> joining_room_; // remembered once it lets the player in
+    std::vector<std::string> recent_servers_;
+    std::vector<std::string> recent_characters_;
+    std::map<std::string, unsigned> server_pings_; // milliseconds by server. 0 when it didn't answer.
+    std::future<OnlineLobbyList> server_query_;
+    std::string server_asked_;
+    ScreenKeyboard keyboard_;
     CoopConfig cfg_;
     StartFn start_;
     State state_ = State::Idle;
