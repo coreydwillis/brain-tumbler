@@ -14,6 +14,7 @@ namespace PsychonautsLauncher
     /// </summary>
     static class GogInstaller
     {
+        const string NotFinished = "The GOG installer didn't finish. Open it yourself to install the game, then choose the game's folder here.";
         const int UserDeclined = 1223; // ERROR_CANCELLED: No in the Windows permission prompt
 
         // In the user's own folder, so the launcher can change the game's settings files there
@@ -107,7 +108,11 @@ namespace PsychonautsLauncher
             {
                 using (var p = Process.Start(StartInfo(installer, InstallDir)))
                 {
-                    if (p != null) p.WaitForExit();
+                    if (p != null)
+                    {
+                        p.WaitForExit();
+                        if (p.ExitCode != 0) throw new InvalidOperationException(NotFinished);
+                    }
                 }
             }
             catch (Win32Exception ex)
@@ -119,7 +124,7 @@ namespace PsychonautsLauncher
             // It may have kept to the folder of an earlier install
             var elsewhere = LauncherCore.FindGameDir();
             if (!string.IsNullOrEmpty(elsewhere)) return elsewhere;
-            throw new InvalidOperationException("The GOG installer didn't finish. Open it yourself to install the game, then choose the game's folder here.");
+            throw new InvalidOperationException(NotFinished);
         }
     }
 }

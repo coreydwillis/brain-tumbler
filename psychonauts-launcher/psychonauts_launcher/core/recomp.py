@@ -343,7 +343,9 @@ def build_recomp_local(
         'echo "Fetching pinned psychonauts-decomp commit $DECOMP_COMMIT..."\n'
         'git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"\n'
         'git -C "$DECOMP_DIR" checkout --force FETCH_HEAD\n'
-        'bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"\n'
+        'bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN.new" "$EXTRACT_DIR"\n'
+        # Replaced in one step, so a cancelled build leaves the old one whole
+        'mv -f "$OUT_BIN.new" "$OUT_BIN"\n'
         'if [ "$IS_GOG_SOURCE" = 1 ]; then touch "$MARKER"; fi\n'
     )
     proc = subprocess.Popen(

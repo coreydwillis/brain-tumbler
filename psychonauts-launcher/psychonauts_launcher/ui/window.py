@@ -1316,6 +1316,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_source_row.set_visible(is_recomp)
         self.recomp_status_row.set_visible(is_recomp)
         self.recomp_cancel_btn.set_visible(self._recomp_building)
+        self.recomp_progress_bar.set_visible(is_recomp and self._recomp_building)
         self.recomp_build_btn.set_visible(not self._recomp_building)
         self.recomp_cache_row.set_visible(is_recomp and not self._recomp_building and recomp.decomp_repo_dir().exists())
         self.recomp_log_row.set_visible(is_recomp and (self._recomp_building or self.recomp_log_view.get_buffer().get_char_count() > 0))
@@ -1370,7 +1371,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         log.set_text("")
         self.recomp_progress_bar.set_fraction(0.02)
         self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
-        self.recomp_progress_bar.set_visible(True)
         self._refresh_recomp_ui()
 
         def update_progress(frac: float, stage: str) -> bool:
@@ -1401,11 +1401,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         def done(ok: bool, msg: str) -> bool:
             self._recomp_building = False
-            if ok:
-                self.recomp_progress_bar.set_fraction(1.0)
-                self.recomp_progress_bar.set_text("Linux Recomp build complete! (100%)")
-            else:
-                self.recomp_progress_bar.set_visible(False)
             self._refresh_recomp_ui()
             self._refresh_home_status()
             text = "Linux Recomp build finished!" if ok else msg if job.cancelled else f"Build failed: {msg}"

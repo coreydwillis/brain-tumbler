@@ -140,14 +140,20 @@ final class RecompBuildJob: @unchecked Sendable {
         DispatchQueue.global(qos: .userInitiated).async { Self.stopTree(root) }
     }
 
-    /// Stops the shell first, so it can't start anything new, then what it had started.
+    /// Pauses each program before looking for what it started, so nothing new starts meanwhile.
+    /// Then ends them all with SIGTERM, which lets git remove its lock files.
     private static func stopTree(_ root: pid_t) {
-        let children = descendants(of: root)
-        kill(root, SIGTERM)
-        for child in children { kill(child, SIGTERM) }
+        let tree = pauseTree(root)
+        for pid in tree { kill(pid, SIGTERM) }
+        for pid in tree { kill(pid, SIGCONT) }
     }
 
-    private static func descendants(of pid: pid_t) -> [pid_t] {
+    private static func pauseTree(_ pid: pid_t) -> [pid_t] {
+        kill(pid, SIGSTOP)
+        return [pid] + children(of: pid).flatMap { pauseTree($0) }
+    }
+
+    private static func children(of pid: pid_t) -> [pid_t] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
         process.arguments = ["-P", String(pid)]
@@ -157,8 +163,7 @@ final class RecompBuildJob: @unchecked Sendable {
         guard (try? process.run()) != nil else { return [] }
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        let children = output.split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
-        return children + children.flatMap { descendants(of: $0) }
+        return output.split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
     }
 }
 
@@ -584,16 +589,18 @@ enum RecompBuilder {
             git -C "$DECOMP_DIR" checkout -q --force FETCH_HEAD
 
             echo "Building native arm64 Apple Silicon binary..."
-            /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"
+            /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN.new" "$EXTRACT_DIR"
             rm -rf "$EXTRACT_DIR/tmp"
             if [ "$IS_GOG_SOURCE" = "1" ]; then
                 touch "$EXTRACT_DIR/.extract-complete"
             fi
-            if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
-                echo "Error: expected arm64 binary at $OUT_BIN" >&2
+            if ! lipo -archs "$OUT_BIN.new" 2>/dev/null | grep -qw arm64; then
+                echo "Error: expected arm64 binary at $OUT_BIN.new" >&2
                 exit 1
             fi
-            codesign --force --sign - "$OUT_BIN"
+            codesign --force --sign - "$OUT_BIN.new"
+            # Replaced in one step, so a cancelled build leaves the old one whole
+            mv -f "$OUT_BIN.new" "$OUT_BIN"
             """
 
             let process = Process()
