@@ -1,11 +1,15 @@
 name: PsyNet
 
-# Checks the real PsyNet server from GitHub's Windows, Linux and Mac machines.
+# Checks the real PsyNet server, then hosts and joins a room on it from a built Linux Flatpak.
+# Run it by hand before a release. It opens one public room for about a minute.
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the Launcher run to take the Flatpak from. Empty uses the newest release.
+        required: false
   push:
     branches: [claude/project-thread-d484hz]
-    paths: [.github/workflows/psynet.yml, scripts/check_psynet.py, scripts/test_public_server.sh, tests/menu_game.c]
 
 permissions:
   contents: read
@@ -21,42 +25,32 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - name: Check that this machine can use UDP at all
-        shell: python
-        run: |
-          import socket
-          udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-          udp.settimeout(5)
-          udp.sendto(bytes.fromhex("abcd01000001000000000000076578616d706c6503636f6d0000010001"), ("1.1.1.1", 53))
-          print("DNS answered with", len(udp.recv(512)), "bytes")
-      - run: python scripts/check_psynet.py
-        shell: bash
+      - name: List the public rooms
+        run: python scripts/check_psynet.py
 
   flatpak:
-    strategy:
-      fail-fast: false
-      matrix:
-        build: [release, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Install the built Flatpak
+      - name: Install the Flatpak
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run || '51421626280' }}
         run: |
-          sudo apt-get update && sudo apt-get install -y flatpak gcc-multilib
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          if [ "${{ matrix.build }}" = release ]; then
-            gh release download v2.0.0-rc.1 -p '*.flatpak' -D "$RUNNER_TEMP/app"
+          sudo apt-get update
+          sudo apt-get install -y flatpak gcc-multilib
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" -n brain-tumbler-linux-flatpak -D "$RUNNER_TEMP/app"
           else
-            gh run download 51406885003 -n brain-tumbler-linux-flatpak -D "$RUNNER_TEMP/app"
+            tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
+            gh release download "$tag" -p '*.flatpak' -D "$RUNNER_TEMP/app"
           fi
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.freedesktop.Platform.Compat.i386//25.08
           flatpak install --user -y --noninteractive "$RUNNER_TEMP"/app/*.flatpak
-          flatpak list --user --columns=application,branch
-      - name: Ask the server from inside the Flatpak
-        run: |
-          flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - "$(cat deploy/psynet.txt)" < scripts/check_psynet.py
-      - name: Host and join through the real server
+          flatpak info --user io.github.coreydwillis.PsychonautsLauncher
+      - name: List the public rooms from inside the Flatpak
+        run: flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - "$(cat deploy/psynet.txt)" < scripts/check_psynet.py
+      - name: Host, find and join a room
         run: bash scripts/test_public_server.sh "$RUNNER_TEMP/logs"

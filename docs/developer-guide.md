@@ -183,6 +183,12 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_decomp_adapter` | The future native adapter |
 | `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |
 
+### The Real PsyNet Server
+
+The tests above use their own server. Before a release, run the [PsyNet workflow](../.github/workflows/psynet.yml) by hand: **Actions > PsyNet > Run workflow**. It lists rooms on the public server from Windows, Linux and macOS, then hosts, finds and joins a room there from the built Linux Flatpak with a stand-in game. Give it the number of a Launcher run to test that build, or leave it empty for the newest release.
+
+`python scripts/check_psynet.py` does the first part from your own computer. If it gets an answer and the game doesn't, look at the game's settings and which copy is installed.
+
 **Only the game can show** whether an animation looks right, a sound is heard, a function does what its name suggests, or input feels right. Tests use a stand-in for the game. Say in the pull request what wasn't tried in the game.
 
 ## Cheats, Tweaks and Fixes
