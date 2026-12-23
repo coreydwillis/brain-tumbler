@@ -8,7 +8,7 @@ app=$(cd "$1" && pwd)
 source=$(cd "$(dirname "$0")/.." && pwd)/tests/native/fake_game.c
 work=$(mktemp -d)
 game="$work/My Games/Psychonauts.app"
-mkdir -p "$game/Contents/MacOS"
+mkdir -p "$game/Contents/MacOS" "$game/Contents/WorkResource"
 clang -arch x86_64 -Wall -Wextra -o "$game/Contents/MacOS/Psychonauts" "$source"
 cat > "$game/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -76,6 +76,7 @@ has() { if grep -q -- "$1" "$report"; then echo "ok: $2"; else cat "$report"; ec
 hasnt() { if grep -q -- "$1" "$report"; then cat "$report"; echo "FAILED: $2"; exit 1; else echo "ok: $2"; fi; }
 
 press "Single Player"
+has "folder .*/Psychonauts.app/Contents$" "Single Player starts in the game's data folder"
 has "library .*libpsygraphics.dylib" "Single Player loads the graphics library"
 hasnt "library .*libpsycoopdx.dylib" "Single Player leaves multiplayer out"
 has "setting PSY_TWEAKS=.*fix" "Single Player has the bug fixes on"
@@ -83,6 +84,7 @@ report="$support/Psychonauts/psygraphics.log"
 has "lua=1" "The bug fixes find the game's functions"
 
 press "Multiplayer"
+has "folder .*/Psychonauts.app/Contents$" "Multiplayer starts in the game's data folder"
 has "library .*libpsycoopdx.dylib" "Multiplayer loads the mod"
 has "library .*libpsygraphics.dylib" "Multiplayer loads the graphics library"
 has "setting PSYCOOP_FIX_KNOWN_BUGS=1" "Multiplayer has the bug fixes on"
@@ -104,5 +106,6 @@ if kill "$pid" 2>/dev/null; then cat "$work/app.log"; echo "FAILED: The dedicate
 report=$(reports | head -1)
 [ -n "$report" ] || { cat "$work/app.log"; echo "FAILED: The dedicated server starts the game"; exit 1; }
 has "library .*libpsycoopdx.dylib" "The dedicated server loads the mod"
+has "folder .*/Psychonauts.app/Contents$" "The dedicated server starts in the game's data folder"
 has "setting PSYCOOP_DEDICATED_SERVER=1" "The dedicated server has no player"
 has "setting PSYCOOP_SERVER_FILE=.*my server.ini" "The dedicated server gets its settings file"
