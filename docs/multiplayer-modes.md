@@ -260,7 +260,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 ## Interactive In-Game Chat & Quick Menu
 - **Quick Menu (`F2` / `⌥2`):** `Left`/`Right` changes tab, `Up`/`Down` selects (hold to scroll), `Enter` picks, and `Esc` closes. The line under the tabs explains the highlighted row. See [The F2 Menu](in-game-menu.md#the-f2-menu). The mouse and a controller work too. See [Controls](in-game-menu.md#controls).
 - **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar.
-  - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`) in any mode, including gated Co-op, so your whole team can step through with `[E]`.
+  - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`), including in gated Co-op but not during a round that keeps players on its map, so your whole team can step through with `[E]`.
   - **Collective Unconscious Doors (Golden Glow):** Drop a shared golden door straight into Psychonauts' native **Collective Unconscious** room (`CASA` at `PlayerCULocator`) with all 10 Mental World doors (`CU_BBdoor`..`CU_MCdoor`) unlocked and walkable, or jump straight there with `/cu` or `F2`.
   - **Destination Portals (Violet-Magenta Glow):** In Free-Roam Co-op or any Party Mode, drop a shared portal to any of the 48 playable Psychonauts levels (or press `TAB` in the Portal Picker to toggle between **Drop Shared Portal**, **Jump Solo**, and **Host Party Warp**).
 - **Hub Psychic Warp Portal (`E` in Main Campgrounds):** When Free-Roam or a Party Mode is active, a glowing Thought Bubble portal also stands ready in Whispering Rock Main Grounds (`CAMA` and `CAMA_NIGHT`). Walk inside and press `E` to open the 5-category level picker.
@@ -269,7 +269,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character (type `/char` alone to list all character IDs, or `/char random` for a surprise pick)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
-- `/hub` (alias `/camp`) - Leave the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`), except during a round
+- `/hub` (alias `/camp`) - Leave the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`), except during a round that keeps players on its map
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked
 - `/cuportal` - Drop a glowing golden shared door right in front of you that warps any teammate pressing `E` straight into the Collective Unconscious
 - `/allitems [on|off]` - Toggle server-wide Unlock All Key Items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Ford's Bacon) and unlock all 10 Collective Unconscious doors (Host)
