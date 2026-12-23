@@ -48,7 +48,7 @@ jobs:
           fi
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.freedesktop.Platform.Compat.i386//25.08
-          flatpak install --user -y --noninteractive "$RUNNER_TEMP"/app/*.flatpak
+          flatpak install --user -y --noninteractive "$(find "$RUNNER_TEMP/app" -name '*.flatpak')"
           flatpak info --user io.github.coreydwillis.PsychonautsLauncher
       - name: List the public rooms from inside the Flatpak
         run: flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - "$(cat deploy/psynet.txt)" < scripts/check_psynet.py
