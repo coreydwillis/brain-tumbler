@@ -49,6 +49,7 @@ From left to right:
 
 - **Host** starts from the settings you used last, or in **Free-Roam Hangout** the first time. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local).
+  - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
   - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
@@ -64,11 +65,14 @@ From left to right:
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
-  - On a room, Left and Right move ten rooms at a time.
+  - On a room, Left and Right move ten rooms at a time. `F` (`Y` on a controller) marks it as a favorite, or takes the mark off. Favorites have a `*` and come first.
+  - The top line shows the server's ping: how long it takes to answer. It isn't the ping to a room's host, which the server doesn't know.
+  - **Favorite and Recent Rooms** shows once you have any: your favorites, then the last rooms you joined by code or from the list, up to eight. A room that says **NOT LISTED** may be closed or private, and you can still try it. This is most useful with friends who set their own room code, because other rooms get a new one each time.
 - **Profile & Options** opens the Profile panel: **Choose a Character** (which shows your current one), Your Name, **Options** and **Help**.
-  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, showing your game in Discord, Discord invites (the group title says whether Discord is connected), keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Install vX Next Start** when there's a new version.
-  - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
-- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the list is open a second camera shows the character close up, from the same direction as the brain's own camera, and the brain's own camera comes back when you leave the list. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it: the last one fades out and the new one fades in. Left and Right move ten characters at a time. Enter picks it and goes back to Profile, and Esc goes back without changing it. Your character stays on the brain after you pick it, and jumps through the door too.
+  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, showing your game in Discord, Discord invites (the group title says whether Discord is connected), keep my IP private (connect through PsyNet only), game port, **PsyNet Server**, and **Install vX Next Start** when there's a new version.
+    - **PsyNet Server** lists the usual server and the last five you typed, each with its ping, or **NO ANSWER**. Pick one, or **Type a Server**.
+  - **Help**: how to play together, the hotkeys for this system, the main chat commands, and what each mode is. The Host and Join panels and the `F2` menu have it too. Type `/help` in chat for all of them.
+- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the list is open a second camera shows the character close up, from the same direction as the brain's own camera, and the brain's own camera comes back when you leave the list. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it: the last one fades out and the new one fades in. It says its line and does its first emote when it comes up. The characters you picked last are at the top, and the rest are in groups: campers, counselors and asylum, mental worlds, and creatures. Left and Right move between groups. Enter picks it and goes back to Profile, and Esc goes back without changing it. Your character stays on the brain after you pick it, and jumps through the door too.
 
 Your character jumps through the door once hosting or connecting has worked. If it fails, they stay in the menu.
 
@@ -80,7 +84,7 @@ During a game, `F2` (`⌥2` on macOS) opens a menu with tabs. Left and Right cha
 
 | Tab | What's in it |
 | :--- | :--- |
-| Play | Votes and duels waiting for you, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, leaving |
+| Play | Votes and duels waiting for you, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, help, leaving |
 | Invite | **Invite on Discord**, **Copy Invite**, **Copy Room Code**, whether invites include the password, and locking the room (host) |
 | Character | Choose a character, next character, your merits and title |
 | Travel | Camp, the Collective Unconscious, portals and the group's checkpoint |
@@ -105,10 +109,14 @@ The panels on the brain and the ones during play (the `F2` menu, the character, 
 | Move | Up and Down, or W and S | Wheel | D-pad or left stick |
 | Pick | Enter or Space | Left click | A |
 | Back or close | Esc | Right click | B |
-| Change a setting, change tab, turn a page, or move ten characters or worlds | Left and Right, or A and D | | D-pad or left stick |
+| Change a setting, change tab, turn a page, or move ten worlds or a group of characters | Left and Right, or A and D | | D-pad or left stick |
 | A list's extra action: a random character, or the kind of portal | Tab | | Y |
+| Mark a room as a favorite | F | | Y |
+| Open the quick menu during play | F2 (⌥2 on macOS) | | Both sticks pressed in |
 
-The mouse picks the highlighted row, not the one under the pointer, because the game hides the pointer. The line at the bottom of a panel shows controller buttons once you use a controller. Room codes, names and passwords still need a keyboard, and so does opening the `F2` menu, chat or the emote wheel.
+The mouse picks the highlighted row, not the one under the pointer, because the game hides the pointer. The line at the bottom of a panel shows controller buttons once you use a controller.
+
+**Typing with a controller.** While you use a controller, everything that takes text shows a keyboard on screen: room codes, names, passwords and chat. The D-pad moves, A types the letter, X deletes, Y is a space and B goes back. **DONE** at the bottom right saves or sends. A real keyboard works at the same time. Chat and the emote wheel are in the quick menu.
 
 **Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way PsyCoopDX can't hide.
 
@@ -118,7 +126,7 @@ The mouse picks the highlighted row, not the one under the pointer, because the 
 
 ## Saved Choices
 
-The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name, the online list's Show and Sort, the Rules and the Options. They're kept in `in-game-menu.ini`:
+The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name, your own room code, favorite and recent rooms, recent servers and characters, the online list's Show and Sort, the Rules and the Options. They're kept in `in-game-menu.ini`:
 
 | System | Folder |
 | :--- | :--- |
@@ -130,9 +138,8 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 
 ## Not Built Yet
 
-- An on-screen keyboard, and opening the `F2` menu from a controller ([#139](https://github.com/coreydwillis/brain-tumbler/issues/139))
-- Ping, recent and favorite rooms in the online list ([#140](https://github.com/coreydwillis/brain-tumbler/issues/140))
-- Each mode's own settings ([#109](https://github.com/coreydwillis/brain-tumbler/issues/109))
+- The ping to each room's host in the online list, which needs a server change ([#140](https://github.com/coreydwillis/brain-tumbler/issues/140))
+- Hiding controller buttons from the game on macOS while a panel is open ([#139](https://github.com/coreydwillis/brain-tumbler/issues/139))
 - The other launcher options listed in [#155](https://github.com/coreydwillis/brain-tumbler/issues/155)
 - Dedicated servers ([#142](https://github.com/coreydwillis/brain-tumbler/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
 

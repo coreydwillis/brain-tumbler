@@ -83,11 +83,12 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
     std::map<std::string, OnlineLobby> rooms;
     bool answered = false;
     std::optional<unsigned> expected_rows;
-    const auto deadline = std::chrono::steady_clock::now() + 1200ms;
+    const auto asked = std::chrono::steady_clock::now();
+    const auto deadline = asked + 1200ms;
     ReceivedDatagram d;
     while (std::chrono::steady_clock::now() < deadline) {
         if (!udp.poll_receive(d)) {
-            std::this_thread::sleep_for(10ms);
+            std::this_thread::sleep_for(5ms);
             continue;
         }
         if (!(d.from == directory) || d.payload.size() > 1024) continue;
@@ -102,6 +103,10 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
             line.remove_prefix(delimiter + 1);
         }
         if (fields[0] != "PSYRELAY1") continue;
+        if (result.ping_ms == 0) {
+            const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - asked);
+            result.ping_ms = std::max(1u, static_cast<unsigned>(took.count()));
+        }
         if (fields[1] == "LIST_CHALLENGE" && count == 3 && !answered && valid_challenge(fields[2])) {
             if (!send(std::string(kRequest) + "|" + std::string(fields[2]))) return {};
             answered = true;

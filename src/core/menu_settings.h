@@ -35,6 +35,11 @@ struct MenuChoices {
     // saved off now, so going back to one of them doesn't bring the newest version back.
     bool auto_update = false;
     std::string install_update; // a release tag the player asked to install on the next start
+    // Newest first. A room is "CODE@server:port Name", and a character is its short name.
+    std::vector<std::string> recent_rooms;
+    std::vector<std::string> favorite_rooms;
+    std::vector<std::string> recent_servers;
+    std::vector<std::string> recent_characters;
     // Host rules, as psycoopdx.ini keys and values. BrainMenu checks each one when reading.
     std::vector<std::pair<std::string, std::string>> rules;
 };
@@ -103,6 +108,16 @@ inline std::string clean_menu_text(const std::string& raw, std::size_t max) {
     return trim_copy(out);
 }
 
+inline constexpr std::size_t kMaxRecentRooms = 8;
+inline constexpr std::size_t kMaxFavoriteRooms = 24;
+inline constexpr std::size_t kMaxRecentServers = 5;
+inline constexpr std::size_t kMaxRecentCharacters = 5;
+
+inline void add_menu_line(std::vector<std::string>& list, const std::string& raw, std::size_t max) {
+    const std::string line = clean_menu_text(raw, 160);
+    if (!line.empty() && list.size() < max) list.push_back(line);
+}
+
 // Fills `out` from the file. False when there is no file, which leaves `out` as it was.
 inline bool load_menu_choices(const std::string& path, MenuChoices& out) {
     if (path.empty()) return false;
@@ -127,6 +142,10 @@ inline bool load_menu_choices(const std::string& path, MenuChoices& out) {
         else if (key == "relay_only") out.relay_only = parse_bool_str(val, out.relay_only);
         else if (key == "auto_update") out.auto_update = parse_bool_str(val, out.auto_update);
         else if (key == "install_update") out.install_update = clean_menu_text(val, 32);
+        else if (key == "recent_room") add_menu_line(out.recent_rooms, val, kMaxRecentRooms);
+        else if (key == "favorite_room") add_menu_line(out.favorite_rooms, val, kMaxFavoriteRooms);
+        else if (key == "recent_server") add_menu_line(out.recent_servers, val, kMaxRecentServers);
+        else if (key == "recent_character") add_menu_line(out.recent_characters, val, kMaxRecentCharacters);
         else if (out.rules.size() < 64) out.rules.emplace_back(clean_menu_text(key, 48), clean_menu_text(val, 48));
     }
     return true;
@@ -154,6 +173,13 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
             << "relay_only = " << (c.relay_only ? "1" : "0") << "\n"
             << "auto_update = " << (c.auto_update ? "1" : "0") << "\n"
             << "install_update = " << clean_menu_text(c.install_update, 32) << "\n";
+        const auto list = [&](const char* key, const std::vector<std::string>& lines) {
+            for (const auto& line : lines) out << key << " = " << clean_menu_text(line, 160) << "\n";
+        };
+        list("recent_room", c.recent_rooms);
+        list("favorite_room", c.favorite_rooms);
+        list("recent_server", c.recent_servers);
+        list("recent_character", c.recent_characters);
         for (const auto& [key, val] : c.rules) out << clean_menu_text(key, 48) << " = " << clean_menu_text(val, 48) << "\n";
         if (!out.good()) return false;
     }

@@ -298,6 +298,8 @@ static std::uint32_t read_linux_pads() {
         for (int i = 0; i < 4; ++i) {
             if (real_joy_button(pad.joystick, i)) out |= kFace[i];
         }
+        // The sticks' own buttons, in the order the Linux Xbox driver reports them
+        if (real_joy_button(pad.joystick, 9) && real_joy_button(pad.joystick, 10)) out |= kPadSticks;
     }
     return out;
 }
