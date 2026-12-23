@@ -1,8 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(psycoopdx VERSION 1.10.0 LANGUAGES C CXX)
 
-# Shown on the brain, so players can see which version is running
-add_compile_definitions(PSYCOOPDX_VERSION="${PROJECT_VERSION}")
+# Shown on the brain, so players can see which version is running.
+# Brain Tumbler's version also has the build number in test builds. See scripts/label_build.py.
+set(BRAIN_TUMBLER_PRODUCT "${CMAKE_CURRENT_SOURCE_DIR}/psychonauts-launcher/platforms/shared/product.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${BRAIN_TUMBLER_PRODUCT}")
+file(READ "${BRAIN_TUMBLER_PRODUCT}" BRAIN_TUMBLER_JSON)
+string(JSON BRAIN_TUMBLER_VERSION GET "${BRAIN_TUMBLER_JSON}" version)
+add_compile_definitions(PSYCOOPDX_VERSION="${PROJECT_VERSION}" BRAIN_TUMBLER_VERSION="${BRAIN_TUMBLER_VERSION}")
 
 include(FetchContent)
 

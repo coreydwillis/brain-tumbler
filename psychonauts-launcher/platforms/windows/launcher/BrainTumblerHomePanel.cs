@@ -35,6 +35,8 @@ namespace PsychonautsLauncher
         string statusTitle = "Ready to play";
         string statusSubtitle = "Checking your Psychonauts copy...";
         bool statusReady = false;
+        string gameStatus; // while the game starts or runs
+        readonly Timer spinner = new Timer { Interval = 50 };
         Bitmap appIconBmp;
 
         // Computed DPI-scaled layout rectangles
@@ -115,6 +117,7 @@ namespace PsychonautsLauncher
             Controls.Add(btnSingle);
             Controls.Add(btnMulti);
             Controls.Add(btnChangeCopy);
+            spinner.Tick += (o, e) => { btnSingle.Spin(); btnMulti.Spin(); };
             LayoutChildren();
         }
 
@@ -148,6 +151,29 @@ namespace PsychonautsLauncher
             LayoutChildren();
         }
 
+        // Shows on the pressed button that the game is starting or running, and locks both buttons
+        public void SetGameState(bool multiplayer, string badge, string status, bool spin)
+        {
+            gameStatus = status;
+            btnSingle.Busy = multiplayer ? null : badge;
+            btnMulti.Busy = multiplayer ? badge : null;
+            btnSingle.Spinning = spin && !multiplayer;
+            btnMulti.Spinning = spin && multiplayer;
+            btnSingle.Enabled = btnMulti.Enabled = false;
+            spinner.Enabled = spin;
+            Refresh(); // now, because starting the game keeps this window busy for a moment
+        }
+
+        public void ClearGameState()
+        {
+            gameStatus = null;
+            btnSingle.Busy = btnMulti.Busy = null;
+            btnSingle.Spinning = btnMulti.Spinning = false;
+            btnSingle.Enabled = btnMulti.Enabled = true;
+            spinner.Stop();
+            Refresh();
+        }
+
         public void HideUpdate()
         {
             updateShown = false;
@@ -157,6 +183,7 @@ namespace PsychonautsLauncher
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing) spinner.Dispose();
             if (disposing && appIconBmp != null) { appIconBmp.Dispose(); appIconBmp = null; }
             base.Dispose(disposing);
         }
@@ -334,12 +361,12 @@ namespace PsychonautsLauncher
 
                 int statusTextX = dotX + dotSize + Theme.S(14);
                 int statusTextW = Math.Max(Theme.S(100), btnChangeCopy.Left - statusTextX - Theme.S(16));
-                var stTitleSz = TextRenderer.MeasureText(g, statusTitle, fStatusTitle, Size.Empty, noPrefix);
+                var stTitleSz = TextRenderer.MeasureText(g, gameStatus ?? statusTitle, fStatusTitle, Size.Empty, noPrefix);
                 var stSubSz = TextRenderer.MeasureText(g, statusSubtitle, fSub, Size.Empty, noPrefix);
                 int stTotalH = stTitleSz.Height + Theme.S(3) + stSubSz.Height;
                 int stY = rectStatus.Y + Math.Max(Theme.S(8), (rectStatus.Height - stTotalH) / 2);
 
-                TextRenderer.DrawText(g, statusTitle, fStatusTitle,
+                TextRenderer.DrawText(g, gameStatus ?? statusTitle, fStatusTitle,
                     new Rectangle(statusTextX, stY, statusTextW, stTitleSz.Height + Theme.S(2)),
                     Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(g, statusSubtitle, fSub,
@@ -354,7 +381,11 @@ namespace PsychonautsLauncher
             string badge;
             readonly Color topColor, bottomColor, ink;
             readonly bool multi;
-            bool isHovered;
+            bool isHovered, isPressed;
+            float angle;
+
+            public string Busy { get; set; } // replaces the badge while the game starts or runs
+            public bool Spinning { get; set; }
 
             public HeroCardButton(string heading, string subtitle, string badge, Color topColor, Color bottomColor, Color ink, bool multi)
             {
@@ -380,6 +411,15 @@ namespace PsychonautsLauncher
 
             protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); isHovered = true; Invalidate(); }
             protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); isHovered = false; Invalidate(); }
+            protected override void OnMouseDown(MouseEventArgs e) { isPressed = true; Invalidate(); base.OnMouseDown(e); }
+            protected override void OnMouseUp(MouseEventArgs e) { isPressed = false; Invalidate(); base.OnMouseUp(e); }
+
+            public void Spin()
+            {
+                if (!Spinning) return;
+                angle = (angle + 18) % 360;
+                Invalidate();
+            }
 
             protected override void OnPaint(PaintEventArgs e)
             {
@@ -390,8 +430,14 @@ namespace PsychonautsLauncher
                 g.Clear(Theme.Window);
 
                 var r = new Rectangle(2, 2, Width - 4, Height - 4);
-                var c1 = isHovered ? ControlPaint.Light(topColor, 0.08f) : topColor;
-                var c2 = isHovered ? ControlPaint.Light(bottomColor, 0.08f) : bottomColor;
+                bool hover = isHovered && Enabled;
+                var c1 = hover ? ControlPaint.Light(topColor, 0.08f) : topColor;
+                var c2 = hover ? ControlPaint.Light(bottomColor, 0.08f) : bottomColor;
+                if (Busy != null || (isPressed && Enabled))
+                {
+                    c1 = Color.FromArgb(c1.R * 9 / 10, c1.G * 9 / 10, c1.B * 9 / 10);
+                    c2 = Color.FromArgb(c2.R * 9 / 10, c2.G * 9 / 10, c2.B * 9 / 10);
+                }
                 bool showFocus = Focused && ShowFocusCues;
                 using (var p = RoundedRect(r, Theme.S(14)))
                 using (var b = new LinearGradientBrush(r, c1, c2, 135f))
@@ -408,15 +454,21 @@ namespace PsychonautsLauncher
                 int badgeBottom = pad;
                 using (var fBadge = new Font("Segoe UI", 8.5f, FontStyle.Bold))
                 {
-                    var bsz = TextRenderer.MeasureText(g, badge, fBadge, Size.Empty, noPrefix);
-                    int bw = bsz.Width + Theme.S(18);
+                    var label = Busy ?? badge;
+                    var bsz = TextRenderer.MeasureText(g, label, fBadge, Size.Empty, noPrefix);
+                    int ring = Spinning ? Theme.S(12) : 0;
+                    int ringSpace = Spinning ? ring + Theme.S(6) : 0;
+                    int bw = bsz.Width + Theme.S(18) + ringSpace;
                     int bh = bsz.Height + Theme.S(8);
                     var br = new Rectangle(Width - pad - bw, pad, bw, bh);
                     badgeBottom = br.Bottom;
                     using (var bp = RoundedRect(br, bh / 2))
                     using (var bb = new SolidBrush(Color.FromArgb(30, ink)))
                         g.FillPath(bb, bp);
-                    TextRenderer.DrawText(g, badge, fBadge, br, ink,
+                    if (Spinning)
+                        using (var pen = new Pen(ink, Theme.S(2)))
+                            g.DrawArc(pen, br.X + Theme.S(9), br.Y + (bh - ring) / 2, ring, ring, angle, 270);
+                    TextRenderer.DrawText(g, label, fBadge, new Rectangle(br.X + ringSpace, br.Y, br.Width - ringSpace, br.Height), ink,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
 
@@ -475,6 +527,11 @@ namespace PsychonautsLauncher
                         g.DrawEllipse(pen, ox + 81 * s, oy + 27 * s, 50 * s, 50 * s);
                     }
                 }
+
+                // The other button fades while the game starts or runs
+                if (!Enabled && Busy == null)
+                    using (var fade = new SolidBrush(Color.FromArgb(150, Theme.Window)))
+                        g.FillRectangle(fade, ClientRectangle);
             }
         }
     }

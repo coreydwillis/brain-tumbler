@@ -16,6 +16,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # The commit that was pushed, not the merge that GitHub makes to test a pull request
+  BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
 defaults:
   run:
     working-directory: psychonauts-launcher
@@ -25,6 +29,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Give this build its own version
+        run: python ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Run shared core tests
         run: python -m unittest discover -s tests -v
       - name: Build Windows Fluent launcher and Setup installer
@@ -92,7 +98,7 @@ jobs:
       - name: Upload Brain Tumbler Windows Setup
         uses: actions/upload-artifact@v7
         with:
-          name: brain-tumbler-windows-setup
+          name: brain-tumbler-windows-setup-${{ env.BRAIN_TUMBLER_VERSION }}
           path: psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe
           if-no-files-found: error
       - name: Upload native UI snapshots
@@ -119,6 +125,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
+      - name: Give this build its own version
+        run: python3 ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Install innoextract, unar, and dylibbundler for self-contained GOG unpacking
         run: brew install innoextract unar dylibbundler
       - name: Build native SwiftUI frontend
@@ -160,7 +168,7 @@ jobs:
       - name: Upload Brain Tumbler macOS DMG
         uses: actions/upload-artifact@v7
         with:
-          name: brain-tumbler-macos-dmg
+          name: brain-tumbler-macos-dmg-${{ env.BRAIN_TUMBLER_VERSION }}
           path: psychonauts-launcher/platforms/macos/out/*.dmg
           if-no-files-found: error
 
@@ -196,6 +204,8 @@ jobs:
         run: |
           apt-get update
           apt-get install -y python3-gi python3-gi-cairo gir1.2-adw-1 xvfb xauth dbus-x11 xdotool imagemagick fonts-cantarell appstream desktop-file-utils
+      - name: Give this build its own version
+        run: python3 ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Validate desktop integration
         run: |
           appstreamcli validate --no-net packaging/*.metainfo.xml
@@ -214,13 +224,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Give this build its own version
+        run: python3 ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Build from the Flatpak manifest
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsychonautsLauncher.json
-          flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher
+          flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_${BRAIN_TUMBLER_VERSION}_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher stable
           flatpak run --user io.github.coreydwillis.PsychonautsLauncher --help
           flatpak run --user --command=psycoopdx-launcher io.github.coreydwillis.PsychonautsLauncher --help
           flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - < scripts/test_recomp_tools.py
@@ -228,14 +240,16 @@ jobs:
       - name: Upload Brain Tumbler Linux Flatpak
         uses: actions/upload-artifact@v7
         with:
-          name: brain-tumbler-linux-flatpak
-          path: ${{ runner.temp }}/Brain_Tumbler_Linux.flatpak
+          name: brain-tumbler-linux-flatpak-${{ env.BRAIN_TUMBLER_VERSION }}
+          path: ${{ runner.temp }}/Brain_Tumbler_*_Linux.flatpak
           if-no-files-found: error
 
   windows-native:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Give this build its own version
+        run: python ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Compile and exercise native launcher UI
         shell: pwsh
         run: ./scripts/test_windows_ui.ps1 -OutputDirectory "$env:RUNNER_TEMP/launcher-parity"

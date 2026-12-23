@@ -1434,7 +1434,7 @@ void test_update_key() {
         MenuChoices c;
         PSY_CHECK(load_menu_choices(file, c) && !c.auto_update && c.install_update.empty());
         GameModeManager gm;
-        PSY_CHECK(build_coop_status_line(p.net, gm) == "BRAIN TUMBLER | STANDBY");
+        PSY_CHECK(build_coop_status_line(p.net, gm) == "BRAIN TUMBLER v" BRAIN_TUMBLER_VERSION " | STANDBY");
         PSY_CHECK(p.menu.status_note() == " | v1.9.0 IS OUT, PRESS U TO INSTALL");
         const auto press_u = [&] {
             OverlayKeySnapshot k;

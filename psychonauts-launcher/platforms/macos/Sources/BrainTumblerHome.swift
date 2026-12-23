@@ -1,5 +1,48 @@
 import AppKit
+import Darwin
 import SwiftUI
+
+/// What the front page shows while the game starts or runs. The big buttons are locked meanwhile.
+struct HomeGameState: Equatable {
+    let multiplayer: Bool
+    let playing: Bool
+    let status: String
+}
+
+/// Finds the running game: the original Mac version, also when multiplayer started it, or the Recomp build
+enum GameProcess {
+    private static func pids() -> [pid_t] {
+        let names: Set<String> = ["Psychonauts", RecompBuilder.cachedBinaryURL().lastPathComponent]
+        var all = [pid_t](repeating: 0, count: 8192)
+        let count = Int(proc_listallpids(&all, Int32(all.count * MemoryLayout<pid_t>.size)))
+        guard count > 0 else { return [] }
+        return all.prefix(count).filter { pid in
+            var path = [CChar](repeating: 0, count: 4096)
+            guard pid > 0, proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+            return names.contains(URL(fileURLWithPath: String(cString: path)).lastPathComponent)
+        }
+    }
+
+    static func isRunning() -> Bool { !pids().isEmpty }
+
+    /// Whether it's a finished start with its own Dock icon, so its window is up
+    static func hasOpened() -> Bool {
+        pids().contains { pid in
+            guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
+            return app.isFinishedLaunching && app.activationPolicy == .regular
+        }
+    }
+}
+
+/// Pushes the button in a little while the mouse is down
+private struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .brightness(configuration.isPressed ? -0.06 : 0)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
 
 /// Raz's iconic single goggles glyph.
 struct SingleGogglesIcon: View {
@@ -80,17 +123,29 @@ private struct HeroLaunchCard<Icon: View>: View {
     let bottomColor: Color
     let ink: Color
     let enabled: Bool
+    let game: HomeGameState?
+    let isMultiplayer: Bool
     let action: () -> Void
     @ViewBuilder let icon: () -> Icon
 
     @State private var isHovering = false
+
+    /// This button started the game
+    private var isBusy: Bool { game?.multiplayer == isMultiplayer }
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Spacer()
-                    Text(badge)
+                    HStack(spacing: 6) {
+                        if isBusy, game?.playing == false {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .environment(\.colorScheme, .light)
+                        }
+                        Text(isBusy ? (game?.playing == true ? "Running" : "Starting…") : badge)
+                    }
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(ink.opacity(0.88))
                         .padding(.horizontal, 10)
@@ -129,11 +184,12 @@ private struct HeroLaunchCard<Icon: View>: View {
                     )
                     .shadow(color: bottomColor.opacity(isHovering ? 0.36 : 0.18), radius: isHovering ? 20 : 12, y: isHovering ? 10 : 6)
             }
-            .opacity(enabled ? 1.0 : 0.72)
-            .scaleEffect(isHovering ? 1.012 : 1.0)
+            .opacity(game != nil && !isBusy ? 0.4 : (enabled ? 1.0 : 0.72))
+            .scaleEffect(isHovering && game == nil ? 1.012 : 1.0)
             .animation(.easeOut(duration: 0.14), value: isHovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableCardStyle())
+        .disabled(game != nil)
         .accessibilityLabel("\(title). \(subtitle). \(badge)")
         .accessibilityIdentifier(title)
         .onHover { isHovering = $0 }
@@ -150,6 +206,7 @@ struct BrainTumblerHomeView: View {
     let statusSubtitle: String
     let canPlaySingle: Bool
     let canPlayMulti: Bool
+    let game: HomeGameState?
     let update: ReleaseUpdate?
     let isUpdating: Bool
     let updateError: String?
@@ -266,6 +323,8 @@ struct BrainTumblerHomeView: View {
                         bottomColor: Self.goldBottom,
                         ink: Self.goldInk,
                         enabled: canPlaySingle,
+                        game: game,
+                        isMultiplayer: false,
                         action: onSinglePlayer
                     ) {
                         SingleGogglesIcon(color: Self.goldInk)
@@ -279,6 +338,8 @@ struct BrainTumblerHomeView: View {
                         bottomColor: Self.cyanBottom,
                         ink: Self.cyanInk,
                         enabled: canPlayMulti,
+                        game: game,
+                        isMultiplayer: true,
                         action: onMultiplayer
                     ) {
                         MultiGogglesIcon(color: Self.cyanInk)
@@ -292,7 +353,7 @@ struct BrainTumblerHomeView: View {
                         .frame(width: 10, height: 10)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(statusTitle)
+                        Text(game?.status ?? statusTitle)
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(.primary)
                         Text(statusSubtitle)

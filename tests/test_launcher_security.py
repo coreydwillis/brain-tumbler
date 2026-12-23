@@ -825,7 +825,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("--device=dri", flatpak_sh)
         self.assertNotIn("--device=all", flatpak_sh)
         self.assertIn("--socket=pulseaudio", flatpak_sh)
-        self.assertIn("app-info/icons/flatpak/256x256", flatpak_sh)
+        self.assertIn("app-info/icons/flatpak/${size}x$size", flatpak_sh)
         self.assertIn("libSDL-1.2.so.0", flatpak_sh)
         self.assertIn("ERROR: build-linux32/libpsycoopdx.so not found", stage_sh)
         self.assertNotIn("flatpak-spawn", core_py)
