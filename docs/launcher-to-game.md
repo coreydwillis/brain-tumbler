@@ -65,7 +65,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Show Teammate & Objective Radar, Compact HUD | Options |
 | Keep my IP private | Options > Keep My IP Private |
 | Discord status and Join buttons | Options |
-| Custom PsyNet Server, Recent Relays | Options > PsyNet Server, with the last five |
+| Custom PsyNet Server, Recent Relays | Options > PsyNet Server, with the last five. One saved in the old launcher isn't used |
 | Test relay latency | Options > PsyNet Server shows each one's ping |
 | Start Local Relay | Not needed for LAN games. `psycoop_relay` runs one by hand |
 | Open Lua Mods Folder | Brain Tumbler: Menu > Open Multiplayer Mods Folder. `/mods` and `/reloadmods` in a game |

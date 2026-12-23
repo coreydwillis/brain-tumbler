@@ -25,6 +25,7 @@ constexpr float kSnapshotPeriodSec = 1.0f / 30.0f;
 constexpr float kKeepAlivePeriodSec = 1.0f;
 constexpr float kLanBeaconPeriodSec = 1.5f;
 constexpr float kRelayHeartbeatPeriodSec = 5.0f;
+constexpr float kRelayAnswerSec = 12.0f;   // three registrations, then say the server is silent
 constexpr float kHandshakeRetrySec = 0.5f;
 // A host that crashed keeps its room code for 30 seconds, and the next one has to wait for it.
 constexpr float kTakeoverRegisterSec = 45.0f;
@@ -1114,6 +1115,8 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_room_code_ = room_code;
     relay_host_name_ = relay_host;
     relay_registered_ = false;
+    relay_answered_ = false;
+    relay_unanswered_sec_ = 0.0f;
     relay_peer_resolved_ = false;
     relay_heartbeat_accum_ = kRelayHeartbeatPeriodSec;
 }
@@ -1714,6 +1717,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     if (role_ == NetworkRole::Host && relay_enabled_) {
         relay_heartbeat_accum_ += std::max(0.0f, dt_seconds);
+        if (!relay_answered_ && relay_unanswered_sec_ >= 0.0f) {
+            relay_unanswered_sec_ += std::max(0.0f, dt_seconds);
+            if (relay_unanswered_sec_ >= kRelayAnswerSec) {
+                relay_unanswered_sec_ = -1.0f;
+                adapter.show_hud_message("[psycoopdx] PsyNet at " + relay_host_name_ + ":" +
+                                         std::to_string(relay_endpoint_.port) +
+                                         " isn't answering, so nobody can join online. Check PsyNet Server in Options.");
+            }
+        }
         const bool waiting_for_code = took_over_ && !relay_registered_ && takeover_wait_sec_ < kTakeoverRegisterSec;
         if (waiting_for_code) {
             takeover_wait_sec_ += std::max(0.0f, dt_seconds);
@@ -4422,6 +4434,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     }
     if (parts.size() < 2 || parts[0] != "PSYRELAY1") return;
     const std::string& cmd = parts[1];
+    relay_answered_ = true;
     if (cmd == "REGISTERED" && role_ == NetworkRole::Host && parts.size() >= 3) {
         if (relay_asked_) {
             // Lets the online list show how far this room is. Servers before 2.3 ignore it.

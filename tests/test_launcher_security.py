@@ -1433,14 +1433,12 @@ class StarterTests(unittest.TestCase):
         self.assertEqual((cfg.mode, cfg.name, cfg.character, cfg.port, cfg.show_radar), ("menu", "Lili", "lili", 28000, False))
         self.assertEqual((cfg.relay_host, cfg.relay_port), ("psynet.example.com", 4000))
         self.assertEqual((cfg.room_code, cfg.lobby_password, cfg.dedicated_server, cfg.gravity_pct), ("", "", False, 100))
-        own = self.starter.menu_config({"relay_server": "mine.example.com"}, "psynet.example.com:4000")
-        self.assertEqual((own.relay_host, own.relay_port), ("mine.example.com", 27779))
+        # The old launcher's own server and LAN choice don't carry over, or a forgotten one would hide every game
+        own = self.starter.menu_config({"relay_server": "127.0.0.1:27889", "host_conn_mode": "lan"}, "psynet.example.com:4000")
+        self.assertEqual((own.relay_host, own.relay_port, own.play_online), ("psynet.example.com", 4000, True))
         # Keep My IP Private is on for a fresh install, and off only when the player turned it off
         self.assertTrue(own.relay_only and cfg.relay_only)
         self.assertFalse(self.starter.menu_config({"relay_only": False}, "psynet.example.com:4000").relay_only)
-        # The old Host page's Online or LAN choice carries over, online unless LAN was picked
-        self.assertTrue(own.play_online)
-        self.assertFalse(self.starter.menu_config({"host_conn_mode": "lan"}, "psynet.example.com:4000").play_online)
 
     def test_an_invite_goes_to_the_running_game(self):
         import threading

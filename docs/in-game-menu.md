@@ -48,7 +48,7 @@ From left to right:
 | 4 | Options | Options (the game's own) |
 
 - **Host** starts from the settings you used last, or in **Free-Roam Hangout** the first time. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
-  - **Who Can Join** is **Anyone Online** (in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local).
+  - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
@@ -134,7 +134,7 @@ The menu remembers your name, character, game mode, starting world, story cutsce
 | Linux | `$XDG_CONFIG_HOME/psycoopdx`, or `~/.config/psycoopdx` |
 | macOS | `~/Library/Application Support/PsyCoopDX` |
 
-These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again.
+These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again. Its PsyNet server and LAN choice don't carry over.
 
 ## Other Players in the Menu
 

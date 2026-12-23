@@ -477,6 +477,8 @@ private:
     bool relay_enabled_ = false;
     std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
     bool relay_registered_ = false;
+    bool relay_answered_ = false;       // the PsyNet server has said anything about this room
+    float relay_unanswered_sec_ = 0.0f; // since hosting started. Negative once the player has been told
     std::array<std::uint32_t, kMaxPlayers> down_count_{};
     bool relay_peer_resolved_ = false;
     Endpoint relay_endpoint_{};
