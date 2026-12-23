@@ -3340,10 +3340,12 @@ struct ContentView: View {
     }
 
     private func checkUpdates(manual: Bool) {
+        guard !isUpdating else { return }
         Task.detached {
             do {
                 let info = try await MacLauncherCore.checkForUpdate()
                 await MainActor.run {
+                    guard !isUpdating else { return }
                     availableUpdate = info
                     updateError = nil
                     if info == nil && manual {
