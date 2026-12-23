@@ -6,9 +6,9 @@ GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a 
 
 ### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
-2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/brain-tumbler/releases), open it, and drag **psycoopdx.app** to **Applications**.
-3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
-4. PsyCoopDX starts Psychonauts on its main menu. Walk to the left door, **Join a Game**, to pick a public room or type a room code (like `CAMP-571`), or to the right door, **Host a Game**, to make your own. If PsyCoopDX can't find Psychonauts, or finds more than one copy, it [asks which one to use](in-game-menu.md#choosing-your-game).
+2. Download `Brain_Tumbler_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/brain-tumbler/releases), open it, and drag **Brain Tumbler** to **Applications**.
+3. Open **Brain Tumbler** and choose **Multiplayer**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
+4. Psychonauts starts on its main menu. Walk to the left door, **Join a Game**, to pick a public room or type a room code (like `CAMP-571`), or to the right door, **Host a Game**, to make your own. If Brain Tumbler can't find Psychonauts, or finds more than one copy, it [asks which one to use](in-game-menu.md#choosing-your-game).
 
 ### macOS In-Game Controls
 On macOS, use **Option (`⌥`) + number** instead of F-keys:
@@ -34,7 +34,7 @@ xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
 
 ## Alternative: Windows Copy via Whisky / CrossOver / Wine
 
-If you only have the Windows copy of *Psychonauts*, you can still play on macOS by running `PsyCoopDX_<version>_Windows_Setup.exe` inside your Wine/CrossOver bottle (or copying `dinput8.dll` from an install):
+If you only have the Windows copy of *Psychonauts*, you can still play on macOS by running `Brain_Tumbler_<version>_Windows_Setup.exe` inside your Wine/CrossOver bottle, or by copying `dinput8.dll` from the `multiplayer` folder of an install:
 1. Place `dinput8.dll` and `psycoopdx.ini` next to `Psychonauts.exe` in your bottle.
 2. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 

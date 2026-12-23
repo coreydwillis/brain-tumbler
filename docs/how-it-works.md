@@ -164,17 +164,17 @@ The radar rotates with your camera and shows teammates and objectives. Ping in t
 
 ## Starters and Packaging
 
-PsyCoopDX has no launcher window. On each system a small starter installs an update if you asked for one, finds your game, writes `psycoopdx.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with psycoopdx loaded.
+[Brain Tumbler](../psychonauts-launcher/README.md) includes a small starter for multiplayer on each system. It finds your game, writes `psycoopdx.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with psycoopdx loaded.
 
 | Platform | Starter | Package |
 | :--- | :--- | :--- |
-| Linux | Python, with GTK 4 for messages and the folder picker | Flatpak (`io.github.coreydwillis.PsyCoopDX`) using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, `.deb` (Ubuntu/Debian/Mint), Arch `.pkg.tar.zst`, and a plain `.tar.gz` with `launch_linux_gog.sh`. |
-| macOS | Swift | `.dmg` (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
-| Windows | C# | Single-file `PsyCoopDX_<version>_Windows_Setup.exe` that installs the starter, `dinput8.dll`, `psycoop_relay.exe`, and sample mods, with a normal uninstaller. |
+| Linux | Python, with GTK 4 for messages and the folder picker | In `share/psycoopdx` in Brain Tumbler's Flatpak, using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, and in its `.deb` and Arch packages. Also a plain `.tar.gz` with `launch_linux_gog.sh`. |
+| macOS | Swift | `Contents/Helpers/PsyCoopDX.app` in the Brain Tumbler app (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
+| Windows | C# | The `multiplayer` folder in the Brain Tumbler install: the starter, `dinput8.dll`, `psycoop_relay.exe`, and sample mods. |
 
 **Game detection on Linux** checks native GOG installs, `~/.local/share/Steam`, Flatpak Steam, and extra Steam library folders listed in `libraryfolders.vdf` (including SD cards). Proton installs work with the launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`. **On Windows**, Steam is found through the registry and `libraryfolders.vdf`.
 
-The Linux Flatpak runs sandboxed without `org.freedesktop.Flatpak` access. Updates are handed off to your software center through the XDG portal.
+The Linux Flatpak runs sandboxed without `org.freedesktop.Flatpak` access. Brain Tumbler's own updates include multiplayer.
 
 The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`psycoopdx.ini.example`](../psycoopdx.ini.example) shows the settings file. Platform-specific notes are in the [macOS Guide](macos-guide.md).
 

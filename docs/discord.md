@@ -69,6 +69,6 @@ Discord shows the game under a Discord application that the project owns. The Ps
    - `launcher/psycoopdx_launcher/discord_join.py`: `DISCORD_APP_ID`
    - `platforms/windows/launcher/DiscordJoin.cs`: `AppId`
    - `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`: `appId`
-5. Add `x-scheme-handler/discord-<id>;` to the `MimeType=` line of `packaging/io.github.coreydwillis.PsyCoopDX.desktop`, so Discord can start the Flatpak.
+5. Add `x-scheme-handler/discord-<id>;` to the `MimeType=` line of `psychonauts-launcher/packaging/io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop`, so Discord can start the Flatpak.
 
 To test before a release, set `discord_app_id = <id>` in `psycoopdx.ini` (the game side only).

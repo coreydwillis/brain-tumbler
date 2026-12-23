@@ -210,6 +210,5 @@ The workflows in `.github/workflows` use GitHub's own actions, like `actions/che
 
 To keep checks fast:
 
-- A new push to a pull request cancels the CI Build, Platform Parity and Flatpak runs it replaces.
+- A new push to a pull request cancels the CI Build, Platform Parity and Launcher runs it replaces.
 - CI Build skips a merge to main when its files are identical to a pull request that already passed. Direct pushes get the full build.
-- `.github/workflows/flatpak.yml` builds the Flatpak manifest on main, and on pull requests that change `packaging/` or `CMakeLists.txt`. Run it by hand from Actions to check another branch.

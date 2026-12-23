@@ -1,7 +1,6 @@
 #!/bin/sh
 # Builds "psycoopdx.app" (universal Apple Silicon + Intel launcher bundling x86_64 libpsycoopdx.dylib)
-#   ./build.sh          the app, in out/
-#   ./build.sh --dmg    the app and a drag-to-Applications .dmg disk image
+# The app goes in out/. Brain Tumbler's build.sh puts it inside its own app.
 # Modeled directly on coreydwillis/DCotE-Launcher/platforms/macos/build.sh.
 # Signed ad hoc (not notarized).
 set -eu
@@ -91,15 +90,3 @@ codesign --force --sign - "$app/Contents/MacOS/PsyCoopDX"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "== Built and verified $app"
-
-if [ "${1:-}" = "--dmg" ]; then
-    stage=out/dmg
-    mkdir -p "$stage"
-    cp -R "$app" "$stage/"
-    ln -s /Applications "$stage/Applications"
-    dmg="out/PsyCoopDX_${version}_macOS.dmg"
-    size=$(( $(du -sm "$stage" | cut -f1) + 120 ))
-    hdiutil create -volname "$name" -srcfolder "$stage" -size "${size}m" -ov -format UDZO "$dmg" > /dev/null
-    rm -rf "$stage"
-    echo "== Built $dmg"
-fi
