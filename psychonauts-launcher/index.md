@@ -5,10 +5,10 @@ description: "Fix resolution, camera, controller and graphics problems in the or
 
 <div class="hero">
   <div class="hero-header">
-    <img class="hero-icon" src="{{ site.icon | relative_url }}" alt="Psychonauts Launcher icon">
+    <img class="hero-icon" src="{{ site.icon | relative_url }}" alt="Brain Tumbler icon">
     <div>
       <span class="hero-badge">Windows / Linux &amp; Steam Deck / Mac</span>
-      <h1>Psychonauts Launcher</h1>
+      <h1>Brain Tumbler</h1>
     </div>
   </div>
   <p class="hero-lead">Fixes the zoomed-in screen, spinning camera and controller problems in the original 2005 <em>Psychonauts</em>. Choose your settings and click Play. Free, and works with your own GOG or Steam copy.</p>
@@ -18,8 +18,8 @@ description: "Fix resolution, camera, controller and graphics problems in the or
     <a class="btn btn-secondary" href="{{ '/docs/how-it-works.html' | relative_url }}">What Each Fix Does</a>
   </div>
   <div class="hero-shot">
-    <img class="theme-img-dark" src="{{ '/docs/images/launcher-display-dark.png' | relative_url }}" alt="Display settings in Psychonauts Launcher (dark theme)">
-    <img class="theme-img-light" src="{{ '/docs/images/launcher-display-light.png' | relative_url }}" alt="Display settings in Psychonauts Launcher (light theme)">
+    <img class="theme-img-dark" src="{{ '/docs/images/launcher-display-dark.png' | relative_url }}" alt="Display settings in Brain Tumbler (dark theme)">
+    <img class="theme-img-light" src="{{ '/docs/images/launcher-display-light.png' | relative_url }}" alt="Display settings in Brain Tumbler (light theme)">
   </div>
 </div>
 
@@ -68,7 +68,7 @@ description: "Fix resolution, camera, controller and graphics problems in the or
 
 ## Use It
 
-1. Open Psychonauts Launcher. It looks for your game, or you can choose the folder.
+1. Open Brain Tumbler. It looks for your game, or you can choose the folder.
 2. Pick your resolution. If you use a controller, choose a layout in **Camera & Controls**.
 3. Click **Play Psychonauts**. Your settings are saved for next time.
 
@@ -86,4 +86,4 @@ Turn on **Play in Multiplayer** and click **Play Multiplayer** to start [PsyCoop
 
 **Does it work with Psychonauts 2?** No, only the original 2005 game.
 
-**Something isn't working.** [Open an issue](https://github.com/coreydwillis/psychonauts-launcher/issues) and say which system you use, whether the game is from GOG or Steam, and what happened.
+**Something isn't working.** [Open an issue](https://github.com/coreydwillis/psycoopdx/issues) and say which system you use, whether the game is from GOG or Steam, and what happened.

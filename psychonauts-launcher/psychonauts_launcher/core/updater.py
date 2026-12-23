@@ -19,7 +19,7 @@ from typing import Any, Callable
 from .. import APP_ID, APP_NAME, VERSION
 from .settings import current_os
 
-LAUNCHER_REPO = "coreydwillis/psychonauts-launcher"
+LAUNCHER_REPO = "coreydwillis/psycoopdx"
 RELEASES_URL = f"https://api.github.com/repos/{LAUNCHER_REPO}/releases?per_page=10"
 USER_AGENT = f"PsychonautsLauncher/{VERSION}"
 MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
