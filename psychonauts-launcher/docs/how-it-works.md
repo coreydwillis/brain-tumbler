@@ -66,7 +66,7 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 
 | Launcher option | `DisplaySettings.ini` key | Default |
 | :--- | :--- | :--- |
-| Resolution | `ScreenWidth`, `ScreenHeight` | 1920x1080 (1280x800 on macOS) |
+| Resolution | `ScreenWidth`, `ScreenHeight` | your screen's size (1920x1080, or 1280x800 on macOS, if it can't be read) |
 | Fullscreen | `FullScreen` | on |
 | Vertical Sync | `VSync` | off (reduces mouse lag) |
 | Gamma Correction | `GammaCorrection` (0.5 to 2.0) | 1.0 |
@@ -76,6 +76,8 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 | Shadows | `Shadows` | on |
 
 Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.
+
+On Linux, the launcher uses the screen it opens on and allows for desktop scaling, so a 4K screen at 145% is still 3840x2160. Versions up to 2.0.0-rc.3 rounded the scaling up and picked sizes such as 5296x2980. The launcher replaces a size like that once and keeps any you choose afterwards. The code is in `psychonauts_launcher/core/screen.py`.
 
 ## Camera and Controls
 
