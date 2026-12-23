@@ -1988,7 +1988,8 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
-                    multiBadge: engineKind == .recomp ? "Original Mac Version" : (onlinePlayers.map(OnlinePlayers.label) ?? "Online & LAN"),
+                    multiBadge: onlinePlayers.map(OnlinePlayers.label)
+                        ?? (engineKind == .recomp ? "Original Mac Version" : "Online & LAN"),
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
