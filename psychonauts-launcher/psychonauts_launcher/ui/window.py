@@ -1318,7 +1318,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_cancel_btn.set_visible(self._recomp_building)
         self.recomp_build_btn.set_visible(not self._recomp_building)
         self.recomp_cache_row.set_visible(is_recomp and not self._recomp_building and recomp.decomp_repo_dir().exists())
-        self.recomp_log_row.set_visible(is_recomp and self.recomp_log_view.get_buffer().get_char_count() > 0)
+        self.recomp_log_row.set_visible(is_recomp and (self._recomp_building or self.recomp_log_view.get_buffer().get_char_count() > 0))
         src_text = self.cfg.get("recomp_source", "")
         self.recomp_source_row.set_subtitle(
             _esc(src_text or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin")
@@ -1368,7 +1368,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_cancel_btn.set_sensitive(True)
         log = self.recomp_log_view.get_buffer()
         log.set_text("")
-        self.recomp_log_row.set_visible(True)
         self.recomp_progress_bar.set_fraction(0.02)
         self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
         self.recomp_progress_bar.set_visible(True)

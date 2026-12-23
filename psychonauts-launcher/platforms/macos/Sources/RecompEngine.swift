@@ -97,7 +97,7 @@ struct RecompBuildProgress: Equatable, Sendable {
                 let mapped = 0.50 + 0.45 * (Double(pct) / 100.0)
                 next = RecompBuildProgress(
                     fraction: max(current.fraction, mapped),
-                    stage: "Compiling native binary (\(pct)%)…"
+                    stage: "Compiling native binary…"
                 )
             }
         }

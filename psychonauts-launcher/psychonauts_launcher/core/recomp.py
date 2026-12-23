@@ -275,7 +275,7 @@ def parse_build_progress(line: str, current: tuple[float, str]) -> tuple[float, 
         if num.isdigit():
             pct = int(num)
             if 0 <= pct <= 100:
-                return (max(frac, 0.50 + 0.45 * (pct / 100.0)), f"Compiling native binary ({pct}%)...")
+                return (max(frac, 0.50 + 0.45 * (pct / 100.0)), "Compiling native binary...")
     return current
 
 
