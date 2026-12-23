@@ -77,6 +77,51 @@ class RecompTests(unittest.TestCase):
             detected = recomp.auto_detect_windows_source(home=fake_home)
             self.assertEqual(detected, exe)
 
+    def test_missing_tools_and_the_command_that_installs_them(self) -> None:
+        installed = {*recomp.REQUIRED_TOOLS, "innoextract"}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(recomp.shutil, "which", lambda tool, path=None: tool if tool in installed else None),
+            mock.patch.object(recomp, "find_spec", return_value=object()),
+        ):
+            include = Path(tmp)
+            for header, _, _ in recomp.REQUIRED_HEADERS.values():
+                (include / header).parent.mkdir(parents=True, exist_ok=True)
+                (include / header).touch()
+            self.assertEqual(recomp.missing_tools(False, include_dir=include), ())
+            self.assertEqual(recomp.missing_tools(True, include_dir=include), ("unar",))
+            installed.add("unrar")
+            self.assertEqual(recomp.missing_tools(True, include_dir=include), ())
+            (include / "shaderc/shaderc.h").unlink()
+            self.assertEqual(recomp.missing_tools(True, include_dir=include), ("shaderc",))
+
+            missing = ("clang", "clang++", "python venv", "unar", "libxi")
+            self.assertIsNone(recomp.install_command(missing))
+            installed.add("pacman")
+            self.assertEqual(recomp.install_command(missing), "sudo pacman -S --needed clang python unarchiver libxi")
+            installed.add("apt-get")
+            self.assertEqual(recomp.install_command(missing), "sudo apt install clang python3-venv unar libxi-dev")
+
+    def test_flatpak_builds_with_its_own_tools(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp)
+            env = recomp.build_environment(tools)
+            self.assertTrue(env["PATH"].startswith(f"{tools}/usr/bin:"))
+            self.assertEqual((env["RECOMP_CC"], env["RECOMP_CXX"]), ("gcc", "g++"))
+            self.assertIsNone(recomp.build_environment(tools / "missing"))
+            with mock.patch.object(recomp, "FLATPAK_TOOLS", tools):
+                self.assertEqual(recomp.missing_tools(True, search_path="", include_dir=tools), ())
+
+    def test_auto_detect_uses_the_given_downloads_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = Path(tmp) / "Téléchargements"
+            dl.mkdir()
+            exe = dl / "setup_psychonauts_2.2.0.13.exe"
+            for name in (exe.name, f"{exe.stem}-1.bin", f"{exe.stem}-2.bin"):
+                (dl / name).write_bytes(b"x")
+            self.assertIsNone(recomp.auto_detect_windows_source(home=Path(tmp)))
+            self.assertEqual(recomp.auto_detect_windows_source(home=Path(tmp), downloads=dl), exe)
+
     def test_launch_recomp_writes_display_settings_and_passes_env_and_args(self) -> None:
         import os
         from unittest import mock
