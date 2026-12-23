@@ -74,6 +74,45 @@ class RecompTests(unittest.TestCase):
             detected = recomp.auto_detect_windows_source(home=fake_home)
             self.assertEqual(detected, exe)
 
+    def test_launch_recomp_writes_display_settings_and_passes_env_and_args(self) -> None:
+        import os
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "cache"
+            data = root / "data"
+            game = root / "gog"
+            game.mkdir()
+            (game / "setup_psychonauts_2.2.0.13.exe").write_bytes(b"exe")
+            (game / "setup_psychonauts_2.2.0.13-1.bin").write_bytes(b"bin1")
+            (game / "setup_psychonauts_2.2.0.13-2.bin").write_bytes(b"bin2")
+
+            bin_path = recomp.recomp_binary_path(cache)
+            bin_path.parent.mkdir(parents=True, exist_ok=True)
+            bin_path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            os.chmod(bin_path, 0o755)
+            recomp.extracted_game_data_dir(data).mkdir(parents=True, exist_ok=True)
+
+            ini = "[DisplaySettings]\nScreenWidth=2560\nScreenHeight=1440\nFullScreen=true\n"
+            with mock.patch("subprocess.Popen") as popen:
+                recomp.launch_recomp(
+                    game,
+                    cache_home=cache,
+                    data_home=data,
+                    display_settings_ini=ini,
+                    env_overrides={"PSY_RECOMP_FULLSCREEN": "1", "PSY_TWEAKS": "fix_raz_lines"},
+                    extra_args=["-windowed"],
+                )
+            saves = recomp.recomp_save_dir(data)
+            self.assertEqual((saves / "DisplaySettings.ini").read_text(encoding="utf-8"), ini)
+            popen.assert_called_once()
+            cmd = popen.call_args.args[0]
+            self.assertEqual(cmd[-1], "-windowed")
+            env = popen.call_args.kwargs["env"]
+            self.assertEqual(env["PSY_RECOMP_FULLSCREEN"], "1")
+            self.assertEqual(env["PSY_TWEAKS"], "fix_raz_lines")
+
 
 if __name__ == "__main__":
     unittest.main()
