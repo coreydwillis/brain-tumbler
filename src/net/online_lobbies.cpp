@@ -39,7 +39,7 @@ std::optional<unsigned> number(std::string_view s) {
     return value;
 }
 
-std::optional<OnlineLobby> parse_lobby(const std::array<std::string_view, 13>& fields) {
+std::optional<OnlineLobby> parse_lobby(const std::array<std::string_view, 14>& fields) {
     const auto code = fields[2];
     if (code.size() < 2 || code.size() > 32 || decimal(code) ||
         code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != code.npos) {
@@ -65,8 +65,10 @@ std::optional<OnlineLobby> parse_lobby(const std::array<std::string_view, 13>& f
                         s.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == s.npos;
         return ok ? std::string(s) : std::string();
     };
+    const auto host_ping = number(fields[13]); // servers before 2.3 don't send it
     return OnlineLobby{std::string(code), std::move(label), *players, *capacity, fields[10] == "1",
-                       *version == kProtocolVersion, token(fields[7]), token(fields[8]), std::move(host)};
+                       *version == kProtocolVersion, token(fields[7]), token(fields[8]), std::move(host),
+                       host_ping && *host_ping <= 5000 ? *host_ping : 0};
 }
 
 } // namespace
@@ -93,7 +95,7 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
         }
         if (!(d.from == directory) || d.payload.size() > 1024) continue;
         std::string_view line(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
-        std::array<std::string_view, 13> fields{};
+        std::array<std::string_view, 14> fields{};
         std::size_t count = 0;
         for (auto& field : fields) {
             const auto delimiter = line.find('|');
@@ -117,7 +119,7 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
                 expected_rows = rows;
                 result.reachable = true;
             }
-        } else if (fields[1] == "LOBBY" && count == fields.size()) {
+        } else if (fields[1] == "LOBBY" && count >= 13) {
             if (auto lobby = parse_lobby(fields)) {
                 result.reachable = true;
                 if (rooms.size() < kMaxRooms) rooms.insert_or_assign(lobby->room_code, std::move(*lobby));
@@ -126,7 +128,10 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
         // The end marker can arrive before some of the rows over UDP.
         if (expected_rows && rooms.size() >= std::min<std::size_t>(*expected_rows, kMaxRooms)) break;
     }
-    for (auto& [code, room] : rooms) result.rooms.push_back(std::move(room));
+    for (auto& [code, room] : rooms) {
+        if (room.ping_ms > 0) room.ping_ms += result.ping_ms;
+        result.rooms.push_back(std::move(room));
+    }
     return result;
 }
 

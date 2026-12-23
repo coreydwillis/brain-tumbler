@@ -64,12 +64,12 @@ From left to right:
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), [new host when you leave](networking.md#when-the-host-leaves) (on by default), always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
-  - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
+  - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players, the name or the lowest ping first. A room's ping, like **80 ms**, is your ping to the PsyNet server plus its host's. It's missing for hosts on an older version, and on servers older than psynet-server 2.3. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
   - On a room, Left and Right move ten rooms at a time. `F` (`Y` on a controller) marks it as a favorite, or takes the mark off. Favorites have a `*` and come first.
   - The top line shows the server's ping: how long it takes to answer. It isn't the ping to a room's host, which the server doesn't know.
   - **Favorite and Recent Rooms** shows once you have any: your favorites, then the last rooms you joined by code or from the list, up to eight. A room that says **NOT LISTED** may be closed or private, and you can still try it. This is most useful with friends who set their own room code, because other rooms get a new one each time.
 - **Profile & Options** opens the Profile panel: **Choose a Character** (which shows your current one), Your Name, **Options** and **Help**.
-  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, showing your game in Discord, Discord invites (the group title says whether Discord is connected), keep my IP private (connect through PsyNet only), game port, **PsyNet Server**, and **Install vX Next Start** when there's a new version.
+  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, showing your game in Discord, Discord invites (the group title says whether Discord is connected), keep my IP private (connect through PsyNet only), [**Other Players in This Menu**](#other-players-in-the-menu), game port, **PsyNet Server**, and **Install vX Next Start** when there's a new version.
     - **PsyNet Server** lists the usual server and the last five you typed, each with its ping, or **NO ANSWER**. Pick one, or **Type a Server**.
   - **Help**: how to play together, the hotkeys for this system, the main chat commands, and what each mode is. The Host and Join panels and the `F2` menu have it too. Type `/help` in chat for all of them.
 - **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the list is open a second camera shows the character close up, from the same direction as the brain's own camera, and the brain's own camera comes back when you leave the list. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it: the last one fades out and the new one fades in. It says its line and does its first emote when it comes up. The characters you picked last are at the top, and the rest are in groups: campers, counselors and asylum, mental worlds, and creatures. Left and Right move between groups. Enter picks it and goes back to Profile, and Esc goes back without changing it. Your character stays on the brain after you pick it, and jumps through the door too.
@@ -136,9 +136,18 @@ The menu remembers your name, character, game mode, starting world, story cutsce
 
 These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again.
 
+## Other Players in the Menu
+
+Up to 6 other people who are in the multiplayer menu right now stand on your brain, with their names and characters. They can't be hit or talked to, and they leave when they join a game. **Options > Other Players in This Menu** has three settings:
+
+- **ON:** you see each other.
+- **HIDE ME:** you see them, and they don't see you.
+- **OFF:** nobody is shown, and nothing is sent.
+
+The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an older one you're alone. [PRIVACY.md](../PRIVACY.md) says what is sent.
+
 ## Not Built Yet
 
-- The ping to each room's host in the online list, which needs a server change ([#140](https://github.com/coreydwillis/brain-tumbler/issues/140))
 - Hiding controller buttons from the game on macOS while a panel is open ([#139](https://github.com/coreydwillis/brain-tumbler/issues/139))
 - Starting a [dedicated server](dedicated-server.md) from the menu. The Host door always starts a room where you play, so a dedicated server starts with a command
 
