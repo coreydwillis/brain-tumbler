@@ -475,6 +475,7 @@ private:
     std::string active_night_base_;
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
+    std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
     bool relay_registered_ = false;
     std::array<std::uint32_t, kMaxPlayers> down_count_{};
     bool relay_peer_resolved_ = false;

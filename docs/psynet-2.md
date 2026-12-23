@@ -4,7 +4,7 @@ PsyNet 2 gives players room codes, a public lobby list and an encrypted fallback
 
 The server has its own repository, **[psynet-server](https://github.com/coreydwillis/psynet-server)**, because one server can list rooms for several games. Follow its [README](https://github.com/coreydwillis/psynet-server#set-up-a-server) to set one up. If yours runs from this repository's old `deploy/compose.yaml`, see [Move From psycoopdx's `deploy` Folder](https://github.com/coreydwillis/psynet-server/blob/main/docs/admin-guide.md#move-from-psycoopdxs-deploy-folder).
 
-The server keeps each game's rooms apart, so PsyCoopDX lists only Psychonauts lobbies. Your server must run psynet-server 2.0 or later, with `psychonauts` in `PSYNET_GAMES`.
+The server keeps each game's rooms apart, so PsyCoopDX lists only Psychonauts lobbies. Your server must run psynet-server 2.0 or later, with `psychonauts` in `PSYNET_GAMES`. Pings in the online list and [other players in the menu](in-game-menu.md#other-players-in-the-menu) need 2.3 or later.
 
 ## Use a Different Server
 

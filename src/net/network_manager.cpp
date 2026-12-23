@@ -4399,6 +4399,7 @@ void CoopNetworkManager::send_relay_register() {
         << "|psychonauts|" << static_cast<unsigned>(kProtocolVersion);
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
+    relay_asked_ = std::chrono::steady_clock::now();
 }
 
 void CoopNetworkManager::send_relay_join() {
@@ -4421,6 +4422,14 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     if (parts.size() < 2 || parts[0] != "PSYRELAY1") return;
     const std::string& cmd = parts[1];
     if (cmd == "REGISTERED" && role_ == NetworkRole::Host && parts.size() >= 3) {
+        if (relay_asked_) {
+            // Lets the online list show how far this room is. Servers before 2.3 ignore it.
+            const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *relay_asked_);
+            relay_asked_.reset();
+            const std::string ping = "PSYRELAY1|HOST_PING|" + relay_room_code_ + "|" +
+                                     std::to_string(std::clamp<long long>(took.count(), 1, 5000));
+            transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(ping.begin(), ping.end()));
+        }
         if (!relay_registered_) {
             relay_registered_ = true;
             adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2] +

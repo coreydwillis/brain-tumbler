@@ -1049,6 +1049,18 @@ int main() {
         QuickMenuOverlayState menu_st{};
         OverlayKeySnapshot ek{};
         ek.letters['e' - 'a'] = true;
+        // A controller has no E: both sticks open the menu on the portal, and A goes through
+        const auto pad_press = [&](std::uint32_t button) {
+            OverlayKeySnapshot pad{};
+            pad.pad = button;
+            overlay.tick(pad, 0.016f, cnet, gm, cad, chat_st, menu_st);
+            overlay.tick(OverlayKeySnapshot{}, 0.016f, cnet, gm, cad, chat_st, menu_st);
+        };
+        pad_press(kPadSticks);
+        PSY_CHECK(menu_st.open && menu_st.selected_index == 0 && menu_st.items[0] == "Enter DiabloHost's Portal");
+        pad_press(kPadA);
+        PSY_CHECK(cad.level == "CAMA" && !overlay.is_menu_open());
+        cad.level = "MMI1";
         overlay.tick(ek, 0.016f, cnet, gm, cad, chat_st, menu_st);
         PSY_CHECK(cad.level == "CAMA");
 

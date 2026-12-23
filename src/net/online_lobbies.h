@@ -16,6 +16,7 @@ struct OnlineLobby {
     std::string mode;  // the host's game mode name, such as "coop". Empty when the room didn't send a usable one.
     std::string level; // the level the host is in, such as "CAMA"
     std::string host;  // the host player's name
+    unsigned ping_ms = 0; // from this player to the PsyNet server and on to the host. 0 when it isn't known.
 };
 
 struct OnlineLobbyList {

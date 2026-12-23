@@ -120,10 +120,11 @@ public:
     bool initialize() override { return true; }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
-    PlayerState read_local_player_state() const override { return {}; }
-    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
-    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
-    void despawn_remote_puppet(std::uint8_t) override {}
+    PlayerState read_local_player_state() const override { return local; }
+    bool ensure_remote_puppet(std::uint8_t i, CharacterId c) override { crowd[i].character = c; return true; }
+    void update_remote_puppet(std::uint8_t i, const PlayerState& s) override { crowd[i] = s; }
+    void set_remote_puppet_name(std::uint8_t i, const std::string& name) override { crowd_names[i] = name; }
+    void despawn_remote_puppet(std::uint8_t i) override { crowd.erase(i); crowd_names.erase(i); }
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& code) override { warped = code; }
     void show_hud_message(const std::string& message) override { hud.push_back(message); }
@@ -143,6 +144,9 @@ public:
         return n;
     }
 
+    PlayerState local;
+    std::map<int, PlayerState> crowd; // the others shown on the brain
+    std::map<int, std::string> crowd_names;
     std::string level = "STMU";
     std::string warped;
     std::vector<std::string> hud;
@@ -1132,6 +1136,8 @@ void test_options_and_help() {
         PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
 
         p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[6] == "Other Players in This Menu" && p.list.shortcuts[6] == "ON");
+        p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.chat.prompt_title == "GAME PORT" && p.chat.input_text == "27960");
         for (int i = 0; i < 5; ++i) p.press(&OverlayKeySnapshot::backspace);
@@ -1141,10 +1147,10 @@ void test_options_and_help() {
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::backspace);
         p.type("28000");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[6] == "Game Port: 28000" && p.menu.choices().port == 28000);
+        PSY_CHECK(p.list.items[7] == "Game Port: 28000" && p.menu.choices().port == 28000);
 
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[7] == "PsyNet Server: 127.0.0.1:9 (default)");
+        PSY_CHECK(p.list.items[8] == "PsyNet Server: 127.0.0.1:9 (default)");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS / PSYNET SERVER" && p.list.items.size() == 3 && p.list.selected_index == 1 &&
                   p.list.items[1] == "Usual Server: 127.0.0.1:9  (in use)");
@@ -1161,7 +1167,7 @@ void test_options_and_help() {
         PSY_CHECK(p.list.items.size() == 4 && p.list.selected_index == 2 && p.list.items[2] == "psynet.example.com:4000  (in use)");
         p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "OPTIONS" && p.list.selected_index == 7 && p.menu.choices().relay_host == "127.0.0.1");
+        PSY_CHECK(p.list.title == "OPTIONS" && p.list.selected_index == 8 && p.menu.choices().relay_host == "127.0.0.1");
         p.press(&OverlayKeySnapshot::enter);
         // Typing the usual one doesn't list it twice
         p.press(&OverlayKeySnapshot::up);
@@ -1174,9 +1180,9 @@ void test_options_and_help() {
         PSY_CHECK(p.list.title == "OPTIONS" && p.menu.choices().relay_host == "psynet.example.com");
 
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[8] == "Install v1.9.0 Next Start" && p.list.shortcuts[8] == "OFF" && p.list.items.size() == 10);
+        PSY_CHECK(p.list.items[9] == "Install v1.9.0 Next Start" && p.list.shortcuts[9] == "OFF" && p.list.items.size() == 11);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.shortcuts[8] == "ON" && p.list.subtitle == "v1.9.0 installs the next time you start PsyCoopDX.");
+        PSY_CHECK(p.list.shortcuts[9] == "ON" && p.list.subtitle == "v1.9.0 installs the next time you start PsyCoopDX.");
         MenuChoices asked;
         PSY_CHECK(load_menu_choices(file, asked) && !asked.auto_update && asked.install_update == "v1.9.0");
 
@@ -1310,6 +1316,117 @@ void test_update_key() {
     std::remove(status.c_str());
 }
 
+void test_menu_state() {
+    PlayerState at;
+    at.position = {-120.4f, 33.6f, 9000.0f};
+    at.rotation_deg = {-10.0f, 271.0f, 4.0f};
+    at.anim_name = "anims\\dartnew/run.jan#12";
+    const std::string text = write_menu_state("lili", at);
+    PSY_CHECK(text == "lili,-120,34,9000,-10,271,4,anims:dartnew:run.jan");
+    MenuPerson p;
+    PSY_CHECK(read_menu_state(text, p) && p.character == "lili" && p.state.anim_name == "anims/dartnew/run.jan");
+    PSY_CHECK(p.state.position.x == -120.0f && p.state.rotation_deg.y == 271.0f);
+    at.anim_name = "x') quit('";
+    PSY_CHECK(write_menu_state("lili", at) == "lili,-120,34,9000,-10,271,4,");
+    at.position.x = std::nanf("");
+    PSY_CHECK(write_menu_state("lili", at).empty());
+    for (const char* bad : {"", "lili", "lili,1,2,3,4,5,6", ",1,2,3,4,5,6,", "lili,1,2,3,4,5,6,a,b", "lili,1,2,3,4,5,nan,",
+                            "lili,1,2,3,4,5,999999,", "lili,1,2,3,4,5,6,a'b", "lili,1.5,2,3,4,5,6,"}) {
+        PSY_CHECK(!read_menu_state(bad, p));
+    }
+}
+
+void test_players_in_the_menu() {
+    PsyCoopRelayServer relay;
+    relay.set_control_rate_limit(100000);
+    PSY_CHECK(relay.start(0));
+    CoopConfig cfg = base_config(27957);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = relay.local_port();
+    cfg.player_name = "Raz";
+    CoopConfig other = cfg;
+    other.player_name = "Lili Z";
+    other.character = "lili";
+    const std::string file = "test_menu_players.ini";
+    std::remove(file.c_str());
+    Player a(cfg, 1, file), b(other);
+    a.game.local.position = {100.0f, 0.0f, 50.0f};
+    b.game.local.position = {400.0f, 10.0f, -20.0f};
+    const auto wait_for = [&](auto&& done) {
+        for (int i = 0; i < 600 && !done(); ++i) {
+            relay.poll_once();
+            a.frame();
+            b.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        PSY_CHECK(done());
+    };
+    wait_for([&] { return a.game.crowd.size() == 1 && b.game.crowd.size() == 1; });
+    PSY_CHECK(a.game.crowd.begin()->first == 1 && a.game.crowd_names[1] == "Lili Z" && b.game.crowd_names[1] == "Raz");
+    PSY_CHECK(a.game.crowd[1].character == CharacterRegistry::find_by_short_name("lili")->id);
+    PSY_CHECK(a.game.crowd[1].position.x == 400.0f);
+    b.game.local.position.x = 700.0f; // they walk, and glide there
+    wait_for([&] { return a.game.crowd[1].position.x > 450.0f; });
+    wait_for([&] { return std::fabs(a.game.crowd[1].position.x - 700.0f) < 2.0f; });
+
+    // HIDE ME: Raz still sees Lili, but not the other way around
+    a.open_door(kPlayerDoor);
+    const auto pick = [&](const std::string& label) {
+        for (int i = 0; i < 40 && a.list.items[static_cast<std::size_t>(a.list.selected_index)] != label; ++i) a.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(a.list.items[static_cast<std::size_t>(a.list.selected_index)] == label);
+    };
+    pick("Options");
+    a.press(&OverlayKeySnapshot::enter);
+    pick("Other Players in This Menu");
+    const auto shown = [&] { return a.list.shortcuts[static_cast<std::size_t>(a.list.selected_index)]; };
+    PSY_CHECK(shown() == "ON");
+    a.press(&OverlayKeySnapshot::left);
+    PSY_CHECK(shown() == "HIDE ME");
+    wait_for([&] { return b.game.crowd.empty() && a.game.crowd.size() == 1; });
+    a.press(&OverlayKeySnapshot::left);
+    PSY_CHECK(shown() == "OFF");
+    a.frame();
+    PSY_CHECK(a.game.crowd.empty());
+    {
+        Player again(cfg, 1, file);
+        again.open_door(kPlayerDoor);
+        MenuChoices saved;
+        PSY_CHECK(load_menu_choices(file, saved) && saved.menu_players == 0);
+    }
+    a.press(&OverlayKeySnapshot::right);
+    a.press(&OverlayKeySnapshot::right);
+    wait_for([&] { return a.game.crowd.size() == 1 && b.game.crowd.size() == 1; });
+
+    // Away and back before the server's address is looked up
+    b.game.level = "CAMA";
+    b.frame();
+    b.game.level = "STMU";
+    b.frame();
+    b.game.level = "CAMA";
+    b.frame();
+    b.game.level = "STMU";
+    wait_for([&] { return a.game.crowd.size() == 1 && b.game.crowd.size() == 1; });
+
+    // Someone who changes to a character this version doesn't have goes away
+    MenuCrowd crowd;
+    MenuPerson person;
+    person.id = "7";
+    person.name = "Lili";
+    person.character = "lili";
+    a.game.crowd.clear();
+    crowd.show({person}, 0.1f, a.game);
+    PSY_CHECK(a.game.crowd.size() == 1);
+    person.character = "someone_new";
+    crowd.show({person}, 0.1f, a.game);
+    PSY_CHECK(a.game.crowd.empty());
+
+    // Playing a level takes them out of the menu at once
+    b.game.level = "CAMA";
+    b.frame();
+    wait_for([&] { return a.game.crowd.empty(); });
+    std::remove(file.c_str());
+}
+
 void test_join_browser() {
     PsyCoopRelayServer relay;
     PSY_CHECK(relay.start(0));
@@ -1377,9 +1494,13 @@ void test_join_browser() {
     };
     register_room("CAMP-482", "1", "Online Camp");
     register_room("CAMP-483", "0", "Private Camp");
+    const std::string host_ping = "PSYRELAY1|HOST_PING|CAMP-482|300";
+    PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {host_ping.begin(), host_ping.end()}));
+    relay.poll_once();
 
     wait_for_list("Public games on PsyNet");
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[5] == "Online Camp - Co-op Campaign, Campgrounds" &&
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[5].rfind("Online Camp - Co-op Campaign, Campgrounds, 3", 0) == 0 &&
+              p.list.items[5].ends_with(" ms") &&
               p.list.shortcuts[5] == "2/8 PLAYERS");
     // Lines before the games and before Back
     PSY_CHECK(p.list.section_breaks.size() == 8 && !p.list.section_breaks[5].empty() && !p.list.section_breaks[6].empty() &&
@@ -1924,6 +2045,8 @@ int main() {
     test_options_and_help();
     test_update_key();
     test_ui_scale();
+    test_menu_state();
+    test_players_in_the_menu();
     test_join_browser();
     test_room_label();
     test_online_filter();
