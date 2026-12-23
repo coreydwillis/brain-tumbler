@@ -142,7 +142,7 @@ inline double read_sync_double(const SyncTable& tbl, const std::string& key, dou
 
 inline std::string build_coop_status_line(const CoopNetworkManager& net, const GameModeManager& gm) {
     if (net.role() == NetworkRole::Disconnected) {
-        return "BRAIN TUMBLER | STANDBY";
+        return "BRAIN TUMBLER v" BRAIN_TUMBLER_VERSION " | STANDBY";
     }
     int count = 0;
     for (const auto& p : net.session().network_players()) {

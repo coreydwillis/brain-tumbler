@@ -75,6 +75,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
           sh packaging/flatpak.sh
+          ./scripts/test_flatpak_update.sh out/*.flatpak
           sh packaging/deb.sh
           sh packaging/arch.sh
           sudo apt-get install -y ./out/Brain_Tumbler_*_Linux_amd64.deb
@@ -194,8 +195,11 @@ jobs:
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" artifacts/* --clobber
           else
+            # Every release waits as a pre-release until Corey makes it official. Corey asked for 2.0.0 to go out directly.
+            kind=--prerelease
+            if [ "$TAG_NAME" = v2.0.0 ]; then kind=--latest; fi
             gh release create "$TAG_NAME" artifacts/* \
               --title "Brain Tumbler $TAG_NAME" \
-              --prerelease \
+              "$kind" \
               --notes-file .github/release-notes.md
           fi

@@ -102,6 +102,9 @@ namespace PsychonautsLauncher
         int currentPage;
         ReleaseUpdateInfo pendingUpdate;
         bool updating;
+        readonly Timer gameWatch = new Timer { Interval = 500 };
+        bool gameSeen, gamePlaying, gameMultiplayer;
+        DateTime gameStarted, gameLastSeen;
         readonly string overrideGameDir;
 
         public LauncherForm(string overrideGameDir = null)
@@ -119,6 +122,7 @@ namespace PsychonautsLauncher
             ClientSize = new Size(W, H);
             DoubleBuffered = true;
 
+            gameWatch.Tick += (o, e) => WatchGame();
             saveDebounce.Tick += (o, e) => { saveDebounce.Stop(); SaveImmediate(); };
 
             BuildLayout();
@@ -1461,7 +1465,7 @@ namespace PsychonautsLauncher
             }
         }
 
-        void LaunchFromHome(bool multiplayerMode)
+        void LaunchFromHome(bool multiplayerMode, bool host = false)
         {
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
@@ -1469,17 +1473,70 @@ namespace PsychonautsLauncher
                 ShowPage(5); // Launch, where the game folder is
                 return;
             }
-            if (multiplayerMode)
+            if (gameWatch.Enabled) return;
+            gamePlaying = gameSeen = false;
+            gameMultiplayer = multiplayerMode;
+            gameStarted = gameLastSeen = DateTime.UtcNow;
+            if (!GameRunning())
             {
-                PlayMultiplayer();
+                homePanel.SetGameState(multiplayerMode, "Starting...", multiplayerMode ? "Opening the multiplayer menu..." : "Starting Psychonauts...", true);
+                if (!(multiplayerMode ? PlayMultiplayer(host) : LaunchGame()))
+                {
+                    homePanel.ClearGameState();
+                    return;
+                }
             }
-            else
-            {
-                LaunchGame();
-            }
+            WatchGame();
+            gameWatch.Start();
         }
 
-        void LaunchGame()
+        static bool GameRunning()
+        {
+            bool window;
+            return GameRunning(out window);
+        }
+
+        static bool GameRunning(out bool window)
+        {
+            window = false;
+            var games = Process.GetProcessesByName("Psychonauts");
+            foreach (var game in games)
+            {
+                try { window |= game.MainWindowHandle != IntPtr.Zero; }
+                catch (InvalidOperationException) { } // it just closed
+                game.Dispose();
+            }
+            return games.Length > 0;
+        }
+
+        // Keeps the big buttons locked from the moment one is pressed until the game closes or fails to start
+        void WatchGame()
+        {
+            bool window;
+            var now = DateTime.UtcNow;
+            if (GameRunning(out window))
+            {
+                gameSeen = true;
+                gameLastSeen = now;
+                if (!gamePlaying && (window || (now - gameStarted).TotalSeconds > 20))
+                {
+                    gamePlaying = true;
+                    homePanel.SetGameState(gameMultiplayer, "Running", "Psychonauts is running", false);
+                }
+                return;
+            }
+            // Steam can close the game and start it again, so wait a little before giving up
+            double wait = gamePlaying ? 2 : gameSeen ? 8 : gameMultiplayer ? 60 : 20;
+            if ((now - gameLastSeen).TotalSeconds < wait) return;
+            gameWatch.Stop();
+            homePanel.ClearGameState();
+            if (!gamePlaying)
+                MessageDialog.Show(this, ProductInfo.Name, gameSeen
+                    ? "Psychonauts closed before it opened a window. Try again, or try other settings."
+                    : "Psychonauts didn't start. Check the game folder under Choose Game, then try again.", Severity.Warning);
+        }
+
+        bool LaunchGame()
         {
             try
             {
@@ -1487,15 +1544,17 @@ namespace PsychonautsLauncher
                 Collect(out s, out f, out c, out eg, out g);
                 LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
                 statusLabel.Text = "Psychonauts launched.";
+                return true;
             }
             catch (Exception ex)
             {
                 MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+                return false;
             }
         }
 
         // Multiplayer applies the settings the launcher saved, so save them before starting it
-        void PlayMultiplayer(bool host = false)
+        bool PlayMultiplayer(bool host = false)
         {
             saveDebounce.Stop();
             SaveImmediate();
@@ -1506,10 +1565,12 @@ namespace PsychonautsLauncher
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
                 Multiplayer.Launch(exe, tbGameDir.Text.Trim(), host ? Hosting.FilePath : null, hostingPassword);
                 statusLabel.Text = host ? "Opening your room..." : "Opening the multiplayer menu...";
+                return true;
             }
             catch (Exception ex)
             {
                 MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+                return false;
             }
         }
 
@@ -1601,6 +1662,12 @@ namespace PsychonautsLauncher
                 OpenReleasePage();
                 return;
             }
+            // Setup can't replace files that multiplayer is using
+            if (Process.GetProcessesByName("PsyCoopDX").Length > 0 || Process.GetProcessesByName("Psychonauts").Length > 0)
+            {
+                MessageDialog.Show(this, ProductInfo.Name, "Close Psychonauts first, then update.", Severity.Info);
+                return;
+            }
             updating = true;
             ShowUpdate("Downloading " + ProductInfo.Name + " " + pendingUpdate.Tag + ". It restarts when it's done.", "Downloading...", false);
             statusLabel.Text = "Downloading " + pendingUpdate.Tag + " installer...";
@@ -1655,6 +1722,7 @@ namespace PsychonautsLauncher
             if (hostingSave.Enabled) SaveHosting();
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
+            gameWatch.Dispose();
             hostingSave.Dispose();
             base.OnFormClosed(e);
         }

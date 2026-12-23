@@ -426,6 +426,7 @@ void write_linux_log(const std::string& msg) {
 class LinuxPreloadAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
+        write_linux_log("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
         write_linux_log("[psycoopdx] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)");
         return true;
     }

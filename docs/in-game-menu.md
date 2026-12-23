@@ -6,7 +6,7 @@ Host or join from Psychonauts' own main menu, the brain with four doors. **Multi
 
 The multiplayer part of Brain Tumbler is a starter with no window of its own, apart from the setup window below. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
 
-Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the multiplayer version you're running.
+Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the Brain Tumbler version you're running, the same one the launcher shows. **Options** shows the multiplayer part's version too.
 
 - [Brain Tumbler](../psychonauts-launcher/README.md) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
 - A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).

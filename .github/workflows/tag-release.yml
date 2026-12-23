@@ -39,6 +39,11 @@ jobs:
             exit 1
           fi
           TAG="v$VERSION"
+          if [[ "$VERSION" == *-alpha.0 ]]; then
+            echo "$VERSION is still being worked on, so there's nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             # A tag on this very commit with no release yet means an earlier run
             # tagged it but couldn't start the build, so start it again.

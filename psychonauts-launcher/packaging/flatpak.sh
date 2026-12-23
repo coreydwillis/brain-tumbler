@@ -89,21 +89,20 @@ fi
 # Always build a complete, valid AppStream catalog into files/share/app-info/xmls/$id.xml.gz
 # (note: appstreamcli compose --prefix=/app produces a 20-byte empty gzip when $files has no /app/ subdir).
 rm -rf "$files/share/app-info"
-mkdir -p "$files/share/app-info/xmls" \
-    "$files/share/app-info/icons/flatpak/256x256" \
-    "$files/share/app-info/icons/flatpak/128x128"
-if [ -f "packaging/psychonauts-launcher-256.png" ]; then
-    cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/256x256/$id.png"
-    cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/128x128/$id.png"
-fi
+mkdir -p "$files/share/app-info/xmls"
+# App stores read these two sizes from a downloaded .flatpak file
+for size in 64 128; do
+    icons=$files/share/app-info/icons/flatpak/${size}x$size
+    mkdir -p "$icons"
+    cp "packaging/icons/$size.png" "$icons/$id.png"
+done
 python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" "$id" <<'PY'
 import gzip, sys, xml.etree.ElementTree as ET
 src, dst, app_id = sys.argv[1], sys.argv[2], sys.argv[3]
 comp = ET.parse(src).getroot()
-icon256 = ET.SubElement(comp, "icon", {"type": "cached", "width": "256", "height": "256"})
-icon256.text = f"{app_id}.png"
-icon128 = ET.SubElement(comp, "icon", {"type": "cached", "width": "128", "height": "128"})
-icon128.text = f"{app_id}.png"
+for size in ("128", "64"):
+    icon = ET.SubElement(comp, "icon", {"type": "cached", "width": size, "height": size})
+    icon.text = f"{app_id}.png"
 stock = ET.SubElement(comp, "icon", {"type": "stock"})
 stock.text = app_id
 root = ET.Element("components", {"version": "0.14", "origin": "flatpak"})

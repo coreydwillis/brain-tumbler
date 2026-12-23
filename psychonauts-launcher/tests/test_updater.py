@@ -178,7 +178,9 @@ class TestUpdater(unittest.TestCase):
         self.assertNotIn("--socket=x11", flatpak_sh)
         self.assertIn("--device=dri", flatpak_sh)
         self.assertNotIn("--device=all", flatpak_sh)
-        self.assertIn("app-info/icons/flatpak/256x256", flatpak_sh)
+        # The two sizes that a downloaded .flatpak file shows in an app store
+        self.assertIn("for size in 64 128", flatpak_sh)
+        self.assertIn("app-info/icons/flatpak/${size}x$size", flatpak_sh)
         self.assertIn("libSDL-1.2.so.0", flatpak_sh)
         self.assertIn('type="vcs-browser"', metainfo)
         self.assertIn('type="bugtracker"', metainfo)

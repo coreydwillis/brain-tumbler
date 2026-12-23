@@ -45,6 +45,10 @@ The GOG Linux release is a 32-bit x86 binary. Make sure 32-bit compatibility lib
 
 ## Linux Flatpak Setup & Custom Game Folders
 - Make sure Flathub is configured so Flatpak can pull `org.gnome.Platform//50`, `org.freedesktop.Platform.Compat.i386//25.08`, and `org.freedesktop.Platform.GL32.default//25.08`.
+- If Brain Tumbler says one more thing has to be installed, run the command it shows. It's needed once: `flatpak install flathub org.freedesktop.Platform.Compat.i386//25.08 org.freedesktop.Platform.GL32.default//25.08`.
+- **"This version is already installed"** means the file you opened is the version you already have. Download the newer one.
+- **An old version keeps opening:** run `flatpak list --columns=application,version,branch,installation | grep -i psychonauts`. There should be one line, with the branch `stable`. Remove an old test build with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`, and an extra copy by adding `--user` or `--system`. Your settings and saves stay.
+- App stores such as Bazaar show Brain Tumbler once it's installed, but can't find it in a search or update it, because it isn't on Flathub. Brain Tumbler tells you when there's an update.
 - If your *Psychonauts* install is on an external drive or non-standard folder, grant Flatpak access, then choose it when it asks where Psychonauts is.
 
 ## Reporting a Bug

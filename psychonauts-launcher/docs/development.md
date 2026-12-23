@@ -52,7 +52,7 @@ This doesn't replace trying a change in the real game. A new option needs the sa
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share
 ```
 
-`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs.
+`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs. `scripts/test_flatpak_update.sh` installs a Flatpak over an older one and checks that the new one is left and asks for the 32-bit files.
 
 ## Building
 

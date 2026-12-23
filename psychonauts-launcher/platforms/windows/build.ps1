@@ -6,7 +6,7 @@ Set-Location $PSScriptRoot
 $repoRoot = (Resolve-Path "..\..").Path
 $product = Get-Content "..\shared\product.json" -Raw | ConvertFrom-Json
 $version = [string]$product.version
-$asmVer = ($version -split '-')[0]
+$asmVer = ($version -split '[-+]')[0]
 if ($asmVer -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { $asmVer = "0.9.0.0" }
 elseif (($asmVer -split '\.').Count -eq 3) { $asmVer = "$asmVer.0" }
 

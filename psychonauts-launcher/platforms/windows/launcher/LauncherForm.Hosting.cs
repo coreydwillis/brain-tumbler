@@ -262,7 +262,7 @@ namespace PsychonautsLauncher
         void StartHosting()
         {
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim())) ShowPage(5); // Launch, where the game folder is
-            else if (SaveHosting()) PlayMultiplayer(true);
+            else if (SaveHosting()) LaunchFromHome(true, true);
         }
 
         void ResetHosting()

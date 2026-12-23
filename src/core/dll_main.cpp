@@ -523,6 +523,7 @@ public:
                 << pe_base << ", size=0x" << pe_image_size << ", ts=0x" << pe_timestamp
                 << " - configure [win32_offsets] in psycoopdx.ini)";
         }
+        write_win_log("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
         write_win_log(log.str());
         return true;
     }
