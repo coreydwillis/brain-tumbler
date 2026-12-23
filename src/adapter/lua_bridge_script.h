@@ -8588,6 +8588,7 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
         end
         __psycoop_ghost_look(p, on, __psycoop_local_slot)
         if __psycoop_local_avatar then __psycoop_ghost_look(__psycoop_local_avatar, on, __psycoop_local_slot) end
+        if on ~= 1 and __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
     end
 
     function __psycoop_ghost_fx(name)
@@ -8692,6 +8693,7 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
         if not pup or (IsDead and IsDead(pup) == 1) then return end
         if v == 0 and old == 0 then return end
         __psycoop_ghost_look(pup, (v > 0) and 1 or 0, id)
+        if v == 0 and __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
         if v == 2 then
             __psycoop_set_ent_visible(pup, 0)
         elseif old == 2 then
