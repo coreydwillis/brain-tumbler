@@ -104,22 +104,26 @@ on run {appID}
                         if (value of attribute "AXIdentifier" of element) is "Multiplayer" then
                             set label to "Multiplayer button:"
                             try
-                                set label to label & " AXDescription=" & (value of attribute "AXDescription" of element as text)
+                                set found_text to value of attribute "AXDescription" of element
+                                set label to label & " AXDescription=" & (found_text as text)
                             on error problem
                                 set label to label & " AXDescription: " & problem
                             end try
                             try
-                                set label to label & " AXTitle=" & (value of attribute "AXTitle" of element as text)
+                                set found_text to value of attribute "AXTitle" of element
+                                set label to label & " AXTitle=" & (found_text as text)
                             on error problem
                                 set label to label & " AXTitle: " & problem
                             end try
                             try
-                                set label to label & " AXValue=" & (value of attribute "AXValue" of element as text)
+                                set found_text to value of attribute "AXValue" of element
+                                set label to label & " AXValue=" & (found_text as text)
                             on error problem
                                 set label to label & " AXValue: " & problem
                             end try
                             try
-                                set label to label & " description=" & (description of element as text)
+                                set found_text to description of element
+                                set label to label & " description=" & (found_text as text)
                             on error problem
                                 set label to label & " description: " & problem
                             end try
