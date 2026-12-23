@@ -64,10 +64,10 @@ inline PadInput& pad_input() {
 // already down keep working, so the game never misses a release.
 class PadButtonFilter {
 public:
-    std::uint32_t apply(bool hide, std::uint32_t buttons) {
+    std::uint32_t apply(bool hide, std::uint32_t buttons, std::uint32_t always_hide = 0) {
         const std::uint32_t pressed = buttons & ~down_;
         hidden_ &= buttons;
-        if (hide) hidden_ |= pressed;
+        hidden_ |= hide ? pressed : pressed & always_hide;
         down_ = buttons;
         return buttons & ~hidden_;
     }
@@ -112,7 +112,8 @@ public:
     }
     void apply(bool hide, std::uint32_t& packet, Gamepad& pad) {
         const std::uint16_t before = pad.buttons;
-        pad.buttons = static_cast<std::uint16_t>(buttons_.apply(hide, pad.buttons));
+        pad.buttons = static_cast<std::uint16_t>(
+            buttons_.apply(hide, pad.buttons, (pad.buttons & 0x00C0) == 0x00C0 ? 0x00C0u : 0u));   // the quick menu's shortcut
         if (hide) {
             pad.left_trigger = pad.right_trigger = 0;
             pad.lx = pad.ly = pad.rx = pad.ry = 0;

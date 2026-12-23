@@ -649,6 +649,7 @@ private:
         TogglePlayerCollision,
         ToggleFriendlyFire,
         ToggleCoopRevive,
+        ToggleHostMigration,
         ToggleSharedHealing,
         CycleGravity,
         CyclePlayerSpeed,
@@ -675,6 +676,11 @@ private:
         CopyCode,
         ToggleInvitePassword,
         OpenHelp,
+        PickChaos,
+        PickTeam,
+        ToggleChaosVote,
+        PlaylistShare,
+        BossTimes,
     };
 
     struct MenuAction {
@@ -691,7 +697,7 @@ private:
     static int menu_place(MenuActionId id) {
         using A = MenuActionId;
         switch (id) {
-            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel:
+            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel: case A::PickChaos: case A::PickTeam:
                 return kPlayPage * 10;
             case A::OpenInvites:
                 return kPlayPage * 10 + 1;
@@ -716,14 +722,18 @@ private:
                 return kTravelPage * 10 + 2;
             case A::VisitCollectiveUnconscious: case A::ReturnToHub:
                 return kTravelPage * 10;
-            case A::ShowLastRound: case A::ShowLeaderboard:
+            case A::ShowLastRound: case A::ShowLeaderboard: case A::BossTimes:
                 return kViewPage * 10;
             case A::ToggleRadar: case A::ToggleCompactHud: case A::TogglePhotoMode:
                 return kViewPage * 10 + 1;
             case A::CycleMode: case A::RollRandomMode: case A::TogglePartyPlaylist: case A::CycleMatchWins: case A::CycleChaosMutator:
+            case A::ToggleChaosVote:
                 return kHostPage * 10;
+            case A::PlaylistShare:
+                return kHostPage * 10 + 3;
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
                 return kHostPage * 10 + 1;
+            case A::ToggleHostMigration:
             case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
             case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
@@ -763,6 +773,7 @@ private:
             case kHostPage * 10: return "GAME MODE";
             case kHostPage * 10 + 1: return "THIS MODE";
             case kHostPage * 10 + 2: return "EVERYONE";
+            case kHostPage * 10 + 3: return "IN THE PLAYLIST";
             case kRulesPage * 10: return "WORLD";
             case kRulesPage * 10 + 1: return "PLAYERS";
             case kRulesPage * 10 + 2: return "ENEMIES";
@@ -832,7 +843,12 @@ private:
             case A::RollRandomMode: return "Picks a party mode at random.";
             case A::TogglePartyPlaylist: return "Plays one party mode after another by itself.";
             case A::CycleMatchWins: return "How many rounds win the match. Off keeps going round after round.";
-            case A::CycleChaosMutator: return "A set of silly rules for everyone.";
+            case A::CycleChaosMutator: return "A set of silly rules for everyone. /chaos stacks two of them.";
+            case A::ToggleChaosVote: return "After each round, everyone picks the next one's silly rules.";
+            case A::PickTeam: return "The side you want from the next round. Teams are kept even.";
+            case A::PickChaos: return "The next round's silly rules. The most picks win.";
+            case A::PlaylistShare: return "Whether the Party Playlist plays it, or plays it twice as often.";
+            case A::BossTimes: return "Your group's best times for the bosses picked now.";
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers: return "A setting for this mode only. Enter changes it.";
             case A::SummonAll: return "Brings every player to where you are.";
             case A::StartReadyCheck: return "Asks everyone if they're ready, for 20 seconds.";
@@ -845,6 +861,7 @@ private:
             case A::ToggleHubPortal: return "A portal at camp that leads to any world.";
             case A::TogglePlayerCollision: return "Whether players bump into each other or pass through.";
             case A::ToggleFriendlyFire: return "Whether players can hurt each other.";
+            case A::ToggleHostMigration: return "Another player becomes the host when you leave. Off ends the game for everyone.";
             case A::ToggleCoopRevive: return "Teammates can pick you up when you're knocked out.";
             case A::ToggleSharedHealing: return "Health one player picks up heals the whole group.";
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: return "Changes it for everyone. Enter steps through the choices.";
@@ -884,6 +901,7 @@ private:
         };
         const auto duel = g.get("duelState");
         const bool asked = on("voteActive") || on("readyCheckActive") ||
+                           !GameModeManager::chaos_choices(net).empty() ||
                            (duel && std::holds_alternative<std::int64_t>(*duel) && std::get<std::int64_t>(*duel) == 1);
         if (asked || menu_page_ >= menu_page_count(net)) menu_page_ = kPlayPage;
         menu_selected_ = 0;
@@ -1050,6 +1068,19 @@ private:
                 items.push_back({MenuActionId::DeclineDuel, "Decline the Duel", ""});
             }
         }
+        {
+            const auto choices = GameModeManager::chaos_choices(net);
+            for (std::size_t i = 1; i <= choices.size(); ++i) {   // normal rules, choice 0, last
+                const auto n = i % choices.size();
+                items.push_back({MenuActionId::PickChaos, "Next Round: " + choices[n].name,
+                                 choices[n].votes ? std::to_string(choices[n].votes) + (choices[n].votes == 1 ? " PICK" : " PICKS") : std::string(),
+                                 static_cast<int>(n)});
+            }
+        }
+        if (gm.mode_has_teams(net)) {
+            const char* sides[] = {"Any", "Red", "Blue"};
+            items.push_back({MenuActionId::PickTeam, std::string("My Team: ") + sides[GameModeManager::picked_team(net, net.local_global_index())], ""});
+        }
         items.push_back({MenuActionId::Unstuck, "I'm Stuck", ""});
         if (!ready_check_shown) {
             items.push_back({MenuActionId::ToggleReady, net.local_ready() ? "You: READY" : "I'm Ready", ""});
@@ -1079,6 +1110,7 @@ private:
             last && std::holds_alternative<std::string>(*last) && !std::get<std::string>(*last).empty()) {
             items.push_back({MenuActionId::ShowLastRound, "Last Round's Results", ""});
         }
+        if (is_host && mode == GameMode::BossRush) items.push_back({MenuActionId::BossTimes, "Best Boss Rush Times", ""});
         if (is_host) {
             items.push_back({MenuActionId::CycleMatchWins, "Win the Match", gm.rules().match_wins ? "FIRST TO " + std::to_string(gm.rules().match_wins) : std::string("OFF")});
             for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
@@ -1096,11 +1128,23 @@ private:
                 auto pl = net.session().global_sync_table().get("playlistMode");
                 const std::string pstr = (pl && std::holds_alternative<std::string>(*pl)) ? std::get<std::string>(*pl) : "";
                 items.push_back({MenuActionId::TogglePartyPlaylist, "Party Playlist", pstr.empty() ? std::string("OFF") : pstr});
+                if (!pstr.empty()) {
+                    const auto names = gm.list_modes(net);
+                    const auto modes = gm.playlist_modes();
+                    for (std::size_t i = 0; i < modes.size(); ++i) {
+                        const auto it = std::find_if(names.begin(), names.end(), [&](const GameModeInfo& m) { return m.id == modes[i]; });
+                        static constexpr const char* kShares[] = {"OUT", "IN", "TWICE AS OFTEN"};
+                        items.push_back({MenuActionId::PlaylistShare, it == names.end() ? modes[i] : it->name,
+                                         kShares[gm.playlist_share(modes[i])], static_cast<int>(i)});
+                    }
+                }
             }
             {
                 auto cm = net.session().global_sync_table().get("chaosMutator");
                 const std::string cstr = (cm && std::holds_alternative<std::string>(*cm)) ? std::get<std::string>(*cm) : "";
-                items.push_back({MenuActionId::CycleChaosMutator, "Chaos Rules", cstr.empty() ? std::string("OFF") : cstr.substr(0, 18)});
+                items.push_back({MenuActionId::CycleChaosMutator, "Chaos Rules",
+                                 cstr.empty() ? std::string("OFF") : cstr.substr(0, std::min<std::size_t>(24, cstr.find(" (")))});
+                items.push_back({MenuActionId::ToggleChaosVote, "Vote for Chaos Rules", gm.chaos_vote_enabled() ? "ON" : "OFF"});
             }
             if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
                 items.push_back({MenuActionId::StartRound, mode == GameMode::BossRush ? "Start Boss Rush" : "Start Round", kRoundKey});
@@ -1118,6 +1162,7 @@ private:
                 const bool rc_on = rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca);
                 items.push_back({MenuActionId::StartReadyCheck, rc_on ? "Cancel the Ready Check" : "Start a Ready Check", ""});
             }
+            items.push_back({MenuActionId::ToggleHostMigration, std::string("New Host When You Leave: ") + (net.host_migration() ? "ON" : "OFF"), ""});
             const bool keep_cs = read_keep_cutscenes(net);
             if (mode == GameMode::Coop) {
                 items.push_back({MenuActionId::ToggleFreeRoam, std::string("Unlock All Areas: ") + (net.free_roam_override() ? "ON" : "OFF"), ""});
@@ -1423,10 +1468,37 @@ private:
                 break;
             case MenuActionId::CycleChaosMutator: {
                 const int cur = gm.last_chaos_mutator();
-                const int next = (cur >= 5) ? 0 : (cur + 1);
+                const int next = (cur >= GameModeManager::kChaosCount) ? 0 : (cur + 1);
                 gm.apply_chaos_mutator(net, &adapter, next);
                 break;
             }
+            case MenuActionId::ToggleChaosVote:
+                gm.set_chaos_vote(net, !gm.chaos_vote_enabled());
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            case MenuActionId::PickTeam: {
+                const char* next[] = {"red", "blue", "auto"};
+                gm.handle_chat_command(net, &adapter, std::string("/team ") + next[GameModeManager::picked_team(net, net.local_global_index())]);
+                break;
+            }
+            case MenuActionId::PickChaos:
+                gm.handle_chat_command(net, &adapter, "/pick " + std::to_string(action.arg));
+                break;
+            case MenuActionId::PlaylistShare: {
+                const auto modes = gm.playlist_modes();
+                if (static_cast<std::size_t>(action.arg) >= modes.size()) break;
+                const std::string& id = modes[static_cast<std::size_t>(action.arg)];
+                const int now = gm.playlist_share(id);
+                gm.set_playlist_share(net, &adapter, id, now == 1 ? 2 : now == 2 ? 0 : 1);
+                // It can't be the last two, so it goes back to normal instead of staying at twice
+                if (now == 2 && gm.playlist_share(id) == 2) gm.set_playlist_share(net, &adapter, id, 1);
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::BossTimes:
+                gm.handle_chat_command(net, &adapter, "/bossbest");
+                menu_open_ = false;
+                break;
             case MenuActionId::StartRound:
                 gm.start_active_mode_round(net, &adapter);
                 menu_open_ = false;
@@ -1467,6 +1539,10 @@ private:
             }
             case MenuActionId::ToggleFriendlyFire: {
                 net.set_friendly_fire(!net.friendly_fire(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleHostMigration: {
+                net.set_host_migration(!net.host_migration(), &adapter);
                 break;
             }
             case MenuActionId::ToggleCoopRevive: {
@@ -1928,7 +2004,7 @@ private:
 
         if (low.rfind("/playlist ", 0) == 0) {
             const std::string prefix = low.substr(10);
-            for (const char* opt : {"on", "chaos", "off", "skip "}) {
+            for (const char* opt : {"on", "chaos", "off", "skip ", "twice "}) {
                 const std::string os(opt);
                 if (os.rfind(prefix, 0) == 0) {
                     matches.push_back("/playlist " + os);
@@ -1962,8 +2038,8 @@ private:
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
-            "/w ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
+            "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
+            "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",

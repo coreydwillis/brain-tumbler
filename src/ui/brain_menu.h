@@ -286,6 +286,12 @@ public:
         requested_ = invite;
     }
 
+    // Modes from the host's mods, listed after the built-in ones
+    void set_mod_modes(std::vector<GameModeInfo> modes) {
+        modes_ = built_in_modes();
+        modes_.insert(modes_.end(), modes.begin(), modes.end());
+    }
+
     bool enabled() const { return enabled_; }
     // UI Scale in percent, for the HUD to draw with (src/ui/ui_scale.h)
     int ui_scale() const { return valid_ui_scale(cfg_.ui_scale); }
@@ -294,7 +300,7 @@ public:
     static std::string room_details(const OnlineLobby& room) {
         // Friendly names where this version knows them, otherwise the room's own word for it, so a
         // mode or world from a newer version still shows and can be searched
-        std::string mode = room.mode;
+        std::string mode = room.mode.rfind("mod_", 0) == 0 ? "Mod: " + room.mode.substr(4) : room.mode;
         if (!room.mode.empty()) {
             if (const auto m = GameModeManager::mode_from_name(room.mode)) {
                 const auto i = static_cast<std::size_t>(*m);
@@ -527,11 +533,27 @@ private:
         panel_ = Panel::None;
     }
 
-    static std::size_t mode_index(const std::string& name) {
-        const auto mode = GameModeManager::mode_from_name(name);
-        const auto i = mode ? static_cast<std::size_t>(*mode) : 0;
-        return i < GameModeManager::builtin_modes().size() ? i : 0;
+    // The built-in modes in the order lists show them
+    static std::vector<GameModeInfo> built_in_modes() {
+        std::vector<GameModeInfo> out;
+        const auto& all = GameModeManager::builtin_modes();
+        for (std::size_t row = 0; row < all.size(); ++row) out.push_back(all[GameModeManager::mode_at_row(row)]);
+        return out;
     }
+    // A mode's place in modes_, or modes_.size() for one this copy doesn't have
+    std::size_t find_mode(const std::string& name) const {
+        const auto mode = GameModeManager::mode_from_name(name);
+        const auto& all = GameModeManager::builtin_modes();
+        const std::string id = mode && static_cast<std::size_t>(*mode) < all.size() ? all[static_cast<std::size_t>(*mode)].id : name;
+        std::size_t i = 0;
+        while (i < modes_.size() && modes_[i].id != id) ++i;
+        return i;
+    }
+    std::size_t mode_row() const {
+        const std::size_t i = find_mode(cfg_.gamemode);
+        return i < modes_.size() ? i : find_mode("coop");
+    }
+    const GameModeInfo& picked_mode() const { return modes_[mode_row()]; }
     static std::size_t world_index(const std::string& code) {
         const auto& worlds = WorldRegistry::builtins();
         for (std::size_t i = 0; i < worlds.size(); ++i) {
@@ -546,11 +568,11 @@ private:
         "Online, but not in the public list. Friends join with your invite or room code.",
         "Local only. People on the same network find it in Join a Game, Local."};
     int who() const { return !online_ ? 2 : (public_ ? 0 : 1); }
-    bool story_mode() const { return mode_index(cfg_.gamemode) == static_cast<std::size_t>(GameMode::Coop); }
+    bool story_mode() const { return picked_mode().id == "coop"; }
     // Like the launchers: the story starts at camp unless all areas are unlocked, and Boss Rush picks its own
     bool picks_world() const {
         if (story_mode()) return cfg_.free_roam_override;
-        return mode_index(cfg_.gamemode) != static_cast<std::size_t>(GameMode::BossRush);
+        return picked_mode().id != "boss_rush";
     }
     std::string room_name() const {
         return cfg_.server_name.empty() ? cfg_.player_name + "'s Lobby" : cfg_.server_name;
@@ -559,7 +581,7 @@ private:
     std::vector<Row> rows() const {
         std::vector<Row> out;
         if (panel_ == Panel::Host) {
-            const auto& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)];
+            const auto& mode = picked_mode();
             out.push_back({"Start Hosting", "", Action::StartHost});
             out.push_back({"Game Mode: " + mode.name, "< >", Action::CycleMode});
             if (picks_world()) {
@@ -583,11 +605,10 @@ private:
             out.push_back({"Help", "", Action::OpenHelp});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Modes) {
-            const auto& modes = GameModeManager::builtin_modes();
-            const std::size_t cur = mode_index(cfg_.gamemode);
-            for (std::size_t row = 0; row < modes.size(); ++row) {
-                const std::size_t i = GameModeManager::mode_at_row(row);
-                out.push_back({modes[i].name, i == cur ? "PICKED" : "", Action::PickMode, i});
+            const std::size_t cur = mode_row();
+            for (std::size_t i = 0; i < modes_.size(); ++i) {
+                const bool from_mod = modes_[i].id.rfind("mod_", 0) == 0;
+                out.push_back({modes_[i].name, i == cur ? "PICKED" : from_mod ? "MOD" : "", Action::PickMode, i});
             }
         } else if (panel_ == Panel::Worlds) {
             const auto& worlds = WorldRegistry::builtins();
@@ -596,7 +617,7 @@ private:
                 out.push_back({worlds[i].display_name, i == cur ? "PICKED" : worlds[i].code, Action::PickWorld, i});
             }
         } else if (panel_ == Panel::Rules) {
-            const std::string& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].id;
+            const std::string& mode = picked_mode().id;
             const auto& all = menu_rules();
             for (std::size_t i = 0; i < all.size(); ++i) {
                 if (rule_applies(all[i], mode)) out.push_back({all[i].label, rule_shown(all[i], cfg_), Action::StepRule, i});
@@ -762,7 +783,7 @@ private:
     }
 
     static bool is_hangout_mode(const std::string& name) {
-        return mode_index(name) == static_cast<std::size_t>(GameMode::FreeRoam);
+        return GameModeManager::mode_from_name(name) == GameMode::FreeRoam;
     }
 
     using WorldRules = std::array<bool, 3>;
@@ -803,10 +824,9 @@ private:
     // Steps a Host setting forward or back
     void change(Action action, int step, EngineAdapter& adapter) {
         if (action == Action::CycleMode) {
-            const auto& modes = GameModeManager::builtin_modes();
-            const std::size_t n = modes.size();
+            const std::size_t n = modes_.size();
             const std::string prev_mode = cfg_.gamemode;
-            cfg_.gamemode = modes[(mode_index(cfg_.gamemode) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].id;
+            cfg_.gamemode = modes_[(mode_row() + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].id;
             apply_mode_defaults(prev_mode, cfg_.gamemode);
         } else if (action == Action::CycleWorld) {
             const auto& worlds = WorldRegistry::builtins();
@@ -1112,7 +1132,7 @@ private:
             return;
         case Action::CycleMode:
             panel_ = Panel::Modes;
-            selected_ = static_cast<int>(GameModeManager::row_of_mode(mode_index(cfg_.gamemode)));
+            selected_ = static_cast<int>(mode_row());
             error_.clear();
             break;
         case Action::CycleWorld:
@@ -1122,7 +1142,7 @@ private:
             break;
         case Action::PickMode: {
             const std::string prev_mode = cfg_.gamemode;
-            cfg_.gamemode = GameModeManager::builtin_modes()[row.index].id;
+            cfg_.gamemode = modes_[row.index].id;
             apply_mode_defaults(prev_mode, cfg_.gamemode);
             save_choices();
             back_to_host(adapter, Action::CycleMode, "MenuSelect");
@@ -1373,7 +1393,7 @@ private:
         CoopConfig cfg = cfg_;
         cfg.mode = "host";
         // As in the launchers: Boss Rush starts at its first boss, and the story at camp unless every area is open
-        if (mode_index(cfg.gamemode) == static_cast<std::size_t>(GameMode::BossRush)) cfg.start_level = "LLLL";
+        if (GameModeManager::mode_from_name(cfg.gamemode) == GameMode::BossRush) cfg.start_level = "LLLL";
         else if (story_mode() && !cfg.free_roam_override) cfg.start_level = "CAMA";
         cfg.skip_intro = true; // the doors replace New Game, so hosting has to load the level itself
         cfg.public_listing = online_ && public_;
@@ -1558,7 +1578,7 @@ private:
         // A file from another version can name things this one doesn't have. Keep what's known.
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
         if (CharacterRegistry::find_by_short_name(c.character)) cfg_.character = c.character;
-        if (GameModeManager::mode_from_name(c.gamemode)) {
+        if (find_mode(c.gamemode) < modes_.size()) {
             // The Hangout's peaceful rules belong to the launch settings' mode, not to the saved one
             if (is_hangout_mode(cfg_.gamemode) && !is_hangout_mode(c.gamemode)) make_normal();
             cfg_.gamemode = c.gamemode;
@@ -1780,7 +1800,7 @@ private:
     // One line about the highlighted Host row
     std::string host_help() const {
         const std::vector<Row> list = rows();
-        const auto& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)];
+        const auto& mode = picked_mode();
         switch (list[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(list.size()) - 1))].action) {
         case Action::StartHost:
             return online_ ? "Opens your room and starts the game. Invite friends from the menu once you're in."
@@ -1864,13 +1884,12 @@ private:
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Modes) {
             out_menu.title = "CHOOSE A GAME MODE";
-            const auto& modes = GameModeManager::builtin_modes();
-            const int i = std::clamp(selected_, 0, static_cast<int>(modes.size()) - 1);
-            out_menu.subtitle = modes[GameModeManager::mode_at_row(static_cast<std::size_t>(i))].blurb;
+            const int i = std::clamp(selected_, 0, static_cast<int>(modes_.size()) - 1);
+            out_menu.subtitle = modes_[static_cast<std::size_t>(i)].blurb;
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Worlds) {
             out_menu.title = "CHOOSE A WORLD";
-            out_menu.subtitle = "Starting world for " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].name;
+            out_menu.subtitle = "Starting world for " + picked_mode().name;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
@@ -1889,7 +1908,7 @@ private:
             out_menu.footer_hint = "UP/DOWN SCROLL | ESC BACK";
         } else if (panel_ == Panel::Rules) {
             out_menu.title = "HOST A GAME / RULES";
-            out_menu.subtitle = "Rules for " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].name;
+            out_menu.subtitle = "Rules for " + picked_mode().name;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ESC BACK";
         } else if (panel_ == Panel::Servers) {
             out_menu.title = "OPTIONS / PSYNET SERVER";
@@ -2025,6 +2044,7 @@ private:
     std::string server_asked_;
     ScreenKeyboard keyboard_;
     CoopConfig cfg_;
+    std::vector<GameModeInfo> modes_ = built_in_modes();
     StartFn start_;
     State state_ = State::Idle;
     Panel panel_ = Panel::None;

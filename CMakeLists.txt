@@ -204,6 +204,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_party_modes PRIVATE psycoopdx_core)
     add_test(NAME test_party_modes COMMAND test_party_modes)
 
+    add_executable(test_host_migration tests/test_host_migration.cpp)
+    target_link_libraries(test_host_migration PRIVATE psycoopdx_core psynet::relay)
+    add_test(NAME test_host_migration COMMAND test_host_migration)
+
     add_executable(test_security tests/test_security.cpp)
     target_link_libraries(test_security PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_security COMMAND test_security)

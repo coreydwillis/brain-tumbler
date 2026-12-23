@@ -317,6 +317,17 @@ public:
     std::string shared_tweak_list() const;
     void start_countdown(int seconds = 3, EngineAdapter* adapter = nullptr);
     int countdown_seconds_left() const;
+    // Whether another player takes over when the host leaves. The host's choice.
+    void configure_host_migration(bool enabled) { host_migration_ = enabled; }
+    bool host_migration() const;
+    void set_host_migration(bool enabled, EngineAdapter* adapter = nullptr);
+    // This player became the host after the last one left, and the room hasn't been closed since.
+    bool took_over() const { return took_over_; }
+    std::uint32_t takeovers() const { return takeovers_; }   // goes up each time, so others can notice
+    // Who was in the room when this player took over, with their synced values.
+    struct FormerPlayer { std::string name; SyncTable values; };
+    const std::vector<FormerPlayer>& former_players() const { return former_players_; }
+
     bool coop_revive() const;
     void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
     bool shared_healing() const;
@@ -392,6 +403,11 @@ private:
     void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
                                         const std::string& level_code,
                                         std::uint8_t exclude_index);
+    void choose_next_host();
+    // Follows the player the host chose, or becomes the host if that's this player.
+    bool move_to_next_host(EngineAdapter& adapter);
+    void become_host(EngineAdapter& adapter);
+    void adopt_host_rules();
     CharacterId effective_character_for_player(std::uint8_t global_index) const;
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
@@ -420,6 +436,13 @@ private:
     int enemy_speed_pct_ = 100;
     int gravity_pct_ = 100;
     int player_speed_pct_ = 100;
+    bool host_migration_ = true;
+    bool took_over_ = false;
+    std::uint32_t takeovers_ = 0;
+    std::vector<FormerPlayer> former_players_;
+    float next_host_accum_ = 1.0f;
+    bool following_host_ = false;     // the host left, and this player is joining the next one
+    float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;

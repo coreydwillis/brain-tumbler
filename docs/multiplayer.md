@@ -13,6 +13,7 @@ For every occupied level, the lowest-indexed connected player currently in that 
 - The Area Host authoritatively publishes `EntitySnapshot` updates for collectibles, doors, switches, and enemies in that level.
 - Entity snapshots are routed **only** to peers in the same level to minimize bandwidth.
 - If the Area Host leaves the level or disconnects, authority migrates automatically to the next player in that level.
+- If the room's host leaves, another player becomes the host. See [When the Host Leaves](networking.md#when-the-host-leaves).
 
 ## Shared Campaign Progression (`SavedProgression`)
 Even when players split up across different Mental Worlds, `SavedProgression` deltas merge across the lobby:

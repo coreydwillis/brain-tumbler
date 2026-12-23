@@ -162,6 +162,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_security` | Overlay, characters, emotes, untrusted input |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
+| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
