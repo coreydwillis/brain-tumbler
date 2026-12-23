@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.0-alpha.0" type="development" date="2026-12-23">
+      <description>
+        <p>Test builds of the next version. Each one has its own build number.</p>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-12-23">
       <description>
         <p>The first full release of Brain Tumbler: one app for playing Psychonauts alone or online. New since the test versions: the buttons show that the game is starting, hosted games stay listed on Linux, players who are out fly around as figments, and a new Flatpak replaces the one you have.</p>
