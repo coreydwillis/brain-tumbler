@@ -5,28 +5,34 @@ import Foundation
 import SwiftUI
 
 enum LauncherTab: String, CaseIterable, Identifiable {
-    case display = "Display & Launch"
-    case controls = "Camera & Controls"
+    case display = "Display"
+    case graphics = "Graphics"
+    case controls = "Controls"
     case gameplay = "Gameplay"
     case fixes = "Fixes"
+    case launch = "Launch"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
         case .display: return "display"
+        case .graphics: return "sparkles"
         case .controls: return "gamecontroller"
         case .gameplay: return "slider.horizontal.3"
         case .fixes: return "wrench.and.screwdriver"
+        case .launch: return "play.circle"
         }
     }
 
     var shortcut: KeyEquivalent {
         switch self {
         case .display: return "1"
-        case .controls: return "2"
-        case .gameplay: return "3"
-        case .fixes: return "4"
+        case .graphics: return "2"
+        case .controls: return "3"
+        case .gameplay: return "4"
+        case .fixes: return "5"
+        case .launch: return "6"
         }
     }
 }
@@ -1398,7 +1404,7 @@ enum MacLauncherCore {
         try? (written.joined(separator: "\n") + "\n").write(to: manifestURL, atomically: true, encoding: .utf8)
     }
 
-    private static func splitShellArgs(_ raw: String) -> [String] {
+    static func splitShellArgs(_ raw: String) -> [String] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var args: [String] = []
@@ -1811,15 +1817,15 @@ private struct SettingSearchItem: Identifiable {
     var id: String { "\(tab.rawValue):\(title)" }
 
     static let catalog: [SettingSearchItem] = [
-        .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .display, keywords: "engine recomp metal arm64 gog installer windows"),
         .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
         .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
-        .init(title: "Enhanced Graphics (FOV, Draw Distance, Fog)", tab: .display, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur"),
+        .init(title: "Graphics Quality & Enhanced Graphics", tab: .graphics, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur fsaa fsfx shading"),
         .init(title: "Camera Behavior & Inversion", tab: .controls, keywords: "camera invert horizontal vertical auto center pitch"),
         .init(title: "Controller Prompts & Swap A/B", tab: .controls, keywords: "controller gamepad xbox playstation switch prompts rumble deadzone"),
         .init(title: "Keyboard & Gamepad Bindings", tab: .controls, keywords: "keyboard mouse rebind keys bindings sensitivity"),
         .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
         .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
+        .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .launch, keywords: "engine recomp metal arm64 gog installer windows launch arguments folder reset"),
     ]
 }
 
@@ -2221,29 +2227,13 @@ struct ContentView: View {
                     }
                 }
 
-                // Experimental macOS notice
-                Section {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.orange)
-                            .padding(.top, 1)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Experimental macOS Build")
-                                .font(.subheadline.weight(.semibold))
-                            Text("The macOS version of Psychonauts Launcher is experimental and most settings are not applying right now.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-
                 switch activeTab {
                 case .display: displayTabSections
+                case .graphics: graphicsTabSections
                 case .controls: controlsTabSections
                 case .gameplay: gameplayTabSections
                 case .fixes: fixesTabSections
+                case .launch: launchTabSections
                 }
             }
             .formStyle(.grouped)
@@ -2293,26 +2283,6 @@ struct ContentView: View {
 
     @ViewBuilder
     private var displayTabSections: some View {
-        Section("Engine") {
-            engineSectionContent
-        }
-        .onChange(of: engineKind) { _, newValue in
-            guard !isLoading else { return }
-            UserDefaults.standard.set(newValue.rawValue, forKey: RecompBuilder.engineDefaultsKey)
-            scheduleRecompReadinessCheck(immediate: true)
-        }
-        .onChange(of: windowsGameDir) { _, newValue in
-            guard !isLoading else { return }
-            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
-            recompBuildError = nil
-            scheduleRecompReadinessCheck(immediate: false)
-        }
-
-        Section("Reset All Settings") {
-            resetRow(.recommended, "See farther with more detail and a wider view, and use modern controls.")
-            resetRow(.gameDefaults, "Everything the way the game shipped in 2005.")
-        }
-
         Section("Display") {
             Picker("Resolution", selection: $selectedResID) {
                 ForEach(displayInfo.options) { opt in
@@ -2357,7 +2327,10 @@ struct ContentView: View {
                 Text(String(format: "Gamma (%.2f)", s.gamma_correction))
             }
         }
+    }
 
+    @ViewBuilder
+    private var graphicsTabSections: some View {
         Section("Graphics Quality") {
             Toggle("Shadows", isOn: $s.shadows)
             Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
@@ -2443,6 +2416,24 @@ struct ContentView: View {
                     .disabled(enhancedGraphics.isDefault)
             }
         }
+    }
+
+    @ViewBuilder
+    private var launchTabSections: some View {
+        Section("Engine") {
+            engineSectionContent
+        }
+        .onChange(of: engineKind) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: RecompBuilder.engineDefaultsKey)
+            scheduleRecompReadinessCheck(immediate: true)
+        }
+        .onChange(of: windowsGameDir) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
+            recompBuildError = nil
+            scheduleRecompReadinessCheck(immediate: false)
+        }
 
         Section("Game") {
             HStack {
@@ -2453,6 +2444,11 @@ struct ContentView: View {
             Text("Settings: \(MacLauncherCore.displaySettingsURL.path)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+
+        Section("Reset All Settings") {
+            resetRow(.recommended, "See farther with more detail and a wider view, and use modern controls.")
+            resetRow(.gameDefaults, "Everything the way the game shipped in 2005.")
         }
     }
 
@@ -3227,7 +3223,49 @@ struct ContentView: View {
                 return
             }
             do {
-                let pid = try RecompBuilder.launch(windowsSource: URL(fileURLWithPath: trimmed))
+                let b: (Bool) -> String = { $0 ? "true" : "false" }
+                let iniContent = [
+                    "[DisplaySettings]",
+                    "ScreenWidth=\(s.screen_width)",
+                    "ScreenHeight=\(s.screen_height)",
+                    "FullScreen=\(b(s.fullscreen))",
+                    "VSync=\(b(s.vsync))",
+                    "FSAA=\(b(s.fsaa))",
+                    "FSFX=\(b(s.fsfx))",
+                    "AdvancedShading=\(b(s.advanced_shading))",
+                    "Shadows=\(b(s.shadows))",
+                    String(format: "GammaCorrection=%.6f", s.gamma_correction),
+                    "",
+                ].joined(separator: "\n")
+
+                // Sync controls & camera fixes into any existing Recomp save profiles
+                _ = MacLauncherCore.applyProfileFixes(
+                    controls: controls,
+                    fixControllerSpin: fixes.fix_controller_spin,
+                    gameDir: RecompBuilder.saveDirURL().path
+                )
+
+                var envOverrides = enhancedGraphics.envVars()
+                envOverrides["SDL_GAMECONTROLLERCONFIG"] = MacLauncherCore.buildSDLGameControllerConfig(
+                    swapABXY: controls.controller_swap_abxy
+                )
+                if !controls.auto_level_camera_pitch {
+                    envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+                }
+                let tweaks = gameplay.tweakList(fixes: fixes)
+                if !tweaks.isEmpty {
+                    envOverrides["PSY_TWEAKS"] = tweaks
+                }
+                envOverrides["PSY_RECOMP_FULLSCREEN"] = s.fullscreen ? "1" : "0"
+                envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
+                envOverrides["PSY_RECOMP_GAMMA"] = String(format: "%.4f", s.gamma_correction)
+
+                let pid = try RecompBuilder.launch(
+                    windowsSource: URL(fileURLWithPath: trimmed),
+                    displaySettingsINI: iniContent,
+                    environmentOverrides: envOverrides,
+                    extraArgs: MacLauncherCore.splitShellArgs(extraArgs)
+                )
                 showToast("Launching Apple Silicon Psychonauts…")
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: pid) {

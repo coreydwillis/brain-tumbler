@@ -119,8 +119,8 @@ jobs:
           app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"
           for look in light dark; do
             /usr/bin/perl -e 'alarm 60; exec @ARGV' "$app" --snapshot "captures/$look" "--$look"
-            for tab in display controls gameplay fixes; do test -s "captures/$look/macos-$tab.png"; done
-            if [ "$(shasum captures/$look/*.png | cut -d' ' -f1 | sort -u | wc -l)" -ne 4 ]; then exit 1; fi
+            for tab in display graphics controls gameplay fixes launch; do test -s "captures/$look/macos-$tab.png"; done
+            if [ "$(shasum captures/$look/*.png | cut -d' ' -f1 | sort -u | wc -l)" -ne 6 ]; then exit 1; fi
           done
       - uses: actions/upload-artifact@v7
         if: always()
