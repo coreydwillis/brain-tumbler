@@ -1570,7 +1570,8 @@ enum MacLauncherCore {
     }
 
     static func checkForUpdate() async throws -> ReleaseUpdate? {
-        try await findRelease(repo: repo, name: "Brain Tumbler", newerThan: "v\(currentVersion)", prereleases: false, assetPrefix: "Brain_Tumbler_")
+        // Someone running a test version is offered newer test versions too
+        try await findRelease(repo: repo, name: "Brain Tumbler", newerThan: "v\(currentVersion)", prereleases: currentVersion.contains("-"), assetPrefix: "Brain_Tumbler_")
     }
 
     /// The newest release of a repository after `newerThan`, with its disk image, or nil
@@ -1900,6 +1901,7 @@ struct ContentView: View {
     @State private var toastMessage: String? = nil
     @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: ReleaseUpdate?
+    @State private var updateError: String?
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
@@ -1967,6 +1969,10 @@ struct ContentView: View {
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
                     canPlayMulti: engineKind == .native && validGame,
+                    update: availableUpdate,
+                    isUpdating: isUpdating,
+                    updateError: updateError,
+                    onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
                     onSinglePlayer: { launchFromHome(multiplayerMode: false) },
                     onMultiplayer: { launchFromHome(multiplayerMode: true) },
                     onOpenSettings: { screen = .settings },
@@ -3334,11 +3340,14 @@ struct ContentView: View {
     }
 
     private func checkUpdates(manual: Bool) {
+        guard !isUpdating else { return }
         Task.detached {
             do {
                 let info = try await MacLauncherCore.checkForUpdate()
                 await MainActor.run {
+                    guard !isUpdating else { return }
                     availableUpdate = info
+                    updateError = nil
                     if info == nil && manual {
                         showToast("Brain Tumbler is up to date.")
                     }
@@ -3354,6 +3363,7 @@ struct ContentView: View {
     private func installUpdate(_ upd: ReleaseUpdate) {
         guard !isUpdating else { return }
         isUpdating = true
+        updateError = nil
         showToast("Downloading & installing \(upd.tag)…")
         Task.detached {
             do {
@@ -3376,6 +3386,7 @@ struct ContentView: View {
             } catch {
                 await MainActor.run {
                     isUpdating = false
+                    updateError = error.localizedDescription
                     showToast("Update failed: \(error.localizedDescription)")
                 }
             }
