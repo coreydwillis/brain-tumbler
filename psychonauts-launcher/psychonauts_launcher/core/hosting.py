@@ -104,7 +104,8 @@ _FIELDS = {
     "game_mode": _valid_mode,
     "start_level": lambda v: any(v == world["id"] for world in OPTIONS["worlds"]),
     "story_cutscenes": lambda v: isinstance(v, bool),
-    "room_name": lambda v: isinstance(v, str) and len(v.encode("utf-8", "replace")) <= 48 and v.isprintable(),
+    "room_name": lambda v: isinstance(v, str) and len(v.encode("utf-8", "replace")) <= 48 and v.isprintable()
+    and not any(c in v for c in "=#;[]"),  # the game keeps names in an ini file
     "who_can_join": lambda v: any(v == who for who, _ in WHO_CAN_JOIN),
     "room_code": valid_room_code,
     "password": lambda v: isinstance(v, str) and len(v.encode("utf-8", "replace")) <= 64 and v.isprintable(),

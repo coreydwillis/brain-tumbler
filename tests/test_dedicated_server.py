@@ -7,7 +7,7 @@ import re
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -67,6 +67,12 @@ class SettingsTests(unittest.TestCase):
             st = server.load_settings(None, {"hosting": str(folder / "camp.json")})
             self.assertEqual((st.directory, st.gamemode), ("", "tag"))
             self.assertEqual(server.build_config(st, folder).relay_host, "")
+            setup.update(game_mode="nope", start_level="NOPE", room_name="a" * 49)
+            (folder / "camp.json").write_text(json.dumps(setup), encoding="utf-8")
+            with redirect_stderr(io.StringIO()) as said:
+                st = server.load_settings(ini, {})
+            self.assertEqual((st.gamemode, st.start_level, st.name), ("freeroam", "CAMA", "Ini Name"))
+            self.assertEqual(said.getvalue().count("left out"), 3)
             for bad in ("nonsense", "[]", '{"format": "other", "version": 1}',
                         '{"format": "brain-tumbler-hosting", "version": 2}'):
                 (folder / "camp.json").write_text(bad, encoding="utf-8")

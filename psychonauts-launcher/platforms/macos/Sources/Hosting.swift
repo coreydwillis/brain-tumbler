@@ -177,6 +177,11 @@ enum Hosting {
         }
     }
 
+    /// The game keeps names in an ini file
+    static func validRoomName(_ text: String) -> Bool {
+        validText(text, limit: 48) && !text.contains { "=#;[]".contains($0) }
+    }
+
     static func validText(_ text: String, limit: Int) -> Bool {
         text.utf8.count <= limit && !text.unicodeScalars.contains { $0.properties.generalCategory == .control }
     }
@@ -221,7 +226,7 @@ enum Hosting {
             case ("story_cutscenes", .on(let on)?):
                 out.setup.storyCutscenes = on
                 ok = true
-            case ("room_name", .text(let text)?) where validText(text, limit: 48):
+            case ("room_name", .text(let text)?) where validRoomName(text):
                 out.setup.roomName = text
                 ok = true
             case ("who_can_join", .text(let text)?) where whoCanJoin.contains(where: { $0.id == text }):

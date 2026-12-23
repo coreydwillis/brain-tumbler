@@ -40,7 +40,7 @@ The game and the Hosting tab remember the same last setup, so a change in one sh
 | `game_mode` | A mode's id, such as `freeroam`, `coop` or `hide_and_seek`. A mode from a Lua mod starts with `mod_` |
 | `start_level` | A world's code, such as `CAMA`. Boss Rush, and co-op without all 48 areas unlocked, pick their own |
 | `story_cutscenes` | `true` or `false`. Co-op only |
-| `room_name` | Up to 48 bytes. Empty uses your name |
+| `room_name` | Up to 48 bytes, without `=`, `#`, `;`, `[` or `]`. Empty uses your name |
 | `who_can_join` | `anyone` (public list), `friends` (online, not listed) or `network` (your network only) |
 | `room_code` | 4 to 32 letters, digits, dashes or underscores. Empty makes a new one each time |
 | `password` | Up to 64 bytes. Only in files that were exported with it |

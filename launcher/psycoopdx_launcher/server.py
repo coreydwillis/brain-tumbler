@@ -19,6 +19,7 @@ import configparser
 import dataclasses
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -33,7 +34,7 @@ try:
 except ImportError:  # Windows, where the server doesn't run
     fcntl = None
 
-from .core import LauncherConfig, launch_psychonauts, resolve_game_dir
+from .core import GAMEMODES, START_LEVELS, LauncherConfig, launch_psychonauts, resolve_game_dir
 from .content_filter import valid_public_name
 from .network_helpers import ROOM_CODE_PREFIXES, parse_host_port
 
@@ -137,13 +138,22 @@ def use_hosting(st: ServerSettings, file: Path) -> None:
         raise SystemExit(f"'{file}' is from another version of Brain Tumbler.")
     st.setup = setup
 
-    def text(key: str) -> str:
-        return setup[key].strip() if isinstance(setup.get(key), str) else ""
+    def text(key: str, valid=lambda value: True) -> str:
+        value = setup.get(key)
+        if value is None:
+            return ""
+        if not isinstance(value, str) or not valid(value.strip()):
+            print(f"psycoopdx-server: the hosting setup's {key} can't be used, so it's left out", file=sys.stderr)
+            return ""
+        return value.strip()
 
-    st.name = text("room_name") or st.name
-    st.password = text("password") or st.password
-    st.gamemode = text("game_mode") or st.gamemode
-    st.start_level = text("start_level") or st.start_level
+    def short(limit: int, banned: str = ""):
+        return lambda v: len(v.encode("utf-8", "replace")) <= limit and v.isprintable() and not any(c in v for c in banned)
+
+    st.name = text("room_name", short(48, "=#;[]")) or st.name
+    st.password = text("password", short(64)) or st.password
+    st.gamemode = text("game_mode", lambda v: v in dict(GAMEMODES) or re.fullmatch(r"mod_[a-z0-9_-]{0,44}", v)) or st.gamemode
+    st.start_level = text("start_level", lambda v: v in dict(START_LEVELS)) or st.start_level
     st.room_code = text("room_code") or st.room_code
     port = setup.get("port")
     if type(port) is int and 1024 <= port <= 65535:

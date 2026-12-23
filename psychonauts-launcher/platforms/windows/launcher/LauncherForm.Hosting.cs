@@ -63,7 +63,7 @@ namespace PsychonautsLauncher
                 () => hosting.Who != "network" && hostingPassword.Length > 0,
                 () => hosting.InvitesIncludePassword, v => hosting.InvitesIncludePassword = v);
             HostingText("Room Name", "Leave it empty to use your name", null,
-                () => hosting.RoomName, v => Hosting.ValidText(v, 48), v => hosting.RoomName = v);
+                () => hosting.RoomName, v => Hosting.ValidRoomName(v), v => hosting.RoomName = v);
             HostingText("Room Code", "Leave it empty for a new one each time", () => hosting.Who != "network",
                 () => hosting.RoomCode, v => Hosting.ValidRoomCode(v), v => hosting.RoomCode = v);
             HostingText("Game Port", "1024 to 65535. 27777 is normal", null, () => hosting.Port.ToString(), v =>

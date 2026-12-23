@@ -111,8 +111,13 @@ void test_bad_files(const char* mistakes) {
     PSY_CHECK(cfg.gravity_pct == 100 && cfg.round_time_sec == 180 && !cfg.friendly_fire && cfg.coop_save_slot.empty() &&
               cfg.mode_settings.empty() && cfg.enemy_health_pct == 175);
 
-    PSY_CHECK(read_hosting(kHead + "\"room_name\": \"a\\nb = [c]\\u00e9\\ud83d\\ude00\"}", cfg).error.empty());
-    PSY_CHECK(cfg.server_name == "ab  c\xC3\xA9\xF0\x9F\x98\x80");
+    PSY_CHECK(read_hosting(kHead + "\"room_name\": \" ab c\\u00e9\\ud83d\\ude00\"}", cfg).skipped.empty());
+    PSY_CHECK(cfg.server_name == "ab c\xC3\xA9\xF0\x9F\x98\x80");
+    const std::vector<std::string> bad_names{"a\\nb", "a = b", std::string(49, 'a')};
+    for (const std::string& name : bad_names) {
+        const HostingResult bad = read_hosting(kHead + "\"room_name\": \"" + name + "\"}", cfg);
+        PSY_CHECK(bad.skipped == std::vector<std::string>{"room_name"} && cfg.server_name == "ab c\xC3\xA9\xF0\x9F\x98\x80");
+    }
 }
 
 // server.ini can name a setup. Its room code and name stay when the setup has none.

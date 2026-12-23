@@ -136,6 +136,12 @@ namespace PsychonautsLauncher
                 text.All(c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_');
         }
 
+        // The game keeps names in an ini file
+        public static bool ValidRoomName(object value)
+        {
+            return ValidText(value, 48) && ((string)value).IndexOfAny("=#;[]".ToCharArray()) < 0;
+        }
+
         public static bool ValidText(object value, int limit)
         {
             var text = value as string;
@@ -183,7 +189,7 @@ namespace PsychonautsLauncher
                     case "game_mode": if (ok = ValidMode(value)) setup.Mode = (string)value; break;
                     case "start_level": if (ok = Worlds.Any(w => Equals(w.Id, value))) setup.StartLevel = (string)value; break;
                     case "story_cutscenes": if (ok = value is bool) setup.StoryCutscenes = (bool)value; break;
-                    case "room_name": if (ok = ValidText(value, 48)) setup.RoomName = (string)value; break;
+                    case "room_name": if (ok = ValidRoomName(value)) setup.RoomName = (string)value; break;
                     case "who_can_join": if (ok = WhoCanJoin.Any(w => Equals(w.Id, value))) setup.Who = (string)value; break;
                     case "room_code": if (ok = ValidRoomCode(value)) setup.RoomCode = (string)value; break;
                     case "password": if (ok = ValidText(value, 64)) result.Password = (string)value; break;

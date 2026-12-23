@@ -364,8 +364,8 @@ inline HostingResult read_hosting(const std::string& text, CoopConfig& cfg) {
             ok = v.type == Type::Bool;
             if (ok) cfg.keep_cutscenes = v.on;
         } else if (key == "room_name") {
-            ok = v.type == Type::Text;
-            if (ok) cfg.server_name = clean_menu_text(v.text, 48);
+            ok = v.type == Type::Text && v.text.size() <= 48 && clean_menu_text(v.text, 48) == trim_copy(v.text);
+            if (ok) cfg.server_name = trim_copy(v.text);
         } else if (key == "who_can_join") {
             ok = v.type == Type::Text && (v.text == "anyone" || v.text == "friends" || v.text == "network");
             if (ok) {
@@ -376,7 +376,8 @@ inline HostingResult read_hosting(const std::string& text, CoopConfig& cfg) {
             ok = v.type == Type::Text && server_room_code(v.text) == v.text && (v.text.empty() || v.text.size() >= 4);
             if (ok) cfg.room_code = v.text;
         } else if (key == "password") {
-            ok = v.type == Type::Text && v.text.size() <= 64;
+            ok = v.type == Type::Text && v.text.size() <= 64 &&
+                 std::none_of(v.text.begin(), v.text.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f; });
             if (ok) cfg.lobby_password = v.text;
         } else if (key == "invites_include_password") {
             ok = v.type == Type::Bool;

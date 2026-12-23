@@ -95,7 +95,7 @@ struct HostingSections: View {
                 }
             }
             HostingTextRow(title: "Room Name", prompt: "Your name's Lobby", value: setup.roomName,
-                           valid: { Hosting.validText($0, limit: 48) }, set: { new in model.change { $0.roomName = new } })
+                           valid: Hosting.validRoomName, set: { new in model.change { $0.roomName = new } })
             if setup.who != "network" {
                 HostingTextRow(title: "Room Code", prompt: "New each time", value: setup.roomCode,
                                valid: Hosting.validRoomCode, set: { new in model.change { $0.roomCode = new } })
