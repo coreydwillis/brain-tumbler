@@ -132,6 +132,13 @@ namespace PsychonautsLauncher
             LayoutChildren();
         }
 
+        public void HideUpdate()
+        {
+            updateShown = false;
+            updateBar.Visible = false;
+            LayoutChildren();
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing && appIconBmp != null) { appIconBmp.Dispose(); appIconBmp = null; }

@@ -1554,7 +1554,13 @@ namespace PsychonautsLauncher
                                     OpenReleasePage();
                             }
                         }
-                        else if (manual)
+                        else
+                        {
+                            pendingUpdate = null;
+                            SetUpdateBarVisible(false);
+                            homePanel.HideUpdate();
+                        }
+                        if (upd == null && manual)
                         {
                             statusLabel.Text = "You are up to date (v" + ProductInfo.Version + ").";
                             MessageDialog.Show(this, ProductInfo.Name, ProductInfo.Name + " " + ProductInfo.Version + " is up to date.", Severity.Success);

@@ -3345,6 +3345,7 @@ struct ContentView: View {
                 let info = try await MacLauncherCore.checkForUpdate()
                 await MainActor.run {
                     availableUpdate = info
+                    updateError = nil
                     if info == nil && manual {
                         showToast("Brain Tumbler is up to date.")
                     }
