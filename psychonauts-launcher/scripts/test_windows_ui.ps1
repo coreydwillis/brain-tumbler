@@ -74,7 +74,7 @@ Remove-Item -Recurse $app
 $gog = $assembly.GetType("PsychonautsLauncher.GogInstaller")
 $gogFind = $gog.GetMethods($flags) | Where-Object { $_.Name -eq "Find" -and $_.GetParameters().Count -eq 1 }
 $downloads = [IO.Path]::Combine($env:TEMP, "gog-" + [guid]::NewGuid())
-$setup = Join-Path $downloads "setup_psychonauts_2.2.0.13.exe"
+$setup = [IO.Path]::Combine($downloads, "setup_psychonauts_2.2.0.13.exe")
 $null = New-Item -ItemType File -Force $setup
 $null = New-Item -ItemType File (Join-Path $downloads "setup_psychonauts_2.2.0.13-1.bin")
 if ($null -ne $gogFind.Invoke($null, [object[]]@(, [string[]]@($downloads)))) { throw "Found a GOG installer with a part missing" }

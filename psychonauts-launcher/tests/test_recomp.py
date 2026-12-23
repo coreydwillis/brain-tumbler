@@ -132,6 +132,7 @@ class RecompTests(unittest.TestCase):
             self.assertFalse(source.exists())
             self.assertTrue(binary.exists())
 
+    @unittest.skipIf(os.name == "nt", "Recomp builds run on Linux and macOS")
     def test_cancel_stops_everything_the_build_started(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
