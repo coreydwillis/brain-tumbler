@@ -1263,6 +1263,87 @@ void test_boss_rush_options(Lobby& lobby) {
     lobby.spread_out();
 }
 
+void test_teams(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    const auto team = [&](std::uint8_t i) { return GameModeManager::team_of(host, i); };
+    gm.handle_chat_command(host, nullptr, "/mode crown");
+    gm.start_psychic_crown(host, nullptr, "", 60.0f, 100);
+    gm.tick(host, 0.1f);
+    REQUIRE(!GameModeManager::teams_on(host));
+
+    // 1 and 2 ask to be red. The sides are even, and what a guest says about its own team doesn't count.
+    gm.handle_chat_command(host, nullptr, "/modeset crown_teams 1");
+    gm.handle_chat_command(lobby.net[1], nullptr, "/team red");
+    gm.handle_chat_command(lobby.net[2], nullptr, "/team red");
+    lobby.run();
+    gm.start_psychic_crown(host, nullptr, "", 60.0f, 100);
+    gm.tick(host, 0.1f);
+    REQUIRE(GameModeManager::teams_on(host) && team(1) == 1 && team(2) == 1 && team(0) == 2 && team(3) == 2);
+    lobby.net[1].session().player_sync_table(1).set("team", std::int64_t{2});
+    lobby.run();
+    REQUIRE(team(1) == 1);
+    lobby.net[1].session().player_sync_table(1).set("team", std::int64_t{1});
+
+    // A teammate can't take the crown, and the other team can. Their points add up.
+    const Vec3 at{lobby.coordinate("crownX"), lobby.coordinate("crownY"), lobby.coordinate("crownZ")};
+    const auto stand = [&](std::uint8_t i, bool here) {
+        lobby.game[i].state.position = here ? at : Vec3{at.x + 5000.0f + 1000.0f * i, at.y, at.z};
+    };
+    for (std::uint8_t i = 0; i < 4; ++i) stand(i, i == 1);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.global("crownHolderIdx") == 1);
+    stand(2, true);
+    lobby.run(20);
+    for (int i = 0; i < 40; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.global("crownHolderIdx") == 1);
+    const std::int64_t red = lobby.global("redScore");
+    REQUIRE(red >= 20 && lobby.global("blueScore") == 0);
+    stand(3, true);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.global("crownHolderIdx") == 3);
+    const ModeHudPanel panel = build_mode_hud_panel(host, gm);
+    REQUIRE(panel.title.find("BLUE TEAM") != std::string::npos && panel.subtitle.find("RED ") != std::string::npos);
+
+    // 0 and 3 reach the goal together, not alone, and both get the win.
+    host.session().player_sync_table(0).set("wins", std::int64_t{0});
+    host.session().player_sync_table(3).set("wins", std::int64_t{0});
+    host.session().player_sync_table(1).set("wins", std::int64_t{0});
+    host.session().player_sync_table(0).set("score", std::int64_t{60});
+    host.session().player_sync_table(3).set("score", std::int64_t{60});
+    gm.tick(host, 0.1f);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "BLUE TEAM");
+    REQUIRE(lobby.number(0, "wins") == 1 && lobby.number(3, "wins") == 1 && lobby.number(1, "wins") == 0);
+
+    // King of the Mind: teammates in the beacon score as one, and the other team contests it.
+    gm.handle_chat_command(host, nullptr, "/modeset koth_teams 1");
+    gm.handle_chat_command(host, nullptr, "/modeset koth_move 90");
+    gm.start_king_of_the_mind(host, nullptr, "", 60.0f, 500);
+    gm.tick(host, 0.1f);
+    const Vec3 hill{lobby.coordinate("kothX"), lobby.coordinate("kothY"), lobby.coordinate("kothZ")};
+    for (std::uint8_t i = 0; i < 4; ++i) {
+        lobby.game[i].state.position = team(i) == 1 ? hill : Vec3{hill.x + 5000.0f + 1000.0f * i, hill.y, hill.z};
+    }
+    lobby.run(20);
+    for (int i = 0; i < 41; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.text("kothHolder") == "RED TEAM" && lobby.global("redScore") >= 30 && lobby.global("redScore") <= 40);
+    for (std::uint8_t i = 0; i < 4; ++i) lobby.game[i].state.position = hill;
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.text("kothHolder") == "CONTESTED");
+
+    gm.set_mode(host, GameMode::Tag);
+    gm.tick(host, 0.1f);
+    REQUIRE(!GameModeManager::teams_on(host) && team(1) == 0);
+    gm.handle_chat_command(lobby.net[1], nullptr, "/team auto");
+    gm.handle_chat_command(lobby.net[2], nullptr, "/team auto");
+    gm.set_mode(host, GameMode::Coop);
+    lobby.spread_out();
+}
+
 void test_laps_and_late_joiners(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
@@ -1330,6 +1411,7 @@ int main() {
     test_switch_while_joining(lobby);
     test_shared_options(lobby);
     test_chaos(lobby);
+    test_teams(lobby);
     test_laps_and_late_joiners(lobby);
     test_boss_rush_options(lobby);   // last: its many warps use up the host's limit on level changes
     std::puts("party modes ok");

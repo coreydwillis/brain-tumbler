@@ -352,6 +352,17 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
                 panel.subtitle += "  |  READY " + std::to_string(rdy) + "/" + std::to_string(tot);
             }
         }
+        if (GameModeManager::teams_on(net) && rs == RoundState::Active) {
+            const std::int64_t red = GameModeManager::team_score(net, 1), blue = GameModeManager::team_score(net, 2);
+            const std::int64_t goal = read_sync_int(gst, "scoreGoal");
+            const int mine = GameModeManager::team_of(net, me_idx);
+            panel.subtitle += "  |  RED " + std::to_string(red) + " - " + std::to_string(blue) + " BLUE";
+            if (mine != 0) panel.title += std::string("  ") + GameModeManager::team_name(mine) + " TEAM";
+            if (goal > 0) {
+                panel.progress_fraction = std::min(1.0f, static_cast<float>(std::max(red, blue)) / static_cast<float>(goal));
+                panel.progress_label = std::string(red >= blue ? "RED " : "BLUE ") + std::to_string(std::max(red, blue)) + "/" + std::to_string(goal);
+            }
+        }
         if (mode == GameMode::BountyHunt) {
             panel.hotkey_strip = "[RMB/E/Q] POWERS  [LMB] ATTACK  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::BattleRoyale) {
@@ -460,6 +471,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
 
     float nearest_m = 9999.0f;
     std::string nearest_name;
+    const bool teams = GameModeManager::teams_on(net);
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
         if (players[i].level_code != my_lvl) continue;
@@ -479,6 +491,9 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         } else if (mode == GameMode::FreezeTag && p_caught) {
             blip.is_ping = true;
             blip.r = 0.20f; blip.g = 0.92f; blip.b = 1.0f;
+        } else if (teams) {
+            const bool red = GameModeManager::team_of(net, i) == 1;
+            blip.r = red ? 1.0f : 0.30f; blip.g = red ? 0.35f : 0.60f; blip.b = red ? 0.30f : 1.0f;
         } else {
             blip.r = cdef.tint_r; blip.g = cdef.tint_g; blip.b = cdef.tint_b;
         }
@@ -721,7 +736,9 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         const auto& pst = net.session().player_sync_table(i);
         rows.push_back(ScoreRow{
             i,
-            players[i].display_name,
+            (GameModeManager::teams_on(net) && GameModeManager::team_of(net, i) != 0
+                 ? std::string("[") + GameModeManager::team_name(GameModeManager::team_of(net, i)) + "] " : std::string()) +
+                players[i].display_name,
             read_sync_int(pst, "score"),
             read_sync_int(pst, "wins"),
             read_sync_int(pst, "items"),
@@ -1962,6 +1979,7 @@ struct GameModeFxState {
     bool last_lava_active = false;
     std::int64_t last_lava_phase = -1;
     std::string last_lava_surface;
+    std::string last_teammates = ",";
     std::string last_locked_map;
     std::int64_t last_potato_fuse = -1;
     std::string last_team_cp_sig;
@@ -2169,6 +2187,15 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = true;
         fx.last_friendly_fire = want_ff;
         adapter.set_friendly_fire(want_ff);
+    }
+    // Teammates can't hurt each other
+    std::string teammates = ",";
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (i != me_idx && GameModeManager::same_team(net, i, me_idx)) teammates += std::to_string(i) + ",";
+    }
+    if (teammates != fx.last_teammates || (teammates.size() > 1 && fx.resync_tick_counter == 0)) {
+        fx.last_teammates = teammates;
+        adapter.execute_game_lua("__psycoop_teammates = '" + teammates + "'");
     }
     const int want_edmg = net.enemy_damage_pct();
     const int want_ehp = net.enemy_health_pct();
@@ -6040,6 +6067,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
         if (__psycoop_ff_iframes or 0) > 0 then return end
         if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
+        if strfind and strfind(__psycoop_teammates or ",", "," .. id .. ",", 1, 1) then return end
         -- In Floor Is Lava a hit only pushes. The lava does the rest.
         local push_only = __psycoop_lava_y and 1 or 0
         if push_only == 1 and strfind and strfind(__psycoop_lava_out or ",", "," .. id .. ",", 1, 1) then return end

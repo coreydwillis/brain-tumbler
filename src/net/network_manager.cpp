@@ -5265,7 +5265,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host) {
                 // Enforce Host authority: clients may only mutate their own non-gamemode player sync keys
                 if (table_id != hdr.sender_global_index) return;
-                if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
+                if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "team" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
                     change.key == "joinedLate" || change.key == "brStormHits") {

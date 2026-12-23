@@ -677,6 +677,7 @@ private:
         ToggleInvitePassword,
         OpenHelp,
         PickChaos,
+        PickTeam,
         ToggleChaosVote,
         PlaylistShare,
         BossTimes,
@@ -696,7 +697,7 @@ private:
     static int menu_place(MenuActionId id) {
         using A = MenuActionId;
         switch (id) {
-            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel: case A::PickChaos:
+            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel: case A::PickChaos: case A::PickTeam:
                 return kPlayPage * 10;
             case A::OpenInvites:
                 return kPlayPage * 10 + 1;
@@ -844,6 +845,7 @@ private:
             case A::CycleMatchWins: return "How many rounds win the match. Off keeps going round after round.";
             case A::CycleChaosMutator: return "A set of silly rules for everyone. /chaos stacks two of them.";
             case A::ToggleChaosVote: return "After each round, everyone picks the next one's silly rules.";
+            case A::PickTeam: return "The side you want from the next round. Teams are kept even.";
             case A::PickChaos: return "The next round's silly rules. The most picks win.";
             case A::PlaylistShare: return "Whether the Party Playlist plays it, or plays it twice as often.";
             case A::BossTimes: return "Your group's best times for the bosses picked now.";
@@ -1074,6 +1076,10 @@ private:
                                  choices[n].votes ? std::to_string(choices[n].votes) + (choices[n].votes == 1 ? " PICK" : " PICKS") : std::string(),
                                  static_cast<int>(n)});
             }
+        }
+        if (gm.mode_has_teams(net)) {
+            const char* sides[] = {"Any", "Red", "Blue"};
+            items.push_back({MenuActionId::PickTeam, std::string("My Team: ") + sides[GameModeManager::picked_team(net, net.local_global_index())], ""});
         }
         items.push_back({MenuActionId::Unstuck, "I'm Stuck", ""});
         if (!ready_check_shown) {
@@ -1470,6 +1476,11 @@ private:
                 gm.set_chaos_vote(net, !gm.chaos_vote_enabled());
                 adapter.play_sound_cue("MenuPopup");
                 break;
+            case MenuActionId::PickTeam: {
+                const char* next[] = {"red", "blue", "auto"};
+                gm.handle_chat_command(net, &adapter, std::string("/team ") + next[GameModeManager::picked_team(net, net.local_global_index())]);
+                break;
+            }
             case MenuActionId::PickChaos:
                 gm.handle_chat_command(net, &adapter, "/pick " + std::to_string(action.arg));
                 break;
@@ -2027,7 +2038,7 @@ private:
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
-            "/w ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
+            "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",

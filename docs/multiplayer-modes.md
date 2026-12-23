@@ -118,8 +118,18 @@ To keep a setting, change it before hosting in **Host > Rules**.
 | `boss_count` | Boss Rush | How many bosses a run has, picked at random from the ones that are on | 7 | 1 to 7 |
 | `boss_lives` | Boss Rush | Lives the team shares. Each knockout takes one, and the run ends when they're gone (0 is unlimited) | 0 | 0 to 15 |
 | `boss_linda`, `boss_tank`, `boss_kochamara`, `boss_den_mother`, `boss_jasper`, `boss_odio`, `boss_butcher` | Boss Rush | Whether that boss can come up | 1 | 0 or 1 |
+| `koth_teams`, `crown_teams`, `bounty_teams` | King of the Mind, Psychic Crown, Bounty Hunt | Red and blue [teams](#teams) | 0 | 0 or 1 |
 
 Distances are in game units, with 100 to a metre.
+
+### Teams
+
+King of the Mind, Psychic Crown and Bounty Hunt can be played in red and blue teams. Turn on **Red and Blue Teams** in the mode's settings. The next round starts in teams.
+
+- A team's points count together. The first team to the target score wins, and everyone on it gets the win.
+- Sides are kept even. To ask for one, use **My Team** in the `F2` menu or `/team red`, `/team blue` or `/team auto`. It counts from the next round. Anyone who joins late goes to the smaller team.
+- Teammates can't hurt each other, steal the crown from each other or claim each other's bounty. On the radar they're red or blue.
+- In King of the Mind, teammates in the beacon take turns scoring, so standing there together isn't faster. It does make the beacon harder to take.
 
 ### Game Modes From Mods
 A mod can add its own game modes. They appear in the mode lists with the built-in ones, in **Host a Game** too, and only the host needs the mod. The Party Playlist includes the ones with a time limit when there are enough players. `/playlist skip <id>` leaves one out. See the [Modding API](modding-api.md#game-modes).
@@ -314,6 +324,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
 - `/tp [player]` - Teleport or warp to a specific teammate (not during a round)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
+- `/team [red|blue|auto]` - Ask for a side from the next round, or show which one you're on
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD). In a round-based mode, the round starts once everyone is ready
 - `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
 - `/merits` / `/title <name|next|clear>` - View all 10 Psychic Merit Badges and equip/cycle/clear your synced Roster title badge

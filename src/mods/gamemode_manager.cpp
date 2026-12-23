@@ -209,6 +209,9 @@ const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::
         {"boss_jasper", GameMode::BossRush, "Fight Jasper Rolls", "", 0, 1, 1, 1},
         {"boss_odio", GameMode::BossRush, "Fight El Odio", "", 0, 1, 1, 1},
         {"boss_butcher", GameMode::BossRush, "Fight The Butcher", "", 0, 1, 1, 1},
+        {"koth_teams", GameMode::KingOfTheMind, "Red and Blue Teams", "", 0, 1, 1, 0},
+        {"crown_teams", GameMode::PsychicCrown, "Red and Blue Teams", "", 0, 1, 1, 0},
+        {"bounty_teams", GameMode::BountyHunt, "Red and Blue Teams", "", 0, 1, 1, 0},
     }};
     return kSettings;
 }
@@ -401,6 +404,16 @@ std::uint8_t GameModeManager::pick_next_rotated_player(const CoopNetworkManager&
 std::string GameModeManager::find_top_scorer_and_award_win(CoopNetworkManager& net,
                                                            std::int64_t& out_score) const {
     const auto& players = net.session().network_players();
+    if (teams_on(net)) {
+        const std::int64_t red = team_score(net, 1), blue = team_score(net, 2);
+        out_score = std::max(red, blue);
+        if (out_score <= 0) return "NO ONE";
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            const int team = mode_player(net, i) ? team_of(net, i) : 0;
+            if ((team == 1 && red >= blue) || (team == 2 && blue >= red)) add_player_int(net, i, "wins", 1);
+        }
+        return red == blue ? "TIE: RED & BLUE" : std::string(team_name(red > blue ? 1 : 2)) + " TEAM";
+    }
     std::int64_t best_score = -1;
     std::vector<std::uint8_t> winners;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -451,6 +464,11 @@ std::string GameModeManager::build_podium_summary(const CoopNetworkManager& net)
         });
     }
     if (entries.empty()) return {};
+    if (teams_on(net)) {
+        const int first = team_score(net, 1) >= team_score(net, 2) ? 1 : 2;
+        const auto line = [&](int team) { return std::string(team_name(team)) + " (" + std::to_string(team_score(net, team)) + "pts)"; };
+        return "Podium: 1st " + line(first) + " | 2nd " + line(3 - first);
+    }
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
         if (a.score != b.score) return a.score > b.score;
         if (a.wins != b.wins) return a.wins > b.wins;
@@ -3723,6 +3741,26 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/team") {
+        std::string side;
+        iss >> side;
+        side = to_lower_ascii(side);
+        const std::uint8_t me = net.local_global_index();
+        if (side == "red" || side == "blue" || side == "auto") {
+            pick_team(net, side == "red" ? 1 : side == "blue" ? 2 : 0);
+            if (adapter) {
+                adapter->show_hud_message(side == "auto" ? "[psycoopdx] The host's game picks your team."
+                                                         : "[psycoopdx] You'll be " + side + " from the next round, if the teams stay even.");
+            }
+        } else if (adapter) {
+            adapter->show_hud_message(teams_on(net) && team_of(net, me) != 0
+                ? std::string("[psycoopdx] You're on the ") + team_name(team_of(net, me)) + " team. Change with /team red, blue or auto."
+                : std::string("[psycoopdx] This round has no teams. The host can turn them on for King of the Mind, "
+                              "Psychic Crown and Bounty Hunt. Pick a side with /team red, blue or auto."));
+        }
+        return true;
+    }
+
     if (cmd == "/ready") {
         if (adapter) {
             net.toggle_local_ready(*adapter);
@@ -4016,6 +4054,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         return;
     }
 
+    tick_teams(net);
     enforce_round_roster(net);
     keep_players_on_map(net, dt_seconds, adapter);
     drop_players_who_left_arena(net, dt_seconds);
@@ -4096,6 +4135,7 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
     if (running(now) && (!running(before) || round_number_ != observed_round_)) {
         observed_round_ = round_number_;
         round_stats_.fill({});
+        assign_teams(net, setting_for_teams(mode_));
         all_ready_announced_ = false;
         g.set("podiumSummary", std::string(""));
         g.set("roundHighlights", std::string(""));
@@ -4266,6 +4306,114 @@ std::string GameModeManager::build_highlights(const CoopNetworkManager& net) con
 
 // Runs before the round's own rules each tick, so someone who reconnects isn't taken for a late
 // joiner. Leaving clears a player's synced table, so their last values are kept here.
+bool GameModeManager::teams_on(const CoopNetworkManager& net) {
+    const auto v = net.session().global_sync_table().get("teams");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+int GameModeManager::team_of(const CoopNetworkManager& net, std::uint8_t player) {
+    if (player >= kMaxPlayers) return 0;
+    const std::int64_t team = read_player_int(net, player, "team");
+    return team == 1 || team == 2 ? static_cast<int>(team) : 0;
+}
+
+bool GameModeManager::same_team(const CoopNetworkManager& net, std::uint8_t a, std::uint8_t b) {
+    return teams_on(net) && team_of(net, a) != 0 && team_of(net, a) == team_of(net, b);
+}
+
+// The host works it out and shares it, so points from players who dropped out count everywhere.
+std::int64_t GameModeManager::team_score(const CoopNetworkManager& net, int team) {
+    const auto v = net.session().global_sync_table().get(team == 1 ? "redScore" : "blueScore");
+    return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+}
+
+bool GameModeManager::setting_for_teams(GameMode mode) const {
+    const SettingId id = mode == GameMode::KingOfTheMind ? KothTeams : mode == GameMode::PsychicCrown ? CrownTeams
+                       : mode == GameMode::BountyHunt ? BountyTeams : kSettingCount;
+    return id != kSettingCount && settings_[id] >= 1.0f;
+}
+
+bool GameModeManager::mode_has_teams(const CoopNetworkManager& net) const {
+    if (net.role() == NetworkRole::Host) return setting_for_teams(current_mode(net));
+    const auto v = net.session().global_sync_table().get("teamsNext");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+void GameModeManager::pick_team(CoopNetworkManager& net, int team) {
+    net.session().player_sync_table(net.local_global_index()).set("teamPick", static_cast<std::int64_t>(team));
+}
+
+int GameModeManager::picked_team(const CoopNetworkManager& net, std::uint8_t player) {
+    const std::int64_t team = read_player_int(net, player, "teamPick");
+    return team == 1 || team == 2 ? static_cast<int>(team) : 0;
+}
+
+void GameModeManager::assign_teams(CoopNetworkManager& net, bool on) {
+    auto& g = net.session().global_sync_table();
+    team_left_score_.fill(0);
+    g.set("teams", on);
+    g.set("redScore", std::int64_t{0});
+    g.set("blueScore", std::int64_t{0});
+    std::vector<std::uint8_t> order;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (mode_player(net, i)) order.push_back(i);
+        else if (!on || net.session().player_sync_table(i).get("team")) net.session().player_sync_table(i).set("team", std::int64_t{0});
+    }
+    if (!on) {
+        for (const std::uint8_t p : order) net.session().player_sync_table(p).set("team", std::int64_t{0});
+        return;
+    }
+    // Picks first, in a random order so the same player doesn't always lose out. Everyone else fills
+    // the smaller side, and nobody can make a side more than one player bigger.
+    std::shuffle(order.begin(), order.end(), round_rng_);
+    std::stable_partition(order.begin(), order.end(), [&](std::uint8_t p) { return picked_team(net, p) != 0; });
+    const std::size_t most = (order.size() + 1) / 2;
+    std::array<std::size_t, 3> size{};
+    std::array<std::string, 3> names;
+    for (const std::uint8_t p : order) {
+        int team = picked_team(net, p);
+        if (team == 0) team = size[1] == size[2] ? 1 + static_cast<int>(round_rng_() % 2) : size[1] < size[2] ? 1 : 2;
+        if (size[team] >= most) team = 3 - team;
+        ++size[team];
+        names[team] += (names[team].empty() ? "" : ", ") + net.session().network_players()[p].display_name;
+        net.session().player_sync_table(p).set("team", static_cast<std::int64_t>(team));
+    }
+    net.send_chat("RED: " + names[1] + "  vs  BLUE: " + (names[2].empty() ? "nobody yet" : names[2]));
+}
+
+void GameModeManager::tick_teams(CoopNetworkManager& net) {
+    auto& g = net.session().global_sync_table();
+    g.set("teamsNext", setting_for_teams(mode_));
+    if (!teams_on(net)) return;
+    if (!setting_for_teams(mode_)) {   // the mode changed
+        assign_teams(net, false);
+        return;
+    }
+    if (round_state(net) != RoundState::Active) return;
+    std::array<std::int64_t, 3> score = team_left_score_;
+    std::array<int, 3> size{};
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i)) continue;
+        ++size[team_of(net, i)];
+        score[team_of(net, i)] += read_player_int(net, i, "score");
+    }
+    if (size[0] > 0) {   // someone who joined during the round
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!mode_player(net, i) || team_of(net, i) != 0) continue;
+            const int team = size[1] <= size[2] ? 1 : 2;
+            ++size[team];
+            net.session().player_sync_table(i).set("team", static_cast<std::int64_t>(team));
+            net.send_chat(net.session().network_players()[i].display_name + " is on the " + team_name(team) + " team.");
+        }
+    }
+    g.set("redScore", score[1]);
+    g.set("blueScore", score[2]);
+    const auto goal = g.get("scoreGoal");
+    if (goal && std::holds_alternative<std::int64_t>(*goal) && std::max(score[1], score[2]) >= std::get<std::int64_t>(*goal)) {
+        timer_sec_ = 0.0f;   // the mode ends the round the way it does when time runs out
+    }
+}
+
 void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
     share_rules_accum_ += dt_seconds;
     if (share_rules_accum_ < 1.0f) return;
@@ -4360,6 +4508,7 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (present_[i].name.empty() || present_[i].name == connected_name(i)) continue;
         left_.push_back(present_[i]);
+        if (present_[i].in_round) team_left_score_[present_[i].team] += present_[i].score;
         if (left_.size() > 32) left_.erase(left_.begin());
         present_[i] = {};
     }
@@ -4376,6 +4525,10 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
                 if (back.in_round && back.mode == mode_ && back.round == round_number_ && round_in_progress(net)) {
                     pst.set("score", back.score);
                     pst.set("tags", back.tags);
+                    if (back.team != 0) {
+                        pst.set("team", static_cast<std::int64_t>(back.team));
+                        team_left_score_[back.team] -= back.score;
+                    }
                     pst.set("isCaught", back.out);
                     // Dropping out doesn't undo being found or infected.
                     if (back.seeker && (mode_ == GameMode::HideAndSeek || mode_ == GameMode::Infection)) pst.set("isSeeker", true);
@@ -4387,7 +4540,7 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
         }
         present_[i] = Remembered{name, read_player_int(net, i, "score"), read_player_int(net, i, "wins"),
                                  read_player_int(net, i, "tags"), round_number_, mode_, round_in_progress(net),
-                                 is_player_caught(net, i), is_player_seeker(net, i)};
+                                 is_player_caught(net, i), is_player_seeker(net, i), teams_on(net) ? team_of(net, i) : 0};
     }
 }
 
@@ -5054,8 +5207,14 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
         }
     }
 
-    const bool contested = inside.size() >= 2;
-    const std::string holder = inside.empty()
+    const bool teams = teams_on(net);
+    const bool one_side = teams && !inside.empty() && std::all_of(inside.begin(), inside.end(), [&](std::uint8_t p) {
+        return same_team(net, p, inside.front());
+    });
+    const bool contested = inside.size() >= 2 && !one_side;
+    const std::string holder = one_side && inside.size() >= 2
+                                   ? std::string(team_name(team_of(net, inside.front()))) + " TEAM"
+                                   : inside.empty()
                                    ? std::string("")
                                    : (contested ? std::string("CONTESTED")
                                                 : players[inside.front()].display_name);
@@ -5065,8 +5224,9 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
     koth_score_accum_ += dt_seconds;
     while (koth_score_accum_ >= 1.0f) {
         koth_score_accum_ -= 1.0f;
-        if (inside.size() == 1) {
-            const std::uint8_t p = inside.front();
+        if (inside.size() == 1 || one_side) {
+            // Teammates take turns, so a crowd doesn't score faster than one player.
+            const std::uint8_t p = inside[static_cast<std::size_t>(sec_left) % inside.size()];
             add_player_int(net, p, "score", 10);
         } else if (inside.size() >= 2) {
             for (std::uint8_t p : inside) {
@@ -5082,7 +5242,7 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (!mode_player(net, i)) continue;
             const std::int64_t sc = read_player_int(net, i, "score");
-            if (sc >= koth_score_goal_) {
+            if (!teams && sc >= koth_score_goal_) {
                 if (sc > top_goal_sc) {
                     top_goal_sc = sc;
                     goal_winners.clear();
@@ -5116,7 +5276,7 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
             }
             return;
         }
-        if (leader != 0xFF && best_sc >= 20 && leader != koth_leader_index_) {
+        if (!teams && leader != 0xFF && best_sc >= 20 && leader != koth_leader_index_) {
             const bool had_prior = (koth_leader_index_ != 0xFF);
             koth_leader_index_ = leader;
             if (had_prior) {
@@ -5736,7 +5896,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
 
         if (crown_cooldown_sec_ <= 0.0f) {
             const std::uint8_t i = nearest_player(net, crown_pos_, crown_radius_, [&](std::uint8_t p) {
-                return p != crown_holder_idx_ && (host_lvl.empty() || players[p].level_code == host_lvl);
+                return p != crown_holder_idx_ && !same_team(net, p, crown_holder_idx_) && (host_lvl.empty() || players[p].level_code == host_lvl);
             });
             {
                 if (i < kMaxPlayers) {
@@ -5755,7 +5915,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
                     g.set("crownZ", static_cast<double>(crown_pos_.z));
                     net.send_chat(players[i].display_name + " STOLE THE PSYCHIC CROWN from " + prev_name + " (+25 pts)!");
                     const std::int64_t steal_sc = read_player_int(net, i, "score");
-                    if (steal_sc >= crown_score_goal_) {
+                    if (!teams_on(net) && steal_sc >= crown_score_goal_) {
                         add_player_int(net, i, "wins", 1);
                         g.set("winner", players[i].display_name);
                         g.set("podiumSummary", build_podium_summary(net));
@@ -5776,7 +5936,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
             crown_score_accum_ -= 1.0f;
             add_player_int(net, crown_holder_idx_, "score", 10);
             const std::int64_t sc = read_player_int(net, crown_holder_idx_, "score");
-            if (sc >= crown_score_goal_) {
+            if (!teams_on(net) && sc >= crown_score_goal_) {
                 add_player_int(net, crown_holder_idx_, "wins", 1);
                 g.set("winner", players[crown_holder_idx_].display_name);
                 g.set("podiumSummary", build_podium_summary(net));
@@ -5800,7 +5960,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
         timer_sec_ = 10.0f;
         last_published_timer_ = 10;
         g.set("timer", static_cast<std::int64_t>(10));
-        net.send_chat("Time's up! Psychic Crown winner: " + champ + " (" + std::to_string(best_sc) + " pts)!");
+        net.send_chat("Psychic Crown over! Winner: " + champ + " (" + std::to_string(best_sc) + " pts)!");
     }
 }
 
@@ -7576,7 +7736,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
         const std::uint8_t hitter = target_ko ? knockout_credit(net, bounty_target_idx_) : std::uint8_t{0xFF};
         float best_dist = 1e9f;
         for (std::uint8_t i : in_arena) {
-            if (i == bounty_target_idx_ || !net.has_player_state(i)) continue;
+            if (i == bounty_target_idx_ || same_team(net, i, bounty_target_idx_) || !net.has_player_state(i)) continue;
             const float d = distance_3d(tstate.position, net.latest_player_state(i).position);
             if (d <= bounty_takedown_radius_ && d < best_dist) {
                 best_dist = d;
@@ -7586,7 +7746,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
                 claimant = i;
             }
         }
-        if (hitter != 0xFF) claimant = hitter;   // even if they have left the arena since
+        if (hitter != 0xFF && !same_team(net, hitter, bounty_target_idx_)) claimant = hitter;   // even if they have left the arena since
     }
 
     auto finish_bounty_round = [&](const std::string& winner_str, const std::string& msg) {
@@ -7624,7 +7784,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
         net.send_chat("BOUNTY CLAIMED! " + players[claimant].display_name + " took down " +
                       players[old_target].display_name + " for +" + std::to_string(claimed_pts) +
                       " PTS and is now MOST WANTED!");
-        if (new_score >= bounty_score_goal_) {
+        if (!teams_on(net) && new_score >= bounty_score_goal_) {
             add_player_int(net, claimant, "wins", 1);
             finish_bounty_round(players[claimant].display_name,
                                 "PSYCHIC BOUNTY HUNT WINNER: " + players[claimant].display_name +
@@ -7637,7 +7797,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
     // Check if Most Wanted hit the score goal purely via survival points
     if (bounty_target_idx_ < kMaxPlayers) {
         const std::int64_t tscore = read_player_int(net, bounty_target_idx_, "score");
-        if (tscore >= bounty_score_goal_) {
+        if (!teams_on(net) && tscore >= bounty_score_goal_) {
             add_player_int(net, bounty_target_idx_, "wins", 1);
             finish_bounty_round(players[bounty_target_idx_].display_name,
                                 "PSYCHIC BOUNTY HUNT WINNER: " + players[bounty_target_idx_].display_name +
@@ -7656,7 +7816,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
         std::int64_t best_score = 0;
         const std::string winner_str = find_top_scorer_and_award_win(net, best_score);
         finish_bounty_round(winner_str,
-                            "Psychic Bounty Hunt time's up! Winner: " + winner_str +
+                            "Psychic Bounty Hunt over! Winner: " + winner_str +
                             " (" + std::to_string(best_score) + " PTS)!");
     }
 }

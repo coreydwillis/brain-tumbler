@@ -140,7 +140,8 @@ public:
 
     enum SettingId : int { PotatoFuse, PotatoShrink, KothMove, LavaRise, LavaRest, LavaTime,
                            ZoneStart, ZoneEnd, BountyStep, HuntMaps, PotatoPass, RaceLaps, InfectLate,
-                           BossCount, BossLives, BossPick, kSettingCount = BossPick + kBossRushStageCount };
+                           BossCount, BossLives, BossPick, KothTeams = BossPick + kBossRushStageCount,
+                           CrownTeams, BountyTeams, kSettingCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
     // Clamped to the setting's range. Changes the next round, or the current one where it can.
@@ -263,6 +264,18 @@ public:
     bool chaos_vote_enabled() const { return chaos_vote_; }
     // The open vote's choices with how many picked each. Empty when there's no vote. Works on guests too.
     struct ChaosChoice { std::string name; int votes = 0; };
+    // Teams, in modes whose own setting turns them on. 1 is red, 2 is blue, 0 is nobody's.
+    static bool teams_on(const CoopNetworkManager& net);
+    static int team_of(const CoopNetworkManager& net, std::uint8_t player);
+    static bool same_team(const CoopNetworkManager& net, std::uint8_t a, std::uint8_t b);
+    static std::int64_t team_score(const CoopNetworkManager& net, int team);
+    static const char* team_name(int team) { return team == 1 ? "RED" : team == 2 ? "BLUE" : ""; }
+    // The next round of the current mode will be in teams
+    bool mode_has_teams(const CoopNetworkManager& net) const;
+    // 0 leaves it to the host. It counts from the next round, if the teams stay even.
+    static void pick_team(CoopNetworkManager& net, int team);
+    static int picked_team(const CoopNetworkManager& net, std::uint8_t player);
+
     static std::vector<ChaosChoice> chaos_choices(const CoopNetworkManager& net);
     static void pick_chaos_choice(CoopNetworkManager& net, int choice);   // 0 is normal rules
     // Where the best Boss Rush times are kept. None are without it.
@@ -327,6 +340,9 @@ private:
     void custom_mode_failed(CoopNetworkManager& net, EngineAdapter* adapter);
     void publish_custom_modes(CoopNetworkManager& net);
     void track_players(CoopNetworkManager& net);
+    void assign_teams(CoopNetworkManager& net, bool on);
+    void tick_teams(CoopNetworkManager& net);
+    bool setting_for_teams(GameMode mode) const;
     // Rules only the host knows, shared so another player can take over.
     void share_rules(CoopNetworkManager& net, float dt_seconds);
     // This player became the host when the last one left: takes on its rules, and plays the round again.
@@ -427,6 +443,7 @@ private:
         std::int64_t score = 0, wins = 0, tags = 0, round = 0;
         GameMode mode = GameMode::Coop;
         bool in_round = false, out = false, seeker = false;
+        int team = 0;
     };
     std::array<Remembered, kMaxPlayers> present_{};   // as of the last tick
     std::vector<Remembered> left_;
@@ -576,6 +593,7 @@ private:
         bool friendly_fire = false;
         bool one_hit_ko = false;
     };
+    std::array<std::int64_t, 3> team_left_score_{};   // from players who dropped out this round
     std::uint32_t takeovers_seen_ = 0;
     float share_rules_accum_ = 1.0f;
     float takeover_restart_sec_ = 0.0f;   // above 0 while the others join again
