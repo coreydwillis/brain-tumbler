@@ -5670,6 +5670,12 @@ void GameModeManager::save_boss_time(CoopNetworkManager& net, std::int64_t sec) 
         if (!out) return;
     }
     std::filesystem::rename(part, path, ec);
+    if (ec) { // Windows may not replace a file that exists
+        std::filesystem::remove(path, ec);
+        ec.clear();
+        std::filesystem::rename(part, path, ec);
+        if (ec) return;
+    }
     if (!before.empty() && sec < before[0].sec) {
         net.send_chat("NEW BEST TIME! The old one was " + clock_text(before[0].sec) + ".");
     }
