@@ -53,6 +53,16 @@ namespace PsychonautsLauncher
                 Application.Run(form);
                 return exitCode;
             }
+            var homeSnap = Arg(args, "/snapshot-home=");
+            if (homeSnap != null)
+            {
+                form.TopMost = true;
+                form.Shown += (o, e) =>
+                {
+                    form.SaveHomeSnapshot(homeSnap);
+                    form.Close();
+                };
+            }
             var snapshot = Arg(args, "/snapshot=");
             if (snapshot != null)
             {

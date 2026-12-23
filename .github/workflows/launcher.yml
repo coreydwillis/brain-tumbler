@@ -106,8 +106,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
-      - name: Install innoextract and dylibbundler for self-contained GOG unpacking
-        run: brew install innoextract dylibbundler
+      - name: Install innoextract, unar, and dylibbundler for self-contained GOG unpacking
+        run: brew install innoextract unar dylibbundler
       - name: Build native SwiftUI frontend
         run: ./platforms/macos/build.sh
       - name: Check that the game's functions can be found by name

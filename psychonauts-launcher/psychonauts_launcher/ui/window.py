@@ -312,24 +312,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         display_page.add(engine_group)
         self._refresh_recomp_ui()
 
-        # ---- Multiplayer group ----
-        mp_group = Adw.PreferencesGroup(
-            title="Multiplayer",
-            description="Play online with friends through PsyCoopDX, using the same settings as single player.",
-        )
-        self.multiplayer_row = Adw.SwitchRow(
-            title="Play in Multiplayer",
-            subtitle="Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.",
-        )
-        self.multiplayer_row.connect("notify::active", lambda *_: self._save_launcher_opts())
-        mp_group.add(self.multiplayer_row)
-        self.mod_row = Adw.ActionRow(title=multiplayer.MOD_NAME)
-        self.mod_btn = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
-        self.mod_btn.connect("clicked", lambda *_: self._install_mod())
-        self.mod_row.add_suffix(self.mod_btn)
-        mp_group.add(self.mod_row)
-        display_page.add(mp_group)
-
         # ---- Reset group ----
         reset_group = Adw.PreferencesGroup(title="Reset All Settings")
         for title, subtitle, handler in (
@@ -824,13 +806,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.hostile_animals_row = self._add_tweak_row(
             animals_group,
-            "Hostile Animals at Camp",
-            "When off, bears and cougars leave Raz alone, and he can't hurt them.",
+            "Friendly Animals at Camp",
+            "Bears and cougars leave Raz alone, and he can't hurt them.",
         )
         self.protect_animals_row = self._add_tweak_row(
             animals_group,
             "Protect Harmless Animals",
-            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Turn off for the Holiday Dinner achievement.",
+            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Leave off for the Holiday Dinner achievement.",
         )
         gameplay_page.add(animals_group)
 
@@ -896,9 +878,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.fix_bugs_row = Adw.SwitchRow(title="Fix Known Bugs", sensitive=self.has_graphics_mod)
         self.fix_bugs_row.connect("notify::active", lambda *_: self._set_all_bug_fixes())
         bugs_group.add(self.fix_bugs_row)
-        self.show_fixes_row = Adw.SwitchRow(title="Show All Fixes", subtitle="Pick the fixes one by one.")
-        self.show_fixes_row.connect("notify::active", lambda *_: self._refresh_bug_fixes())
-        bugs_group.add(self.show_fixes_row)
         self.raz_lines_row = self._add_tweak_row(
             bugs_group,
             "Raz Speaks His Own Lines",
@@ -1236,9 +1215,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if not is_valid_game_dir(gdir):
                 self._show_settings(0)
                 return
-            self.cfg["multiplayer"] = True
-            self.multiplayer_row.set_active(True)
-            self._on_play()
+            self._save_from_ui()
+            self._save_launcher_opts()
+            self._save_controls_and_fixes()
+            self._save_enhanced_graphics()
+            self._save_gameplay()
+            self._play_multiplayer(gdir)
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
@@ -1250,8 +1232,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not is_valid_game_dir(gdir):
             self._show_settings(0)
             return
-        self.cfg["multiplayer"] = False
-        self.multiplayer_row.set_active(False)
         self._on_play()
 
     def _on_engine_changed(self) -> None:
@@ -1474,7 +1454,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.driver_row.set_selected(driver_idx)
             self.gamescope_row.set_active(bool(self.cfg.get("use_gamescope", True)) and self.has_gamescope)
             self.args_row.set_text(self.cfg.get("extra_args", ""))
-            self.multiplayer_row.set_active(bool(self.cfg.get("multiplayer", False)))
             self._refresh_mod_row()
 
             f = self.fixes
@@ -1503,7 +1482,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.audio_driver_row.set_selected(audio_idx)
 
             g = self.gameplay
-            self.hostile_animals_row.set_active(g.hostile_camp_animals)
+            self.hostile_animals_row.set_active(not g.hostile_camp_animals)
             self.protect_animals_row.set_active(g.protect_animals)
             self.enemies_attack_row.set_active(g.enemies_attack)
             self.one_hit_ko_row.set_active(g.one_hit_ko)
@@ -1516,9 +1495,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.items_row.set_active(g.unlock_items)
             for name, row in self.bug_fix_rows.items():
                 row.set_active(getattr(f, name))
-            # Don't hide a mix of fixes that are on and off
-            if 0 < sum(getattr(f, name) for name in self.bug_fix_rows) < len(self.bug_fix_rows):
-                self.show_fixes_row.set_active(True)
             self._refresh_bug_fixes()
 
             self._refresh_binding_rows()
@@ -1697,7 +1673,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         else:
             self.fix_bugs_row.set_subtitle(f"Fixes {total} mistakes in the original game.")
         for row in self.bug_fix_rows.values():
-            row.set_visible(self.show_fixes_row.get_active())
+            row.set_visible(on != total)
 
     def _set_all_bug_fixes(self) -> None:
         if self._loading:
@@ -1714,7 +1690,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         self._refresh_bug_fixes()
         self.gameplay = GameplaySettings(
-            hostile_camp_animals=self.hostile_animals_row.get_active(),
+            hostile_camp_animals=not self.hostile_animals_row.get_active(),
             protect_animals=self.protect_animals_row.get_active(),
             enemies_attack=self.enemies_attack_row.get_active(),
             one_hit_ko=self.one_hit_ko_row.get_active(),
@@ -1822,7 +1798,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["video_driver"] = ("auto", "x11", "wayland")[self.driver_row.get_selected()]
         self.cfg["use_gamescope"] = self.gamescope_row.get_active()
         self.cfg["extra_args"] = self.args_row.get_text()
-        self.cfg["multiplayer"] = self.multiplayer_row.get_active()
         save_launcher_config(self.cfg)
         self._refresh_mod_row()
         self._update_status()
@@ -2055,29 +2030,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     # Multiplayer (PsyCoopDX)
     # ------------------------------------------------------------------
     def _refresh_mod_row(self) -> None:
-        on = bool(self.cfg.get("multiplayer", False))
-        self.play_content.set_label("Play Multiplayer" if on else "Play Psychonauts")
-        if self._mod_busy:
-            return
-        status = self._mod_status
-        self.mod_btn.set_sensitive(True)
-        self.mod_btn.remove_css_class("suggested-action")
-        if not status.installed:
-            self.mod_row.set_subtitle("Not installed. It's a free download from its GitHub releases.")
-            self.mod_btn.set_label("Install")
-            self.mod_btn.set_visible(True)
-            if on:
-                self.mod_btn.add_css_class("suggested-action")
-            return
-        version = f"Version {status.version} is installed" if status.version else "Installed"
-        latest = self._mod_release
-        if multiplayer.is_outdated(status, latest):
-            self.mod_row.set_subtitle(f"{version}. {latest.tag} is available.")
-            self.mod_btn.set_label("Update")
-            self.mod_btn.set_visible(True)
-        else:
-            self.mod_row.set_subtitle(f"{version}.")
-            self.mod_btn.set_visible(False)
+        self.play_content.set_label("Play Single Player")
 
     def _check_mod_async(self) -> None:
         """Looks for a newer PsyCoopDX, only when it's installed."""
@@ -2175,12 +2128,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             Gtk.UriLauncher.new(multiplayer.RELEASES_PAGE).launch(self, None, None, None)
             return
         self._mod_busy = True
-        self.mod_btn.set_visible(True)
-        self.mod_btn.set_sensitive(False)
-        self.mod_btn.set_label("Installing…")
+        self.toast_overlay.add_toast(Adw.Toast.new("Preparing multiplayer runtime…"))
 
         def progress(message: str) -> None:
-            GLib.idle_add(lambda: (self.mod_row.set_subtitle(message), False)[1])
+            GLib.idle_add(lambda: (self.toast_overlay.add_toast(Adw.Toast.new(message)), False)[1])
 
         def worker() -> None:
             try:

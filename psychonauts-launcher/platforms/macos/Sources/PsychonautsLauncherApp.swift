@@ -144,12 +144,13 @@ struct EnhancedGraphicsData: Codable, Equatable {
 
     /// What new installs and Reset to Recommended use. The same on every platform.
     static let recommended = EnhancedGraphicsData(
-        lod_mode: "ultra",
-        draw_distance_scale: 3.0,
-        fog_mode: "far",
+        lod_mode: "max",
+        draw_distance_scale: 4.0,
+        fog_mode: "minimal",
         anisotropic_filtering: 16,
         fov_override: 115,
-        shadow_resolution: 4,
+        blur_quality: 8,
+        shadow_resolution: 8,
         alpha_to_coverage: true,
         trilinear_filtering: true
     )
@@ -1811,7 +1812,6 @@ private struct SettingSearchItem: Identifiable {
 
     static let catalog: [SettingSearchItem] = [
         .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .display, keywords: "engine recomp metal arm64 gog installer windows"),
-        .init(title: "Multiplayer (PsyCoopDX)", tab: .display, keywords: "multiplayer coop online friends psycoopdx"),
         .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
         .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
         .init(title: "Enhanced Graphics (FOV, Draw Distance, Fog)", tab: .display, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur"),
@@ -1854,7 +1854,6 @@ struct ContentView: View {
     @State private var modBusy = false
     @State private var askInstallMod = false
     @State private var askReset: SettingsReset?
-    @State private var showAllFixes = false
     @State private var profilesFound = 0
     @State private var profileNames: [String] = []
     @State private var toastMessage: String? = nil
@@ -1880,7 +1879,7 @@ struct ContentView: View {
         if engineKind == .recomp {
             return isBuildingRecomp ? "Building…" : "Play Apple Silicon"
         }
-        return multiplayer ? "Play Multiplayer" : "Play Psychonauts"
+        return "Play Single Player"
     }
 
     private var launchBarSubtitle: String {
@@ -1921,7 +1920,7 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
-                    multiBadge: engineKind == .recomp ? "Native Engine Only" : (modApp != nil ? "PsyCoopDX Ready" : "PsyCoopDX"),
+                    multiBadge: engineKind == .recomp ? "Native Engine Only" : "Online & LAN",
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
@@ -2309,27 +2308,6 @@ struct ContentView: View {
             scheduleRecompReadinessCheck(immediate: false)
         }
 
-        Section("Multiplayer") {
-            Toggle(isOn: $multiplayer) {
-                Text("Play in Multiplayer")
-                Text("Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.")
-            }
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Multiplayer.modName)
-                    Text(modStatus)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if modBusy {
-                    ProgressView().controlSize(.small)
-                } else if modApp == nil || modHasUpdate {
-                    Button(modApp == nil ? "Install" : "Update") { installMod(playAfter: false) }
-                }
-            }
-        }
-
         Section("Reset All Settings") {
             resetRow(.recommended, "See farther with more detail and a wider view, and use modern controls.")
             resetRow(.gameDefaults, "Everything the way the game shipped in 2005.")
@@ -2565,11 +2543,14 @@ struct ContentView: View {
     @ViewBuilder
     private var gameplayTabSections: some View {
         Section {
-            toggle("Hostile Animals at Camp",
-                   "When off, bears and cougars leave Raz alone, and he can't hurt them.",
-                   isOn: $gameplay.hostile_camp_animals)
+            toggle("Friendly Animals at Camp",
+                   "Bears and cougars leave Raz alone, and he can't hurt them.",
+                   isOn: Binding(
+                       get: { !gameplay.hostile_camp_animals },
+                       set: { gameplay.hostile_camp_animals = !$0 }
+                   ))
             toggle("Protect Harmless Animals",
-                   "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Turn off for the Holiday Dinner achievement.",
+                   "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Leave off for the Holiday Dinner achievement.",
                    isOn: $gameplay.protect_animals)
         } header: {
             Text("Animals")
@@ -2623,8 +2604,7 @@ struct ContentView: View {
     private var fixesTabSections: some View {
         Section {
             toggle("Fix Known Bugs", bugFixStatus, isOn: $fixes.allBugFixes)
-            toggle("Show All Fixes", "Pick the fixes one by one.", isOn: $showAllFixes)
-            if showAllFixes {
+            if !fixes.allBugFixes {
                 toggle("Raz Speaks His Own Lines",
                        "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him.",
                        isOn: $fixes.fix_raz_lines)
@@ -2853,8 +2833,6 @@ struct ContentView: View {
         controls = loaded.controls
         enhancedGraphics = loaded.enhancedGraphics
         gameplay = loaded.gameplay
-        // Don't hide a mix of fixes that are on and off
-        if fixes.bugFixesOn > 0 && !fixes.allBugFixes { showAllFixes = true }
         gameDir = loaded.gameDir
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs

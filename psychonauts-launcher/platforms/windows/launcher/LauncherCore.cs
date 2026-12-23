@@ -139,12 +139,14 @@ namespace PsychonautsLauncher
         {
             return new EnhancedGraphicsData
             {
-                LodMode = "ultra",
-                DrawDistanceScale = 3.0,
-                FogMode = "far",
+                LodMode = "max",
+                DrawDistanceScale = 4.0,
+                FogMode = "minimal",
                 AnisotropicFiltering = 16,
+                MsaaSamples = 8,
                 FovOverride = 115,
-                ShadowResolution = 4,
+                BlurQuality = 8,
+                ShadowResolution = 8,
                 AlphaToCoverage = true,
                 TrilinearFiltering = true,
             };

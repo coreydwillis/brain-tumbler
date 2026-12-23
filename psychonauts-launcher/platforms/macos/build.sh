@@ -40,25 +40,29 @@ if [ -f AppIcon.png ]; then
     rm -rf "$iconset"
 fi
 
-# Bundle self-contained arm64 innoextract inside Brain Tumbler.app/Contents/Resources/tools
-# so users can unpack GOG offline backup installers with zero Homebrew or Terminal commands.
-if command -v innoextract >/dev/null 2>&1; then
-    tools_dir="$app/Contents/Resources/tools"
-    mkdir -p "$tools_dir/libs"
-    cp "$(command -v innoextract)" "$tools_dir/innoextract"
-    chmod +x "$tools_dir/innoextract"
-    if command -v dylibbundler >/dev/null 2>&1; then
-        dylibbundler -od -b -x "$tools_dir/innoextract" -d "$tools_dir/libs" -p "@executable_path/libs/"
+# Bundle self-contained arm64 innoextract + unar inside Brain Tumbler.app/Contents/Resources/tools
+# so users can unpack GOG offline backup installers (including RAR-packed .bin parts) with zero Homebrew or Terminal commands.
+tools_dir="$app/Contents/Resources/tools"
+for helper in innoextract unar; do
+    if command -v "$helper" >/dev/null 2>&1; then
+        mkdir -p "$tools_dir/libs"
+        cp "$(command -v "$helper")" "$tools_dir/$helper"
+        chmod +x "$tools_dir/$helper"
+        if command -v dylibbundler >/dev/null 2>&1; then
+            dylibbundler -od -b -x "$tools_dir/$helper" -d "$tools_dir/libs" -p "@executable_path/libs/"
+        fi
     fi
-fi
+done
 
 # Ad-hoc sign embedded tools & dylibs first, then the app bundle (inside-out)
-if [ -d "$app/Contents/Resources/tools/libs" ]; then
-    find "$app/Contents/Resources/tools/libs" -type f -name '*.dylib' -exec codesign --force --sign - {} \;
+if [ -d "$tools_dir/libs" ]; then
+    find "$tools_dir/libs" -type f -name '*.dylib' -exec codesign --force --sign - {} \;
 fi
-if [ -f "$app/Contents/Resources/tools/innoextract" ]; then
-    codesign --force --sign - "$app/Contents/Resources/tools/innoextract"
-fi
+for helper in innoextract unar; do
+    if [ -f "$tools_dir/$helper" ]; then
+        codesign --force --sign - "$tools_dir/$helper"
+    fi
+done
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
 fi

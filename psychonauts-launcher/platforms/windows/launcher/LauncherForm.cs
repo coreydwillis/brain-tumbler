@@ -83,7 +83,7 @@ namespace PsychonautsLauncher
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
-        ToggleSwitch tgFixBugs, tgShowFixes, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
+        ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
         InkLabel lblFixBugs;
         readonly List<Control> bugFixCards = new List<Control>();
         readonly List<Control> belowBugFixes = new List<Control>();
@@ -93,10 +93,8 @@ namespace PsychonautsLauncher
         // Game
         TextField tbGameDir, tbExtraArgs;
 
-        // Multiplayer (PsyCoopDX)
-        ToggleSwitch tgMultiplayer;
-        InkLabel lblModStatus;
-        FluentButton btnInstallMod;
+        // Multiplayer runtime state (launched from the Brain Tumbler Home screen)
+        bool multiplayerRequested;
         ReleaseUpdateInfo modRelease;
         bool modBusy;
 
@@ -131,11 +129,10 @@ namespace PsychonautsLauncher
             homePanel.Dock = DockStyle.Fill;
             homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
             homePanel.MultiplayerClicked += () => LaunchFromHome(true);
-            homePanel.SettingsClicked += () => { homePanel.Visible = false; };
-            homePanel.ChangeGameCopyClicked += () => { homePanel.Visible = false; ShowPage(0); };
+            homePanel.SettingsClicked += () => SetHomeVisible(false);
+            homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(0); };
             Controls.Add(homePanel);
-            homePanel.BringToFront();
-            homePanel.Visible = AutomaticChecks;
+            SetHomeVisible(AutomaticChecks);
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
@@ -262,7 +259,7 @@ namespace PsychonautsLauncher
             var backButton = Theme.Button("Back", false).Fit(78);
             backButton.Location = new Point(hero.Width - menuButton.Width - backButton.Width - 20, 24);
             backButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            backButton.Click += (o, e) => { homePanel.Visible = true; homePanel.BringToFront(); };
+            backButton.Click += (o, e) => SetHomeVisible(true);
             hero.Controls.Add(backButton);
             hero.Controls.Add(menuButton);
 
@@ -473,23 +470,6 @@ namespace PsychonautsLauncher
             page.Controls.Add(gameStatusBar);
             y += 58;
             int beforeBelowStatusCount = page.Controls.Count;
-
-            y = AddHeading(page, "Multiplayer", y);
-            y = AddToggleRow(page, y, "Play in Multiplayer", "Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.", out tgMultiplayer);
-            tgMultiplayer.CheckedChanged += (o, e) => RefreshModRow();
-            var modCard = AddCard(page, y, 58);
-            var modTitle = Theme.Label(Multiplayer.ModName, Theme.BodyStrong);
-            modTitle.Location = new Point(16, 10);
-            modCard.Controls.Add(modTitle);
-            lblModStatus = Theme.Label("", Theme.Caption, Ink.Secondary);
-            lblModStatus.Location = new Point(16, 32);
-            modCard.Controls.Add(lblModStatus);
-            btnInstallMod = Theme.Button("Install", true, Theme.GlyphDownload).Fit(126);
-            btnInstallMod.Location = new Point(modCard.Width - btnInstallMod.Width - 16, 13);
-            btnInstallMod.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnInstallMod.Click += (o, e) => InstallMod(false);
-            modCard.Controls.Add(btnInstallMod);
-            y += 72;
 
             y = AddHeading(page, "Reset All Settings", y);
             y = AddResetRow(page, y, "Reset to Recommended", "See farther with more detail and a wider view, and use modern controls", ApplyRecommendedDefaults);
@@ -794,8 +774,8 @@ namespace PsychonautsLauncher
             int y = AddNote(page, 4, "Gameplay options are for single player. In multiplayer, the host picks the rules.");
 
             y = AddHeading(page, "Animals", y);
-            y = AddToggleRow(page, y, "Hostile Animals at Camp", "When off, bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
-            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Turn off for Holiday Dinner", out tgProtectAnimals);
+            y = AddToggleRow(page, y, "Friendly Animals at Camp", "Bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
+            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Leave off for the Holiday Dinner achievement", out tgProtectAnimals);
 
             y += 8;
             y = AddHeading(page, "Difficulty", y);
@@ -835,8 +815,6 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Fix Known Bugs", "Fixes mistakes in the original game", out tgFixBugs);
             lblFixBugs = page.Controls[page.Controls.Count - 1].Controls.OfType<InkLabel>().Last();
             tgFixBugs.CheckedChanged += (o, e) => SetAllBugFixes();
-            y = AddToggleRow(page, y, "Show All Fixes", "Pick the fixes one by one", out tgShowFixes);
-            tgShowFixes.CheckedChanged += (o, e) => RefreshBugFixes();
             int firstFix = page.Controls.Count;
             y = AddToggleRow(page, y, "Raz Speaks His Own Lines", "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him", out tgRazLines);
             y = AddToggleRow(page, y, "Boyd's Missing Replies", "Boyd answers when Raz shows him the hedge trimmers or Lili's bracelet", out tgBoydItems);
@@ -872,8 +850,9 @@ namespace PsychonautsLauncher
             lblFixBugs.Text = on > 0 && on < total
                 ? on + " of " + total + " fixes are on"
                 : "Fixes " + total + " mistakes in the original game";
-            if (bugFixesShown == tgShowFixes.Checked) return;
-            bugFixesShown = tgShowFixes.Checked;
+            bool showIndividual = !tgFixBugs.Checked;
+            if (bugFixesShown == showIndividual) return;
+            bugFixesShown = showIndividual;
             int height = bugFixCards.Count * 64;
             foreach (var card in bugFixCards) card.Visible = bugFixesShown;
             foreach (var control in belowBugFixes) control.Top += bugFixesShown ? height : -height;
@@ -1000,7 +979,7 @@ namespace PsychonautsLauncher
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
 
-            tgHostileAnimals.Checked = st.Gameplay.HostileCampAnimals;
+            tgHostileAnimals.Checked = !st.Gameplay.HostileCampAnimals;
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
             tgOneHitKo.Checked = st.Gameplay.OneHitKo;
@@ -1019,14 +998,12 @@ namespace PsychonautsLauncher
             tgBoydItems.Checked = st.Fixes.FixBoydItems;
             tgFredProps.Checked = st.Fixes.FixFredProps;
             tgCleaverFire.Checked = st.Fixes.FixCleaverFire;
-            // Don't hide a mix of fixes that are on and off.
-            if (BugFixes.Any(fix => fix.Checked) && !BugFixes.All(fix => fix.Checked)) tgShowFixes.Checked = true;
+            RefreshBugFixes();
             tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
             tbGameDir.Text = st.GameDir;
             tbExtraArgs.Text = st.ExtraArgs;
-            tgMultiplayer.Checked = st.Multiplayer;
 
             loading = false;
             RefreshModRow();
@@ -1063,7 +1040,7 @@ namespace PsychonautsLauncher
             };
             g = new GameplayData
             {
-                HostileCampAnimals = tgHostileAnimals.Checked,
+                HostileCampAnimals = !tgHostileAnimals.Checked,
                 ProtectAnimals = tgProtectAnimals.Checked,
                 EnemiesAttack = tgEnemiesAttack.Checked,
                 OneHitKo = tgOneHitKo.Checked,
@@ -1129,7 +1106,7 @@ namespace PsychonautsLauncher
             try
             {
                 bool valid; int total; List<string> names;
-                LauncherCore.SaveAll(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), tgMultiplayer.Checked, out valid, out total, out names);
+                LauncherCore.SaveAll(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), false, out valid, out total, out names);
                 UpdateStatusBars(valid, total, names);
                 statusLabel.Text = valid ? "Saved. Ready to Play" : "Saved. Game Folder Required";
             }
@@ -1225,7 +1202,6 @@ namespace PsychonautsLauncher
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
             tbExtraArgs.Text = "";
-            tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
             statusLabel.Text = "Reset all settings to recommended.";
@@ -1267,7 +1243,6 @@ namespace PsychonautsLauncher
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
             tbExtraArgs.Text = "";
-            tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
             statusLabel.Text = "Reset all settings to game defaults.";
@@ -1275,7 +1250,7 @@ namespace PsychonautsLauncher
 
         void SetOriginalGameplay()
         {
-            tgHostileAnimals.Checked = true;
+            tgHostileAnimals.Checked = false;
             tgProtectAnimals.Checked = false;
             tgEnemiesAttack.Checked = true;
             tgOneHitKo.Checked = false;
@@ -1324,16 +1299,46 @@ namespace PsychonautsLauncher
             tgNoMotionBlur.Checked = eg.NoMotionBlur;
         }
 
+        void SetHomeVisible(bool showHome)
+        {
+            homePanel.Visible = showHome;
+            hero.Visible = !showHome;
+            nav.Visible = !showHome;
+            content.Visible = !showHome;
+            bottom.Visible = !showHome;
+            if (showHome) homePanel.BringToFront();
+        }
+
+        public void SaveHomeSnapshot(string filePath)
+        {
+            SetHomeVisible(true);
+            PerformLayout();
+            homePanel.PerformLayout();
+            Application.DoEvents();
+            using (var bmp = new Bitmap(ClientSize.Width, ClientSize.Height))
+            {
+                DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
         void LaunchFromHome(bool multiplayerMode)
         {
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
-                homePanel.Visible = false;
+                SetHomeVisible(false);
                 ShowPage(0);
                 return;
             }
-            tgMultiplayer.Checked = multiplayerMode;
-            LaunchGame();
+            multiplayerRequested = multiplayerMode;
+            if (multiplayerMode)
+            {
+                PlayMultiplayer();
+            }
+            else
+            {
+                LaunchGame();
+            }
         }
 
         void LaunchGame()
@@ -1342,11 +1347,6 @@ namespace PsychonautsLauncher
             {
                 DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
                 Collect(out s, out f, out c, out eg, out g);
-                if (tgMultiplayer.Checked)
-                {
-                    PlayMultiplayer();
-                    return;
-                }
                 LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
                 statusLabel.Text = "Psychonauts launched.";
             }
@@ -1382,24 +1382,8 @@ namespace PsychonautsLauncher
 
         void RefreshModRow()
         {
-            if (btnPlay == null || lblModStatus == null) return;
-            btnPlay.Text = tgMultiplayer.Checked ? "Play Multiplayer" : "Play Psychonauts";
-            if (modBusy) return;
-            var exe = Multiplayer.FindExe();
-            var version = Multiplayer.InstalledVersion(exe);
-            btnInstallMod.Enabled = true;
-            if (exe == null)
-            {
-                lblModStatus.Text = "Not installed. It's a free download from its GitHub releases.";
-                btnInstallMod.Text = "Install";
-                btnInstallMod.Visible = true;
-                return;
-            }
-            var installed = version.Length > 0 ? "Version " + version + " is installed." : "Installed.";
-            bool update = modRelease != null && Multiplayer.IsNewer(modRelease.Tag, version);
-            lblModStatus.Text = update ? installed + " " + modRelease.Tag + " is available." : installed;
-            btnInstallMod.Text = "Update";
-            btnInstallMod.Visible = update;
+            if (btnPlay == null) return;
+            btnPlay.Text = "Play Single Player";
         }
 
         // Looks for a newer PsyCoopDX, only when it's installed. Offline, there's just no update to show.
@@ -1418,11 +1402,7 @@ namespace PsychonautsLauncher
         {
             if (modBusy) return;
             modBusy = true;
-            btnInstallMod.Visible = true;
-            btnInstallMod.Enabled = false;
-            btnInstallMod.Text = "Installing...";
-            lblModStatus.Text = "Downloading and installing " + Multiplayer.ModName + "...";
-            statusLabel.Text = lblModStatus.Text;
+            statusLabel.Text = "Preparing multiplayer runtime...";
             Task.Factory.StartNew(() =>
             {
                 var release = Multiplayer.LatestRelease();
@@ -1443,8 +1423,8 @@ namespace PsychonautsLauncher
                         MessageDialog.Show(this, ProductInfo.Name, "Couldn't install " + Multiplayer.ModName + ": " + error, Severity.Error);
                         return;
                     }
-                    statusLabel.Text = Multiplayer.ModName + " " + release.Tag + " is installed.";
-                    if (playAfter && tgMultiplayer.Checked) LaunchGame();
+                    statusLabel.Text = "Multiplayer is ready.";
+                    if (playAfter && multiplayerRequested) PlayMultiplayer();
                 });
             });
         }
