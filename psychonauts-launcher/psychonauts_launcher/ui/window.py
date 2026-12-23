@@ -248,7 +248,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         toolbar.add_top_bar(header)
 
         toolbar.add_top_bar(self._build_banner())
-        self.update_banner = Adw.Banner(title="", button_label="Update", revealed=False)
+        self.update_banner = Adw.Banner(title="", button_label="Update", use_markup=False, revealed=False)
         self.update_banner.connect("button-clicked", lambda *_: self._on_update_clicked())
         toolbar.add_top_bar(self.update_banner)
 
@@ -1174,6 +1174,23 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         settings_btn.connect("clicked", lambda *_: self._show_settings())
         header.append(settings_btn)
         outer.append(header)
+
+        self.home_update = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                                   margin_start=32, margin_end=32, visible=False)
+        self.home_update.add_css_class("bt-update-bar")
+        self.home_update_label = Gtk.Label(xalign=0, hexpand=True, wrap=True)
+        self.home_update_label.add_css_class("bt-status-title")
+        self.home_update.append(self.home_update_label)
+        self.home_whats_new = Gtk.Button(label="What's New", valign=Gtk.Align.CENTER)
+        self.home_whats_new.add_css_class("bt-quiet-btn")
+        self.home_whats_new.connect("clicked", lambda *_: self._open_release_page())
+        self.home_update.append(self.home_whats_new)
+        self.home_update_btn = Gtk.Button(label="Update Now", valign=Gtk.Align.CENTER)
+        self.home_update_btn.add_css_class("suggested-action")
+        self.home_update_btn.add_css_class("bt-update-btn")
+        self.home_update_btn.connect("clicked", lambda *_: self._on_update_clicked())
+        self.home_update.append(self.home_update_btn)
+        outer.append(self.home_update)
 
         center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, vexpand=True, valign=Gtk.Align.CENTER,
                          margin_start=32, margin_end=32, margin_bottom=32)
@@ -2291,32 +2308,50 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_update_check_result(self, upd: ReleaseUpdate | None, manual: bool) -> bool:
         self._pending_update = upd
         if upd is None:
-            self.update_banner.set_revealed(False)
+            self._hide_update()
             if manual:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"{APP_NAME} {VERSION} is up to date."))
             return False
-        self.update_banner.set_title(f"{APP_NAME} {upd.tag} is available")
-        self.update_banner.set_button_label("Update" if can_self_install(upd) else "View Release")
-        self.update_banner.set_revealed(True)
+        self._show_update(f"{APP_NAME} {upd.tag} is available", "Update Now" if can_self_install(upd) else "View Release")
         return False
+
+    def _show_update(self, message: str, button: str | None = None) -> bool:
+        """Shows the same notice on the front page and in Settings."""
+        self.update_banner.set_title(message)
+        self.home_update_label.set_label(message)
+        if button:
+            self.update_banner.set_button_label(button)
+            self.home_update_btn.set_label(button)
+        self.home_update_btn.set_sensitive(not self._updating)
+        self.home_whats_new.set_visible(self._pending_update is not None and can_self_install(self._pending_update))
+        self.update_banner.set_revealed(True)
+        self.home_update.set_visible(True)
+        return False
+
+    def _hide_update(self) -> None:
+        self.update_banner.set_revealed(False)
+        self.home_update.set_visible(False)
+
+    def _open_release_page(self) -> None:
+        if self._pending_update:
+            Gtk.UriLauncher.new(self._pending_update.html_url).launch(self, None, None, None)
 
     def _on_update_clicked(self) -> None:
         upd = self._pending_update
         if not upd or self._updating:
             return
         if not can_self_install(upd):
-            Gtk.UriLauncher.new(upd.html_url).launch(self, None, None, None)
+            self._open_release_page()
             return
 
         self._updating = True
-        self.update_banner.set_button_label("Updating…")
-        self.update_banner.set_title(f"Downloading {APP_NAME} {upd.tag}…")
+        self._show_update(f"Downloading {APP_NAME} {upd.tag}…", "Updating…")
 
         def worker() -> None:
             try:
                 result = install_update(
                     upd,
-                    on_progress=lambda msg: GLib.idle_add(self.update_banner.set_title, msg),
+                    on_progress=lambda msg: GLib.idle_add(self._show_update, msg),
                 )
             except Exception as exc:
                 GLib.idle_add(self._on_update_failed, str(exc))
@@ -2327,9 +2362,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _on_update_failed(self, err: str) -> bool:
         self._updating = False
-        self.update_banner.set_button_label("Retry")
-        self.update_banner.set_title(f"Update failed: {err}")
-        self.toast_overlay.add_toast(Adw.Toast.new(f"Update failed: {err}"))
+        self._show_update(f"Update failed: {err}", "Retry")
         return False
 
     def _on_update_installed(self, tag: str) -> bool:
@@ -2339,7 +2372,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ver = parts[1] if len(parts) > 1 else "latest"
             bundle_path = parts[2] if len(parts) > 2 else ""
             reinstall_cmd = f'flatpak install --user -y --reinstall "{bundle_path}"'
-            self.update_banner.set_revealed(False)
+            self._hide_update()
             dlg = Adw.AlertDialog(
                 heading=f"{APP_NAME} {ver} Downloaded",
                 body=(

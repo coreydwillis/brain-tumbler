@@ -1,6 +1,7 @@
 """Unit tests for GitHub Releases update checker and self-updater."""
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 import zipfile
@@ -14,6 +15,7 @@ from psychonauts_launcher.core.updater import (
     _build_windows_updater_script,
     _safe_extract_zip,
     can_self_install,
+    check_for_update,
     is_trusted_github_url,
     is_version_outdated,
     parse_latest_release,
@@ -119,6 +121,16 @@ class TestUpdater(unittest.TestCase):
         found = parse_latest_release([newer, {"tag_name": "v9.0.0", "assets": assets}], "v2.0.0", asset_suffix=".flatpak")
         assert found is not None
         self.assertEqual(found.tag, "v9.0.0")
+
+    def test_only_test_versions_are_offered_test_versions(self) -> None:
+        listed = json.dumps([{"tag_name": "v2.0.0-rc.2", "prerelease": True, "assets": []}]).encode()
+        with mock.patch("psychonauts_launcher.core.updater._trusted_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value.read.return_value = listed
+            found = check_for_update("v2.0.0-rc.1")
+            assert found is not None
+            self.assertEqual(found.tag, "v2.0.0-rc.2")
+            self.assertIsNone(check_for_update("v1.9.9"))
+            self.assertIsNone(check_for_update("v2.0.0"))
 
     def test_safe_extract_zip_limits_unpacked_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -202,9 +202,14 @@ def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatp
 def check_for_update(
     current_tag: str = f"v{VERSION}",
     *,
-    include_prereleases: bool = False,
+    include_prereleases: bool | None = None,
 ) -> ReleaseUpdate | None:
-    """Queries GitHub Releases for a newer version of Psychonauts Launcher."""
+    """Queries GitHub Releases for a newer version of Brain Tumbler.
+
+    Someone running a test version is offered newer test versions too.
+    """
+    if include_prereleases is None:
+        include_prereleases = "-" in current_tag
     req = urllib.request.Request(
         RELEASES_URL,
         headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},

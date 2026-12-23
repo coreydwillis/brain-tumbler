@@ -1561,7 +1561,8 @@ namespace PsychonautsLauncher
 
         public static ReleaseUpdateInfo CheckForUpdate()
         {
-            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, false, "Brain_Tumbler_");
+            // Someone running a test version is offered newer test versions too
+            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, ProductInfo.Version.Contains("-"), "Brain_Tumbler_");
         }
 
         // The newest release of a repository after `newerThan`, with its Windows installer, or null

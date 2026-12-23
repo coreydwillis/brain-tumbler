@@ -181,6 +181,10 @@
         [
           "psychonauts_launcher/ui/window.py",
           "check-updates"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "home_update_btn"
         ]
       ],
       "macos": [
@@ -191,6 +195,10 @@
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
           "ProminentPlayButton"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerHome.swift",
+          "updateNotice"
         ]
       ],
       "windows": [
@@ -201,6 +209,10 @@
         [
           "platforms/windows/launcher/LauncherForm.cs",
           "CheckUpdatesAsync"
+        ],
+        [
+          "platforms/windows/launcher/BrainTumblerHomePanel.cs",
+          "SetUpdate"
         ]
       ]
     },

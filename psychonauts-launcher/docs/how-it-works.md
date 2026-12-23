@@ -294,13 +294,16 @@ If the game runs slowly, lower object detail and draw distance first.
 
 ## Automatic Updates
 
-The launcher checks the GitHub Releases API for this repository in the background. Drafts and pre-releases are skipped, so an update is offered only once a release is marked official. Downloads only come from GitHub's own hosts over HTTPS.
+When it opens, Brain Tumbler checks this repository's releases on GitHub. If there's a newer version, a notice with an **Update Now** button appears on the front page, and in Settings. **What's New** opens the release notes. You can check again with **Menu > Check for Updates** in Settings.
+
+Drafts are skipped. Pre-releases are offered only if you're running one, like `2.0.0-rc.1`. Otherwise an update is offered once its release is marked official. Downloads only come from GitHub's own hosts over HTTPS.
 
 | Platform | How updates install |
 | :--- | :--- |
 | Windows | Downloads `*_Windows_Setup.exe`, checks its SHA-256 against GitHub's published digest when available, and runs it in update mode. One click. |
 | macOS | Downloads the `.dmg`, copies the new app over the old one, and relaunches. One click. |
 | Linux Flatpak | Downloads the `.flatpak` and gives you a ready-to-copy `flatpak install --user -y --reinstall` command, since a sandboxed app can't reinstall itself. |
+| Ubuntu, Debian, Arch | The button is **View Release**, which opens the download page. Install the new package the way you installed the first one. |
 
 The Linux updater also checks that every redirect stays on a trusted GitHub host and caps downloads at 256 MiB.
 
