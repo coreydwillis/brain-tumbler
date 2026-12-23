@@ -623,8 +623,29 @@ int l_psy_character_count(lua_State* L) {
     return 1;
 }
 
+// Good places on the current map, as {x, y, z} tables. Empty in menus and while a level loads.
+int l_psy_map_spots(lua_State* L) {
+    auto* host = get_host(L);
+    lua_newtable(L);
+    if (!host || !host->active_adapter_) return 1;
+    const std::string level = host->active_adapter_->get_current_level_code();
+    static const GameModeManager no_marks;
+    const auto spots = (host->gamemode_ ? *host->gamemode_ : no_marks).map_spots(host->active_adapter_, level);
+    for (std::size_t i = 0; i < spots.size(); ++i) {
+        lua_createtable(L, 0, 3);
+        lua_pushnumber(L, spots[i].x);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, spots[i].y);
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, spots[i].z);
+        lua_setfield(L, -2, "z");
+        lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+    }
+    return 1;
+}
+
 int l_psy_gamemode_count(lua_State* L) {
-    lua_pushinteger(L, 15);
+    lua_pushinteger(L, static_cast<lua_Integer>(GameModeManager::kBuiltinModes));
     return 1;
 }
 
@@ -977,6 +998,7 @@ void LuaModHost::initialize() {
     lua_register(L, "psy_set_one_hit_ko", l_psy_set_one_hit_ko);
     lua_register(L, "psy_start_countdown", l_psy_start_countdown);
     lua_register(L, "psy_character_count", l_psy_character_count);
+    lua_register(L, "psy_map_spots", l_psy_map_spots);
     lua_register(L, "psy_gamemode_count", l_psy_gamemode_count);
     lua_register(L, "psy_merit_count", l_psy_merit_count);
     lua_register(L, "psy_get_merit_count", l_psy_get_merit_count);

@@ -19,6 +19,7 @@ namespace PsyCoopDX
 
             string gameDir = Arg(args, "--game-dir=");
             string joinInvite = Arg(args, "--join=");
+            string serverFile = Arg(args, "--server=");
             bool discordLaunch = false, chooseGame = false;
             for (int i = 0; i < args.Length; i++)
             {
@@ -26,6 +27,8 @@ namespace PsyCoopDX
                     gameDir = args[++i];
                 else if (string.Equals(args[i], "--join", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     joinInvite = args[++i];
+                else if (string.Equals(args[i], "--server", StringComparison.OrdinalIgnoreCase))
+                    serverFile = i + 1 < args.Length && !args[i + 1].StartsWith("-") ? args[++i] : Starter.DefaultServerFile;
                 else if (string.Equals(args[i], "--choose-game", StringComparison.OrdinalIgnoreCase))
                     chooseGame = true;
                 else if (DiscordJoin.IsDiscordLaunchArg(args[i]))
@@ -34,6 +37,7 @@ namespace PsyCoopDX
                     joinInvite = args[i];
             }
 
+            if (serverFile != null) return RunServer(serverFile, gameDir);
             if (Starter.IsMenuLink(joinInvite)) joinInvite = null;
 
             // Discord starts PsyCoopDX through this link when a friend presses Join
@@ -70,6 +74,26 @@ namespace PsyCoopDX
             var error = Starter.StartGame(chosen, joinInvite);
             if (error == null) return 0;
             MessageDialog.Show(null, ProductInfo.Name, "Couldn't start Psychonauts: " + error, Severity.Error);
+            return 1;
+        }
+
+        // A dedicated server (docs/dedicated-server.md). Stays until the game closes.
+        static int RunServer(string file, string gameDir)
+        {
+            string error;
+            if (Starter.IsGameRunning())
+                error = "Psychonauts is already running. Close it first.";
+            else
+            {
+                var settings = Starter.ReadServerFile(file);
+                string named;
+                if (string.IsNullOrEmpty(gameDir) && settings.TryGetValue("game_dir", out named)) gameDir = named;
+                var chosen = Starter.GameDir(gameDir, false);
+                if (chosen == null) return 1;
+                error = Starter.RunServer(chosen, file, settings);
+            }
+            if (error == null) return 0;
+            MessageDialog.Show(null, ProductInfo.Name, "Couldn't run the dedicated server: " + error, Severity.Error);
             return 1;
         }
 

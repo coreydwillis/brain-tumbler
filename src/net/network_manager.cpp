@@ -2154,7 +2154,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 7b. Teammate Spectate Follow: float invisibly behind target teammate in the same level
     if (spectate_target_slot_ != 0xFF && lua_ready) {
-        if (!is_spectate_allowed_by_mode()) {
+        const bool glimpsing = glimpse_sec_ > 0.0f;
+        glimpse_sec_ = std::max(0.0f, glimpse_sec_ - dt_seconds);
+        const bool gone = !players[spectate_target_slot_].connected || players[spectate_target_slot_].level_code != current_level;
+        if (glimpsing ? glimpse_sec_ <= 0.0f || gone : !is_spectate_allowed_by_mode()) {
             stop_spectate(&adapter, true);
         }
     }
@@ -2430,7 +2433,25 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Figment Hunt";
         return true;
     }
+    if (mode == "capture_brain" || mode == "scavenger_hunt" || mode == "dodgeball") {
+        if (out_mode_label) {
+            *out_mode_label = mode == "capture_brain" ? "Capture the Brain" : mode == "dodgeball" ? "Psi-Ball Dodgeball" : "Scavenger Hunt";
+        }
+        return true;
+    }
     return false;
+}
+
+std::vector<std::string> CoopNetworkManager::round_maps() const {
+    const auto v = session_.global_sync_table().get("huntMaps");
+    if (!connected_ || !v || !std::holds_alternative<std::string>(*v) || !is_teleport_blocked_by_mode()) return {};
+    std::vector<std::string> out;
+    std::istringstream list(std::get<std::string>(*v));
+    std::string map;
+    while (out.size() < 16 && std::getline(list, map, ',')) {
+        if (is_safe_level_name(map) && !is_intro_or_menu_level(map)) out.push_back(map);
+    }
+    return out;
 }
 
 std::string CoopNetworkManager::locked_map() const {
@@ -2441,6 +2462,10 @@ std::string CoopNetworkManager::locked_map() const {
     };
     // A mod's game mode may need more than one map
     if (!connected_ || !is_teleport_blocked_by_mode() || text("gamemode").rfind("mod_", 0) == 0) return {};
+    if (const auto maps = round_maps(); !maps.empty()) {   // the one the player is on now
+        const std::string here = last_local_level_.substr(0, last_local_level_.find("_NIGHT"));
+        return std::find(maps.begin(), maps.end(), here) != maps.end() ? here : maps.front();
+    }
     const std::string arena = text("arenaLevel");
     return is_safe_level_name(arena) && !is_intro_or_menu_level(arena) ? arena : std::string();
 }
@@ -2649,7 +2674,8 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
         return false;
     }
     std::string blocked_mode;
-    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+    const auto maps = round_maps();
+    if (is_teleport_blocked_by_mode(&blocked_mode) && std::find(maps.begin(), maps.end(), WorldRegistry::base_code(*resolved)) == maps.end()) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
         return false;
@@ -2670,7 +2696,9 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
         return false;
     }
     std::string blocked_mode;
-    if (!locked_map().empty() && is_teleport_blocked_by_mode(&blocked_mode)) {
+    const auto maps = round_maps();
+    if (!locked_map().empty() && is_teleport_blocked_by_mode(&blocked_mode) &&
+        std::find(maps.begin(), maps.end(), "CAMA") == maps.end()) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] You can't leave the map during " + blocked_mode + " rounds!");
         return false;
@@ -3414,8 +3442,23 @@ bool CoopNetworkManager::is_spectate_allowed_by_mode(std::string* out_mode_label
     return false;
 }
 
+bool CoopNetworkManager::glimpse(EngineAdapter& adapter, std::uint8_t target) {
+    const auto& players = session_.network_players();
+    if (!connected_ || target >= kMaxPlayers || target == local_global_index_ || is_spectating() || !players[target].connected ||
+        last_local_level_.empty() || players[target].level_code != last_local_level_ || !has_player_state(target) ||
+        !has_player_state(local_global_index_)) return false;
+    spectate_saved_pos_ = latest_states_[local_global_index_].position;
+    spectate_saved_level_ = last_local_level_;
+    spectate_target_slot_ = target;
+    glimpse_sec_ = kGlimpseSec;
+    adapter.set_local_controls_paused(true);
+    adapter.play_sound_cue("Clairvoyance");
+    return true;
+}
+
 void CoopNetworkManager::stop_spectate(EngineAdapter* adapter, bool restore_position) {
     const bool was_spec = (spectate_target_slot_ != 0xFF);
+    glimpse_sec_ = 0.0f;
     spectate_target_slot_ = 0xFF;
     if (!was_spec) return;
     if (adapter) {
@@ -5268,7 +5311,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "team" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
-                    change.key == "joinedLate" || change.key == "brStormHits") {
+                    change.key == "joinedLate" || change.key == "brStormHits" || change.key == "dodgeLives" ||
+                    change.key == "huntMask") {
                     return;
                 }
                 if (!within_flood_limit(hdr.sender_global_index, kFloodSync)) return;
@@ -5445,7 +5489,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.play_sound_cue("CensorPortalSwoosh");
             if (has_pos && level == last_local_level_) {
                 adapter.teleport_local_player(dest);
-                adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[psycoopdx] Moved to the start line!"
+                adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[psycoopdx] Moved to your starting place!"
                                                                        : "[psycoopdx] Summoned beside Host!");
             } else {
                 pending_cu_entry_ = false;

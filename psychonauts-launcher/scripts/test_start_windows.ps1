@@ -78,3 +78,15 @@ Assert ([bool](Select-String -Path (Join-Path $game "psycoopdx.ini") -SimpleMatc
 
 $lines = Start-Game "Single Player"
 Assert (-not ($lines -like "setting PSYCOOP_*")) "Single Player works after Multiplayer, with the mod off" $lines
+
+# A dedicated server starts from the command line
+Remove-Item $report -ErrorAction SilentlyContinue
+$serverFile = Join-Path $game "my server.ini"
+$server = Start-Process (Join-Path $InstallDir "multiplayer\PsyCoopDX.exe") -ArgumentList "--server", "`"$serverFile`"", "--game-dir", "`"$game`"" -PassThru
+$stopped = $server.WaitForExit(60000)
+if (-not $stopped) { $server.Kill() }
+$lines = @(Get-Content $report -ErrorAction SilentlyContinue)
+Assert $stopped "The dedicated server stops when the game closes" $lines
+Assert ($lines -contains $mod) "The dedicated server loads the mod" $lines
+Assert ($lines -contains "setting PSYCOOP_SERVER_FILE=$serverFile") "The dedicated server gets its settings file" $lines
+Assert ([bool](Select-String -Path (Join-Path $game "psycoopdx.ini") -SimpleMatch "dedicated_server = 1")) "The dedicated server has no player" $lines
