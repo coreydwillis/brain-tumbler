@@ -85,6 +85,7 @@ $setup = Join-Path $env:APPDATA "PsyCoopDX\hosting.json"
 Assert ($lines -contains $mod) "Start Hosting loads the mod" $lines
 Assert ($lines -contains "setting PSYCOOP_HOST_FILE=$setup") "Start Hosting gives the game its setup" $lines
 Assert ((Get-Content $setup -Raw | ConvertFrom-Json).format -eq "brain-tumbler-hosting") "The hosting setup is saved" $lines
+Assert (-not (Select-String -Path $setup -SimpleMatch '"password"')) "The hosting setup has no password" $lines
 
 $lines = Start-Game "Single Player"
 Assert (-not ($lines -like "setting PSYCOOP_*")) "Single Player works after Multiplayer, with the mod off" $lines

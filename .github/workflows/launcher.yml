@@ -139,6 +139,7 @@ jobs:
           app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"
           expected=$(python3 -c "import json; print(*sorted([*json.load(open('tests/hosting-setup-mistakes.json'))['expected_skipped'], 'expected_skipped']))")
           test "$("$app" --check-hosting tests/hosting-setup-mistakes.json)" = "$expected"
+          test "$("$app" --check-hosting tests/hosting-setup-password.json)" = "password left out"
       - name: Take a picture of each tab
         run: |
           app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"

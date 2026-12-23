@@ -33,6 +33,11 @@ class TestHosting(IsolatedHome, unittest.TestCase):
         hosting.save(setup)
         self.assertEqual(hosting.load(), setup)
         self.assertNotIn("password", json.loads(hosting.hosting_path().read_text(encoding="utf-8")))
+        # Not even one still in the setup it was read with
+        setup, _ = hosting.read(SAMPLE.with_name("hosting-setup-password.json"))
+        self.assertEqual(setup["password"], "CANARY-7731")
+        hosting.save(setup)
+        self.assertNotIn("CANARY", hosting.hosting_path().read_text(encoding="utf-8"))
 
     def test_export_leaves_out_private_settings(self) -> None:
         setup = hosting.defaults() | {"room_code": "CAMP-RAZ", "room_name": "Café"}

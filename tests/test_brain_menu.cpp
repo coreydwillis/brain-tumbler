@@ -979,6 +979,33 @@ void test_hosting_setup() {
         Player p(cfg, 1, "", "", "", true, saved);
         PSY_CHECK(p.menu.choices().gamemode == "hide_and_seek" && p.started.empty());
     }
+    // The launcher's password is used to host, and changing settings afterwards doesn't save it
+#ifndef _WIN32
+    write(given, head + "\"who_can_join\": \"network\"}");
+    const std::string settings = (dir / "menu.ini").string();
+    cfg.hosting_file = given;
+    setenv("PSYCOOP_HOST_PASSWORD", "CANARY-7731", 1);
+    {
+        Player p(cfg, 1, settings, "", "", true, saved);
+        p.frames(3);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].lobby_password == "CANARY-7731");
+        p.net.stop();
+        p.game.run("new_level(1)");
+        p.frames(5);
+        p.open_advanced();
+        PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED");
+        for (int i = 0; i < 10; ++i) {
+            p.press(&OverlayKeySnapshot::right);
+            p.press(&OverlayKeySnapshot::down);
+        }
+    }
+    unsetenv("PSYCOOP_HOST_PASSWORD");
+    for (const std::string& path : {saved, settings}) {
+        std::ifstream in(path);
+        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        PSY_CHECK(!text.empty() && text.find("CANARY") == std::string::npos);
+    }
+#endif
     std::filesystem::remove_all(dir);
 }
 

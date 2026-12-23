@@ -90,6 +90,14 @@ foreach ($secret in $true, $false) {
     [IO.File]::WriteAllText($file, $text)
     if ($text.Contains("room_code") -ne $secret -or (& $get (& $read $file) "Password") -ne $password) { throw "Unexpected export" }
 }
+# A file's password is used, but never saved
+$import = & $read (Join-Path $root "tests/hosting-setup-password.json")
+if ((& $get $import "Password") -ne "CANARY-7731") { throw "Didn't read the password in the hosting setup" }
+if ($env:CI) { # this is the current user's own setup
+    $null = $hosting.GetMethod("Save", $flags).Invoke($null, [object[]]@((& $get $import "Setup").PSObject.BaseObject))
+    $saved = [IO.File]::ReadAllText((Join-Path $env:APPDATA "PsyCoopDX\hosting.json"))
+    if (!$saved.Contains('"Camp"') -or $saved.Contains("CANARY")) { throw "Unexpected saved hosting setup" }
+}
 $refused = $false
 [IO.File]::WriteAllText($file, '{"format": "brain-tumbler-hosting", "version": 2}')
 try { $null = & $read $file } catch { $refused = $true }

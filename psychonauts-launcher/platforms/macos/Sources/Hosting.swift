@@ -322,6 +322,17 @@ enum Hosting {
                 print("The setup changed when it was saved")
                 exit(1)
             }
+            if let password = given.password {
+                // Saving must leave it out, and an export that was asked for it must have it
+                let saved = try Data(contentsOf: copy)
+                try export(given.setup, to: copy, password: password, withRoomCode: true)
+                let exported = try Data(contentsOf: copy)
+                guard saved.range(of: Data(password.utf8)) == nil, exported.range(of: Data(password.utf8)) != nil else {
+                    print("The password was saved")
+                    exit(1)
+                }
+                print("password left out")
+            }
             print(given.skipped.joined(separator: " "))
             exit(0)
         } catch {

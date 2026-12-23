@@ -108,6 +108,7 @@ has "library .*libpsycoopdx.dylib" "Start Hosting loads the mod"
 has "setting PSYCOOP_HOST_FILE=.*/hosting.json" "Start Hosting gives the game its setup"
 report="$support/PsyCoopDX/hosting.json"
 has '"brain-tumbler-hosting"' "The hosting setup is saved"
+hasnt '"password"' "The hosting setup has no password"
 pkill -f "$app/Contents/Helpers/PsyCoopDX.app" || true
 
 press "Single Player"
