@@ -1,4 +1,4 @@
-# systemd user service for a dedicated PsyCoopDX server.
+# systemd user service for a dedicated Brain Tumbler server.
 #   mkdir -p ~/.config/systemd/user ~/.config/psycoopdx
 #   cp psycoopdx-server.service ~/.config/systemd/user/
 #   cp server.ini.example ~/.config/psycoopdx/server.ini   # then edit it
@@ -8,7 +8,7 @@
 # Logs: journalctl --user -u psycoopdx-server -f
 
 [Unit]
-Description=PsyCoopDX dedicated server
+Description=Brain Tumbler dedicated server
 After=network-online.target
 Wants=network-online.target
 

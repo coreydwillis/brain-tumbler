@@ -2580,7 +2580,7 @@ struct ContentView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and PsyCoopDX multiplayer.")
+            Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and multiplayer.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

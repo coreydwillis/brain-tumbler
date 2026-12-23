@@ -1051,7 +1051,7 @@ void test_join_from_invite() {
     q.frames(5);
     PSY_CHECK(q.started.empty());
     PSY_CHECK(std::find(q.game.hud.begin(), q.game.hud.end(),
-                        "[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.") != q.game.hud.end());
+                        "[psycoopdx] Couldn't read the invite Brain Tumbler was opened with.") != q.game.hud.end());
 }
 
 void test_join_while_running() {
@@ -1353,7 +1353,7 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[9] == "Install v1.9.0 Next Start" && p.list.shortcuts[9] == "OFF" && p.list.items.size() == 11);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.shortcuts[9] == "ON" && p.list.subtitle == "v1.9.0 installs the next time you start PsyCoopDX.");
+        PSY_CHECK(p.list.shortcuts[9] == "ON" && p.list.subtitle == "v1.9.0 installs the next time you start Brain Tumbler.");
         MenuChoices asked;
         PSY_CHECK(load_menu_choices(file, asked) && !asked.auto_update && asked.install_update == "v1.9.0");
 
@@ -1434,7 +1434,7 @@ void test_update_key() {
         MenuChoices c;
         PSY_CHECK(load_menu_choices(file, c) && !c.auto_update && c.install_update.empty());
         GameModeManager gm;
-        PSY_CHECK(build_coop_status_line(p.net, gm) == "PSYCOOPDX v" PSYCOOPDX_VERSION " | STANDBY");
+        PSY_CHECK(build_coop_status_line(p.net, gm) == "BRAIN TUMBLER | STANDBY");
         PSY_CHECK(p.menu.status_note() == " | v1.9.0 IS OUT, PRESS U TO INSTALL");
         const auto press_u = [&] {
             OverlayKeySnapshot k;

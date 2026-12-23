@@ -393,7 +393,7 @@ public:
         if (!told_update_ && adapter.is_lua_ready()) {
             told_update_ = true;
             if (const std::string note = update_note(); !note.empty()) adapter.show_hud_message("[psycoopdx] " + note);
-            if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.");
+            if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite Brain Tumbler was opened with.");
             if (!setup_note_.empty()) adapter.show_hud_message("[psycoopdx] " + setup_note_);
         }
 
@@ -999,7 +999,7 @@ private:
     // A line about updates for the player, or nothing
     std::string update_note() const {
         if (update_.state == "installed" && !update_.current.empty()) return "Updated to " + update_.current + ".";
-        if (install_asked()) return update_.latest + " installs the next time you start PsyCoopDX.";
+        if (install_asked()) return update_.latest + " installs the next time you start Brain Tumbler.";
         if (update_.state == "failed" && !update_.message.empty()) {
             return update_.message + (can_install() ? " Press U on the brain to try again." : "");
         }
@@ -2083,7 +2083,7 @@ private:
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
             out_menu.subtitle = update_note().empty()
-                                    ? std::string("PsyCoopDX v" PSYCOOPDX_VERSION)
+                                    ? std::string("Multiplayer v" PSYCOOPDX_VERSION)
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;

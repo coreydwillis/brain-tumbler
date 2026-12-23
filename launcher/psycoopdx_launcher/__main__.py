@@ -15,7 +15,7 @@ from . import discord_join, starter
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Start Psychonauts with PsyCoopDX multiplayer")
+    parser = argparse.ArgumentParser(description="Start Psychonauts with Brain Tumbler multiplayer")
     parser.add_argument("--game-dir", default=None, help="Path to the Psychonauts folder")
     parser.add_argument("--choose-game", action="store_true", help="Choose which copy of Psychonauts to use")
     parser.add_argument("--join", default=None, help="An online invite, psycoop:// link or PSY code to join")

@@ -138,7 +138,7 @@ enum PsyCoopDXMain {
         let named = folder.isEmpty ? nil : Starter.gameArgument(["", "--game-dir", folder])
         let saved = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? ""
         guard let game = GameFinder.known(given: chosen ?? named, saved: saved) else {
-            alert("Psychonauts wasn't found", "Open PsyCoopDX once and choose the macOS version of the game, or add --game-dir.")
+            alert("Psychonauts wasn't found", "Open Brain Tumbler once and choose the macOS version of the game, or add --game-dir.")
             exit(1)
         }
         let restarts = !["no", "false", "off", "0"].contains((settings["restart"] ?? "").lowercased())

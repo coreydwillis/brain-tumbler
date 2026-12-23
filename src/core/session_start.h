@@ -85,7 +85,7 @@ void take_discord_join(Runtime& s, Log&& log) {
     const auto invite = s.discord.take_join_invite();
     if (!invite) return;
     if (s.brain_menu.enabled()) s.brain_menu.request_join(*invite);
-    else s.adapter.show_hud_message("[psycoopdx] To join from Discord, start the game with PsyCoopDX.");
+    else s.adapter.show_hud_message("[psycoopdx] To join from Discord, start the game with Brain Tumbler.");
 }
 
 // `log` writes a line to the log

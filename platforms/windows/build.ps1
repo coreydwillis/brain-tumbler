@@ -83,7 +83,7 @@ $verCs = Join-Path $objDir "VersionInfo.generated.cs"
 using System.Reflection;
 
 [assembly: AssemblyCompany("Corey Willis")]
-[assembly: AssemblyProduct("PsyCoopDX")]
+[assembly: AssemblyProduct("Brain Tumbler")]
 [assembly: AssemblyVersion("$asmVer")]
 [assembly: AssemblyFileVersion("$asmVer")]
 [assembly: AssemblyInformationalVersion("$version")]

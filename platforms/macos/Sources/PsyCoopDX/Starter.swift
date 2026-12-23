@@ -208,7 +208,7 @@ enum Starter {
             return true
         case .success(false)?:
             writeStatus(current: current, latest: update.tag, state: "available",
-                        message: "Move PsyCoopDX to Applications to update it automatically.")
+                        message: "Move Brain Tumbler to Applications to update it automatically.")
         case .failure(let error)?:
             writeStatus(current: current, latest: update.tag, state: "failed",
                         message: "Couldn't install \(update.tag): \(error.localizedDescription)")

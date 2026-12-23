@@ -53,7 +53,7 @@ _RESERVED = {"mode", "host", "dedicated_host", "dedicated_server", "server_conso
 @dataclasses.dataclass
 class ServerSettings:
     game_dir: str = ""
-    name: str = "PsyCoopDX Dedicated Server"   # lobby name in the online list
+    name: str = "Brain Tumbler Dedicated Server"   # lobby name in the online list
     host_name: str = "Server"                  # what players see in the roster
     password: str = ""
     gamemode: str = "freeroam"
@@ -142,10 +142,12 @@ def use_hosting(st: ServerSettings, file: Path) -> None:
         value = setup.get(key)
         if value is None:
             return ""
-        if not isinstance(value, str) or not valid(value.strip()):
+        if isinstance(value, str) and key != "password":  # spaces around a password are part of it
+            value = value.strip()
+        if not isinstance(value, str) or not valid(value):
             print(f"psycoopdx-server: the hosting setup's {key} can't be used, so it's left out", file=sys.stderr)
             return ""
-        return value.strip()
+        return value
 
     def short(limit: int, banned: str = ""):
         return lambda v: len(v.encode("utf-8", "replace")) <= limit and v.isprintable() and not any(c in v for c in banned)
@@ -154,11 +156,11 @@ def use_hosting(st: ServerSettings, file: Path) -> None:
     st.password = text("password", short(64)) or st.password
     st.gamemode = text("game_mode", lambda v: v in dict(GAMEMODES) or re.fullmatch(r"mod_[a-z0-9_-]{0,44}", v)) or st.gamemode
     st.start_level = text("start_level", lambda v: v in dict(START_LEVELS)) or st.start_level
-    st.room_code = text("room_code") or st.room_code
+    st.room_code = text("room_code", lambda v: not v or re.fullmatch(r"[A-Za-z0-9_-]{4,32}", v)) or st.room_code
     port = setup.get("port")
     if type(port) is int and 1024 <= port <= 65535:
         st.port = port
-    who = text("who_can_join")
+    who = text("who_can_join", lambda v: v in ("anyone", "friends", "network"))
     if who == "network":
         st.directory = ""
     elif who:
@@ -520,7 +522,7 @@ def _read_console(console: Console, sup: Supervisor) -> None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="psycoopdx-server",
-        description="Run a dedicated PsyCoopDX server: the host runs the world but isn't a player.",
+        description="Run a dedicated Brain Tumbler server: the host runs the world but isn't a player.",
     )
     p.add_argument("--config", type=Path, help="server.ini (see docs/dedicated-server.md)")
     p.add_argument("--hosting", metavar="FILE", help="Use a hosting setup exported from Brain Tumbler")

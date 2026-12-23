@@ -106,7 +106,7 @@ No. It updates the game's settings files (resolution, camera, and bindings) and 
 No. It's only for the original 2005 *Psychonauts*.
 
 **Can I play online with friends?**
-Yes, with **[PsyCoopDX](https://github.com/coreydwillis/brain-tumbler)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
+Yes. Multiplayer is built in. See [Play Online](#play-online).
 
 **Something isn't working.**
 Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
@@ -114,7 +114,7 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 ## Apple Silicon Recomp Mode (macOS Preview)
 
 On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Display & Launch** lets you switch between:
-- **Native macOS App**: launches your installed macOS `Psychonauts.app` with Enhanced Graphics and PsyCoopDX multiplayer.
+- **Native macOS App**: launches your installed macOS `Psychonauts.app` with Enhanced Graphics and multiplayer.
 - **Apple Silicon Recomp (Metal)**: compiles and runs a native `arm64` Metal build locally from your own Windows Steam or GOG `Psychonauts` folder (containing `Psychonauts.exe`).
 
 **Requirements & local paths:**

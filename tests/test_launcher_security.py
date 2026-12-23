@@ -143,10 +143,10 @@ class LauncherSecurityTests(unittest.TestCase):
                      patch.object(core, "stage_so_for_host", return_value=injected), \
                      patch.object(core, "_gamescope_available", return_value=gamescope), \
                      patch.object(core.subprocess, "Popen") as spawn:
-                    core.launch_psychonauts(game, core.LauncherConfig(lobby_password="test-only-room-password"))
+                    core.launch_psychonauts(game, core.LauncherConfig(lobby_password=" test-only-room-password "))
                     args, kwargs = spawn.call_args
                     self.assertNotIn("test-only-room-password", str(args[0]))
-                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], "test-only-room-password")
+                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], " test-only-room-password ")
 
     def test_public_name_character_policy(self):
         from psycoopdx_launcher.content_filter import valid_public_name
