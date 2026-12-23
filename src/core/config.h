@@ -2,10 +2,15 @@
 
 #include "sync/sync_types.h"
 #include "ui/ui_scale.h"
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
+#include <random>
 #include <sstream>
 #include <string>
 
@@ -105,6 +110,190 @@ inline std::string trim_copy(const std::string& s) {
     return s.substr(start, end - start + 1);
 }
 
+// One "key = value" line of psycoopdx.ini
+inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const std::string& val) {
+    if (key == "mode") cfg.mode = val;
+    else if (key == "host") cfg.host_ip = val;
+    else if (key == "port") cfg.port = parse_port_str(val, cfg.port);
+    else if (key == "name" || key == "player_name") cfg.player_name = val;
+    else if (key == "character") cfg.character = val;
+    else if (key == "gamemode") cfg.gamemode = val;
+    else if (key == "skip_intro") cfg.skip_intro = parse_bool_str(val, cfg.skip_intro);
+    else if (key == "keep_cutscenes") cfg.keep_cutscenes = parse_bool_str(val, cfg.keep_cutscenes);
+    else if (key == "start_level") cfg.start_level = val;
+    else if (key == "relay_host") cfg.relay_host = val;
+    else if (key == "relay_port") cfg.relay_port = parse_port_str(val, cfg.relay_port);
+    else if (key == "room_code") cfg.room_code = val;
+    else if (key == "host_fingerprint") cfg.host_fingerprint = val;
+    else if (key == "join") cfg.join_invite = val;
+    else if (key == "server_name") cfg.server_name = val;
+    else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
+    else if (key == "invite_password") cfg.invite_password = parse_bool_str(val, cfg.invite_password);
+    else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
+    else if (key == "play_online") cfg.play_online = parse_bool_str(val, cfg.play_online);
+    else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);
+    else if (key == "unlock_all_items" || key == "all_items") cfg.unlock_all_items = parse_bool_str(val, cfg.unlock_all_items);
+    else if (key == "hub_warp_portal" || key == "warp_portal") cfg.hub_warp_portal = parse_bool_str(val, cfg.hub_warp_portal);
+    else if (key == "show_story_intro" || key == "story_intro") cfg.show_story_intro = parse_bool_str(val, cfg.show_story_intro);
+    else if (key == "free_roam_override" || key == "free_roam") cfg.free_roam_override = parse_bool_str(val, cfg.free_roam_override);
+    else if (key == "coop_save_slot" || key == "save_slot") cfg.coop_save_slot = val;
+    else if (key == "hide_time" || key == "hide_time_sec") cfg.hide_time_sec = std::atoi(val.c_str());
+    else if (key == "round_time" || key == "round_time_sec") cfg.round_time_sec = std::atoi(val.c_str());
+    else if (key == "caught_join_seekers") cfg.caught_join_seekers = parse_bool_str(val, cfg.caught_join_seekers);
+    else if (key == "initial_seekers") cfg.initial_seekers = std::atoi(val.c_str());
+    else if (key == "seeker_start_map" || key == "seeker_map") cfg.seeker_start_map = val;
+    else if (key == "tag_shield" || key == "tag_shield_sec") cfg.tag_shield_sec = std::atoi(val.c_str());
+    else if (key == "score_goal") cfg.score_goal = std::atoi(val.c_str());
+    else if (key.rfind("modeset_", 0) == 0) {
+        char* end = nullptr;
+        const float number = std::strtof(val.c_str(), &end);
+        if (end != val.c_str() && *end == '\0') cfg.mode_settings[key.substr(8)] = number;
+    }
+    else if (key == "player_collision" || key == "collision") cfg.player_collision = parse_bool_str(val, cfg.player_collision);
+    else if (key == "friendly_fire" || key == "pvp") cfg.friendly_fire = parse_bool_str(val, cfg.friendly_fire);
+    else if (key == "enemy_damage_pct" || key == "enemy_damage") cfg.enemy_damage_pct = std::atoi(val.c_str());
+    else if (key == "enemy_health_pct" || key == "enemy_health") cfg.enemy_health_pct = std::atoi(val.c_str());
+    else if (key == "enemy_speed_pct" || key == "enemy_speed") cfg.enemy_speed_pct = std::atoi(val.c_str());
+    else if (key == "gravity_pct" || key == "gravity") cfg.gravity_pct = std::atoi(val.c_str());
+    else if (key == "player_speed_pct" || key == "player_speed" || key == "speed_pct") cfg.player_speed_pct = std::atoi(val.c_str());
+    else if (key == "player_scale_pct" || key == "player_scale" || key == "scale_pct") cfg.player_scale_pct = std::atoi(val.c_str());
+    else if (key == "one_hit_ko" || key == "hardcore") cfg.one_hit_ko = parse_bool_str(val, cfg.one_hit_ko);
+    else if (key == "enemies_attack") { cfg.enemies_attack = parse_bool_str(val, cfg.enemies_attack); cfg.enemies_attack_set = true; }
+    else if (key == "peaceful") { cfg.enemies_attack = !parse_bool_str(val, !cfg.enemies_attack); cfg.enemies_attack_set = true; }
+    else if (key == "attack_passive_animals") { cfg.attack_passive_animals = parse_bool_str(val, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
+    else if (key == "protect_passive_animals") { cfg.attack_passive_animals = !parse_bool_str(val, !cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
+    else if (key == "peaceful_aggressive_animals" || key == "peaceful_animals") { cfg.peaceful_aggressive_animals = parse_bool_str(val, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
+    else if (key == "regenerate_health") cfg.regenerate_health = parse_bool_str(val, cfg.regenerate_health);
+    else if (key == "unlimited_lives") cfg.unlimited_lives = parse_bool_str(val, cfg.unlimited_lives);
+    else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
+    else if (key == "fix_known_bugs") cfg.fix_known_bugs = parse_bool_str(val, cfg.fix_known_bugs);
+    else if (key == "host_migration") cfg.host_migration = parse_bool_str(val, cfg.host_migration);
+    else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
+    else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
+    else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
+    else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
+    else if (key == "ui_scale") cfg.ui_scale = valid_ui_scale(std::atoi(val.c_str()));
+    else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
+    else if (key == "dedicated_server") cfg.dedicated_server = parse_bool_str(val, cfg.dedicated_server);
+    else if (key == "server_console") cfg.server_console = val;
+    else if (key == "discord_presence" || key == "discord") cfg.discord_presence = parse_bool_str(val, cfg.discord_presence);
+    else if (key == "discord_invites") cfg.discord_invites = parse_bool_str(val, cfg.discord_invites);
+    else if (key == "discord_app_id") cfg.discord_app_id = val;
+}
+
+inline std::string lower_copy(std::string s) {
+    for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s;
+}
+
+// server.ini, for a dedicated server on Windows and macOS (docs/dedicated-server.md). On Linux
+// psycoopdx-server reads the same file itself and passes the game a finished psycoopdx.ini.
+inline constexpr const char* kNewServerFile =
+    "; Settings for a dedicated server. Restart the server after a change.\n"
+    "; What each one does: https://github.com/coreydwillis/brain-tumbler/blob/main/docs/dedicated-server.md\n"
+    "\n[server]\n"
+    "; The room's name in the online list, and the server's name among the players\n"
+    "name = PsyCoopDX Dedicated Server\n"
+    "host_name = Server\n"
+    "password =\n"
+    "gamemode = freeroam\n"
+    "start_level = CAMA\n"
+    "; Show the room in the public online list\n"
+    "public = yes\n"
+    "; The PsyNet server. Empty means LAN and direct IP only.\n"
+    "directory = 2.31.227.157:27779\n"
+    "; Empty makes a hard-to-guess code once and keeps it in server-room-code.txt\n"
+    "room_code =\n"
+    "port = 27777\n"
+    "; Start the game again if it crashes\n"
+    "restart = yes\n"
+    "\n[rules]\n"
+    "; Any host setting by its psycoopdx.ini name, such as:\n"
+    "; friendly_fire = true\n"
+    "; round_time_sec = 240\n";
+
+inline std::string server_room_code(const std::string& text) {
+    std::string out;
+    for (unsigned char c : text) {
+        if (out.size() < 32 && c < 0x80 && (std::isalnum(c) || c == '-' || c == '_')) out.push_back(static_cast<char>(c));
+    }
+    return out;
+}
+
+// The code a server without its own room_code keeps, so its invite stays the same after a restart
+inline std::string kept_server_room_code(const std::filesystem::path& file) {
+    std::string code;
+    if (std::ifstream in(file); in) std::getline(in, code);
+    code = server_room_code(code);
+    if (!code.empty()) return code;
+    static constexpr char kLetters[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::random_device random;
+    std::uniform_int_distribution<std::size_t> pick(0, sizeof(kLetters) - 2);
+    code = "PSY-";
+    for (int i = 0; i < 8; ++i) code.push_back(kLetters[pick(random)]);
+    std::ofstream(file, std::ios::trunc) << code << '\n';
+    return code;
+}
+
+// Makes this a dedicated server with the settings in `path`, which is written first if it's missing
+inline void apply_server_file(CoopConfig& cfg, const std::filesystem::path& path) {
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+        std::ofstream(path, std::ios::trunc) << kNewServerFile;
+    }
+    cfg.mode = "host";
+    cfg.dedicated_server = true;
+    cfg.dedicated_host = true;
+    cfg.server_name = "PsyCoopDX Dedicated Server";
+    cfg.player_name = "Server";
+    cfg.gamemode = "freeroam";
+    std::string directory = "2.31.227.157:27779";
+    std::string room_code;
+    std::string section;
+    std::string line;
+    std::ifstream in(path);
+    while (std::getline(in, line)) {
+        if (line.rfind("\xEF\xBB\xBF", 0) == 0) line.erase(0, 3); // Notepad may add this
+        line = trim_copy(line);
+        if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+        if (line[0] == '[') {
+            section = lower_copy(line);
+            continue;
+        }
+        const std::size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = lower_copy(trim_copy(line.substr(0, eq)));
+        const std::string val = trim_copy(line.substr(eq + 1));
+        if (section == "[server]") {
+            if (key == "name") cfg.server_name = val;
+            else if (key == "host_name") cfg.player_name = val.empty() ? "Server" : val;
+            else if (key == "directory") directory = val;
+            else if (key == "room_code") room_code = server_room_code(val);
+            else if (key == "password" || key == "gamemode" || key == "public" || key == "port" || key == "start_level") {
+                if (!val.empty() || key == "password") apply_config_setting(cfg, key, val);
+            }
+        } else if (section == "[rules]") {
+            // The ones [server] or the server itself sets
+            static constexpr const char* kServerOwns[] = {"mode", "host", "port", "name", "player_name", "server_name", "gamemode", "start_level",
+                "password", "lobby_password", "public", "public_listing", "join", "relay_host", "relay_port", "room_code",
+                "dedicated_host", "always_on_host", "dedicated_server", "server_console", "skip_intro"};
+            if (std::none_of(std::begin(kServerOwns), std::end(kServerOwns), [&](const char* k) { return key == k; })) {
+                apply_config_setting(cfg, key, val);
+            }
+        }
+    }
+    cfg.skip_intro = true;
+    cfg.join_invite.clear();
+    cfg.relay_host.clear();
+    cfg.room_code.clear();
+    if (directory.empty()) return;
+    const std::size_t colon = directory.rfind(':');
+    cfg.relay_host = directory.substr(0, colon);
+    cfg.relay_port = colon == std::string::npos ? std::uint16_t{27779} : parse_port_str(directory.substr(colon + 1), 27779);
+    cfg.room_code = room_code.empty() ? kept_server_room_code(path.parent_path() / "server-room-code.txt") : room_code;
+}
+
 // Loads psycoopdx.ini if present, then overlays PSYCOOP_* environment variables
 inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini") {
     CoopConfig cfg;
@@ -122,73 +311,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             const std::string key = trim_copy(line.substr(0, eq));
             const std::string val = trim_copy(line.substr(eq + 1));
 
-            if (key == "mode") cfg.mode = val;
-            else if (key == "host") cfg.host_ip = val;
-            else if (key == "port") cfg.port = parse_port_str(val, cfg.port);
-            else if (key == "name" || key == "player_name") cfg.player_name = val;
-            else if (key == "character") cfg.character = val;
-            else if (key == "gamemode") cfg.gamemode = val;
-            else if (key == "skip_intro") cfg.skip_intro = parse_bool_str(val, cfg.skip_intro);
-            else if (key == "keep_cutscenes") cfg.keep_cutscenes = parse_bool_str(val, cfg.keep_cutscenes);
-            else if (key == "start_level") cfg.start_level = val;
-            else if (key == "relay_host") cfg.relay_host = val;
-            else if (key == "relay_port") cfg.relay_port = parse_port_str(val, cfg.relay_port);
-            else if (key == "room_code") cfg.room_code = val;
-            else if (key == "host_fingerprint") cfg.host_fingerprint = val;
-            else if (key == "join") cfg.join_invite = val;
-            else if (key == "server_name") cfg.server_name = val;
-            else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
-            else if (key == "invite_password") cfg.invite_password = parse_bool_str(val, cfg.invite_password);
-            else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
-            else if (key == "play_online") cfg.play_online = parse_bool_str(val, cfg.play_online);
-            else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);
-            else if (key == "unlock_all_items" || key == "all_items") cfg.unlock_all_items = parse_bool_str(val, cfg.unlock_all_items);
-            else if (key == "hub_warp_portal" || key == "warp_portal") cfg.hub_warp_portal = parse_bool_str(val, cfg.hub_warp_portal);
-            else if (key == "show_story_intro" || key == "story_intro") cfg.show_story_intro = parse_bool_str(val, cfg.show_story_intro);
-            else if (key == "free_roam_override" || key == "free_roam") cfg.free_roam_override = parse_bool_str(val, cfg.free_roam_override);
-            else if (key == "coop_save_slot" || key == "save_slot") cfg.coop_save_slot = val;
-            else if (key == "hide_time" || key == "hide_time_sec") cfg.hide_time_sec = std::atoi(val.c_str());
-            else if (key == "round_time" || key == "round_time_sec") cfg.round_time_sec = std::atoi(val.c_str());
-            else if (key == "caught_join_seekers") cfg.caught_join_seekers = parse_bool_str(val, cfg.caught_join_seekers);
-            else if (key == "initial_seekers") cfg.initial_seekers = std::atoi(val.c_str());
-            else if (key == "seeker_start_map" || key == "seeker_map") cfg.seeker_start_map = val;
-            else if (key == "tag_shield" || key == "tag_shield_sec") cfg.tag_shield_sec = std::atoi(val.c_str());
-            else if (key == "score_goal") cfg.score_goal = std::atoi(val.c_str());
-            else if (key.rfind("modeset_", 0) == 0) {
-                char* end = nullptr;
-                const float number = std::strtof(val.c_str(), &end);
-                if (end != val.c_str() && *end == '\0') cfg.mode_settings[key.substr(8)] = number;
-            }
-            else if (key == "player_collision" || key == "collision") cfg.player_collision = parse_bool_str(val, cfg.player_collision);
-            else if (key == "friendly_fire" || key == "pvp") cfg.friendly_fire = parse_bool_str(val, cfg.friendly_fire);
-            else if (key == "enemy_damage_pct" || key == "enemy_damage") cfg.enemy_damage_pct = std::atoi(val.c_str());
-            else if (key == "enemy_health_pct" || key == "enemy_health") cfg.enemy_health_pct = std::atoi(val.c_str());
-            else if (key == "enemy_speed_pct" || key == "enemy_speed") cfg.enemy_speed_pct = std::atoi(val.c_str());
-            else if (key == "gravity_pct" || key == "gravity") cfg.gravity_pct = std::atoi(val.c_str());
-            else if (key == "player_speed_pct" || key == "player_speed" || key == "speed_pct") cfg.player_speed_pct = std::atoi(val.c_str());
-            else if (key == "player_scale_pct" || key == "player_scale" || key == "scale_pct") cfg.player_scale_pct = std::atoi(val.c_str());
-            else if (key == "one_hit_ko" || key == "hardcore") cfg.one_hit_ko = parse_bool_str(val, cfg.one_hit_ko);
-            else if (key == "enemies_attack") { cfg.enemies_attack = parse_bool_str(val, cfg.enemies_attack); cfg.enemies_attack_set = true; }
-            else if (key == "peaceful") { cfg.enemies_attack = !parse_bool_str(val, !cfg.enemies_attack); cfg.enemies_attack_set = true; }
-            else if (key == "attack_passive_animals") { cfg.attack_passive_animals = parse_bool_str(val, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
-            else if (key == "protect_passive_animals") { cfg.attack_passive_animals = !parse_bool_str(val, !cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
-            else if (key == "peaceful_aggressive_animals" || key == "peaceful_animals") { cfg.peaceful_aggressive_animals = parse_bool_str(val, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
-            else if (key == "regenerate_health") cfg.regenerate_health = parse_bool_str(val, cfg.regenerate_health);
-            else if (key == "unlimited_lives") cfg.unlimited_lives = parse_bool_str(val, cfg.unlimited_lives);
-            else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
-            else if (key == "fix_known_bugs") cfg.fix_known_bugs = parse_bool_str(val, cfg.fix_known_bugs);
-            else if (key == "host_migration") cfg.host_migration = parse_bool_str(val, cfg.host_migration);
-            else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
-            else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
-            else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
-            else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
-            else if (key == "ui_scale") cfg.ui_scale = valid_ui_scale(std::atoi(val.c_str()));
-            else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
-            else if (key == "dedicated_server") cfg.dedicated_server = parse_bool_str(val, cfg.dedicated_server);
-            else if (key == "server_console") cfg.server_console = val;
-            else if (key == "discord_presence" || key == "discord") cfg.discord_presence = parse_bool_str(val, cfg.discord_presence);
-            else if (key == "discord_invites") cfg.discord_invites = parse_bool_str(val, cfg.discord_invites);
-            else if (key == "discord_app_id") cfg.discord_app_id = val;
+            apply_config_setting(cfg, key, val);
         }
     }
 
@@ -249,11 +372,6 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_ENEMIES_ATTACK")) { cfg.enemies_attack = parse_bool_str(v, cfg.enemies_attack); cfg.enemies_attack_set = true; }
     if (const char* v = std::getenv("PSYCOOP_ATTACK_PASSIVE_ANIMALS")) { cfg.attack_passive_animals = parse_bool_str(v, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
     if (const char* v = std::getenv("PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS")) { cfg.peaceful_aggressive_animals = parse_bool_str(v, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
-    if (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout" || cfg.gamemode == "chill") {
-        if (!cfg.enemies_attack_set) cfg.enemies_attack = false;
-        if (!cfg.attack_passive_animals_set) cfg.attack_passive_animals = false;
-        if (!cfg.peaceful_aggressive_animals_set) cfg.peaceful_aggressive_animals = true;
-    }
     if (const char* v = std::getenv("PSYCOOP_REGENERATE_HEALTH")) cfg.regenerate_health = parse_bool_str(v, cfg.regenerate_health);
     if (const char* v = std::getenv("PSYCOOP_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
     if (const char* v = std::getenv("PSYCOOP_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
@@ -261,6 +379,19 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_HOST_MIGRATION")) cfg.host_migration = parse_bool_str(v, cfg.host_migration);
     if (const char* v = std::getenv("PSYCOOP_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
     if (const char* v = std::getenv("PSYCOOP_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);
+
+    // After everything else, so what's in it wins
+#ifdef _WIN32
+    const wchar_t* server_file = _wgetenv(L"PSYCOOP_SERVER_FILE"); // the folder can have any letters in it
+#else
+    const char* server_file = std::getenv("PSYCOOP_SERVER_FILE");
+#endif
+    if (server_file && *server_file) apply_server_file(cfg, std::filesystem::path(server_file));
+    if (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout" || cfg.gamemode == "chill") {
+        if (!cfg.enemies_attack_set) cfg.enemies_attack = false;
+        if (!cfg.attack_passive_animals_set) cfg.attack_passive_animals = false;
+        if (!cfg.peaceful_aggressive_animals_set) cfg.peaceful_aggressive_animals = true;
+    }
 
     if (cfg.enemy_damage_pct < 0) cfg.enemy_damage_pct = 0;
     if (cfg.enemy_damage_pct > 400) cfg.enemy_damage_pct = 400;

@@ -560,7 +560,7 @@ int main() {
                         true, true, true);
         assert(rgm.current_mode(rhost) == GameMode::HideAndSeek);
         // Visit the remaining modes before returning to Co-op.
-        for (int c = 0; c < 14; ++c) {
+        for (int c = 0; c < static_cast<int>(GameModeManager::kBuiltinModes) - 1; ++c) {
             hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
                             false, false, false);
             hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
@@ -1090,7 +1090,7 @@ int main() {
                     press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
                 }
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
-                assert(ov.is_mode_picker_open() && menu_st.items.size() == 15);
+                assert(ov.is_mode_picker_open() && menu_st.items.size() == GameModeManager::kBuiltinModes);
                 assert(ov.locks_controls());
                 press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });

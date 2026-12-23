@@ -64,7 +64,7 @@ inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<std::string> kTeam = {"coop", "boss_rush"};
     static const std::vector<std::string> kTimed = {"hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
                                                     "mental_race", "infection", "keep_away", "floor_is_lava",
-                                                    "freeze_tag", "bounty_hunt", "battle_royale"};
+                                                    "freeze_tag", "bounty_hunt", "battle_royale", "capture_brain", "dodgeball"};
     // Every world, as the launchers' Seeker Starting Map list offers
     static const std::vector<std::pair<std::string, std::string>> kWorlds = [] {
         std::vector<std::pair<std::string, std::string>> out;

@@ -1443,17 +1443,34 @@ namespace PsychonautsLauncher
             // Older PsyCoopDX versions start multiplayer unconditionally. Preserve the
             // legacy file beside the game until the multiplayer launcher updates it.
             string proxy = Path.Combine(start.WorkingDirectory, "dinput8.dll");
-            if (!File.Exists(proxy)) return;
-            var info = new FileInfo(proxy);
-            if (info.Length > 64 * 1024 * 1024 || (info.Attributes & FileAttributes.ReparsePoint) != 0) return;
-            string image = Encoding.ASCII.GetString(File.ReadAllBytes(proxy));
-            if (!image.StartsWith("MZ", StringComparison.Ordinal) ||
-                !image.Contains("psycoopdx.ini") || !image.Contains("psycoopdx.log") ||
-                !image.Contains("PSYCOOP_MODS_DIR") || image.Contains("PSYCOOP_MULTIPLAYER")) return;
+            string image = MultiplayerImage(proxy);
+            if (image == null || image.Contains("PSYCOOP_MULTIPLAYER")) return;
 
             string backup = proxy + ".psycoopdx-disabled";
             if (File.Exists(backup)) backup += "." + Guid.NewGuid().ToString("N");
             File.Move(proxy, backup);
+        }
+
+        // The text in the multiplayer mod's DLL, or null when the file isn't ours
+        static string MultiplayerImage(string proxy)
+        {
+            if (!File.Exists(proxy)) return null;
+            var info = new FileInfo(proxy);
+            if (info.Length > 64 * 1024 * 1024 || (info.Attributes & FileAttributes.ReparsePoint) != 0) return null;
+            string image = Encoding.ASCII.GetString(File.ReadAllBytes(proxy));
+            return image.StartsWith("MZ", StringComparison.Ordinal) && image.Contains("psycoopdx.ini") &&
+                image.Contains("psycoopdx.log") && image.Contains("PSYCOOP_MODS_DIR") ? image : null;
+        }
+
+        // Takes the multiplayer mod out of the game folder. Lua mods, logs and saves stay, and Multiplayer
+        // puts it back. False when it wasn't there.
+        internal static bool RemoveMultiplayer(string gameDir)
+        {
+            string proxy = Path.Combine(gameDir, "dinput8.dll");
+            if (MultiplayerImage(proxy) == null) return false;
+            File.Delete(proxy);
+            File.Delete(Path.Combine(gameDir, "psycoopdx.ini"));
+            return true;
         }
 
         public static void LaunchGame(

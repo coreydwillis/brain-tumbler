@@ -10,13 +10,37 @@ A dedicated server runs a PsyCoopDX room with no one playing on that machine, li
 | Host counts as a player in modes | Yes | No (never a seeker, never scored) |
 | Host shows in the online list's player count | Yes | No |
 | Modes rotate and players can `/vote` | Yes | Yes |
-| Runs without a monitor | No | Yes, on Linux with `psycoopdx-server` |
+| Runs without a monitor | No | Yes, on Linux |
 
 Psychonauts is a closed game, so the server still runs a copy of it to simulate the world. In dedicated server mode that copy has no character in any level: it never sends a position, no one sees it, and the players in each level simulate that level as usual. It keeps full host authority, with the same checks on what players send as any hosted game.
 
-## On Windows, macOS or a desktop Linux PC
+## On Windows and macOS
 
-The in-game menu can't start a dedicated server yet ([#142](https://github.com/coreydwillis/brain-tumbler/issues/142)). Use [Always-On Host Mode](server-admin-guide.md#always-on-dedicated-host-mode) instead, where the host keeps a character. On desktop Linux, `psycoopdx-server` works as described below.
+Run the multiplayer starter inside Brain Tumbler with `--server`.
+
+Windows, in PowerShell or a shortcut:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Brain Tumbler\multiplayer\PsyCoopDX.exe" --server
+```
+
+macOS, in Terminal:
+
+```sh
+"/Applications/Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --server
+```
+
+The first start writes a `server.ini` with normal settings and starts the server with them. Change it and start the server again to use your own. It's in `%APPDATA%\PsyCoopDX` on Windows and `~/Library/Application Support/PsyCoopDX` on macOS. To keep it somewhere else, put its path after `--server`.
+
+- It uses the game folder you chose in Brain Tumbler. Set `game_dir` in `server.ini`, or add `--game-dir`, to use another. On macOS it needs the macOS version of the game.
+- The game opens in a window, because Psychonauts can't run without one there. The room shows in the online list, and `/invite` in the game's chat copies an invite.
+- Type host commands in the game's chat, as when you host normally.
+- Close the game to stop the server. If the game crashes, it starts again after a few seconds, unless you set `restart = no`.
+- The computer must stay awake and signed in.
+
+The settings are the ones [below](#settings), except `headless`. The room code it makes is kept in `server-room-code.txt`, next to `server.ini`.
+
+On a desktop Linux PC, use `psycoopdx-server` as described next.
 
 ## On a Linux server, with no monitor
 

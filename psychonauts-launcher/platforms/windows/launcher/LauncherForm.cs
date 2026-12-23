@@ -180,6 +180,19 @@ namespace PsychonautsLauncher
             menu.Items.Add("Reset to Game Defaults", null, (o, e) => ConfirmReset("Reset to Game Defaults", ApplyGameDefaults));
             menu.Items.Add("Open Settings Folder", null, (o, e) =>
                 WindowsFiles.OpenFolder(Path.GetDirectoryName(LauncherCore.ConfigPath)));
+            var gameDir = tbGameDir.Text.Trim();
+            if (LauncherCore.IsValidGameDir(gameDir))
+            {
+                var modsDir = Path.Combine(gameDir, "psycoopdx_mods");
+                menu.Items.Add("Open Multiplayer Mods Folder", null, (o, e) =>
+                {
+                    try { Directory.CreateDirectory(modsDir); } catch (Exception) { }
+                    WindowsFiles.OpenFolder(Directory.Exists(modsDir) ? modsDir : gameDir);
+                });
+                // psycoopdx.log is in the game's folder
+                menu.Items.Add("Open Multiplayer Logs", null, (o, e) => WindowsFiles.OpenFolder(gameDir));
+                menu.Items.Add("Remove Multiplayer From the Game", null, (o, e) => RemoveMultiplayer(gameDir));
+            }
             FluentMenu.Apply(menu, this);
             menu.Show(anchor, new Point(0, anchor.Height + Theme.S(2)));
         }
@@ -415,6 +428,23 @@ namespace PsychonautsLauncher
             button.Click += (o, e) => ConfirmReset(title, reset);
             card.Controls.Add(button);
             return y + 64;
+        }
+
+        void RemoveMultiplayer(string gameDir)
+        {
+            const string title = "Remove Multiplayer From the Game";
+            if (!MessageDialog.Ask(this, title,
+                "This deletes the multiplayer mod from your Psychonauts folder. Your saves, Lua mods and logs stay. Choosing Multiplayer again puts it back.",
+                Severity.Info, "Remove")) return;
+            try
+            {
+                MessageDialog.Show(this, title, LauncherCore.RemoveMultiplayer(gameDir)
+                    ? "Multiplayer is out of your Psychonauts folder." : "Multiplayer wasn't in your Psychonauts folder.", Severity.Info);
+            }
+            catch (Exception ex)
+            {
+                MessageDialog.Show(this, title, "Couldn't remove it. Close Psychonauts and try again. " + ex.Message, Severity.Warning);
+            }
         }
 
         void ConfirmReset(string title, Action reset)

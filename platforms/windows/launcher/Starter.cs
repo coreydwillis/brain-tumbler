@@ -276,7 +276,7 @@ namespace PsyCoopDX
                 RelayOnly = !File.Exists(Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX", "relay-only.direct")),
                 DedicatedHost = false,   // Always-On Host is a Rule in the game menu now
-                DedicatedServer = false, // a dedicated server starts from the command line, not the menu (#142)
+                DedicatedServer = false, // that's PsyCoopDX.exe --server (RunServer below)
                 ServerName = PsyCoopCore.ValidPublicName(get("server_name"), 48) ? get("server_name") : "",
                 RelayHost = hp.Item1,
                 RelayPort = hp.Item2,
@@ -286,6 +286,72 @@ namespace PsyCoopDX
             {
                 PsyCoopCore.Launch(opts);
                 return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+        }
+
+        public static string DefaultServerFile { get { return Path.Combine(SettingsDir, "server.ini"); } }
+
+        // The [server] settings the starter itself needs: game_dir and restart. The game reads the
+        // rest, and writes the file if it's missing (apply_server_file in src/core/config.h).
+        public static Dictionary<string, string> ReadServerFile(string path)
+        {
+            var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var section = "";
+                foreach (var raw in File.ReadAllLines(path))
+                {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                    if (line[0] == '[') { section = line.ToLowerInvariant(); continue; }
+                    int eq = line.IndexOf('=');
+                    if (eq > 0 && section == "[server]") found[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return found;
+        }
+
+        public static bool RestartsServer(Dictionary<string, string> settings)
+        {
+            string value;
+            if (!settings.TryGetValue("restart", out value)) return true;
+            value = value.ToLowerInvariant();
+            return !(value == "no" || value == "false" || value == "off" || value == "0");
+        }
+
+        // Runs the game as a dedicated server until it's closed, and starts it again after a crash.
+        // Returns why it couldn't, or null.
+        public static string RunServer(string gameDir, string file, Dictionary<string, string> settings)
+        {
+            try
+            {
+                int wait = 5;
+                while (true)
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    using (var game = PsyCoopCore.Launch(new LaunchOptions
+                    {
+                        GameDir = gameDir,
+                        Mode = "host",
+                        PlayerName = "Server",
+                        DedicatedHost = true,
+                        DedicatedServer = true,
+                        ServerFile = Path.GetFullPath(file),
+                    }))
+                    {
+                        game.WaitForExit();
+                        if (game.ExitCode == 0 || !RestartsServer(settings)) return null;
+                    }
+                    if (clock.Elapsed > TimeSpan.FromMinutes(10)) wait = 5;
+                    Thread.Sleep(TimeSpan.FromSeconds(wait));
+                    wait = Math.Min(wait * 2, 120);
+                }
             }
             catch (Exception ex)
             {

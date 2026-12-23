@@ -45,7 +45,7 @@ Brain Tumbler puts two projects in one app: **Psychonauts Launcher**, which sets
 
 - **Play the story together.** Everyone shares PSI powers, ranks, and collectibles, and you can each be in a different level.
 - **Be anyone.** Choose from 100 characters, including Raz, Lili, the campers, the teachers, and the bosses.
-- **Party games.** There are 15 modes beyond the story, including Hide & Seek, Tag, Battle Royale, Floor Is Lava, and races.
+- **Party games.** There are 17 modes beyond the story, including Hide & Seek, Tag, Battle Royale, Floor Is Lava, and races.
 - **Play with anyone.** Windows, Linux, Steam Deck, and Mac players can join the same game.
 - **Chat and goof around.** There's chat, an emote wheel with character voice lines, a teammate radar, and a photo mode.
 
@@ -101,7 +101,7 @@ Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main 
 - **Profile & Options** (middle door) sets your character, name and settings.
 - **Host a Game** (right door) picks a mode (start with **Co-op Campaign**), the world, online or local, and the **Rules**. **Start Hosting** opens the room. In the game, `/invite` or the quick menu shows the room code to share.
 
-A friend's `psycoop://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, use `psycoopdx-server` on Linux; see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
+A friend's `psycoop://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
 
 Want to run your own community PsyNet 2 server? See [psynet-server](https://github.com/coreydwillis/psynet-server) and [how to use your own server](docs/psynet-2.md).
 

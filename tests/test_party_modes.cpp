@@ -106,6 +106,10 @@ struct Lobby {
         const auto v = net[0].session().global_sync_table().get(key);
         return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
     }
+    bool flag_of(const char* key) const {
+        const auto v = net[0].session().global_sync_table().get(key);
+        return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+    }
     std::int64_t global(const char* key) const {
         const auto v = net[0].session().global_sync_table().get(key);
         return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
@@ -342,12 +346,12 @@ void test_party_deck(Lobby& lobby) {
     GameModeManager gm;
     std::set<GameMode> seen;
     GameMode last = GameMode::Coop;
-    for (int i = 0; i < 13; ++i) {
+    for (int i = 0; i < 15; ++i) {
         const GameMode m = gm.pick_random_party_mode(lobby.net[0], nullptr);
         REQUIRE(m != last);
         seen.insert(last = m);
     }
-    REQUIRE(seen.size() == 13);   // every mode once before any repeats
+    REQUIRE(seen.size() == 15);   // every mode once before any repeats
 
     // The host can leave modes out of the playlist.
     auto& host = lobby.net[0];
@@ -356,9 +360,9 @@ void test_party_deck(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));
     REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));   // and put them back
     seen.clear();
-    for (int i = 0; i < 26; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
-    REQUIRE(seen.size() == 11 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
-    for (const char* m : {"hideseek", "tag", "hunt", "race", "infect", "crown", "lava", "freeze", "potato", "bounty", "br"}) {
+    for (int i = 0; i < 30; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
+    REQUIRE(seen.size() == 13 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
+    for (const char* m : {"hideseek", "tag", "hunt", "race", "infect", "crown", "lava", "freeze", "potato", "bounty", "br", "brain", "dodge"}) {
         gm.handle_chat_command(host, nullptr, std::string("/playlist skip ") + m);
     }
     seen.clear();
@@ -1198,7 +1202,7 @@ void test_chaos(Lobby& lobby) {
     gm.handle_chat_command(host, nullptr, "/playlist twice tag");
     REQUIRE(gm.playlist_share("tag") == 2 && gm.playlist_share("infection") == 1);
     int tags = 0;
-    for (int i = 0; i < 28; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::Tag) ++tags;
+    for (int i = 0; i < 32; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::Tag) ++tags;
     REQUIRE(tags == 4);
     gm.handle_chat_command(host, nullptr, "/playlist twice tag");
     REQUIRE(gm.playlist_share("tag") == 1);
@@ -1261,6 +1265,320 @@ void test_boss_rush_options(Lobby& lobby) {
     gm.set_mode(host, GameMode::Coop);
     std::filesystem::remove_all(file.parent_path());
     lobby.spread_out();
+}
+
+// Everyone at a mode's own spot, or far away from everything
+void put(Lobby& lobby, std::size_t i, const Vec3& at) { lobby.game[i].state.position = at; }
+
+void test_marked_spots(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    auto& game = lobby.game[0];
+    GameModeManager gm;
+    const auto file = std::filesystem::temp_directory_path() / "psycoop_spots_test" / "arena-spots.txt";
+    std::filesystem::remove_all(file.parent_path());
+    lobby.spread_out();
+    const std::string level = game.level;
+    const std::string scanned = game.spots;
+    game.spots = "1,2,3;4000,5,6;8000,8,9";
+    const auto mark_at = [&](float x, const char* command = "/markspot") {
+        game.state.position = Vec3{x, 20.0f, -30.0f};
+        lobby.run(3);
+        gm.handle_chat_command(host, &game, command);
+    };
+    mark_at(500.0f);                                    // nowhere to save it
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    gm.set_arena_spots_file(file.string());
+    mark_at(500.0f);
+    REQUIRE(gm.map_spots(&game, level).size() == 3);    // one isn't enough to play with
+    mark_at(600.0f);                                    // too close to the first
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    mark_at(2500.0f);
+    REQUIRE(gm.map_spots(&game, level).size() == 2);
+    REQUIRE(gm.map_spots(&game, level)[1].x == 2500.0f && gm.map_spots(&game, level)[1].z == -30.0f);
+    REQUIRE(gm.map_spots(&game, "ELSE").size() == 3);   // other maps keep the scan
+    GameModeManager later;                              // kept for the next session
+    later.set_arena_spots_file(file.string());
+    REQUIRE(later.map_spots(&game, level).size() == 2);
+    gm.handle_chat_command(lobby.net[1], &lobby.game[1], "/markspot clear");   // guests can't
+    REQUIRE(gm.map_spots(&game, level).size() == 2);
+    mark_at(0.0f, "/markspot undo");
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    mark_at(5000.0f);
+    REQUIRE(gm.map_spots(&game, level).size() == 2);
+    mark_at(0.0f, "/markspot clear");
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    game.spots = scanned;
+    std::filesystem::remove_all(file.parent_path());
+    lobby.spread_out();
+}
+
+void test_capture_brain(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    const auto team = [&](std::uint8_t i) { return GameModeManager::team_of(host, i); };
+    const auto spot = [&](int side, const std::string& what) {
+        const std::string key = "brain" + std::to_string(side) + what;
+        return Vec3{lobby.coordinate((key + "X").c_str()), lobby.coordinate((key + "Y").c_str()), lobby.coordinate((key + "Z").c_str())};
+    };
+    const auto carrier = [&](int side) { return lobby.global(("brain" + std::to_string(side) + "Carrier").c_str()); };
+    const auto settle = [&] { lobby.run(20); gm.tick(host, 0.1f); };
+
+    host.set_friendly_fire(false);
+    gm.handle_chat_command(host, nullptr, "/mode brain");
+    gm.handle_chat_command(host, nullptr, "/modeset brain_goal 2");
+    gm.start_capture_brain(host, &lobby.game[0], "", 120.0f);
+    gm.tick(host, 0.1f);
+    REQUIRE(GameModeManager::teams_on(host) && host.friendly_fire() && lobby.global("scoreGoal") == 2);
+    lobby.run(20);
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    lobby.run(20);
+    // Everyone was moved to their own jar
+    for (std::uint8_t i = 0; i < 4; ++i) {
+        const Vec3 jar = spot(team(i), "Jar");
+        REQUIRE(std::hypot(lobby.game[i].state.position.x - jar.x, lobby.game[i].state.position.z - jar.z) < 120.0f);
+    }
+    for (int i = 0; i < 35; ++i) gm.tick(host, 0.1f);   // the first three seconds are safe
+    REQUIRE(carrier(1) == -1 && carrier(2) == -1);
+
+    std::uint8_t red = 0xFF, blue = 0xFF;
+    for (std::uint8_t i = 0; i < 4; ++i) (team(i) == 1 ? red : blue) = i;
+    const Vec3 away{90000.0f, 0.0f, 90000.0f};
+    for (std::uint8_t i = 0; i < 4; ++i) put(lobby, i, Vec3{away.x + 3000.0f * i, 0.0f, away.z});
+    settle();
+
+    // Red takes blue's brain, is caught by blue after the head start, and it goes home
+    put(lobby, red, spot(2, "Jar"));
+    settle();
+    REQUIRE(carrier(2) == red && carrier(1) == -1);
+    REQUIRE(mode_objectives(host, gm).size() <= 2);
+    put(lobby, blue, spot(2, "Jar"));
+    settle();
+    REQUIRE(carrier(2) == red);
+    for (int i = 0; i < 25; ++i) gm.tick(host, 0.1f);
+    REQUIRE(carrier(2) != red && lobby.number(blue, "tags") == 1);
+
+    // Knocked out on the way: the brain lies there, and goes back by itself
+    put(lobby, blue, away);
+    lobby.run(20);
+    for (int i = 0; i < 25 && carrier(2) != red; ++i) gm.tick(host, 0.1f);
+    REQUIRE(carrier(2) == red);
+    const Vec3 halfway{away.x - 5000.0f, 0.0f, away.z};
+    put(lobby, red, halfway);
+    settle();
+    host.session().player_sync_table(red).set("isDowned", true);
+    gm.tick(host, 0.1f);
+    REQUIRE(carrier(2) == -1 && !lobby.flag_of("brain2Home") && std::fabs(spot(2, "").x - halfway.x) < 5.0f);
+    put(lobby, red, away);
+    lobby.run(20);
+    host.session().player_sync_table(red).set("isDowned", false);
+    for (int i = 0; i < 160; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.flag_of("brain2Home"));
+
+    // Two captures win it for the team
+    for (int round = 1; round <= 2; ++round) {
+        if (round == 2) lobby.game[red].level = "CAMA_NIGHT";   // the same map at night
+        put(lobby, red, spot(2, "Jar"));
+        lobby.run(20);
+        for (int i = 0; i < 25 && carrier(2) != red; ++i) gm.tick(host, 0.1f);
+        REQUIRE(carrier(2) == red);
+        lobby.run(12);
+        REQUIRE(!mode_objectives(lobby.net[red], gm).empty());
+        const ModeHudPanel panel = build_mode_hud_panel(host, gm);
+        REQUIRE(panel.title.find("CAPTURE THE BRAIN") != std::string::npos);
+        put(lobby, red, spot(1, "Jar"));
+        settle();
+        REQUIRE(lobby.number(red, "score") == round && carrier(2) == -1);
+    }
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "RED TEAM" && !host.friendly_fire());
+}
+
+void test_dodgeball(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    for (std::size_t i = 0; i < 4; ++i) lobby.place(i, 200.0f * static_cast<float>(i));
+    for (auto& g : lobby.game) g.hit_by = "-";
+    lobby.run(20);
+    gm.handle_chat_command(host, nullptr, "/mode dodgeball");
+    gm.handle_chat_command(host, nullptr, "/modeset dodge_lives 2");
+    gm.handle_chat_command(host, nullptr, "/modeset dodge_teams 0");
+    gm.start_dodgeball(host, &lobby.game[0], "", 60.0f);
+    int count = 0;
+    const auto hit = [&](std::uint8_t by, std::uint8_t who, bool attacks, const char* power = "PsiBlast") {
+        lobby.game[by].state.anim_name = attacks ? power : "Idle";
+        lobby.run(12);
+        gm.tick(host, 0.1f);
+        lobby.game[who].hit_by = std::to_string(by) + ":" + std::to_string(++count);
+        lobby.run(20);
+        gm.tick(host, 0.1f);
+        lobby.game[by].state.anim_name = "Idle";
+        lobby.run(12);
+    };
+    gm.tick(host, 0.1f);
+    hit(1, 2, true);   // the first three seconds are safe
+    REQUIRE(lobby.number(2, "dodgeLives") == 2);
+    for (int i = 0; i < 35; ++i) gm.tick(host, 0.1f);
+    hit(1, 2, false);   // nobody saw 1 attack
+    REQUIRE(lobby.number(2, "dodgeLives") == 2);
+    hit(1, 2, true, "Shield");   // not allowed in this mode
+    hit(1, 2, true, "FireStart");
+    REQUIRE(lobby.number(2, "dodgeLives") == 2);
+    hit(1, 2, true);
+    REQUIRE(lobby.number(2, "dodgeLives") == 1 && lobby.number(1, "score") == 10);
+    hit(1, 2, true);   // too soon after the last one
+    REQUIRE(lobby.number(2, "dodgeLives") == 1);
+    lobby.net[2].session().player_sync_table(2).set("dodgeLives", std::int64_t{9});   // a guest can't change its own
+    for (int i = 0; i < 20; ++i) gm.tick(host, 0.1f);
+    hit(1, 2, true);
+    REQUIRE(lobby.flag(2, "isCaught") && gm.round_state(host) == RoundState::Active);
+
+    // Time runs out: whoever has the most left wins, together if it's a tie
+    for (int i = 0; i < 20; ++i) gm.tick(host, 0.1f);
+    hit(1, 3, true);
+    REQUIRE(lobby.number(3, "dodgeLives") == 1);
+    for (int i = 0; i < 700 && gm.round_state(host) == RoundState::Active; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.text("winner") == "Player0 & Player1");
+
+    // In teams, the round is over once one side is out
+    gm.handle_chat_command(host, nullptr, "/modeset dodge_teams 1");
+    gm.handle_chat_command(host, nullptr, "/modeset dodge_lives 1");
+    gm.start_dodgeball(host, &lobby.game[0], "", 60.0f);
+    gm.tick(host, 0.1f);
+    for (int i = 0; i < 35; ++i) gm.tick(host, 0.1f);
+    std::vector<std::uint8_t> red, blue;
+    for (std::uint8_t i = 0; i < 4; ++i) (GameModeManager::team_of(host, i) == 1 ? red : blue).push_back(i);
+    REQUIRE(red.size() == 2 && blue.size() == 2);
+    hit(red[0], red[1], true);
+    REQUIRE(!lobby.flag(red[1], "isCaught"));
+    hit(red[0], blue[0], true);
+    REQUIRE(lobby.flag(blue[0], "isCaught") && gm.round_state(host) == RoundState::Active);
+    hit(red[0], blue[1], true);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "RED TEAM");
+    for (auto& g : lobby.game) g.hit_by = "";
+}
+
+void test_scavenger_hunt(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    gm.handle_chat_command(host, nullptr, "/mode scavenger");
+    gm.handle_chat_command(host, nullptr, "/modeset scav_items 4");
+    for (auto& g : lobby.game) g.spots = "1000,0,0;9000,0,0;1200,0,300";
+    gm.start_scavenger_hunt(host, &lobby.game[0]);
+    gm.tick(host, 0.1f);
+    lobby.run(20);
+    // The maps around camp are open, and nothing else is
+    REQUIRE(lobby.net[1].locked_map() == "CAMA" && lobby.net[1].round_maps().size() == 8);
+    REQUIRE(!lobby.net[1].goto_world("BBA1", lobby.game[1]) && lobby.game[1].level == "CAMA");
+    for (std::uint8_t i = 1; i <= 2; ++i) put(lobby, i, Vec3{50000.0f, 0.0f, 0.0f});
+    lobby.run(20);
+
+    // Player 1 says where the items are. The host takes the two that are furthest apart.
+    GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 1.0f);
+    lobby.run(20);
+    gm.tick(host, 3.0f);
+    REQUIRE(GameModeManager::hunt_spots(host, 1).empty());
+    // Nobody can put them where nobody can get to
+    lobby.net[2].session().player_sync_table(2).set("huntOffer", std::to_string(lobby.global("roundNumber")) + " 1 900000.0,0.0,0.0;0.0,0.0,0.0");
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(GameModeManager::hunt_spots(host, 1).empty());
+    GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 5.0f);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    const auto spots = GameModeManager::hunt_spots(host, 1);
+    REQUIRE(spots.size() == 2 && spots[0].x == 1000.0f && spots[1].x == 9000.0f);
+
+    // Both players can have the same item, once each
+    put(lobby, 1, spots[0]);
+    put(lobby, 2, spots[0]);
+    lobby.run(20);
+    for (int i = 0; i < 3; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.number(1, "score") == 1 && lobby.number(2, "score") == 1 && lobby.number(3, "score") == 0);
+    lobby.run(12);
+    REQUIRE(mode_objectives(lobby.net[1], gm).size() == 1);
+    lobby.net[2].session().player_sync_table(2).set("huntMask", std::int64_t{0xFFFF});   // a guest can't claim the rest
+    put(lobby, 1, spots[1]);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.number(1, "score") == 2 && lobby.number(2, "huntMask") == 4);
+
+    // On to the next map, where the first to four wins. Only one does, even on the same tick.
+    REQUIRE(lobby.net[1].goto_world("campnight", lobby.game[1]) && lobby.game[1].level == "CAMA_NIGHT");   // at night too
+    REQUIRE(lobby.net[1].goto_world("CAKC", lobby.game[1]) && lobby.game[1].level == "CAKC");
+    lobby.run(20);
+    GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 5.0f);
+    put(lobby, 1, spots[0]);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.number(1, "score") == 3 && gm.round_state(host) == RoundState::Active);
+    lobby.run(12);
+    const ModeHudPanel panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.progress_label == "ITEMS 3/4");
+    for (std::uint8_t i = 0; i < 4; ++i) host.session().player_sync_table(i).set("wins", std::int64_t{0});
+    host.session().player_sync_table(2).set("score", std::int64_t{3});
+    put(lobby, 2, spots[1]);
+    put(lobby, 1, spots[1]);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player1");
+    REQUIRE(lobby.number(1, "wins") + lobby.number(2, "wins") == 1 && lobby.global("huntTime") >= 3);
+
+    // The next round starts with an empty list
+    gm.start_scavenger_hunt(host, &lobby.game[0]);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.number(1, "huntMask") == 0 && lobby.number(1, "score") == 0 && GameModeManager::hunt_spots(host, 1).empty());
+    gm.set_mode(host, GameMode::FreeRoam, &lobby.game[0]);
+    lobby.run(20);
+    REQUIRE(lobby.net[1].locked_map().empty() && lobby.net[1].round_maps().empty());
+    for (auto& g : lobby.game) g.spots.clear();
+}
+
+void test_sight_and_floating_race(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.set_random_roles(false);
+    lobby.spread_out();
+    gm.handle_chat_command(host, nullptr, "/mode hideseek");
+    gm.handle_chat_command(host, nullptr, "/modeset hide_sight 10");
+    gm.start_hide_and_seek(host, &lobby.game[0], "CAMA", 5.0f, 120.0f);
+    gm.tick(host, 0.1f);
+    for (int i = 0; i < 52; ++i) gm.tick(host, 0.1f);
+    REQUIRE(gm.round_state(host) == RoundState::Active && lobby.global("sightId") == 0);
+    for (int i = 0; i < 101; ++i) gm.tick(host, 0.1f);
+    const std::int64_t target = lobby.global("sightTarget");
+    REQUIRE(lobby.global("sightId") == 1 && target >= 0 && !lobby.flag(static_cast<std::uint8_t>(target), "isSeeker"));
+    std::uint8_t seeker = 0;
+    while (!lobby.flag(seeker, "isSeeker")) ++seeker;
+    // The Seeker looks, and nobody can be caught that way
+    lobby.run(8);
+    const Vec3 before = lobby.game[seeker].state.position;
+    REQUIRE(lobby.net[seeker].glimpse(lobby.game[seeker], static_cast<std::uint8_t>(target)) && lobby.net[seeker].is_glimpsing());
+    lobby.game[seeker].state.position = lobby.game[static_cast<std::size_t>(target)].state.position;
+    lobby.run(12);
+    gm.tick(host, 0.1f);
+    REQUIRE(!lobby.flag(static_cast<std::uint8_t>(target), "isSeeker") && !lobby.flag(static_cast<std::uint8_t>(target), "isCaught"));
+    lobby.run(80);   // over 3 seconds
+    REQUIRE(!lobby.net[seeker].is_spectating() && std::fabs(lobby.game[seeker].state.position.x - before.x) < 1.0f);
+
+    // Checkpoints in the air can't be reached from the ground
+    lobby.spread_out();
+    gm.handle_chat_command(host, nullptr, "/mode race");
+    gm.handle_chat_command(host, nullptr, "/modeset race_air 300");
+    gm.start_mental_race(host, &lobby.game[0], "", 60.0f);
+    lobby.run(20);
+    for (int i = 0; i < 40; ++i) { gm.tick(host, 0.1f); lobby.run(1); }
+    const Vec3 cp{lobby.coordinate("raceCp0X"), lobby.coordinate("raceCp0Y"), lobby.coordinate("raceCp0Z")};
+    put(lobby, 1, Vec3{cp.x, cp.y - 300.0f, cp.z});
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(gm.round_state(host) == RoundState::Active && lobby.number(1, "checkpoint") == 0);
+    put(lobby, 1, Vec3{cp.x, cp.y - 50.0f, cp.z});
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.number(1, "checkpoint") == 1);
+    gm.set_mode(host, GameMode::FreeRoam, &lobby.game[0]);
 }
 
 void test_teams(Lobby& lobby) {
@@ -1428,7 +1746,12 @@ int main() {
     test_shared_options(lobby);
     test_chaos(lobby);
     test_teams(lobby);
+    test_capture_brain(lobby);
+    test_dodgeball(lobby);
+    test_sight_and_floating_race(lobby);
     test_laps_and_late_joiners(lobby);
+    test_scavenger_hunt(lobby);
+    test_marked_spots(lobby);
     test_boss_rush_options(lobby);   // last: its many warps use up the host's limit on level changes
     std::puts("party modes ok");
     return 0;

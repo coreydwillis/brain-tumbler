@@ -102,6 +102,8 @@ endif()
 add_library(psycoopdx_core STATIC
     src/core/session.cpp
     src/mods/gamemode_manager.cpp
+    src/mods/gamemode_scavenger_hunt.cpp
+    src/mods/gamemode_team_modes.cpp
     src/mods/lua_mod_host.cpp
     src/net/discord_presence.cpp
     src/ui/clipboard.cpp

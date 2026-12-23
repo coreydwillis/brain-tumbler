@@ -239,6 +239,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         menu.append("Reset to Recommended", "win.defaults")
         menu.append("Reset to Game Defaults", "win.game-defaults")
         menu.append("Open Settings Folder", "win.open-config")
+        menu.append("Open Multiplayer Mods Folder", "win.open-mods")
+        menu.append("Open Multiplayer Logs", "win.open-logs")
         menu.append(f"About {APP_NAME}", "win.about")
         header.pack_end(
             Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu", primary=True)
@@ -1470,7 +1472,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("check-updates", lambda *_: self._check_updates_async(manual=True)),
             ("defaults", lambda *_: self._confirm_reset("Reset to Recommended", self._restore_defaults)),
             ("game-defaults", lambda *_: self._confirm_reset("Reset to Game Defaults", self._restore_game_defaults)),
-            ("open-config", lambda *_: self._open_config_folder()),
+            ("open-config", lambda *_: self._open_folder(display_settings_path().parent)),
+            # Where the multiplayer mod keeps them (src/adapter/linux_preload_adapter.cpp)
+            ("open-mods", lambda *_: self._open_folder(Path.home() / ".local/share/psycoopdx/mods")),
+            ("open-logs", lambda *_: self._open_folder(Path.home() / ".local/share/psycoopdx")),
             ("about", lambda *_: self._open_about()),
         ):
             act = Gio.SimpleAction.new(name, None)
@@ -2096,8 +2101,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._populate_ui()
         self.toast_overlay.add_toast(Adw.Toast.new("Enhanced Graphics reset"))
 
-    def _open_config_folder(self) -> None:
-        folder = display_settings_path().parent
+    def _open_folder(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
 

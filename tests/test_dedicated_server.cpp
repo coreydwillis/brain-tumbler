@@ -1,4 +1,5 @@
 #include "adapter/engine_adapter.h"
+#include "core/config.h"
 #include "core/server_console.h"
 #include "adapter/lua_bridge_script.h"
 #include "mods/gamemode_manager.h"
@@ -7,6 +8,8 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <thread>
 #include <unordered_map>
@@ -100,9 +103,51 @@ void test_console_spool(const std::filesystem::path& dir) {
     assert(!off.enabled() && off.take_pending().empty());
 }
 
+// server.ini, which the Windows and macOS starters point the game at with --server
+void test_server_file() {
+    const auto dir = std::filesystem::temp_directory_path() / "psycoop_server_file_test";
+    std::filesystem::remove_all(dir);
+    const auto file = dir / "server.ini";
+
+    // A missing file is written, and the server starts with what's in it
+    CoopConfig first;
+    apply_server_file(first, file);
+    assert(std::filesystem::exists(file));
+    assert(first.mode == "host" && first.dedicated_server && first.dedicated_host);
+    assert(first.server_name == "PsyCoopDX Dedicated Server" && first.player_name == "Server");
+    assert(first.gamemode == "freeroam" && first.public_listing && first.port == 27777);
+    assert(first.relay_host == "2.31.227.157" && first.relay_port == 27779);
+    assert(first.room_code.size() == 12);
+
+    // The code it made is kept, so invites still work after a restart
+    CoopConfig again;
+    apply_server_file(again, file);
+    assert(again.room_code == first.room_code);
+
+    std::ofstream(file, std::ios::trunc) << "\xEF\xBB\xBF; a comment\r\n[Server]\r\nName = Camp = Fun\r\npassword = a;b\r\n"
+        "gamemode = tag\r\npublic = no\r\nport = 99999\r\ndirectory = example.org\r\nroom_code = MY CAMP-1\r\nstart_level =\r\n"
+        "[rules]\r\nfriendly_fire = true\r\nmodeset_brain_goal = 5\r\nmode = client\r\ndedicated_server = no\r\nroom_code = OTHER\r\n";
+    CoopConfig set;
+    set.join_invite = "ROOM@example.org";
+    apply_server_file(set, file);
+    assert(set.server_name == "Camp = Fun" && set.lobby_password == "a;b" && set.gamemode == "tag" && !set.public_listing);
+    assert(set.port == 27777 && set.start_level == "CAMA" && set.join_invite.empty());
+    assert(set.relay_host == "example.org" && set.relay_port == 27779 && set.room_code == "MYCAMP-1");
+    assert(set.friendly_fire && set.mode_settings.at("brain_goal") == 5.0f);
+    assert(set.mode == "host" && set.dedicated_server);
+
+    // No directory means LAN and direct IP only
+    std::ofstream(file, std::ios::trunc) << "[server]\ndirectory =\nroom_code = ABCD\n";
+    CoopConfig lan;
+    apply_server_file(lan, file);
+    assert(lan.relay_host.empty() && lan.room_code.empty());
+    std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main() {
+    test_server_file();
     using namespace psycoop;
     test_console_parsing();
     const auto tmp = std::filesystem::temp_directory_path() /

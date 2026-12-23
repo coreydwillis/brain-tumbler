@@ -268,6 +268,9 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("hot_potato", "Psychic Hot Potato"),
     ("bounty_hunt", "Psychic Bounty Hunt"),
     ("battle_royale", "Psychic Battle Royale"),
+    ("capture_brain", "Capture the Brain"),
+    ("scavenger_hunt", "Scavenger Hunt"),
+    ("dodgeball", "Psi-Ball Dodgeball"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -331,16 +334,28 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
         "PSYCHIC BATTLE ROYALE",
         "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle rivals to be Last Mind Standing (+150 pts)!",
     ),
+    "capture_brain": (
+        "CAPTURE THE BRAIN",
+        "Red against blue. Carry the other team's brain from their jar to yours, and touch a thief to get your own back. The first team to 3 wins.",
+    ),
+    "scavenger_hunt": (
+        "SCAVENGER HUNT",
+        "Everyone gets the same list of 16 items across eight maps around camp and Asylum Grounds. Finding one doesn't take it from anyone else, and the first with all of them wins.",
+    ),
+    "dodgeball": (
+        "PSI-BALL DODGEBALL",
+        "Hit the others with PSI Blasts and punches. Three hits and you're out, and the last team standing wins.",
+    ),
 }
 
 TIMED_MODES = frozenset({
     "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
     "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
-    "bounty_hunt", "battle_royale",
+    "bounty_hunt", "battle_royale", "capture_brain", "dodgeball",
 })
 SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"})
 # The game clamps these modes' round length and score goal to its own limits.
-ROUND_LIMITS = {"bounty_hunt": (45, 360), "battle_royale": (60, 360)}
+ROUND_LIMITS = {"bounty_hunt": (45, 360), "battle_royale": (60, 360), "capture_brain": (60, 600)}
 SCORE_LIMITS = {"figment_hunt": (50, 1000), "bounty_hunt": (100, 1000)}
 
 

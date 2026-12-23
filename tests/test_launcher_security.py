@@ -738,7 +738,10 @@ class LauncherSecurityTests(unittest.TestCase):
         from psycoopdx_launcher.core import GAMEMODES, GAMEMODE_SUMMARIES
 
         mode_ids = [m[0] for m in GAMEMODES]
-        self.assertEqual(len(mode_ids), 15)
+        self.assertEqual(len(mode_ids), 18)
+        for mode in ("capture_brain", "scavenger_hunt", "dodgeball"):
+            self.assertIn(mode, mode_ids)
+            self.assertIn(mode, GAMEMODE_SUMMARIES)
         self.assertIn("bounty_hunt", mode_ids)
         self.assertIn("battle_royale", mode_ids)
         self.assertIn("freeroam", mode_ids)
@@ -750,6 +753,8 @@ class LauncherSecurityTests(unittest.TestCase):
 
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
         self.assertIn('id: "bounty_hunt"', swift_core)
+        for mode in ("capture_brain", "scavenger_hunt", "dodgeball"):
+            self.assertIn(f'id: "{mode}"', swift_core)
 
         win_cs = "\n".join(
             p.read_text(encoding="utf-8")
@@ -1144,9 +1149,9 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("Force Steam Play", str(pctx.exception))
             self.assertFalse((proton_dir / "psycoopdx.ini").exists())
 
-        # 3. Strict 3-platform parity for all 15 gamemode IDs and 48 world codes
+        # 3. Strict 3-platform parity for all 18 gamemode IDs and 48 world codes
         linux_modes = {gid for gid, _ in GAMEMODES}
-        self.assertEqual(len(linux_modes), 15)
+        self.assertEqual(len(linux_modes), 18)
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
         linux_levels = {code for _, lvls in START_LEVEL_CATEGORIES for code, _ in lvls}
         self.assertEqual(len(linux_levels), 48)

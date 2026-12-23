@@ -489,8 +489,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not sys.platform.startswith("linux") and not a.print_config:
-        print("psycoopdx-server runs on Linux. On Windows or macOS, use Host Game with "
-              "'Dedicated Server' in the launcher.", file=sys.stderr)
+        print("psycoopdx-server runs on Linux. On Windows or macOS, start the multiplayer "
+              "starter with --server (docs/dedicated-server.md).", file=sys.stderr)
         return 2
 
     st = load_settings(a.config, {k: getattr(a, k) for k in

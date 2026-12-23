@@ -42,6 +42,7 @@ enum PsyCoopDXMain {
         }
 
         let args = CommandLine.arguments
+        if let file = Starter.serverArgument(args) { runServer(file, chosen: Starter.gameArgument(args)) }
         var join = Starter.joinArgument(args)
         var discordLaunch = Starter.isDiscordLaunch(args)
         if let link = catcher.link {
@@ -112,6 +113,38 @@ enum PsyCoopDXMain {
                 app.run()
             }
             exit(0)
+        }
+    }
+
+    /// Runs the game as a dedicated server until it's closed, and starts it again after a crash
+    static func runServer(_ file: URL, chosen: URL?) -> Never {
+        if gameIsRunning() {
+            alert("Psychonauts is already running", "Close it before you start a dedicated server.")
+            exit(1)
+        }
+        let settings = Starter.readServerFile(file)
+        let folder = ((settings["game_dir"] ?? "") as NSString).expandingTildeInPath
+        let named = folder.isEmpty ? nil : Starter.gameArgument(["", "--game-dir", folder])
+        let saved = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? ""
+        guard let game = GameFinder.known(given: chosen ?? named, saved: saved) else {
+            alert("Psychonauts wasn't found", "Open PsyCoopDX once and choose the macOS version of the game, or add --game-dir.")
+            exit(1)
+        }
+        let restarts = !["no", "false", "off", "0"].contains((settings["restart"] ?? "").lowercased())
+        var wait = 5.0
+        while true {
+            let started = Date()
+            switch Starter.startServer(appURL: game, file: file) {
+            case .failure(let error):
+                alert("Couldn't run the dedicated server", error.localizedDescription)
+                exit(1)
+            case .success(let process):
+                process.waitUntilExit()
+                if process.terminationStatus == 0 || !restarts { exit(0) }
+            }
+            if Date().timeIntervalSince(started) > 600 { wait = 5 }
+            RunLoop.main.run(until: Date().addingTimeInterval(wait))
+            wait = min(wait * 2, 120)
         }
     }
 
