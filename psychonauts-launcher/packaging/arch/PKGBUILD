@@ -13,6 +13,7 @@ optdepends=(
     'lib32-sdl2: native Wayland support via sdl12-compat'
     'gamescope: optional compositor for fullscreen scaling'
     'innoextract: unpack a GOG installer for the Recomp engine'
+    'unarchiver: unpack a GOG installer for the Recomp engine'
     'git: build the Recomp engine'
     'cmake: build the Recomp engine'
     'clang: build the Recomp engine'

@@ -72,6 +72,8 @@ jobs:
           cp -R build-sdl12-compat psychonauts-launcher/
           cd psychonauts-launcher
           ./scripts/build_linux_graphics.sh
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
           sh packaging/flatpak.sh
           sh packaging/deb.sh
           sh packaging/arch.sh

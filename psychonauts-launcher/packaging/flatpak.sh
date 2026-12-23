@@ -38,6 +38,33 @@ if [ -f "build-sdl12-compat/libSDL-1.2.so.0" ]; then
     cp -L "build-sdl12-compat/libSDL-1.2.so.0" "$lib/lib32/libSDL-1.2.so.0"
 fi
 
+# What a Recomp build needs, from the SDK. packaging/io.github.coreydwillis.PsychonautsLauncher.json lists the same sources
+if [ "${PSY_NO_RECOMP_TOOLS:-0}" != "1" ]; then
+    if ! flatpak info "org.gnome.Sdk//$runtime" >/dev/null 2>&1; then
+        echo "ERROR: install org.gnome.Sdk//$runtime first: flatpak install flathub org.gnome.Sdk//$runtime" >&2
+        exit 1
+    fi
+    sources=$PWD/$work/sources
+    mkdir -p "$sources/python"
+    fetch() { # <name> <sha256> <url>
+        curl -fsSL --retry 3 -o "$sources/$1" "$3"
+        echo "$2  $sources/$1" | sha256sum -c -
+    }
+    fetch sdl.tar.gz e9fff7467fb60f037e6708da18b25560649e4c63edc2a69bb871b960d9cbfbba https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz
+    fetch innoextract.tar.xz 008efe5011476ccc4aae17c3e22038b5a1bc5c7aad2b9d4d869537bf3874d21f https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-linux.tar.xz
+    fetch 7zip.tar.xz 4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4 https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz
+    fetch pefile.whl 76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl
+    fetch capstone.whl 273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e https://files.pythonhosted.org/packages/d1/39/17747862222bb062e86b501f1f148d5ff589b77908b080d30f7f085cbfb7/capstone-5.0.9-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+    mkdir "$sources/sdl" "$sources/innoextract" "$sources/7zip"
+    tar -xzf "$sources/sdl.tar.gz" -C "$sources/sdl" --strip-components=1
+    tar -xJf "$sources/innoextract.tar.xz" -C "$sources/innoextract" --strip-components=1
+    tar -xJf "$sources/7zip.tar.xz" -C "$sources/7zip"
+    unzip -q "$sources/pefile.whl" -d "$sources/python"
+    unzip -q "$sources/capstone.whl" -d "$sources/python"
+    flatpak build --filesystem="$PWD" "$app" sh "$PWD/packaging/recomp-tools.sh" /app/lib/recomp-tools \
+        "$sources/sdl" "$sources/innoextract" "$sources/7zip" "$sources/python"
+fi
+
 cp -R psychonauts_launcher psychonauts-launcher "$lib/"
 chmod +x "$lib/psychonauts-launcher"
 ln -s ../share/psychonauts-launcher/psychonauts-launcher "$files/bin/psychonauts-launcher"
@@ -96,13 +123,14 @@ PY
 #   - --device=dri provides GPU OpenGL acceleration without exposing raw host devices
 #   - --share=network is used strictly for GitHub Releases update checks and downloads, and for multiplayer
 #   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging,
+#     Downloads to find a GOG installer (read only),
 #     plus the multiplayer files and Discord's socket, for invites
 flatpak build-finish "$app" --command=psychonauts-launcher \
     --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
     --share=ipc --share=network \
     --device=dri --allow=multiarch \
     --env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu \
-    --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
+    --filesystem=xdg-download:ro --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
     --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psychonauts-launcher:create \
     --filesystem=~/.local/share/psycoopdx:create \

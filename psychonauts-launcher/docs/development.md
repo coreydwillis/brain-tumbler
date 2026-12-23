@@ -74,6 +74,7 @@ Every Linux package includes multiplayer, so build `build-linux32/libpsycoopdx.s
 
 - Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
 - Bundles a 32-bit `sdl12-compat` from `build-sdl12-compat/` if present. The release workflow builds this from pinned SDL2 and sdl12-compat sources.
+- Needs `org.gnome.Sdk//50` from Flathub, for the tools that build Recomp. Set `PSY_NO_RECOMP_TOOLS=1` to leave them out.
 - Validates the desktop and AppStream files.
 - Outputs `out/Brain_Tumbler_<version>_Linux.flatpak`.
 
