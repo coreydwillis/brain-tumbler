@@ -44,6 +44,8 @@ In the real game, 2.0.0-rc.1 started on Windows and Linux, and a game hosted on 
 
 GitHub's machines installed the app on Windows and Ubuntu, installed the Flatpak over 2.0.0-rc.1, and opened the app on a Mac. They pressed both buttons and started a stand-in for the game, which got the right settings and files.
 
+Those checks ran on builds of the same code. The finished files on this page weren't tried on a real Windows, Mac or Linux computer before they were published.
+
 ## Not tried in the real game
 
 - Linux and Mac playing together
