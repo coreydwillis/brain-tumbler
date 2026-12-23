@@ -271,6 +271,9 @@ def launch_recomp(
     source_path: Path,
     cache_home: Path | None = None,
     data_home: Path | None = None,
+    display_settings_ini: str | None = None,
+    env_overrides: dict[str, str] | None = None,
+    extra_args: list[str] | None = None,
 ) -> subprocess.Popen:
     bin_path = recomp_binary_path(cache_home)
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
@@ -284,4 +287,12 @@ def launch_recomp(
         raise ValueError("Choose a valid Windows Psychonauts folder or GOG offline installer first.")
     saves = recomp_save_dir(data_home)
     saves.mkdir(parents=True, exist_ok=True)
-    return subprocess.Popen([str(bin_path), str(runtime_game_dir), str(saves)], cwd=str(runtime_game_dir))
+    if display_settings_ini is not None:
+        (saves / "DisplaySettings.ini").write_text(display_settings_ini, encoding="utf-8")
+    env = os.environ.copy()
+    if env_overrides:
+        env.update(env_overrides)
+    cmd = [str(bin_path), str(runtime_game_dir), str(saves)]
+    if extra_args:
+        cmd.extend(extra_args)
+    return subprocess.Popen(cmd, cwd=str(runtime_game_dir), env=env)

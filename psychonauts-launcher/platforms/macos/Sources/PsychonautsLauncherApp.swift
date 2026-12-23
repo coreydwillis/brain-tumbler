@@ -3223,7 +3223,49 @@ struct ContentView: View {
                 return
             }
             do {
-                let pid = try RecompBuilder.launch(windowsSource: URL(fileURLWithPath: trimmed))
+                let b: (Bool) -> String = { $0 ? "true" : "false" }
+                let iniContent = [
+                    "[DisplaySettings]",
+                    "ScreenWidth=\(s.screen_width)",
+                    "ScreenHeight=\(s.screen_height)",
+                    "FullScreen=\(b(s.fullscreen))",
+                    "VSync=\(b(s.vsync))",
+                    "FSAA=\(b(s.fsaa))",
+                    "FSFX=\(b(s.fsfx))",
+                    "AdvancedShading=\(b(s.advanced_shading))",
+                    "Shadows=\(b(s.shadows))",
+                    String(format: "GammaCorrection=%.6f", s.gamma_correction),
+                    "",
+                ].joined(separator: "\n")
+
+                // Sync controls & camera fixes into any existing Recomp save profiles
+                _ = MacLauncherCore.applyProfileFixes(
+                    controls: controls,
+                    fixControllerSpin: fixes.fix_controller_spin,
+                    gameDir: RecompBuilder.saveDirURL().path
+                )
+
+                var envOverrides = enhancedGraphics.envVars()
+                envOverrides["SDL_GAMECONTROLLERCONFIG"] = MacLauncherCore.buildSDLGameControllerConfig(
+                    swapABXY: controls.controller_swap_abxy
+                )
+                if !controls.auto_level_camera_pitch {
+                    envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+                }
+                let tweaks = gameplay.tweakList(fixes: fixes)
+                if !tweaks.isEmpty {
+                    envOverrides["PSY_TWEAKS"] = tweaks
+                }
+                envOverrides["PSY_RECOMP_FULLSCREEN"] = s.fullscreen ? "1" : "0"
+                envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
+                envOverrides["PSY_RECOMP_GAMMA"] = String(format: "%.4f", s.gamma_correction)
+
+                let pid = try RecompBuilder.launch(
+                    windowsSource: URL(fileURLWithPath: trimmed),
+                    displaySettingsINI: iniContent,
+                    environmentOverrides: envOverrides,
+                    extraArgs: MacLauncherCore.splitShellArgs(extraArgs)
+                )
                 showToast("Launching Apple Silicon Psychonauts…")
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: pid) {

@@ -493,7 +493,12 @@ enum RecompBuilder {
         }
     }
 
-    static func launch(windowsSource: URL) throws -> pid_t {
+    static func launch(
+        windowsSource: URL,
+        displaySettingsINI: String? = nil,
+        environmentOverrides: [String: String] = [:],
+        extraArgs: [String] = []
+    ) throws -> pid_t {
         let bin = cachedBinaryURL()
         let saves = saveDirURL()
         guard FileManager.default.isExecutableFile(atPath: bin.path) else {
@@ -517,10 +522,19 @@ enum RecompBuilder {
             )
         }
         try FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
+        if let ini = displaySettingsINI {
+            let iniURL = saves.appendingPathComponent("DisplaySettings.ini")
+            try ini.write(to: iniURL, atomically: true, encoding: .utf8)
+        }
+        var env = ProcessInfo.processInfo.environment
+        for (k, v) in environmentOverrides {
+            env[k] = v
+        }
         let proc = Process()
         proc.executableURL = bin
-        proc.arguments = [runtimeGameDir.path, saves.path]
+        proc.arguments = [runtimeGameDir.path, saves.path] + extraArgs
         proc.currentDirectoryURL = runtimeGameDir
+        proc.environment = env
         try proc.run()
         return proc.processIdentifier
     }

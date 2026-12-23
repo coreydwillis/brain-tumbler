@@ -2009,22 +2009,64 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
 
     def _on_play(self) -> None:
+        self._save_from_ui()
+        self._save_launcher_opts()
+        self._save_controls_and_fixes()
+        self._save_enhanced_graphics()
+        self._save_gameplay()
         if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP and not self.cfg.get("multiplayer"):
             src = self.cfg.get("recomp_source", "")
             if not src:
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose a Windows Psychonauts folder or GOG offline installer first."))
                 return
             try:
-                recomp.launch_recomp(Path(src))
+                import shlex
+
+                s = self.settings
+                b = lambda v: "true" if v else "false"
+                ini_text = "\n".join([
+                    "[DisplaySettings]",
+                    f"ScreenWidth={s.screen_width}",
+                    f"ScreenHeight={s.screen_height}",
+                    f"FullScreen={b(s.fullscreen)}",
+                    f"VSync={b(s.vsync)}",
+                    f"FSAA={b(s.fsaa)}",
+                    f"FSFX={b(s.fsfx)}",
+                    f"AdvancedShading={b(s.advanced_shading)}",
+                    f"Shadows={b(s.shadows)}",
+                    f"GammaCorrection={s.gamma_correction:.6f}",
+                    "",
+                ])
+                recomp_saves = recomp.recomp_save_dir()
+                apply_profile_fixes(
+                    self.fixes,
+                    data_dir=recomp_saves,
+                    game_dir=None,
+                    controls=self.controls,
+                )
+                env_overrides: dict[str, str] = {}
+                if hasattr(self.enhanced_graphics, "to_env"):
+                    env_overrides.update(self.enhanced_graphics.to_env())
+                if not self.controls.auto_level_camera_pitch:
+                    env_overrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+                tweaks = self.gameplay.tweak_list(self.fixes) if hasattr(self.gameplay, "tweak_list") else ""
+                if tweaks:
+                    env_overrides["PSY_TWEAKS"] = tweaks
+                env_overrides["PSY_RECOMP_FULLSCREEN"] = "1" if s.fullscreen else "0"
+                env_overrides["PSY_RECOMP_VSYNC"] = "1" if s.vsync else "0"
+                env_overrides["PSY_RECOMP_GAMMA"] = f"{s.gamma_correction:.4f}"
+                raw_args = (self.cfg.get("extra_args") or "").strip()
+                extra_list = shlex.split(raw_args) if raw_args else []
+                recomp.launch_recomp(
+                    Path(src),
+                    display_settings_ini=ini_text,
+                    env_overrides=env_overrides,
+                    extra_args=extra_list,
+                )
                 self.toast_overlay.add_toast(Adw.Toast.new("Launching Linux Recomp (Vulkan)…"))
             except Exception as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
             return
-        self._save_from_ui()
-        self._save_launcher_opts()
-        self._save_controls_and_fixes()
-        self._save_enhanced_graphics()
-        self._save_gameplay()
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
