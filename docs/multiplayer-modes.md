@@ -94,7 +94,9 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found or infected.
 
 ### Mode Settings
-The host can change these with `/modeset <name> <value>` or on the **Host** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back.
+The host can change these with `/modeset <name> <value>` or on the **Host** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back. Changes made in a game last until it ends.
+
+To keep a setting, change it before hosting in **Host > Rules**.
 
 | Setting | Mode | What It Changes | Normal | Range |
 |---|---|---|---|---|
@@ -112,7 +114,7 @@ The host can change these with `/modeset <name> <value>` or on the **Host** page
 Distances are in game units, with 100 to a metre.
 
 ### Game Modes From Mods
-A mod can add its own game modes. They appear in the mode list with the built-in ones, and only the host needs the mod. See the [Modding API](modding-api.md#game-modes).
+A mod can add its own game modes. They appear in the mode list with the built-in ones, and only the host needs the mod. The Party Playlist includes the ones with a time limit when there are enough players. `/playlist skip <id>` leaves one out. See the [Modding API](modding-api.md#game-modes).
 
 ### During a Round
 - **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.

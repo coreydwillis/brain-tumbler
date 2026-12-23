@@ -22,6 +22,9 @@ character = raz
 ;   hot_potato | bounty_hunt | battle_royale
 gamemode = freeroam
 
+; A setting of one mode, as /modeset has it, with modeset_ in front (host only). docs/multiplayer-modes.md lists them
+; modeset_potato_fuse = 20
+
 ; Whether enemies and bosses attack players. Without this line, they do in every mode but Free-Roam Hangout
 ; enemies_attack = true
 
