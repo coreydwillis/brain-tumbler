@@ -86,6 +86,12 @@ struct RecompBuildProgress: Equatable, Sendable {
             next = RecompBuildProgress(fraction: max(current.fraction, 0.38), stage: "Installing Python dependencies…")
         } else if trimmed.hasPrefix("Translating ") {
             next = RecompBuildProgress(fraction: max(current.fraction, 0.42), stage: "Translating Psychonauts.exe into C…")
+        } else if trimmed.hasPrefix("Translated "), trimmed.hasSuffix("%"),
+                  let pct = Int(trimmed.dropFirst("Translated ".count).dropLast()), (0...100).contains(pct) {
+            next = RecompBuildProgress(
+                fraction: max(current.fraction, 0.42 + 0.08 * (Double(pct) / 100.0)),
+                stage: "Translating Psychonauts.exe into C…"
+            )
         } else if trimmed.contains("Configuring and building native binary") {
             next = RecompBuildProgress(fraction: max(current.fraction, 0.50), stage: "Configuring native CMake build (SDL3)…")
         } else if trimmed.contains("Built native recomp binary") {
@@ -236,6 +242,28 @@ enum RecompBuilder {
         let unfinished = cachedBinaryURL(appSupport: appSupport).appendingPathExtension("new")
         for item in [decompRepoURL(caches: caches), toolsRootURL(caches: caches), unfinished]
         where FileManager.default.fileExists(atPath: item.path) {
+            try FileManager.default.removeItem(at: item)
+        }
+    }
+
+    static func hasEarlierWork(caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()) -> Bool {
+        hasBuildCache(caches: caches) || [
+            cachedBinaryURL(appSupport: appSupport), buildCommitURL(appSupport: appSupport),
+            extractedGameDataURL(appSupport: appSupport),
+        ].contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Deletes everything earlier builds made: the build cache, the finished build and the unpacked
+    /// GOG files. Saves stay, and so does the copy of the game that `source` points to.
+    static func deleteEarlierWork(
+        source: URL?, caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()
+    ) throws {
+        try clearBuildCache(caches: caches, appSupport: appSupport)
+        var items = [cachedBinaryURL(appSupport: appSupport), buildCommitURL(appSupport: appSupport)]
+        let gameData = extractedGameDataURL(appSupport: appSupport)
+        let kept = (source?.resolvingSymlinksInPath().path ?? "") + "/"
+        if !kept.hasPrefix(gameData.resolvingSymlinksInPath().path + "/") { items.append(gameData) }
+        for item in items where FileManager.default.fileExists(atPath: item.path) {
             try FileManager.default.removeItem(at: item)
         }
     }

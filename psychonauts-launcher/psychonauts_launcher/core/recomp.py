@@ -115,6 +115,26 @@ def clear_build_cache(cache_home: Path | None = None) -> None:
     recomp_binary_path(cache_home).with_name("psychonauts.new").unlink(missing_ok=True)
 
 
+def has_earlier_work(cache_home: Path | None = None, data_home: Path | None = None) -> bool:
+    return any(path.exists() for path in (
+        decomp_repo_dir(cache_home), recomp_binary_path(cache_home), build_commit_path(cache_home),
+        extracted_game_data_dir(data_home),
+    ))
+
+
+def delete_earlier_work(
+    source_path: Path | None, cache_home: Path | None = None, data_home: Path | None = None
+) -> None:
+    """Delete everything earlier builds made: the build cache, the finished build and the unpacked GOG
+    files. Saves stay, and so does the copy of the game that source_path points to."""
+    clear_build_cache(cache_home)
+    recomp_binary_path(cache_home).unlink(missing_ok=True)
+    build_commit_path(cache_home).unlink(missing_ok=True)
+    game_data = extracted_game_data_dir(data_home)
+    if game_data.exists() and not (source_path and source_path.resolve().is_relative_to(game_data.resolve())):
+        shutil.rmtree(game_data)
+
+
 def extracted_game_data_dir(data_home: Path | None = None) -> Path:
     base = data_home if data_home is not None else default_data_home()
     return base / "brain-tumbler" / "game-data"
@@ -267,6 +287,10 @@ def parse_build_progress(line: str, current: tuple[float, str]) -> tuple[float, 
         return (max(frac, 0.38), "Installing Python dependencies...")
     if text.startswith("Translating "):
         return (max(frac, 0.42), "Translating Psychonauts.exe into C...")
+    if text.startswith("Translated ") and text.endswith("%"):
+        num = text[len("Translated "):-1]
+        if num.isdigit() and int(num) <= 100:
+            return (max(frac, 0.42 + 0.08 * (int(num) / 100.0)), "Translating Psychonauts.exe into C...")
     if "Configuring and building native binary" in text:
         return (max(frac, 0.50), "Configuring native CMake build (SDL3)...")
     if "Built native recomp binary" in text:

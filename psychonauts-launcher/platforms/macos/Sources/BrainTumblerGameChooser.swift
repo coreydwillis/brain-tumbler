@@ -16,6 +16,7 @@ struct BrainTumblerGameChooserView: View {
     let recompBuildLog: String
     let isCancellingRecomp: Bool
     let hasRecompBuildCache: Bool
+    let hasEarlierRecompWork: Bool
     let recompStatusIcon: String
     let recompStatusColor: Color
     let recompStatusText: String
@@ -24,6 +25,7 @@ struct BrainTumblerGameChooserView: View {
     let onBuildRecomp: () -> Void
     let onCancelRecomp: () -> Void
     let onClearRecompCache: () -> Void
+    let onStartFreshRecomp: (Bool) -> Void
     let onBack: () -> Void
 
     private static let bgTop = Color(red: 0x0f / 255.0, green: 0x17 / 255.0, blue: 0x2a / 255.0)
@@ -181,8 +183,11 @@ struct BrainTumblerGameChooserView: View {
                 progress: recompBuildProgress,
                 log: recompBuildLog,
                 hasBuildCache: hasRecompBuildCache,
+                hasEarlierWork: hasEarlierRecompWork,
+                canBuild: recompReadiness.canBuild,
                 onCancel: onCancelRecomp,
-                onClearCache: onClearRecompCache
+                onClearCache: onClearRecompCache,
+                onStartFresh: onStartFreshRecomp
             )
             .foregroundStyle(Self.textPrimary)
             .tint(Self.goldAccent)

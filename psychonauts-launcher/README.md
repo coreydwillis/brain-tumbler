@@ -122,7 +122,7 @@ On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Dis
 - On Linux, building needs `git`, `cmake` and `clang`, plus `innoextract` for a GOG installer. The .deb installs `innoextract` by default. The Flatpak has no compiler, so it can't build Recomp.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
 - Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Caches/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
-- **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. When a launcher update brings a newer engine, the launcher tells you to rebuild.
+- **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build and the unpacked GOG files, and can build again right after. It keeps your saves and your own copy of the game. When a launcher update brings a newer engine, the launcher tells you to rebuild.
 - Apple Silicon Recomp currently launches standalone (single-player) while multiplayer hooks for the recompiled engine are in progress.
 
 ## Documentation

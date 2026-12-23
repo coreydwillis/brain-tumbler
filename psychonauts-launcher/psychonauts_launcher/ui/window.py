@@ -343,6 +343,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_clear_btn.connect("clicked", lambda *_: self._clear_recomp_cache())
         self.recomp_cache_row.add_suffix(self.recomp_clear_btn)
         engine_group.add(self.recomp_cache_row)
+
+        self.recomp_fresh_row = Adw.ActionRow(
+            title="Start Fresh",
+            subtitle="Still not working after a rebuild? This deletes everything earlier builds made. Your saves and your own copy of the game stay.",
+        )
+        self.recomp_fresh_btn = Gtk.Button(label="Start Fresh…", valign=Gtk.Align.CENTER)
+        self.recomp_fresh_btn.connect("clicked", lambda *_: self._ask_start_fresh())
+        self.recomp_fresh_row.add_suffix(self.recomp_fresh_btn)
+        engine_group.add(self.recomp_fresh_row)
         launch_page.add(engine_group)
         self._refresh_recomp_ui()
 
@@ -1237,7 +1246,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if mode == recomp.EngineMode.RECOMP:
             r = self._recomp_readiness
-            if r.can_launch:
+            if self._recomp_building:
+                self.home_status_title.set_label("Building Linux Recomp")
+            elif r.can_launch:
                 self.home_status_title.set_label("Ready to play")
                 self.home_status_sub.set_label(f"Linux Recomp (Vulkan) ready · {self.cfg.get('recomp_source', '')}")
             else:
@@ -1317,6 +1328,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_progress_bar.set_visible(is_recomp and self._recomp_building)
         self.recomp_build_btn.set_visible(not self._recomp_building)
         self.recomp_cache_row.set_visible(is_recomp and not self._recomp_building and recomp.decomp_repo_dir().exists())
+        self.recomp_fresh_row.set_visible(is_recomp and not self._recomp_building and recomp.has_earlier_work())
         self.recomp_log_row.set_visible(is_recomp and (self._recomp_building or self.recomp_log_view.get_buffer().get_char_count() > 0))
         src_text = self.cfg.get("recomp_source", "")
         self.recomp_source_row.set_subtitle(
@@ -1361,9 +1373,29 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle("No supported Steam/GOG Psychonauts.exe found in the selected folder.")
             self.recomp_build_btn.set_sensitive(False)
 
-    def _build_recomp(self) -> None:
+    def _ask_start_fresh(self) -> None:
+        dlg = Adw.AlertDialog(
+            heading="Start Fresh?",
+            body=(
+                "This deletes the finished build, the downloaded source, the compiled files and the unpacked "
+                "GOG files. The next build takes longer. Your saves and your own copy of the game stay."
+            ),
+        )
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("delete", "Delete Only")
+        dlg.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+        if self._recomp_readiness.can_build:
+            dlg.add_response("rebuild", "Delete and Rebuild")
+            dlg.set_response_appearance("rebuild", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+        dlg.connect("response", lambda _d, answer: self._build_recomp(fresh=answer) if answer != "cancel" else None)
+        dlg.present(self)
+
+    def _build_recomp(self, fresh: str = "") -> None:
+        """Builds. With fresh, deletes what earlier builds made first, and with "delete" only does that."""
         src_text = self.cfg.get("recomp_source", "")
-        if not src_text or self._recomp_building:
+        if self._recomp_building or not (src_text or fresh == "delete"):
             return
         self._recomp_building = True
         job = self._recomp_job = recomp.BuildJob()
@@ -1373,12 +1405,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_progress_bar.set_fraction(0.02)
         self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
         self._refresh_recomp_ui()
+        self._refresh_home_status()
 
         def update_progress(frac: float, stage: str) -> bool:
             pct = int(round(max(0.0, min(1.0, frac)) * 100))
             self.recomp_progress_bar.set_fraction(max(0.0, min(1.0, frac)))
             self.recomp_progress_bar.set_text(f"{stage} ({pct}%)")
             self.recomp_status_row.set_subtitle(stage)
+            self.home_status_sub.set_label(f"{stage} ({pct}%)")
             return False
 
         def add_log(line: str) -> bool:
@@ -1393,6 +1427,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         def worker() -> None:
             try:
+                if fresh:
+                    GLib.idle_add(update_progress, 0.0, "Deleting earlier build files...")
+                    recomp.delete_earlier_work(Path(src_text) if src_text else None)
+                if fresh == "delete" or job.cancelled:
+                    GLib.idle_add(done, fresh == "delete", "Build cancelled.")
+                    return
                 ok, msg = recomp.build_recomp_local(
                     Path(src_text),
                     on_log=lambda line: GLib.idle_add(add_log, line),
@@ -1407,7 +1447,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self._recomp_building = False
             self._refresh_recomp_ui()
             self._refresh_home_status()
-            text = "Linux Recomp build finished!" if ok else msg if job.cancelled else f"Build failed: {msg}"
+            if ok:
+                text = "Earlier build files deleted." if fresh == "delete" else "Linux Recomp build finished!"
+            else:
+                text = msg if job.cancelled else f"Build failed: {msg}"
             self.toast_overlay.add_toast(Adw.Toast.new(text))
             return False
 

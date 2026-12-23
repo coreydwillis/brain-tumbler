@@ -1,16 +1,21 @@
 import SwiftUI
 
-/// What a Recomp build is doing: its progress with Cancel, its log, and the build cache. Shown on
-/// the Launch tab and in Choose Your Game.
+/// What a Recomp build is doing: its progress with Cancel, its log, and ways to delete
+/// earlier work. Shown on the Launch tab and in Choose Your Game.
 struct RecompBuildDetails: View {
     let isBuilding: Bool
     let isCancelling: Bool
     let progress: RecompBuildProgress
     let log: String
     let hasBuildCache: Bool
+    let hasEarlierWork: Bool
+    let canBuild: Bool
     let onCancel: () -> Void
     let onClearCache: () -> Void
+    /// Deletes everything earlier builds made, then builds again if true
+    let onStartFresh: (Bool) -> Void
     @State private var showLog = false
+    @State private var askStartFresh = false
 
     var body: some View {
         if isBuilding {
@@ -52,6 +57,26 @@ struct RecompBuildDetails: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Clear Build Cache", action: onClearCache)
+            }
+        }
+
+        if hasEarlierWork && !isBuilding {
+            HStack {
+                Text("Still not working after a rebuild? Start Fresh deletes everything earlier builds made. Your saves and your own copy of the game stay.")
+                    .font(.caption)
+                    .opacity(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Start Fresh…") { askStartFresh = true }
+            }
+            .alert("Start fresh?", isPresented: $askStartFresh) {
+                if canBuild {
+                    Button("Delete and Rebuild", role: .destructive) { onStartFresh(true) }
+                }
+                Button("Delete Only", role: .destructive) { onStartFresh(false) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This deletes the finished build, the downloaded source and tools, the compiled files and the unpacked GOG files. The next build takes longer. Your saves and your own copy of the game stay.")
             }
         }
     }
