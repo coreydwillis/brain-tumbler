@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds a native Debian/Ubuntu/Linux Mint .deb package:
-#   out/Psychonauts_Launcher_<version>_Linux_amd64.deb
+#   out/Brain_Tumbler_<version>_Linux_amd64.deb
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -58,7 +58,7 @@ installed_size=$(du -sk "$root/usr" | awk '{print $1}')
 
 cat > "$root/DEBIAN/control" <<EOF
 Package: $pkg
-Version: $version
+Version: $(echo "$version" | tr - "~")
 Section: games
 Priority: optional
 Architecture: amd64
@@ -101,7 +101,7 @@ EOF
 chmod 0755 "$root/DEBIAN/postrm"
 
 mkdir -p out
-out_deb="out/Psychonauts_Launcher_${version}_Linux_amd64.deb"
+out_deb="out/Brain_Tumbler_${version}_Linux_amd64.deb"
 dpkg-deb --build --root-owner-group "$root" "$out_deb"
 rm -rf "$work"
 dpkg-deb --info "$out_deb"

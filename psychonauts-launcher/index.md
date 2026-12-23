@@ -54,7 +54,7 @@ description: "Fix resolution, camera, controller and graphics problems in the or
 <div class="card-grid">
   <a class="card" href="{{ site.releases_url }}">
     <h3>Windows</h3>
-    <p>Run <code>Psychonauts_Launcher_&lt;version&gt;_Windows_Setup.exe</code>.</p>
+    <p>Run <code>Brain_Tumbler_&lt;version&gt;_Windows_Setup.exe</code>.</p>
   </a>
   <a class="card" href="{{ site.releases_url }}">
     <h3>Linux &amp; Steam Deck</h3>
@@ -62,7 +62,7 @@ description: "Fix resolution, camera, controller and graphics problems in the or
   </a>
   <a class="card" href="{{ site.releases_url }}">
     <h3>Mac</h3>
-    <p>Open <code>Psychonauts_Launcher_&lt;version&gt;_macOS.dmg</code> and drag the app to Applications. Needs macOS 14 or later.</p>
+    <p>Open <code>Brain_Tumbler_&lt;version&gt;_macOS.dmg</code> and drag the app to Applications. Needs macOS 14 or later.</p>
   </a>
 </div>
 

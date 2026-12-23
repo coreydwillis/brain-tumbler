@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds out/Psychonauts_Launcher_<version>_Linux.flatpak
+# Builds out/Brain_Tumbler_<version>_Linux.flatpak
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -123,7 +123,7 @@ flatpak build-finish "$app" --command=psychonauts-launcher \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
 
 flatpak build-export "$work/repo" "$app" stable
-flatpak build-bundle "$work/repo" "out/Psychonauts_Launcher_${version}_Linux.flatpak" "$id" stable \
+flatpak build-bundle "$work/repo" "out/Brain_Tumbler_${version}_Linux.flatpak" "$id" stable \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 rm -rf "$work"
 ls -lh out/*.flatpak

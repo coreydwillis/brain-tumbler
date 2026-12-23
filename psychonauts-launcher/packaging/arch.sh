@@ -6,12 +6,14 @@ set -eu
 cd "$(dirname "$0")/.."
 
 version=$(python3 -c "import psychonauts_launcher; print(psychonauts_launcher.VERSION)")
+# A pkgver can't have a dash. 2.0.0beta.1 still counts as older than 2.0.0.
+pkgver=$(echo "$version" | tr -d -)
 mkdir -p out
 
 build_native() {
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    sed -e "s/^pkgver=.*/pkgver=${version}/" \
+    sed -e "s/^pkgver=.*/pkgver=${pkgver}/" \
         -e "s/^source=.*/source=()/" \
         -e "s/^sha256sums=.*/sha256sums=()/" \
         packaging/arch/PKGBUILD > "$work/PKGBUILD"
@@ -24,7 +26,7 @@ if command -v makepkg >/dev/null 2>&1; then
     build_native
 elif command -v docker >/dev/null 2>&1; then
     docker run --rm \
-        -e "PKGVER=${version}" \
+        -e "PKGVER=${pkgver}" \
         -v "$(cd .. && pwd):/repo:ro" \
         -v "$PWD/out:/out" \
         archlinux:base-devel \

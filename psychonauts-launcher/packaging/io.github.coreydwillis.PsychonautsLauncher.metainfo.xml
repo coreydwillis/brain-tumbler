@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.0-beta.1" type="development" date="2026-12-23">
+      <description>
+        <p>Psychonauts Launcher is now Brain Tumbler, with multiplayer included. Bug fixes and better graphics are on from the start, and the screen size and button prompts are set for you.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-21">
       <description>
         <p>On Windows, the game no longer shows controller prompts when no controller is connected. The launcher now has the same tabs and layout on Windows, macOS and Linux.</p>
