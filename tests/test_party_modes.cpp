@@ -32,6 +32,9 @@ struct Game final : EngineAdapter {
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
     std::string locked;            // the last map lock sent
+    std::vector<std::string> ghosts; // who was sent as out
+    std::string elim_rule;
+    int emotes = 0;
     bool ready = true;
     PlayerState state{};
 
@@ -50,6 +53,9 @@ struct Game final : EngineAdapter {
     std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
+        if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
+        if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
+        if (code.find("__psycoop_local_emote_fx(") != std::string::npos) ++emotes;
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
         return true;
     }
@@ -1720,6 +1726,125 @@ void test_laps_and_late_joiners(Lobby& lobby) {
     lobby.spread_out();
 }
 
+// Players who are out die, become ghosts, and come back 3 seconds before the next round.
+void test_ghosts_and_winner(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    std::array<GameModeFxState, 4> fx;
+    lobby.spread_out();
+    for (std::size_t i = 0; i < 4; ++i) lobby.game[i].state.position.y = i == 0 ? 2000.0f : 0.0f;
+    lobby.run();
+    const auto effects = [&] {
+        lobby.run();
+        for (std::size_t i = 0; i < 4; ++i) {
+            lobby.game[i].ghosts.clear();
+            tick_gamemode_effects(lobby.net[i], gm, lobby.game[i], fx[i]);
+        }
+    };
+    const auto sent = [&](std::size_t i, const std::string& call) {
+        for (const auto& g : lobby.game[i].ghosts) {
+            if (g.find(call) != std::string::npos) return true;
+        }
+        return false;
+    };
+    const auto later = [&](std::chrono::milliseconds by) {
+        for (auto& f : fx) {
+            for (auto& t : f.out_since) if (t != std::chrono::steady_clock::time_point{}) t -= by;
+            f.cheer_since -= by;
+        }
+    };
+
+    gm.start_floor_is_lava(host, nullptr, "", 300.0f);
+    gm.tick(host, 0.04f);
+    effects();
+    for (std::size_t i = 0; i < 4; ++i) REQUIRE(lobby.game[i].ghosts.empty());
+
+    // Player 1 is out: they die first, and the others see the ghost once that has played
+    host.session().player_sync_table(1).set("isCaught", true);
+    effects();
+    REQUIRE(sent(1, "set_ghost(1, 0)") && fx[1].controls_paused == false);
+    REQUIRE(!sent(0, "set_puppet_ghost(1") && !sent(2, "set_ghost(1"));
+    effects();
+    REQUIRE(lobby.game[1].ghosts.empty() && fx[1].controls_paused);
+    later(std::chrono::milliseconds(2100));
+    effects();
+    REQUIRE(sent(0, "set_puppet_ghost(1, 1)") && sent(2, "set_puppet_ghost(1, 1)") && !fx[1].controls_paused);
+    // A level change wipes the game's scripts. They're a ghost again, without dying again.
+    fx[1].last_synced_level = "MMI1";
+    effects();
+    REQUIRE(sent(1, "set_ghost(1, 1)"));
+
+    // The others go too. Player 0 wins, celebrates, and the rest count down.
+    host.session().player_sync_table(2).set("isCaught", true);
+    host.session().player_sync_table(3).set("isCaught", true);
+    gm.tick(host, 0.04f);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winnerSlots") == ",0,");
+    effects();
+    REQUIRE(!sent(1, "set_ghost(0)") && sent(2, "set_ghost(1, 0)") && !sent(0, "set_ghost("));
+    REQUIRE(lobby.game[0].elim_rule == "__psycoop_elim_rule = 2");
+    REQUIRE(build_mode_hud_panel(lobby.net[1], gm).role_banner == "BACK IN 7");
+    REQUIRE(build_mode_hud_panel(host, gm).role_banner.find("YOU WON") == 0);
+    lobby.game[0].emotes = lobby.game[1].emotes = 0;
+    later(std::chrono::milliseconds(800));
+    effects();
+    REQUIRE(lobby.game[0].emotes == 1);
+    later(std::chrono::milliseconds(3000));
+    effects();
+    REQUIRE(lobby.game[0].emotes == 2);
+    effects();
+    REQUIRE(lobby.game[0].emotes == 2 && lobby.game[1].emotes == 0);
+    while (lobby.global("timer") > 4) gm.tick(host, 0.5f);
+    effects();
+    REQUIRE(!sent(1, "set_ghost(0)"));
+    while (lobby.global("timer") > 3) gm.tick(host, 0.5f);
+    effects();
+    REQUIRE(gm.round_state(host) == RoundState::Ended);
+    REQUIRE(sent(1, "set_ghost(0)") && sent(2, "set_ghost(0)") && sent(0, "set_puppet_ghost(1, 0)"));
+
+    // The next round clears it all
+    for (auto& g : lobby.game) g.state.position.y = 2000.0f;
+    lobby.run();
+    while (gm.round_state(host) == RoundState::Ended) gm.tick(host, 0.5f);
+    effects();
+    REQUIRE(lobby.text("winnerSlots").empty() && lobby.game[0].elim_rule == "__psycoop_elim_rule = 0");
+    REQUIRE(!sent(1, "set_ghost(1"));
+
+    // Stopping the round, or being frozen in Freeze Tag, isn't being out
+    host.session().player_sync_table(1).set("isCaught", true);
+    effects();
+    REQUIRE(sent(1, "set_ghost(1, 0)"));
+    gm.stop_round(host, nullptr);
+    effects();
+    REQUIRE(sent(1, "set_ghost(0)"));
+    gm.start_freeze_tag(host, nullptr, "", 60.0f);
+    host.session().player_sync_table(1).set("isCaught", true);
+    effects();
+    REQUIRE(!sent(1, "set_ghost(1"));
+    gm.stop_round(host, nullptr);
+
+    // Only in Battle Royale does losing all health put you out
+    gm.start_battle_royale(host, nullptr, "", 300.0f);
+    for (int t = 0; t < 40 && gm.round_state(host) != RoundState::Active; ++t) gm.tick(host, 0.5f);
+    effects();
+    REQUIRE(gm.round_state(host) == RoundState::Active && lobby.game[1].elim_rule == "__psycoop_elim_rule = 1");
+    gm.stop_round(host, nullptr);
+
+    // A Seeker doesn't see ghosts, because one over a hiding place would give it away
+    gm.set_random_roles(false);
+    gm.start_hide_and_seek(host, nullptr);
+    for (int t = 0; t < 200 && gm.round_state(host) != RoundState::Active; ++t) gm.tick(host, 0.5f);
+    REQUIRE(lobby.flag(0, "isSeeker") && !lobby.flag(2, "isSeeker"));
+    host.session().player_sync_table(1).set("isCaught", true);
+    effects();
+    later(std::chrono::milliseconds(2100));
+    effects();
+    REQUIRE(sent(0, "set_puppet_ghost(1, 2)") && sent(2, "set_puppet_ghost(1, 1)"));
+    gm.stop_round(host, nullptr);
+    for (auto& g : lobby.game) g.state.position.y = 0.0f;
+    lobby.spread_out();
+    effects();
+}
+
 int main() {
     test_hangout_to_story();
     test_lava_surface();
@@ -1731,6 +1856,7 @@ int main() {
     test_battle_royale(lobby);
     test_knockout_credit(lobby);
     test_leaving_the_arena(lobby);
+    test_ghosts_and_winner(lobby);
     test_boss_without_host(lobby);
     test_party_deck(lobby);
     test_matches_and_results(lobby);
