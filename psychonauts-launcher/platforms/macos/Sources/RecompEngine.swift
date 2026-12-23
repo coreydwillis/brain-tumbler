@@ -108,10 +108,52 @@ enum RecompBuilder {
         sha256(of: file) == expectedWindowsExeSHA256
     }
 
+    static func isAppleSiliconHost() -> Bool {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/sysctl")
+        proc.arguments = ["-n", "hw.optional.arm64"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return out == "1"
+        } catch {
+            #if arch(arm64)
+            return true
+            #else
+            return false
+            #endif
+        }
+    }
+
+    static func binaryHasArm64Slice(_ binary: URL) -> Bool {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/lipo")
+        proc.arguments = ["-archs", binary.path]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            guard proc.terminationStatus == 0 else { return false }
+            let archs = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+                .split(whereSeparator: \.isWhitespace).map(String.init) ?? []
+            return archs.contains("arm64")
+        } catch {
+            return false
+        }
+    }
+
     static func readiness(windowsGameDir: URL?) -> RecompReadiness {
         let bin = cachedBinaryURL()
         let saves = saveDirURL()
         let hasBin = FileManager.default.isExecutableFile(atPath: bin.path)
+            && (!isAppleSiliconHost() || binaryHasArm64Slice(bin))
         let hasExe: Bool
         if let dir = windowsGameDir, let exe = windowsExe(in: dir) {
             hasExe = isSupportedWindowsExe(exe)
@@ -155,15 +197,15 @@ enum RecompBuilder {
             echo "Fetching pinned psychonauts-decomp commit $DECOMP_COMMIT..."
             git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"
             git -C "$DECOMP_DIR" checkout --force FETCH_HEAD
-            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = "1" ]; then
-                echo "Building native arm64 Apple Silicon binary..."
-                /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$GAME_DIR" "$OUT_BIN"
-                if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
-                    echo "Error: expected arm64 binary at $OUT_BIN" >&2
-                    exit 1
-                fi
-            else
-                bash "$DECOMP_DIR/recomp/build_recomp.sh" "$GAME_DIR" "$OUT_BIN"
+            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" != "1" ]; then
+                echo "Error: Apple Silicon Recomp requires an Apple Silicon (arm64) Mac." >&2
+                exit 1
+            fi
+            echo "Building native arm64 Apple Silicon binary..."
+            /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$GAME_DIR" "$OUT_BIN"
+            if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
+                echo "Error: expected arm64 binary at $OUT_BIN" >&2
+                exit 1
             fi
             """
 
