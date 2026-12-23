@@ -1075,28 +1075,32 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         import math
         if multi:
             cr.set_source_rgb(0x06 / 255.0, 0x19 / 255.0, 0x1d / 255.0)
-            s = min(width / 330.0, height / 120.0)
+            s = min(width / 314.0, height / 104.0)
+            ox = (width - 304.0 * s) / 2.0 - 4.0 * s
+            oy = (height - 96.0 * s) / 2.0 - 16.0 * s
             cr.set_line_width(9.0 * s)
             for cx1, cx2, cy, ls, rs in ((46, 94, 38, 4, 118), (218, 266, 38, 176, 290), (132, 180, 90, 90, 204)):
-                cr.move_to(ls * s, cy * s)
-                cr.line_to((ls + 18) * s, cy * s)
-                cr.move_to(rs * s, cy * s)
-                cr.line_to((rs + 18) * s, cy * s)
+                cr.move_to(ox + ls * s, oy + cy * s)
+                cr.line_to(ox + (ls + 18) * s, oy + cy * s)
+                cr.move_to(ox + rs * s, oy + cy * s)
+                cr.line_to(ox + (rs + 18) * s, oy + cy * s)
                 cr.stroke()
                 for cx in (cx1, cx2):
-                    cr.arc(cx * s, cy * s, 22 * s, 0, 2 * math.pi)
+                    cr.arc(ox + cx * s, oy + cy * s, 22 * s, 0, 2 * math.pi)
                     cr.stroke()
         else:
             cr.set_source_rgb(0x1c / 255.0, 0x16 / 255.0, 0x08 / 255.0)
-            s = min(width / 240.0, height / 120.0)
+            s = min(width / 156.0, height / 60.0)
+            ox = (width - 148.0 * s) / 2.0 - 4.0 * s
+            oy = (height - 50.0 * s) / 2.0 - 35.0 * s
             cr.set_line_width(9.0 * s)
-            cr.move_to(4 * s, 60 * s)
-            cr.line_to(26 * s, 60 * s)
-            cr.move_to(130 * s, 60 * s)
-            cr.line_to(152 * s, 60 * s)
+            cr.move_to(ox + 4 * s, oy + 60 * s)
+            cr.line_to(ox + 26 * s, oy + 60 * s)
+            cr.move_to(ox + 130 * s, oy + 60 * s)
+            cr.line_to(ox + 152 * s, oy + 60 * s)
             cr.stroke()
             for cx in (50, 106):
-                cr.arc(cx * s, 60 * s, 25 * s, 0, 2 * math.pi)
+                cr.arc(ox + cx * s, oy + 60 * s, 25 * s, 0, 2 * math.pi)
                 cr.stroke()
 
     def _build_home_page(self) -> Gtk.Widget:
@@ -1135,9 +1139,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             btn.set_size_request(-1, 260)
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
             art = Gtk.DrawingArea()
-            art.set_content_width(240 if multi else 180)
+            art.set_content_width(240 if multi else 160)
             art.set_content_height(90)
-            art.set_halign(Gtk.Align.START)
+            art.set_halign(Gtk.Align.CENTER)
+            art.set_valign(Gtk.Align.CENTER)
+            art.set_vexpand(True)
             art.set_draw_func(lambda a, cr, w, h, m=multi: self._draw_goggles(a, cr, w, h, m))
             box.append(art)
             text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, vexpand=True, valign=Gtk.Align.END)
