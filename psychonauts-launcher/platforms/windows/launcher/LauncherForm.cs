@@ -1524,7 +1524,7 @@ namespace PsychonautsLauncher
                         else if (manual)
                         {
                             statusLabel.Text = "You are up to date (v" + ProductInfo.Version + ").";
-                            MessageDialog.Show(this, ProductInfo.Name, "Psychonauts Launcher v" + ProductInfo.Version + " is up to date.", Severity.Success);
+                            MessageDialog.Show(this, ProductInfo.Name, ProductInfo.Name + " " + ProductInfo.Version + " is up to date.", Severity.Success);
                         }
                     }));
                 }

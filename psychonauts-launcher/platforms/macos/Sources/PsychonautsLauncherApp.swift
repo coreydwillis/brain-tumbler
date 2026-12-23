@@ -2243,7 +2243,7 @@ struct ContentView: View {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.title3)
                                 .foregroundStyle(Color.accentColor)
-                            Text("Psychonauts Launcher \(upd.tag) is available.")
+                            Text("Brain Tumbler \(upd.tag) is available.")
                                 .font(.subheadline.weight(.medium))
                             Spacer()
                             if upd.canSelfInstall {
@@ -3325,7 +3325,7 @@ struct ContentView: View {
                 await MainActor.run {
                     availableUpdate = info
                     if info == nil && manual {
-                        showToast("Psychonauts Launcher is up to date.")
+                        showToast("Brain Tumbler is up to date.")
                     }
                 }
             } catch {
