@@ -1,5 +1,6 @@
 // Capture the Brain and Psi-Ball Dodgeball, and the round handling the newer modes share.
 #include "mods/gamemode_helpers.h"
+#include "mods/world_registry.h"
 
 namespace psycoop {
 
@@ -188,7 +189,7 @@ void GameModeManager::tick_capture_brain(CoopNetworkManager& net, float dt_secon
     const auto& players = net.session().network_players();
     const std::string arena = play_level(net);
     const auto playing = [&](std::uint8_t p) {
-        return mode_player(net, p) && net.has_player_state(p) && (arena.empty() || players[p].level_code == arena);
+        return mode_player(net, p) && net.has_player_state(p) && (arena.empty() || WorldRegistry::same_map(players[p].level_code, arena));
     };
     // Everyone starts next to their own jar, also those who load in late
     for (std::uint8_t p = 0; p < kMaxPlayers; ++p) {

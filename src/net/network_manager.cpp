@@ -2675,7 +2675,7 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     }
     std::string blocked_mode;
     const auto maps = round_maps();
-    if (is_teleport_blocked_by_mode(&blocked_mode) && std::find(maps.begin(), maps.end(), *resolved) == maps.end()) {
+    if (is_teleport_blocked_by_mode(&blocked_mode) && std::find(maps.begin(), maps.end(), WorldRegistry::base_code(*resolved)) == maps.end()) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
         return false;

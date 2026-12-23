@@ -356,7 +356,10 @@ inline std::vector<ModeObjective> mode_objectives(const CoopNetworkManager& net,
         return out;
     }
     const int team = GameModeManager::team_of(net, me);
-    if (mode != GameMode::CaptureBrain || team == 0 || read_sync_str(gst, "arenaLevel") != level) return out;
+    if (mode != GameMode::CaptureBrain || team == 0 ||
+        !WorldRegistry::same_map(read_sync_str(gst, "arenaLevel"), level)) {
+        return out;
+    }
     const auto place = [&](int side, const char* what) {
         const std::string key = "brain" + std::to_string(side) + what;
         return Vec3{static_cast<float>(read_sync_double(gst, key + "X")), static_cast<float>(read_sync_double(gst, key + "Y")),

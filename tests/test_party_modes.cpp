@@ -1377,10 +1377,13 @@ void test_capture_brain(Lobby& lobby) {
 
     // Two captures win it for the team
     for (int round = 1; round <= 2; ++round) {
+        if (round == 2) lobby.game[red].level = "CAMA_NIGHT";   // the same map at night
         put(lobby, red, spot(2, "Jar"));
         lobby.run(20);
         for (int i = 0; i < 25 && carrier(2) != red; ++i) gm.tick(host, 0.1f);
         REQUIRE(carrier(2) == red);
+        lobby.run(12);
+        REQUIRE(!mode_objectives(lobby.net[red], gm).empty());
         const ModeHudPanel panel = build_mode_hud_panel(host, gm);
         REQUIRE(panel.title.find("CAPTURE THE BRAIN") != std::string::npos);
         put(lobby, red, spot(1, "Jar"));
@@ -1402,8 +1405,8 @@ void test_dodgeball(Lobby& lobby) {
     gm.handle_chat_command(host, nullptr, "/modeset dodge_teams 0");
     gm.start_dodgeball(host, &lobby.game[0], "", 60.0f);
     int count = 0;
-    const auto hit = [&](std::uint8_t by, std::uint8_t who, bool attacks) {
-        lobby.game[by].state.anim_name = attacks ? "PsiBlast" : "Idle";
+    const auto hit = [&](std::uint8_t by, std::uint8_t who, bool attacks, const char* power = "PsiBlast") {
+        lobby.game[by].state.anim_name = attacks ? power : "Idle";
         lobby.run(12);
         gm.tick(host, 0.1f);
         lobby.game[who].hit_by = std::to_string(by) + ":" + std::to_string(++count);
@@ -1417,6 +1420,9 @@ void test_dodgeball(Lobby& lobby) {
     REQUIRE(lobby.number(2, "dodgeLives") == 2);
     for (int i = 0; i < 35; ++i) gm.tick(host, 0.1f);
     hit(1, 2, false);   // nobody saw 1 attack
+    REQUIRE(lobby.number(2, "dodgeLives") == 2);
+    hit(1, 2, true, "Shield");   // not allowed in this mode
+    hit(1, 2, true, "FireStart");
     REQUIRE(lobby.number(2, "dodgeLives") == 2);
     hit(1, 2, true);
     REQUIRE(lobby.number(2, "dodgeLives") == 1 && lobby.number(1, "score") == 10);
@@ -1473,6 +1479,11 @@ void test_scavenger_hunt(Lobby& lobby) {
     lobby.run(20);
     gm.tick(host, 3.0f);
     REQUIRE(GameModeManager::hunt_spots(host, 1).empty());
+    // Nobody can put them where nobody can get to
+    lobby.net[2].session().player_sync_table(2).set("huntOffer", std::to_string(lobby.global("roundNumber")) + " 1 900000.0,0.0,0.0;0.0,0.0,0.0");
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    REQUIRE(GameModeManager::hunt_spots(host, 1).empty());
     GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 5.0f);
     lobby.run(20);
     gm.tick(host, 0.1f);
@@ -1494,6 +1505,7 @@ void test_scavenger_hunt(Lobby& lobby) {
     REQUIRE(lobby.number(1, "score") == 2 && lobby.number(2, "huntMask") == 4);
 
     // On to the next map, where the first to four wins. Only one does, even on the same tick.
+    REQUIRE(lobby.net[1].goto_world("campnight", lobby.game[1]) && lobby.game[1].level == "CAMA_NIGHT");   // at night too
     REQUIRE(lobby.net[1].goto_world("CAKC", lobby.game[1]) && lobby.game[1].level == "CAKC");
     lobby.run(20);
     GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 5.0f);

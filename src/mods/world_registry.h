@@ -189,6 +189,10 @@ public:
         return up;
     }
 
+    // "CAMA" for "CAMA_NIGHT": a camp map by night is the same map
+    static std::string base_code(const std::string& code) { return code.substr(0, code.find("_NIGHT")); }
+    static bool same_map(const std::string& a, const std::string& b) { return base_code(a) == base_code(b); }
+
     static std::string short_label(const std::string& code) {
         if (code.empty()) return "MENU";
         const std::string up = to_upper_ascii(code);

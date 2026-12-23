@@ -8,6 +8,7 @@ namespace psycoop {
 
 namespace {
 
+constexpr float kMapReach = 60000.0f;   // further than any camp map is wide
 constexpr float kItemRadius = 170.0f;
 constexpr float kHuntLimitSec = 30.0f * 60.0f;   // so an abandoned hunt can't hold up a playlist
 
@@ -147,7 +148,9 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
             std::string at;
             if (!(offer >> round >> where >> at) || round != round_number_ || where != map) continue;
             spots = read_spots(at);
-            if (spots.empty()) continue;
+            // Items can't be further off than the map is wide, so nobody can send them out of reach
+            const Vec3 there = net.latest_player_state(i).position;
+            if (spots.empty() || std::any_of(spots.begin(), spots.end(), [&](const Vec3& p) { return distance_3d(p, there) > kMapReach; })) continue;
             g.set(spots_key(map), at);
         }
         for (int item = 0; item < kHuntItemsPerMap; ++item) {

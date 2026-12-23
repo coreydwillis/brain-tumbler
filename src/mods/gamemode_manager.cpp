@@ -32,6 +32,15 @@ bool is_attack_anim(std::string name) {
     return false;
 }
 
+// Powers that aren't allowed in Dodgeball, so using one can't back up a hit
+bool barred_in_dodgeball(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* word : {"firestart", "pyro", "shield", "clair"}) {
+        if (name.find(word) != std::string::npos) return true;
+    }
+    return false;
+}
+
 // "<slot>:<hit count>", "-" for nobody, or empty from a game that doesn't report hits
 std::string last_hit_by(const CoopNetworkManager& net, std::uint8_t idx) {
     const auto v = net.session().player_sync_table(idx).get("hitBy");
@@ -7635,7 +7644,10 @@ void GameModeManager::track_hits(const CoopNetworkManager& net, float dt_seconds
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         br_attack_age_sec_[i] += dt_seconds;
-        if (net.has_player_state(i) && is_attack_anim(net.latest_player_state(i).anim_name)) br_attack_age_sec_[i] = 0.0f;
+        if (!net.has_player_state(i)) continue;
+        const std::string& anim = net.latest_player_state(i).anim_name;
+        if (!is_attack_anim(anim) || (mode_ == GameMode::Dodgeball && barred_in_dodgeball(anim))) continue;
+        br_attack_age_sec_[i] = 0.0f;
     }
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || is_player_caught(net, i)) continue;
