@@ -3,7 +3,6 @@
 import importlib.util
 import json
 import re
-import shutil
 import sys
 import tempfile
 import unittest
@@ -26,7 +25,9 @@ class TestLabelBuild(unittest.TestCase):
         self.root = Path(tmp.name)
         for name in label_build.FILES:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ROOT / name, self.root / name)
+            # GitHub labels its checkout before it runs this, so start from the plain version
+            text = (ROOT / name).read_text(encoding="utf-8")
+            (self.root / name).write_text(re.sub(r"\+\d+\.[0-9a-f]{7}", "", text, count=1), encoding="utf-8")
 
     def test_every_file_gets_the_same_label(self) -> None:
         product = self.root / next(iter(label_build.FILES))
@@ -41,11 +42,12 @@ class TestLabelBuild(unittest.TestCase):
             label_build.label(self.root, "129", "7120afe")
 
     def test_a_bad_label_changes_nothing(self) -> None:
+        before = {name: (self.root / name).read_bytes() for name in label_build.FILES}
         for number, commit in (("", "7120afe"), ("1", ""), ("1", 'x"; true'), ("1.2", "7120afe")):
             with self.assertRaises(SystemExit):
                 label_build.label(self.root, number, commit)
         for name in label_build.FILES:
-            self.assertEqual((self.root / name).read_bytes(), (ROOT / name).read_bytes())
+            self.assertEqual((self.root / name).read_bytes(), before[name])
 
     def test_updates_ignore_the_label(self) -> None:
         self.assertFalse(is_version_outdated("v2.0.0-rc.1+128.7120afe", "v2.0.0-rc.1"))
