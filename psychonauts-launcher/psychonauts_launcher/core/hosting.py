@@ -13,7 +13,7 @@ from typing import Any
 
 FORMAT = "brain-tumbler-hosting"
 VERSION = 1
-MAX_FILE = 256 * 1024
+MAX_FILE = 64 * 1024
 OPTIONS: dict[str, list[dict[str, Any]]] = json.loads(
     Path(__file__).with_name("hosting-options.json").read_text(encoding="utf-8")
 )
@@ -86,7 +86,10 @@ def valid_rule(rule: dict[str, Any], value: Any) -> bool:
 
 
 def valid_room_code(value: Any) -> bool:
-    return isinstance(value, str) and len(value) <= 32 and all(c.isascii() and (c.isalnum() or c in "-_") for c in value)
+    """Empty makes a new one each time."""
+    if value == "":
+        return True
+    return isinstance(value, str) and 4 <= len(value) <= 32 and all(c.isascii() and (c.isalnum() or c in "-_") for c in value)
 
 
 def _valid_mode(value: Any) -> bool:

@@ -571,6 +571,62 @@
           "Reset to Game Defaults"
         ]
       ]
+    },
+    "hosting setup": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/hosting_page.py",
+          "Start Hosting"
+        ],
+        [
+          "psychonauts_launcher/ui/hosting_page.py",
+          "def import_file"
+        ],
+        [
+          "psychonauts_launcher/ui/hosting_page.py",
+          "def _export"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "\"Hosting\""
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/HostingTab.swift",
+          "Start Hosting"
+        ],
+        [
+          "platforms/macos/Sources/HostingTab.swift",
+          "func importSetup"
+        ],
+        [
+          "platforms/macos/Sources/HostingTab.swift",
+          "func exportSetup"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "\"Hosting\""
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.Hosting.cs",
+          "Start Hosting"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.Hosting.cs",
+          "void ImportHosting"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.Hosting.cs",
+          "void ExportHosting"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Hosting\""
+        ]
+      ]
     }
   }
 }

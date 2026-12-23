@@ -18,7 +18,7 @@ $refs = @("System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows
 $source = @(Get-ChildItem (Join-Path $root "platforms/windows/common/*.cs"),
     (Join-Path $root "platforms/windows/launcher/*.cs") | ForEach-Object FullName)
 $exe = Join-Path $OutputDirectory "LauncherTest.exe"
-& $csc /nologo /target:winexe /langversion:7.3 /warnaserror+ "/out:$exe" @refs @source $versionFile
+& $csc /nologo /target:winexe /langversion:7.3 /warnaserror+ "/out:$exe" "/resource:$root/psychonauts_launcher/core/hosting-options.json,hosting-options.json" @refs @source $versionFile
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
 $p = Start-Process $exe -ArgumentList "--navigation-test" -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Navigation test failed" }
@@ -69,6 +69,32 @@ if ($null -ne $find.Invoke($null, [object[]]@($app))) { throw "Found multiplayer
 $null = New-Item -ItemType File -Force (Join-Path $app "multiplayer\PsyCoopDX.exe")
 if ($find.Invoke($null, [object[]]@($app)) -ne (Join-Path $app "multiplayer\PsyCoopDX.exe")) { throw "Didn't find the bundled multiplayer files" }
 Remove-Item -Recurse $app
+
+# Hosting setups: tests/test_hosting.py and tests/test_hosting_file.cpp read the same file of mistakes
+$hosting = $assembly.GetType("PsychonautsLauncher.Hosting")
+$new = [Activator]::CreateInstance($assembly.GetType("PsychonautsLauncher.HostingSetup"))
+$public = [Reflection.BindingFlags]"Public,Instance"
+$get = { param($object, $name) $object.GetType().GetField($name, $public).GetValue($object) }
+$read = { param($path) $hosting.GetMethod("Read", $flags).Invoke($null, [object[]]@([string]$path, $new)) }
+$sample = Join-Path $root "tests/hosting-setup-mistakes.json"
+$import = & $read $sample
+$expected = @((Get-Content $sample -Raw | ConvertFrom-Json).expected_skipped) + "expected_skipped" | Sort-Object
+$skipped = @(& $get $import "Skipped") | Sort-Object
+if (($skipped -join ",") -ne ($expected -join ",")) { throw "Unexpected settings left out: $skipped" }
+$rules = & $get (& $get $import "Setup") "Rules"
+if ($rules["enemy_health_pct"] -ne 175 -or $rules["gravity_pct"] -ne 100) { throw "Unexpected rules from the hosting setup" }
+$file = [IO.Path]::GetTempFileName()
+foreach ($secret in $true, $false) {
+    $password = if ($secret) { "fixture" } else { $null }
+    $text = $hosting.GetMethod("ToText", $flags).Invoke($null, [object[]]@($new, $password, $secret))
+    [IO.File]::WriteAllText($file, $text)
+    if ($text.Contains("room_code") -ne $secret -or (& $get (& $read $file) "Password") -ne $password) { throw "Unexpected export" }
+}
+$refused = $false
+[IO.File]::WriteAllText($file, '{"format": "brain-tumbler-hosting", "version": 2}')
+try { $null = & $read $file } catch { $refused = $true }
+if (!$refused) { throw "Took a hosting setup from a newer version" }
+Remove-Item $file
 
 # GOG backup installer: found only with both .bin files, and started without its wizard
 $gog = $assembly.GetType("PsychonautsLauncher.GogInstaller")

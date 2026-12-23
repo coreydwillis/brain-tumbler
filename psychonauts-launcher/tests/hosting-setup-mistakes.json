@@ -8,7 +8,7 @@
   "game_mode": "mod_../../x",
   "start_level": "'); os.exit()",
   "port": 80,
-  "room_code": "A B",
+  "room_code": "abc",
   "who_can_join": "all",
   "relay_host": "evil.example.com",
   "list": [1, {"a": null}],

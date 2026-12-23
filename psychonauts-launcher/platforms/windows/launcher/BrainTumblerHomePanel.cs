@@ -26,6 +26,7 @@ namespace PsychonautsLauncher
         public event Action SinglePlayerClicked;
         public event Action MultiplayerClicked;
         public event Action SettingsClicked;
+        public event Action HostClicked;
         public event Action ChangeGameCopyClicked;
         public event Action UpdateClicked;
         public event Action WhatsNewClicked;
@@ -40,6 +41,7 @@ namespace PsychonautsLauncher
         Rectangle rectStatus;
 
         readonly FluentButton btnSettings;
+        readonly FluentButton btnHost;
         readonly HeroCardButton btnSingle;
         readonly HeroCardButton btnMulti;
         readonly FluentButton btnChangeCopy;
@@ -64,6 +66,11 @@ namespace PsychonautsLauncher
             btnSettings.AccessibleName = "Settings";
             btnSettings.TabIndex = 0;
             btnSettings.Click += (o, e) => { if (SettingsClicked != null) SettingsClicked(); };
+
+            btnHost = Theme.Button("Host a Game", false).Fit(116);
+            btnHost.AccessibleName = "Host a Game";
+            btnHost.TabIndex = 0;
+            btnHost.Click += (o, e) => { if (HostClicked != null) HostClicked(); };
 
             btnSingle = new HeroCardButton(
                 "Single Player",
@@ -101,6 +108,7 @@ namespace PsychonautsLauncher
             updateBar.Controls.Add(btnUpdate);
             updateBar.TabIndex = 4;
 
+            Controls.Add(btnHost);
             Controls.Add(btnSettings);
             Controls.Add(updateBar);
             Controls.Add(btnSingle);
@@ -184,6 +192,9 @@ namespace PsychonautsLauncher
                 settingsW,
                 settingsH
             );
+
+            int hostW = Theme.S(124);
+            btnHost.Bounds = new Rectangle(btnSettings.Left - hostW - Theme.S(8), btnSettings.Top, hostW, settingsH);
 
             // Vertical budget for hero cards + status bar, centered cleanly below header
             int gapBetweenCardAndStatus = Theme.S(22);

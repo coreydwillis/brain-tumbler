@@ -44,6 +44,8 @@ The game can stop drawing, for example when its window is hidden. On macOS, time
 | Effects on other players | [Effects on Other Players](#effects-on-other-players) |
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
+| Hosting rules, worlds and modes | `src/ui/menu_rules.h`, then [the list for the launcher](#hosting-options) |
+| Hosting setup files | `src/ui/hosting_file.h`, and `Hosting` in each launcher |
 | Psychonauts Launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
@@ -175,6 +177,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
+| `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |
@@ -189,6 +192,16 @@ Pull requests also build the game library and launcher on all three systems.
 [Psychonauts Launcher](../psychonauts-launcher/README.md) and psycoopdx have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
+
+## Hosting Options
+
+The in-game menu's rules are the only list. The launcher's Hosting tab reads a copy, `psychonauts-launcher/psychonauts_launcher/core/hosting-options.json`. After changing a rule, a mode or a world, make it again:
+
+```sh
+./build/test_hosting_file --write psychonauts-launcher/psychonauts_launcher/core/hosting-options.json
+```
+
+`test_hosting_file` fails when it's out of date. The three launchers and the game each read setups themselves, and `psychonauts-launcher/tests/hosting-setup-mistakes.json` checks that they all leave out the same mistakes.
 
 ## Scripts
 

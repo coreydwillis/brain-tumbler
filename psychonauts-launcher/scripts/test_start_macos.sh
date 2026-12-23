@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts the built Mac app, presses its big buttons, and checks what a stand-in game was given.
+# Starts the built Mac app, presses its main buttons, and checks what a stand-in game was given.
 #   scripts/test_start_macos.sh "<path to>/Brain Tumbler.app"
 # It saves settings for the current user, so it runs only on a build machine.
 set -euo pipefail
@@ -36,7 +36,7 @@ press() {
     reports | while IFS= read -r old; do rm -f "$old"; done
     "$app/Contents/MacOS/PsychonautsLauncher" >"$work/app.log" 2>&1 &
     pid=$!
-    osascript - "$pid" "$1" <<'APPLESCRIPT'
+    for button in "$@"; do osascript - "$pid" "$button" <<'APPLESCRIPT'
 on run {appID, wanted}
     tell application "System Events"
         repeat 30 times
@@ -65,6 +65,7 @@ on run {appID, wanted}
     error "The " & wanted & " button didn't appear"
 end run
 APPLESCRIPT
+    done
     for _ in $(seq 60); do
         report=$(reports | head -1)
         [ -z "$report" ] || break
@@ -96,9 +97,17 @@ has "library .*libpsycoopdx.dylib" "Multiplayer loads the mod"
 has "library .*libpsygraphics.dylib" "Multiplayer loads the graphics library"
 has "setting PSYCOOP_FIX_KNOWN_BUGS=1" "Multiplayer has the bug fixes on"
 hasnt "setting PSY_TWEAKS=" "Multiplayer leaves the rules to the host"
+hasnt "setting PSYCOOP_HOST_FILE=" "Multiplayer opens the menu without hosting"
 report="$HOME/Library/Logs/psycoopdx.log"
 has "Resolved gGameApp via Mach-O symtab" "The mod finds the game's functions"
 hasnt "Resolved .* via slide" "The mod guesses no addresses"
+pkill -f "$app/Contents/Helpers/PsyCoopDX.app" || true
+
+press "Host a Game" "Start Hosting"
+has "library .*libpsycoopdx.dylib" "Start Hosting loads the mod"
+has "setting PSYCOOP_HOST_FILE=.*/hosting.json" "Start Hosting gives the game its setup"
+report="$support/PsyCoopDX/hosting.json"
+has '"brain-tumbler-hosting"' "The hosting setup is saved"
 pkill -f "$app/Contents/Helpers/PsyCoopDX.app" || true
 
 press "Single Player"

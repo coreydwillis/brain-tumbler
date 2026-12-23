@@ -124,7 +124,7 @@ def use_hosting(st: ServerSettings, file: Path) -> None:
     """Takes the room settings from a hosting setup. The game reads the rules itself, and checks everything
     again (src/ui/hosting_file.h)."""
     try:
-        if file.stat().st_size > 256 * 1024:
+        if file.stat().st_size > 64 * 1024:
             raise ValueError
         setup = json.loads(file.read_text(encoding="utf-8-sig"))
         if not isinstance(setup, dict) or setup.get("format") != "brain-tumbler-hosting":

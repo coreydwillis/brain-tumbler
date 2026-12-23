@@ -373,7 +373,7 @@ inline HostingResult read_hosting(const std::string& text, CoopConfig& cfg) {
                 cfg.public_listing = v.text != "friends";
             }
         } else if (key == "room_code") {
-            ok = v.type == Type::Text && server_room_code(v.text) == v.text;
+            ok = v.type == Type::Text && server_room_code(v.text) == v.text && (v.text.empty() || v.text.size() >= 4);
             if (ok) cfg.room_code = v.text;
         } else if (key == "password") {
             ok = v.type == Type::Text && v.text.size() <= 64;
