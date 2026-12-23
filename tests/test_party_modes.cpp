@@ -363,6 +363,38 @@ void test_party_deck(Lobby& lobby) {
     seen.clear();
     for (int i = 0; i < 8; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
     REQUIRE(seen.size() == 2);   // never fewer than two
+
+    // Mods' modes take a turn, unless they have no time limit or need more players than there are
+    CustomMode mod;
+    mod.name = "Dash";
+    mod.run = [](CustomMode::Event, CoopNetworkManager&, EngineAdapter*, float) { return true; };
+    mod.id = "mod_dash";
+    REQUIRE(gm.add_custom_mode(mod));
+    mod.id = "mod_endless";
+    mod.round_sec = 0.0f;
+    REQUIRE(gm.add_custom_mode(mod));
+    mod.id = "mod_crowd";
+    mod.round_sec = 60.0f;
+    mod.min_players = 16;
+    REQUIRE(gm.add_custom_mode(mod));
+    // They don't count towards the two modes the playlist needs
+    for (const GameMode kept : seen) {
+        gm.handle_chat_command(host, nullptr, "/playlist skip " + GameModeManager::builtin_modes()[static_cast<std::size_t>(kept)].id);
+    }
+    std::set<std::string> ids;
+    for (int i = 0; i < 12; ++i) {
+        gm.advance_playlist_mode(host, nullptr, true);
+        ids.insert(lobby.text("gamemode"));
+    }
+    REQUIRE(ids.size() == 3 && ids.count("mod_dash"));
+    gm.handle_chat_command(host, nullptr, "/playlist skip dash");
+    ids.clear();
+    for (int i = 0; i < 8; ++i) {
+        gm.advance_playlist_mode(host, nullptr, true);
+        ids.insert(lobby.text("gamemode"));
+    }
+    REQUIRE(ids.size() == 2 && !ids.count("mod_dash"));
+    gm.stop_round(host, nullptr);
     gm.set_mode(lobby.net[0], GameMode::Coop, nullptr);
 }
 

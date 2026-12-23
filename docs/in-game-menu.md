@@ -68,6 +68,7 @@ From left to right:
   | :--- | :--- |
   | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, tag-back shield and target score |
+  | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Bounty Hunt, Figment Hunt | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse or the safe zone size |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.

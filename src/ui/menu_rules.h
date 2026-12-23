@@ -5,9 +5,13 @@
 
 #include "core/config.h"
 #include "core/shared_options.h"
+#include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,7 +26,38 @@ struct MenuRule {
     std::string CoopConfig::*text = nullptr;
     std::vector<std::pair<std::string, std::string>> choices; // value, what's shown. Empty for an on/off.
     std::vector<std::string> modes; // shown for these game modes only. Empty for all.
+    const char* setting = nullptr;  // a /modeset number, by its name in CoopConfig::mode_settings
 };
+
+inline std::string mode_setting_text(float value) {
+    char num[32];
+    std::snprintf(num, sizeof(num), "%g", static_cast<double>(value));
+    return num;
+}
+
+// The /modeset numbers, each shown for its own mode
+inline std::vector<MenuRule> mode_setting_rules() {
+    static const std::vector<std::string> kKeys = [] {
+        std::vector<std::string> out;
+        for (const auto& def : GameModeManager::mode_settings()) out.push_back(std::string("modeset_") + def.key);
+        return out;
+    }();
+    std::vector<MenuRule> out;
+    for (std::size_t i = 0; i < kKeys.size(); ++i) {
+        const auto& def = GameModeManager::mode_settings()[i];
+        MenuRule rule{def.label, kKeys[i].c_str()};
+        const int steps = static_cast<int>((def.max - def.min) / def.step + 0.5f);
+        for (int n = 0; n <= steps; ++n) {
+            const std::string value = mode_setting_text(def.min + def.step * static_cast<float>(n));
+            const bool on_off = def.unit[0] == '\0';
+            rule.choices.emplace_back(value, on_off ? (n ? "ON" : "OFF") : value + def.unit);
+        }
+        rule.modes = {GameModeManager::builtin_modes()[static_cast<std::size_t>(def.mode)].id};
+        rule.setting = def.key;
+        out.push_back(std::move(rule));
+    }
+    return out;
+}
 
 inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<std::string> kStory = {"coop"};
@@ -87,6 +122,10 @@ inline const std::vector<MenuRule>& menu_rules() {
 
         {"Always-On Host", "dedicated_host", &CoopConfig::dedicated_host, nullptr, nullptr, {}, {}},
     };
+    const auto team_rules = std::find_if(rules.begin(), rules.end(),
+                                         [](const MenuRule& r) { return std::string(r.key) == "coop_revive"; });
+    const auto settings = mode_setting_rules();
+    rules.insert(team_rules, settings.begin(), settings.end());
     for (const auto& o : shared_options()) {
         rules.insert(rules.end() - 1, {o.label, o.key, o.flag, nullptr, nullptr, {}, {}});
     }
@@ -138,16 +177,25 @@ inline const char* rule_group(const MenuRule& r) {
 inline std::string rule_value(const MenuRule& r, const CoopConfig& cfg) {
     if (r.flag) return cfg.*r.flag ? "1" : "0";
     if (r.number) return std::to_string(cfg.*r.number);
+    if (r.setting) {
+        const auto set = cfg.mode_settings.find(r.setting);
+        if (set != cfg.mode_settings.end()) return mode_setting_text(set->second);
+        for (const auto& def : GameModeManager::mode_settings()) {
+            if (std::string(def.key) == r.setting) return mode_setting_text(def.standard);
+        }
+        return {};
+    }
     return cfg.*r.text;
 }
 
 // The choice the value is on, or the nearest one below it, so a value set elsewhere still has a place
 inline std::size_t rule_choice(const MenuRule& r, const CoopConfig& cfg) {
     const std::string v = rule_value(r, cfg);
+    const bool number = r.number || r.setting;
     std::size_t best = 0;
     for (std::size_t i = 0; i < r.choices.size(); ++i) {
         if (r.choices[i].first == v) return i;
-        if (r.number && std::stoi(r.choices[i].first) <= cfg.*r.number) best = i;
+        if (number && std::strtof(r.choices[i].first.c_str(), nullptr) <= std::strtof(v.c_str(), nullptr)) best = i;
     }
     return best;
 }
@@ -168,6 +216,7 @@ inline void step_rule(const MenuRule& r, CoopConfig& cfg, int step) {
     const std::size_t n = r.choices.size();
     const std::size_t i = (rule_choice(r, cfg) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n;
     if (r.number) cfg.*r.number = std::stoi(r.choices[i].first);
+    else if (r.setting) cfg.mode_settings[r.setting] = std::strtof(r.choices[i].first.c_str(), nullptr);
     else cfg.*r.text = r.choices[i].first;
 }
 
@@ -181,6 +230,7 @@ inline bool set_rule(const MenuRule& r, CoopConfig& cfg, const std::string& valu
     for (const auto& c : r.choices) {
         if (c.first != value) continue;
         if (r.number) cfg.*r.number = std::stoi(value);
+        else if (r.setting) cfg.mode_settings[r.setting] = std::strtof(value.c_str(), nullptr);
         else cfg.*r.text = value;
         return true;
     }
