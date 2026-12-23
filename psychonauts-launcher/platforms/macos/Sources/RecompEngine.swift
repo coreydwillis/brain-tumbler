@@ -231,10 +231,12 @@ enum RecompBuilder {
 
     /// Deletes the downloaded source, tools and compiled files. The finished build, game files and
     /// saves stay.
-    static func clearBuildCache(caches: URL = defaultCaches()) throws {
-        for folder in [decompRepoURL(caches: caches), toolsRootURL(caches: caches)]
-        where FileManager.default.fileExists(atPath: folder.path) {
-            try FileManager.default.removeItem(at: folder)
+    static func clearBuildCache(caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()) throws {
+        // A build that stopped partway leaves its output beside the finished one
+        let unfinished = cachedBinaryURL(appSupport: appSupport).appendingPathExtension("new")
+        for item in [decompRepoURL(caches: caches), toolsRootURL(caches: caches), unfinished]
+        where FileManager.default.fileExists(atPath: item.path) {
+            try FileManager.default.removeItem(at: item)
         }
     }
 

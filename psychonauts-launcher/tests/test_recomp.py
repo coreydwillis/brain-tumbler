@@ -128,8 +128,11 @@ class RecompTests(unittest.TestCase):
             self.assertFalse(recomp.is_build_outdated(cache))
             source = recomp.decomp_repo_dir(cache)
             source.mkdir(parents=True)
+            unfinished = binary.with_name("psychonauts.new")
+            unfinished.write_bytes(b"x")
             recomp.clear_build_cache(cache)
             self.assertFalse(source.exists())
+            self.assertFalse(unfinished.exists())
             self.assertTrue(binary.exists())
 
     @unittest.skipIf(os.name == "nt", "Recomp builds run on Linux and macOS")

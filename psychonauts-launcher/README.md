@@ -119,7 +119,7 @@ On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Dis
 
 **Requirements & local paths:**
 - Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
-- On Linux, building needs `git`, `cmake` and `clang`, plus `innoextract` and `unar` for a GOG installer. The .deb installs the last two by default. The Flatpak has no compiler, so it can't build Recomp.
+- On Linux, building needs `git`, `cmake` and `clang`, plus `innoextract` for a GOG installer. The .deb installs `innoextract` by default. The Flatpak has no compiler, so it can't build Recomp.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
 - Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Caches/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
 - **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. When a launcher update brings a newer engine, the launcher tells you to rebuild.

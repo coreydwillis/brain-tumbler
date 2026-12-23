@@ -111,6 +111,8 @@ def clear_build_cache(cache_home: Path | None = None) -> None:
     folder = decomp_repo_dir(cache_home)
     if folder.exists():
         shutil.rmtree(folder)
+    # A build that stopped partway leaves its output here
+    recomp_binary_path(cache_home).with_name("psychonauts.new").unlink(missing_ok=True)
 
 
 def extracted_game_data_dir(data_home: Path | None = None) -> Path:
