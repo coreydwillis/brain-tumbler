@@ -571,6 +571,38 @@
           "Reset to Game Defaults"
         ]
       ]
+    },
+    "online player count": {
+      "linux": [
+        [
+          "psychonauts_launcher/core/online.py",
+          "players online"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "home_online"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/OnlinePlayers.swift",
+          "players online"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "refreshOnlinePlayers"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/OnlinePlayers.cs",
+          "players online"
+        ],
+        [
+          "platforms/windows/launcher/BrainTumblerHomePanel.cs",
+          "SetOnlinePlayers"
+        ]
+      ]
     }
   }
 }

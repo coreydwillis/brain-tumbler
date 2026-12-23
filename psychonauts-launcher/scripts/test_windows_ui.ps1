@@ -29,8 +29,29 @@ foreach ($theme in "light", "dark") {
 }
 python (Join-Path $PSScriptRoot "check_snapshots.py") $captures
 if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
-# Exercise the real pre-launch routine against fixtures, without starting the game.
+# The front page's player count, from a stand-in for the PsyNet server with 3 and 2 players in its games
 $assembly = [Reflection.Assembly]::LoadFrom($exe)
+$online = $assembly.GetType("PsychonautsLauncher.OnlinePlayers")
+$count = $online.GetMethod("Count", [Reflection.BindingFlags]"NonPublic,Static")
+$server = Start-Process python -ArgumentList "`"$(Join-Path $root "tests/fake_psynet.py")`"", "27790", "3", "2" -PassThru -NoNewWindow
+try {
+    Start-Sleep -Seconds 2
+    $players = $count.Invoke($null, [object[]]@("127.0.0.1:27790"))
+    if ($players -ne 5) { throw "Expected 5 online players, got '$players'" }
+    if ($null -ne $count.Invoke($null, [object[]]@("127.0.0.1:27791"))) { throw "Counted players without a server" }
+    if ($env:CI) { # it opens the app with the current user's settings
+        $env:PSYCOOP_DIRECTORY = "127.0.0.1:27790"
+        foreach ($theme in "light", "dark") {
+            $p = Start-Process $exe -ArgumentList "/theme=$theme", "/snapshot-home=`"$(Join-Path $captures "launcher-home-$theme.png")`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Front page snapshot failed: $theme" }
+        }
+        $env:PSYCOOP_DIRECTORY = $null
+    }
+} finally {
+    if (-not $server.HasExited) { $server.Kill() }
+}
+
+# Exercise the real pre-launch routine against fixtures, without starting the game.
 $method = $assembly.GetType("PsychonautsLauncher.LauncherCore").GetMethod("PrepareSinglePlayer", [Reflection.BindingFlags]"NonPublic,Static")
 $fixture = Join-Path $OutputDirectory ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $fixture | Out-Null

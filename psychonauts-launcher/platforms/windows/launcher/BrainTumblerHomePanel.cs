@@ -30,6 +30,7 @@ namespace PsychonautsLauncher
         public event Action UpdateClicked;
         public event Action WhatsNewClicked;
 
+        const string MultiplayerBadge = "Online & LAN";
         string statusTitle = "Ready to play";
         string statusSubtitle = "Checking your Psychonauts copy...";
         bool statusReady = false;
@@ -79,7 +80,7 @@ namespace PsychonautsLauncher
             btnMulti = new HeroCardButton(
                 "Multiplayer",
                 "Host or join an online co-op or party game with friends",
-                "Online & LAN",
+                MultiplayerBadge,
                 CyanTop, CyanBottom, CyanInk, true)
             {
                 AccessibleName = "Multiplayer - Host or join a game with friends",
@@ -115,6 +116,13 @@ namespace PsychonautsLauncher
             statusSubtitle = subtitle ?? "";
             statusReady = ready;
             Invalidate();
+        }
+
+        // How many people are playing online, or null when that isn't known
+        public void SetOnlinePlayers(int? players)
+        {
+            btnMulti.Badge = players == null ? MultiplayerBadge : OnlinePlayers.Label(players.Value);
+            btnMulti.AccessibleDescription = btnMulti.Badge;
         }
 
         // The notice above the big buttons. `installs` is false when the button opens the release page instead.
@@ -331,7 +339,8 @@ namespace PsychonautsLauncher
 
         class HeroCardButton : Button
         {
-            readonly string heading, subtitle, badge;
+            readonly string heading, subtitle;
+            string badge;
             readonly Color topColor, bottomColor, ink;
             readonly bool multi;
             bool isHovered;
@@ -350,6 +359,12 @@ namespace PsychonautsLauncher
                 FlatAppearance.BorderSize = 0;
                 Cursor = Cursors.Hand;
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            }
+
+            public string Badge
+            {
+                get { return badge; }
+                set { if (badge != value) { badge = value; Invalidate(); } }
             }
 
             protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); isHovered = true; Invalidate(); }

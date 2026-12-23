@@ -134,7 +134,7 @@ private struct HeroLaunchCard<Icon: View>: View {
             .animation(.easeOut(duration: 0.14), value: isHovering)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title). \(subtitle)")
+        .accessibilityLabel("\(title). \(subtitle). \(badge)")
         .accessibilityIdentifier(title)
         .onHover { isHovering = $0 }
     }

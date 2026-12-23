@@ -13,6 +13,7 @@ This page is for the curious. It explains exactly what Psychonauts Launcher chan
 - [Original Game Fixes](#original-game-fixes)
 - [Compatibility Fixes](#compatibility-fixes)
 - [The Graphics Enhancer](#the-graphics-enhancer)
+- [Online Player Count](#online-player-count)
 - [Automatic Updates](#automatic-updates)
 - [Flatpak Sandbox](#flatpak-sandbox)
 - [Multiplayer and Nebula](#multiplayer-and-nebula)
@@ -292,6 +293,14 @@ If the game runs slowly, lower object detail and draw distance first.
 - When every enhancer option is back at default and no gameplay option or game fix is on, the DLL and `psygraphics.ini` are removed from the game folder.
 - Each platform writes a log: `~/.local/share/Psychonauts/psygraphics.log` (Linux), `~/Library/Application Support/Psychonauts/psygraphics.log` (macOS), or `<game>\psygraphics.log` (Windows).
 
+## Online Player Count
+
+The **Multiplayer** button shows how many people are playing online. It adds up the players in every public Psychonauts game on the PsyNet server, including games with a password and games on another multiplayer version. A dedicated server doesn't count as a player.
+
+It doesn't include unlisted games, local games, or people who are still in the multiplayer menu. The server lists up to 64 games, so more than that aren't counted.
+
+The app asks when the front page opens or you come back to it, and every 30 seconds while it's in front. If the server doesn't answer, there's no count. It asks the default server, even if you set another one in the game's **Options**. To ask another one, set `PSYCOOP_DIRECTORY` to its address before starting the app.
+
 ## Automatic Updates
 
 When it opens, Brain Tumbler checks this repository's releases on GitHub. If there's a newer version, a notice with an **Update Now** button appears on the front page, and in Settings. **What's New** opens the release notes. You can check again with **Menu > Check for Updates** in Settings.
@@ -312,7 +321,7 @@ The Linux updater also checks that every redirect stays on a trusted GitHub host
 The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Compat.i386` and `GL32` extensions for the 32-bit game. It asks for:
 
 - **Display and sound:** Wayland, X11 fallback, PulseAudio, and GPU access.
-- **Network:** update checks, multiplayer, and downloading the engine's source for a Recomp build.
+- **Network:** update checks, the online player count, multiplayer, and downloading the engine's source for a Recomp build.
 - **Files:**
   - `~/Games`, `~/GOG Games`, and `/run/media` (external drives).
   - Downloads, read only, to find a GOG installer.
