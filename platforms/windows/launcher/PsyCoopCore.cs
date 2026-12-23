@@ -683,7 +683,7 @@ namespace PsyCoopDX
                 if (a == null || b == null) return false;
                 return a.Ip == b.Ip && a.Port == b.Port && a.Players == b.Players &&
                        a.Mode == b.Mode && a.Level == b.Level && a.Host == b.Host &&
-                       a.HasPassword == b.HasPassword && a.ServerName == b.ServerName;
+                       a.HasPassword == b.HasPassword && a.ServerName == b.ServerName && a.Joinable == b.Joinable;
             }
 
             void RunLoop()
