@@ -1397,6 +1397,29 @@ void test_players_in_the_menu() {
     a.press(&OverlayKeySnapshot::right);
     wait_for([&] { return a.game.crowd.size() == 1 && b.game.crowd.size() == 1; });
 
+    // Away and back before the server's address is looked up
+    b.game.level = "CAMA";
+    b.frame();
+    b.game.level = "STMU";
+    b.frame();
+    b.game.level = "CAMA";
+    b.frame();
+    b.game.level = "STMU";
+    wait_for([&] { return a.game.crowd.size() == 1 && b.game.crowd.size() == 1; });
+
+    // Someone who changes to a character this version doesn't have goes away
+    MenuCrowd crowd;
+    MenuPerson person;
+    person.id = "7";
+    person.name = "Lili";
+    person.character = "lili";
+    a.game.crowd.clear();
+    crowd.show({person}, 0.1f, a.game);
+    PSY_CHECK(a.game.crowd.size() == 1);
+    person.character = "someone_new";
+    crowd.show({person}, 0.1f, a.game);
+    PSY_CHECK(a.game.crowd.empty());
+
     // Playing a level takes them out of the menu at once
     b.game.level = "CAMA";
     b.frame();

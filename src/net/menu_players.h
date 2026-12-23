@@ -46,6 +46,7 @@ private:
     std::future<std::string> looking_up_;
     Endpoint endpoint_;
     std::vector<MenuPerson> people_;
+    float lookup_sec_ = 0.0f;
     float send_sec_ = 0.0f;
     float silent_sec_ = 0.0f;
 };

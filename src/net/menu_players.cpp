@@ -1,5 +1,6 @@
 #include "net/menu_players.h"
 
+#include "net/content_filter.h"
 #include "net/packet.h"
 #include "net/public_name.h"
 
@@ -67,10 +68,18 @@ void MenuPlayers::tick(float dt, const std::string& host, std::uint16_t port, co
     const std::string server = host + ":" + std::to_string(port);
     if (server != server_) {
         leave();
-        if (looking_up_.valid()) return; // the last lookup has to finish first
+        if (looking_up_.valid()) { // the last lookup has to finish first
+            if (looking_up_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            (void)looking_up_.get();
+        }
         server_ = server;
         port_ = port;
-        if (host.empty()) return;
+        lookup_sec_ = 0.0f;
+    }
+    if (host.empty()) return;
+    lookup_sec_ -= dt;
+    if (endpoint_.ip.empty() && !looking_up_.valid() && lookup_sec_ <= 0.0f) {
+        lookup_sec_ = kRetrySec; // tries again if this one finds nothing
         looking_up_ = std::async(std::launch::async, [host] { return UdpTransport::resolve_ipv4(host); });
     }
     if (looking_up_.valid()) {
@@ -107,12 +116,14 @@ void MenuPlayers::tick(float dt, const std::string& host, std::uint16_t port, co
 
 void MenuPlayers::receive(const std::string& message) {
     const auto fields = split(message, '|');
+    static const ContentWordFilter names;
     std::vector<MenuPerson> found;
     for (std::size_t i = 2; i + 2 < fields.size() && found.size() < kShown; i += 3) {
         MenuPerson p;
         p.id = std::string(fields[i]);
         p.name = std::string(fields[i + 1]);
         if (p.id.empty() || p.id.size() > 20 || !plain(p.id) || !valid_public_name(p.name, 32) || !read_menu_state(fields[i + 2], p)) continue;
+        if (names.contains_blocked(p.name)) p.name = "Player";
         found.push_back(std::move(p));
     }
     people_ = std::move(found);

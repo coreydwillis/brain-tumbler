@@ -25,8 +25,11 @@ public:
         }
         for (const MenuPerson& p : people) {
             const auto def = CharacterRegistry::find_by_short_name(p.character);
-            if (!def) continue; // from a newer version
             auto slot = std::find_if(slots_.begin(), slots_.end(), [&](const Slot& s) { return s.id == p.id; });
+            if (!def) { // from a newer version
+                if (slot != slots_.end()) remove(*slot, adapter);
+                continue;
+            }
             if (slot == slots_.end()) slot = std::find_if(slots_.begin(), slots_.end(), [](const Slot& s) { return s.id.empty(); });
             if (slot == slots_.end()) continue;
             Slot& s = *slot;
