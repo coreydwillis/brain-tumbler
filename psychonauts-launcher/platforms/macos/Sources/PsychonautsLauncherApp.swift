@@ -1894,7 +1894,7 @@ struct ContentView: View {
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: validGame,
+                    canPlayMulti: engineKind == .native && validGame,
                     onSinglePlayer: { launchFromHome(multiplayerMode: false) },
                     onMultiplayer: { launchFromHome(multiplayerMode: true) },
                     onOpenSettings: { showSettings = true },
@@ -1989,6 +1989,12 @@ struct ContentView: View {
 
     private func launchFromHome(multiplayerMode: Bool) {
         if multiplayerMode {
+            if engineKind == .recomp {
+                activeTab = .display
+                showSettings = true
+                showToast("Multiplayer currently uses the Native macOS App engine. Switch Engine to Native macOS App to play multiplayer.")
+                return
+            }
             guard validGame else {
                 activeTab = .display
                 showSettings = true
@@ -3004,7 +3010,7 @@ struct ContentView: View {
         case .none:
             return "No supported Psychonauts.exe or GOG setup_psychonauts_*.exe found at the selected path."
         case .gogMissingParts(let exe):
-            return "Found \(exe.lastPathComponent), but missing sibling -1.bin part in the same folder."
+            return "Found \(exe.lastPathComponent), but missing sibling -1.bin and/or -2.bin parts in the same folder."
         case .installedFolder:
             if !recompReadiness.hasSupportedWindowsExe {
                 return "No supported Steam/GOG Psychonauts.exe found in the selected folder."

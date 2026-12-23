@@ -151,10 +151,13 @@ enum RecompBuilder {
         return nil
     }
 
-    static func hasGogPart1Bin(for installerExe: URL) -> Bool {
+    static func hasGogParts(for installerExe: URL) -> Bool {
         let base = installerExe.deletingPathExtension().lastPathComponent
-        let part1 = installerExe.deletingLastPathComponent().appendingPathComponent("\(base)-1.bin")
-        return FileManager.default.fileExists(atPath: part1.path)
+        let dir = installerExe.deletingLastPathComponent()
+        let part1 = dir.appendingPathComponent("\(base)-1.bin")
+        let part2 = dir.appendingPathComponent("\(base)-2.bin")
+        let fm = FileManager.default
+        return fm.fileExists(atPath: part1.path) && fm.fileExists(atPath: part2.path)
     }
 
     static func detectSource(at url: URL?) -> RecompSourceKind {
@@ -163,7 +166,7 @@ enum RecompBuilder {
             return .installedFolder(exe.deletingLastPathComponent())
         }
         if let gog = gogInstallerExe(in: url) {
-            return hasGogPart1Bin(for: gog) ? .gogOfflineInstaller(gog) : .gogMissingParts(gog)
+            return hasGogParts(for: gog) ? .gogOfflineInstaller(gog) : .gogMissingParts(gog)
         }
         return .none
     }

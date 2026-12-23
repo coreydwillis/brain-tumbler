@@ -130,9 +130,10 @@ def find_gog_installer(path: Path) -> Path | None:
     return None
 
 
-def has_gog_part1_bin(installer_exe: Path) -> bool:
+def has_gog_parts(installer_exe: Path) -> bool:
     part1 = installer_exe.with_name(f"{installer_exe.stem}-1.bin")
-    return part1.is_file()
+    part2 = installer_exe.with_name(f"{installer_exe.stem}-2.bin")
+    return part1.is_file() and part2.is_file()
 
 
 def detect_source(path: Path | None) -> tuple[SourceKind, Path | None]:
@@ -143,7 +144,7 @@ def detect_source(path: Path | None) -> tuple[SourceKind, Path | None]:
         return SourceKind.INSTALLED_FOLDER, exe.parent
     gog = find_gog_installer(path)
     if gog is not None:
-        if has_gog_part1_bin(gog):
+        if has_gog_parts(gog):
             return SourceKind.GOG_OFFLINE_INSTALLER, gog
         return SourceKind.GOG_MISSING_PARTS, gog
     return SourceKind.NONE, None

@@ -25,6 +25,12 @@ class RecompTests(unittest.TestCase):
 
             part1 = root / "setup_psychonauts_2.2.0.13-1.bin"
             part1.write_bytes(b"part1")
+            # Still incomplete until -2.bin is present
+            kind_partial, _ = recomp.detect_source(root)
+            self.assertEqual(kind_partial, recomp.SourceKind.GOG_MISSING_PARTS)
+
+            part2 = root / "setup_psychonauts_2.2.0.13-2.bin"
+            part2.write_bytes(b"part2")
             kind2, path2 = recomp.detect_source(root)
             self.assertEqual(kind2, recomp.SourceKind.GOG_OFFLINE_INSTALLER)
             self.assertEqual(path2, exe)
@@ -40,7 +46,8 @@ class RecompTests(unittest.TestCase):
             gog_dir = root / "gog"
             gog_dir.mkdir()
             (gog_dir / "setup_psychonauts_2.2.0.13.exe").write_bytes(b"exe")
-            (gog_dir / "setup_psychonauts_2.2.0.13-1.bin").write_bytes(b"bin")
+            (gog_dir / "setup_psychonauts_2.2.0.13-1.bin").write_bytes(b"bin1")
+            (gog_dir / "setup_psychonauts_2.2.0.13-2.bin").write_bytes(b"bin2")
             empty_bin = root / "empty_bin"
             empty_bin.mkdir()
 

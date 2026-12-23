@@ -1194,7 +1194,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.home_status_sub.set_label("Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy.")
 
     def _play_from_home(self, multiplayer_mode: bool) -> None:
+        mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
+            if mode == recomp.EngineMode.RECOMP:
+                self._show_settings(0)
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new("Multiplayer currently uses the Native Linux engine. Switch Runtime Engine to Native Linux to play multiplayer.")
+                )
+                return
             gdir = self.cfg.get("game_dir", "")
             if not is_valid_game_dir(gdir):
                 self._show_settings(0)
@@ -1203,7 +1210,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.multiplayer_row.set_active(True)
             self._on_play()
             return
-        mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
                 self._show_settings(0)
@@ -1226,7 +1232,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._refresh_home_status()
 
     def _choose_recomp_source(self) -> None:
-        dlg = Gtk.FileDialog(title="Choose Windows Psychonauts Folder or GOG Offline Installer")
+        dlg = Gtk.FileDialog(title="Choose Folder Containing Psychonauts.exe or GOG Installer Parts")
         def on_done(dialog, res) -> None:
             try:
                 folder = dialog.select_folder_finish(res)
@@ -1265,7 +1271,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle("Select a Windows Steam/GOG folder or GOG offline installer folder.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.source_kind == recomp.SourceKind.GOG_MISSING_PARTS:
-            self.recomp_status_row.set_subtitle("GOG installer .exe found, but missing sibling -1.bin part in the same folder.")
+            self.recomp_status_row.set_subtitle("GOG installer .exe found, but missing sibling -1.bin and/or -2.bin parts in the same folder.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.missing_tools:
             self.recomp_status_row.set_subtitle(f"Missing tools: {', '.join(r.missing_tools)}.")
