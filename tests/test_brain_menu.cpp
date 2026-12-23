@@ -735,10 +735,13 @@ void test_hangout_rules_at_start() {
     CoopConfig cfg = base_config(27967);
     cfg.mode = "host";
     cfg.gamemode = "freeroam"; // with the normal rules, picked by the host
+    cfg.mode_settings["koth_move"] = 9999.0f;
     {
         Session s;
         start(s, cfg);
         PSY_CHECK(s.gamemode.current_mode(s.net) == GameMode::FreeRoam);
+        // A mode setting is used and kept in range. The rest stay normal.
+        PSY_CHECK(s.gamemode.setting(GameModeManager::KothMove) == 90.0f && s.gamemode.setting(GameModeManager::PotatoFuse) == 15.0f);
         PSY_CHECK(s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
         s.gamemode.set_mode(s.net, GameMode::Coop);
         s.gamemode.set_mode(s.net, GameMode::FreeRoam);
@@ -1001,6 +1004,42 @@ void test_seeker_start_map() {
     while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter); // Start Hosting
     PSY_CHECK(p.started.size() == 1 && p.started[0].seeker_start_map == "CAGP");
+}
+
+void test_mode_settings() {
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_modeset.ini").string();
+    std::remove(file.c_str());
+    CoopConfig cfg = base_config(27966);
+    cfg.gamemode = "hot_potato";
+    const auto open_rules = [](Player& p) {
+        p.open_door(kHostDoor);
+        while (p.list.items[static_cast<std::size_t>(p.list.selected_index)] != "Rules") p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+    };
+    {
+        Player p(cfg, 1, file);
+        open_rules(p);
+        // Hot Potato's own two, and no other mode's
+        PSY_CHECK(p.list.items[0] == "First Fuse" && p.list.shortcuts[0] == "15s");
+        PSY_CHECK(p.list.items[1] == "Fuse Shrinks Each Wave By" && p.list.shortcuts[1] == "2.5s");
+        PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Beacon Moves Every") == p.list.items.end());
+        p.press(&OverlayKeySnapshot::right);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.shortcuts[0] == "16s" && p.list.shortcuts[1] == "3s");
+    }
+    {
+        // Kept for the next launch, and used when hosting
+        Player p(cfg, 1, file);
+        open_rules(p);
+        PSY_CHECK(p.list.shortcuts[0] == "16s" && p.list.shortcuts[1] == "3s");
+        p.press(&OverlayKeySnapshot::escape);
+        while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].mode_settings.at("potato_fuse") == 16.0f &&
+                  p.started[0].mode_settings.at("potato_shrink") == 3.0f);
+    }
+    std::remove(file.c_str());
 }
 
 void test_private_ip_from_launcher() {
@@ -1656,6 +1695,7 @@ int main() {
     test_join_from_invite();
     test_join_while_running();
     test_seeker_start_map();
+    test_mode_settings();
     test_no_dedicated_from_menu();
     test_options_and_help();
     test_update_key();

@@ -109,6 +109,12 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         }
         const GameMode initial_mode = parse_gamemode_name(cfg.gamemode);
         s.gamemode.set_mode(s.net, initial_mode);
+        for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
+            const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(i)];
+            const auto set = cfg.mode_settings.find(def.key);
+            s.gamemode.set_setting(s.net, static_cast<GameModeManager::SettingId>(i),
+                                   set != cfg.mode_settings.end() ? set->second : def.standard);
+        }
         // Preserve explicit Host Rules / INI overrides for combat & wildlife when launching directly
         if (s.net.enemies_attack() != cfg.enemies_attack) {
             s.net.set_enemies_attack(cfg.enemies_attack);

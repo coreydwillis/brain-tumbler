@@ -155,6 +155,9 @@ public:
     std::string mode_label(const CoopNetworkManager& net) const;
     // The synced name for any name a player can type, or an empty string.
     std::string resolve_mode(const CoopNetworkManager& net, const std::string& typed) const;
+    // The ids the Party Playlist goes through: the competitive modes, then mods' modes with a time
+    // limit. One without a limit could hold up the playlist for good.
+    std::vector<std::string> playlist_modes() const;
 
     // Mod game modes. False if the name is taken, not allowed, or there are too many.
     bool add_custom_mode(CustomMode mode);
@@ -529,7 +532,7 @@ private:
     bool playlist_enabled_ = false;
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;
-    std::set<GameMode> playlist_skipped_;
+    std::set<std::string> playlist_skipped_;   // mode ids
     bool vote_active_ = false;
     std::int64_t vote_id_ = 0;
     std::string vote_kind_;

@@ -6334,29 +6334,7 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
                       : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)");
 }
 
-void GameModeManager::toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name) {
-    const auto mode = mode_from_name(name);
-    if (!mode || *mode == GameMode::Coop || *mode == GameMode::FreeRoam) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist skip <hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty|br>");
-        return;
-    }
-    if (playlist_skipped_.erase(*mode) > 0) {
-        net.send_chat("Party Playlist: " + name + " is back in.");
-        return;
-    }
-    constexpr std::size_t kPlaylistSize = 13;
-    if (playlist_skipped_.size() + 2 > kPlaylistSize - 1) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two modes.");
-        return;
-    }
-    playlist_skipped_.insert(*mode);
-    net.send_chat("Party Playlist: skipping " + name + ". /playlist skip " + name + " puts it back.");
-}
-
-GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
-                                                EngineAdapter* adapter,
-                                                bool auto_start) {
-    if (net.role() != NetworkRole::Host) return current_mode(net);
+std::vector<std::string> GameModeManager::playlist_modes() const {
     static constexpr GameMode kPlaylistModes[] = {
         GameMode::HideAndSeek,
         GameMode::Tag,
@@ -6372,15 +6350,61 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
         GameMode::BattleRoyale,
         GameMode::BossRush,
     };
-    constexpr std::size_t kCount = sizeof(kPlaylistModes) / sizeof(kPlaylistModes[0]);
-    const GameMode cur = current_mode(net);
-    GameMode next = cur;   // stays on this mode only when every other one is skipped
-    for (std::size_t tried = 0; tried < kCount && next == cur; ++tried) {
-        const GameMode candidate = kPlaylistModes[playlist_cursor_ % kCount];
-        playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
-        if (playlist_skipped_.count(candidate) == 0) next = candidate;
+    std::vector<std::string> out;
+    for (const GameMode mode : kPlaylistModes) out.push_back(builtin_modes()[static_cast<std::size_t>(mode)].id);
+    for (const auto& mode : custom_modes_) {
+        if (mode.round_sec > 0.0f) out.push_back(mode.id);
     }
-    set_mode(net, next, adapter);
+    return out;
+}
+
+void GameModeManager::toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name) {
+    const std::string id = resolve_mode(net, name);
+    const auto modes = playlist_modes();
+    if (id.empty() || std::find(modes.begin(), modes.end(), id) == modes.end()) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist skip <hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty|br>, or a mod's mode with a time limit");
+        return;
+    }
+    if (playlist_skipped_.erase(id) > 0) {
+        net.send_chat("Party Playlist: " + name + " is back in.");
+        return;
+    }
+    // Mods' modes don't count: they can need more players than there are, or go away with their mod
+    const auto is_mod = [](const std::string& m) { return m.rfind("mod_", 0) == 0; };
+    const auto left = std::count_if(modes.begin(), modes.end(),
+                                    [&](const std::string& m) { return !is_mod(m) && playlist_skipped_.count(m) == 0; });
+    if (!is_mod(id) && left <= 2) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two built-in modes.");
+        return;
+    }
+    playlist_skipped_.insert(id);
+    net.send_chat("Party Playlist: skipping " + name + ". /playlist skip " + name + " puts it back.");
+}
+
+GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
+                                                EngineAdapter* adapter,
+                                                bool auto_start) {
+    if (net.role() != NetworkRole::Host) return current_mode(net);
+    const auto modes = playlist_modes();
+    int players = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) if (mode_player(net, i)) ++players;
+    // A mod's mode that can't start would leave the playlist waiting on it
+    const auto can_start = [&](const std::string& id) {
+        for (const auto& m : custom_modes_) if (m.id == id) return !auto_start || players >= m.min_players;
+        return true;
+    };
+    const GameMode cur = current_mode(net);
+    const std::string cur_id = cur == GameMode::Custom ? custom_id_ : builtin_modes()[static_cast<std::size_t>(cur)].id;
+    std::string next_id = cur_id;   // stays on this mode only when every other one is skipped
+    for (std::size_t tried = 0; tried < modes.size() && next_id == cur_id; ++tried) {
+        const std::string& candidate = modes[playlist_cursor_ % modes.size()];
+        playlist_cursor_ = (playlist_cursor_ + 1) % modes.size();
+        if (playlist_skipped_.count(candidate) == 0 && can_start(candidate)) next_id = candidate;
+    }
+    const auto builtin = mode_from_name(next_id);
+    if (!builtin) custom_id_ = next_id;
+    set_mode(net, builtin.value_or(GameMode::Custom), adapter);
+    const GameMode next = mode_;
     if (playlist_chaos_ && next != GameMode::BossRush) {
         apply_chaos_mutator(net, adapter, -1);
     }
