@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "496bc7989b62f6415145b861d4fb6b9d4de6b94a"
+PINNED_DECOMP_COMMIT = "d415b38238d604413b0515f87cae077663d7c5dc"
 REQUIRED_TOOLS = ("git", "python3", "cmake", "clang", "clang++")
 
 
