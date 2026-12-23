@@ -60,8 +60,8 @@ enum RecompBuilder {
     static let expectedWindowsExeSHA256 =
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
-    /// Pinned reviewed commit of coreydwillis/psychonauts-decomp (includes GOG offline installer support).
-    static let pinnedDecompCommit = "4814d985ca669293e62ad2d12e17592b6d460278"
+    /// Pinned reviewed commit of coreydwillis/psychonauts-decomp (includes GOG game/ layout + CMake path quoting).
+    static let pinnedDecompCommit = "496bc7989b62f6415145b861d4fb6b9d4de6b94a"
 
     /// Core Apple Command Line Tools (auto-provisioned tools like cmake/innoextract are handled automatically).
     static let systemTools = ["git", "python3", "clang", "clang++"]

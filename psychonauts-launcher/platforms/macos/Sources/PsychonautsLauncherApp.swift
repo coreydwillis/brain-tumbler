@@ -2221,24 +2221,6 @@ struct ContentView: View {
                     }
                 }
 
-                // Experimental macOS notice
-                Section {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.orange)
-                            .padding(.top, 1)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Experimental macOS Build")
-                                .font(.subheadline.weight(.semibold))
-                            Text("The macOS version of Psychonauts Launcher is experimental and most settings are not applying right now.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-
                 switch activeTab {
                 case .display: displayTabSections
                 case .controls: controlsTabSections

@@ -337,11 +337,32 @@ namespace PsychonautsLauncher
 
         Surface NewPage()
         {
-            return new Surface
+            var page = new Surface
             {
                 Size = new Size(content.Width, content.Height),
                 Padding = new Padding(0, 0, 12, 16),
             };
+            page.Layout += (o, e) => SyncPageCardWidths(page);
+            page.SizeChanged += (o, e) => SyncPageCardWidths(page);
+            return page;
+        }
+
+        // Reserves the vertical scrollbar gutter consistently so toggling rows never shifts card widths.
+        void SyncPageCardWidths(Surface page)
+        {
+            if (page.Width <= 0) return;
+            int sbW = SystemInformation.VerticalScrollBarWidth;
+            int rightMargin = Theme.S(16);
+            int leftMargin = Theme.S(4);
+            int targetW = Math.Max(Theme.S(240), page.Width - sbW - rightMargin - leftMargin);
+            foreach (Control child in page.Controls)
+            {
+                var card = child as Surface;
+                if (card != null && card.IsCard && card.Width != targetW)
+                {
+                    card.Width = targetW;
+                }
+            }
         }
 
         int AddHeading(Surface page, string text, int y)
@@ -358,7 +379,7 @@ namespace PsychonautsLauncher
             {
                 IsCard = true,
                 Bounds = new Rectangle(4, y, CardW, height),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
             };
             page.Controls.Add(c);
             return c;
@@ -853,9 +874,19 @@ namespace PsychonautsLauncher
             bool showIndividual = !tgFixBugs.Checked;
             if (bugFixesShown == showIndividual) return;
             bugFixesShown = showIndividual;
-            int height = bugFixCards.Count * 64;
+            int step = bugFixCards.Count >= 2
+                ? (bugFixCards[1].Top - bugFixCards[0].Top)
+                : (bugFixCards.Count == 1 ? bugFixCards[0].Height + Theme.S(6) : Theme.S(64));
+            int height = bugFixCards.Count * step;
+            var fixesPage = bugFixCards.Count > 0 ? bugFixCards[0].Parent as Surface : null;
+            if (fixesPage != null) fixesPage.SuspendLayout();
             foreach (var card in bugFixCards) card.Visible = bugFixesShown;
             foreach (var control in belowBugFixes) control.Top += bugFixesShown ? height : -height;
+            if (fixesPage != null)
+            {
+                fixesPage.ResumeLayout(true);
+                SyncPageCardWidths(fixesPage);
+            }
         }
 
         void SetAllBugFixes()
