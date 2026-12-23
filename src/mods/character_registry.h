@@ -55,8 +55,48 @@ struct CharacterDefinition {
     }
 };
 
+// The groups Choose a Character lists everyone in
+enum class CharacterGroup { Campers, GrownUps, Minds, Creatures };
+
 class CharacterRegistry {
 public:
+    static const char* group_name(CharacterGroup g) {
+        static constexpr const char* kNames[] = {"CAMPERS", "COUNSELORS AND ASYLUM", "MENTAL WORLDS", "CREATURES"};
+        return kNames[static_cast<std::size_t>(g)];
+    }
+    static CharacterGroup group_of(CharacterId id) {
+        using C = CharacterId;
+        switch (id) {
+        case C::Raz: case C::Lili: case C::Dogen: case C::BobbyZilch: case C::StraitjacketRaz: case C::Chloe: case C::Benny:
+        case C::Maloof: case C::Mikhail: case C::Phoebe: case C::Quentin: case C::Vernon: case C::Crystal: case C::Elton:
+        case C::Nils: case C::JT: case C::Kitty: case C::Franke: case C::Clem: case C::Milka: case C::Chops: case C::Elka:
+            return CharacterGroup::Campers;
+        case C::SashaNein: case C::MillaVodello: case C::FordCruller: case C::CoachOleander: case C::BoydCooper:
+        case C::Sheegor: case C::DrLoboto: case C::Gloria: case C::FredBonaparte: case C::CasualFred: case C::NinjaFord:
+        case C::ChefFord: case C::ScoutmasterFord: case C::AdmiralFord: case C::Edgar: case C::Crispin:
+            return CharacterGroup::GrownUps;
+        case C::CampBear: case C::CampCougar: case C::CampSquirrel: case C::CampSalamander: case C::Linda: case C::ElOdio:
+        case C::BulldogPainter: case C::ColliePainter: case C::DalmatianPainter: case C::StBernardPainter: case C::Pokeylope:
+        case C::DemonBunny: case C::Hellhound: case C::Thistle: case C::HappyFlower: case C::HappyPuppy: case C::Harpy:
+        case C::HappyBird: case C::BucketOfSnails: case C::Nightmare: case C::AsylumRat: case C::CircusRabbit:
+        case C::Seagull: case C::AsylumCrow:
+            return CharacterGroup::Creatures;
+        default:
+            return CharacterGroup::Minds;
+        }
+    }
+    // Every character by group, as positions in builtins()
+    static const std::vector<std::size_t>& by_group() {
+        static const std::vector<std::size_t> order = [] {
+            std::vector<std::size_t> out(builtins().size());
+            for (std::size_t i = 0; i < out.size(); ++i) out[i] = i;
+            std::stable_sort(out.begin(), out.end(), [](std::size_t a, std::size_t b) {
+                return group_of(builtins()[a].id) < group_of(builtins()[b].id);
+            });
+            return out;
+        }();
+        return order;
+    }
     static const std::vector<CharacterDefinition>& builtins() {
         static const std::vector<CharacterDefinition> kBuiltins = {
             {CharacterId::Raz,             "raz",          "Razputin Aquato",  "characters/dartnew.plb",             "",                                   "",                                    "",                                   "",                                  "",                                    "",                           "",                                     "",                                 "",                              true,  1.00f, 1.00f, 1.00f,

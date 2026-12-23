@@ -20,6 +20,7 @@ struct OnlineLobby {
 
 struct OnlineLobbyList {
     bool reachable = false;
+    unsigned ping_ms = 0; // how long the server took to answer. 0 when it didn't.
     std::vector<OnlineLobby> rooms;
 };
 
