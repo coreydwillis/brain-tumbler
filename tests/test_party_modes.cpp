@@ -819,7 +819,14 @@ void test_locked_map() {
     lobby.run();
     REQUIRE(lock(0) == "__psycoop_locked_map = 'CAMA'" && lock(1) == lock(0));
     REQUIRE(!lobby.net[1].return_to_main_hub(lobby.game[1]) && !lobby.net[1].goto_world("milkman", lobby.game[1]));
-    REQUIRE(!host.drop_world_portal("", lobby.game[0]));
+    REQUIRE(!host.drop_world_portal("", lobby.game[0]) && !lobby.net[1].drop_world_portal("", lobby.game[1]));
+    // The host refuses a portal from a guest that hasn't heard about the round
+    auto& stale = lobby.net[1].session().global_sync_table();
+    stale.set("roundState", std::int64_t{0});
+    REQUIRE(lobby.net[1].drop_world_portal("", lobby.game[1]));
+    lobby.run();
+    REQUIRE(!host.active_world_portal(1));
+    stale.set("roundState", std::int64_t{2});
     gm.handle_chat_command(host, &lobby.game[0], "/warp milkman");
     REQUIRE(lobby.game[0].level == "CAMA");
 

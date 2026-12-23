@@ -5259,6 +5259,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 is_intro_or_menu_level(src_level) || !is_sane_world_vec3(pos)) {
                 return;
             }
+            if (!locked_map().empty()) return;
             if (dst_level != "CAMA") {
                 if (is_teleport_blocked_by_mode()) return;
                 if (is_coop_gated() && !hub_warp_portal_ && !(dst_level == "CU" && unlock_all_items_)) return;
