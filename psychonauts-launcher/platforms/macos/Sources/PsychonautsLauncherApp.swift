@@ -1809,6 +1809,13 @@ struct ContentView: View {
     @State private var customHeightText = "800"
     @State private var gameDir = ""
     @State private var validGame = false
+    @State private var engineKind: RecompEngineKind = .native
+    @State private var windowsGameDir = ""
+    @State private var recompReadiness = RecompBuilder.readiness(windowsGameDir: nil)
+    @State private var isBuildingRecomp = false
+    @State private var recompBuildLog = ""
+    @State private var recompBuildError: String? = nil
+    @State private var pendingRecompCheck: DispatchWorkItem?
     @State private var extraArgs = ""
     @State private var multiplayer = false
     @State private var modApp: URL?
@@ -1832,7 +1839,39 @@ struct ContentView: View {
         displayInfo.supportedSet.contains("\(s.screen_width)x\(s.screen_height)")
     }
 
+    private var canLaunchSelectedEngine: Bool {
+        switch engineKind {
+        case .native: return validGame
+        case .recomp: return recompReadiness.canLaunch && !isBuildingRecomp
+        }
+    }
+
+    private var playButtonTitle: String {
+        if engineKind == .recomp {
+            return isBuildingRecomp ? "Building…" : "Play Apple Silicon"
+        }
+        return multiplayer ? "Play Multiplayer" : "Play Psychonauts"
+    }
+
     private var launchBarSubtitle: String {
+        if engineKind == .recomp {
+            if isBuildingRecomp {
+                return "Compiling native arm64 Apple Silicon executable..."
+            }
+            if recompReadiness.canLaunch {
+                return "Apple Silicon Recomp (Metal) · \((windowsGameDir as NSString).abbreviatingWithTildeInPath)"
+            }
+            if windowsGameDir.isEmpty {
+                return "Select your Windows Steam/GOG Psychonauts folder under Engine."
+            }
+            if !recompReadiness.hasSupportedWindowsExe {
+                return "Selected folder does not contain a supported Steam/GOG Psychonauts.exe."
+            }
+            if !recompReadiness.missingTools.isEmpty {
+                return "Install missing build tools: \(recompReadiness.missingTools.joined(separator: ", "))."
+            }
+            return "Click Build Apple Silicon Version under Engine to compile locally."
+        }
         guard validGame else {
             return "Choose your Psychonauts folder or .app under Game."
         }
@@ -1912,6 +1951,7 @@ struct ContentView: View {
             guard !isLoading else { return }
             syncProfilesNow(showFeedback: false)
             refreshMod()
+            refreshRecompReadiness()
         }
         .onDisappear {
             if let pending = pendingSave {
@@ -1936,11 +1976,11 @@ struct ContentView: View {
                 Text("PSYCHONAUTS (2005)")
                     .font(.caption)
                 HStack(spacing: 8) {
-                    Text("Psychonauts Launcher")
+                    Text("Brain Tumbler")
                         .font(.title2.weight(.bold))
-                    StatusPill(text: "Experimental", tint: .orange)
+                    StatusPill(text: "Unified Preview", tint: .orange)
                 }
-                Text("Display, controls, gameplay, and fixes - v\(MacLauncherCore.currentVersion)")
+                Text("Psychonauts Launcher + PsyCoopDX + Apple Silicon Recomp - v\(MacLauncherCore.currentVersion)")
                     .font(.subheadline)
                     .lineLimit(1)
             }
@@ -2084,9 +2124,9 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(validGame ? Color.green : Color.orange)
+                        .fill(canLaunchSelectedEngine ? Color.green : Color.orange)
                         .frame(width: 8, height: 8)
-                    Text(validGame ? "Ready to Play" : "Game Folder Required")
+                    Text(canLaunchSelectedEngine ? "Ready to Play" : (engineKind == .recomp ? "Apple Silicon Build Required" : "Game Folder Required"))
                         .font(.subheadline.weight(.semibold))
                 }
                 Text(launchBarSubtitle)
@@ -2097,7 +2137,7 @@ struct ContentView: View {
 
             Spacer(minLength: 12)
 
-            ProminentPlayButton(isEnabled: validGame, title: multiplayer ? "Play Multiplayer" : "Play Psychonauts") {
+            ProminentPlayButton(isEnabled: canLaunchSelectedEngine, title: playButtonTitle) {
                 saveImmediate()
                 play()
             }
@@ -2109,6 +2149,21 @@ struct ContentView: View {
 
     @ViewBuilder
     private var displayTabSections: some View {
+        Section("Engine") {
+            engineSectionContent
+        }
+        .onChange(of: engineKind) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: RecompBuilder.engineDefaultsKey)
+            scheduleRecompReadinessCheck(immediate: true)
+        }
+        .onChange(of: windowsGameDir) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
+            recompBuildError = nil
+            scheduleRecompReadinessCheck(immediate: false)
+        }
+
         Section("Multiplayer") {
             Toggle(isOn: $multiplayer) {
                 Text("Play in Multiplayer")
@@ -2273,6 +2328,63 @@ struct ContentView: View {
             }
             TextField("Extra Launch Arguments", text: $extraArgs)
             Text("Settings: \(MacLauncherCore.displaySettingsURL.path)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var engineSectionContent: some View {
+        Picker("Runtime Engine", selection: $engineKind) {
+            Text("Native macOS App").tag(RecompEngineKind.native)
+            Text("Apple Silicon Recomp (Metal)").tag(RecompEngineKind.recomp)
+        }
+        .pickerStyle(.segmented)
+        .disabled(isBuildingRecomp)
+
+        if engineKind == .recomp {
+            HStack {
+                TextField("Windows Steam/GOG Psychonauts Folder", text: $windowsGameDir)
+                    .disabled(isBuildingRecomp)
+                Button("Choose Folder…") { chooseWindowsGameDir() }
+                    .disabled(isBuildingRecomp)
+            }
+
+            HStack(spacing: 10) {
+                Image(systemName: recompStatusIcon)
+                    .foregroundStyle(recompStatusColor)
+                Text(recompStatusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if isBuildingRecomp {
+                    ProgressView().controlSize(.small)
+                }
+                Button(recompReadiness.hasCachedBinary ? "Rebuild Apple Silicon" : "Build Apple Silicon Version") {
+                    buildAppleSiliconRecomp()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isBuildingRecomp || !recompReadiness.canBuild)
+            }
+
+            Text("Cached binary: \((recompReadiness.cachedBinaryURL.path as NSString).abbreviatingWithTildeInPath)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            if !recompBuildLog.isEmpty {
+                ScrollView {
+                    Text(verbatim: recompBuildLog)
+                        .font(.system(size: 11, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(height: 130)
+                .padding(8)
+                .background(Color.black.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+        } else {
+            Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and PsyCoopDX multiplayer.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -2602,6 +2714,10 @@ struct ContentView: View {
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer
+        let defaults = UserDefaults.standard
+        engineKind = RecompEngineKind(rawValue: defaults.string(forKey: RecompBuilder.engineDefaultsKey) ?? "") ?? .native
+        windowsGameDir = defaults.string(forKey: RecompBuilder.windowsDirDefaultsKey) ?? ""
+        refreshRecompReadiness()
         refreshMod()
         profilesFound = loaded.profilesFound
         profileNames = loaded.profileNames
@@ -2758,6 +2874,123 @@ struct ContentView: View {
         }
     }
 
+    private func chooseWindowsGameDir() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Windows Psychonauts Folder"
+        panel.message = "Choose your Windows Steam or GOG Psychonauts folder containing Psychonauts.exe."
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue {
+                windowsGameDir = url.deletingLastPathComponent().path
+            } else {
+                windowsGameDir = url.path
+            }
+        }
+    }
+
+    private func refreshRecompReadiness() {
+        scheduleRecompReadinessCheck(immediate: true)
+    }
+
+    private func scheduleRecompReadinessCheck(immediate: Bool) {
+        pendingRecompCheck?.cancel()
+        let pathSnapshot = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        let work = DispatchWorkItem {
+            let dirURL = pathSnapshot.isEmpty ? nil : URL(fileURLWithPath: pathSnapshot)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = RecompBuilder.readiness(windowsGameDir: dirURL)
+                DispatchQueue.main.async {
+                    if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines) == pathSnapshot {
+                        recompReadiness = result
+                    }
+                }
+            }
+        }
+        pendingRecompCheck = work
+        if immediate {
+            work.perform()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
+    }
+
+    private var recompStatusIcon: String {
+        if isBuildingRecomp { return "gearshape.2.fill" }
+        if recompBuildError != nil { return "xmark.octagon.fill" }
+        if recompReadiness.canLaunch { return "checkmark.circle.fill" }
+        if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "info.circle.fill" }
+        if !recompReadiness.hasSupportedWindowsExe { return "xmark.octagon.fill" }
+        if !recompReadiness.missingTools.isEmpty { return "exclamationmark.triangle.fill" }
+        return "hammer.fill"
+    }
+
+    private var recompStatusColor: Color {
+        if isBuildingRecomp { return .accentColor }
+        if recompBuildError != nil { return .red }
+        if recompReadiness.canLaunch { return .green }
+        if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .accentColor }
+        if !recompReadiness.hasSupportedWindowsExe { return .red }
+        if !recompReadiness.missingTools.isEmpty { return .orange }
+        return .accentColor
+    }
+
+    private var recompStatusText: String {
+        if isBuildingRecomp {
+            return "Translating and compiling native arm64 Apple Silicon executable (1 to 2 minutes)..."
+        }
+        if let err = recompBuildError {
+            return err
+        }
+        if recompReadiness.canLaunch {
+            return "Apple Silicon Metal build is ready to play (standalone native engine; multiplayer hooks in progress)."
+        }
+        if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Pick your Windows Steam or GOG Psychonauts folder to build and run natively on Apple Silicon."
+        }
+        if !recompReadiness.hasSupportedWindowsExe {
+            return "No supported Steam/GOG Psychonauts.exe found in the selected folder."
+        }
+        if !recompReadiness.missingTools.isEmpty {
+            return "Missing build tools: \(recompReadiness.missingTools.joined(separator: ", ")). Install Xcode Command Line Tools and CMake (brew install cmake)."
+        }
+        return "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile locally."
+    }
+
+    private func buildAppleSiliconRecomp() {
+        let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isBuildingRecomp else { return }
+        isBuildingRecomp = true
+        recompBuildError = nil
+        recompBuildLog = "Starting native Apple Silicon recompilation...\n"
+        let dirURL = URL(fileURLWithPath: trimmed)
+        RecompBuilder.build(
+            windowsGameDir: dirURL,
+            onLog: { chunk in
+                DispatchQueue.main.async {
+                    recompBuildLog += chunk
+                    if recompBuildLog.count > 16000 {
+                        recompBuildLog = String(recompBuildLog.suffix(12000))
+                    }
+                }
+            },
+            onFinish: { err in
+                DispatchQueue.main.async {
+                    isBuildingRecomp = false
+                    recompBuildError = err
+                    refreshRecompReadiness()
+                    if let err {
+                        showToast("Apple Silicon build failed: \(err)")
+                    } else {
+                        showToast("Apple Silicon build finished! Ready to play.")
+                    }
+                }
+            }
+        )
+    }
+
     private var modHasUpdate: Bool {
         Multiplayer.isNewer(modRelease?.tag ?? "", than: modVersion)
     }
@@ -2832,6 +3065,28 @@ struct ContentView: View {
     }
 
     private func play() {
+        if engineKind == .recomp {
+            let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                showToast("Choose your Windows Steam/GOG Psychonauts folder first.")
+                return
+            }
+            do {
+                let pid = try RecompBuilder.launch(windowsGameDir: URL(fileURLWithPath: trimmed))
+                showToast("Launching Apple Silicon Psychonauts…")
+                let activateGame = {
+                    if let running = NSRunningApplication(processIdentifier: pid) {
+                        running.activate(options: [.activateIgnoringOtherApps])
+                    }
+                }
+                activateGame()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+            } catch {
+                showToast(error.localizedDescription)
+            }
+            return
+        }
         if multiplayer {
             playMultiplayer()
             return

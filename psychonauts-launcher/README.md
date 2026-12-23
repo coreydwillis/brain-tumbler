@@ -116,6 +116,18 @@ Yes, with **[PsyCoopDX](https://github.com/coreydwillis/psycoopdx)**, a free mul
 **Something isn't working.**
 Please [open an issue](https://github.com/coreydwillis/psychonauts-launcher/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
 
+## Apple Silicon Recomp Mode (macOS Preview)
+
+On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Display & Launch** lets you switch between:
+- **Native macOS App**: launches your installed macOS `Psychonauts.app` with Enhanced Graphics and PsyCoopDX multiplayer.
+- **Apple Silicon Recomp (Metal)**: compiles and runs a native `arm64` Metal build locally from your own Windows Steam or GOG `Psychonauts` folder (containing `Psychonauts.exe`).
+
+**Requirements & local paths:**
+- Xcode Command Line Tools (`xcode-select --install`) and CMake (`brew install cmake`).
+- The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
+- Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Application Support/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
+- Apple Silicon Recomp currently launches standalone (single-player) while multiplayer hooks for the recompiled engine are in progress.
+
 ## Documentation
 
 - **[Documentation Home](docs/README.md)** has every guide in one place.
