@@ -12,8 +12,10 @@ gcc -m32 -rdynamic -w -o "$game/Psychonauts" tests/menu_game.c -L"$game" -lmenug
 mkdir -p "$game/WorkResource"
 
 play() { # name door keys frames
-    timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=PSYCOOP_NAME="$1" \
+    mkdir -p "$HOME/Games/$1"
+    timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=HOME="$HOME/Games/$1" \
         --command=psycoopdx-launcher "$app" --game-dir "$game" > "$out/$1.txt" 2>&1
+    cat "$HOME/Games/$1"/.local/share/psycoopdx/*.log >> "$out/$1.txt"
 }
 play host 3 120:13 2400 &
 sleep 18
