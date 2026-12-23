@@ -48,7 +48,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](../../README.md) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -161,7 +161,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |
 
-These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](https://github.com/coreydwillis/psycoopdx). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
+These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](../../README.md). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
 
 ### Cheats
 

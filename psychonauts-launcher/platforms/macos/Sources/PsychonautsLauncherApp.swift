@@ -505,14 +505,18 @@ struct ReleaseUpdate: Equatable {
     let assetURL: String
     let sha256: String
 
-    var canSelfInstall: Bool {
+    var hasInstaller: Bool {
         !assetURL.isEmpty && assetName.lowercased().hasSuffix(".dmg")
+    }
+
+    var canSelfInstall: Bool {
+        hasInstaller && sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
     }
 }
 
 /// 100% pure native Swift backend for macOS (zero Python dependency, zero Accessibility prompts).
 enum MacLauncherCore {
-    static let repo = "coreydwillis/psycoopdx"
+    static let repo = "coreydwillis/brain-tumbler"
     static let allowedHosts: Set<String> = [
         "github.com",
         "api.github.com",
@@ -1352,7 +1356,8 @@ enum MacLauncherCore {
             if let manifestText = try? String(contentsOf: manifestURL, encoding: .utf8) {
                 for line in manifestText.components(separatedBy: .newlines) {
                     let fname = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !fname.isEmpty else { continue }
+                    // The list is in the game folder, so never follow a path out of the icons folder.
+                    guard fname.range(of: "^[A-Za-z0-9_.-]+\\.tga$", options: [.regularExpression, .caseInsensitive]) != nil else { continue }
                     let dst = iconsDir.appendingPathComponent(fname)
                     let bak = backupDir.appendingPathComponent(fname)
                     if fm.fileExists(atPath: dst.path) && !fm.fileExists(atPath: bak.path) {
@@ -1586,6 +1591,10 @@ enum MacLauncherCore {
             guard let tag = (rel["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tag.isEmpty else { continue }
             let ver = parseSemver(tag)
             if !(ver > bestTuple) { continue }
+
+            // A release with files, but none of this app's, is the other app's.
+            let names = ((rel["assets"] as? [[String: Any]]) ?? []).compactMap { ($0["name"] as? String)?.lowercased() }
+            if !assetPrefix.isEmpty && !names.isEmpty && !names.contains(where: { $0.hasPrefix(assetPrefix.lowercased()) }) { continue }
 
             let rawHTML = (rel["html_url"] as? String) ?? ""
             let htmlURL = isTrustedGitHubURL(rawHTML) ? rawHTML : "https://github.com/\(repo)/releases"

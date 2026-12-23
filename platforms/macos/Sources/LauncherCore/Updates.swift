@@ -29,7 +29,7 @@ public struct ReleaseUpdate: Sendable, Equatable {
 }
 
 public enum Updates {
-    public static let repo = "coreydwillis/psycoopdx"
+    public static let repo = "coreydwillis/brain-tumbler"
     public static let releasesURL = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10")!
 
     /// Base64 of the Ed25519 public key that signs each release's SHA256SUMS. Empty until the
@@ -116,6 +116,10 @@ public enum Updates {
             let parsedHTML = URL(string: htmlStr)
             let htmlURL = (parsedHTML != nil && isTrustedGitHubURL(parsedHTML!)) ? parsedHTML! : fallbackHTML
 
+            // A release with files, but none of this app's, is the other app's.
+            let names = ((rel["assets"] as? [[String: Any]]) ?? []).compactMap { ($0["name"] as? String)?.lowercased() }
+            if !names.isEmpty && !names.contains(where: { $0.hasPrefix("psycoopdx_") }) { continue }
+
             var assetName: String?
             var assetURL: URL?
             var assetSha256: String?
@@ -136,7 +140,8 @@ public enum Updates {
                        let u = URL(string: dl),
                        isTrustedGitHubURL(u) {
                         let safeName = safeAssetFilename(rawName, fallback: "")
-                        if !safeName.isEmpty && safeName.lowercased().hasSuffix(".dmg") {
+                        // The repository also holds Brain Tumbler's files, which aren't updates for this app.
+                        if safeName.lowercased().hasPrefix("psycoopdx_") && safeName.lowercased().hasSuffix(".dmg") {
                             assetName = safeName
                             assetURL = u
                             if let digest = a["digest"] as? String,

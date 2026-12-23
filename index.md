@@ -1,25 +1,33 @@
 ---
 title: Home
-description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 100 characters."
+description: "Launcher and multiplayer for the original Psychonauts (2005) on Windows, Linux, Steam Deck and Mac."
 ---
 
 <div class="hero">
   <div class="hero-header">
-    <img class="hero-icon" src="{{ site.icon | relative_url }}" alt="psycoopdx icon">
+    <img class="hero-icon" src="{{ site.icon | relative_url }}" alt="Brain Tumbler icon">
     <div>
       <span class="hero-badge">Windows / Linux &amp; Steam Deck / Mac</span>
-      <h1>psycoopdx</h1>
+      <h1>Brain Tumbler</h1>
     </div>
   </div>
-  <p class="hero-lead">Online multiplayer for the original 2005 <em>Psychonauts</em>. Play the story together with shared progress, or pick a party mode. Free, and no game files are included, so everyone needs their own copy from GOG or Steam.</p>
+  <p class="hero-lead">Launcher and multiplayer for the original 2005 <em>Psychonauts</em>. Set the game up for a modern computer, or play it online with friends. Free, and no game files are included, so everyone needs their own copy from GOG or Steam.</p>
   <div class="hero-actions">
-    <a class="btn btn-primary" href="{{ site.releases_url }}">Download Latest Release</a>
+    <a class="btn btn-primary" href="{{ site.releases_url }}">Download</a>
     <a class="btn btn-secondary" href="{{ '/docs/getting-started.html' | relative_url }}">Getting Started</a>
     <a class="btn btn-secondary" href="{{ '/docs/multiplayer-modes.html' | relative_url }}">Modes &amp; Characters</a>
   </div>
 </div>
 
-## What You Can Do
+Brain Tumbler joins two apps, Psychonauts Launcher and PsyCoopDX, in one. It's in beta and hasn't been tested much in the real game. Betas are marked **Pre-release** on the [downloads page]({{ site.releases_url }}).
+
+## Single Player
+
+- **Run it properly on a modern computer.** Pick your resolution, and fix the spinning camera and controller problems.
+- **Make it look better.** See further, with sharper textures, a wider view and anti-aliasing.
+- **Play your way.** Fix bugs in the original game, calm the wild animals or turn on cheats.
+
+## Multiplayer
 
 - **Play the story together.** PSI powers, ranks and collectibles are shared with the whole group.
 - **Split up.** One player can be in the Milkman Conspiracy while another is in Black Velvetopia.
@@ -32,7 +40,7 @@ description: "Play the original Psychonauts (2005) online with friends on Window
 <div class="card-grid">
   <a class="card" href="{{ site.releases_url }}">
     <h3>Windows 10 &amp; 11</h3>
-    <p>Run <code>PsyCoopDX_&lt;version&gt;_Windows_Setup.exe</code>. It finds your GOG or Steam copy.</p>
+    <p>Run <code>Brain_Tumbler_&lt;version&gt;_Windows_Setup.exe</code>. It finds your GOG or Steam copy.</p>
   </a>
   <a class="card" href="{{ site.releases_url }}">
     <h3>Linux &amp; Steam Deck</h3>
@@ -40,13 +48,13 @@ description: "Play the original Psychonauts (2005) online with friends on Window
   </a>
   <a class="card" href="{{ '/docs/macos-guide.html' | relative_url }}">
     <h3>Mac</h3>
-    <p>Open <code>PsyCoopDX_&lt;version&gt;_macOS.dmg</code> and follow the Mac guide.</p>
+    <p>Open <code>Brain_Tumbler_&lt;version&gt;_macOS.dmg</code> and follow the Mac guide.</p>
   </a>
 </div>
 
 ## Start a Game
 
-1. Open psycoopdx. It starts *Psychonauts* on its main menu, the brain with doors. Set your name and character at the middle door, **Profile & Options**.
+1. Open Brain Tumbler and click **Multiplayer**. It starts *Psychonauts* on its main menu, the brain with doors. Set your name and character at the middle door, **Profile & Options**.
 2. To host, walk to the right door, **Host a Game**. Pick a mode, choose **Start Hosting**, and send friends the room code. `/invite` in chat shows it.
 3. To join, walk to the left door, **Join a Game**. Pick a public room, or choose **Join by Code**.
 
@@ -69,4 +77,4 @@ The [full list of modes, characters and commands](docs/multiplayer-modes.md) has
 
 ## Need Help?
 
-[Troubleshooting](docs/troubleshooting.md) covers antivirus warnings, connection problems and where to find the log. For anything else, [open an issue](https://github.com/coreydwillis/psycoopdx/issues).
+[Troubleshooting](docs/troubleshooting.md) covers antivirus warnings, connection problems and where to find the log. For anything else, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues).

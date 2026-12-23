@@ -8,7 +8,7 @@ namespace PsyCoopDX
         public const string Name = "PsyCoopDX";
         public const string Kicker = "PSYCHONAUTS MULTIPLAYER";
         public const string Publisher = "Corey Willis";
-        public const string RepoSlug = "coreydwillis/psycoopdx";
+        public const string RepoSlug = "coreydwillis/brain-tumbler";
         public const string RepoUrl = "https://github.com/" + RepoSlug;
         public const string ExeName = "PsyCoopDX.exe";
         public const string SetupFileName = "PsyCoopDX_Setup.exe";

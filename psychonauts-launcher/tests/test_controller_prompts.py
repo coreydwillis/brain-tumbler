@@ -69,6 +69,20 @@ class TestControllerPrompts(unittest.TestCase):
             self.assertFalse((icons_dir / "button_lb.tga").exists())
             self.assertFalse((icons_dir / MANIFEST_NAME).exists())
 
+    def test_restoring_prompts_never_deletes_outside_the_icons_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            icons = Path(tmp) / "WorkResource" / "Textures" / "Icons" / "UI_Icons"
+            icons.mkdir(parents=True)
+            keep = Path(tmp) / "keep.tga"
+            keep.write_bytes(b"keep")
+            ours = icons / "button_a.tga"
+            ours.write_bytes(b"ours")
+            (icons / ".psylauncher_prompts_manifest").write_text("../../../../keep.tga\nbutton_a.tga\n", encoding="utf-8")
+            ok, _ = apply_controller_prompt_pack(tmp, "original")
+            self.assertTrue(ok)
+            self.assertTrue(keep.exists())
+            self.assertFalse(ours.exists())
+
     def test_sdl_gamecontroller_config_swap_abxy(self) -> None:
         normal = build_sdl_gamecontroller_config(swap_abxy=False)
         swapped = build_sdl_gamecontroller_config(swap_abxy=True)
@@ -135,19 +149,19 @@ class TestControllerPrompts(unittest.TestCase):
             {
                 "tag_name": "v0.9.0",
                 "name": "Old Patch",
-                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.9.0",
+                "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.9.0",
                 "assets": [],
             },
             {
                 "tag_name": "v1.2.0",
                 "name": "Newest Release",
-                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v1.2.0",
+                "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v1.2.0",
                 "assets": [],
             },
             {
                 "tag_name": "v1.1.0",
                 "name": "Mid Release",
-                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v1.1.0",
+                "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v1.1.0",
                 "assets": [],
             },
         ]

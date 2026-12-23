@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coreydwillis/psycoopdx/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psycoopdx?label=release" alt="Latest release"></a>
+  <a href="https://github.com/coreydwillis/brain-tumbler/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/brain-tumbler?label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, and Windows">
 </p>
@@ -47,7 +47,7 @@
 
 ## Install
 
-Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/psycoopdx/releases)**.
+Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/brain-tumbler/releases)**.
 
 ### Windows
 
@@ -106,10 +106,10 @@ No. It updates the game's settings files (resolution, camera, and bindings) and 
 No. It's only for the original 2005 *Psychonauts*.
 
 **Can I play online with friends?**
-Yes, with **[PsyCoopDX](https://github.com/coreydwillis/psycoopdx)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
+Yes, with **[PsyCoopDX](https://github.com/coreydwillis/brain-tumbler)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
 
 **Something isn't working.**
-Please [open an issue](https://github.com/coreydwillis/psycoopdx/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
+Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
 
 ## Apple Silicon Recomp Mode (macOS Preview)
 

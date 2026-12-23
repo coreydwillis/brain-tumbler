@@ -201,7 +201,7 @@ namespace PsychonautsLauncher
         public string AssetName = "";
         public string Sha256 = "";
         public long Size = 0;
-        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
+        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
     }
 
     sealed class LoadedState
@@ -994,7 +994,8 @@ namespace PsychonautsLauncher
                         foreach (var line in File.ReadAllLines(manifestPath))
                         {
                             var fname = line.Trim();
-                            if (string.IsNullOrEmpty(fname)) continue;
+                            // The list is in the game folder, so never follow a path out of the icons folder.
+                            if (!Regex.IsMatch(fname, @"^[A-Za-z0-9_.-]+\.tga$", RegexOptions.IgnoreCase)) continue;
                             var target = Path.Combine(iconsDir, fname);
                             if (File.Exists(target) && !File.Exists(Path.Combine(backupDir, fname)))
                                 File.Delete(target);
@@ -1576,6 +1577,10 @@ namespace PsychonautsLauncher
 
                 var htmlUrl = MiniJson.Str(rel, "html_url", releasesUrl);
                 if (!IsTrustedUrl(htmlUrl)) htmlUrl = releasesUrl;
+
+                // A release with files, but none of this app's, is the other app's.
+                var names = MiniJson.List(rel, "assets").OfType<IDictionary<string, object>>().Select(a => MiniJson.Str(a, "name", "") ?? "").ToList();
+                if (names.Count > 0 && !names.Any(n => n.StartsWith(assetPrefix, StringComparison.OrdinalIgnoreCase))) continue;
 
                 var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
                 foreach (var aObj in MiniJson.List(rel, "assets"))
