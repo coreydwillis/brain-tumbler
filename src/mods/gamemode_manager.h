@@ -386,6 +386,7 @@ private:
     void restart_after_takeover(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void track_round(CoopNetworkManager& net, float dt_seconds);
     void handle_round_changes(CoopNetworkManager& net, RoundState before);
+    void remember_wins(const CoopNetworkManager& net);
     std::string build_highlights(const CoopNetworkManager& net) const;
     void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_tag(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -489,6 +490,7 @@ private:
     };
     std::array<RoundStats, kMaxPlayers> round_stats_{};
     std::int64_t observed_round_ = 0;
+    std::array<std::int64_t, kMaxPlayers> wins_before_{};   // to tell who won when the round ends
     bool match_over_ = false;
 
     // A player who drops out and comes back keeps their wins, and their place in the round.

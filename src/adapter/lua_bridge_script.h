@@ -751,6 +751,23 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     }
 }
 
+// Players who are out return this many seconds before the next round.
+inline constexpr std::int64_t kGhostReturnSec = 3;
+inline constexpr std::chrono::milliseconds kDyingTime{2000};
+
+inline bool won_round(const CoopNetworkManager& net, std::uint8_t slot) {
+    return read_sync_str(net.session().global_sync_table(), "winnerSlots").find("," + std::to_string(slot) + ",") != std::string::npos;
+}
+
+// Out of the round, and not back yet. In Freeze Tag "isCaught" only means frozen.
+inline bool is_ghost(const CoopNetworkManager& net, GameMode mode, RoundState rs, std::uint8_t slot) {
+    if (mode == GameMode::Coop || mode == GameMode::FreeRoam || mode == GameMode::FreezeTag || slot >= kMaxPlayers) return false;
+    if (!net.session().network_players()[slot].connected || !read_sync_bool(net.session().player_sync_table(slot), "isCaught")) return false;
+    if (rs == RoundState::Hiding || rs == RoundState::Active) return true;
+    return rs == RoundState::Ended && !won_round(net, slot) &&
+           read_sync_int(net.session().global_sync_table(), "timer") > kGhostReturnSec;
+}
+
 inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const GameModeManager& gm) {
     ModeHudPanel panel{};
     if (net.is_reconnecting_to_host()) {
@@ -916,7 +933,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.subtitle = "SEEK: " + format_mmss(timer) + "  |  HIDERS LEFT: " + std::to_string(hiders_left);
             panel.role_banner = me_seeker
                                     ? "ROLE: SEEKER - FIND HIDERS (+100)"
-                                    : (me_caught ? out_banner("ROLE: CAUGHT (SPECTATING UNTIL ROUND ENDS)")
+                                    : (me_caught ? out_banner("CAUGHT! FLY AROUND AS A FIGMENT, OR /spectate")
                                                  : std::string("ROLE: HIDER - SURVIVE (+250)"));
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
             panel.progress_label = "SEEK " + format_mmss(timer);
@@ -1289,7 +1306,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                              "  |  ALIVE: " + std::to_string(alive_cnt);
             char abuf[96];
             if (me_caught) {
-                panel.role_banner = out_banner("ELIMINATED! SPECTATE SURVIVORS (/spectate)");
+                panel.role_banner = out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate");
             } else if (!have_y) {
                 panel.role_banner = "LOADING ARENA - GET READY TO CLIMB!";
             } else {
@@ -1405,7 +1422,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(fuse) / 15.0f));
             panel.progress_label = "FUSE " + std::to_string(fuse) + "s";
             if (me_caught) {
-                panel.role_banner = out_banner("DETONATED! SPECTATE SURVIVORS (/spectate)");
+                panel.role_banner = out_banner("DETONATED! FLY AROUND AS A FIGMENT, OR /spectate");
             } else if (me_seeker) {
                 panel.role_banner = (shield > 0)
                                         ? ("YOU GOT THE BOMB! PASS READY IN " + std::to_string(shield) + "s!")
@@ -1540,7 +1557,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             } else if (mode == GameMode::Dodgeball) {
                 const std::int64_t lives = read_sync_int(mine, "dodgeLives");
                 panel.accent = me_caught ? ModeHudAccent::Red : ModeHudAccent::Cyan;
-                panel.role_banner = me_caught ? out_banner("YOU'RE OUT! WATCH THE OTHERS WITH /spectate")
+                panel.role_banner = me_caught ? out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate")
                                               : std::to_string(lives) + (lives == 1 ? " HIT LEFT. DON'T GET HIT!" : " HITS LEFT");
             } else {
                 const int team = GameModeManager::team_of(net, me_idx);
@@ -1623,7 +1640,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_fraction = std::clamp(static_cast<float>((zrad - zend) / std::max(1.0, zstart - zend)), 0.0f, 1.0f);
             panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
             if (me_caught) {
-                panel.role_banner = out_banner("ELIMINATED! SPECTATE (/spectate) UNTIL NEXT DROP");
+                panel.role_banner = out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate");
             } else if (outside_storm) {
                 panel.role_banner = "OUTSIDE STORM (" + std::to_string(dist_m) + "m)! RUN TO GOLDEN BEACON!";
                 panel.center_alert = "WARNING: PSYCHIC STORM! GET INSIDE THE SAFE ZONE!";
@@ -1754,6 +1771,12 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         const auto& choice = choices[i % choices.size()];
         panel.scoreboard_lines.push_back("/pick " + std::to_string(i % choices.size()) + "  " + choice.name +
                                          (choice.votes ? "  (" + std::to_string(choice.votes) + ")" : ""));
+    }
+    const std::uint8_t me = net.local_global_index();
+    if (won_round(net, me)) {
+        panel.role_banner = "YOU WON! TAKE A BOW";
+    } else if (is_ghost(net, mode, RoundState::Ended, me)) {
+        panel.role_banner = "BACK IN " + std::to_string(read_sync_int(gst, "timer") - kGhostReturnSec);
     }
     const std::string champion = read_sync_str(gst, "matchChampion");
     if (!champion.empty() && !read_sync_bool(gst, "readyCheckActive") && !read_sync_bool(gst, "voteActive")) {
@@ -2160,7 +2183,96 @@ struct GameModeFxState {
     std::int64_t br_storm_round = -1;
     std::chrono::steady_clock::time_point br_last_storm_hit{};
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
+    std::array<std::chrono::steady_clock::time_point, kMaxPlayers> out_since{};
+    std::array<int, kMaxPlayers> ghost_sent{};   // 0 playing, 1 out, 2 out and hidden from this player
+    int last_elim_rule = 0;
+    std::int64_t ended_round = -1;
+    std::chrono::steady_clock::time_point ended_since{};
+    std::int64_t cheered_round = -1;
+    std::chrono::steady_clock::time_point cheer_since{};
+    int cheer_step = 0;                          // 1 cheer next, 2 dance next
+    Vec3 cheer_pos{};
 };
+
+// Death, ghosts and the winner's celebration. All of it follows from what the host already shares.
+inline void tick_round_ghosts(CoopNetworkManager& net, EngineAdapter& adapter, GameModeFxState& fx,
+                              GameMode mode, RoundState rs, std::int64_t round_num, bool resend) {
+    const auto now = std::chrono::steady_clock::now();
+    const std::uint8_t me = net.local_global_index();
+    const auto& players = net.session().network_players();
+    if (rs != RoundState::Ended) {
+        fx.ended_round = -1;
+    } else if (fx.ended_round != round_num) {
+        fx.ended_round = round_num;
+        fx.ended_since = now;
+    }
+    // A host that stopped counting shouldn't keep anyone out
+    const bool overdue = rs == RoundState::Ended && now - fx.ended_since > std::chrono::seconds(12);
+
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const bool out = !overdue && is_ghost(net, mode, rs, i);
+        const bool late = read_sync_bool(net.session().player_sync_table(i), "joinedLate");
+        int& sent = fx.ghost_sent[i];
+        char lua[112];
+        if (i == me) {
+            if (!out && sent != 0) {
+                sent = 0;
+                net.stop_spectate(&adapter, true);
+                adapter.execute_game_lua("if __psycoop_set_ghost then __psycoop_set_ghost(0) end");
+            } else if (out && (sent == 0 || resend)) {
+                const bool skip = late || (sent != 0 && now - fx.out_since[i] > kDyingTime);
+                if (sent == 0) fx.out_since[i] = now;
+                sent = 1;
+                std::snprintf(lua, sizeof(lua), "if __psycoop_set_ghost then __psycoop_set_ghost(1, %d) end", skip ? 1 : 0);
+                adapter.execute_game_lua(lua);
+            }
+            continue;
+        }
+        if (!out) {
+            fx.out_since[i] = {};
+        } else if (fx.out_since[i] == std::chrono::steady_clock::time_point{}) {
+            fx.out_since[i] = late ? now - kDyingTime : now;
+        }
+        // A ghost over a hiding place would give it away
+        const bool hide = mode == GameMode::HideAndSeek && rs == RoundState::Active &&
+                          read_sync_bool(net.session().player_sync_table(me), "isSeeker");
+        const int want = !out || now - fx.out_since[i] < kDyingTime ? 0 : hide ? 2 : 1;
+        if (want == sent && !(resend && want != 0)) continue;
+        sent = want;
+        if (!players[i].connected) continue;
+        std::snprintf(lua, sizeof(lua), "if __psycoop_set_puppet_ghost then __psycoop_set_puppet_ghost(%d, %d) end",
+                      static_cast<int>(i), want);
+        adapter.execute_game_lua(lua);
+    }
+
+    const bool rounds = mode != GameMode::Coop && mode != GameMode::FreeRoam && mode != GameMode::BossRush;
+    const int rule = !rounds ? 0
+                   : rs == RoundState::Ended ? 2
+                   : mode == GameMode::BattleRoyale && rs == RoundState::Active ? 1 : 0;
+    if (rule != fx.last_elim_rule || (resend && rule != 0)) {
+        fx.last_elim_rule = rule;
+        adapter.execute_game_lua("__psycoop_elim_rule = " + std::to_string(rule));
+    }
+
+    // The winner cheers, then dances if they're still standing there
+    if (rs != RoundState::Ended) {
+        fx.cheer_step = 0;
+    } else if (fx.cheered_round != round_num && won_round(net, me)) {
+        fx.cheered_round = round_num;
+        fx.cheer_since = now;
+        fx.cheer_step = 1;
+    }
+    if (fx.cheer_step == 0 || adapter.is_in_cutscene()) return;
+    const Vec3 pos = net.has_player_state(me) ? net.latest_player_state(me).position : Vec3{};
+    if (fx.cheer_step == 1 && now - fx.cheer_since >= std::chrono::milliseconds(700)) {
+        fx.cheer_step = 2;
+        fx.cheer_pos = pos;
+        net.send_wheel_emote(1, adapter);
+    } else if (fx.cheer_step == 2 && now - fx.cheer_since >= std::chrono::milliseconds(3500)) {
+        fx.cheer_step = 0;
+        if (std::hypot(pos.x - fx.cheer_pos.x, pos.z - fx.cheer_pos.z) < 60.0f) net.send_wheel_emote(2, adapter);
+    }
+}
 
 // Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
 // 3D Thought Bubble objective beacons for King of the Mind & Mental Race, Infection Censor morph,
@@ -2240,6 +2352,14 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.br_last_storm_tick = -1;
         fx.br_last_storm_total = 0;
         fx.br_storm_round = -1;
+        if (fx.ghost_sent != std::array<int, kMaxPlayers>{} || fx.last_elim_rule != 0) {
+            adapter.execute_game_lua("if __psycoop_set_ghost then __psycoop_set_ghost(0) end __psycoop_elim_rule = 0");
+        }
+        fx.ghost_sent.fill(0);
+        fx.out_since.fill({});
+        fx.last_elim_rule = 0;
+        fx.ended_round = fx.cheered_round = -1;
+        fx.cheer_step = 0;
         fx.initialized = false;
         return;
     }
@@ -2264,6 +2384,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     // 1. Freeze Seeker during Hide & Seek Hiding phase, racers at the start line, Frozen Runners in Freeze Tag, Spectate, or Chat/Menu open
     const bool should_freeze = force_pause_controls ||
                                net.is_spectating() ||
+                               (fx.ghost_sent[me_idx] != 0 && std::chrono::steady_clock::now() - fx.out_since[me_idx] < kDyingTime &&
+                                !read_sync_bool(me_pst, "joinedLate")) ||
                                ((mode == GameMode::HideAndSeek) &&
                                 (rs == RoundState::Hiding) &&
                                 me_seeker) ||
@@ -2721,6 +2843,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         adapter.execute_game_lua("__psycoop_locked_map = '" + locked_map + "'");
         fx.last_locked_map = locked_map;
     }
+
+    // 1f. Players who are out, and the winner
+    tick_round_ghosts(net, adapter, fx, mode, rs, round_num, fx.resync_tick_counter == 0);
 
     // 2. Apply/clear psychic aura on remote puppets for Seeker / IT / Censor / Psychic Crown holder
     const auto& players = net.session().network_players();
@@ -4094,6 +4219,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
+        if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_hub_portal then __psycoop_tick_hub_portal() end
         if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_tick_items_and_cu then __psycoop_tick_items_and_cu() end
@@ -5567,6 +5693,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
     function __psycoop_poll_player_stats(p)
         if p.stats then
             if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
+            if (__psycoop_ghost_state or 0) ~= 0 then __psycoop_hp = 0 end
             if p.stats.rank then __psycoop_rank = p.stats.rank end
             if p.stats.arrowheads then __psycoop_arrowheads = p.stats.arrowheads end
             if p.stats.cardsInInv then __psycoop_cards = p.stats.cardsInInv end
@@ -5696,6 +5823,9 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
             __psycoop_trail = {}
+            __psycoop_ghost_state = 0
+            __psycoop_ghost_want = 0
+            __psycoop_puppet_ghost = {}
             __psycoop_sky_drop = 0
             __psycoop_sky_drop_ticks = 0
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
@@ -6081,8 +6211,10 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         __psycoop_puppet_last_y[id] = y
         __psycoop_puppet_last_z[id] = z
         local pname = __psycoop_puppet_names[id]
-        if DrawText and pname and pname ~= "" then
+        local gh = __psycoop_puppet_ghost and __psycoop_puppet_ghost[id] or 0
+        if DrawText and pname and pname ~= "" and gh ~= 2 then
             local disp = pname
+            if gh == 1 then disp = disp .. " [OUT]" end
             if (__psycoop_puppet_seeker[id] or 0) == 1 then
                 disp = "[!] " .. disp
             end
@@ -6127,6 +6259,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_puppet_downed then
             __psycoop_puppet_downed[id] = nil
         end
+        if __psycoop_puppet_ghost then __psycoop_puppet_ghost[id] = nil end
         local puppet = __psycoop_puppets[id]
         __psycoop_safe_kill(puppet)
         __psycoop_puppets[id] = nil
@@ -6203,7 +6336,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_ff_iframes and __psycoop_ff_iframes > 0 then
             __psycoop_ff_iframes = __psycoop_ff_iframes - 1
         end
-        if __psycoop_player_collision ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if __psycoop_player_collision ~= 1 or __psycoop_in_cutscene == 1 or (__psycoop_ghost_state or 0) ~= 0 then return end
         if not Global or not Global.player or not GetPosition or not SetPosition or not sqrt then return end
         local lx, ly, lz = GetPosition(Global.player)
         if not lx then return end
@@ -6215,7 +6348,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         local push_z = 0.0
         local k, puppet = next(__psycoop_puppets, nil)
         while k ~= nil do
-            if puppet and (not IsDead or IsDead(puppet) ~= 1) then
+            if puppet and (not IsDead or IsDead(puppet) ~= 1) and not (__psycoop_puppet_ghost and (__psycoop_puppet_ghost[k] or 0) ~= 0) then
                 local px = __psycoop_puppet_last_x[k]
                 local py = __psycoop_puppet_last_y[k]
                 local pz = __psycoop_puppet_last_z[k]
@@ -6271,6 +6404,8 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
 
     function __psycoop_check_friendly_fire(id, px, py, pz, ry, animName)
         if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if (__psycoop_ghost_state or 0) ~= 0 or __psycoop_elim_rule == 2 then return end
+        if __psycoop_puppet_ghost and (__psycoop_puppet_ghost[id] or 0) ~= 0 then return end
         if (__psycoop_ff_iframes or 0) > 0 then return end
         if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
         if strfind and strfind(__psycoop_teammates or ",", "," .. id .. ",", 1, 1) then return end
@@ -7064,6 +7199,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
 
     function __psycoop_scale_incoming_dmg(posDmg)
         if not posDmg or posDmg <= 0 then return 0 end
+        if (__psycoop_ghost_state or 0) ~= 0 or __psycoop_elim_rule == 2 then return 0 end
         if (__psycoop_in_ff_dmg or 0) ~= 1 and (__psycoop_enemies_attack == 0) then return 0 end
         if (__psycoop_in_ff_dmg or 0) ~= 1 and __psycoop_enemy_dmg_pct == 0 then return 0 end
         if (__psycoop_one_hit_ko or 0) == 1 then return 9999 end
@@ -7081,6 +7217,12 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     end
 
     function __psycoop_try_enter_downed(p, incomingDmg)
+        if (__psycoop_ghost_state or 0) ~= 0 then return 1 end
+        -- Losing all health puts this player out of the round, instead of costing a life
+        if __psycoop_elim_rule == 1 and p and p.stats and p.stats.psiHealth and p.stats.psiHealth > 0 and
+           (p.stats.psiHealth - incomingDmg) <= 0 and __psycoop_start_dying and __psycoop_start_dying() == 1 then
+            return 1
+        end
         if __psycoop_coop_revive ~= 1 or (__psycoop_local_downed or 0) == 1 or (__psycoop_bleeding_out or 0) == 1 then return 0 end
         if not p or not p.stats or not p.stats.psiHealth then return 0 end
         if (p.stats.psiHealth - incomingDmg) > 0 then return 0 end
@@ -7458,6 +7600,7 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
                 __psycoop_set_ent_visible(p, 1)
             end
         end
+        if __psycoop_ghost_state == 2 then __psycoop_ghost_body(1) end
     end
 
     -- Wake Collective Unconscious Domain inside CASA and move Raz to PlayerCULocator with all 10 doors open
@@ -7676,7 +7819,7 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
         local p = Global.player
         local hp = p.stats.psiHealth
         if type(hp) ~= "number" then return end
-        if (__psycoop_one_hit_ko or 0) ~= 1 or (__psycoop_local_downed or 0) == 1 then
+        if (__psycoop_one_hit_ko or 0) ~= 1 or (__psycoop_local_downed or 0) == 1 or (__psycoop_ghost_state or 0) ~= 0 then
             __psycoop_ohko_prev_hp = hp
             return
         end
@@ -8375,7 +8518,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
             g.psycoopBackZ = nil
             return
         end
-        if (__psycoop_locked_map or "") == "" then return end
+        if (__psycoop_locked_map or "") == "" or (__psycoop_ghost_state or 0) ~= 0 then return end
         local x, y, z = GetPosition(Global.player)
         if not x then return end
         if y ~= __psycoop_trail_y then
@@ -8396,9 +8539,264 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
     end
 )lua";
 
+// Players who are out of a round: they run out of health, then fly around as a flat figment until the
+// host's round is nearly over. C++ says who is out. It says so again after a level change, which wipes this.
+constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
+    __psycoop_ghost_state = 0          -- 0 playing, 1 dying, 2 ghost
+    __psycoop_ghost_want = 0
+    __psycoop_ghost_skip = 0
+    __psycoop_ghost_t = 0
+    __psycoop_puppet_ghost = {}        -- 1 ghost, 2 also hidden
+    if __psycoop_elim_rule == nil then __psycoop_elim_rule = 0 end   -- 1: losing all health means out. 2: nobody gets hurt.
+
+    function __psycoop_ghost_look(ent, on, slot)
+        if not ent or (IsDead and IsDead(ent) == 1) then return end
+        if on == 1 then
+            local r, g, b = 0.2, 0.95, 1.0
+            local n = slot or 0
+            while n >= 4 do n = n - 4 end
+            if n == 1 then r, g, b = 1.0, 0.35, 0.9
+            elseif n == 2 then r, g, b = 0.6, 1.0, 0.25
+            elseif n == 3 then r, g, b = 1.0, 0.8, 0.2 end
+            if SetEntitySolidColor then SetEntitySolidColor(ent, r, g, b, 1.0) end
+            if SetEntitySolidColorIntensity then SetEntitySolidColorIntensity(ent, 0.75, 0) end
+            if SetEntityAlpha then SetEntityAlpha(ent, 0.6, 0) end
+        else
+            if SetEntitySolidColorIntensity then SetEntitySolidColorIntensity(ent, 0, 0) end
+            if SetEntityAlpha then SetEntityAlpha(ent, 1.0, 0) end
+        end
+        -- SetScale can change how the real player's physics works, so Raz gets his bones scaled instead
+        if Global and ent == Global.player then
+            if SetSkeletonScale then
+                local sc = (__psycoop_player_scale_pct or 100) / 100.0
+                SetSkeletonScale(ent, sc, sc, (on == 1) and sc * 0.12 or sc)
+            end
+        elseif SetScale then
+            SetScale(ent, 1.0, 1.0, (on == 1) and 0.12 or 1.0)
+        end
+    end
+
+    function __psycoop_ghost_body(on)
+        local p = Global and Global.player
+        if not p then return end
+        if SetPhysicsFlag then
+            local v = (on == 1) and 0 or 1
+            if PHYSICS_APPLYGRAVITY then SetPhysicsFlag(p, PHYSICS_APPLYGRAVITY, v) end
+            if PHYSICS_COLLIDER then SetPhysicsFlag(p, PHYSICS_COLLIDER, v) end
+            if PHYSICS_COLLIDEE then SetPhysicsFlag(p, PHYSICS_COLLIDEE, v) end
+            if PHYSICS_CHECKTRIGGERS then SetPhysicsFlag(p, PHYSICS_CHECKTRIGGERS, v) end
+        end
+        __psycoop_ghost_look(p, on, __psycoop_local_slot)
+        if __psycoop_local_avatar then __psycoop_ghost_look(__psycoop_local_avatar, on, __psycoop_local_slot) end
+    end
+
+    function __psycoop_ghost_fx(name)
+        if not __psycoop_burst_fx or not GetPosition or not Global or not Global.player then return end
+        local x, y, z = GetPosition(Global.player)
+        if x then __psycoop_burst_fx(name, x, y, z, 0) end
+    end
+
+    function __psycoop_ghost_anim(anim, ticks)
+        __psycoop_action_seq = (__psycoop_action_seq or 0) + 1
+        __psycoop_last_action_anim = anim
+        __psycoop_last_action_ticks = ticks
+        if LoadAnim and not __psycoop_local_avatar then LoadAnim(Global.player, anim, 0.10, 0) end
+    end
+
+    -- Where to come back: the last place the player stood
+    function __psycoop_ghost_keep_home()
+        local spot = __psycoop_trail and __psycoop_trail[1]
+        if spot then
+            __psycoop_ghost_home = {x = spot.x, y = spot.y, z = spot.z}
+            return
+        end
+        local x, y, z = GetPosition(Global.player)
+        if x then __psycoop_ghost_home = {x = x, y = y, z = z} end
+    end
+
+    function __psycoop_start_dying()
+        local p = Global and Global.player
+        if not p or not p.stats or not p.stats.psiHealth or not GetPosition then return 0 end
+        __psycoop_ghost_state = 1
+        __psycoop_ghost_t = 0
+        __psycoop_ghost_keep_home()
+        if (__psycoop_local_downed or 0) == 1 then
+            __psycoop_local_downed = 0
+            __psycoop_downed_ticks = 0
+            __psycoop_game_paused = nil
+            if __psycoop_controls_held ~= 1 and PausePlayerControls then PausePlayerControls(0) end
+            if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
+                __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(__psycoop_local_slot or 0), 0)
+            end
+        end
+        __psycoop_ghost_hp = p.stats.psiHealth
+        -- Already dying the game's own way. Let that finish.
+        __psycoop_ghost_native = (p.stats.psiHealth <= 0) and 1 or 0
+        if __psycoop_ghost_native == 1 then return 1 end
+        if __psycoop_set_controls_paused then __psycoop_set_controls_paused(1) end
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+        __psycoop_ghost_anim("anims/dartnew/death.jan", 60)
+        __psycoop_ghost_fx("Global.Effects.RazPreDeathFX")
+        return 1
+    end
+
+    function __psycoop_become_ghost()
+        local p = Global and Global.player
+        if not p or not GetPosition then return end
+        local x, y, z = GetPosition(p)
+        if not x then return end
+        if __psycoop_ghost_state == 0 then __psycoop_ghost_keep_home() end
+        __psycoop_ghost_state = 2
+        __psycoop_ghost_t = 0
+        if p.stats and p.stats.psiHealth then p.stats.psiHealth = 0.01 end
+        __psycoop_ghost_x0, __psycoop_ghost_y0, __psycoop_ghost_z0 = x, y, z
+        __psycoop_ghost_x, __psycoop_ghost_y, __psycoop_ghost_z = x, y + 120, z
+        if SetPosition then SetPosition(p, x, y + 120, z) end
+        __psycoop_ghost_body(1)
+        __psycoop_ghost_paint = 0
+        __psycoop_ghost_fx("Global.Effects.FigmentFX")
+    end
+
+    function __psycoop_ghost_revive()
+        local was = __psycoop_ghost_state
+        __psycoop_ghost_state = 0
+        __psycoop_ghost_want = 0
+        local p = Global and Global.player
+        if was == 0 or not p then return end
+        __psycoop_last_action_ticks = 0
+        if was == 1 and __psycoop_ghost_native == 1 then return end
+        if p.stats and p.stats.psiHealth then
+            p.stats.psiHealth = p.stats.maxHealth or __psycoop_ghost_hp or 1
+        end
+        if was == 1 then return end
+        __psycoop_ghost_body(0)
+        local h = __psycoop_ghost_home
+        if h and __psycoop_teleport_local then __psycoop_teleport_local(h.x, h.y + 20, h.z) end
+        __psycoop_ghost_fx("Global.Effects.RazRespawnFX")
+    end
+
+    -- skip is 1 for someone who joined late or changed level: a ghost, but nobody killed them
+    function __psycoop_set_ghost(on, skip)
+        if on ~= 1 then
+            __psycoop_ghost_revive()
+            return
+        end
+        __psycoop_ghost_want = 1
+        __psycoop_ghost_skip = skip or 0
+    end
+
+    function __psycoop_set_puppet_ghost(id, v)
+        local old = __psycoop_puppet_ghost[id] or 0
+        __psycoop_puppet_ghost[id] = v
+        local pup = __psycoop_puppets and __psycoop_puppets[id]
+        if not pup or (IsDead and IsDead(pup) == 1) then return end
+        if v == 0 and old == 0 then return end
+        __psycoop_ghost_look(pup, (v > 0) and 1 or 0, id)
+        if v == 2 then
+            __psycoop_set_ent_visible(pup, 0)
+        elseif old == 2 then
+            __psycoop_set_ent_visible(pup, 1)
+        end
+        local x = __psycoop_puppet_last_x and __psycoop_puppet_last_x[id]
+        if v == 1 and old == 0 and x and __psycoop_burst_fx then
+            __psycoop_burst_fx("Global.Effects.FigmentFX", x, __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id], 0)
+        end
+    end
+
+    function __psycoop_ghost_fly(p)
+        local x, y, z = GetPosition(p)
+        if not x then return end
+        local gx, gy, gz = __psycoop_ghost_x, __psycoop_ghost_y, __psycoop_ghost_z
+        local jx, jy, jz = x - gx, y - gy, z - gz
+        if jx * jx + jy * jy + jz * jz > 250000 then gx, gy, gz = x, y, z end   -- moved by something else
+        if GetPlayerControlCameraRelativeVector and __psycoop_controls_held ~= 1 then
+            local mx, my, mz = GetPlayerControlCameraRelativeVector(p)
+            mx, mz = mx or 0, mz or 0
+            local len = sqrt(mx * mx + mz * mz)
+            if len > 0.15 then
+                mx, mz = mx / len, mz / len
+                if len > 1 then len = 1 end
+                local speed = 40 * len
+                gx = gx + mx * speed
+                gz = gz + mz * speed
+                -- Fly where the camera looks. It normally looks down a little, and that counts as level.
+                if GetCameraViewVector then
+                    local vx, vy, vz = GetCameraViewVector()
+                    local flat = vx and sqrt(vx * vx + vz * vz) or 0
+                    if flat > 0.05 then
+                        local ahead = (mx * vx + mz * vz) / flat
+                        local tilt = vy + 0.25
+                        if tilt > 0.2 then tilt = tilt - 0.2 elseif tilt < -0.2 then tilt = tilt + 0.2 else tilt = 0 end
+                        gy = gy + tilt * ahead * speed * 1.5
+                    end
+                end
+                if __psycoop_atan2_deg and SetOrientation then SetOrientation(p, 0, __psycoop_atan2_deg(mx, mz), 0) end
+            end
+        end
+        -- Stay near the round: 80 m across, 50 m up, never under the lava
+        local dx, dz = gx - __psycoop_ghost_x0, gz - __psycoop_ghost_z0
+        local far = sqrt(dx * dx + dz * dz)
+        if far > 8000 then
+            gx = __psycoop_ghost_x0 + dx * 8000 / far
+            gz = __psycoop_ghost_z0 + dz * 8000 / far
+        end
+        local low = __psycoop_ghost_y0 - 1000
+        if __psycoop_lava_y and low < __psycoop_lava_y + 60 then low = __psycoop_lava_y + 60 end
+        if gy > __psycoop_ghost_y0 + 5000 then gy = __psycoop_ghost_y0 + 5000 end
+        if gy < low then gy = low end
+        __psycoop_ghost_x, __psycoop_ghost_y, __psycoop_ghost_z = gx, gy, gz
+        local bob = sin and sin(__psycoop_ghost_t * 6) * 8 or 0
+        SetPosition(p, gx, gy + bob, gz)
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+    end
+
+    function __psycoop_tick_ghost()
+        local st = __psycoop_ghost_state
+        if st == 0 and __psycoop_ghost_want ~= 1 then return end
+        local p = Global and Global.player
+        if not p or (IsDead and IsDead(p) == 1) or not GetPosition or not SetPosition or not sqrt then return end
+        if __psycoop_in_cutscene == 1 or __psycoop_level == "STMU" or (__psycoop_level_age or 0) < 30 then return end
+        if st == 0 then
+            if __psycoop_ghost_skip == 1 or __psycoop_start_dying() ~= 1 then __psycoop_become_ghost() end
+            return
+        end
+        __psycoop_ghost_t = __psycoop_ghost_t + 1
+        local t = __psycoop_ghost_t
+        if st == 1 then
+            local stats = p.stats
+            if __psycoop_ghost_native == 1 then
+                if __psycoop_ghost_want == 1 and t >= 60 and (stats.psiHealth or 1) > 0 then __psycoop_become_ghost() end
+                return
+            end
+            local left = __psycoop_ghost_hp * (1 - t / 40.0)
+            if left < 0.01 then left = 0.01 end     -- at 0 the game would take a life and reload
+            stats.psiHealth = left
+            if t >= 60 and __psycoop_ghost_want == 1 then
+                __psycoop_become_ghost()
+            elseif t >= 150 then
+                -- The host never agreed that this player is out
+                __psycoop_ghost_state = 0
+                stats.psiHealth = __psycoop_ghost_hp
+                if __psycoop_set_controls_paused then __psycoop_set_controls_paused(0) end
+            end
+            return
+        end
+        if (__psycoop_spectating or 0) == 1 then return end
+        __psycoop_ghost_paint = (__psycoop_ghost_paint or 0) - 1
+        if __psycoop_ghost_paint <= 0 then
+            __psycoop_ghost_paint = 30
+            __psycoop_ghost_body(1)     -- the character may have been made again
+            __psycoop_last_action_anim = "anims/dartnew/psifloata.jan"
+            __psycoop_last_action_ticks = 40
+            if LoadAnim and not __psycoop_local_avatar then LoadAnim(p, "anims/dartnew/psifloata.jan", 0.10, 1) end
+        end
+        __psycoop_ghost_fly(p)
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_client_check_local_hit()
-        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
+        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 or (__psycoop_ghost_state or 0) ~= 0 then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
         local anim = __psycoop_anim or ""
         local aseq = __psycoop_anim_seq_tag and __psycoop_anim_seq_tag(anim) or ""
@@ -9020,6 +9418,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunkMenu,
     kSharedLuaHelperChunkLava,
     kSharedLuaHelperChunkExits,
+    kSharedLuaHelperChunkGhost,
     kSharedLuaHelperChunk4b,
 };
 

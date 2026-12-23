@@ -72,6 +72,7 @@ psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The f
 | `2`, `2b` | Your own character's model and animations, reading your position and state |
 | `3` | Other players: creating, moving, naming |
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
+| `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
 
 ### Effects on Other Players
