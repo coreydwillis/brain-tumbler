@@ -78,37 +78,29 @@ class RecompTests(unittest.TestCase):
             self.assertEqual(detected, exe)
 
     def test_missing_tools_and_the_command_that_installs_them(self) -> None:
-        import os
-
-        with tempfile.TemporaryDirectory() as tmp:
-            bin_dir, include = Path(tmp) / "bin", Path(tmp) / "include"
-            bin_dir.mkdir()
-
-            def add(name: str) -> None:
-                (bin_dir / name).write_text("#!/bin/sh\n", encoding="utf-8")
-                os.chmod(bin_dir / name, 0o755)
-
-            for name in recomp.REQUIRED_TOOLS + ("innoextract",):
-                add(name)
+        installed = {*recomp.REQUIRED_TOOLS, "innoextract"}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(recomp.shutil, "which", lambda tool, path=None: tool if tool in installed else None),
+            mock.patch.object(recomp, "find_spec", return_value=object()),
+        ):
+            include = Path(tmp)
             for header, _, _ in recomp.REQUIRED_HEADERS.values():
                 (include / header).parent.mkdir(parents=True, exist_ok=True)
                 (include / header).touch()
-            with mock.patch.object(recomp, "find_spec", return_value=object()):
-                self.assertEqual(recomp.missing_tools(False, str(bin_dir), include), ())
-                self.assertEqual(recomp.missing_tools(True, str(bin_dir), include), ("unar",))
-                add("unrar")
-                self.assertEqual(recomp.missing_tools(True, str(bin_dir), include), ())
-                (include / "shaderc/shaderc.h").unlink()
-                self.assertEqual(recomp.missing_tools(True, str(bin_dir), include), ("shaderc",))
+            self.assertEqual(recomp.missing_tools(False, include_dir=include), ())
+            self.assertEqual(recomp.missing_tools(True, include_dir=include), ("unar",))
+            installed.add("unrar")
+            self.assertEqual(recomp.missing_tools(True, include_dir=include), ())
+            (include / "shaderc/shaderc.h").unlink()
+            self.assertEqual(recomp.missing_tools(True, include_dir=include), ("shaderc",))
 
             missing = ("clang", "clang++", "python venv", "unar", "libxi")
-            self.assertIsNone(recomp.install_command(missing, str(bin_dir)))
-            add("pacman")
-            self.assertEqual(recomp.install_command(missing, str(bin_dir)),
-                             "sudo pacman -S --needed clang python unarchiver libxi")
-            add("apt-get")
-            self.assertEqual(recomp.install_command(missing, str(bin_dir)),
-                             "sudo apt install clang python3-venv unar libxi-dev")
+            self.assertIsNone(recomp.install_command(missing))
+            installed.add("pacman")
+            self.assertEqual(recomp.install_command(missing), "sudo pacman -S --needed clang python unarchiver libxi")
+            installed.add("apt-get")
+            self.assertEqual(recomp.install_command(missing), "sudo apt install clang python3-venv unar libxi-dev")
 
     def test_auto_detect_uses_the_given_downloads_folder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
