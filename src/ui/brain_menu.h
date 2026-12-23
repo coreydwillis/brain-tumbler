@@ -1338,7 +1338,8 @@ private:
                 adapter.play_sound_cue("AlertDefault");
                 return;
             }
-            use_server(text);
+            const bool usual = !text.empty() && host == launcher_relay_host_ && port == launcher_relay_port_;
+            use_server(usual ? std::string() : text);
         } else if (field_ == Field::RoomName) {
             cfg_.server_name = clean_menu_text(typed_, 48);
         } else if (field_ == Field::RoomCode) {
@@ -1511,7 +1512,7 @@ private:
         if ((!shown_ || (changing && fade_ <= 0.0f)) && preview_wait_sec_ <= 0.0f) {
             if (adapter.set_local_character(want)) {
                 if (!shown_) fade_ = 1.0f;
-                else if (panel_ == Panel::Characters) introduce(want, adapter);
+                if (panel_ == Panel::Characters) introduce(want, adapter);
                 shown_ = want;
                 sent_fade_ = -1; // the new model starts solid
             } else {

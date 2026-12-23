@@ -1163,6 +1163,12 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS" && p.list.selected_index == 7 && p.menu.choices().relay_host == "127.0.0.1");
         p.press(&OverlayKeySnapshot::enter);
+        // Typing the usual one doesn't list it twice
+        p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        p.type("127.0.0.1:9");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items.size() == 4 && p.list.selected_index == 1 && p.list.items[1] == "Usual Server: 127.0.0.1:9  (in use)");
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS" && p.menu.choices().relay_host == "psynet.example.com");
