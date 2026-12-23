@@ -1,0 +1,37 @@
+name: Live player count
+on:
+  push:
+    branches: [claude/project-thread-5gaqbn]
+permissions:
+  contents: read
+jobs:
+  count:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: psychonauts-launcher
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linux's code
+        run: python3 -c "from psychonauts_launcher.core import online as o; s = o.find_server(); n = o.count_players(s); print('counted', n); assert n is not None"
+      - name: Windows's code
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Add-Type -Path platforms/windows/launcher/OnlinePlayers.cs -ReferencedAssemblies System, System.Core
+          $f = [Reflection.BindingFlags]"NonPublic,Static"
+          $t = [AppDomain]::CurrentDomain.GetAssemblies() | ForEach-Object { $_.GetType("PsychonautsLauncher.OnlinePlayers") } | Where-Object { $_ } | Select-Object -First 1
+          $n = $t.GetMethod("Count", $f).Invoke($null, @($t.GetMethod("FindServer", $f).Invoke($null, @())))
+          Write-Host "counted $n"
+          if ($null -eq $n) { exit 1 }
+      - name: macOS's code
+        if: runner.os == 'macOS'
+        run: |
+          echo 'let n = OnlinePlayers.count(server: await OnlinePlayers.findServer()); print("counted", n as Any); if n == nil { fatalError() }' > "$RUNNER_TEMP/main.swift"
+          swiftc -o "$RUNNER_TEMP/count" platforms/macos/Sources/OnlinePlayers.swift "$RUNNER_TEMP/main.swift"
+          "$RUNNER_TEMP/count"
