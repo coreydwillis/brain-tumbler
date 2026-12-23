@@ -14,12 +14,30 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from enum import Enum
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Callable
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "d415b38238d604413b0515f87cae077663d7c5dc"
-REQUIRED_TOOLS = ("git", "python3", "cmake", "clang", "clang++")
+PINNED_DECOMP_COMMIT = "b4ab4fbc53d2a23e322933b8e69c105dbf62d3d4"
+REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "clang", "clang++")
+# The Flatpak brings its own tools, because it can't use the computer's. packaging/recomp-tools.sh gathers them.
+FLATPAK_TOOLS = Path("/app/lib/recomp-tools")
+# SDL and the shader compiler are built against these. Name: header, Debian package, Arch package
+REQUIRED_HEADERS = {
+    "shaderc": ("shaderc/shaderc.h", "libshaderc-dev", "shaderc"),
+    "libx11": ("X11/Xlib.h", "libx11-dev", "libx11"),
+    "libxext": ("X11/extensions/Xext.h", "libxext-dev", "libxext"),
+    "libxcursor": ("X11/Xcursor/Xcursor.h", "libxcursor-dev", "libxcursor"),
+    "libxi": ("X11/extensions/XInput2.h", "libxi-dev", "libxi"),
+    "libxfixes": ("X11/extensions/Xfixes.h", "libxfixes-dev", "libxfixes"),
+    "libxrandr": ("X11/extensions/Xrandr.h", "libxrandr-dev", "libxrandr"),
+    "libxss": ("X11/extensions/scrnsaver.h", "libxss-dev", "libxss"),
+    "libxtst": ("X11/extensions/XTest.h", "libxtst-dev", "libxtst"),
+}
+# Where a tool's package has another name
+DEBIAN_PACKAGES = {"clang++": "clang", "python venv": "python3-venv"}
+ARCH_PACKAGES = {"clang++": "clang", "python3": "python", "python venv": "python", "unar": "unarchiver"}
 
 
 class EngineMode(str, Enum):
@@ -189,11 +207,11 @@ def has_gog_parts(installer_exe: Path) -> bool:
     return part1.is_file() and part2.is_file()
 
 
-def auto_detect_windows_source(home: Path | None = None) -> Path | None:
+def auto_detect_windows_source(home: Path | None = None, downloads: Path | None = None) -> Path | None:
     """Auto-detect a GOG offline installer or installed Windows Psychonauts folder in common locations."""
     base = home if home is not None else Path.home()
     candidates = (
-        base / "Downloads",
+        downloads if downloads is not None else base / "Downloads",
         base / "Desktop",
         base / "Documents",
         base / "Games" / "Psychonauts",
@@ -239,9 +257,42 @@ def is_supported_windows_exe(path: Path) -> bool:
     return sha256_file(path) == EXPECTED_WINDOWS_EXE_SHA256
 
 
-def missing_tools(include_innoextract: bool = False, search_path: str | None = None) -> tuple[str, ...]:
-    tools = REQUIRED_TOOLS + (("innoextract",) if include_innoextract else ())
-    return tuple(tool for tool in tools if shutil.which(tool, path=search_path) is None)
+def missing_tools(
+    include_innoextract: bool = False, search_path: str | None = None, include_dir: Path = Path("/usr/include")
+) -> tuple[str, ...]:
+    """What a build needs and this computer doesn't have: programs, then libraries."""
+    if FLATPAK_TOOLS.is_dir():
+        return ()
+
+    def lacks(tool: str) -> bool:
+        return shutil.which(tool, path=search_path) is None
+
+    missing = [tool for tool in REQUIRED_TOOLS if lacks(tool)]
+    # Debian leaves this out of Python, and the build script needs it to install two modules
+    if find_spec("ensurepip") is None:
+        missing.append("python venv")
+    if include_innoextract:
+        if lacks("innoextract"):
+            missing.append("innoextract")
+        # innoextract runs one of these for the .bin files, which are RAR archives
+        if lacks("unar") and lacks("unrar"):
+            missing.append("unar")
+    missing += [name for name, (header, _, _) in REQUIRED_HEADERS.items() if not (include_dir / header).is_file()]
+    return tuple(missing)
+
+
+def install_command(missing: tuple[str, ...], search_path: str | None = None) -> str | None:
+    """The command that installs what's missing, or None on a system whose package names aren't known."""
+    if shutil.which("apt-get", path=search_path):
+        command, names, column = "sudo apt install", DEBIAN_PACKAGES, 1
+    elif shutil.which("pacman", path=search_path):
+        command, names, column = "sudo pacman -S --needed", ARCH_PACKAGES, 2
+    else:
+        return None
+    packages = [
+        REQUIRED_HEADERS[item][column] if item in REQUIRED_HEADERS else names.get(item, item) for item in missing
+    ]
+    return " ".join([command, *dict.fromkeys(packages)])
 
 
 def check_recomp_readiness(
@@ -345,6 +396,23 @@ class BuildJob:
                 pass
 
 
+def build_environment(tools: Path = FLATPAK_TOOLS) -> dict[str, str] | None:
+    """What build_recomp.sh needs to find the Flatpak's own tools. None elsewhere, to use the computer's."""
+    if not tools.is_dir():
+        return None
+    env = os.environ.copy()
+    env.update(
+        PATH=f"{tools}/usr/bin:{env.get('PATH', '/usr/bin')}",
+        LD_LIBRARY_PATH=f"{tools}/lib",
+        PYTHONPATH=f"{tools}/python",
+        GIT_EXEC_PATH=f"{tools}/usr/libexec/git-core",
+        CMAKE_TOOLCHAIN_FILE=f"{tools}/toolchain.cmake",
+        RECOMP_CC="gcc",
+        RECOMP_CXX="g++",
+    )
+    return env
+
+
 def build_recomp_local(
     source_path: Path,
     on_log: Callable[[str], None] | None = None,
@@ -392,6 +460,7 @@ def build_recomp_local(
         text=True,
         errors="replace",
         start_new_session=True,
+        env=build_environment(),
     )
     assert proc.stdout is not None
     if job is not None:
