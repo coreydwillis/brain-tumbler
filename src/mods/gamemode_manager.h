@@ -342,6 +342,7 @@ private:
     void track_players(CoopNetworkManager& net);
     void assign_teams(CoopNetworkManager& net, bool on);
     void tick_teams(CoopNetworkManager& net);
+    void publish_team_scores(CoopNetworkManager& net) const;
     bool setting_for_teams(GameMode mode) const;
     // Rules only the host knows, shared so another player can take over.
     void share_rules(CoopNetworkManager& net, float dt_seconds);

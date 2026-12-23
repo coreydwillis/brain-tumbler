@@ -405,6 +405,7 @@ std::string GameModeManager::find_top_scorer_and_award_win(CoopNetworkManager& n
                                                            std::int64_t& out_score) const {
     const auto& players = net.session().network_players();
     if (teams_on(net)) {
+        publish_team_scores(net);   // this tick's points count too
         const std::int64_t red = team_score(net, 1), blue = team_score(net, 2);
         out_score = std::max(red, blue);
         if (out_score <= 0) return "NO ONE";
@@ -4381,6 +4382,15 @@ void GameModeManager::assign_teams(CoopNetworkManager& net, bool on) {
     net.send_chat("RED: " + names[1] + "  vs  BLUE: " + (names[2].empty() ? "nobody yet" : names[2]));
 }
 
+void GameModeManager::publish_team_scores(CoopNetworkManager& net) const {
+    std::array<std::int64_t, 3> score = team_left_score_;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (mode_player(net, i)) score[team_of(net, i)] += read_player_int(net, i, "score");
+    }
+    net.session().global_sync_table().set("redScore", score[1]);
+    net.session().global_sync_table().set("blueScore", score[2]);
+}
+
 void GameModeManager::tick_teams(CoopNetworkManager& net) {
     auto& g = net.session().global_sync_table();
     g.set("teamsNext", setting_for_teams(mode_));
@@ -4390,12 +4400,9 @@ void GameModeManager::tick_teams(CoopNetworkManager& net) {
         return;
     }
     if (round_state(net) != RoundState::Active) return;
-    std::array<std::int64_t, 3> score = team_left_score_;
     std::array<int, 3> size{};
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (!mode_player(net, i)) continue;
-        ++size[team_of(net, i)];
-        score[team_of(net, i)] += read_player_int(net, i, "score");
+        if (mode_player(net, i)) ++size[team_of(net, i)];
     }
     if (size[0] > 0) {   // someone who joined during the round
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -4406,10 +4413,10 @@ void GameModeManager::tick_teams(CoopNetworkManager& net) {
             net.send_chat(net.session().network_players()[i].display_name + " is on the " + team_name(team) + " team.");
         }
     }
-    g.set("redScore", score[1]);
-    g.set("blueScore", score[2]);
+    publish_team_scores(net);
     const auto goal = g.get("scoreGoal");
-    if (goal && std::holds_alternative<std::int64_t>(*goal) && std::max(score[1], score[2]) >= std::get<std::int64_t>(*goal)) {
+    if (goal && std::holds_alternative<std::int64_t>(*goal) &&
+        std::max(team_score(net, 1), team_score(net, 2)) >= std::get<std::int64_t>(*goal)) {
         timer_sec_ = 0.0f;   // the mode ends the round the way it does when time runs out
     }
 }
@@ -4468,7 +4475,12 @@ void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter)
     g.set("chaosVote", false);
 
     mode_ = mode_from_name(id).value_or(GameMode::FreeRoam);   // so set_mode doesn't change the rules for a new mode
-    if (!set_mode_by_id(net, id, adapter)) set_mode(net, GameMode::FreeRoam, adapter);
+    if (!set_mode_by_id(net, id, adapter)) {   // the new host doesn't have that mod
+        const std::string lost = text("modeName");
+        set_mode(net, GameMode::FreeRoam, adapter);
+        net.send_chat("The new host doesn't have the mod for " + (lost.empty() ? std::string("this mode") : lost) +
+                      ", so this is now a Free-Roam Hangout.");
+    }
     custom_modes_changed_ = true;
 
     left_.clear();

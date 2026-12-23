@@ -28,7 +28,7 @@ How it works:
 - On a LAN, the host shares the next host's address. It only does this for home network and VPN addresses.
 - The new host moves to slot 0 and keeps what every guest already has: synced values, world events and collected items. `hostRules` holds the mode settings that only the host knows.
 
-What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. In Co-op, the new host can use `/save` to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
+What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the new host can use `/save` to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
 ## Working with Older Versions
 

@@ -1318,6 +1318,22 @@ void test_teams(Lobby& lobby) {
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "BLUE TEAM");
     REQUIRE(lobby.number(0, "wins") == 1 && lobby.number(3, "wins") == 1 && lobby.number(1, "wins") == 0);
 
+    // Points from the very last tick decide the round too
+    host.session().player_sync_table(0).set("wins", std::int64_t{0});
+    gm.start_psychic_crown(host, nullptr, "", 20.0f, 500);
+    for (std::uint8_t i = 0; i < 4; ++i) stand(i, false);
+    lobby.run(20);
+    for (int i = 0; i < 195; ++i) gm.tick(host, 0.1f);
+    REQUIRE(gm.round_state(host) == RoundState::Active);
+    const std::uint8_t holder = 0;
+    lobby.game[holder].state.position = Vec3{lobby.coordinate("crownX"), lobby.coordinate("crownY"), lobby.coordinate("crownZ")};
+    lobby.run(20);
+    gm.tick(host, 0.01f);
+    REQUIRE(lobby.global("crownHolderIdx") == holder);
+    gm.tick(host, 1.1f);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.number(holder, "score") == 10);
+    REQUIRE(lobby.text("winner") == (team(holder) == 1 ? "RED TEAM" : "BLUE TEAM"));
+
     // King of the Mind: teammates in the beacon score as one, and the other team contests it.
     gm.handle_chat_command(host, nullptr, "/modeset koth_teams 1");
     gm.handle_chat_command(host, nullptr, "/modeset koth_move 90");
