@@ -27,6 +27,8 @@ namespace PsychonautsLauncher
         public event Action MultiplayerClicked;
         public event Action SettingsClicked;
         public event Action ChangeGameCopyClicked;
+        public event Action UpdateClicked;
+        public event Action WhatsNewClicked;
 
         string statusTitle = "Ready to play";
         string statusSubtitle = "Checking your Psychonauts copy...";
@@ -41,6 +43,10 @@ namespace PsychonautsLauncher
         readonly HeroCardButton btnSingle;
         readonly HeroCardButton btnMulti;
         readonly FluentButton btnChangeCopy;
+        readonly InfoBar updateBar = new InfoBar { Severity = Severity.Info, Visible = false };
+        readonly FluentButton btnUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload);
+        readonly FluentButton btnWhatsNew = Theme.Button("What's New");
+        bool updateShown;
 
         public BrainTumblerHomePanel()
         {
@@ -86,7 +92,17 @@ namespace PsychonautsLauncher
             btnChangeCopy.TabIndex = 3;
             btnChangeCopy.Click += (o, e) => { if (ChangeGameCopyClicked != null) ChangeGameCopyClicked(); };
 
+            btnUpdate.TabIndex = 1;
+            btnUpdate.Click += (o, e) => { if (UpdateClicked != null) UpdateClicked(); };
+            btnWhatsNew.TabIndex = 0;
+            btnWhatsNew.AccessibleName = "What's New";
+            btnWhatsNew.Click += (o, e) => { if (WhatsNewClicked != null) WhatsNewClicked(); };
+            updateBar.Controls.Add(btnWhatsNew);
+            updateBar.Controls.Add(btnUpdate);
+            updateBar.TabIndex = 4;
+
             Controls.Add(btnSettings);
+            Controls.Add(updateBar);
             Controls.Add(btnSingle);
             Controls.Add(btnMulti);
             Controls.Add(btnChangeCopy);
@@ -99,6 +115,21 @@ namespace PsychonautsLauncher
             statusSubtitle = subtitle ?? "";
             statusReady = ready;
             Invalidate();
+        }
+
+        // The notice above the big buttons. `installs` is false when the button opens the release page instead.
+        public void SetUpdate(string message, string button, bool enabled, bool installs)
+        {
+            updateShown = true;
+            updateBar.Text = message;
+            btnUpdate.Text = button;
+            btnUpdate.AccessibleName = button;
+            btnUpdate.Enabled = enabled;
+            btnWhatsNew.Visible = installs;
+            updateBar.Visible = true;
+            updateBar.Invalidate();
+            btnUpdate.Invalidate();
+            LayoutChildren();
         }
 
         protected override void Dispose(bool disposing)
@@ -152,6 +183,17 @@ namespace PsychonautsLauncher
             int statusH = Theme.S(74);
             int bottomMargin = Theme.S(28);
             int availableTop = rectHeader.Bottom + Theme.S(24);
+            if (updateShown)
+            {
+                updateBar.Bounds = new Rectangle(padX, rectHeader.Bottom + Theme.S(16), innerW, Theme.S(48));
+                int buttonH = Theme.S(32);
+                int buttonY = (updateBar.Height - buttonH) / 2;
+                int updateW = Theme.S(btnUpdate.Fit(126).Width);
+                btnUpdate.Bounds = new Rectangle(updateBar.Width - updateW - Theme.S(10), buttonY, updateW, buttonH);
+                int newsW = Theme.S(btnWhatsNew.Fit(104).Width);
+                btnWhatsNew.Bounds = new Rectangle(btnUpdate.Left - newsW - Theme.S(8), buttonY, newsW, buttonH);
+                availableTop = updateBar.Bottom + Theme.S(16);
+            }
             int availableH = Math.Max(Theme.S(260), Height - availableTop - bottomMargin);
 
             int idealCardH = Theme.S(290);

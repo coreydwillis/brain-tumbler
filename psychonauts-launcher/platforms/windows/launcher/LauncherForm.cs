@@ -101,6 +101,7 @@ namespace PsychonautsLauncher
         bool loading = true;
         int currentPage;
         ReleaseUpdateInfo pendingUpdate;
+        bool updating;
         readonly string overrideGameDir;
 
         public LauncherForm(string overrideGameDir = null)
@@ -127,6 +128,8 @@ namespace PsychonautsLauncher
             homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
             homePanel.MultiplayerClicked += () => LaunchFromHome(true);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
+            homePanel.UpdateClicked += InstallUpdate;
+            homePanel.WhatsNewClicked += OpenReleasePage;
             homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(5); };
             Controls.Add(homePanel);
             SetHomeVisible(AutomaticChecks);
@@ -1520,6 +1523,7 @@ namespace PsychonautsLauncher
 
         void CheckUpdatesAsync(bool manual)
         {
+            if (updating) return;
             if (manual) statusLabel.Text = "Checking for updates...";
             Task.Factory.StartNew(() => LauncherCore.CheckForUpdate()).ContinueWith(t =>
             {
@@ -1537,8 +1541,7 @@ namespace PsychonautsLauncher
                         if (upd != null)
                         {
                             pendingUpdate = upd;
-                            updateBar.Text = ProductInfo.Name + " " + upd.Tag + " is available.";
-                            btnInstallUpdate.Text = upd.CanSelfInstall ? "Update Now" : "View Release";
+                            ShowUpdate(ProductInfo.Name + " " + upd.Tag + " is available.", upd.CanSelfInstall ? "Update Now" : "View Release", true);
                             SetUpdateBarVisible(true);
                             if (manual)
                             {
@@ -1563,6 +1566,17 @@ namespace PsychonautsLauncher
             });
         }
 
+        // The same notice on the front page and the Launch page
+        void ShowUpdate(string message, string button, bool enabled)
+        {
+            updateBar.Text = message;
+            btnInstallUpdate.Text = button;
+            btnInstallUpdate.Enabled = enabled;
+            updateBar.Invalidate();
+            btnInstallUpdate.Invalidate();
+            homePanel.SetUpdate(message, button, enabled, pendingUpdate.CanSelfInstall);
+        }
+
         void OpenReleasePage()
         {
             var url = pendingUpdate != null && !string.IsNullOrEmpty(pendingUpdate.HtmlUrl) ? pendingUpdate.HtmlUrl : ProductInfo.RepoUrl + "/releases";
@@ -1572,14 +1586,14 @@ namespace PsychonautsLauncher
 
         void InstallUpdate()
         {
-            if (pendingUpdate == null) return;
+            if (pendingUpdate == null || updating) return;
             if (!pendingUpdate.CanSelfInstall)
             {
                 OpenReleasePage();
                 return;
             }
-            btnInstallUpdate.Enabled = false;
-            btnInstallUpdate.Text = "Downloading...";
+            updating = true;
+            ShowUpdate("Downloading " + ProductInfo.Name + " " + pendingUpdate.Tag + ". It restarts when it's done.", "Downloading...", false);
             statusLabel.Text = "Downloading " + pendingUpdate.Tag + " installer...";
             var upd = pendingUpdate;
             Task.Factory.StartNew(() => LauncherCore.DownloadAndRunUpdate(upd)).ContinueWith(t =>
@@ -1591,8 +1605,8 @@ namespace PsychonautsLauncher
                     {
                         if (t.IsFaulted)
                         {
-                            btnInstallUpdate.Enabled = true;
-                            btnInstallUpdate.Text = "Retry";
+                            updating = false;
+                            ShowUpdate(ProductInfo.Name + " " + upd.Tag + " wasn't installed.", "Retry", true);
                             var msg = t.Exception != null && t.Exception.InnerException != null ? t.Exception.InnerException.Message : "Update failed.";
                             statusLabel.Text = msg;
                             MessageDialog.Show(this, ProductInfo.Name, msg, Severity.Error);
