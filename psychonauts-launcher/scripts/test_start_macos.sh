@@ -83,6 +83,41 @@ APPLESCRIPT
 has() { if grep -q -- "$1" "$report"; then echo "ok: $2"; else cat "$report"; echo "FAILED: $2"; exit 1; fi; }
 hasnt() { if grep -q -- "$1" "$report"; then cat "$report"; echo "FAILED: $2"; exit 1; else echo "ok: $2"; fi; }
 
+# The front page's player count, from a stand-in for the PsyNet server with 3 and 2 players in its games
+python3 "$(dirname "$source")/../fake_psynet.py" 27790 3 2 &
+server=$!
+PSYCOOP_DIRECTORY=127.0.0.1:27790 "$app/Contents/MacOS/PsychonautsLauncher" >"$work/app.log" 2>&1 &
+pid=$!
+label=$(osascript - "$pid" <<'APPLESCRIPT'
+on run {appID}
+    set label to "no Multiplayer button"
+    tell application "System Events"
+        repeat 30 times
+            delay 1
+            try
+                set target to first process whose unix id is (appID as integer)
+                repeat with element in (entire contents of window 1 of target)
+                    try
+                        if value of attribute "AXIdentifier" of element is "Multiplayer" then
+                            set label to value of attribute "AXDescription" of element
+                            if label contains "online" and label contains "players" then return label
+                        end if
+                    end try
+                end repeat
+            end try
+        end repeat
+    end tell
+    return label
+end run
+APPLESCRIPT
+)
+kill "$pid" "$server" 2>/dev/null || true
+wait "$pid" "$server" 2>/dev/null || true
+case "$label" in
+    *"5 players online"*) echo "ok: The front page shows 5 players online" ;;
+    *) cat "$work/app.log"; echo "FAILED: The front page shows the player count ($label)"; exit 1 ;;
+esac
+
 press "Single Player"
 has "folder .*/Psychonauts.app/Contents$" "Single Player starts in the game's data folder"
 has "library .*libpsygraphics.dylib" "Single Player loads the graphics library"

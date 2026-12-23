@@ -45,6 +45,12 @@ try {
             $p = Start-Process $exe -ArgumentList "/theme=$theme", "/snapshot-home=`"$(Join-Path $captures "launcher-home-$theme.png")`"" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Front page snapshot failed: $theme" }
         }
+        # Without a server there's no count, so the picture has to be another one
+        $env:PSYCOOP_DIRECTORY = "127.0.0.1:27791"
+        $offline = Join-Path $OutputDirectory "home-offline.png"
+        $p = Start-Process $exe -ArgumentList "/theme=light", "/snapshot-home=`"$offline`"" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "Front page snapshot failed without a server" }
+        if ((Get-FileHash $offline).Hash -eq (Get-FileHash (Join-Path $captures "launcher-home-light.png")).Hash) { throw "The front page doesn't show the player count" }
         $env:PSYCOOP_DIRECTORY = $null
     }
 } finally {
