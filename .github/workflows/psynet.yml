@@ -8,8 +8,6 @@ on:
       run:
         description: Number of the Launcher run to take the Flatpak from. Empty uses the newest release.
         required: false
-  push:
-    branches: [claude/project-thread-d484hz]
 
 permissions:
   contents: read
@@ -36,7 +34,7 @@ jobs:
       - name: Install the Flatpak
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.run || '51421626280' }}
+          RUN: ${{ inputs.run }}
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak gcc-multilib
