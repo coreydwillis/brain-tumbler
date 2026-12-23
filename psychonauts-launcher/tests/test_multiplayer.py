@@ -32,9 +32,8 @@ class TestMultiplayer(IsolatedHome, unittest.TestCase):
 
     def test_start_command(self) -> None:
         with patch.object(multiplayer.subprocess, "Popen") as popen:
-            multiplayer.launch(Path("/usr/share/psycoopdx/psycoopdx-launcher"), "/games/My Game")
-        self.assertEqual(popen.call_args.args[0],
-                         ["/usr/share/psycoopdx/psycoopdx-launcher", "--game-dir", "/games/My Game"])
+            multiplayer.launch(Path("psycoopdx-launcher"), "/games/My Game")
+        self.assertEqual(popen.call_args.args[0], ["psycoopdx-launcher", "--game-dir", "/games/My Game"])
 
     def test_choice_is_saved(self) -> None:
         self.assertFalse(load_launcher_config()["multiplayer"])
