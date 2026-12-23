@@ -109,6 +109,7 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
             tell("[psycoopdx] Not hosting: " + cfg.hosting_error);
             return false;
         }
+        if (!cfg.hosting_note.empty()) tell("[psycoopdx] " + cfg.hosting_note);
         // Without a room this turns the relay off again
         s.net.configure_relay(uses_relay(cfg) ? cfg.relay_host : std::string(), cfg.relay_port, cfg.room_code);
         if (!s.net.start_host(cfg.port, cfg.player_name)) {

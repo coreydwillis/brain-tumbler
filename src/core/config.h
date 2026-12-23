@@ -36,7 +36,7 @@ struct CoopConfig {
     bool invite_password = false;     // Host: invites carry the password, so invited friends skip typing it
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
-    bool play_online = false;         // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
+    bool play_online = true;          // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
     bool update_checked = false;      // the starter checked for updates on this launch
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
     bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors
@@ -82,6 +82,7 @@ struct CoopConfig {
     bool dedicated_server = false;    // Dedicated server: host is the authority but not a player (implies dedicated_host)
     std::filesystem::path hosting_file; // A hosting setup to use (ui/hosting_file.h). In menu mode the menu hosts with it by itself
     std::string hosting_error;        // Why hosting_file couldn't be used. Hosting doesn't start then
+    std::string hosting_note;         // What was left out of hosting_file
     std::string server_console;       // Folder psycoopdx-server uses for console commands and status.json
     bool discord_presence = true;     // Show "Playing PsyCoopDX" in Discord (needs the Discord desktop app)
     bool discord_invites = true;      // Add Discord's Join / Invite to Join buttons for online rooms

@@ -859,9 +859,9 @@ void test_simple_hosting() {
     {
         Player p(cfg);
         p.open_door(kHostDoor);
-        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items.size() == 6 && p.list.items[0] == "Play Co-op" &&
+        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items.size() == 7 && p.list.items[0] == "Play Co-op" &&
                   p.list.items[1] == "Other Game Modes" && p.list.items[2] == "Advanced" &&
-                  p.list.items[3] == "Who Can Join: My Network Only");
+                  p.list.items[3] == "Who Can Join: Anyone Online" && p.list.items[4] == "Password" && p.list.shortcuts[4] == "SET");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1);
         const CoopConfig& c = p.started[0];

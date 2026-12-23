@@ -585,7 +585,7 @@ private:
     // Who can join a hosted room, one choice made of the online and public settings
     static constexpr const char* kWhoLabels[] = {"Anyone Online", "Friends I Invite", "My Network Only"};
     static constexpr const char* kWhoHelp[] = {
-        "Your room is in the public list. You can invite friends too.",
+        "Your room is in the public list. Set a password to limit who can join.",
         "Online, but not in the public list. Friends join with your invite or room code.",
         "Local only. People on the same network find it in Join a Game, Local."};
     int who() const { return !online_ ? 2 : (public_ ? 0 : 1); }
@@ -608,6 +608,7 @@ private:
             if (!cfg_.relay_host.empty()) {
                 out.push_back({std::string("Who Can Join: ") + kWhoLabels[who()], "< >", Action::CycleWho});
             }
+            out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
             out.push_back({"Help", "", Action::OpenHelp});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::HostMode) {
@@ -625,6 +626,7 @@ private:
             if (!cfg_.relay_host.empty()) {
                 out.push_back({std::string("Who Can Join: ") + kWhoLabels[who()], "< >", Action::CycleWho});
             }
+            out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
             out.push_back({"All Settings", "", Action::OpenAdvanced});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Host) {
@@ -1715,10 +1717,7 @@ private:
         if (const char* password = std::getenv("PSYCOOP_HOST_PASSWORD"); password && *password) {
             cfg_.lobby_password = std::string(password).substr(0, 64);
         }
-        if (!result.skipped.empty()) {
-            setup_note_ = "Left out " + std::to_string(result.skipped.size()) + " of the setup's settings: " + result.skipped[0] +
-                          (result.skipped.size() > 1 ? " and more." : ".");
-        }
+        setup_note_ = result.note();
         host_now_ = true;
     }
 
@@ -1997,7 +1996,7 @@ private:
         case Action::ToggleInvitePassword:
             return cfg_.invite_password ? "Invited friends skip typing it. Anyone who gets the invite can join."
                                         : "Friends type the password, even with an invite.";
-        case Action::EditPassword: return "Players need it to join. It isn't saved.";
+        case Action::EditPassword: return "Set one to limit who can join. It isn't saved.";
         default: return "Back to the brain. Your choices are kept.";
         }
     }

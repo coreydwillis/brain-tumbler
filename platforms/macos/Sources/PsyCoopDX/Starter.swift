@@ -56,6 +56,16 @@ enum Starter {
         return nil
     }
 
+    /// `--host FILE` or `--host=FILE`: host with a setup exported from Brain Tumbler
+    static func hostArgument(_ arguments: [String]) -> URL? {
+        let args = Array(arguments.dropFirst())
+        for (i, a) in args.enumerated() {
+            if a.hasPrefix("--host=") { return URL(fileURLWithPath: String(a.dropFirst("--host=".count))) }
+            if a == "--host", i + 1 < args.count { return URL(fileURLWithPath: args[i + 1]) }
+        }
+        return nil
+    }
+
     static var defaultServerFile: URL { settingsDir.appendingPathComponent("server.ini") }
 
     /// `--server`, `--server FILE` or `--server=FILE`: run a dedicated server (docs/dedicated-server.md)
@@ -211,7 +221,7 @@ enum Starter {
     /// Starts the game on its menu with the settings the old launcher saved, so its players keep
     /// their name, character and server. `join` is an invite or psycoop:// link the game joins once
     /// the menu loads. Returns the running game process, or why it couldn't start.
-    static func startGame(appURL: URL, join: String?, checkedUpdates: Bool) -> Result<Process, Error> {
+    static func startGame(appURL: URL, join: String?, host: URL?, checkedUpdates: Bool) -> Result<Process, Error> {
         let d = UserDefaults.standard
         let name = (d.string(forKey: "psycoop.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(d.string(forKey: "psycoop.hostPort") ?? "") ?? 27777
@@ -288,6 +298,7 @@ enum Starter {
         text("seekerStartMap") { cfg.seekerStartMap = $0 }
         text("coopSaveSlot") { cfg.coopSaveSlot = $0 }
         cfg.joinInvite = join ?? ""
+        cfg.hostFile = host?.standardizedFileURL.path ?? ""
         do {
             return .success(try GameLauncher.launch(appURL: appURL, config: cfg))
         } catch {

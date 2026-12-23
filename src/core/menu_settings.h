@@ -26,7 +26,7 @@ struct MenuChoices {
     std::string start_level;
     std::string server_name;
     bool keep_cutscenes = false;
-    bool play_online = false;
+    bool play_online = true;
     bool public_listing = true;
     // Options
     std::string psynet_server;  // host:port of the PsyNet directory. Empty uses the launcher's or the default.

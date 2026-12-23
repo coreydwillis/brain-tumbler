@@ -299,6 +299,12 @@ inline bool set_rule_json(const MenuRule& r, CoopConfig& cfg, const JsonValue& v
 struct HostingResult {
     std::string error;                // why nothing was used. Empty when it worked
     std::vector<std::string> skipped; // settings that aren't real ones, or have a value they can't have
+
+    std::string note() const { // what to tell the host about `skipped`
+        if (skipped.empty()) return {};
+        return "Left out " + std::to_string(skipped.size()) + " of the setup's settings: " + skipped[0] +
+               (skipped.size() > 1 ? " and more." : ".");
+    }
 };
 
 // Who can join, as files name it
@@ -461,7 +467,9 @@ inline CoopConfig load_game_config(const std::string& ini_path = "psycoopdx.ini"
     cfg.play_online = !cfg.relay_host.empty(); // unless the setup says otherwise
     const std::string room_code = cfg.room_code;
     const std::string room_name = cfg.server_name;
-    cfg.hosting_error = read_hosting_file(cfg.hosting_file, cfg).error;
+    const HostingResult result = read_hosting_file(cfg.hosting_file, cfg);
+    cfg.hosting_error = result.error;
+    cfg.hosting_note = result.note();
     if (cfg.room_code.empty()) cfg.room_code = room_code; // the server keeps its own code and name
     if (cfg.server_name.empty()) cfg.server_name = room_name;
     if (!cfg.play_online) {
@@ -472,7 +480,7 @@ inline CoopConfig load_game_config(const std::string& ini_path = "psycoopdx.ini"
 }
 
 // The list the launcher builds its Hosting tab from, so it never has a copy of its own:
-// psychonauts-launcher/platforms/shared/hosting-options.json. Made by test_hosting_file --write.
+// psychonauts-launcher/psychonauts_launcher/core/hosting-options.json. Made by test_hosting_file --write.
 inline std::string write_hosting_options() {
     std::string out = "{\n  \"modes\": [";
     const auto item = [&](bool& first) {

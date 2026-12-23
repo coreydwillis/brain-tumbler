@@ -46,6 +46,33 @@ class SettingsTests(unittest.TestCase):
         unknown = server.apply_rules(LauncherConfig(), {"mode": "client", "not_a_rule": "1", "score_goal": "x"})
         self.assertEqual(sorted(unknown), ["mode", "not_a_rule", "score_goal"])
 
+    def test_hosting_setup(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            ini = folder / "server.ini"
+            ini.write_text("[server]\nname = Ini Name\nport = 27800\npassword = ini\nhosting = camp.json\n", encoding="utf-8")
+            setup = {"format": "brain-tumbler-hosting", "version": 1, "game_mode": "tag", "room_name": "Camp",
+                     "who_can_join": "friends", "password": "hunter2", "port": 99, "rules": {"gravity_pct": 50}}
+            (folder / "camp.json").write_text(json.dumps(setup), encoding="utf-8")
+            st = server.load_settings(ini, {"gamemode": "coop", "hosting": None})
+            # The setup wins over server.ini, and the command line wins over both. A port nobody can use is left out
+            self.assertEqual((st.name, st.password, st.gamemode, st.public, st.port), ("Camp", "hunter2", "coop", False, 27800))
+            given = json.loads(server.write_hosting(st, folder / "state").read_text(encoding="utf-8"))
+            self.assertNotIn("password", given)
+            self.assertEqual((given["game_mode"], given["who_can_join"], given["port"]), ("coop", "friends", 27800))
+            self.assertEqual(given["rules"], {"gravity_pct": 50})
+
+            setup["who_can_join"] = "network"
+            (folder / "camp.json").write_text(json.dumps(setup), encoding="utf-8")
+            st = server.load_settings(None, {"hosting": str(folder / "camp.json")})
+            self.assertEqual((st.directory, st.gamemode), ("", "tag"))
+            self.assertEqual(server.build_config(st, folder).relay_host, "")
+            for bad in ("nonsense", "[]", '{"format": "other", "version": 1}',
+                        '{"format": "brain-tumbler-hosting", "version": 2}'):
+                (folder / "camp.json").write_text(bad, encoding="utf-8")
+                with self.assertRaises(SystemExit):
+                    server.load_settings(ini, {})
+
     def test_lan_only_and_bad_directory(self):
         st = server.ServerSettings(directory="")
         cfg = server.build_config(st, Path("/tmp/c"))

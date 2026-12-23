@@ -491,7 +491,7 @@ class LauncherConfig:
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
-    play_online: bool = False  # menu mode: Host starts online
+    play_online: bool = True  # menu mode: Host starts online
     relay_only: bool = False
     unlock_all_powers: bool = False
     unlock_all_items: bool = False
