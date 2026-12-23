@@ -52,7 +52,7 @@ Each platform needs a different trick to load psycoopdx into the game. No game f
 
 | Platform | Game binary | How psycoopdx loads | Per-frame hook |
 | :--- | :--- | :--- | :--- |
-| **Linux** | GOG or Steam 32-bit x86 ELF | `LD_PRELOAD` of the psycoopdx shared library | Intercepts `SDL_GL_SwapBuffers` |
+| **Linux** | GOG or Steam 32-bit x86 ELF | `LD_PRELOAD` of the psycoopdx shared library | Intercepts `SDL_GL_SwapBuffers`, plus a thread that keeps the network going when the game stops drawing |
 | **macOS** | GOG native 64-bit `Psychonauts.app` (runs under Rosetta 2 on Apple Silicon) | `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` | Swizzles `-[NSOpenGLContext flushBuffer]` plus a `CFRunLoopTimer` |
 | **Windows** | Steam or GOG 32-bit `Psychonauts.exe` | Drop-in `dinput8.dll` proxy placed next to the game | Hooks Direct3D 9 `Present` |
 | **Wine / Proton / CrossOver** | Windows build | Same `dinput8.dll`, with the `dinput8=n,b` DLL override | Same as Windows |
