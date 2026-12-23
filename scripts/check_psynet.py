@@ -26,12 +26,12 @@ def ask(address: tuple[str, int], wait: float = 3.0) -> tuple[bool, str]:
             took = round((time.monotonic() - started) * 1000)
             if reply[1] == "LIST_CHALLENGE":
                 udp.sendto(ASK + b"|" + reply[2].encode(), address)
-                rooms = 0
                 while (reply := udp.recv(2048).decode("utf-8", "replace").split("|"))[1] != "LIST_END":
-                    rooms += reply[1] == "LOBBY"
+                    pass
+                rooms = int(reply[2])  # rows can still arrive after the end marker, so use its count
                 return True, f"answered in {took} ms, {rooms} public rooms"
             return False, f"answered with {reply[1]}"
-        except (OSError, IndexError) as error:
+        except (OSError, IndexError, ValueError) as error:
             return False, f"no answer ({error or type(error).__name__})"
 
 
