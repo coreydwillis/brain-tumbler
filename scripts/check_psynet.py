@@ -16,11 +16,10 @@ from pathlib import Path
 ASK = b"PSYRELAY1|LIST3|psychonauts"
 
 
-def ask(address: tuple[str, int], source_port: int = 0, wait: float = 3.0) -> tuple[bool, str]:
+def ask(address: tuple[str, int], wait: float = 3.0) -> tuple[bool, str]:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         udp.settimeout(wait)
         try:
-            udp.bind(("0.0.0.0", source_port))
             started = time.monotonic()
             udp.sendto(ASK, address)
             reply = udp.recv(2048).decode("utf-8", "replace").split("|")
