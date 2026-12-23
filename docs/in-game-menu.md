@@ -116,7 +116,7 @@ The panels on the brain and the ones during play (the `F2` menu, the character, 
 
 The mouse picks the highlighted row, not the one under the pointer, because the game hides the pointer. The line at the bottom of a panel shows controller buttons once you use a controller.
 
-**Typing with a controller.** While you use a controller, everything that takes text shows a keyboard on screen: room codes, names, passwords and chat. The D-pad moves, A types the letter, X deletes, Y is a space and B goes back. **DONE** at the bottom right saves or sends. A real keyboard works at the same time. Chat and the emote wheel are in the quick menu.
+**Typing with a controller.** While you use a controller, everything that takes text shows a keyboard on screen: room codes, names, passwords and chat. The D-pad moves, A types the letter, X deletes, Y is a space and B goes back. **DONE** at the bottom right saves or sends. A real keyboard works at the same time. Chat and the emote wheel are in the quick menu, which opens when you press both sticks in. Do that next to a portal and the first row takes you through it.
 
 **Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way PsyCoopDX can't hide.
 
