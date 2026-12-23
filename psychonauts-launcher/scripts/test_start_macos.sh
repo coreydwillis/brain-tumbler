@@ -98,14 +98,30 @@ press "Single Player"
 hasnt "library .*libpsycoopdx.dylib" "Single Player works after Multiplayer"
 
 # A dedicated server starts from the command line
-reports | while IFS= read -r old; do rm -f "$old"; done
-"$app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --server "$work/my server.ini" --game-dir "$game" >"$work/app.log" 2>&1 &
-pid=$!
-for _ in $(seq 120); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-if kill "$pid" 2>/dev/null; then cat "$work/app.log"; echo "FAILED: The dedicated server stops when the game closes"; exit 1; fi
-report=$(reports | head -1)
-[ -n "$report" ] || { cat "$work/app.log"; echo "FAILED: The dedicated server starts the game"; exit 1; }
+start_server() {
+    reports | while IFS= read -r old; do rm -f "$old"; done
+    "$app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --server "$work/my server.ini" --game-dir "$game" >"$work/app.log" 2>&1 &
+    pid=$!
+    for _ in $(seq 120); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+    if kill "$pid" 2>/dev/null; then cat "$work/app.log"; echo "FAILED: The dedicated server stops when the game closes"; exit 1; fi
+    report=$(reports | head -1)
+    [ -n "$report" ] || { cat "$work/app.log"; echo "FAILED: The dedicated server starts the game"; exit 1; }
+}
+start_server
 has "library .*libpsycoopdx.dylib" "The dedicated server loads the mod"
 has "folder .*/Psychonauts.app/Contents$" "The dedicated server starts in the game's data folder"
 has "setting PSYCOOP_DEDICATED_SERVER=1" "The dedicated server has no player"
 has "setting PSYCOOP_SERVER_FILE=.*my server.ini" "The dedicated server gets its settings file"
+
+# Some copies keep their data in Contents/Resources, as a package
+rm -r "$game/Contents/WorkResource"
+mkdir -p "$game/Contents/Resources"
+: > "$game/Contents/Resources/Psychonautsdata2.pkg"
+codesign --force --sign - "$game"
+press "Single Player"
+has "folder .*/Psychonauts.app/Contents/Resources$" "Single Player finds data in Resources"
+press "Multiplayer"
+has "folder .*/Psychonauts.app/Contents/Resources$" "Multiplayer finds data in Resources"
+pkill -f "$app/Contents/Helpers/PsyCoopDX.app" || true
+start_server
+has "folder .*/Psychonauts.app/Contents/Resources$" "The dedicated server finds data in Resources"
