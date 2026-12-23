@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.0" type="development" date="2026-12-23">
+      <description>
+        <p>Test builds of the next version. Each one has its own build number.</p>
+      </description>
+    </release>
     <release version="2.0.0-rc.1" type="development" date="2026-12-23">
       <description>
         <p>Enhanced graphics and controller settings now work in multiplayer on Linux and macOS, Single Player never starts multiplayer by mistake, and the Mac app opens on Intel Macs. The separate PsyCoopDX packages are gone, because Brain Tumbler includes multiplayer.</p>

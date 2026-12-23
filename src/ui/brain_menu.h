@@ -1939,7 +1939,7 @@ private:
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
             out_menu.subtitle = update_note().empty()
-                                    ? std::string("Multiplayer v" PSYCOOPDX_VERSION)
+                                    ? std::string("Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" PSYCOOPDX_VERSION)
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;

@@ -159,7 +159,7 @@ Without the game:
 
 ```sh
 cmake -B build && cmake --build build --parallel && ctest --test-dir build --output-on-failure
-python -m unittest tests.test_launcher_security
+python -m unittest tests.test_launcher_security tests.test_label_build
 python scripts/check_parity.py
 python scripts/sync_names.py --check
 python scripts/sync_tweaks.py --check
@@ -200,6 +200,7 @@ For a new on/off option, add a line to `src/core/shared_options.h` and a field t
 | `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
 | `sync_tweaks.py` | Puts `shared/tweaks/tweaks.lua` into the game library |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
+| `label_build.py` | Gives a test build its own version. See [Test builds](#test-builds) |
 | `generate_icons.py` | Makes every icon from the SVG |
 | `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with multiplayer, without the starter |
 
@@ -208,6 +209,16 @@ For a new on/off option, add a line to `src/core/shared_options.h` and a field t
 Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file, write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
 
 The version in `CMakeLists.txt` and `launcher/psycoopdx_launcher/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes. It doesn't decide who can play together: that's [`kProtocolVersion`](#packets).
+
+### Test builds
+
+Between releases, main's version ends in `-alpha.0`, like `2.1.0-alpha.0`. `tag-release.yml` never publishes those. Once a version is released, move main to the next one.
+
+The Launcher and CI Build workflows run `scripts/label_build.py` first. It adds the workflow's run number and the commit, like `2.1.0-alpha.0+128.7120afe`. The launcher, the top left of the brain, the multiplayer log and the file names all show it. Each workflow counts its own runs, so compare the commit as well. Update checks ignore the part after the `+`.
+
+To label a build you make yourself, run `python scripts/label_build.py <number> <commit>` on a clean checkout, and don't commit what it changes.
+
+A new test Flatpak replaces the one that's installed. Before build numbers were added, test Flatpaks were on the `master` branch and stayed installed beside the release, which kept opening the old one. Remove one of those with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`.
 
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 

@@ -1563,7 +1563,8 @@ enum MacLauncherCore {
 
     static func parseSemver(_ tag: String) -> (Int, Int, Int, Int, Int) {
         let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+            // A test build's label, like +128.7120afe, doesn't make it newer
+            .replacingOccurrences(of: "^[vV]|\\+.*$", with: "", options: .regularExpression)
         let parts = clean.split(separator: "-", maxSplits: 1)
         let nums = parts.first?.split(separator: ".").compactMap { Int($0) } ?? []
         let major = nums.count > 0 ? nums[0] : 0

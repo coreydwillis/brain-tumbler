@@ -71,6 +71,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
+      - name: Give this build its own version
+        run: python3 scripts/label_build.py "${{ github.run_number }}" "${{ github.event.pull_request.head.sha || github.sha }}"
       - name: Configure CMake (Linux 32-bit LD_PRELOAD .so)
         run: cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
       - name: Build libpsycoopdx.so and tests
@@ -128,7 +130,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: brain-tumbler-linux-packages
+          name: brain-tumbler-linux-packages-${{ env.BRAIN_TUMBLER_VERSION }}
           path: |
             Brain_Tumbler_*
             *.pkg.tar.zst
