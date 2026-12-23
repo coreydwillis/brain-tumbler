@@ -74,7 +74,8 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual((st.gamemode, st.start_level, st.name), ("freeroam", "CAMA", "Ini Name"))
             self.assertEqual(said.getvalue().count("left out"), 3)
             for bad in ("nonsense", "[]", '{"format": "other", "version": 1}',
-                        '{"format": "brain-tumbler-hosting", "version": 2}'):
+                        '{"format": "brain-tumbler-hosting", "version": 2}',
+                        '{"format": "brain-tumbler-hosting", "version": true}'):
                 (folder / "camp.json").write_text(bad, encoding="utf-8")
                 with self.assertRaises(SystemExit):
                     server.load_settings(ini, {})

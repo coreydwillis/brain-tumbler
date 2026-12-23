@@ -109,7 +109,13 @@ private:
             if (!string(member.first)) return false;
             space();
             if (!take(':') || !value(member.second, depth + 1)) return false;
-            out.members.push_back(std::move(member));
+            // The last one counts when a name is there twice, as in the launchers
+            const auto same = std::find_if(out.members.begin(), out.members.end(), [&](const auto& m) { return m.first == member.first; });
+            if (same != out.members.end()) {
+                same->second = std::move(member.second);
+            } else {
+                out.members.push_back(std::move(member));
+            }
             space();
         } while (take(','));
         return take('}');

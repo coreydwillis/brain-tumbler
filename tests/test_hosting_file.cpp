@@ -84,7 +84,7 @@ void test_bad_files(const char* mistakes) {
     const std::string deep(5000, '[');
     for (const std::string& text : {std::string(), std::string("{"), std::string("[]"), std::string("null"), deep, kHead + "\"a\": " + deep,
                                     std::string("{\"version\": 1}"), std::string("{\"format\": \"brain-tumbler-hosting\"}"),
-                                    std::string("{\"format\": \"brain-tumbler-hosting\", \"version\": 2}"), kHead + "\"port\": 1,}",
+                                    std::string("{\"format\": \"brain-tumbler-hosting\", \"version\": 2}"), kHead + "\"port\": 1,}", kHead + "\"version\": true}",
                                     kHead + "\"port\": 1} x", kHead + "\"room_name\": \"\\ud800\"}", kHead + "\"port\": 1e999}",
                                     kHead + "\"room_name\": \"" + std::string(kMaxHostingFile, 'a') + "\"}"}) {
         PSY_CHECK(!read_hosting(text, cfg).error.empty() && cfg.gravity_pct == 50);
@@ -113,6 +113,8 @@ void test_bad_files(const char* mistakes) {
 
     PSY_CHECK(read_hosting(kHead + "\"room_name\": \" ab c\\u00e9\\ud83d\\ude00\"}", cfg).skipped.empty());
     PSY_CHECK(cfg.server_name == "ab c\xC3\xA9\xF0\x9F\x98\x80");
+    PSY_CHECK(read_hosting(kHead + "\"game_mode\": \"coop\", \"rules\": {\"gravity_pct\": 50}, \"game_mode\": \"tag\", \"rules\": {}}", cfg).skipped.empty());
+    PSY_CHECK(cfg.gamemode == "tag" && cfg.gravity_pct == 100);
     const std::vector<std::string> bad_names{"a\\nb", "a = b", std::string(49, 'a')};
     for (const std::string& name : bad_names) {
         const HostingResult bad = read_hosting(kHead + "\"room_name\": \"" + name + "\"}", cfg);

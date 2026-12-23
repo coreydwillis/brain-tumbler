@@ -1463,6 +1463,18 @@ class StarterTests(unittest.TestCase):
         thread.join()
         self.assertEqual(seen, ["psycoop://a.example.com/CAMP-1\n"])
 
+    def test_hosting_waits_for_a_running_game(self):
+        from psycoopdx_launcher import __main__ as program, dialogs
+
+        with self.mock.patch.dict(os.environ), \
+                self.mock.patch.object(self.starter, "give_to_running_game", return_value=True), \
+                self.mock.patch.object(dialogs, "show_error") as error, \
+                self.mock.patch.object(self.starter, "start_game") as start:
+            self.assertEqual(program.main(["--host", "setup.json"]), 1)
+            error.assert_called_once()
+            start.assert_not_called()
+            self.assertNotIn("PSYCOOP_HOST_FILE", os.environ)
+
     def test_update_status_for_the_game(self):
         from psycoopdx_launcher.updater import ReleaseUpdate
 

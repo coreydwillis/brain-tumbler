@@ -134,7 +134,7 @@ def use_hosting(st: ServerSettings, file: Path) -> None:
         raise SystemExit(f"Couldn't open the hosting setup: {exc}")
     except (ValueError, RecursionError):
         raise SystemExit(f"'{file}' isn't a hosting setup.")
-    if setup.get("version") != 1:
+    if setup.get("version") != 1 or setup["version"] is True:
         raise SystemExit(f"'{file}' is from another version of Brain Tumbler.")
     st.setup = setup
 

@@ -32,6 +32,12 @@ def main(argv: list[str] | None = None) -> int:
         join = None
 
     if args.host:
+        # A running game takes this link without doing anything
+        if starter.give_to_running_game("psycoop://menu", timeout=2.0):
+            from . import dialogs
+
+            dialogs.show_error("Psychonauts is already running. Close it first.")
+            return 1
         os.environ["PSYCOOP_HOST_FILE"] = str(Path(args.host).expanduser().absolute())  # the game reads it
         join = None
 
