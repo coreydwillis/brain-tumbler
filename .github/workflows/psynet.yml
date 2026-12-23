@@ -1,0 +1,54 @@
+name: PsyNet
+
+# Checks the real PsyNet server, then hosts and joins a room on it from a built Linux Flatpak.
+# Run it by hand before a release. It opens one public room for about a minute.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the Launcher run to take the Flatpak from. Empty uses the newest release.
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: List the public rooms
+        run: python scripts/check_psynet.py
+
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the Flatpak
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak gcc-multilib
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" -p "*linux-flatpak*" -D "$RUNNER_TEMP/app"
+          else
+            tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
+            gh release download "$tag" -p '*.flatpak' -D "$RUNNER_TEMP/app"
+          fi
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.freedesktop.Platform.Compat.i386//25.08
+          flatpak install --user -y --noninteractive "$(find "$RUNNER_TEMP/app" -name '*.flatpak')"
+          flatpak info --user io.github.coreydwillis.PsychonautsLauncher
+      - name: List the public rooms from inside the Flatpak
+        run: flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - "$(cat deploy/psynet.txt)" < scripts/check_psynet.py
+      - name: Host, find and join a room
+        run: bash scripts/test_public_server.sh "$RUNNER_TEMP/logs"
