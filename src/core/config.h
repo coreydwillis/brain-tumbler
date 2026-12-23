@@ -36,7 +36,7 @@ struct CoopConfig {
     bool invite_password = false;     // Host: invites carry the password, so invited friends skip typing it
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
-    bool play_online = true;          // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
+    bool play_online = false;         // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
     bool update_checked = false;      // the starter checked for updates on this launch
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
     bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors

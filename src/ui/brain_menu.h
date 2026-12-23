@@ -1736,6 +1736,7 @@ private:
         c.keep_cutscenes = cfg_.keep_cutscenes;
         c.play_online = online_;
         c.public_listing = public_;
+        const bool default_online = online_;
         if (!load_menu_choices(settings_file_, c)) return;
         // A file from another version can name things this one doesn't have. Keep what's known.
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
@@ -1779,8 +1780,10 @@ private:
             }
         }
         bool peaceful_known = false;
+        bool online_known = false;
         for (const auto& [key, value] : c.rules) {
             if (key == "peaceful_hangout") peaceful_known = true;
+            if (key == "online_chosen") online_known = true;
             for (const auto& rule : menu_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
             }
@@ -1794,6 +1797,8 @@ private:
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
             if (key == "online_sort" && (value == "0" || value == "1" || value == "2")) online_sort_ = value[0] - '0';
         }
+        // Earlier versions could save the old launcher's LAN choice as if the player had picked it here
+        if (!online_known && default_online) online_ = true;
         // Saved before Free-Roam had peaceful defaults, so its rules are the normal ones, not a choice
         if (!peaceful_known && is_hangout_mode(cfg_.gamemode)) make_peaceful();
     }
@@ -1823,6 +1828,7 @@ private:
         c.rules.emplace_back("room_code", cfg_.room_code);
         c.rules.emplace_back("online_show", std::to_string(online_show_));
         c.rules.emplace_back("online_sort", std::to_string(online_sort_));
+        c.rules.emplace_back("online_chosen", "1");    // play_online is what this menu showed, not an old launcher's
         c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
         save_menu_choices(settings_file_, c);
         CoopConfig setup = cfg_;
@@ -1996,7 +2002,7 @@ private:
         case Action::ToggleInvitePassword:
             return cfg_.invite_password ? "Invited friends skip typing it. Anyone who gets the invite can join."
                                         : "Friends type the password, even with an invite.";
-        case Action::EditPassword: return "Set one to limit who can join. It isn't saved.";
+        case Action::EditPassword: return "Players need it to join, so it limits who can. It isn't saved.";
         default: return "Back to the brain. Your choices are kept.";
         }
     }
@@ -2112,7 +2118,8 @@ private:
                                        : "UP/DOWN SELECT | LEFT/RIGHT CHANGE OR PAGE | ENTER PICK | ESC BACK";
             if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";
             else if (!online_loaded_) out_menu.subtitle = "Looking for public games...";
-            else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet. Retrying...";
+            else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet at " + cfg_.relay_host + ":" +
+                                                                         std::to_string(cfg_.relay_port) + ". Retrying...";
             else if (online_games_.rooms.empty()) out_menu.subtitle = "No public games right now.";
             else if (const auto shown = visible_online().size(); shown == online_games_.rooms.size())
                 out_menu.subtitle = "Public games on PsyNet";

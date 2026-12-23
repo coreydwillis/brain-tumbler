@@ -9,6 +9,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/discord_presence.h"
+#include "net/lan_discovery.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -140,6 +141,14 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         }
         log(std::string("[psycoopdx] Host settings: skip_intro=") + (cfg.skip_intro ? "1" : "0") +
             ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") + ", start_level=" + cfg.start_level);
+        if (uses_relay(cfg)) {
+            log("[psycoopdx] Online, through PsyNet at " + cfg.relay_host + ":" + std::to_string(cfg.relay_port) +
+                (cfg.public_listing ? " (in the public list)" : " (invite only)"));
+        } else {
+            std::string targets;
+            for (const auto& ip : LanDiscovery::get_interface_broadcast_addresses()) targets += " " + ip;
+            log("[psycoopdx] Local network only, announced to" + targets);
+        }
         tell("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
         if (cfg.dedicated_host) {
             if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {

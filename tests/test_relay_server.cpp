@@ -540,6 +540,87 @@ int main() {
         space_cli.stop();
     }
 
+    // 4. While the game isn't drawing, a hosted game stays online, players can join and nobody is timed out
+    {
+        ExpansionAdapter ad;
+        ExpansionAdapter first_ad;
+        ExpansionAdapter late_ad;
+        PsyCoopRelayServer room_server;
+        PSY_CHECK(room_server.start(0));
+        CoopNetworkManager online;
+        online.set_lan_broadcast_enabled(false);
+        online.configure_relay("127.0.0.1", room_server.local_port(), "CAMP-611");
+        PSY_CHECK(online.start_host(0, "HiddenHost"));
+        for (int i = 0; i < 100 && !online.relay_registered(); ++i) {
+            room_server.poll_once();
+            online.tick_without_game(0.1f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(online.relay_registered());
+        online.stop();
+
+        CoopNetworkManager hidden;
+        CoopNetworkManager first;
+        CoopNetworkManager late;
+        hidden.set_lan_broadcast_enabled(false);
+        PSY_CHECK(hidden.start_host(0, "HiddenHost"));
+        PSY_CHECK(first.start_client("127.0.0.1", hidden.local_port(), "First"));
+        for (int i = 0; i < 14; ++i) {
+            hidden.tick(ad, 0.04f);
+            first.tick(first_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        PSY_CHECK(first.is_connected());
+
+        const std::size_t executed = ad.executed_lua.size();
+        const std::size_t shown = ad.hud.size();
+        PSY_CHECK(late.start_client("127.0.0.1", hidden.local_port(), "Late"));
+        for (int i = 0; i < 200; ++i) { // 40 seconds, well past every timeout
+            hidden.tick_without_game(0.2f);
+            first.tick(first_ad, 0.2f);
+            late.tick(late_ad, 0.2f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(first.is_connected() && late.is_connected());
+        PSY_CHECK(ad.executed_lua.size() == executed && ad.hud.size() == shown); // the game was left alone
+
+        for (int i = 0; i < 14; ++i) {
+            hidden.tick(ad, 0.04f);
+            first.tick(first_ad, 0.04f);
+            late.tick(late_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        PSY_CHECK(hidden.find_connected_player_by_name("First", true) != 0xFF);
+        PSY_CHECK(hidden.find_connected_player_by_name("Late", true) != 0xFF);
+        bool told = false;
+        for (const auto& m : ad.hud) told = told || m.find("Late joined the game!") != std::string::npos;
+        PSY_CHECK(told);
+
+        // A player whose game stops drawing isn't dropped either
+        const std::size_t host_lines = ad.hud.size();
+        for (int i = 0; i < 200; ++i) {
+            hidden.tick(ad, 0.2f);
+            first.tick_without_game(0.2f);
+            late.tick(late_ad, 0.2f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        for (int i = 0; i < 14; ++i) {
+            hidden.tick(ad, 0.04f);
+            first.tick(first_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        for (std::size_t i = host_lines; i < ad.hud.size(); ++i) {
+            PSY_CHECK(ad.hud[i].find("disconnected") == std::string::npos);
+            PSY_CHECK(ad.hud[i].find("joined the game!") == std::string::npos);
+        }
+        for (const auto* lines : {&first_ad.hud, &late_ad.hud}) {
+            for (const auto& m : *lines) PSY_CHECK(m.find("Lost connection") == std::string::npos);
+        }
+        first.stop();
+        late.stop();
+        hidden.stop();
+    }
+
     host.stop();
     client.stop();
     std::cout << "All test_relay_server and multiplayer expansion assertions passed!\n";

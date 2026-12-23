@@ -67,6 +67,10 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) fprintf(out, "argument %s\n", argv[i]);
     for (char **item = environment; *item; item++)
         if (!strncmp(*item, "PSY", 3)) fprintf(out, "setting %s\n", *item);
+#ifdef __APPLE__
+    char folder[4096];
+    if (getcwd(folder, sizeof folder)) fprintf(out, "folder %s\n", folder);
+#endif
     write_libraries(out);
     /* Give a library that breaks the game after loading time to do it. */
 #ifdef _WIN32

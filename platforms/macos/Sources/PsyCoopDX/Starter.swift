@@ -219,16 +219,16 @@ enum Starter {
     }
 
     /// Starts the game on its menu with the settings the old launcher saved, so its players keep
-    /// their name, character and server. `join` is an invite or psycoop:// link the game joins once
+    /// their name and character. `join` is an invite or psycoop:// link the game joins once
     /// the menu loads. Returns the running game process, or why it couldn't start.
     static func startGame(appURL: URL, join: String?, host: URL?, checkedUpdates: Bool) -> Result<Process, Error> {
         let d = UserDefaults.standard
         let name = (d.string(forKey: "psycoop.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(d.string(forKey: "psycoop.hostPort") ?? "") ?? 27777
-        var server = (d.string(forKey: "psycoop.relayServer") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if server.isEmpty {
-            if case .success(let found)? = wait(6, { try await discoverDirectory() }) { server = found }
-        }
+        // The old launcher's own server isn't used: a forgotten one hides everyone's games. The game
+        // menu has the setting, and its saved choice wins.
+        var server = ""
+        if case .success(let found)? = wait(6, { try await discoverDirectory() }) { server = found }
         // Names other players see go through the same checks as the old launcher's: they must fit, show,
         // and not hold blocked words. A saved one that fails is left out (Raz, or no room name).
         let filter = CommunityWordFilter()
@@ -255,7 +255,7 @@ enum Starter {
         cfg.checkedUpdates = checkedUpdates
         cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
         cfg.publicListing = (d.object(forKey: "psycoop.publicListing") as? Bool) ?? true
-        cfg.playOnline = d.string(forKey: "psycoop.hostConnMode") != "lan" // the old Host page's Online or LAN
+        cfg.playOnline = true // the game menu's own choice wins once it has saved one
         // Everything else the old launcher saved, so its settings carry over until the menu saves its own.
         // A setting it never saved keeps the game's default.
         func flag(_ key: String, _ apply: (Bool) -> Void) {

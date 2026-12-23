@@ -5,12 +5,14 @@
 
 #include "ui/hosting_file.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 using namespace psycoop;
 
@@ -75,7 +77,8 @@ void test_what_a_file_leaves_out() {
     PSY_CHECK(read_hosting(kHead + "\"game_mode\": \"coop\"}", cfg).error.empty() && cfg.attack_passive_animals);
 }
 
-void test_bad_files() {
+// The launchers' tests read the same file of mistakes
+void test_bad_files(const char* mistakes) {
     CoopConfig cfg;
     cfg.gravity_pct = 50;
     const std::string deep(5000, '[');
@@ -88,17 +91,25 @@ void test_bad_files() {
     }
 
     // Values that aren't allowed are left out one by one, and the rest is used
-    const HostingResult result = read_hosting(
-        "\xEF\xBB\xBF" + kHead +
-            "\"game_mode\": \"mod_../../x\", \"start_level\": \"'); os.exit()\", \"port\": 80, \"room_code\": \"A B\", \"who_can_join\": \"all\","
-            "\"relay_host\": \"evil.example.com\", \"list\": [1, {\"a\": null}],"
-            "\"rules\": {\"gravity_pct\": 9999, \"round_time_sec\": 60.5, \"friendly_fire\": 1, \"coop_save_slot\": \"../../x\","
-            "\"modeset_potato_fuse\": 900, \"enemy_health_pct\": 200, \"mode\": \"client\"}}",
-        cfg);
-    PSY_CHECK(result.error.empty() && result.skipped.size() == 13);
+    const std::string text = read_text(mistakes);
+    JsonValue doc;
+    PSY_CHECK(JsonReader::read(text, doc));
+    std::vector<std::string> expected{"expected_skipped"};
+    // Written as rows of plain names, so they can be picked out of the text
+    const std::size_t from = text.find('[', text.find("expected_skipped"));
+    const std::string names = text.substr(from, text.find(']') - from);
+    for (std::size_t at = names.find('"'); at != std::string::npos; at = names.find('"', at + 1)) {
+        const std::size_t end = names.find('"', at + 1);
+        expected.push_back(names.substr(at + 1, end - at - 1));
+        at = end;
+    }
+    HostingResult result = read_hosting("\xEF\xBB\xBF" + text, cfg);
+    std::sort(expected.begin(), expected.end());
+    std::sort(result.skipped.begin(), result.skipped.end());
+    PSY_CHECK(result.error.empty() && result.skipped == expected);
     PSY_CHECK(cfg.gamemode == "freeroam" && cfg.start_level == "CAMA" && cfg.port == 27777 && cfg.relay_host.empty() && cfg.mode == "standby");
     PSY_CHECK(cfg.gravity_pct == 100 && cfg.round_time_sec == 180 && !cfg.friendly_fire && cfg.coop_save_slot.empty() &&
-              cfg.mode_settings.empty() && cfg.enemy_health_pct == 200);
+              cfg.mode_settings.empty() && cfg.enemy_health_pct == 175);
 
     PSY_CHECK(read_hosting(kHead + "\"room_name\": \"a\\nb = [c]\\u00e9\\ud83d\\ude00\"}", cfg).error.empty());
     PSY_CHECK(cfg.server_name == "ab  c\xC3\xA9\xF0\x9F\x98\x80");
@@ -143,11 +154,11 @@ int main(int argc, char** argv) {
     }
     test_round_trip();
     test_what_a_file_leaves_out();
-    test_bad_files();
+    if (argc == 3) test_bad_files(argv[2]);
     test_dedicated_server();
     JsonValue parsed;
     PSY_CHECK(JsonReader::read(options, parsed));
-    if (argc == 2 && read_text(argv[1]) != options) {
+    if (argc == 3 && read_text(argv[1]) != options) {
         std::cerr << argv[1] << " is out of date. Run: test_hosting_file --write " << argv[1] << "\n";
         return 1;
     }

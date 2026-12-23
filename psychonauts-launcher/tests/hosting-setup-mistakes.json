@@ -1,0 +1,24 @@
+{
+  "format": "brain-tumbler-hosting",
+  "version": 1,
+  "expected_skipped": [
+    "game_mode", "start_level", "port", "room_code", "who_can_join", "relay_host", "list",
+    "gravity_pct", "round_time_sec", "friendly_fire", "coop_save_slot", "modeset_potato_fuse", "mode"
+  ],
+  "game_mode": "mod_../../x",
+  "start_level": "'); os.exit()",
+  "port": 80,
+  "room_code": "A B",
+  "who_can_join": "all",
+  "relay_host": "evil.example.com",
+  "list": [1, {"a": null}],
+  "rules": {
+    "gravity_pct": 9999,
+    "round_time_sec": 60.5,
+    "friendly_fire": 1,
+    "coop_save_slot": "../../x",
+    "modeset_potato_fuse": 900,
+    "enemy_health_pct": 175,
+    "mode": "client"
+  }
+}

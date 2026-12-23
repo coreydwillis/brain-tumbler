@@ -524,6 +524,25 @@ void test_online_choices() {
     Player q(online);
     q.open_advanced();
     PSY_CHECK(q.list.items[4] == "Who Can Join: Anyone Online");
+
+    // Up to 2.0.0-rc.2, the old launcher's LAN choice was saved as the player's. Online wins once.
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_online.ini").string();
+    std::ofstream(file) << "name = Raz\nplay_online = 0\npublic_listing = 1\n";
+    {
+        Player old(online, 1, file);
+        old.open_advanced();
+        PSY_CHECK(old.list.items[4] == "Who Can Join: Anyone Online");
+        for (int i = 0; i < 4; ++i) old.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(old.list.subtitle.find("password") != std::string::npos);
+        old.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(old.list.items[4] == "Who Can Join: My Network Only");
+    }
+    {
+        Player chosen(online, 1, file);   // picked in this menu, so it's kept
+        chosen.open_advanced();
+        PSY_CHECK(chosen.list.items[4] == "Who Can Join: My Network Only");
+    }
+    std::remove(file.c_str());
 }
 
 void test_host_settings() {
@@ -855,6 +874,7 @@ void test_simple_hosting() {
     cfg.start_level = "CASA";
     cfg.coop_save_slot = "slot2";
     cfg.lobby_password = "pw";
+    cfg.play_online = true; // as every starter says
     cfg.relay_host = "relay.example.com";
     {
         Player p(cfg);
