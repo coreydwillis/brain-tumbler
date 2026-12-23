@@ -74,8 +74,15 @@ enum RecompBuilder {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
     }
 
-    static func toolsRootURL(appSupport: URL = defaultAppSupport()) -> URL {
-        appSupport.appendingPathComponent("BrainTumbler/tools", isDirectory: true)
+    /// Uses ~/Library/Caches (no spaces in path) for rebuildable build workspaces and downloaded
+    /// portable tools so CMake/venv scripts never trip on the space in "Application Support".
+    static func defaultCaches() -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches")
+    }
+
+    static func toolsRootURL(caches: URL = defaultCaches()) -> URL {
+        caches.appendingPathComponent("BrainTumbler/tools", isDirectory: true)
     }
 
     static func bundledToolsDir() -> URL? {
@@ -84,8 +91,8 @@ enum RecompBuilder {
         return FileManager.default.fileExists(atPath: dir.path) ? dir : nil
     }
 
-    static func decompRepoURL(appSupport: URL = defaultAppSupport()) -> URL {
-        appSupport.appendingPathComponent("BrainTumbler/decomp", isDirectory: true)
+    static func decompRepoURL(caches: URL = defaultCaches()) -> URL {
+        caches.appendingPathComponent("BrainTumbler/decomp", isDirectory: true)
     }
 
     static func cachedBinaryURL(appSupport: URL = defaultAppSupport()) -> URL {
@@ -145,11 +152,36 @@ enum RecompBuilder {
         return result
     }
 
+    static func hasXcodeCommandLineTools() -> Bool {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+        proc.arguments = ["-p"]
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
     static func hasTool(_ tool: String, searchPaths: [String] = defaultToolSearchPaths()) -> Bool {
         let fm = FileManager.default
-        return searchPaths.contains { dir in
-            fm.isExecutableFile(atPath: URL(fileURLWithPath: dir).appendingPathComponent(tool).path)
+        let cltTools: Set<String> = ["git", "python3", "clang", "clang++"]
+        for dir in searchPaths {
+            let path = URL(fileURLWithPath: dir).appendingPathComponent(tool).path
+            if fm.isExecutableFile(atPath: path) {
+                // /usr/bin shims for git/python3/clang exist even when Xcode CLT is not installed
+                if dir == "/usr/bin" && cltTools.contains(tool) {
+                    if hasXcodeCommandLineTools() { return true }
+                    continue
+                }
+                return true
+            }
         }
+        return false
     }
 
     static func windowsExe(in url: URL) -> URL? {
@@ -325,10 +357,11 @@ enum RecompBuilder {
         onFinish: @escaping @Sendable (String?) -> Void
     ) {
         let appSupport = defaultAppSupport()
-        let decompRepo = decompRepoURL(appSupport: appSupport)
+        let caches = defaultCaches()
+        let decompRepo = decompRepoURL(caches: caches)
         let outputBin = cachedBinaryURL(appSupport: appSupport)
         let gameData = extractedGameDataURL(appSupport: appSupport)
-        let toolsDir = toolsRootURL(appSupport: appSupport)
+        let toolsDir = toolsRootURL(caches: caches)
         let bundledDir = bundledToolsDir()?.path ?? ""
 
         DispatchQueue.global(qos: .userInitiated).async {
@@ -341,6 +374,7 @@ enum RecompBuilder {
             DECOMP_COMMIT="$5"
             TOOLS_DIR="$6"
             BUNDLED_DIR="$7"
+            EXPECTED_SHA256="$8"
 
             export PATH="$TOOLS_DIR/cmake/CMake.app/Contents/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
             if [ -n "$BUNDLED_DIR" ] && [ -d "$BUNDLED_DIR" ]; then
@@ -360,7 +394,7 @@ enum RecompBuilder {
                 CMAKE_VER="3.31.6"
                 CMAKE_SHA256="330b9514f5112e5ed4fb08b8b05803b776fd9b539a6ae12927d14dcc0ee2ba8d"
                 CMAKE_TGZ="$TOOLS_DIR/cmake-${CMAKE_VER}.tar.gz"
-                curl -fL --retry 3 "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VER}/cmake-${CMAKE_VER}-macos-universal.tar.gz" -o "$CMAKE_TGZ"
+                curl -fsSL --retry 3 "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VER}/cmake-${CMAKE_VER}-macos-universal.tar.gz" -o "$CMAKE_TGZ"
                 echo "${CMAKE_SHA256}  ${CMAKE_TGZ}" | shasum -a 256 -c - >/dev/null || {
                     rm -f "$CMAKE_TGZ"
                     echo "Error: downloaded CMake archive did not match expected SHA-256." >&2
@@ -373,7 +407,7 @@ enum RecompBuilder {
                 export PATH="$TOOLS_DIR/cmake/CMake.app/Contents/bin:$PATH"
             fi
 
-            # Automatically install innoextract via Homebrew if not bundled and not already installed
+            # Automatically install innoextract/unar via Homebrew only if not bundled and not already installed
             if ! command -v innoextract >/dev/null 2>&1; then
                 if command -v brew >/dev/null 2>&1; then
                     echo "Installing innoextract via Homebrew..."
@@ -381,21 +415,35 @@ enum RecompBuilder {
                 fi
             fi
 
+            # If a previous GOG extraction failed partway, wipe stale tmp/partial files before retrying
+            if [ -f "$SOURCE_PATH" ] && [ ! -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
+                rm -rf "$EXTRACT_DIR"
+                mkdir -p "$EXTRACT_DIR"
+            elif [ -f "$EXTRACT_DIR/Psychonauts.exe" ]; then
+                CUR_SHA="$(shasum -a 256 "$EXTRACT_DIR/Psychonauts.exe" | awk '{print $1}')"
+                if [ "$CUR_SHA" != "$EXPECTED_SHA256" ]; then
+                    rm -rf "$EXTRACT_DIR"
+                    mkdir -p "$EXTRACT_DIR"
+                fi
+            fi
+
             if [ ! -d "$DECOMP_DIR/.git" ]; then
                 echo "Preparing psychonauts-decomp..."
-                git init "$DECOMP_DIR"
+                git init -q "$DECOMP_DIR"
                 git -C "$DECOMP_DIR" remote add origin https://github.com/coreydwillis/psychonauts-decomp.git
             fi
             echo "Fetching pinned psychonauts-decomp commit $DECOMP_COMMIT..."
             git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"
-            git -C "$DECOMP_DIR" checkout --force FETCH_HEAD
+            git -C "$DECOMP_DIR" checkout -q --force FETCH_HEAD
 
             echo "Building native arm64 Apple Silicon binary..."
             /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"
+            rm -rf "$EXTRACT_DIR/tmp"
             if ! lipo -archs "$OUT_BIN" 2>/dev/null | grep -qw arm64; then
                 echo "Error: expected arm64 binary at $OUT_BIN" >&2
                 exit 1
             fi
+            codesign --force --sign - "$OUT_BIN" >/dev/null 2>&1 || true
             """
 
             let process = Process()
@@ -403,23 +451,23 @@ enum RecompBuilder {
             process.arguments = [
                 "-c", script, "--",
                 decompRepo.path, windowsSource.path, outputBin.path, gameData.path,
-                pinnedDecompCommit, toolsDir.path, bundledDir
+                pinnedDecompCommit, toolsDir.path, bundledDir, expectedWindowsExeSHA256
             ]
 
             let pipe = Pipe()
+            process.standardInput = FileHandle.nullDevice
             process.standardOutput = pipe
             process.standardError = pipe
 
-            pipe.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-                onLog(chunk)
-            }
-
             do {
                 try process.run()
+                let handle = pipe.fileHandleForReading
+                while true {
+                    let data = handle.availableData
+                    if data.isEmpty { break }
+                    onLog(String(decoding: data, as: UTF8.self))
+                }
                 process.waitUntilExit()
-                pipe.fileHandleForReading.readabilityHandler = nil
                 let exitCode = process.terminationStatus
                 if exitCode == 0 {
                     onFinish(nil)
@@ -427,7 +475,6 @@ enum RecompBuilder {
                     onFinish("Build exited with status \(exitCode). Check the log below.")
                 }
             } catch {
-                pipe.fileHandleForReading.readabilityHandler = nil
                 onFinish(error.localizedDescription)
             }
         }

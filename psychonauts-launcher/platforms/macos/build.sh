@@ -64,18 +64,40 @@ fi
 for helper in innoextract unar; do
     if [ -f "$tools_dir/$helper" ]; then
         codesign --force --sign - "$tools_dir/$helper"
-        # Verify every bundled @executable_path/libs/ dependency exists on disk
-        otool -L "$tools_dir/$helper" | awk '/@executable_path\/libs\// { print $1 }' | while read -r ref; do
-            libname="${ref#@executable_path/libs/}"
-            if [ ! -f "$tools_dir/libs/$libname" ]; then
-                echo "ERROR: $helper references missing bundled dylib: $libname" >&2
-                exit 1
-            fi
-        done
     fi
 done
+
+# Verify bundled tools and dylibs are completely self-contained (no Homebrew/local refs, no missing libs)
+verify_macho_deps() {
+    target="$1"
+    if otool -L "$target" | tail -n +2 | grep -E "^\s*(/opt/homebrew|/usr/local)/"; then
+        echo "ERROR: $target still references non-system dylibs" >&2
+        exit 1
+    fi
+    otool -L "$target" | awk '/@executable_path\/libs\// { print $1 }' | while read -r ref; do
+        libname="${ref#@executable_path/libs/}"
+        if [ ! -f "$tools_dir/libs/$libname" ]; then
+            echo "ERROR: $target references missing bundled dylib: $libname" >&2
+            exit 1
+        fi
+    done
+}
+for helper in innoextract unar; do
+    if [ -f "$tools_dir/$helper" ]; then
+        verify_macho_deps "$tools_dir/$helper"
+    fi
+done
+if [ -d "$tools_dir/libs" ]; then
+    for lib in "$tools_dir/libs"/*.dylib; do
+        [ -f "$lib" ] || continue
+        verify_macho_deps "$lib"
+    done
+fi
 if [ -f "$tools_dir/innoextract" ]; then
     "$tools_dir/innoextract" --version >/dev/null
+fi
+if [ -f "$tools_dir/unar" ]; then
+    "$tools_dir/unar" -v >/dev/null
 fi
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
