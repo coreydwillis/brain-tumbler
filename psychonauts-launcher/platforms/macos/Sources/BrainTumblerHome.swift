@@ -7,29 +7,32 @@ struct SingleGogglesIcon: View {
 
     var body: some View {
         Canvas { ctx, size in
-            let s = min(size.width / 240.0, size.height / 120.0)
+            // Bounds in logical coords: x in [4..152] (w=148), y in [35..85] (h=50)
+            let s = min(size.width / 156.0, size.height / 60.0)
+            let ox = (size.width - 148.0 * s) / 2.0 - 4.0 * s
+            let oy = (size.height - 50.0 * s) / 2.0 - 35.0 * s
             let stroke = StrokeStyle(lineWidth: 9 * s, lineCap: .butt, lineJoin: .miter)
             let thin = StrokeStyle(lineWidth: 6 * s, lineCap: .round)
 
             var straps = Path()
-            straps.move(to: CGPoint(x: 4 * s, y: 60 * s))
-            straps.addLine(to: CGPoint(x: 26 * s, y: 60 * s))
-            straps.move(to: CGPoint(x: 130 * s, y: 60 * s))
-            straps.addLine(to: CGPoint(x: 152 * s, y: 60 * s))
+            straps.move(to: CGPoint(x: ox + 4 * s, y: oy + 60 * s))
+            straps.addLine(to: CGPoint(x: ox + 26 * s, y: oy + 60 * s))
+            straps.move(to: CGPoint(x: ox + 130 * s, y: oy + 60 * s))
+            straps.addLine(to: CGPoint(x: ox + 152 * s, y: oy + 60 * s))
             ctx.stroke(straps, with: .color(color), style: stroke)
 
-            let leftLens = Path(ellipseIn: CGRect(x: 25 * s, y: 35 * s, width: 50 * s, height: 50 * s))
-            let rightLens = Path(ellipseIn: CGRect(x: 81 * s, y: 35 * s, width: 50 * s, height: 50 * s))
+            let leftLens = Path(ellipseIn: CGRect(x: ox + 25 * s, y: oy + 35 * s, width: 50 * s, height: 50 * s))
+            let rightLens = Path(ellipseIn: CGRect(x: ox + 81 * s, y: oy + 35 * s, width: 50 * s, height: 50 * s))
             ctx.stroke(leftLens, with: .color(color), style: stroke)
             ctx.stroke(rightLens, with: .color(color), style: stroke)
 
             var glare = Path()
-            glare.addArc(center: CGPoint(x: 50 * s, y: 57 * s), radius: 14 * s, startAngle: .degrees(200), endAngle: .degrees(260), clockwise: false)
-            glare.move(to: CGPoint(x: 94 * s, y: 52 * s))
-            glare.addArc(center: CGPoint(x: 106 * s, y: 57 * s), radius: 14 * s, startAngle: .degrees(200), endAngle: .degrees(260), clockwise: false)
+            glare.addArc(center: CGPoint(x: ox + 50 * s, y: oy + 57 * s), radius: 14 * s, startAngle: .degrees(200), endAngle: .degrees(260), clockwise: false)
+            glare.move(to: CGPoint(x: ox + 94 * s, y: oy + 52 * s))
+            glare.addArc(center: CGPoint(x: ox + 106 * s, y: oy + 57 * s), radius: 14 * s, startAngle: .degrees(200), endAngle: .degrees(260), clockwise: false)
             ctx.stroke(glare, with: .color(color), style: thin)
         }
-        .frame(width: 170, height: 84)
+        .frame(width: 164, height: 76)
     }
 }
 
@@ -39,20 +42,23 @@ struct MultiGogglesIcon: View {
 
     var body: some View {
         Canvas { ctx, size in
-            let s = min(size.width / 330.0, size.height / 120.0)
+            // Bounds in logical coords: x in [4..308] (w=304), y in [16..112] (h=96)
+            let s = min(size.width / 314.0, size.height / 104.0)
+            let ox = (size.width - 304.0 * s) / 2.0 - 4.0 * s
+            let oy = (size.height - 96.0 * s) / 2.0 - 16.0 * s
             let stroke = StrokeStyle(lineWidth: 9 * s, lineCap: .butt, lineJoin: .miter)
 
             func drawPair(cx1: CGFloat, cx2: CGFloat, cy: CGFloat, leftStrap: CGFloat, rightStrap: CGFloat) {
                 var straps = Path()
-                straps.move(to: CGPoint(x: leftStrap * s, y: cy * s))
-                straps.addLine(to: CGPoint(x: (leftStrap + 18) * s, y: cy * s))
-                straps.move(to: CGPoint(x: rightStrap * s, y: cy * s))
-                straps.addLine(to: CGPoint(x: (rightStrap + 18) * s, y: cy * s))
+                straps.move(to: CGPoint(x: ox + leftStrap * s, y: oy + cy * s))
+                straps.addLine(to: CGPoint(x: ox + (leftStrap + 18) * s, y: oy + cy * s))
+                straps.move(to: CGPoint(x: ox + rightStrap * s, y: oy + cy * s))
+                straps.addLine(to: CGPoint(x: ox + (rightStrap + 18) * s, y: oy + cy * s))
                 ctx.stroke(straps, with: .color(color), style: stroke)
 
                 let r: CGFloat = 22 * s
-                let p1 = Path(ellipseIn: CGRect(x: cx1 * s - r, y: cy * s - r, width: r * 2, height: r * 2))
-                let p2 = Path(ellipseIn: CGRect(x: cx2 * s - r, y: cy * s - r, width: r * 2, height: r * 2))
+                let p1 = Path(ellipseIn: CGRect(x: ox + cx1 * s - r, y: oy + cy * s - r, width: r * 2, height: r * 2))
+                let p2 = Path(ellipseIn: CGRect(x: ox + cx2 * s - r, y: oy + cy * s - r, width: r * 2, height: r * 2))
                 ctx.stroke(p1, with: .color(color), style: stroke)
                 ctx.stroke(p2, with: .color(color), style: stroke)
             }
@@ -61,7 +67,7 @@ struct MultiGogglesIcon: View {
             drawPair(cx1: 218, cx2: 266, cy: 38, leftStrap: 176, rightStrap: 290)
             drawPair(cx1: 132, cx2: 180, cy: 90, leftStrap: 90, rightStrap: 204)
         }
-        .frame(width: 234, height: 84)
+        .frame(width: 244, height: 84)
     }
 }
 
@@ -81,9 +87,8 @@ private struct HeroLaunchCard<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top) {
-                    icon()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
                     Spacer()
                     Text(badge)
                         .font(.system(size: 11, weight: .semibold))
@@ -92,7 +97,10 @@ private struct HeroLaunchCard<Icon: View>: View {
                         .padding(.vertical, 5)
                         .background(ink.opacity(0.12), in: Capsule())
                 }
-                Spacer(minLength: 10)
+                Spacer(minLength: 6)
+                icon()
+                    .frame(maxWidth: .infinity, alignment: .center)
+                Spacer(minLength: 8)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
                         .font(.system(size: 34, weight: .bold, design: .rounded))

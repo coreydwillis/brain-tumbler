@@ -123,9 +123,9 @@ On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Dis
 - **Apple Silicon Recomp (Metal)**: compiles and runs a native `arm64` Metal build locally from your own Windows Steam or GOG `Psychonauts` folder (containing `Psychonauts.exe`).
 
 **Requirements & local paths:**
-- Xcode Command Line Tools (`xcode-select --install`) and CMake (`brew install cmake`).
+- Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
-- Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Application Support/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
+- Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Caches/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
 - Apple Silicon Recomp currently launches standalone (single-player) while multiplayer hooks for the recompiled engine are in progress.
 
 ## Documentation

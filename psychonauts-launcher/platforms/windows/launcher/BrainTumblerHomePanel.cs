@@ -330,12 +330,14 @@ namespace PsychonautsLauncher
                 var noPrefix = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
 
                 // Mode badge pill in top-right (auto-measured)
+                int badgeBottom = pad;
                 using (var fBadge = new Font("Segoe UI", 8.5f, FontStyle.Bold))
                 {
                     var bsz = TextRenderer.MeasureText(g, badge, fBadge, Size.Empty, noPrefix);
                     int bw = bsz.Width + Theme.S(18);
                     int bh = bsz.Height + Theme.S(8);
                     var br = new Rectangle(Width - pad - bw, pad, bw, bh);
+                    badgeBottom = br.Bottom;
                     using (var bp = RoundedRect(br, bh / 2))
                     using (var bb = new SolidBrush(Color.FromArgb(30, ink)))
                         g.FillPath(bb, bp);
@@ -343,13 +345,34 @@ namespace PsychonautsLauncher
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
 
-                // Goggles vector artwork scaled by DPI
-                float s = 0.62f * Theme.Scale;
-                float ox = pad;
-                float oy = pad;
-                using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
+                // Title and wrapped subtitle anchored from bottom using measured heights (zero overlap!)
+                int textW = Math.Max(Theme.S(120), Width - pad * 2);
+                int titleY = Height - pad - Theme.S(60);
+                using (var fTitle = new Font("Segoe UI", 22f, FontStyle.Bold))
+                using (var fSub = new Font("Segoe UI", 10f, FontStyle.Regular))
                 {
-                    if (multi)
+                    var subFlags = TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+                    var subSz = TextRenderer.MeasureText(g, subtitle, fSub, new Size(textW, 0), subFlags);
+                    var titleSz = TextRenderer.MeasureText(g, heading, fTitle, new Size(textW, 0), noPrefix);
+
+                    int subY = Height - pad - subSz.Height;
+                    titleY = subY - Theme.S(6) - titleSz.Height;
+
+                    TextRenderer.DrawText(g, heading, fTitle, new Rectangle(pad, titleY, textW, titleSz.Height + Theme.S(2)), ink, noPrefix);
+                    TextRenderer.DrawText(g, subtitle, fSub, new Rectangle(pad, subY, textW, subSz.Height + Theme.S(4)), ink, subFlags);
+                }
+
+                // Goggles vector artwork centered horizontally and vertically in the open tile space
+                int artTop = badgeBottom + Theme.S(8);
+                int artAvailH = Math.Max(Theme.S(40), titleY - Theme.S(12) - artTop);
+                int artAvailW = Math.Max(Theme.S(80), Width - pad * 2);
+                if (multi)
+                {
+                    // Bounds in logical coords: x in [4..308] (w=304), y in [16..112] (h=96)
+                    float s = Math.Min(0.76f * Theme.Scale, Math.Min(artAvailW / 316f, artAvailH / 104f));
+                    float ox = (Width - 304f * s) / 2f - 4f * s;
+                    float oy = artTop + (artAvailH - 96f * s) / 2f - 16f * s;
+                    using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
                     {
                         Action<float, float, float, float, float> pair = (cx1, cx2, cy, ls, rs) =>
                         {
@@ -362,29 +385,20 @@ namespace PsychonautsLauncher
                         pair(218, 266, 38, 176, 290);
                         pair(132, 180, 90, 90, 204);
                     }
-                    else
+                }
+                else
+                {
+                    // Bounds in logical coords: x in [4..152] (w=148), y in [27..77] (h=50)
+                    float s = Math.Min(0.95f * Theme.Scale, Math.Min(artAvailW / 160f, artAvailH / 60f));
+                    float ox = (Width - 148f * s) / 2f - 4f * s;
+                    float oy = artTop + (artAvailH - 50f * s) / 2f - 27f * s;
+                    using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
                     {
                         g.DrawLine(pen, ox + 4 * s, oy + 52 * s, ox + 26 * s, oy + 52 * s);
                         g.DrawLine(pen, ox + 130 * s, oy + 52 * s, ox + 152 * s, oy + 52 * s);
                         g.DrawEllipse(pen, ox + 25 * s, oy + 27 * s, 50 * s, 50 * s);
                         g.DrawEllipse(pen, ox + 81 * s, oy + 27 * s, 50 * s, 50 * s);
                     }
-                }
-
-                // Title and wrapped subtitle anchored from bottom using measured heights (zero overlap!)
-                int textW = Math.Max(Theme.S(120), Width - pad * 2);
-                using (var fTitle = new Font("Segoe UI", 22f, FontStyle.Bold))
-                using (var fSub = new Font("Segoe UI", 10f, FontStyle.Regular))
-                {
-                    var subFlags = TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-                    var subSz = TextRenderer.MeasureText(g, subtitle, fSub, new Size(textW, 0), subFlags);
-                    var titleSz = TextRenderer.MeasureText(g, heading, fTitle, new Size(textW, 0), noPrefix);
-
-                    int subY = Height - pad - subSz.Height;
-                    int titleY = subY - Theme.S(6) - titleSz.Height;
-
-                    TextRenderer.DrawText(g, heading, fTitle, new Rectangle(pad, titleY, textW, titleSz.Height + Theme.S(2)), ink, noPrefix);
-                    TextRenderer.DrawText(g, subtitle, fSub, new Rectangle(pad, subY, textW, subSz.Height + Theme.S(4)), ink, subFlags);
                 }
             }
         }

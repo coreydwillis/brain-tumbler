@@ -42,17 +42,20 @@ fi
 
 # Bundle self-contained arm64 innoextract + unar inside Brain Tumbler.app/Contents/Resources/tools
 # so users can unpack GOG offline backup installers (including RAR-packed .bin parts) with zero Homebrew or Terminal commands.
+# Pass all helpers to a single dylibbundler invocation so -od does not wipe previously bundled dylibs.
 tools_dir="$app/Contents/Resources/tools"
+set --
 for helper in innoextract unar; do
     if command -v "$helper" >/dev/null 2>&1; then
         mkdir -p "$tools_dir/libs"
         cp "$(command -v "$helper")" "$tools_dir/$helper"
         chmod +x "$tools_dir/$helper"
-        if command -v dylibbundler >/dev/null 2>&1; then
-            dylibbundler -od -b -x "$tools_dir/$helper" -d "$tools_dir/libs" -p "@executable_path/libs/"
-        fi
+        set -- "$@" -x "$tools_dir/$helper"
     fi
 done
+if [ "$#" -gt 0 ] && command -v dylibbundler >/dev/null 2>&1; then
+    dylibbundler -od -b "$@" -d "$tools_dir/libs" -p "@executable_path/libs/"
+fi
 
 # Ad-hoc sign embedded tools & dylibs first, then the app bundle (inside-out)
 if [ -d "$tools_dir/libs" ]; then
@@ -63,6 +66,39 @@ for helper in innoextract unar; do
         codesign --force --sign - "$tools_dir/$helper"
     fi
 done
+
+# Verify bundled tools and dylibs are completely self-contained (no Homebrew/local refs, no missing libs)
+verify_macho_deps() {
+    target="$1"
+    if otool -L "$target" | tail -n +2 | grep -E "^[[:space:]]*(/opt/homebrew|/usr/local)/"; then
+        echo "ERROR: $target still references non-system dylibs" >&2
+        exit 1
+    fi
+    otool -L "$target" | awk '/@executable_path\/libs\// { print $1 }' | while read -r ref; do
+        libname="${ref#@executable_path/libs/}"
+        if [ ! -f "$tools_dir/libs/$libname" ]; then
+            echo "ERROR: $target references missing bundled dylib: $libname" >&2
+            exit 1
+        fi
+    done
+}
+for helper in innoextract unar; do
+    if [ -f "$tools_dir/$helper" ]; then
+        verify_macho_deps "$tools_dir/$helper"
+    fi
+done
+if [ -d "$tools_dir/libs" ]; then
+    for lib in "$tools_dir/libs"/*.dylib; do
+        [ -f "$lib" ] || continue
+        verify_macho_deps "$lib"
+    done
+fi
+if [ -f "$tools_dir/innoextract" ]; then
+    "$tools_dir/innoextract" --version >/dev/null
+fi
+if [ -f "$tools_dir/unar" ]; then
+    "$tools_dir/unar" -v >/dev/null
+fi
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
 fi
