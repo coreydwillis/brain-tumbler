@@ -53,7 +53,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import flatpak, multiplayer, recomp  # noqa: E402
+from ..core import flatpak, hosting, multiplayer, recomp  # noqa: E402
 from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
@@ -80,6 +80,8 @@ from ..core.updater import (  # noqa: E402
     is_flatpak,
     relaunch_after_update,
 )
+from .hosting_page import HostingPage  # noqa: E402
+from .rows import make_combo_row as _make_combo_row  # noqa: E402
 
 
 def _esc(text: str) -> str:
@@ -128,41 +130,6 @@ _GP_PRESET_DESCS = (
     "Original Psychonauts 2005 gamepad button layout.",
     "Custom controller bindings; pick any action below to remap.",
 )
-
-
-def _make_combo_row(
-    title: str,
-    items: list[str],
-    subtitle: str = "",
-) -> Adw.ComboRow:
-    """Create an Adw.ComboRow whose selected value and subtitle never clip awkwardly."""
-    row = Adw.ComboRow(
-        title=title,
-        subtitle=subtitle,
-        model=Gtk.StringList.new(items),
-        title_lines=0,
-        subtitle_lines=0,
-    )
-
-    # Render the closed selected value without truncation so options stay readable
-    sel_factory = Gtk.SignalListItemFactory()
-
-    def _on_setup(_f, list_item: Gtk.ListItem) -> None:
-        lbl = Gtk.Label(xalign=1.0)
-        lbl.set_ellipsize(Pango.EllipsizeMode.NONE)
-        lbl.set_single_line_mode(True)
-        list_item.set_child(lbl)
-
-    def _on_bind(_f, list_item: Gtk.ListItem) -> None:
-        item = list_item.get_item()
-        lbl = list_item.get_child()
-        if item is not None and lbl is not None:
-            lbl.set_label(item.get_string())
-
-    sel_factory.connect("setup", _on_setup)
-    sel_factory.connect("bind", _on_bind)
-    row.set_factory(sel_factory)
-    return row
 
 
 class PsychonautsWindow(Adw.ApplicationWindow):
@@ -1032,6 +999,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # =====================================================================
         self._add_tab(launch_page, "launch", "Launch", "media-playback-start-symbolic")
 
+        # =====================================================================
+        # TAB 7: Hosting
+        # =====================================================================
+        self.hosting_page = HostingPage(
+            start=lambda: self._play_from_home(multiplayer_mode=True, host=True),
+            changed=lambda: self._schedule_debounced_save("hosting", self._save_hosting),
+            notify=lambda text: self.toast_overlay.add_toast(Adw.Toast.new(text)),
+        )
+        self._add_tab(self.hosting_page, "hosting", "Hosting", "network-server-symbolic")
+
         self._populate_ui()
         self.connect("realize", self._on_realize)
         self._check_updates_async(manual=False)
@@ -1128,6 +1105,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_tab_selected(self, _list, row) -> None:
         if row is not None:
             self.view_stack.set_visible_child_name(row.get_name())
+            if row.get_name() == "hosting":
+                self._reload_hosting()
 
     def _on_search_changed(self, text: str) -> None:
         q = (text or "").strip().lower()
@@ -1140,6 +1119,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             (3, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
             (4, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
             (5, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
+            (6, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
         )
         for tab_idx, words in keywords:
             if any(w in q or q in w for w in words):
@@ -1207,6 +1187,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         title_box.append(lbl_sub)
         header.append(title_box)
 
+        host_btn = Gtk.Button(label="Host a Game", valign=Gtk.Align.CENTER)
+        host_btn.add_css_class("bt-quiet-btn")
+        host_btn.connect("clicked", lambda *_: self._show_settings(6))
+        header.append(host_btn)
         settings_btn = Gtk.Button(label="Settings", valign=Gtk.Align.CENTER)
         settings_btn.add_css_class("bt-quiet-btn")
         settings_btn.connect("clicked", lambda *_: self._show_settings())
@@ -1330,7 +1314,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 else "Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy."
             )
 
-    def _play_from_home(self, multiplayer_mode: bool) -> None:
+    def _play_from_home(self, multiplayer_mode: bool, host: bool = False) -> None:
+        if self._game_status:  # it's already starting or running, and the Hosting tab has its own button
+            return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
             # Multiplayer always uses the original Linux version, also when single player uses the Recomp
@@ -1348,7 +1334,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self._save_controls_and_fixes()
             self._save_enhanced_graphics()
             self._save_gameplay()
-            self._start_from_home(True, lambda: self._play_multiplayer(gdir))
+            self._start_from_home(True, lambda: self._play_multiplayer(gdir, host))
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
@@ -1648,6 +1634,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("<Control>4", lambda: self._show_tab(3)),
             ("<Control>5", lambda: self._show_tab(4)),
             ("<Control>6", lambda: self._show_tab(5)),
+            ("<Control>7", lambda: self._show_tab(6)),
             ("<Control>Tab", lambda: self._next_tab(1)),
             ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
         ):
@@ -2184,6 +2171,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if self.cfg.get("resolution_checked"):
             return
         self.cfg["resolution_checked"] = True
+        save_launcher_config(self.cfg)
         if self._picked_size:
             return
         saved = (self.settings.screen_width, self.settings.screen_height)
@@ -2419,7 +2407,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     # ------------------------------------------------------------------
     # Multiplayer
     # ------------------------------------------------------------------
-    def _play_multiplayer(self, game_dir: str):
+    def _save_hosting(self) -> bool:
+        try:
+            hosting.save(self.hosting_page.setup)
+            return True
+        except OSError as exc:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"The hosting setup wasn't saved: {exc.strerror}"))
+            return False
+
+    def _reload_hosting(self) -> None:
+        """Shows what was changed in the game's own Host menu since."""
+        if "hosting" not in self._debounced_saves:
+            self.hosting_page.show(hosting.load())
+
+    def _play_multiplayer(self, game_dir: str, host: bool = False):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(
@@ -2427,9 +2428,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
             return
         try:
-            proc = multiplayer.launch(program, game_dir)
+            if host:
+                if not self._save_hosting():
+                    return
+                proc = multiplayer.launch(program, game_dir, hosting.hosting_path(), self.hosting_page.password)
+            else:
+                proc = multiplayer.launch(program, game_dir)
             self._start_profile_watcher(proc)
-            self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
+            self.toast_overlay.add_toast(Adw.Toast.new("Opening your room…" if host else "Opening the multiplayer menu…"))
             return proc
         except OSError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Multiplayer didn't start: {exc}"))
@@ -2476,6 +2482,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_window_active_changed(self, *_args) -> None:
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
+            self._reload_hosting()
             if self._recomp_readiness.missing_tools and not self._recomp_building:
                 self._refresh_recomp_ui()  # they may have just been installed
                 self._refresh_home_status()

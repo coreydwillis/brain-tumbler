@@ -81,7 +81,7 @@ $setupSrc = Get-ChildItem "$PSScriptRoot\setup\*.cs" | ForEach-Object { $_.FullN
 Write-Host "== Building BrainTumbler.exe ($version)"
 $launcherExe = Join-Path $stageDir "BrainTumbler.exe"
 Invoke-Checked "BrainTumbler.exe" {
-    & $csc @cscBase "/out:$launcherExe" $verCs @commonSrc @launcherSrc
+    & $csc @cscBase "/out:$launcherExe" "/resource:$PSScriptRoot\..\..\psychonauts_launcher\core\hosting-options.json,hosting-options.json" $verCs @commonSrc @launcherSrc
 }
 
 # Build 32-bit Windows Direct3D 9 graphics enhancer proxy (psygraphics_d3d9.dll)

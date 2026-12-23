@@ -46,7 +46,7 @@ This doesn't replace trying a change in the real game. A new option needs the sa
 
 ### Starting a stand-in game
 
-`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player** and **Multiplayer**, and check the result:
+`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Multiplayer** and **Start Hosting**, and check the result:
 
 ```bash
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share

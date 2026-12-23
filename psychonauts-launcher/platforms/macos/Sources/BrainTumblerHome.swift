@@ -213,6 +213,7 @@ struct BrainTumblerHomeView: View {
     let onUpdate: () -> Void
     let onSinglePlayer: () -> Void
     let onMultiplayer: () -> Void
+    let onHostGame: () -> Void
     let onOpenSettings: () -> Void
     let onChooseGame: () -> Void
 
@@ -293,6 +294,10 @@ struct BrainTumblerHomeView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button("Host a Game", action: onHostGame)
+                        .accessibilityIdentifier("Host a Game")
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
                     Button(action: onOpenSettings) {
                         Label("Settings", systemImage: "slider.horizontal.3")
                     }

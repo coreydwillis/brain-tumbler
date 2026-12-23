@@ -957,7 +957,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
     safe_room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
     safe_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
     safe_server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
-    safe_password = sanitize_ini_value(cfg.lobby_password, 64)
+    # Spaces around a password are part of it
+    safe_password = "".join(ch for ch in cfg.lobby_password or "" if ord(ch) >= 0x20 and ord(ch) != 0x7F)[:64]
 
     # Inherit Psychonauts Launcher settings & modernization fixes if installed on this system
     pl_settings: PsychonautsLauncherSettings = load_psychonauts_launcher_settings()

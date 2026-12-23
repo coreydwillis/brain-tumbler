@@ -249,6 +249,12 @@ if (PSYCOOPDX_BUILD_TESTS)
     # Listens on the real LAN discovery port, which tests that host a game also open
     set_tests_properties(test_brain_menu PROPERTIES RUN_SERIAL TRUE)
 
+    add_executable(test_hosting_file tests/test_hosting_file.cpp)
+    target_link_libraries(test_hosting_file PRIVATE psycoopdx_core)
+    add_test(NAME test_hosting_file COMMAND test_hosting_file
+             ${CMAKE_CURRENT_SOURCE_DIR}/psychonauts-launcher/psychonauts_launcher/core/hosting-options.json
+             ${CMAKE_CURRENT_SOURCE_DIR}/psychonauts-launcher/tests/hosting-setup-mistakes.json)
+
     add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
     target_link_libraries(test_decomp_adapter PRIVATE psycoopdx_core)
     add_test(NAME test_decomp_adapter COMMAND test_decomp_adapter)
@@ -266,6 +272,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_relay_server
         test_security
         test_dedicated_server
+        test_hosting_file
         test_discord_presence
         test_lua_mod_host
         test_decomp_adapter

@@ -105,6 +105,12 @@ void load_session_mods(Runtime& s, const std::filesystem::path& mods_dir, Log&& 
 template <typename Runtime, typename Log, typename Tell>
 bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
     if (cfg.mode == "host") {
+        if (!cfg.hosting_error.empty()) {
+            // Starting anyway could open a room without the password the file sets
+            tell("[psycoopdx] Not hosting: " + cfg.hosting_error);
+            return false;
+        }
+        if (!cfg.hosting_note.empty()) tell("[psycoopdx] " + cfg.hosting_note);
         // Without a room this turns the relay off again
         s.net.configure_relay(uses_relay(cfg) ? cfg.relay_host : std::string(), cfg.relay_port, cfg.room_code);
         if (!s.net.start_host(cfg.port, cfg.player_name)) {

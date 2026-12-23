@@ -8,6 +8,8 @@ This is the first full release. Everyone in a multiplayer game needs this versio
 - Bug fixes and better graphics are on from the start. Your screen size and controller prompts are set for you. Every option is still in **Settings**.
 - Single player and multiplayer have the same cheats, gameplay options and fixes.
 - Hosting is online from the start. If you want local games only, choose **My Network Only**.
+- Set up a game to host in the app, on the new **Hosting** tab, then press **Start Hosting**. You can save the setup to a file, open one from a friend, or use it for a dedicated server.
+- In the game, **Host a Game** starts with **Play Co-op**, **Other Game Modes** and **Advanced**. Advanced has every setting.
 - When someone joins with a different multiplayer version, the game says who has to update.
 - In rounds where players are knocked out, they fly around as figments until it's over, and the winner gets time to celebrate.
 - Recomp can be built from the app on Mac and Linux, including in the Flatpak. **Start Fresh** builds it again from nothing. Your saves and your copy of the game stay.
@@ -49,6 +51,7 @@ Those checks ran on builds of the same code. The finished files on this page wer
 ## Not tried in the real game
 
 - Linux and Mac playing together
+- Hosting from the **Hosting** tab, hosting files, and the new **Host a Game** menu
 - Playing as a figment, the winner's celebration, and the message about different versions
 - Most bug fixes, cheats and gameplay options, and how the graphics look and run
 - Leaving the map during a round, which should put you back

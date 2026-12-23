@@ -17,11 +17,17 @@ enum Multiplayer {
         LSRegisterURL(app as CFURL, false)
     }
 
-    /// Starts Psychonauts on the multiplayer menu
-    static func launch(_ app: URL, gameApp: URL?, completion: @escaping (Error?) -> Void) {
+    /// Starts Psychonauts on the multiplayer menu, or hosting with a setup when there's a `hostFile`. The
+    /// password goes in the environment, so it's never in a file or in the list of running programs.
+    static func launch(_ app: URL, gameApp: URL?, hostFile: URL? = nil, password: String = "",
+                       completion: @escaping (Error?) -> Void) {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         if let gameApp { config.arguments = ["--game-dir", gameApp.path] }
+        if let hostFile {
+            config.arguments += ["--host", hostFile.path]
+            if !password.isEmpty { config.environment = ["PSYCOOP_HOST_PASSWORD": password] }
+        }
         NSWorkspace.shared.openApplication(at: app, configuration: config) { _, error in
             DispatchQueue.main.async { completion(error) }
         }
