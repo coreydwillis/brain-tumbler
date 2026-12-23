@@ -77,6 +77,16 @@ class RecompTests(unittest.TestCase):
             detected = recomp.auto_detect_windows_source(home=fake_home)
             self.assertEqual(detected, exe)
 
+    def test_auto_detect_uses_the_given_downloads_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = Path(tmp) / "Téléchargements"
+            dl.mkdir()
+            exe = dl / "setup_psychonauts_2.2.0.13.exe"
+            for name in (exe.name, f"{exe.stem}-1.bin", f"{exe.stem}-2.bin"):
+                (dl / name).write_bytes(b"x")
+            self.assertIsNone(recomp.auto_detect_windows_source(home=Path(tmp)))
+            self.assertEqual(recomp.auto_detect_windows_source(home=Path(tmp), downloads=dl), exe)
+
     def test_launch_recomp_writes_display_settings_and_passes_env_and_args(self) -> None:
         import os
         from unittest import mock

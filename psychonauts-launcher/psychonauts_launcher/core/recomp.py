@@ -189,11 +189,11 @@ def has_gog_parts(installer_exe: Path) -> bool:
     return part1.is_file() and part2.is_file()
 
 
-def auto_detect_windows_source(home: Path | None = None) -> Path | None:
+def auto_detect_windows_source(home: Path | None = None, downloads: Path | None = None) -> Path | None:
     """Auto-detect a GOG offline installer or installed Windows Psychonauts folder in common locations."""
     base = home if home is not None else Path.home()
     candidates = (
-        base / "Downloads",
+        downloads if downloads is not None else base / "Downloads",
         base / "Desktop",
         base / "Documents",
         base / "Games" / "Psychonauts",
