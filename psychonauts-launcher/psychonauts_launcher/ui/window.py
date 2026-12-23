@@ -1393,7 +1393,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         src_path = Path(src_text) if src_text else None
         r = recomp.check_recomp_readiness(src_path)
         self._recomp_readiness = r
-        needs_install = not self._recomp_building and not r.can_launch and r.source_kind in (
+        needs_install = not self._recomp_building and (not r.can_launch or r.build_outdated) and r.source_kind in (
             recomp.SourceKind.INSTALLED_FOLDER, recomp.SourceKind.GOG_OFFLINE_INSTALLER
         ) and bool(r.missing_tools) and recomp.install_command(r.missing_tools) is not None
         self.recomp_copy_btn.set_visible(needs_install)
@@ -1401,6 +1401,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if self._recomp_building:
             self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
             self.recomp_build_btn.set_sensitive(False)
+        elif r.can_launch and needs_install:
+            self.recomp_status_row.set_subtitle(
+                "An engine update is available, and you can keep playing this build. To rebuild, run this in a terminal first:\n"
+                + (recomp.install_command(r.missing_tools) or "")
+            )
         elif r.can_launch:
             self.recomp_status_row.set_subtitle(
                 "An engine update is available. Rebuild to get it, or keep playing this build."
