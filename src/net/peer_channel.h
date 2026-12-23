@@ -125,7 +125,7 @@ public:
         if (out.size() == kHeaderBytes) return {};
         Bytes head;
         put(head, 0x5043, 2);
-        head.push_back(kProtocolVersion);
+        head.push_back(kPacketFormat);
         head.push_back(static_cast<std::uint8_t>(PacketType::Bundle));
         head.push_back(sender);
         put(head, out.size() - 7, 2);

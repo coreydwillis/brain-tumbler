@@ -1,5 +1,7 @@
 #pragma once
 
+#include "net/packet.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -18,6 +20,7 @@ struct DiscoveredLobby {
     std::uint8_t max_players = 16;
     bool has_password = false;
     std::string server_name;
+    std::uint16_t version = kProtocolVersion;
 };
 
 // Lightweight UDP LAN lobby beacon (mirrors Minecraft LAN / sm64coopdx local discovery).

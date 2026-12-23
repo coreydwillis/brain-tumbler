@@ -29,6 +29,7 @@ from psycoopdx_launcher.launcher_sync import (
     patch_profile_ini,
 )
 from psycoopdx_launcher.network_helpers import (
+    PROTOCOL_VERSION,
     classify_join_target,
     explain_relay_error,
     generate_room_code,
@@ -435,11 +436,11 @@ class LauncherSecurityTests(unittest.TestCase):
                     srv.sendto(b"PSYRELAY1|LIST_CHALLENGE|12-34", addr)
                 elif msg == "PSYRELAY1|LIST3|psychonauts|12-34":
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|1".encode("utf-8"),
+                        f"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|1".encode("utf-8"),
+                        f"PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
@@ -650,6 +651,12 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(parsed_lan["RazHost"].has_password)
         self.assertEqual(parsed_lan["RazHost"].server_name, "Secret Camp")
         self.assertFalse(parsed_lan["OpenHost"].has_password)
+        self.assertFalse(parsed_lan["OpenHost"].joinable)   # versions up to 2.0 don't send a version
+        scanner._parse(f"PSYCOOP1|27779|1|16|tag|MMI1|SameHost|0|Camp|{PROTOCOL_VERSION}", "192.168.1.46", 100.0)
+        scanner._parse(f"PSYCOOP1|27780|1|16|tag|MMI1|NewHost|0|Camp|{PROTOCOL_VERSION + 1}", "192.168.1.47", 100.0)
+        parsed_lan = {l.host_name: l for l in scanner._lobbies.values()}
+        self.assertTrue(parsed_lan["SameHost"].joinable)
+        self.assertFalse(parsed_lan["NewHost"].joinable)
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg = LauncherConfig(
