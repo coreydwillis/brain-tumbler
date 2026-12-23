@@ -60,6 +60,7 @@ from ..core.settings import (  # noqa: E402
     gamescope_available,
     is_valid_game_dir,
     launch_psychonauts,
+    launcher_config_path,
     load_control_settings,
     load_display_settings,
     load_launcher_config,
@@ -157,6 +158,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.set_size_request(440, 520)
         self._load_css()
 
+        first_start = not launcher_config_path().is_file()
         self.cfg = load_launcher_config()
         if initial_game_dir and is_valid_game_dir(initial_game_dir):
             self.cfg["game_dir"] = str(initial_game_dir)
@@ -171,6 +173,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.has_system_openal = system_openal_32bit_available()
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
+        if first_start and self.monitor_size:
+            self.settings.screen_width, self.settings.screen_height = self.monitor_size
         self.fixes = load_modernization_fixes(self.cfg)
         self.enhanced_graphics = load_enhanced_graphics(self.cfg)
         self.gameplay = load_gameplay_settings(self.cfg)
@@ -1839,7 +1843,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.controls.enable_rumble = self.rumble_row.get_active()
         prompt_keys = [k for k, _ in PROMPT_STYLES]
         p_idx = self.controller_prompts_row.get_selected()
-        self.controls.controller_prompts = prompt_keys[p_idx] if 0 <= p_idx < len(prompt_keys) else "original"
+        self.controls.controller_prompts = prompt_keys[p_idx] if 0 <= p_idx < len(prompt_keys) else "auto"
         self.controls.controller_swap_abxy = self.controller_swap_abxy_row.get_active()
 
         self.fixes.fix_controller_spin = self.controller_spin_row.get_active()
@@ -1958,6 +1962,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             fix_controller_spin=False,
             linux_use_system_openal=False,
             linux_audio_driver="auto",
+            fix_raz_lines=False,
+            fix_boyd_items=False,
+            fix_fred_props=False,
+            fix_cleaver_fire=False,
         )
         self.controls = ControlSettings(
             modern_cam_horiz=False,
@@ -1968,6 +1976,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             enable_rumble=True,
             mouse_sensitivity=0.50,
             joystick_deadzone=0.15,
+            controller_prompts="original",
         )
         self.controls.apply_keyboard_preset("classic")
         self.controls.apply_gamepad_preset("classic")
