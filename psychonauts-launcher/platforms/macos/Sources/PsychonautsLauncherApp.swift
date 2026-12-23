@@ -5,28 +5,34 @@ import Foundation
 import SwiftUI
 
 enum LauncherTab: String, CaseIterable, Identifiable {
-    case display = "Display & Launch"
-    case controls = "Camera & Controls"
+    case display = "Display"
+    case graphics = "Graphics"
+    case controls = "Controls"
     case gameplay = "Gameplay"
     case fixes = "Fixes"
+    case launch = "Launch"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
         case .display: return "display"
+        case .graphics: return "sparkles"
         case .controls: return "gamecontroller"
         case .gameplay: return "slider.horizontal.3"
         case .fixes: return "wrench.and.screwdriver"
+        case .launch: return "play.circle"
         }
     }
 
     var shortcut: KeyEquivalent {
         switch self {
         case .display: return "1"
-        case .controls: return "2"
-        case .gameplay: return "3"
-        case .fixes: return "4"
+        case .graphics: return "2"
+        case .controls: return "3"
+        case .gameplay: return "4"
+        case .fixes: return "5"
+        case .launch: return "6"
         }
     }
 }
@@ -1811,15 +1817,15 @@ private struct SettingSearchItem: Identifiable {
     var id: String { "\(tab.rawValue):\(title)" }
 
     static let catalog: [SettingSearchItem] = [
-        .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .display, keywords: "engine recomp metal arm64 gog installer windows"),
         .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
         .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
-        .init(title: "Enhanced Graphics (FOV, Draw Distance, Fog)", tab: .display, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur"),
+        .init(title: "Graphics Quality & Enhanced Graphics", tab: .graphics, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur fsaa fsfx shading"),
         .init(title: "Camera Behavior & Inversion", tab: .controls, keywords: "camera invert horizontal vertical auto center pitch"),
         .init(title: "Controller Prompts & Swap A/B", tab: .controls, keywords: "controller gamepad xbox playstation switch prompts rumble deadzone"),
         .init(title: "Keyboard & Gamepad Bindings", tab: .controls, keywords: "keyboard mouse rebind keys bindings sensitivity"),
         .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
         .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
+        .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .launch, keywords: "engine recomp metal arm64 gog installer windows launch arguments folder reset"),
     ]
 }
 
@@ -2223,9 +2229,11 @@ struct ContentView: View {
 
                 switch activeTab {
                 case .display: displayTabSections
+                case .graphics: graphicsTabSections
                 case .controls: controlsTabSections
                 case .gameplay: gameplayTabSections
                 case .fixes: fixesTabSections
+                case .launch: launchTabSections
                 }
             }
             .formStyle(.grouped)
@@ -2275,26 +2283,6 @@ struct ContentView: View {
 
     @ViewBuilder
     private var displayTabSections: some View {
-        Section("Engine") {
-            engineSectionContent
-        }
-        .onChange(of: engineKind) { _, newValue in
-            guard !isLoading else { return }
-            UserDefaults.standard.set(newValue.rawValue, forKey: RecompBuilder.engineDefaultsKey)
-            scheduleRecompReadinessCheck(immediate: true)
-        }
-        .onChange(of: windowsGameDir) { _, newValue in
-            guard !isLoading else { return }
-            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
-            recompBuildError = nil
-            scheduleRecompReadinessCheck(immediate: false)
-        }
-
-        Section("Reset All Settings") {
-            resetRow(.recommended, "See farther with more detail and a wider view, and use modern controls.")
-            resetRow(.gameDefaults, "Everything the way the game shipped in 2005.")
-        }
-
         Section("Display") {
             Picker("Resolution", selection: $selectedResID) {
                 ForEach(displayInfo.options) { opt in
@@ -2339,7 +2327,10 @@ struct ContentView: View {
                 Text(String(format: "Gamma (%.2f)", s.gamma_correction))
             }
         }
+    }
 
+    @ViewBuilder
+    private var graphicsTabSections: some View {
         Section("Graphics Quality") {
             Toggle("Shadows", isOn: $s.shadows)
             Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
@@ -2425,6 +2416,24 @@ struct ContentView: View {
                     .disabled(enhancedGraphics.isDefault)
             }
         }
+    }
+
+    @ViewBuilder
+    private var launchTabSections: some View {
+        Section("Engine") {
+            engineSectionContent
+        }
+        .onChange(of: engineKind) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: RecompBuilder.engineDefaultsKey)
+            scheduleRecompReadinessCheck(immediate: true)
+        }
+        .onChange(of: windowsGameDir) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
+            recompBuildError = nil
+            scheduleRecompReadinessCheck(immediate: false)
+        }
 
         Section("Game") {
             HStack {
@@ -2435,6 +2444,11 @@ struct ContentView: View {
             Text("Settings: \(MacLauncherCore.displaySettingsURL.path)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+
+        Section("Reset All Settings") {
+            resetRow(.recommended, "See farther with more detail and a wider view, and use modern controls.")
+            resetRow(.gameDefaults, "Everything the way the game shipped in 2005.")
         }
     }
 

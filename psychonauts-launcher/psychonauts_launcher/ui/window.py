@@ -275,10 +275,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.add_breakpoint(narrow)
 
         # =====================================================================
-        # TAB 1: Display & Launch
+        # TAB 1: Display
         # =====================================================================
         display_page = Adw.PreferencesPage()
-        self._add_tab(display_page, "display", "Display & Launch", "video-display-symbolic")
+        self._add_tab(display_page, "display", "Display", "video-display-symbolic")
+
+        # Prepare Launch page early so engine & game groups attach cleanly
+        launch_page = Adw.PreferencesPage()
 
         # ---- Engine group (Native Linux vs Linux Recomp) ----
         engine_group = Adw.PreferencesGroup(
@@ -309,7 +312,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
         engine_group.add(self.recomp_status_row)
-        display_page.add(engine_group)
+        launch_page.add(engine_group)
         self._refresh_recomp_ui()
 
         # ---- Reset group ----
@@ -331,7 +334,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             reset_row = Adw.ActionRow(title=title, subtitle=subtitle)
             reset_row.add_suffix(reset_btn)
             reset_group.add(reset_row)
-        display_page.add(reset_group)
 
         # ---- Display group ----
         display_group = Adw.PreferencesGroup(
@@ -384,6 +386,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         display_group.add(gamma_row)
         display_page.add(display_group)
 
+        # =====================================================================
+        # TAB 2: Graphics
+        # =====================================================================
+        graphics_page = Adw.PreferencesPage()
+        self._add_tab(graphics_page, "graphics", "Graphics", "applications-graphics-symbolic")
+
         # ---- Graphics group ----
         gfx_group = Adw.PreferencesGroup(title="Graphics Quality")
 
@@ -411,7 +419,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.shading_row.connect("notify::active", lambda *_: self._save_from_ui())
         gfx_group.add(self.shading_row)
-        display_page.add(gfx_group)
+        graphics_page.add(gfx_group)
 
         # ---- Enhanced Graphics (Runtime) group ----
         enh_desc = (
@@ -608,9 +616,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.no_distort_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.no_distort_row)
 
-        display_page.add(enh_group)
+        graphics_page.add(enh_group)
 
-        # ---- Game group ----
+        # ---- Game group (on Launch tab) ----
         game_group = Adw.PreferencesGroup(title="Game")
 
         choose_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
@@ -628,13 +636,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             subtitle=_esc(str(display_settings_path())),
         )
         game_group.add(ini_row)
-        display_page.add(game_group)
+        launch_page.add(game_group)
+        launch_page.add(reset_group)
 
         # =====================================================================
-        # TAB 2: Camera & Controls
+        # TAB 3: Controls
         # =====================================================================
         controls_page = Adw.PreferencesPage()
-        self._add_tab(controls_page, "controls", "Camera & Controls", "input-gaming-symbolic")
+        self._add_tab(controls_page, "controls", "Controls", "input-gaming-symbolic")
 
         self.view_stack.connect("notify::visible-child-name", self._on_stack_tab_changed)
 
@@ -950,6 +959,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         fixes_page.add(compat_group)
 
+        # =====================================================================
+        # TAB 6: Launch
+        # =====================================================================
+        self._add_tab(launch_page, "launch", "Launch", "media-playback-start-symbolic")
+
         self._populate_ui()
         self._check_updates_async(manual=False)
         self._check_mod_async()
@@ -1052,10 +1066,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not q:
             return
         keywords = (
-            (0, ("display", "resolution", "fullscreen", "vsync", "gamma", "graphics", "lod", "fog", "fov", "shadow", "bloom", "engine", "recomp", "gog", "multiplayer", "psycoop")),
-            (1, ("camera", "control", "invert", "mouse", "gamepad", "xbox", "playstation", "switch", "deadzone", "rumble", "key", "bind")),
-            (2, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
-            (3, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
+            (0, ("display", "resolution", "fullscreen", "vsync", "gamma")),
+            (1, ("graphics", "lod", "fog", "fov", "shadow", "bloom", "fsaa", "fsfx", "shading", "draw", "anisotropic", "msaa", "blur")),
+            (2, ("camera", "control", "invert", "mouse", "gamepad", "xbox", "playstation", "switch", "deadzone", "rumble", "key", "bind")),
+            (3, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
+            (4, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
+            (5, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
         )
         for tab_idx, words in keywords:
             if any(w in q or q in w for w in words):
@@ -1177,7 +1193,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         change_btn = Gtk.Button(label="Change Game Copy", valign=Gtk.Align.CENTER)
         change_btn.add_css_class("bt-quiet-btn")
-        change_btn.connect("clicked", lambda *_: self._show_settings(0))
+        change_btn.connect("clicked", lambda *_: self._show_settings(5))
         status_bar.append(change_btn)
         center.append(status_bar)
 
@@ -1212,14 +1228,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
             if mode == recomp.EngineMode.RECOMP:
-                self._show_settings(0)
+                self._show_settings(5)
                 self.toast_overlay.add_toast(
                     Adw.Toast.new("Multiplayer currently uses the Native Linux engine. Switch Runtime Engine to Native Linux to play multiplayer.")
                 )
                 return
             gdir = self.cfg.get("game_dir", "")
             if not is_valid_game_dir(gdir):
-                self._show_settings(0)
+                self._show_settings(5)
                 return
             self._save_from_ui()
             self._save_launcher_opts()
@@ -1230,13 +1246,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
-                self._show_settings(0)
+                self._show_settings(5)
                 return
             self._on_play()
             return
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
-            self._show_settings(0)
+            self._show_settings(5)
             return
         self._on_play()
 
@@ -1352,6 +1368,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("<Control>2", lambda: self._show_tab(1)),
             ("<Control>3", lambda: self._show_tab(2)),
             ("<Control>4", lambda: self._show_tab(3)),
+            ("<Control>5", lambda: self._show_tab(4)),
+            ("<Control>6", lambda: self._show_tab(5)),
             ("<Control>Tab", lambda: self._next_tab(1)),
             ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
         ):

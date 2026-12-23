@@ -130,7 +130,7 @@ namespace PsychonautsLauncher
             homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
             homePanel.MultiplayerClicked += () => LaunchFromHome(true);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
-            homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(0); };
+            homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(5); };
             Controls.Add(homePanel);
             SetHomeVisible(AutomaticChecks);
             Theme.ScaleToDpi(this);
@@ -281,10 +281,12 @@ namespace PsychonautsLauncher
             Controls.Add(bottom);
 
             BuildBottomBar();
-            AddPage("Display & Launch", Theme.GlyphDisplay, "display", BuildDisplayPage());
-            AddPage("Camera & Controls", Theme.GlyphGamepad, "controls", BuildControlsPage());
+            AddPage("Display", Theme.GlyphDisplay, "display", BuildDisplayPage());
+            AddPage("Graphics", Theme.GlyphSparkle, "graphics", BuildGraphicsPage());
+            AddPage("Controls", Theme.GlyphGamepad, "controls", BuildControlsPage());
             AddPage("Gameplay", Theme.GlyphPuzzle, "gameplay", BuildGameplayPage());
             AddPage("Fixes", Theme.GlyphSettings, "fixes", BuildFixesPage());
+            AddPage("Launch", Theme.GlyphPlay, "launch", BuildLaunchPage());
         }
 
         void BuildBottomBar()
@@ -358,9 +360,10 @@ namespace PsychonautsLauncher
             foreach (Control child in page.Controls)
             {
                 var card = child as Surface;
-                if (card != null && card.IsCard && card.Width != targetW)
+                if ((card != null && card.IsCard) || child is InfoBar)
                 {
-                    card.Width = targetW;
+                    if (child.Width != targetW)
+                        child.Width = targetW;
                 }
             }
         }
@@ -473,31 +476,7 @@ namespace PsychonautsLauncher
         Surface BuildDisplayPage()
         {
             var page = NewPage();
-            int y = 4;
-
-            updateBar.Bounds = new Rectangle(4, y, CardW, 48);
-            updateBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            updateBar.Severity = Severity.Info;
-            updateBar.Visible = false;
-            btnInstallUpdate.Fit(126);
-            btnInstallUpdate.Location = new Point(updateBar.Width - btnInstallUpdate.Width - 10, 8);
-            btnInstallUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnInstallUpdate.Click += (o, e) => InstallUpdate();
-            updateBar.Controls.Add(btnInstallUpdate);
-            page.Controls.Add(updateBar);
-
-            gameStatusBar.Bounds = new Rectangle(4, y, CardW, 48);
-            gameStatusBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            page.Controls.Add(gameStatusBar);
-            y += 58;
-            int beforeBelowStatusCount = page.Controls.Count;
-
-            y = AddHeading(page, "Reset All Settings", y);
-            y = AddResetRow(page, y, "Reset to Recommended", "See farther with more detail and a wider view, and use modern controls", ApplyRecommendedDefaults);
-            y = AddResetRow(page, y, "Reset to Game Defaults", "Everything the way the game shipped in 2005", ApplyGameDefaults);
-            y += 8;
-
-            y = AddHeading(page, "Display", y);
+            int y = AddHeading(page, "Display", 4);
             y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
                 new[] { "1280 x 720 (720p)", "1280 x 800 (16:10 / Handheld)", "1920 x 1080 (1080p)", "2560 x 1440 (1440p)", "3840 x 2160 (4K)", "Custom" },
                 out cbResolution);
@@ -541,8 +520,17 @@ namespace PsychonautsLauncher
                 ScheduleSave();
             };
 
-            y += 8;
-            y = AddHeading(page, "Graphics Quality", y);
+            for (int ci = beforeBelowCount; ci < page.Controls.Count; ci++)
+                displayControlsBelowCustomRes.Add(page.Controls[ci]);
+            SetCustomResVisible(false);
+
+            return page;
+        }
+
+        Surface BuildGraphicsPage()
+        {
+            var page = NewPage();
+            int y = AddHeading(page, "Graphics Quality", 4);
             y = AddToggleRow(page, y, "Shadows", "Character and environment shadows", out tgShadows);
             y = AddToggleRow(page, y, "Anti-Aliasing (FSAA)", "Hardware fullscreen anti-aliasing", out tgFsaa);
             y = AddToggleRow(page, y, "Full-Screen Effects (FSFX)", "Bloom, mental-world post-processing, and blur", out tgFsfx);
@@ -552,13 +540,13 @@ namespace PsychonautsLauncher
             y = AddHeading(page, "Enhanced Graphics", y);
             var info = new InfoBar
             {
-                Bounds = new Rectangle(4, y, CardW, 52),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Bounds = new Rectangle(4, y, CardW, 56),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
                 Severity = Severity.Info,
-                Text = "Managed automatically via psygraphics_d3d9.dll (staged as d3d9.dll). Removed when all options are Default; never overwrites ReShade.",
+                Text = "Uses psygraphics_d3d9.dll automatically when enabled; removed at Default and never overwrites ReShade.",
             };
             page.Controls.Add(info);
-            y += 60;
+            y += 64;
 
             y = AddSliderRow(page, y, "Draw Distance", "Extend far clip plane (1.0x to 4.0x)", 10, 40, 10, out slDrawDist, out lblDrawDist);
             slDrawDist.ValueChanged += (o, e) =>
@@ -603,7 +591,31 @@ namespace PsychonautsLauncher
             defaultsBtn.Location = new Point(recommendedBtn.Right + 8, y + 4);
             defaultsBtn.Click += (o, e) => ResetGraphics(new EnhancedGraphicsData());
             page.Controls.Add(defaultsBtn);
-            y += 48;
+
+            return page;
+        }
+
+        Surface BuildLaunchPage()
+        {
+            var page = NewPage();
+            int y = 4;
+
+            updateBar.Bounds = new Rectangle(4, y, CardW, 48);
+            updateBar.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            updateBar.Severity = Severity.Info;
+            updateBar.Visible = false;
+            btnInstallUpdate.Fit(126);
+            btnInstallUpdate.Location = new Point(updateBar.Width - btnInstallUpdate.Width - 10, 8);
+            btnInstallUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnInstallUpdate.Click += (o, e) => InstallUpdate();
+            updateBar.Controls.Add(btnInstallUpdate);
+            page.Controls.Add(updateBar);
+
+            gameStatusBar.Bounds = new Rectangle(4, y, CardW, 48);
+            gameStatusBar.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            page.Controls.Add(gameStatusBar);
+            y += 58;
+            int beforeBelowStatusCount = page.Controls.Count;
 
             y = AddHeading(page, "Game Folder", y);
             var dirCard = AddCard(page, y, 64);
@@ -630,12 +642,14 @@ namespace PsychonautsLauncher
             tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             tbExtraArgs.Box.TextChanged += (o, e) => ScheduleSave();
             argsCard.Controls.Add(tbExtraArgs);
+            y += 74;
+
+            y = AddHeading(page, "Reset All Settings", y);
+            y = AddResetRow(page, y, "Reset to Recommended", "See farther with more detail and a wider view, and use modern controls", ApplyRecommendedDefaults);
+            y = AddResetRow(page, y, "Reset to Game Defaults", "Everything the way the game shipped in 2005", ApplyGameDefaults);
 
             for (int ci = beforeBelowStatusCount; ci < page.Controls.Count; ci++)
                 displayControlsBelowStatus.Add(page.Controls[ci]);
-            for (int ci = beforeBelowCount; ci < page.Controls.Count; ci++)
-                displayControlsBelowCustomRes.Add(page.Controls[ci]);
-            SetCustomResVisible(false);
 
             return page;
         }
@@ -1162,7 +1176,7 @@ namespace PsychonautsLauncher
             else
             {
                 gameStatusBar.Severity = Severity.Warning;
-                gameStatusBar.Text = "Psychonauts.exe wasn't found. Choose it under Game Folder further down.";
+                gameStatusBar.Text = "Psychonauts.exe wasn't found. Choose your game folder below.";
             }
             btnPlay.Enabled = validGame;
             const string ready = "Ready to Play", required = "Game Folder Required";
