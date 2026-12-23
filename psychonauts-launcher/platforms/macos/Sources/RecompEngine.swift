@@ -479,7 +479,7 @@ enum RecompBuilder {
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
             saveDirURL: saves,
-            buildOutdated: hasBin && builtCommit(appSupport: appSupport) != pinnedDecompCommit
+            buildOutdated: hasBin && builtCommit() != pinnedDecompCommit
         )
     }
 
