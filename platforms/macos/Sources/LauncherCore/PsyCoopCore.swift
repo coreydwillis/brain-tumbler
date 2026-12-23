@@ -1429,6 +1429,10 @@ public enum GameLauncher {
             if plSettings.macosDisableSteamOverlay {
                 env["SteamNoOverlayUIDrawing"] = "1"
             }
+            if !plSettings.sdlControllerConfig.isEmpty {
+                env["SDL_GAMECONTROLLERCONFIG"] = [env["SDL_GAMECONTROLLERCONFIG"] ?? "", plSettings.sdlControllerConfig]
+                    .filter { !$0.isEmpty }.joined(separator: "\n")
+            }
         }
         // "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
         env["PSYCOOP_MODE"] = ["host", "client", "menu"].contains(config.mode) ? config.mode : "standby"
@@ -1719,6 +1723,8 @@ public struct PsychonautsLauncherSettings: Sendable {
     public let macosDisableSteamOverlay: Bool
     public let graphicsEnv: [String: String]
     public let graphicsDylibPath: String?
+    /// SDL button mappings for controllers, with the launcher's A/B and X/Y swap
+    public let sdlControllerConfig: String
 }
 
 public enum PsychonautsLauncherBridge {
@@ -1735,11 +1741,14 @@ public enum PsychonautsLauncherBridge {
                 found: false, gameDir: "", extraArgs: "",
                 uninvertCamera: true, disableSmartCamera: false, fixControllerSpin: true,
                 macosDisableRetinaHiDPI: true, macosDisableSteamOverlay: true,
-                graphicsEnv: [:], graphicsDylibPath: nil
+                graphicsEnv: [:], graphicsDylibPath: nil, sdlControllerConfig: ""
             )
         }
         let fixes = (json["fixes"] as? [String: Any]) ?? [:]
-        let gfxEnv = parseEnhancedGraphicsEnv(json["enhanced_graphics"] as? [String: Any])
+        var gfxEnv = parseEnhancedGraphicsEnv(json["enhanced_graphics"] as? [String: Any])
+        if let controls = json["controls"] as? [String: Any], (controls["auto_level_camera_pitch"] as? Bool) != true {
+            gfxEnv["PSY_CAM_NO_AUTO_LEVEL"] = "1" // the graphics library holds the camera's pitch too
+        }
         let gfxDylib = gfxEnv.isEmpty ? nil : findMacGraphicsDylib()
         return PsychonautsLauncherSettings(
             found: true,
@@ -1751,7 +1760,8 @@ public enum PsychonautsLauncherBridge {
             macosDisableRetinaHiDPI: (fixes["macos_disable_retina_hidpi"] as? Bool) ?? true,
             macosDisableSteamOverlay: (fixes["macos_disable_steam_overlay"] as? Bool) ?? true,
             graphicsEnv: gfxEnv,
-            graphicsDylibPath: gfxDylib
+            graphicsDylibPath: gfxDylib,
+            sdlControllerConfig: json["sdl_controller_config"] as? String ?? ""
         )
     }
 
@@ -1759,6 +1769,9 @@ public enum PsychonautsLauncherBridge {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         let candidates = [
+            // This app is in Brain Tumbler.app/Contents/Helpers
+            Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Resources/libpsygraphics.dylib"),
             home.appendingPathComponent("Library/Application Support/Psychonauts Launcher/libpsygraphics.dylib"),
             URL(fileURLWithPath: "/Applications/Psychonauts Launcher.app/Contents/Resources/libpsygraphics.dylib"),
             home.appendingPathComponent("Applications/Psychonauts Launcher.app/Contents/Resources/libpsygraphics.dylib"),

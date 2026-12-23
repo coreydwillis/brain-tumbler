@@ -1098,6 +1098,8 @@ enum MacLauncherCore {
             "extra_args": extraArgs,
             "multiplayer": multiplayer,
             "defaults_version": defaultsVersion,
+            // Multiplayer reads this, so the A/B and X/Y swap works there too
+            "sdl_controller_config": buildSDLGameControllerConfig(swapABXY: controls.controller_swap_abxy),
             "fixes": [
                 "uninvert_camera": syncedFixes.uninvert_camera,
                 "disable_smart_camera": syncedFixes.disable_smart_camera,
@@ -3280,10 +3282,6 @@ struct ContentView: View {
             } catch {
                 showToast(error.localizedDescription)
             }
-            return
-        }
-        if multiplayer {
-            playMultiplayer()
             return
         }
         do {

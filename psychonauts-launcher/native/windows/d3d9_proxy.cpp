@@ -253,6 +253,12 @@ static void load_config_once() {
         }
     }
 
+    /* 3. The INI holds single-player options. In multiplayer the host picks the rules, and PsyCoopDX applies them. */
+    char multiplayer[2] = {};
+    if (GetEnvironmentVariableA("PSYCOOP_MULTIPLAYER", multiplayer, sizeof(multiplayer)) == 1 && multiplayer[0] == '1') {
+        psytweaks_configure("");
+    }
+
     char msg[1024];
     _snprintf_s(
         msg, sizeof(msg), _TRUNCATE,

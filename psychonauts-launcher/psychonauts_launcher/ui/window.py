@@ -48,6 +48,7 @@ from ..core.graphics import (  # noqa: E402
     SHADOW_RESOLUTION_LEVELS,
     SHARPNESS_LEVELS,
     EnhancedGraphicsSettings,
+    build_graphics_env_vars,
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
@@ -1663,7 +1664,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             parts.append("Gamescope")
         if self.has_graphics_mod and self.enhanced_graphics.needs_native_hook():
             parts.append("Enhanced Graphics")
-        if self.has_graphics_mod and not self.cfg.get("multiplayer") and build_tweak_list(self.gameplay, self.fixes):
+        if self.has_graphics_mod and build_tweak_list(self.gameplay, self.fixes):
             parts.append("Gameplay Changes")
         parts.append(self._profile_note)
         self.status_detail.set_label(" · ".join(parts))
@@ -2106,7 +2107,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._save_controls_and_fixes()
         self._save_enhanced_graphics()
         self._save_gameplay()
-        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP and not self.cfg.get("multiplayer"):
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
             src = self.cfg.get("recomp_source", "")
             if not src:
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose a Windows Psychonauts folder or GOG offline installer first."))
@@ -2136,12 +2137,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     game_dir=None,
                     controls=self.controls,
                 )
-                env_overrides: dict[str, str] = {}
-                if hasattr(self.enhanced_graphics, "to_env"):
-                    env_overrides.update(self.enhanced_graphics.to_env())
+                env_overrides = build_graphics_env_vars(self.enhanced_graphics)
                 if not self.controls.auto_level_camera_pitch:
                     env_overrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
-                tweaks = self.gameplay.tweak_list(self.fixes) if hasattr(self.gameplay, "tweak_list") else ""
+                tweaks = build_tweak_list(self.gameplay, self.fixes)
                 if tweaks:
                     env_overrides["PSY_TWEAKS"] = tweaks
                 env_overrides["PSY_RECOMP_FULLSCREEN"] = "1" if s.fullscreen else "0"
@@ -2162,9 +2161,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
-            return
-        if self.cfg.get("multiplayer"):
-            self._play_multiplayer(gdir)
             return
         try:
             proc = launch_psychonauts(
