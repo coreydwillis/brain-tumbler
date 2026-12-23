@@ -331,6 +331,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_build_btn.add_css_class("suggested-action")
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
+        self.recomp_copy_btn = Gtk.Button(label="Copy Command", valign=Gtk.Align.CENTER, visible=False)
+        self.recomp_copy_btn.connect("clicked", lambda *_: self._copy_recomp_command())
+        self.recomp_status_row.add_suffix(self.recomp_copy_btn)
         self.recomp_cancel_btn = Gtk.Button(label="Cancel", valign=Gtk.Align.CENTER, visible=False)
         self.recomp_cancel_btn.connect("clicked", lambda *_: self._cancel_recomp_build())
         self.recomp_status_row.add_suffix(self.recomp_cancel_btn)
@@ -1386,6 +1389,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         src_path = Path(src_text) if src_text else None
         r = recomp.check_recomp_readiness(src_path)
         self._recomp_readiness = r
+        needs_install = not self._recomp_building and not r.can_launch and r.source_kind in (
+            recomp.SourceKind.INSTALLED_FOLDER, recomp.SourceKind.GOG_OFFLINE_INSTALLER
+        ) and bool(r.missing_tools) and recomp.install_command(r.missing_tools) is not None
+        self.recomp_copy_btn.set_visible(needs_install)
+        self.recomp_build_btn.set_visible(not self._recomp_building and not needs_install)
         if self._recomp_building:
             self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
             self.recomp_build_btn.set_sensitive(False)
@@ -1403,7 +1411,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_status_row.set_subtitle("GOG installer .exe found, but missing sibling -1.bin and/or -2.bin parts in the same folder.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.missing_tools:
-            self.recomp_status_row.set_subtitle(f"Missing tools: {', '.join(r.missing_tools)}.")
+            command = recomp.install_command(r.missing_tools)
+            self.recomp_status_row.set_subtitle(
+                f"Building needs a few more packages. Run this in a terminal, then come back:\n{command}"
+                if command else f"Building needs these first: {', '.join(r.missing_tools)}."
+            )
             self.recomp_build_btn.set_sensitive(False)
         elif r.source_kind == recomp.SourceKind.GOG_OFFLINE_INSTALLER:
             self.recomp_status_row.set_subtitle("GOG offline installer detected. Click Build Linux Recomp to extract via innoextract and compile.")
@@ -1505,6 +1517,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_cancel_btn.set_sensitive(False)
         self.recomp_status_row.set_subtitle("Cancelling...")
         self._recomp_job.cancel()
+
+    def _copy_recomp_command(self) -> None:
+        self.get_clipboard().set(recomp.install_command(self._recomp_readiness.missing_tools) or "")
+        self.toast_overlay.add_toast(Adw.Toast.new("Copied. Paste it into a terminal."))
 
     def _clear_recomp_cache(self) -> None:
         if self._recomp_building:
@@ -2330,6 +2346,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_window_active_changed(self, *_args) -> None:
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
+            if self._recomp_readiness.missing_tools and not self._recomp_building:
+                self._refresh_recomp_ui()  # they may have just been installed
+                self._refresh_home_status()
 
     def _start_profile_watcher(self, proc) -> None:
         self._watched_game_proc = proc
