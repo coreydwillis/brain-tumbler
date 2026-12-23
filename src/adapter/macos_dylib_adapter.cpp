@@ -329,6 +329,7 @@ class MacOSDylibAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
         syms_.resolve();
+        write_log_line("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
         write_log_line("[psycoopdx] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O, main-queue timer)");
         return true;
     }
@@ -524,11 +525,11 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_log_line(message);
-        g_hud().push_message(message);
+        g_hud().push_message(without_log_tag(message));
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(message) + "')";
+        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(without_log_tag(message)) + "')";
         do_string(L, cmd.c_str());
     }
 
@@ -1206,7 +1207,7 @@ static void psycoop_macos_on_load() {
     if (!base_dir.empty() && std::filesystem::is_regular_file(base_dir / "psycoopdx.ini", ec)) {
         ini_path = (base_dir / "psycoopdx.ini").string();
     }
-    const CoopConfig cfg = load_coop_config(ini_path);
+    const CoopConfig cfg = load_game_config(ini_path);
     const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -1251,6 +1252,7 @@ static void psycoop_macos_on_load() {
         load_session_mods(s, mods_dir, write_log_line);
     }
     s.brain_menu.set_settings_file(menu_settings_path());
+    s.brain_menu.set_hosting_file(hosting_path());
     s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
     s.brain_menu.set_join_request_file(join_request_path());
     s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);

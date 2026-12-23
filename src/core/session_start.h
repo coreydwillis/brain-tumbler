@@ -85,7 +85,7 @@ void take_discord_join(Runtime& s, Log&& log) {
     const auto invite = s.discord.take_join_invite();
     if (!invite) return;
     if (s.brain_menu.enabled()) s.brain_menu.request_join(*invite);
-    else s.adapter.show_hud_message("[psycoopdx] To join from Discord, start the game with PsyCoopDX.");
+    else s.adapter.show_hud_message("[psycoopdx] To join from Discord, start the game with Brain Tumbler.");
 }
 
 // `log` writes a line to the log
@@ -105,6 +105,12 @@ void load_session_mods(Runtime& s, const std::filesystem::path& mods_dir, Log&& 
 template <typename Runtime, typename Log, typename Tell>
 bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
     if (cfg.mode == "host") {
+        if (!cfg.hosting_error.empty()) {
+            // Starting anyway could open a room without the password the file sets
+            tell("[psycoopdx] Not hosting: " + cfg.hosting_error);
+            return false;
+        }
+        if (!cfg.hosting_note.empty()) tell("[psycoopdx] " + cfg.hosting_note);
         // Without a room this turns the relay off again
         s.net.configure_relay(uses_relay(cfg) ? cfg.relay_host : std::string(), cfg.relay_port, cfg.room_code);
         if (!s.net.start_host(cfg.port, cfg.player_name)) {

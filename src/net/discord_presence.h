@@ -24,7 +24,7 @@ namespace psycoop {
 class CoopNetworkManager;
 class GameModeManager;
 
-// The Discord application that shows as "Playing PsyCoopDX". Corey creates it on
+// The Discord application that shows as "Playing Brain Tumbler". Corey creates it on
 // discord.com/developers; its Application ID is public, not a secret. Empty keeps Discord off
 // unless psycoopdx.ini sets discord_app_id. Keep in step with the three launchers
 // (tests/test_launcher_security.py checks that they match).
@@ -108,7 +108,7 @@ std::string discord_mode_label(std::uint8_t game_mode);  // a GameMode value
 
 struct DiscordPresenceSettings {
     std::string app_id;              // empty or invalid: Discord stays off
-    bool presence = true;            // show "Playing PsyCoopDX" at all
+    bool presence = true;            // show "Playing Brain Tumbler" at all
     bool invites = true;             // add the party and Join button for online rooms
     std::string relay_host;          // from the launcher's config, for the invite
     std::uint16_t relay_port = 27779;

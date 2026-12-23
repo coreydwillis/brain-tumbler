@@ -9,7 +9,7 @@
 | `platforms/windows/` | Native C# Fluent WinForms launcher, Setup installer, and `build.ps1` |
 | `platforms/shared/product.json` | Shared product name, version, and IDs used by every platform build |
 | `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`). `shared/psytweaks.h` runs the gameplay options and game fixes on all three. |
-| `../shared/tweaks/` | The gameplay options, cheats, and game fixes, which PsyCoopDX uses too. Read its [README](../../shared/tweaks/README.md) before changing one. |
+| `../shared/tweaks/` | The gameplay options, cheats, and game fixes, which multiplayer uses too. Read its [README](../../shared/tweaks/README.md) before changing one. |
 | `packaging/` | Flatpak (`flatpak.sh`), Debian/Ubuntu/Mint (`deb.sh`), and Arch Linux (`arch.sh`, `arch/PKGBUILD`) build scripts, desktop file, and AppStream metadata |
 | `parity/` | Cross-platform feature parity contract (`features.json`) and parity checker tests |
 | `scripts/` | Helper scripts (`build_linux_graphics.sh`, `check_parity.py`, `check_snapshots.py`, `embed_tweaks.py`, `generate_icons.py`, UI test scripts) |
@@ -42,17 +42,17 @@ After changing `shared/tweaks/tweaks.lua`, run `python3 scripts/embed_tweaks.py`
 ./scripts/test_tweaks.sh ../psychonauts-decomp/src/lua
 ```
 
-This doesn't replace trying a change in the real game. A new option needs the same name in `core/gameplay.py`, `LauncherCore.cs`, `PsychonautsLauncherApp.swift`, `tweaks.lua`, and `options.json`, and it has to go into PsyCoopDX too. See [The Rule](../../shared/tweaks/README.md#the-rule).
+This doesn't replace trying a change in the real game. A new option needs the same name in `core/gameplay.py`, `LauncherCore.cs`, `PsychonautsLauncherApp.swift`, `tweaks.lua`, and `options.json`, and it has to go into multiplayer too. See [The Rule](../../shared/tweaks/README.md#the-rule).
 
 ### Starting a stand-in game
 
-`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player** and **Multiplayer**, and check the result:
+`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Multiplayer** and **Start Hosting**, and check the result:
 
 ```bash
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share
 ```
 
-`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs.
+`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs. `scripts/test_flatpak_update.sh` installs a Flatpak over an older one and checks that the new one is left and asks for the 32-bit files.
 
 ## Building
 

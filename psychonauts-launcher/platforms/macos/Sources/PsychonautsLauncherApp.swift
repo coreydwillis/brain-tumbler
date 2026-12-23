@@ -12,6 +12,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
     case gameplay = "Gameplay"
     case fixes = "Fixes"
     case launch = "Launch"
+    case hosting = "Hosting"
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .gameplay: return "slider.horizontal.3"
         case .fixes: return "wrench.and.screwdriver"
         case .launch: return "play.circle"
+        case .hosting: return "person.3"
         }
     }
 
@@ -34,6 +36,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .gameplay: return "4"
         case .fixes: return "5"
         case .launch: return "6"
+        case .hosting: return "7"
         }
     }
 }
@@ -1563,7 +1566,8 @@ enum MacLauncherCore {
 
     static func parseSemver(_ tag: String) -> (Int, Int, Int, Int, Int) {
         let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+            // A test build's label, like +128.7120afe, doesn't make it newer
+            .replacingOccurrences(of: "^[vV]|\\+.*$", with: "", options: .regularExpression)
         let parts = clean.split(separator: "-", maxSplits: 1)
         let nums = parts.first?.split(separator: ".").compactMap { Int($0) } ?? []
         let major = nums.count > 0 ? nums[0] : 0
@@ -1641,6 +1645,10 @@ enum MacLauncherCore {
         let target = Bundle.main.bundlePath.hasSuffix(".app")
             ? URL(fileURLWithPath: Bundle.main.bundlePath)
             : URL(fileURLWithPath: "/Applications/Brain Tumbler.app")
+        // Opened from the disk image, or moved by macOS to a read-only copy because it was never put in a folder
+        if target.path.hasPrefix("/Volumes/") || target.path.contains("/AppTranslocation/") {
+            throw NSError(domain: "PsychonautsLauncher", code: 7, userInfo: [NSLocalizedDescriptionKey: "Move Brain Tumbler to your Applications folder, open it from there, and try again."])
+        }
         try await installDMG(upd, appName: "Brain Tumbler.app", target: target)
         return "Updated to Brain Tumbler \(upd.tag). Restarting…"
     }
@@ -1870,6 +1878,7 @@ private struct SettingSearchItem: Identifiable {
         .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
         .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
         .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .launch, keywords: "engine recomp metal arm64 gog installer windows launch arguments folder reset"),
+        .init(title: "Hosting a Multiplayer Game", tab: .hosting, keywords: "hosting multiplayer room password port rules import export json"),
     ]
 }
 
@@ -1903,6 +1912,7 @@ struct ContentView: View {
     @State private var pendingRecompCheck: DispatchWorkItem?
     @State private var extraArgs = ""
     @State private var multiplayer = false
+    @StateObject private var hosting = HostingModel()
     @State private var askReset: SettingsReset?
     @State private var profilesFound = 0
     @State private var profileNames: [String] = []
@@ -1910,6 +1920,8 @@ struct ContentView: View {
     @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: ReleaseUpdate?
     @State private var updateError: String?
+    @State private var gameState: HomeGameState?
+    @State private var gameWatchTimer: Timer?
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
@@ -1971,18 +1983,23 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
-                    multiBadge: engineKind == .recomp ? "Native Engine Only" : "Online & LAN",
+                    multiBadge: engineKind == .recomp ? "Original Mac Version" : "Online & LAN",
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: engineKind == .native && validGame,
+                    canPlayMulti: validGame,
+                    game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
                     onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
                     onSinglePlayer: { launchFromHome(multiplayerMode: false) },
                     onMultiplayer: { launchFromHome(multiplayerMode: true) },
+                    onHostGame: {
+                        activeTab = .hosting
+                        screen = .settings
+                    },
                     onOpenSettings: { screen = .settings },
                     onChooseGame: { screen = .chooseGame }
                 )
@@ -2014,6 +2031,7 @@ struct ContentView: View {
                 settingsShell
             }
         }
+        .overlay(alignment: .bottom) { toast }
         .onAppear {
             load()
             if let folder = Snapshot.folder {
@@ -2064,6 +2082,7 @@ struct ContentView: View {
             guard !isLoading else { return }
             syncProfilesNow(showFeedback: false)
             refreshRecompReadiness()
+            hosting.reload()
         }
         .onDisappear {
             if let pending = pendingSave {
@@ -2073,6 +2092,7 @@ struct ContentView: View {
             }
             profileWatchTimer?.invalidate()
             profileWatchTimer = nil
+            gameWatchTimer?.invalidate()
         }
     }
 
@@ -2089,32 +2109,73 @@ struct ContentView: View {
         }
     }
 
-    private func launchFromHome(multiplayerMode: Bool) {
+    private func launchFromHome(multiplayerMode: Bool, host: Bool = false) {
+        guard gameState == nil else { return }
         if multiplayerMode {
-            if engineKind == .recomp {
-                screen = .chooseGame
-                showToast("Multiplayer currently uses the Native macOS App engine. Select Native macOS App to play multiplayer.")
-                return
-            }
+            // Multiplayer always uses the original Mac version, also when single player uses the Recomp
             guard validGame else {
                 screen = .chooseGame
+                showToast("Multiplayer needs the original Mac version of Psychonauts. Choose it here first.")
                 return
             }
-            multiplayer = true
-            saveImmediate()
-            playMultiplayer()
+            startFromHome(multiplayerMode: true) {
+                multiplayer = true
+                saveImmediate()
+                return playMultiplayer(host: host)
+            }
             return
         }
         if !canLaunchSelectedEngine {
             screen = .chooseGame
             return
         }
-        if engineKind == .recomp {
-            play()
-        } else {
-            multiplayer = false
-            saveImmediate()
-            play()
+        startFromHome(multiplayerMode: false) {
+            if engineKind != .recomp {
+                multiplayer = false
+                saveImmediate()
+            }
+            return play()
+        }
+    }
+
+    /// Shows on the pressed button that the game is starting, and locks both until it closes or fails to start.
+    /// `start` returns false if it already showed why the game can't start.
+    private func startFromHome(multiplayerMode: Bool, start: @escaping () -> Bool) {
+        gameState = HomeGameState(
+            multiplayer: multiplayerMode, playing: false,
+            status: multiplayerMode ? "Opening the multiplayer menu…" : "Starting Psychonauts…"
+        )
+        DispatchQueue.main.async { // after the button has been drawn
+            if !GameProcess.isRunning(), !start() {
+                gameState = nil
+                return
+            }
+            let started = Date()
+            var lastSeen = started
+            var seen = false
+            gameWatchTimer?.invalidate()
+            gameWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { timer in
+                let playing = gameState?.playing ?? false
+                if GameProcess.isRunning() {
+                    seen = true
+                    lastSeen = Date()
+                    if !playing, GameProcess.hasOpened() || Date().timeIntervalSince(started) > 20 {
+                        gameState = HomeGameState(multiplayer: multiplayerMode, playing: true, status: "Psychonauts is running")
+                    }
+                    return
+                }
+                // Steam can close the game and start it again, so wait a little before giving up
+                let wait: TimeInterval = playing ? 2 : seen ? 8 : multiplayerMode ? 60 : 20
+                guard Date().timeIntervalSince(lastSeen) >= wait else { return }
+                timer.invalidate()
+                gameWatchTimer = nil
+                gameState = nil
+                if !playing {
+                    showToast(seen
+                        ? "Psychonauts closed before it opened. Try again, or try other settings."
+                        : "Psychonauts didn't start. Check your copy under Choose Game, then try again.")
+                }
+            }
         }
     }
 
@@ -2266,54 +2327,61 @@ struct ContentView: View {
     }
 
     private var page: some View {
-        ZStack(alignment: .bottom) {
-            Form {
-                if let upd = availableUpdate {
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(Color.accentColor)
-                            Text("Brain Tumbler \(upd.tag) is available.")
-                                .font(.subheadline.weight(.medium))
-                            Spacer()
-                            if upd.canSelfInstall {
-                                Button(isUpdating ? "Updating…" : "Install Update") {
-                                    installUpdate(upd)
-                                }
-                                .disabled(isUpdating)
-                                .buttonStyle(.borderedProminent)
-                            } else if let url = URL(string: upd.htmlURL) {
-                                Link("View Release", destination: url)
+        Form {
+            if let upd = availableUpdate {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.accentColor)
+                        Text("Brain Tumbler \(upd.tag) is available.")
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        if upd.canSelfInstall {
+                            Button(isUpdating ? "Updating…" : "Install Update") {
+                                installUpdate(upd)
                             }
+                            .disabled(isUpdating)
+                            .buttonStyle(.borderedProminent)
+                        } else if let url = URL(string: upd.htmlURL) {
+                            Link("View Release", destination: url)
                         }
-                        .padding(.vertical, 2)
                     }
-                }
-
-                switch activeTab {
-                case .display: displayTabSections
-                case .graphics: graphicsTabSections
-                case .controls: controlsTabSections
-                case .gameplay: gameplayTabSections
-                case .fixes: fixesTabSections
-                case .launch: launchTabSections
+                    .padding(.vertical, 2)
                 }
             }
-            .formStyle(.grouped)
-            .id(activeTab) // each tab opens at its top
 
-            if let msg = toastMessage {
-                Text(msg)
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                    .padding(.bottom, 14)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            switch activeTab {
+            case .display: displayTabSections
+            case .graphics: graphicsTabSections
+            case .controls: controlsTabSections
+            case .gameplay: gameplayTabSections
+            case .fixes: fixesTabSections
+            case .launch: launchTabSections
+            case .hosting:
+                HostingSections(
+                    model: hosting,
+                    start: { launchFromHome(multiplayerMode: true, host: true) },
+                    notify: { showToast($0) }
+                )
             }
+        }
+        .formStyle(.grouped)
+        .id(activeTab) // each tab opens at its top
+    }
+
+    /// A short message at the bottom of any screen
+    @ViewBuilder private var toast: some View {
+        if let msg = toastMessage {
+            Text(msg)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                .padding(.bottom, screen == .settings ? 84 : 14)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -2564,7 +2632,7 @@ struct ContentView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and PsyCoopDX multiplayer.")
+            Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and multiplayer.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -3281,27 +3349,40 @@ struct ContentView: View {
     }
 
     /// Multiplayer applies the settings the launcher saved, so save them before starting it
-    private func playMultiplayer() {
+    private func playMultiplayer(host: Bool = false) -> Bool {
         saveImmediate()
         guard let app = Multiplayer.findApp() else {
             showToast("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
-            return
+            return false
         }
-        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir)) { error in
-            if let error {
-                showToast("Multiplayer didn't start: \(error.localizedDescription)")
-            } else {
-                showToast("Opening the multiplayer menu…")
+        if host {
+            do {
+                try Hosting.save(hosting.setup)
+            } catch {
+                showToast("The hosting setup wasn't saved: \(error.localizedDescription)")
+                return false
             }
         }
+        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir),
+                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password) { error in
+            if let error {
+                gameWatchTimer?.invalidate()
+                gameState = nil
+                showToast("Multiplayer didn't start: \(error.localizedDescription)")
+            } else {
+                showToast(host ? "Opening your room…" : "Opening the multiplayer menu…")
+            }
+        }
+        return true
     }
 
-    private func play() {
+    @discardableResult
+    private func play() -> Bool {
         if engineKind == .recomp {
             let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 showToast("Choose your Windows Steam/GOG Psychonauts folder first.")
-                return
+                return false
             }
             do {
                 let b: (Bool) -> String = { $0 ? "true" : "false" }
@@ -3356,10 +3437,11 @@ struct ContentView: View {
                 activateGame()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+                return true
             } catch {
                 showToast(error.localizedDescription)
+                return false
             }
-            return
         }
         do {
             let pid = try MacLauncherCore.launchGame(
@@ -3381,8 +3463,10 @@ struct ContentView: View {
             activateGame()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+            return true
         } catch {
             showToast(error.localizedDescription)
+            return false
         }
     }
 
@@ -3443,6 +3527,8 @@ struct ContentView: View {
 
 @main
 struct PsychonautsLauncherApp: App {
+    init() { Hosting.runCheck() }
+
     var body: some Scene {
         WindowGroup("Brain Tumbler") {
             ContentView().frame(minWidth: 840, minHeight: 600)

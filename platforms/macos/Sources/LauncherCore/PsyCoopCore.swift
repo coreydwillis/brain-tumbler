@@ -151,6 +151,8 @@ public struct CoopLaunchConfig: Sendable {
     public var checkedUpdates = false
     /// server.ini for a dedicated server, which the game reads over everything else
     public var serverFile = ""
+    /// A hosting setup the game starts hosting with. Empty for none
+    public var hostFile = ""
     public var serverName: String
     public var lobbyPassword: String
     public var relayOnly = false
@@ -1397,7 +1399,7 @@ public enum GameLauncher {
             throw NSError(
                 domain: "psycoopdx",
                 code: 5,
-                userInfo: [NSLocalizedDescriptionKey: "Missing bundled libpsycoopdx.dylib inside psycoopdx.app. Please reinstall psycoopdx."]
+                userInfo: [NSLocalizedDescriptionKey: "The multiplayer files are missing. Please reinstall Brain Tumbler."]
             )
         }
         appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL.path)")
@@ -1536,6 +1538,7 @@ public enum GameLauncher {
         env["PSYCOOP_DEDICATED_HOST"] = config.dedicatedHost ? "1" : "0"
         env["PSYCOOP_DEDICATED_SERVER"] = config.dedicatedServer ? "1" : "0"
         env["PSYCOOP_SERVER_FILE"] = config.serverFile
+        env["PSYCOOP_HOST_FILE"] = config.hostFile
         env["PSYCOOP_SERVER_CONSOLE"] = "" // only psycoopdx-server (Linux) uses a console folder
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"

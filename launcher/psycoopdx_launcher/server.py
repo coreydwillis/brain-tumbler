@@ -19,6 +19,7 @@ import configparser
 import dataclasses
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -33,7 +34,7 @@ try:
 except ImportError:  # Windows, where the server doesn't run
     fcntl = None
 
-from .core import LauncherConfig, launch_psychonauts, resolve_game_dir
+from .core import GAMEMODES, START_LEVELS, LauncherConfig, launch_psychonauts, resolve_game_dir
 from .content_filter import valid_public_name
 from .network_helpers import ROOM_CODE_PREFIXES, parse_host_port
 
@@ -52,7 +53,7 @@ _RESERVED = {"mode", "host", "dedicated_host", "dedicated_server", "server_conso
 @dataclasses.dataclass
 class ServerSettings:
     game_dir: str = ""
-    name: str = "PsyCoopDX Dedicated Server"   # lobby name in the online list
+    name: str = "Brain Tumbler Dedicated Server"   # lobby name in the online list
     host_name: str = "Server"                  # what players see in the roster
     password: str = ""
     gamemode: str = "freeroam"
@@ -63,7 +64,9 @@ class ServerSettings:
     start_level: str = "CAMA"
     headless: str = "auto"                     # auto | yes | no
     restart: bool = True
+    hosting: str = ""                          # a hosting setup exported from Brain Tumbler
     rules: dict = dataclasses.field(default_factory=dict)  # any other LauncherConfig setting
+    setup: dict = dataclasses.field(default_factory=dict)  # what `hosting` has in it
 
 
 def parse_bool(value: str, default: bool) -> bool:
@@ -91,12 +94,16 @@ def load_settings(path: Path | None, overrides: dict) -> ServerSettings:
         sec = cp["server"] if cp.has_section("server") else {}
         for key, raw in sec.items():
             key = key.strip().lower()
-            if key in fields and key != "rules":
+            if key in fields and key not in ("rules", "setup"):
                 _assign(st, key, raw)
         if cp.has_section("rules"):
             st.rules = {k.strip().lower(): v for k, v in cp["rules"].items()}
+    if overrides.get("hosting"):
+        use_hosting(st, Path(overrides["hosting"]).expanduser())
+    elif st.hosting and path is not None:
+        use_hosting(st, path.parent / Path(st.hosting).expanduser())
     for key, value in overrides.items():
-        if value is not None and key in fields:
+        if value is not None and key in fields and key != "hosting":
             _assign(st, key, value)
     return st
 
@@ -112,6 +119,64 @@ def _assign(st: ServerSettings, key: str, raw) -> None:
             raise SystemExit(f"server.ini: {key} must be a number")
     else:
         setattr(st, key, str(raw).strip())
+
+
+def use_hosting(st: ServerSettings, file: Path) -> None:
+    """Takes the room settings from a hosting setup. The game reads the rules itself, and checks everything
+    again (src/ui/hosting_file.h)."""
+    try:
+        if file.stat().st_size > 64 * 1024:
+            raise ValueError
+        setup = json.loads(file.read_text(encoding="utf-8-sig"))
+        if not isinstance(setup, dict) or setup.get("format") != "brain-tumbler-hosting":
+            raise ValueError
+    except OSError as exc:
+        raise SystemExit(f"Couldn't open the hosting setup: {exc}")
+    except (ValueError, RecursionError):
+        raise SystemExit(f"'{file}' isn't a hosting setup.")
+    if setup.get("version") != 1 or setup["version"] is True:
+        raise SystemExit(f"'{file}' is from another version of Brain Tumbler.")
+    st.setup = setup
+
+    def text(key: str, valid=lambda value: True) -> str:
+        value = setup.get(key)
+        if value is None:
+            return ""
+        if isinstance(value, str) and key != "password":  # spaces around a password are part of it
+            value = value.strip()
+        if not isinstance(value, str) or not valid(value):
+            print(f"psycoopdx-server: the hosting setup's {key} can't be used, so it's left out", file=sys.stderr)
+            return ""
+        return value
+
+    def short(limit: int, banned: str = ""):
+        return lambda v: len(v.encode("utf-8", "replace")) <= limit and v.isprintable() and not any(c in v for c in banned)
+
+    st.name = text("room_name", short(48, "=#;[]")) or st.name
+    st.password = text("password", short(64)) or st.password
+    st.gamemode = text("game_mode", lambda v: v in dict(GAMEMODES) or re.fullmatch(r"mod_[a-z0-9_-]{0,44}", v)) or st.gamemode
+    st.start_level = text("start_level", lambda v: v in dict(START_LEVELS)) or st.start_level
+    st.room_code = text("room_code", lambda v: not v or re.fullmatch(r"[A-Za-z0-9_-]{4,32}", v)) or st.room_code
+    port = setup.get("port")
+    if type(port) is int and 1024 <= port <= 65535:
+        st.port = port
+    who = text("who_can_join", lambda v: v in ("anyone", "friends", "network"))
+    if who == "network":
+        st.directory = ""
+    elif who:
+        st.public = who != "friends"
+
+
+def write_hosting(st: ServerSettings, folder: Path) -> Path:
+    """The setup the game gets: the file's rules, with the room as this server runs it. The password goes
+    to the game on its own, so it isn't written here."""
+    setup = {k: v for k, v in st.setup.items() if k != "password"}
+    setup.update(room_name=st.name, game_mode=st.gamemode, start_level=st.start_level, room_code=st.room_code,
+                 port=st.port, who_can_join=("anyone" if st.public else "friends") if st.directory else "network")
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / "hosting.json"
+    file.write_text(json.dumps(setup, indent=2) + "\n", encoding="utf-8")
+    return file
 
 
 def apply_rules(cfg: LauncherConfig, rules: dict) -> list[str]:
@@ -457,9 +522,10 @@ def _read_console(console: Console, sup: Supervisor) -> None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="psycoopdx-server",
-        description="Run a dedicated PsyCoopDX server: the host runs the world but isn't a player.",
+        description="Run a dedicated Brain Tumbler server: the host runs the world but isn't a player.",
     )
     p.add_argument("--config", type=Path, help="server.ini (see docs/dedicated-server.md)")
+    p.add_argument("--hosting", metavar="FILE", help="Use a hosting setup exported from Brain Tumbler")
     p.add_argument("--game-dir", help="Psychonauts folder (native Linux build)")
     p.add_argument("--name", help="Lobby name in the online list")
     p.add_argument("--password", help="Lobby password")
@@ -494,7 +560,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     st = load_settings(a.config, {k: getattr(a, k) for k in
-                                  ("game_dir", "name", "password", "gamemode", "directory",
+                                  ("hosting", "game_dir", "name", "password", "gamemode", "directory",
                                    "room_code", "port", "headless", "restart")})
     console = Console(STATE_DIR / "console")
     unknown = [k for k in st.rules if k not in {f.name for f in dataclasses.fields(LauncherConfig)} or k in _RESERVED]
@@ -520,6 +586,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg = build_config(st, console.folder)
         game_dir = resolve_game_dir(st.game_dir or None)
         console.prepare()
+        if st.setup:
+            os.environ["PSYCOOP_HOST_FILE"] = str(write_hosting(st, STATE_DIR))
         return run_server(st, game_dir, cfg, console)
     finally:
         console.mark_stopped()

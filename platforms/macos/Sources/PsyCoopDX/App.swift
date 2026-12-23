@@ -49,6 +49,14 @@ enum PsyCoopDXMain {
             if DiscordJoin.isDiscordLaunchArg(link) { discordLaunch = true } else if join == nil { join = link }
         }
         if Starter.isMenuLink(join) { join = nil }
+        let host = Starter.hostArgument(args)
+        if host != nil {
+            join = nil
+            if gameIsRunning() {
+                alert("Psychonauts is already running", "Close it before you host a new game.")
+                exit(1)
+            }
+        }
         let chosenGame = Starter.gameArgument(args)
         // Discord starts PsyCoopDX through this when a friend presses Join
         _ = DiscordJoin.registerLaunchHandler()
@@ -73,12 +81,15 @@ enum PsyCoopDXMain {
         // Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
         let bundled = Starter.isPartOfBrainTumbler
         if bundled { Starter.forgetUpdateStatus() }
-        let checkUpdates = !bundled && join == nil && !discordLaunch && chosenGame == nil
+        let checkUpdates = !bundled && join == nil && host == nil && !discordLaunch && chosenGame == nil
         if checkUpdates && Starter.updateIfWanted() { exit(0) }
         let launched: Result<Process, Error> = {
             switch selection.engine {
             case .native:
-                return Starter.startGame(appURL: selection.url, join: join, checkedUpdates: checkUpdates)
+                return Starter.startGame(appURL: selection.url, join: join, host: host, checkedUpdates: checkUpdates)
+            case .recomp where host != nil:
+                return .failure(NSError(domain: "PsyCoopDX", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                    "Hosting needs the macOS version of the game. Choose it in Brain Tumbler."]))
             case .recomp:
                 return Starter.startRecompGame(windowsGameDir: selection.url)
             }
@@ -127,7 +138,7 @@ enum PsyCoopDXMain {
         let named = folder.isEmpty ? nil : Starter.gameArgument(["", "--game-dir", folder])
         let saved = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? ""
         guard let game = GameFinder.known(given: chosen ?? named, saved: saved) else {
-            alert("Psychonauts wasn't found", "Open PsyCoopDX once and choose the macOS version of the game, or add --game-dir.")
+            alert("Psychonauts wasn't found", "Open Brain Tumbler once and choose the macOS version of the game, or add --game-dir.")
             exit(1)
         }
         let restarts = !["no", "false", "off", "0"].contains((settings["restart"] ?? "").lowercased())

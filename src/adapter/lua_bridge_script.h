@@ -142,7 +142,7 @@ inline double read_sync_double(const SyncTable& tbl, const std::string& key, dou
 
 inline std::string build_coop_status_line(const CoopNetworkManager& net, const GameModeManager& gm) {
     if (net.role() == NetworkRole::Disconnected) {
-        return "PSYCOOPDX v" PSYCOOPDX_VERSION " | STANDBY";
+        return "BRAIN TUMBLER v" BRAIN_TUMBLER_VERSION " | STANDBY";
     }
     int count = 0;
     for (const auto& p : net.session().network_players()) {
@@ -320,14 +320,14 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
 #endif
     if (net.role() == NetworkRole::Host) {
         std::string room_tag = net.relay_enabled() ? (" | ROOM:" + net.room_code()) : "";
-        return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) + room_tag +
+        return "BRAIN TUMBLER | HOST UDP:" + std::to_string(net.local_port()) + room_tag +
                " | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + leave_hint;
     }
     if (!net.is_connected()) {
         std::string via = net.relay_enabled() ? (" ROOM:" + net.room_code()) : "";
-        return "PSYCOOPDX | CONNECTING" + via + "... | " + lvl + leave_hint;
+        return "BRAIN TUMBLER | CONNECTING" + via + "... | " + lvl + leave_hint;
     }
-    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + leave_hint;
+    return "BRAIN TUMBLER | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + leave_hint;
 }
 
 // Where this player should go in Capture the Brain and Scavenger Hunt. At most two, drawn on the radar
@@ -6464,9 +6464,9 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             __psycoop_play_sfx("raz_melee_hit")
             local aname = __psycoop_puppet_names[id] or ("Player " .. id)
             if push_only == 1 then
-                __psycoop_hud_msg("[psycoopdx] " .. aname .. " knocked you back!")
+                __psycoop_hud_msg(aname .. " knocked you back!")
             else
-                __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
+                __psycoop_hud_msg(aname .. " hit you (-" .. dmg .. " HP)!")
             end
         end
     end
@@ -7244,7 +7244,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         p.stats.psiHealth = 1
         if PausePlayerControls then PausePlayerControls(1) end
         __psycoop_play_sfx("AlertDefault")
-        __psycoop_hud_msg("[psycoopdx] DOWNED! A teammate can walk up to revive you (20s)!")
+        __psycoop_hud_msg("DOWNED! A teammate can walk up to revive you (20s)!")
         if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
             __psycoop_queue_world_event("REV", __psycoop_level, "DOWN", "", 0)
         end
@@ -8510,7 +8510,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
         if g and g.psycoopBackMap then
             if __psycoop_norm_map(g.psycoopBackMap) == __psycoop_norm_map(__psycoop_level) and g.psycoopBackX and g.psycoopBackY and g.psycoopBackZ then
                 __psycoop_teleport_local(g.psycoopBackX, g.psycoopBackY + 20, g.psycoopBackZ)
-                __psycoop_hud_msg("[psycoopdx] You can't leave the map during this round.")
+                __psycoop_hud_msg("You can't leave the map during this round.")
             end
             g.psycoopBackMap = nil
             g.psycoopBackX = nil
@@ -9209,7 +9209,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                     __psycoop_emote_aura_ticks = 35
                 end
                 __psycoop_play_sfx("RankUpPsi")
-                __psycoop_hud_msg("[psycoopdx] You were REVIVED by a teammate!")
+                __psycoop_hud_msg("You were REVIVED by a teammate!")
             end
         end
     end
@@ -9292,7 +9292,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                         __psycoop_puppet_downed[dk] = 0
                         __psycoop_play_sfx("RankUpPsi")
                         local mname = __psycoop_puppet_names[dk] or ("Player " .. dk)
-                        __psycoop_hud_msg("[psycoopdx] You revived " .. mname .. "!")
+                        __psycoop_hud_msg("You revived " .. mname .. "!")
                         if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
                             __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(dk), 0)
                         end

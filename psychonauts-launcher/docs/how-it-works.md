@@ -48,7 +48,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [PsyCoopDX](../../README.md) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [Multiplayer](../../README.md) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -66,7 +66,7 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 
 | Launcher option | `DisplaySettings.ini` key | Default |
 | :--- | :--- | :--- |
-| Resolution | `ScreenWidth`, `ScreenHeight` | 1920x1080 (1280x800 on macOS) |
+| Resolution | `ScreenWidth`, `ScreenHeight` | your screen's size (1920x1080, or 1280x800 on macOS, if it can't be read) |
 | Fullscreen | `FullScreen` | on |
 | Vertical Sync | `VSync` | off (reduces mouse lag) |
 | Gamma Correction | `GammaCorrection` (0.5 to 2.0) | 1.0 |
@@ -76,6 +76,8 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 | Shadows | `Shadows` | on |
 
 Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.
+
+On Linux, the launcher uses the screen it opens on and allows for desktop scaling, so a 4K screen at 145% is still 3840x2160. Versions up to 2.0.0-rc.3 rounded the scaling up and picked sizes such as 5296x2980. The launcher replaces a size like that once and keeps any you choose afterwards. The code is in `psychonauts_launcher/core/screen.py`.
 
 ## Camera and Controls
 
@@ -161,7 +163,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |
 
-These are the same options, cheats, and fixes that hosts have in [PsyCoopDX](../../README.md). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
+These are the same options, cheats, and fixes that hosts have in [multiplayer](../../README.md). [shared/tweaks](../../shared/tweaks/README.md) keeps the two the same.
 
 ### Cheats
 
@@ -191,7 +193,7 @@ The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Ps
 
 The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `shared/tweaks/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, and macOS. No game file or save is changed directly, and with nothing turned on the script never runs.
 
-In multiplayer the launcher's script does nothing. PsyCoopDX runs its own copy of it, with the rules that the host picked.
+In multiplayer the launcher's script does nothing. Multiplayer runs its own copy of it, with the rules that the host picked.
 
 The library finds the game's Lua functions by name on Linux and macOS, and by their code on Windows. If it can't find them, `psygraphics.log` says `lua=0`, and these options have no effect.
 
@@ -302,7 +304,7 @@ Drafts are skipped. Pre-releases are offered only if you're running one, like `2
 | :--- | :--- |
 | Windows | Downloads `*_Windows_Setup.exe`, checks its SHA-256 against GitHub's published digest when available, and runs it in update mode. One click. |
 | macOS | Downloads the `.dmg`, copies the new app over the old one, and relaunches. One click. |
-| Linux Flatpak | Downloads the `.flatpak` and gives you a ready-to-copy `flatpak install --user -y --reinstall` command, since a sandboxed app can't reinstall itself. |
+| Linux Flatpak | Downloads the `.flatpak` and gives you a command to run, since a sandboxed app can't install itself. The command updates the copy you're running, whether it was installed for you or for the whole system. |
 | Ubuntu, Debian, Arch | The button is **View Release**, which opens the download page. Install the new package the way you installed the first one. |
 
 The Linux updater also checks that every redirect stays on a trusted GitHub host and caps downloads at 256 MiB.
@@ -322,11 +324,13 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
 
 It can't use your computer's compiler, so it carries its own tools for building Recomp in `/app/lib/recomp-tools`: GCC, CMake, Git, SDL, innoextract and 7-Zip. They add about 55 MB to the download.
 
+The 32-bit files come from Flathub. Flatpak doesn't look for them there when an app is installed from a file, so if they're missing, the launcher shows the command that installs them before it starts the game.
+
 ## Multiplayer and Nebula
 
-PsyCoopDX is the multiplayer part. It's installed with the launcher and updated with it. Its files never go in the game folder.
+Multiplayer is installed with the launcher and updated with it. Its files never go in the game folder.
 
-**Multiplayer** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
+**Multiplayer** saves your settings and starts the multiplayer starter, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 
 | Platform | Where it is | How it's started |
 | :--- | :--- | :--- |
@@ -336,7 +340,7 @@ PsyCoopDX is the multiplayer part. It's installed with the launcher and updated 
 
 It also opens `psycoop://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop`. The `.deb` and Arch packages replace a separate `psycoopdx` package.
 
-**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
+**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX file in the game folder.
 
 The code is in `psychonauts_launcher/core/multiplayer.py`, `platforms/windows/launcher/Multiplayer.cs`, and `platforms/macos/Sources/Multiplayer.swift`.
 

@@ -6,7 +6,7 @@ Set-Location $PSScriptRoot
 $repoRoot = (Resolve-Path "..\..").Path
 $product = Get-Content "..\shared\product.json" -Raw | ConvertFrom-Json
 $version = [string]$product.version
-$asmVer = ($version -split '-')[0]
+$asmVer = ($version -split '[-+]')[0]
 if ($asmVer -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { $asmVer = "0.9.0.0" }
 elseif (($asmVer -split '\.').Count -eq 3) { $asmVer = "$asmVer.0" }
 
@@ -81,7 +81,7 @@ $setupSrc = Get-ChildItem "$PSScriptRoot\setup\*.cs" | ForEach-Object { $_.FullN
 Write-Host "== Building BrainTumbler.exe ($version)"
 $launcherExe = Join-Path $stageDir "BrainTumbler.exe"
 Invoke-Checked "BrainTumbler.exe" {
-    & $csc @cscBase "/out:$launcherExe" $verCs @commonSrc @launcherSrc
+    & $csc @cscBase "/out:$launcherExe" "/resource:$PSScriptRoot\..\..\psychonauts_launcher\core\hosting-options.json,hosting-options.json" $verCs @commonSrc @launcherSrc
 }
 
 # Build 32-bit Windows Direct3D 9 graphics enhancer proxy (psygraphics_d3d9.dll)

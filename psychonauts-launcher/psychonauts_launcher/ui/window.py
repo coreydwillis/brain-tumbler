@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 import threading
+import time
 
 import gi
 
@@ -52,7 +53,8 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import multiplayer, recomp  # noqa: E402
+from ..core import flatpak, hosting, multiplayer, recomp  # noqa: E402
+from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -78,6 +80,8 @@ from ..core.updater import (  # noqa: E402
     is_flatpak,
     relaunch_after_update,
 )
+from .hosting_page import HostingPage  # noqa: E402
+from .rows import make_combo_row as _make_combo_row  # noqa: E402
 
 
 def _esc(text: str) -> str:
@@ -128,41 +132,6 @@ _GP_PRESET_DESCS = (
 )
 
 
-def _make_combo_row(
-    title: str,
-    items: list[str],
-    subtitle: str = "",
-) -> Adw.ComboRow:
-    """Create an Adw.ComboRow whose selected value and subtitle never clip awkwardly."""
-    row = Adw.ComboRow(
-        title=title,
-        subtitle=subtitle,
-        model=Gtk.StringList.new(items),
-        title_lines=0,
-        subtitle_lines=0,
-    )
-
-    # Render the closed selected value without truncation so options stay readable
-    sel_factory = Gtk.SignalListItemFactory()
-
-    def _on_setup(_f, list_item: Gtk.ListItem) -> None:
-        lbl = Gtk.Label(xalign=1.0)
-        lbl.set_ellipsize(Pango.EllipsizeMode.NONE)
-        lbl.set_single_line_mode(True)
-        list_item.set_child(lbl)
-
-    def _on_bind(_f, list_item: Gtk.ListItem) -> None:
-        item = list_item.get_item()
-        lbl = list_item.get_child()
-        if item is not None and lbl is not None:
-            lbl.set_label(item.get_string())
-
-    sel_factory.connect("setup", _on_setup)
-    sel_factory.connect("bind", _on_bind)
-    row.set_factory(sel_factory)
-    return row
-
-
 class PsychonautsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, initial_game_dir: Path | None = None):
         super().__init__(application=app, title=APP_NAME)
@@ -185,7 +154,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.has_system_openal = system_openal_32bit_available()
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
-        if first_start and self.monitor_size:
+        self._picked_size = first_start or not display_settings_path().is_file()
+        if self._picked_size and self.monitor_size:
             self.settings.screen_width, self.settings.screen_height = self.monitor_size
         self.fixes = load_modernization_fixes(self.cfg)
         self.enhanced_graphics = load_enhanced_graphics(self.cfg)
@@ -205,6 +175,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
+        self._game_status = ""  # while the game starts or runs
         self._profile_note = "Auto-sync ready"
         self._loading = False
         self._watched_game_proc = None
@@ -1028,7 +999,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # =====================================================================
         self._add_tab(launch_page, "launch", "Launch", "media-playback-start-symbolic")
 
+        # =====================================================================
+        # TAB 7: Hosting
+        # =====================================================================
+        self.hosting_page = HostingPage(
+            start=lambda: self._play_from_home(multiplayer_mode=True, host=True),
+            changed=lambda: self._schedule_debounced_save("hosting", self._save_hosting),
+            notify=lambda text: self.toast_overlay.add_toast(Adw.Toast.new(text)),
+        )
+        self._add_tab(self.hosting_page, "hosting", "Hosting", "network-server-symbolic")
+
         self._populate_ui()
+        self.connect("realize", self._on_realize)
         self._check_updates_async(manual=False)
 
     def _make_binding_handler(self, action_key: str, *, gamepad: bool):
@@ -1123,6 +1105,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_tab_selected(self, _list, row) -> None:
         if row is not None:
             self.view_stack.set_visible_child_name(row.get_name())
+            if row.get_name() == "hosting":
+                self._reload_hosting()
 
     def _on_search_changed(self, text: str) -> None:
         q = (text or "").strip().lower()
@@ -1135,6 +1119,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             (3, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
             (4, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
             (5, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
+            (6, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
         )
         for tab_idx, words in keywords:
             if any(w in q or q in w for w in words):
@@ -1202,6 +1187,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         title_box.append(lbl_sub)
         header.append(title_box)
 
+        host_btn = Gtk.Button(label="Host a Game", valign=Gtk.Align.CENTER)
+        host_btn.add_css_class("bt-quiet-btn")
+        host_btn.connect("clicked", lambda *_: self._show_settings(6))
+        header.append(host_btn)
         settings_btn = Gtk.Button(label="Settings", valign=Gtk.Align.CENTER)
         settings_btn.add_css_class("bt-quiet-btn")
         settings_btn.connect("clicked", lambda *_: self._show_settings())
@@ -1250,15 +1239,28 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             text_box.append(t_lbl)
             text_box.append(s_lbl)
             box.append(text_box)
-            btn.set_child(box)
+            # Shown in the corner while the game starts or runs
+            btn.busy_box = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.END,
+                                   margin_bottom=28, visible=False)
+            btn.busy_box.add_css_class("bt-card-badge")
+            btn.busy_spinner = Gtk.Spinner()
+            btn.busy_label = Gtk.Label()
+            btn.busy_box.append(btn.busy_spinner)
+            btn.busy_box.append(btn.busy_label)
+            overlay = Gtk.Overlay(child=box)
+            overlay.add_overlay(btn.busy_box)
+            btn.set_child(overlay)
             btn.connect("clicked", lambda *_: on_click())
             return btn
 
-        cards.append(make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
-                                    lambda: self._play_from_home(multiplayer_mode=False)))
-        cards.append(make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
-                                    lambda: self._play_from_home(multiplayer_mode=True)))
+        self.home_single = make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
+                                          lambda: self._play_from_home(multiplayer_mode=False))
+        self.home_multi = make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
+                                         lambda: self._play_from_home(multiplayer_mode=True))
+        cards.append(self.home_single)
+        cards.append(self.home_multi)
         center.append(cards)
+        self.home_cards = cards
 
         status_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         status_bar.add_css_class("bt-status-bar")
@@ -1283,6 +1285,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _refresh_home_status(self) -> None:
         if not hasattr(self, "home_status_title"):
+            return
+        if self._game_status:
+            self.home_status_title.set_label(self._game_status)
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if mode == recomp.EngineMode.RECOMP:
@@ -1309,37 +1314,91 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 else "Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy."
             )
 
-    def _play_from_home(self, multiplayer_mode: bool) -> None:
+    def _play_from_home(self, multiplayer_mode: bool, host: bool = False) -> None:
+        if self._game_status:  # it's already starting or running, and the Hosting tab has its own button
+            return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
-            if mode == recomp.EngineMode.RECOMP:
-                self._show_settings(5)
-                self.toast_overlay.add_toast(
-                    Adw.Toast.new("Multiplayer currently uses the Native Linux engine. Switch Runtime Engine to Native Linux to play multiplayer.")
-                )
-                return
+            # Multiplayer always uses the original Linux version, also when single player uses the Recomp
             gdir = self.cfg.get("game_dir", "")
             if not is_valid_game_dir(gdir):
                 self._show_settings(5)
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new("Multiplayer needs the original Linux version of Psychonauts. Choose its folder here first.")
+                )
+                return
+            if not self._flatpak_is_complete():
                 return
             self._save_from_ui()
             self._save_launcher_opts()
             self._save_controls_and_fixes()
             self._save_enhanced_graphics()
             self._save_gameplay()
-            self._play_multiplayer(gdir)
+            self._start_from_home(True, lambda: self._play_multiplayer(gdir, host))
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
                 self._show_settings(5)
                 return
-            self._on_play()
+            self._start_from_home(False, self._on_play)
             return
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self._show_settings(5)
             return
-        self._on_play()
+        self._start_from_home(False, self._on_play)
+
+    def _start_from_home(self, multiplayer_mode: bool, start) -> None:
+        """Shows on the pressed button that the game is starting, and locks both until it closes or fails to start."""
+        status = "Opening the multiplayer menu…" if multiplayer_mode else "Starting Psychonauts…"
+        self._set_game_state(multiplayer_mode, "Starting…", status, spin=True)
+
+        def begin() -> bool:
+            proc = start()
+            if proc is None:
+                self._clear_game_state()
+                return False
+            started = time.monotonic()
+            playing = False
+
+            def watch() -> bool:
+                nonlocal playing
+                if proc.poll() is None:
+                    if not playing and time.monotonic() - started > 8:
+                        playing = True
+                        self._set_game_state(multiplayer_mode, "Running", "Psychonauts is running", spin=False)
+                    return True
+                self._clear_game_state()
+                if not playing and proc.returncode != 0:
+                    self.toast_overlay.add_toast(Adw.Toast.new("Psychonauts closed before it opened. Try again, or try other settings."))
+                return False
+
+            GLib.timeout_add(500, watch)
+            return False
+
+        GLib.timeout_add(50, begin)  # after the button has been drawn
+
+    def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
+        self.home_cards.set_sensitive(False)
+        for card, multi in ((self.home_single, False), (self.home_multi, True)):
+            pressed = multi == multiplayer_mode
+            card.busy_box.set_visible(pressed)
+            card.busy_label.set_label(badge)
+            card.busy_spinner.set_visible(spin)
+            card.busy_spinner.set_spinning(spin and pressed)
+            if pressed:
+                card.add_css_class("bt-busy")
+        self._game_status = status
+        self._refresh_home_status()
+
+    def _clear_game_state(self) -> None:
+        self._game_status = ""
+        for card in (self.home_single, self.home_multi):
+            card.busy_box.set_visible(False)
+            card.busy_spinner.set_spinning(False)
+            card.remove_css_class("bt-busy")
+        self.home_cards.set_sensitive(True)
+        self._refresh_home_status()
 
     def _on_engine_changed(self) -> None:
         mode = recomp.EngineMode.RECOMP if self.engine_row.get_selected() == 1 else recomp.EngineMode.NATIVE
@@ -1575,6 +1634,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("<Control>4", lambda: self._show_tab(3)),
             ("<Control>5", lambda: self._show_tab(4)),
             ("<Control>6", lambda: self._show_tab(5)),
+            ("<Control>7", lambda: self._show_tab(6)),
             ("<Control>Tab", lambda: self._next_tab(1)),
             ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
         ):
@@ -2073,20 +2133,62 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
 
     @staticmethod
-    def _detect_monitor_size() -> tuple[int, int] | None:
-        try:
-            display = Gdk.Display.get_default()
-            if not display:
-                return None
-            monitors = display.get_monitors()
-            if monitors.get_n_items() == 0:
-                return None
-            mon = monitors.get_item(0)
-            geom = mon.get_geometry()
-            scale = max(1, int(round(mon.get_scale_factor())))
-            return (int(geom.width * scale), int(geom.height * scale))
-        except Exception:
-            return None
+    def _monitors() -> list[Gdk.Monitor]:
+        display = Gdk.Display.get_default()
+        return list(display.get_monitors()) if display else []
+
+    @staticmethod
+    def _monitor_pixels(monitor: Gdk.Monitor) -> tuple[int, int]:
+        geom = monitor.get_geometry()
+        return real_size(geom.width, geom.height, monitor.get_scale(), read_screen_modes())
+
+    def _detect_monitor_size(self) -> tuple[int, int] | None:
+        monitors = self._monitors()
+        return self._monitor_pixels(monitors[0]) if monitors else None
+
+    def _on_realize(self, *_args) -> None:
+        surface = self.get_surface()
+        handler = 0
+
+        def on_enter(_surface, monitor: Gdk.Monitor) -> None:
+            surface.disconnect(handler)
+            self._use_window_monitor(monitor)
+            self._correct_old_resolution()
+
+        handler = surface.connect("enter-monitor", on_enter)
+
+    def _use_window_monitor(self, monitor: Gdk.Monitor) -> None:
+        """With several screens, the right size is that of the one the launcher opened on."""
+        previous = self.monitor_size
+        self.monitor_size = self._monitor_pixels(monitor)
+        current = (self.settings.screen_width, self.settings.screen_height)
+        if self._picked_size and current == previous and current != self.monitor_size:
+            self.settings.screen_width, self.settings.screen_height = self.monitor_size
+            self._populate_ui()
+
+    def _correct_old_resolution(self) -> None:
+        """Replaces a size that an older version worked out wrong. Runs once, so a size picked later stays."""
+        if self.cfg.get("resolution_checked"):
+            return
+        self.cfg["resolution_checked"] = True
+        save_launcher_config(self.cfg)
+        if self._picked_size:
+            return
+        saved = (self.settings.screen_width, self.settings.screen_height)
+        monitors = self._monitors()
+        was_wrong = any(
+            is_old_wrong_size(saved, m.get_geometry().width, m.get_geometry().height, m.get_scale_factor())
+            for m in monitors
+        )
+        if was_wrong and saved not in [self._monitor_pixels(m) for m in monitors]:
+            width, height = self.monitor_size
+            self.settings.screen_width, self.settings.screen_height = width, height
+            save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
+            self._populate_ui()
+            self.toast_overlay.add_toast(
+                Adw.Toast.new(f"Resolution changed to {width} × {height} to match your screen")
+            )
+        save_launcher_config(self.cfg)
 
     def _choose_game_dir(self) -> None:
         dialog = Gtk.FileDialog(title="Choose Psychonauts Folder")
@@ -2218,7 +2320,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         folder.mkdir(parents=True, exist_ok=True)
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
 
-    def _on_play(self) -> None:
+    def _on_play(self):
+        """Starts single player. Returns its process, or None if it didn't start."""
         self._save_from_ui()
         self._save_launcher_opts()
         self._save_controls_and_fixes()
@@ -2265,19 +2368,22 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 env_overrides["PSY_RECOMP_GAMMA"] = f"{s.gamma_correction:.4f}"
                 raw_args = (self.cfg.get("extra_args") or "").strip()
                 extra_list = shlex.split(raw_args) if raw_args else []
-                recomp.launch_recomp(
+                proc = recomp.launch_recomp(
                     Path(src),
                     display_settings_ini=ini_text,
                     env_overrides=env_overrides,
                     extra_args=extra_list,
                 )
                 self.toast_overlay.add_toast(Adw.Toast.new("Launching Linux Recomp (Vulkan)…"))
+                return proc
             except Exception as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
             return
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
+            return
+        if not self._flatpak_is_complete():
             return
         try:
             proc = launch_psychonauts(
@@ -2294,13 +2400,27 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
+            return proc
         except Exception as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
 
     # ------------------------------------------------------------------
     # Multiplayer
     # ------------------------------------------------------------------
-    def _play_multiplayer(self, game_dir: str) -> None:
+    def _save_hosting(self) -> bool:
+        try:
+            hosting.save(self.hosting_page.setup)
+            return True
+        except OSError as exc:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"The hosting setup wasn't saved: {exc.strerror}"))
+            return False
+
+    def _reload_hosting(self) -> None:
+        """Shows what was changed in the game's own Host menu since."""
+        if "hosting" not in self._debounced_saves:
+            self.hosting_page.show(hosting.load())
+
+    def _play_multiplayer(self, game_dir: str, host: bool = False):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(
@@ -2308,8 +2428,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
             return
         try:
-            self._start_profile_watcher(multiplayer.launch(program, game_dir))
-            self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
+            if host:
+                if not self._save_hosting():
+                    return
+                proc = multiplayer.launch(program, game_dir, hosting.hosting_path(), self.hosting_page.password)
+            else:
+                proc = multiplayer.launch(program, game_dir)
+            self._start_profile_watcher(proc)
+            self.toast_overlay.add_toast(Adw.Toast.new("Opening your room…" if host else "Opening the multiplayer menu…"))
+            return proc
         except OSError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Multiplayer didn't start: {exc}"))
 
@@ -2355,6 +2482,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_window_active_changed(self, *_args) -> None:
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
+            self._reload_hosting()
             if self._recomp_readiness.missing_tools and not self._recomp_building:
                 self._refresh_recomp_ui()  # they may have just been installed
                 self._refresh_home_status()
@@ -2464,39 +2592,48 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._show_update(f"Update failed: {err}", "Retry")
         return False
 
+    def _show_command(self, heading: str, body: str, command: str) -> None:
+        """Shows a command that has to run outside the sandbox, with a button that copies it."""
+        dlg = Adw.AlertDialog(heading=heading, body=f"{body}\n\n{command}")
+        dlg.add_response("close", "Close")
+        dlg.add_response("copy", "Copy Command")
+        dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("copy")
+
+        def on_response(_dialog, response: str) -> None:
+            if response == "copy":
+                display = Gdk.Display.get_default()
+                if display is not None:
+                    display.get_clipboard().set(command)
+                self.toast_overlay.add_toast(Adw.Toast.new("Copied. Paste it in Terminal."))
+
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _flatpak_is_complete(self) -> bool:
+        """The original game is 32-bit, and a Flatpak installed from a file doesn't bring what it needs."""
+        missing = flatpak.missing_parts()
+        if missing:
+            self._show_command(
+                "One More Thing to Install",
+                "Psychonauts is a 32-bit game, and the files it needs from Flathub aren't installed. "
+                f"Run this in Terminal once, then open {APP_NAME} again.",
+                flatpak.install_command(missing),
+            )
+        return not missing
+
     def _on_update_installed(self, tag: str) -> bool:
         self._updating = False
         if tag.startswith("MANUAL_INSTALL|"):
             parts = tag.split("|", 2)
             ver = parts[1] if len(parts) > 1 else "latest"
             bundle_path = parts[2] if len(parts) > 2 else ""
-            reinstall_cmd = f'flatpak install --user -y --reinstall "{bundle_path}"'
             self._hide_update()
-            dlg = Adw.AlertDialog(
-                heading=f"{APP_NAME} {ver} Downloaded",
-                body=(
-                    f"Saved to:\n{bundle_path}\n\n"
-                    "Because Flatpak Software Centers cannot overwrite an existing single-file bundle directly, "
-                    "copy and paste this command in your terminal to finish updating (or click Update inside Nebula):\n\n"
-                    f"{reinstall_cmd}"
-                ),
+            self._show_command(
+                f"{APP_NAME} {ver} Downloaded",
+                f"To finish the update, close {APP_NAME} and run this in Terminal. If you use Nebula, you can click Update there instead.",
+                flatpak.update_command(bundle_path),
             )
-            dlg.add_response("close", "Close")
-            dlg.add_response("copy", "Copy Update Command")
-            dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
-            dlg.set_default_response("copy")
-
-            def _on_resp(_d, resp_id: str) -> None:
-                if resp_id == "copy":
-                    disp = Gdk.Display.get_default()
-                    if disp is not None:
-                        disp.get_clipboard().set(reinstall_cmd)
-                    self.toast_overlay.add_toast(
-                        Adw.Toast.new("Update command copied! Paste in Terminal to finish updating.")
-                    )
-
-            dlg.connect("response", _on_resp)
-            dlg.present(self)
             return False
         if relaunch_after_update(APP_ID):
             self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))

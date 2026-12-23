@@ -1,6 +1,6 @@
 # Shared Cheats, Tweaks and Fixes
 
-The launcher (single player) and PsyCoopDX (multiplayer) have the same cheats, gameplay options and bug fixes. They both use this folder, which keeps them the same.
+The launcher (single player) and multiplayer have the same cheats, gameplay options and bug fixes. They both use this folder, which keeps them the same.
 
 | File | What it is |
 | :--- | :--- |
@@ -14,15 +14,15 @@ An option, cheat or fix goes into both apps. A repair to one goes here, so both 
 1. Change `tweaks.lua` and `options.json`.
 2. Run `python3 scripts/sync_tweaks.py` and `python3 psychonauts-launcher/scripts/embed_tweaks.py`, which put the code into each app.
 3. Add the option to the launcher on Windows, Linux and macOS. The tests fail if one is missing.
-4. Add the option to PsyCoopDX's host rules. The tests fail until every option in `options.json` is there.
+4. Add the option to multiplayer's host rules. The tests fail until every option in `options.json` is there.
 
-A new fix needs no new option in PsyCoopDX, because its **Fix Known Bugs** turns on all of them.
+A new fix needs no new option in multiplayer, because its **Fix Known Bugs** turns on all of them.
 
 ## options.json
 
 - `launcher` is the name in `PSY_TWEAKS`, and `multiplayer` is the key in `psycoopdx.ini`.
 - `choices` are percentages of the original game.
-- `separate` says why PsyCoopDX has its own code for an option. A repair to one of these has to be made in both places.
+- `separate` says why multiplayer has its own code for an option. A repair to one of these has to be made in both places.
 - `multiplayer_only` lists the rules that the launcher doesn't have, and why.
 
 Only put things here that both apps use. The folder has its own [MIT licence](LICENSE).

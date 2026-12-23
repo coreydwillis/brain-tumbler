@@ -99,7 +99,9 @@ Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main 
 
 - **Join a Game** (left door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Switch to Local Games** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
 - **Profile & Options** (middle door) sets your character, name and settings.
-- **Host a Game** (right door) picks a mode (start with **Co-op Campaign**), the world, online or local, and the **Rules**. **Start Hosting** opens the room. In the game, `/invite` or the quick menu shows the room code to share.
+- **Host a Game** (right door) starts a co-op game right away with **Play Co-op**. **Other Game Modes** picks another mode, and **Advanced** has every setting. In the game, `/invite` or the quick menu shows the room code to share.
+
+You can also set up and start your room in Brain Tumbler with **Host a Game**, and save the settings as a file. See [Hosting Setups](docs/hosting-setups.md).
 
 A friend's `psycoop://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
 
@@ -135,19 +137,19 @@ Want the full list of chat commands, modes, and characters? See [Game Modes & Ch
 Yes, it's free. No, it doesn't include the game. It works with the copy you already own, and it contains no copyrighted game files.
 
 **Will it mess up my game?**
-psycoopdx doesn't replace or edit any of the game's own files. On Windows it puts one extra file (`dinput8.dll`) in your game folder so it can load itself. PsyCoopDX sets `PSYCOOP_MULTIPLAYER=1` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Open the updated PsyCoopDX once to refresh an older proxy.
+Brain Tumbler doesn't replace or edit any of the game's own files. On Windows, multiplayer puts one extra file (`dinput8.dll`) in your game folder so it can load itself. **Multiplayer** sets `PSYCOOP_MULTIPLAYER=1` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Press **Multiplayer** once to replace an older copy of the file.
 
 **Windows Defender or my antivirus flagged a file.**
-This is a common false alarm. Antivirus tools are often suspicious of the `dinput8.dll` loading trick that psycoopdx (and many other game mods) use. See [Troubleshooting](docs/troubleshooting.md) for how to allow it.
+This is a common false alarm. Antivirus tools are often suspicious of the `dinput8.dll` loading trick that Brain Tumbler (and many other game mods) use. See [Troubleshooting](docs/troubleshooting.md) for how to allow it.
 
 **My friends can't see my game.**
 Check that you're on the same network and that your firewall isn't blocking it. Or just send them your invite code. See [Troubleshooting](docs/troubleshooting.md).
 
 **Does it work with Psychonauts 2?**
-No. psycoopdx is only for the original 2005 *Psychonauts*.
+No. Brain Tumbler is only for the original 2005 *Psychonauts*.
 
 **Can I make my own mods or game modes?**
-Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guide](docs/modding-api.md).
+Yes. Brain Tumbler supports Lua scripts, much like sm64coopdx. See the [Modding guide](docs/modding-api.md).
 
 ## Works Great With
 
@@ -159,7 +161,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 - **[Dedicated Server](docs/dedicated-server.md)** covers running a room where the host doesn't play, including headless Linux servers.
 - **[Discord Invites](docs/discord.md)** covers one-click Join and Invite to Join from Discord.
 - **[Host Admin Guide](docs/server-admin-guide.md)** covers in-game host commands, player voting, and Always-On Host Mode.
-- **[How psycoopdx Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
+- **[How Brain Tumbler Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
 - **[Troubleshooting](docs/troubleshooting.md)** covers common problems and how to report a bug.
 
 ## Contributing

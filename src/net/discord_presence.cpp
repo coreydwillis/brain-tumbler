@@ -310,7 +310,7 @@ std::string build_discord_set_activity_json(const DiscordPresenceState& st, long
     if (st.start_unix > 0) {
         a += ",\"timestamps\":{\"start\":" + std::to_string(st.start_unix) + "}";
     }
-    a += ",\"assets\":{\"large_image\":\"logo\",\"large_text\":\"PsyCoopDX\"}";
+    a += ",\"assets\":{\"large_image\":\"logo\",\"large_text\":\"Brain Tumbler\"}";
     if (!st.party_id.empty() && st.party_max > 0) {
         const int size = st.party_size < 1 ? 1 : (st.party_size > st.party_max ? st.party_max : st.party_size);
         a += ",\"party\":{\"id\":\"" + discord_json_escape(st.party_id) + "\",\"size\":[" +

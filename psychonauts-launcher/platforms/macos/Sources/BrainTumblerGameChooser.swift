@@ -99,7 +99,7 @@ struct BrainTumblerGameChooserView: View {
                             StatusPill(text: "Found", tint: .green)
                         }
                     }
-                    Text("Uses your installed Psychonauts.app with Enhanced Graphics, fixes, and PsyCoopDX Multiplayer.")
+                    Text("Uses your installed Psychonauts.app with Enhanced Graphics, fixes, and multiplayer.")
                         .font(.system(size: 13))
                         .foregroundStyle(Self.textSecondary)
                 }

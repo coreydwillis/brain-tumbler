@@ -38,7 +38,7 @@
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
 - **Play your way.** Stop bears and cougars from attacking, protect the harmless animals, or use cheats to unlock every ability and item, take less damage, and never run out of lives or ammo. Change enemy health and speed, gravity, or Raz's speed and size.
 - **Fix bugs in the original game.** **Fix Known Bugs** is on from the start. Turn it off or pick the fixes one by one on the **Fixes** tab.
-- **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings. It's included, so there's nothing else to install.
+- **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings, or **Host a Game** to set up your room first. It's included, so there's nothing else to install.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
 
@@ -106,7 +106,7 @@ No. It updates the game's settings files (resolution, camera, and bindings) and 
 No. It's only for the original 2005 *Psychonauts*.
 
 **Can I play online with friends?**
-Yes, with **[PsyCoopDX](https://github.com/coreydwillis/brain-tumbler)**, a free multiplayer mod for the original *Psychonauts*. See [Play Online](#play-online).
+Yes. Multiplayer is built in. See [Play Online](#play-online).
 
 **Something isn't working.**
 Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
@@ -114,7 +114,7 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 ## Apple Silicon Recomp Mode (macOS Preview)
 
 On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Display & Launch** lets you switch between:
-- **Native macOS App**: launches your installed macOS `Psychonauts.app` with Enhanced Graphics and PsyCoopDX multiplayer.
+- **Native macOS App**: launches your installed macOS `Psychonauts.app` with Enhanced Graphics and multiplayer.
 - **Apple Silicon Recomp (Metal)**: compiles and runs a native `arm64` Metal build locally from your own Windows Steam or GOG `Psychonauts` folder (containing `Psychonauts.exe`).
 
 **Requirements & local paths:**

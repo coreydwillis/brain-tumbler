@@ -55,4 +55,4 @@ The host still trusts each guest's own position, level and health, because each 
 
 ## Tests
 
-`test_peer_channel` runs a real session through a proxy that drops packets, and one with a game that has no channel. `test_net_protocol` and `test_security` cover damaged and hostile messages. See [Working on psycoopdx Without the Game](developer-guide.md) to run them.
+`test_peer_channel` runs a real session through a proxy that drops packets, and one with a game that has no channel. `test_net_protocol` and `test_security` cover damaged and hostile messages. See [Working on Brain Tumbler Without the Game](developer-guide.md) to run them.

@@ -19,6 +19,7 @@
 #include "net/discord_presence.h"
 #include "ui/clipboard.h"
 #include "ui/help_pages.h"
+#include "ui/hosting_file.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/menu_rules.h"
 #include "ui/screen_keyboard.h"
@@ -220,6 +221,8 @@ public:
     // Where the menu keeps the player's choices between launches. Empty keeps nothing. Call before
     // configure().
     void set_settings_file(std::string path) { settings_file_ = std::move(path); }
+    // Where the last hosting setup is kept, for the launcher's Hosting tab too. Empty keeps none.
+    void set_hosting_file(std::string path) { hosting_file_ = std::move(path); }
     // Shows in Options whether Discord is connected
     void set_discord(const DiscordPresence* discord) { discord_ = discord; }
     // Reads the clipboard for Join by Code. Tests pass their own.
@@ -253,6 +256,7 @@ public:
             launcher_relay_host_ = cfg_.relay_host;
             launcher_relay_port_ = cfg_.relay_port;
             load_choices();
+            use_hosting_setup();
             update_ = load_update_status(update_file_);
             tidy_update_choice();
             // A psycoop:// link or invite the game was started with: join it once the menu loads
@@ -389,7 +393,8 @@ public:
         if (!told_update_ && adapter.is_lua_ready()) {
             told_update_ = true;
             if (const std::string note = update_note(); !note.empty()) adapter.show_hud_message("[psycoopdx] " + note);
-            if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.");
+            if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite Brain Tumbler was opened with.");
+            if (!setup_note_.empty()) adapter.show_hud_message("[psycoopdx] " + setup_note_);
         }
 
         // Leaving a session puts Raz back on the brain, so show the player's character again
@@ -410,6 +415,16 @@ public:
             pending_join_.reset();
             replaces_password_ = false;
             join(target, target.room_code.empty() ? target.host : target.room_code, adapter);
+        }
+
+        // Started with a hosting setup: open the room without a stop at the menu
+        if (host_now_ && offline && !password && state_ == State::Idle && !is_open() && adapter.is_lua_ready()) {
+            host_now_ = false;
+            host(cfg_, adapter);
+            if (state_ == State::Idle) { // it couldn't, so show why where it can be changed
+                panel_ = host_panel_ = Panel::Host;
+                selected_ = 0;
+            }
         }
 
         if (state_ == State::Connecting && net.is_connected()) {
@@ -489,11 +504,11 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
+    enum class Panel { None, HostStart, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
     enum class Action {
-        StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
+        QuickCoop, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepMenuPlayers, StepUiScale, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
@@ -525,7 +540,8 @@ private:
         // Doors count from New Game, left to right: 1 Join, 2 Player, 3 Host. Door 4 stays the game's
         // own Options.
         if (door > 3) return;
-        panel_ = door == 1 ? Panel::JoinOnline : (door == 2 ? Panel::Profile : Panel::Host);
+        host_panel_ = Panel::HostStart;
+        panel_ = door == 1 ? Panel::JoinOnline : (door == 2 ? Panel::Profile : Panel::HostStart);
         selected_ = 0;
         error_.clear();
         release_keys_ = true;
@@ -585,7 +601,35 @@ private:
 
     std::vector<Row> rows() const {
         std::vector<Row> out;
-        if (panel_ == Panel::Host) {
+        if (panel_ == Panel::HostStart) {
+            out.push_back({"Play Co-op", "", Action::QuickCoop});
+            out.push_back({"Other Game Modes", "", Action::OpenModes});
+            out.push_back({"Advanced", "", Action::OpenAdvanced});
+            if (!cfg_.relay_host.empty()) {
+                out.push_back({std::string("Who Can Join: ") + kWhoLabels[who()], "< >", Action::CycleWho});
+            }
+            out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
+            out.push_back({"Help", "", Action::OpenHelp});
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::HostMode) {
+            out.push_back({"Start Hosting", "", Action::StartQuick});
+            if (picks_world()) {
+                out.push_back({"Start In: " + WorldRegistry::builtins()[world_index(cfg_.start_level)].display_name, "< >",
+                               Action::CycleWorld});
+            }
+            const auto& all = menu_rules();
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (all[i].number == &CoopConfig::round_time_sec && rule_applies(all[i], picked_mode().id)) {
+                    out.push_back({all[i].label, rule_shown(all[i], cfg_), Action::StepRule, i});
+                }
+            }
+            if (!cfg_.relay_host.empty()) {
+                out.push_back({std::string("Who Can Join: ") + kWhoLabels[who()], "< >", Action::CycleWho});
+            }
+            out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
+            out.push_back({"All Settings", "", Action::OpenAdvanced});
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Host) {
             const auto& mode = picked_mode();
             out.push_back({"Start Hosting", "", Action::StartHost});
             out.push_back({"Game Mode: " + mode.name, "< >", Action::CycleMode});
@@ -612,6 +656,7 @@ private:
         } else if (panel_ == Panel::Modes) {
             const std::size_t cur = mode_row();
             for (std::size_t i = 0; i < modes_.size(); ++i) {
+                if (host_panel_ != Panel::Host && modes_[i].id == "coop") continue; // it has its own row
                 const bool from_mod = modes_[i].id.rfind("mod_", 0) == 0;
                 out.push_back({modes_[i].name, i == cur ? "PICKED" : from_mod ? "MOD" : "", Action::PickMode, i});
             }
@@ -743,9 +788,16 @@ private:
         const Row& row = list[static_cast<std::size_t>(selected_)];
         if ((back || (confirm && row.action == Action::Back)) &&
             (panel_ == Panel::Rules || panel_ == Panel::Modes || panel_ == Panel::Worlds)) {
-            const Action target = panel_ == Panel::Modes ? Action::CycleMode
+            const Action target = panel_ == Panel::Modes ? (host_panel_ == Panel::HostStart ? Action::OpenModes : Action::CycleMode)
                                 : (panel_ == Panel::Worlds ? Action::CycleWorld : Action::OpenRules);
             back_to_host(adapter, target);
+        } else if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::HostMode) {
+            host_panel_ = Panel::HostStart;
+            open_modes();
+            adapter.play_sound_cue("MenuCancel");
+        } else if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Host) {
+            host_panel_ = Panel::HostStart;
+            back_to_host(adapter, Action::OpenAdvanced);
         } else if ((back || (confirm && row.action == Action::Back)) &&
                    (panel_ == Panel::Characters || panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage ||
                     panel_ == Panel::Servers || panel_ == Panel::Rooms)) {
@@ -766,7 +818,7 @@ private:
         } else if (panel_ == Panel::Worlds && (left || right)) {
             selected_ = std::clamp(selected_ + (right ? 10 : -10), 0, total - 1);
             adapter.play_sound_cue("MenuLetterToggle");
-        } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
+        } else if (is_host_panel() && (left || right) && changes_with_arrows(row.action)) {
             change(row.action, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::JoinOnline && (left || right) &&
                    (row.action == Action::CycleShow || row.action == Action::CycleSort)) {
@@ -774,7 +826,7 @@ private:
         } else if (panel_ == Panel::JoinOnline && (left || right) && row.action == Action::JoinOnline) {
             selected_ = std::clamp(selected_ + (right ? 10 : -10), first_online_row(), total - 1 - kRowsAfterGames); // pages, stops at the last room
             adapter.play_sound_cue("MenuLetterToggle");
-        } else if (panel_ == Panel::Rules && (left || right) && row.action == Action::StepRule) {
+        } else if ((left || right) && row.action == Action::StepRule) {
             step(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
             step_ui_scale(right ? 1 : -1, adapter);
@@ -788,6 +840,18 @@ private:
     static bool changes_with_arrows(Action a) {
         return a == Action::CycleMode || a == Action::CycleWorld || a == Action::ToggleStory ||
                a == Action::CycleWho || a == Action::ToggleInvitePassword;
+    }
+
+    bool is_host_panel() const { return panel_ == Panel::HostStart || panel_ == Panel::HostMode || panel_ == Panel::Host; }
+
+    void open_modes() {
+        panel_ = Panel::Modes;
+        selected_ = 0;
+        const std::vector<Row> list = rows();
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].index == mode_row()) selected_ = static_cast<int>(i);
+        }
+        error_.clear();
     }
 
     static bool is_hangout_mode(const std::string& name) {
@@ -935,7 +999,7 @@ private:
     // A line about updates for the player, or nothing
     std::string update_note() const {
         if (update_.state == "installed" && !update_.current.empty()) return "Updated to " + update_.current + ".";
-        if (install_asked()) return update_.latest + " installs the next time you start PsyCoopDX.";
+        if (install_asked()) return update_.latest + " installs the next time you start Brain Tumbler.";
         if (update_.state == "failed" && !update_.message.empty()) {
             return update_.message + (can_install() ? " Press U on the brain to try again." : "");
         }
@@ -985,7 +1049,7 @@ private:
     }
 
     void back_to_host(EngineAdapter& adapter, Action target = Action::OpenRules, const char* cue = "MenuCancel") {
-        panel_ = Panel::Host;
+        panel_ = host_panel_;
         select_row(target);
         error_.clear();
         adapter.play_sound_cue(cue);
@@ -1154,12 +1218,22 @@ private:
     void run(const Row& row, EngineAdapter& adapter) {
         switch (row.action) {
         case Action::StartHost:
-            host(adapter);
+            host(cfg_, adapter);
             return;
-        case Action::CycleMode:
-            panel_ = Panel::Modes;
-            selected_ = static_cast<int>(mode_row());
+        case Action::QuickCoop:
+            host(quick_setup("coop"), adapter);
+            return;
+        case Action::StartQuick:
+            host(quick_setup(picked_mode().id), adapter);
+            return;
+        case Action::OpenAdvanced:
+            panel_ = host_panel_ = Panel::Host;
+            selected_ = 0;
             error_.clear();
+            break;
+        case Action::OpenModes:
+        case Action::CycleMode:
+            open_modes();
             break;
         case Action::CycleWorld:
             panel_ = Panel::Worlds;
@@ -1171,7 +1245,8 @@ private:
             cfg_.gamemode = modes_[row.index].id;
             apply_mode_defaults(prev_mode, cfg_.gamemode);
             save_choices();
-            back_to_host(adapter, Action::CycleMode, "MenuSelect");
+            if (host_panel_ != Panel::Host) host_panel_ = Panel::HostMode;
+            back_to_host(adapter, host_panel_ == Panel::Host ? Action::CycleMode : Action::StartQuick, "MenuSelect");
             return;
         }
         case Action::PickWorld:
@@ -1423,12 +1498,23 @@ private:
         adapter.play_sound_cue("MenuCancel");
     }
 
-    void host(EngineAdapter& adapter) {
+    // The simple ways to host use the normal rules and keep what's set in Advanced for later. The room,
+    // the save slot and the round length are still the host's own.
+    CoopConfig quick_setup(const std::string& mode_id) const {
         CoopConfig cfg = cfg_;
+        cfg.gamemode = mode_id;
+        reset_rules(cfg, mode_id);
+        cfg.coop_save_slot = cfg_.coop_save_slot;
+        cfg.round_time_sec = cfg_.round_time_sec;
+        cfg.host_migration = cfg_.host_migration;
+        return cfg;
+    }
+
+    void host(CoopConfig cfg, EngineAdapter& adapter) {
         cfg.mode = "host";
         // As in the launchers: Boss Rush starts at its first boss, and the story at camp unless every area is open
         if (GameModeManager::mode_from_name(cfg.gamemode) == GameMode::BossRush) cfg.start_level = "LLLL";
-        else if (story_mode() && !cfg.free_roam_override) cfg.start_level = "CAMA";
+        else if (GameModeManager::mode_from_name(cfg.gamemode) == GameMode::Coop && !cfg.free_roam_override) cfg.start_level = "CAMA";
         cfg.skip_intro = true; // the doors replace New Game, so hosting has to load the level itself
         cfg.public_listing = online_ && public_;
         if (!online_) {
@@ -1595,6 +1681,47 @@ private:
     }
 
     void load_choices() {
+        load_saved_menu();
+        std::error_code ec;
+        if (!hosting_file_.empty() && std::filesystem::exists(hosting_file_, ec)) take_setup(hosting_file_);
+    }
+
+    // Puts a hosting setup in the Host menu. Returns why it couldn't.
+    HostingResult take_setup(const std::filesystem::path& file) {
+        CoopConfig next = cfg_;
+        next.play_online = online_;
+        next.public_listing = public_;
+        const HostingResult result = read_hosting_file(file, next);
+        if (!result.error.empty()) return result;
+        if (find_mode(next.gamemode) >= modes_.size()) next.gamemode = cfg_.gamemode; // from a mod that isn't here
+        next.room_code = clean_room_code(next.room_code).value_or("");
+        online_ = next.play_online && !next.relay_host.empty();
+        public_ = next.public_listing;
+        cfg_ = next;
+        return result;
+    }
+
+    // The setup the launcher or --host started the game with. The menu then hosts by itself.
+    void use_hosting_setup() {
+        host_now_ = false;
+        setup_note_.clear();
+        if (cfg_.hosting_file.empty()) return;
+        const std::filesystem::path file = cfg_.hosting_file;
+        cfg_.hosting_file.clear();
+        const HostingResult result = take_setup(file);
+        if (!result.error.empty()) {
+            setup_note_ = result.error;
+            return;
+        }
+        // The launcher passes the password on its own, so it's never in a file
+        if (const char* password = std::getenv("PSYCOOP_HOST_PASSWORD"); password && *password) {
+            cfg_.lobby_password = std::string(password).substr(0, 64);
+        }
+        setup_note_ = result.note();
+        host_now_ = true;
+    }
+
+    void load_saved_menu() {
         // The launcher's choice, until the menu has saved one
         const char* private_ip = std::getenv("PSYCOOP_RELAY_ONLY");
         relay_only_ = private_ip && std::string(private_ip) == "1";
@@ -1677,7 +1804,7 @@ private:
     }
 
     void save_choices() const {
-        if (settings_file_.empty()) return;
+        if (settings_file_.empty() && hosting_file_.empty()) return;
         MenuChoices c;
         c.player_name = cfg_.player_name;
         c.character = cfg_.character;
@@ -1704,6 +1831,10 @@ private:
         c.rules.emplace_back("online_chosen", "1");    // play_online is what this menu showed, not an old launcher's
         c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
         save_menu_choices(settings_file_, c);
+        CoopConfig setup = cfg_;
+        setup.play_online = online_;
+        setup.public_listing = public_;
+        write_hosting_file(hosting_file_, setup);
     }
     void reset_online_list() {
         online_search_.clear(); // each visit to the online list starts with every game
@@ -1783,6 +1914,11 @@ private:
         return s;
     }
 
+    static std::string upper_copy(std::string s) {
+        for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return s;
+    }
+
     // "Hide and Seek, Milkman Conspiracy" for a room's mode and world, as far as the room says them
     void step_online_view(Action action, int by, EngineAdapter& adapter) {
         if (action == Action::CycleShow) online_show_ = (online_show_ + 3 + by) % 3;
@@ -1846,6 +1982,11 @@ private:
         const std::vector<Row> list = rows();
         const auto& mode = picked_mode();
         switch (list[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(list.size()) - 1))].action) {
+        case Action::QuickCoop: return "Starts a co-op game now, from camp, with the normal rules.";
+        case Action::OpenModes: return "Hide & Seek, races, Hangout and more. Pick one and start.";
+        case Action::OpenAdvanced: return "Every setting: the mode, the room, the password and all the rules.";
+        case Action::StepRule: return rule_help(menu_rules()[list[static_cast<std::size_t>(selected_)].index]);
+        case Action::StartQuick:
         case Action::StartHost:
             return online_ ? "Opens your room and starts the game. Invite friends from the menu once you're in."
                            : "Opens a local room and starts the game.";
@@ -1921,15 +2062,18 @@ private:
         out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
         const std::string playing = cfg_.player_name + " as " + (def ? def->display_name : std::string("Raz"));
-        if (panel_ == Panel::Host) {
-            out_menu.title = "HOST A GAME";
+        if (is_host_panel()) {
+            out_menu.title = panel_ == Panel::HostStart  ? "HOST A GAME"
+                             : panel_ == Panel::HostMode ? "HOST A GAME / " + upper_copy(picked_mode().name)
+                                                         : "HOST A GAME / ADVANCED";
             out_menu.subtitle = host_help();
             out_menu.steady = true;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Modes) {
             out_menu.title = "CHOOSE A GAME MODE";
-            const int i = std::clamp(selected_, 0, static_cast<int>(modes_.size()) - 1);
-            out_menu.subtitle = modes_[static_cast<std::size_t>(i)].blurb;
+            const std::vector<Row> shown = rows();
+            const int i = std::clamp(selected_, 0, static_cast<int>(shown.size()) - 1);
+            out_menu.subtitle = modes_[shown[static_cast<std::size_t>(i)].index].blurb;
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Worlds) {
             out_menu.title = "CHOOSE A WORLD";
@@ -1939,7 +2083,7 @@ private:
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
             out_menu.subtitle = update_note().empty()
-                                    ? std::string("PsyCoopDX v" PSYCOOPDX_VERSION)
+                                    ? std::string("Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" PSYCOOPDX_VERSION)
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;
@@ -1953,6 +2097,11 @@ private:
         } else if (panel_ == Panel::Rules) {
             out_menu.title = "HOST A GAME / RULES";
             out_menu.subtitle = "Rules for " + picked_mode().name;
+            const std::vector<Row> shown = rows();
+            const Row& row = shown[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(shown.size()) - 1))];
+            if (row.action == Action::StepRule) {
+                if (const std::string help = rule_help(menu_rules()[row.index]); !help.empty()) out_menu.subtitle = help;
+            }
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ESC BACK";
         } else if (panel_ == Panel::Servers) {
             out_menu.title = "OPTIONS / PSYNET SERVER";
@@ -2024,6 +2173,15 @@ private:
         } else if (panel_ == Panel::Rooms || panel_ == Panel::Servers) {
             out_menu.section_breaks.assign(list.size(), "");
             if (list.size() > 1) out_menu.section_breaks.back() = "-";
+        } else if (panel_ == Panel::HostStart || panel_ == Panel::HostMode) {
+            out_menu.section_breaks.assign(list.size(), "");
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const Action a = list[i].action;
+                if ((a == Action::CycleWho && panel_ == Panel::HostStart) || a == Action::OpenHelp ||
+                    (a == Action::OpenAdvanced && panel_ == Panel::HostMode)) {
+                    out_menu.section_breaks[i] = "-";
+                }
+            }
         } else if (panel_ == Panel::Host) {
             out_menu.section_breaks.assign(list.size(), "");
             bool room_marked = false;
@@ -2064,6 +2222,9 @@ private:
     bool enabled_ = false;
     std::string settings_file_;
     std::string update_file_;
+    std::string hosting_file_;
+    bool host_now_ = false;     // started with a hosting setup, so host as soon as the menu is up
+    std::string setup_note_;    // what to tell the player about that setup
     std::string default_directory_;
     UpdateStatus update_;
     bool told_update_ = false;
@@ -2096,6 +2257,7 @@ private:
     StartFn start_;
     State state_ = State::Idle;
     Panel panel_ = Panel::None;
+    Panel host_panel_ = Panel::HostStart; // the Host panel that Modes, Worlds and Rules go back to
     Panel typing_back_ = Panel::JoinOnline;
     Field field_ = Field::Code;
     int selected_ = 0;

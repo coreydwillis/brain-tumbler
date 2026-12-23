@@ -2,11 +2,11 @@
 
 Host or join from Psychonauts' own main menu, the brain with four doors. **Multiplayer** in Brain Tumbler starts the game on this menu, with no other window.
 
-## Starting PsyCoopDX
+## Starting Multiplayer
 
-PsyCoopDX, the multiplayer part of Brain Tumbler, is a starter with no window of its own, apart from the setup window below. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
+The multiplayer part of Brain Tumbler is a starter with no window of its own, apart from the setup window below. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
 
-Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the multiplayer version you're running.
+Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the Brain Tumbler version you're running, the same one the launcher shows. **Options** shows the multiplayer part's version too.
 
 - [Brain Tumbler](../psychonauts-launcher/README.md) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
 - A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).
@@ -17,19 +17,19 @@ Brain Tumbler's updates include multiplayer, so the starter doesn't look for upd
 
 ### Choosing Your Game
 
-PsyCoopDX uses the copy you chose before, or the one set in Brain Tumbler. Otherwise it looks in the usual Steam and GOG places, and starts the game if it finds one copy. The **Choose Your Game** window opens when it finds none, or more than one.
+Multiplayer uses the copy you chose before, or the one set in Brain Tumbler. Otherwise it looks in the usual Steam and GOG places, and starts the game if it finds one copy. The **Choose Your Game** window opens when it finds none, or more than one.
 
 - It lists each copy with its store and folder. Pick one and press **Play**. You're only asked once.
 - **Choose Folder** (**Choose App** on macOS) opens your system's own picker. If the game isn't there, the window says so and you can pick again. The folder above the game, or your Steam library, works too.
 - If you don't have the game yet, **Steam** and **GOG** open its store pages. The window finds the game when you come back to it after installing.
-- On Linux, PsyCoopDX needs the Linux version of the game. If only the Windows version is installed, the window says how to switch Steam to the Linux one.
+- On Linux, multiplayer needs the Linux version of the game. If only the Windows version is installed, the window says how to switch Steam to the Linux one.
 
 To choose another copy later:
 
 | System | How |
 | :--- | :--- |
-| Windows | Hold **Shift** while opening PsyCoopDX |
-| macOS | Hold **Option** while opening PsyCoopDX |
+| Windows | Hold **Shift** while opening the multiplayer starter |
+| macOS | Hold **Option** while opening the multiplayer starter |
 | Linux | Right-click its icon and pick **Choose Another Copy of Psychonauts** |
 
 Starting it with `--choose-game` does the same on every system.
@@ -47,13 +47,20 @@ From left to right:
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the settings you used last, or in **Free-Roam Hangout** the first time. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
+- **Host** opens a short list first:
+  - **Play Co-op** starts a co-op game right away, from camp, with the normal rules.
+  - **Other Game Modes** lists the modes. Pick one, and **Start Hosting** is next, with the few settings people change most and a way to **All Settings**. The mode starts with its normal rules.
+  - **Advanced** has everything. It starts from the settings you used last, or in **Free-Roam Hangout** the first time.
+  - **Who Can Join** and **Password** are here too, for all three.
+
+  You can also host from [Brain Tumbler's Hosting tab](hosting-setups.md), which has the same settings.
+- In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
   - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
-- **Rules**, in the Host panel, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
+- **Rules**, in **Advanced**, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
   | Group | Rules |
   | :--- | :--- |
@@ -118,7 +125,7 @@ The mouse picks the highlighted row, not the one under the pointer, because the 
 
 **Typing with a controller.** While you use a controller, everything that takes text shows a keyboard on screen: room codes, names, passwords and chat. The D-pad moves, A types the letter, X deletes, Y is a space and B goes back. **DONE** at the bottom right saves or sends. A real keyboard works at the same time. Chat and the emote wheel are in the quick menu, which opens when you press both sticks in. Do that next to a portal and the first row takes you through it.
 
-**Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way PsyCoopDX can't hide.
+**Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way Brain Tumbler can't hide.
 
 **Alt-tabbing doesn't pause multiplayer.** On Windows, the game's "While you were away" box is turned off while you're in a session, so you come straight back to the game. Single player still shows it. Linux and macOS builds are unchanged.
 
@@ -169,7 +176,7 @@ The starter starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MODE
 
 | Name | What it does |
 | :--- | :--- |
-| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one. psycoopdx makes 1 Join, 2 Profile & Options and 3 Host |
+| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one. Brain Tumbler makes 1 Join, 2 Profile & Options and 3 Host |
 | `onItemSelected` | The game calls it when the player picks the door. It sets the state `JumpToDoor` |
 | `stateJumpToDoor` | Plays the jump and the camera move, then calls `MainMenuProcessSelection(currentDoor)` |
 | `MainMenuProcessSelection(n)` | Starts a new game, continues, loads or opens the options |
@@ -195,7 +202,7 @@ Without a saved game, the level never creates doors 2 and 3, so the menu adds th
 
 ### The Character on the Brain
 
-The menu level only has Raz's own model. Other characters come from the files psycoopdx caches from your installed game at startup (`src/mods/character_asset_cache.h`), the same way as in a session.
+The menu level only has Raz's own model. Other characters come from the files Brain Tumbler caches from your installed game at startup (`src/mods/character_asset_cache.h`), the same way as in a session.
 
 - `BrainMenu` calls `set_local_character`, which hides Raz and puts the character's model where he stands. `__psycoop_poll_local` keeps it on him every frame. It shows Raz again during cutscenes, except on the brain, where the jump through a door is a cutscene too.
 - While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. It turns upright around the vertical, without the tilt Raz has from the curve of the brain, so the model doesn't swing into the surface. Raz himself is turned directly, and put back the way he faced when the panel closes.

@@ -1,12 +1,12 @@
-# Working on psycoopdx Without the Game
+# Working on Brain Tumbler Without the Game
 
-This is the map for changing psycoopdx when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check.
+This is the map for changing Brain Tumbler when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check. Files, folders, commands and code still use the multiplayer mod's old name, `psycoopdx`.
 
 Read [Game Internals](game-internals.md) for how the game behaves, and [File Formats](game-files.md) for how to look up game functions, scripts, animations and sounds.
 
 ## How One Frame Runs
 
-Each system calls into psycoopdx once per drawn frame:
+Each system calls into Brain Tumbler once per drawn frame:
 
 | System | File | Called from |
 | :--- | :--- | :--- |
@@ -44,6 +44,8 @@ The game can stop drawing, for example when its window is hidden. On macOS, time
 | Effects on other players | [Effects on Other Players](#effects-on-other-players) |
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
+| Hosting rules, worlds and modes | `src/ui/menu_rules.h`, then [the list for the launcher](#hosting-options) |
+| Hosting setup files | `src/ui/hosting_file.h`, and `Hosting` in each launcher |
 | Psychonauts Launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
@@ -60,7 +62,7 @@ The **Online** list in the game's Join menu refreshes every 5 seconds (`kOnlineR
 
 ## The Lua Bridge
 
-psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The functions it needs are in `lua_bridge_script.h`, named `__psycoop_*`.
+Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. The functions it needs are in `lua_bridge_script.h`, named `__psycoop_*`.
 
 - C++ calls them with `do_string(L, "__psycoop_set_controls_paused(1)")`.
 - C++ reads answers from globals, such as `read_global_float(L, "__psycoop_in_hub_portal")`.
@@ -79,7 +81,7 @@ psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The f
 
 ### Effects on Other Players
 
-The game plays its own effects for your character. Other players are models without the game's player script, so psycoopdx adds theirs:
+The game plays its own effects for your character. Other players are models without the game's player script, so Brain Tumbler adds theirs:
 
 - `__psycoop_sync_actor_fx` adds objects that stay attached: the punching arm, levitation bubble and beam.
 - `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
@@ -127,7 +129,7 @@ These rules keep input from getting stuck:
 - If frames stop for half a second, hiding turns off by itself.
 - After a choice, the player stays paused until the button is released, for at most 0.75 seconds.
 
-Windows and macOS can't tell when the game's own pause menu is open, so psycoopdx's keys still work there. Linux can, and ignores them.
+Windows and macOS can't tell when the game's own pause menu is open, so Brain Tumbler's keys still work there. Linux can, and ignores them.
 
 ## Packets
 
@@ -159,7 +161,7 @@ Without the game:
 
 ```sh
 cmake -B build && cmake --build build --parallel && ctest --test-dir build --output-on-failure
-python -m unittest tests.test_launcher_security
+python -m unittest tests.test_launcher_security tests.test_label_build
 python scripts/check_parity.py
 python scripts/sync_names.py --check
 python scripts/sync_tweaks.py --check
@@ -176,6 +178,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
+| `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |
@@ -193,9 +196,19 @@ The tests above use their own server. Before a release, run the [PsyNet workflow
 
 ## Cheats, Tweaks and Fixes
 
-[Psychonauts Launcher](../psychonauts-launcher/README.md) and psycoopdx have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
+[Psychonauts Launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
+
+## Hosting Options
+
+The in-game menu's rules are the only list. The launcher's Hosting tab reads a copy, `psychonauts-launcher/psychonauts_launcher/core/hosting-options.json`. After changing a rule, a mode or a world, make it again:
+
+```sh
+./build/test_hosting_file --write psychonauts-launcher/psychonauts_launcher/core/hosting-options.json
+```
+
+`test_hosting_file` fails when it's out of date. The three launchers and the game each read setups themselves, and `psychonauts-launcher/tests/hosting-setup-mistakes.json` checks that they all leave out the same mistakes.
 
 ## Scripts
 
@@ -206,14 +219,25 @@ For a new on/off option, add a line to `src/core/shared_options.h` and a field t
 | `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
 | `sync_tweaks.py` | Puts `shared/tweaks/tweaks.lua` into the game library |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
+| `label_build.py` | Gives a test build its own version. See [Test builds](#test-builds) |
 | `generate_icons.py` | Makes every icon from the SVG |
-| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the starter |
+| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with multiplayer, without the starter |
 
 ## Releases
 
-Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file, write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
+Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file (a finished version replaces its own test versions there), write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. Players aren't offered it. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
 
 The version in `CMakeLists.txt` and `launcher/psycoopdx_launcher/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes. It doesn't decide who can play together: that's [`kProtocolVersion`](#packets).
+
+### Test builds
+
+Between releases, main's version ends in `-alpha.0`, like `2.1.0-alpha.0`. `tag-release.yml` never publishes those. Once a version is released, move main to the next one.
+
+The Launcher and CI Build workflows run `scripts/label_build.py` first. It adds the workflow's run number and the commit, like `2.1.0-alpha.0+128.7120afe`. The launcher, the top left of the brain, the multiplayer log and the file names all show it. Each workflow counts its own runs, so compare the commit as well. Update checks ignore the part after the `+`.
+
+To label a build you make yourself, run `python scripts/label_build.py <number> <commit>` on a clean checkout, and don't commit what it changes.
+
+A new test Flatpak replaces the one that's installed. Before build numbers were added, test Flatpaks were on the `master` branch and stayed installed beside the release, which kept opening the old one. Remove one of those with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`.
 
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 

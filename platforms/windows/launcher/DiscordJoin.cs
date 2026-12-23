@@ -15,7 +15,7 @@ namespace PsyCoopDX
     // No Discord SDK is shipped; this is Discord's documented local RPC pipe.
     static class DiscordJoin
     {
-        // The Discord application that shows as "Playing PsyCoopDX". Public, not a secret. Empty keeps
+        // The Discord application that shows as "Playing Brain Tumbler". Public, not a secret. Empty keeps
         // Discord joins off. Keep in step with src/net/discord_presence.h and the other launchers.
         public const string AppId = "1584431679290875946";
 

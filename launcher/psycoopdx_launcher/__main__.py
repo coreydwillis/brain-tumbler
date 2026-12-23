@@ -9,15 +9,17 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 
 from . import discord_join, starter
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Start Psychonauts with PsyCoopDX multiplayer")
+    parser = argparse.ArgumentParser(description="Start Psychonauts with Brain Tumbler multiplayer")
     parser.add_argument("--game-dir", default=None, help="Path to the Psychonauts folder")
     parser.add_argument("--choose-game", action="store_true", help="Choose which copy of Psychonauts to use")
     parser.add_argument("--join", default=None, help="An online invite, psycoop:// link or PSY code to join")
+    parser.add_argument("--host", default=None, metavar="FILE", help="Host with a setup exported from Brain Tumbler")
     parser.add_argument("uri", nargs="?", default=None, help="A psycoop:// link or invite to join")
     parser.add_argument("--discord-join", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--launcher", action="store_true", help=argparse.SUPPRESS)  # old shortcuts; there's no window now
@@ -27,6 +29,16 @@ def main(argv: list[str] | None = None) -> int:
     uri = None if (args.uri and discord_join.is_discord_launch_arg(args.uri)) else args.uri
     join = args.join or uri
     if starter.is_menu_link(join):
+        join = None
+
+    if args.host:
+        # A running game takes this link without doing anything
+        if starter.give_to_running_game("psycoop://menu", timeout=2.0):
+            from . import dialogs
+
+            dialogs.show_error("Psychonauts is already running. Close it first.")
+            return 1
+        os.environ["PSYCOOP_HOST_FILE"] = str(Path(args.host).expanduser().absolute())  # the game reads it
         join = None
 
     # Discord starts PsyCoopDX through this link when a friend presses Join
@@ -56,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     bundled = starter.is_part_of_brain_tumbler()
     if bundled:
         starter.forget_update_status()
-    check_updates = not bundled and not join and not discord_launch and not args.game_dir
+    check_updates = not bundled and not join and not discord_launch and not args.game_dir and not args.host
     if check_updates and starter.update_if_wanted():
         return 0
     os.environ["PSYCOOP_UPDATE_CHECKED"] = "1" if check_updates else "0"

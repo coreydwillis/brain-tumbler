@@ -1,6 +1,6 @@
 # Dedicated Server
 
-A dedicated server runs a PsyCoopDX room with no one playing on that machine, like a Mario 64 Co-op (sm64coopdx) server. Everyone who joins is a player; the server keeps the world going, runs the modes, and enforces the host rules.
+A dedicated server runs a multiplayer room with no one playing on that machine, like a Mario 64 Co-op (sm64coopdx) server. Everyone who joins is a player; the server keeps the world going, runs the modes, and enforces the host rules.
 
 ## How it differs from Always-On Host Mode
 
@@ -71,6 +71,18 @@ All settings go in `server.ini` (see `deploy/dedicated/server.ini.example`). The
 - `name`, `password`, `gamemode`, `public`: the lobby as it shows in the online list. `gamemode` is `freeroam` unless you set it.
 - `directory`: the PsyNet server to list on. Empty means LAN / direct IP only.
 - `room_code`: leave empty, and the server makes a hard-to-guess code once and keeps it, so your invite never changes.
+- `hosting`: a [hosting setup](#use-a-hosting-setup) to use.
 - `[rules]`: any host setting by its `psycoopdx.ini` name, such as `friendly_fire = true` or `round_time_sec = 240`.
 
-Command-line flags (`--name`, `--password`, `--gamemode`, `--directory`, `--room-code`, `--port`, `--headless`, `--no-restart`) override the file. `--print-config` shows the final game settings without starting anything.
+Command-line flags (`--hosting`, `--name`, `--password`, `--gamemode`, `--directory`, `--room-code`, `--port`, `--headless`, `--no-restart`) override the file. `--print-config` shows the final game settings without starting anything.
+
+### Use a Hosting Setup
+
+Choose the room and rules on Brain Tumbler's **Hosting** tab, export them, and name the file in `server.ini`:
+
+```ini
+[server]
+hosting = my-setup.json
+```
+
+The path starts from `server.ini`'s folder. Where both have a setting, the hosting setup wins. On Linux, `psycoopdx-server --hosting my-setup.json` works without a `server.ini`, and the other command-line flags override the setup. See [Hosting Setups](hosting-setups.md) for the file.
