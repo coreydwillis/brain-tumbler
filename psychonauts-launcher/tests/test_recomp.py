@@ -187,6 +187,43 @@ class RecompTests(unittest.TestCase):
             self.assertIn("version couldn't be saved", message)
             self.assertTrue(recomp.recomp_binary_path(cache).exists())
 
+    def test_start_fresh_deletes_builds_but_not_saves_or_the_game(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache, data = Path(tmp) / "cache", Path(tmp) / "data"
+            game = Path(tmp) / "game" / "Psychonauts.exe"
+            save = recomp.recomp_save_dir(data) / "Profiles" / "save"
+            unpacked = recomp.extracted_game_data_dir(data) / "Psychonauts.exe"
+            made = [
+                recomp.decomp_repo_dir(cache) / "file", recomp.recomp_binary_path(cache),
+                recomp.build_commit_path(cache), recomp.recomp_binary_path(cache).with_name("psychonauts.new"),
+            ]
+
+            def fill() -> None:
+                for path in (*made, unpacked, save, game):
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"x")
+
+            self.assertFalse(recomp.has_earlier_work(cache, data))
+            recomp.delete_earlier_work(None, cache, data)  # nothing there yet
+            fill()
+            self.assertTrue(recomp.has_earlier_work(cache, data))
+            with mock.patch.object(recomp, "is_supported_windows_exe", return_value=True):
+                recomp.delete_earlier_work(game.parent, cache, data)
+            self.assertFalse(recomp.has_earlier_work(cache, data))
+            self.assertFalse(any(path.exists() for path in (*made, unpacked)))
+            self.assertTrue(save.exists() and game.exists())
+
+            # The unpacked files could be the only copy if they were chosen, or nothing usable was
+            fill()
+            for chosen in (None, Path(tmp) / "gone", game.parent):
+                recomp.delete_earlier_work(chosen, cache, data)
+                self.assertTrue(unpacked.exists(), chosen)
+            with mock.patch.object(recomp, "is_supported_windows_exe", return_value=True):
+                for chosen in (unpacked.parent, unpacked):
+                    recomp.delete_earlier_work(chosen, cache, data)
+                    self.assertTrue(unpacked.exists(), chosen)
+            self.assertFalse(any(path.exists() for path in made))
+
     def test_parse_build_progress_monotonic_stages(self) -> None:
         cur = (0.02, "Starting")
         lines = [
@@ -194,6 +231,8 @@ class RecompTests(unittest.TestCase):
             "Extracting GOG offline installer setup_psychonauts_2.2.0.13.exe...",
             "  game/Psychonauts.exe (4150272 B)... OK.",
             "Translating /tmp/Psychonauts.exe into private local C...",
+            "Translated 1%",
+            "Translated 99%",
             "Configuring and building native binary in /tmp/out...",
             "[ 20%] Building C object CMakeFiles/guest.dir/guest_00.c.o",
             "[ 80%] Building C object CMakeFiles/guest.dir/guest_50.c.o",

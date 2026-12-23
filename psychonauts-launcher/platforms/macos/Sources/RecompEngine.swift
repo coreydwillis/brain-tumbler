@@ -86,6 +86,12 @@ struct RecompBuildProgress: Equatable, Sendable {
             next = RecompBuildProgress(fraction: max(current.fraction, 0.38), stage: "Installing Python dependencies…")
         } else if trimmed.hasPrefix("Translating ") {
             next = RecompBuildProgress(fraction: max(current.fraction, 0.42), stage: "Translating Psychonauts.exe into C…")
+        } else if trimmed.hasPrefix("Translated "), trimmed.hasSuffix("%"),
+                  let pct = Int(trimmed.dropFirst("Translated ".count).dropLast()), (0...100).contains(pct) {
+            next = RecompBuildProgress(
+                fraction: max(current.fraction, 0.42 + 0.08 * (Double(pct) / 100.0)),
+                stage: "Translating Psychonauts.exe into C…"
+            )
         } else if trimmed.contains("Configuring and building native binary") {
             next = RecompBuildProgress(fraction: max(current.fraction, 0.50), stage: "Configuring native CMake build (SDL3)…")
         } else if trimmed.contains("Built native recomp binary") {
@@ -175,8 +181,8 @@ enum RecompBuilder {
     static let expectedWindowsExeSHA256 =
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
-    /// Pinned reviewed commit of coreydwillis/psychonauts-decomp (includes GOG game/ layout + CMake path quoting).
-    static let pinnedDecompCommit = "496bc7989b62f6415145b861d4fb6b9d4de6b94a"
+    /// Pinned reviewed commit of coreydwillis/psychonauts-decomp.
+    static let pinnedDecompCommit = "d415b38238d604413b0515f87cae077663d7c5dc"
 
     /// Core Apple Command Line Tools (auto-provisioned tools like cmake/innoextract are handled automatically).
     static let systemTools = ["git", "python3", "clang", "clang++"]
@@ -236,6 +242,39 @@ enum RecompBuilder {
         let unfinished = cachedBinaryURL(appSupport: appSupport).appendingPathExtension("new")
         for item in [decompRepoURL(caches: caches), toolsRootURL(caches: caches), unfinished]
         where FileManager.default.fileExists(atPath: item.path) {
+            try FileManager.default.removeItem(at: item)
+        }
+    }
+
+    private static func isWorkingSource(_ source: URL) -> Bool {
+        switch detectSource(at: source) {
+        case .installedFolder(let folder): return windowsExe(in: folder).map(isSupportedWindowsExe) ?? false
+        case .gogOfflineInstaller: return true
+        case .none, .gogMissingParts: return false
+        }
+    }
+
+    static func hasEarlierWork(caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()) -> Bool {
+        hasBuildCache(caches: caches) || [
+            cachedBinaryURL(appSupport: appSupport), buildCommitURL(appSupport: appSupport),
+            extractedGameDataURL(appSupport: appSupport),
+        ].contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Deletes everything earlier builds made: the build cache, the finished build and the unpacked
+    /// GOG files. Saves stay. The unpacked files stay too unless `source` is a working copy of the
+    /// game somewhere else, because they could be the only copy.
+    static func deleteEarlierWork(
+        source: URL?, caches: URL = defaultCaches(), appSupport: URL = defaultAppSupport()
+    ) throws {
+        try clearBuildCache(caches: caches, appSupport: appSupport)
+        var items = [cachedBinaryURL(appSupport: appSupport), buildCommitURL(appSupport: appSupport)]
+        let gameData = extractedGameDataURL(appSupport: appSupport)
+        if let source, isWorkingSource(source),
+           !(source.resolvingSymlinksInPath().path + "/").hasPrefix(gameData.resolvingSymlinksInPath().path + "/") {
+            items.append(gameData)
+        }
+        for item in items where FileManager.default.fileExists(atPath: item.path) {
             try FileManager.default.removeItem(at: item)
         }
     }
