@@ -130,6 +130,10 @@ final class LauncherCoreTests: XCTestCase {
               {
                 "name": "../../evil.dmg",
                 "browser_download_url": "https://evil.example/evil.dmg"
+              },
+              {
+                "name": "PsyCoopDX_9.9.9_macOS.dmg",
+                "browser_download_url": "https://evil.example/PsyCoopDX_9.9.9_macOS.dmg"
               }
             ]
           }
