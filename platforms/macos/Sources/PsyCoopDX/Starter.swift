@@ -56,6 +56,47 @@ enum Starter {
         return nil
     }
 
+    static var defaultServerFile: URL { settingsDir.appendingPathComponent("server.ini") }
+
+    /// `--server`, `--server FILE` or `--server=FILE`: run a dedicated server (docs/dedicated-server.md)
+    static func serverArgument(_ arguments: [String]) -> URL? {
+        let args = Array(arguments.dropFirst())
+        for (i, a) in args.enumerated() {
+            if a.hasPrefix("--server=") { return URL(fileURLWithPath: String(a.dropFirst("--server=".count))) }
+            if a == "--server" {
+                return i + 1 < args.count && !args[i + 1].hasPrefix("-") ? URL(fileURLWithPath: args[i + 1]) : defaultServerFile
+            }
+        }
+        return nil
+    }
+
+    /// The [server] settings the starter itself needs: game_dir and restart. The game reads the rest,
+    /// and writes the file if it's missing (apply_server_file in src/core/config.h).
+    static func readServerFile(_ url: URL) -> [String: String] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+        var out: [String: String] = [:]
+        var section = ""
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix(";") || line.hasPrefix("#") { continue }
+            if line.hasPrefix("[") { section = line.lowercased(); continue }
+            guard section == "[server]", let eq = line.firstIndex(of: "=") else { continue }
+            out[line[..<eq].trimmingCharacters(in: .whitespaces).lowercased()] =
+                line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+        }
+        return out
+    }
+
+    static func startServer(appURL: URL, file: URL) -> Result<Process, Error> {
+        var cfg = CoopLaunchConfig(mode: "host", playerName: "Server", dedicatedServer: true)
+        cfg.serverFile = file.standardizedFileURL.path
+        do {
+            return .success(try GameLauncher.launch(appURL: appURL, config: cfg))
+        } catch {
+            return .failure(error)
+        }
+    }
+
     /// The invite Discord hands over when a friend pressed Join. Nil if none arrives in time.
     static func waitForDiscordInvite(_ seconds: Double = 15) -> String? {
         guard DiscordJoin.isValidAppId(DiscordJoin.appId) else { return nil }

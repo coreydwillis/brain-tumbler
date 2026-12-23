@@ -2041,7 +2041,7 @@ private:
             "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/brainstart", "/scavengerstart", "/dodgestart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
-            "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
+            "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ", "/markspot",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
             "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",

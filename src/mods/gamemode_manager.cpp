@@ -1342,7 +1342,7 @@ void GameModeManager::rebuild_koth_zones(CoopNetworkManager& net,
     const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
 
     // 1. Prefer live grounded map-wide candidate spots scanned from the current Psychonauts level
-    koth_zones_ = read_map_spots(adapter);
+    koth_zones_ = map_spots(adapter, level_code);
 
     std::uint32_t seed = static_cast<std::uint32_t>(round_number_ * 2654435761u + 17u);
     for (unsigned char ch : level_code) {
@@ -1460,7 +1460,7 @@ void GameModeManager::build_race_course(CoopNetworkManager& net, EngineAdapter* 
     const Vec3 start = net.latest_player_state(net.anchor_slot()).position;
     race_start_ = start;
 
-    std::vector<Vec3> spots = read_map_spots(adapter);
+    std::vector<Vec3> spots = map_spots(adapter, play_level(net));
     std::shuffle(spots.begin(), spots.end(), round_rng_);
     std::vector<Vec3> course;
     for (const Vec3& spot : spots) {
@@ -2991,6 +2991,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/markspot") {
+        std::string what;
+        iss >> what;
+        mark_spot(net, adapter, what);
+        return true;
+    }
+
     if (cmd == "/goto") {
         std::string world;
         if (adapter) {
@@ -3952,7 +3959,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
     // These modes wait until then, for at most 30 seconds.
     bool arrived = !pending_arena_reanchor_level_.empty() &&
         anchor_level(net) == pending_arena_reanchor_level_ && net.has_player_state(net.anchor_slot());
-    if (arrived && adapter && arena_settle_sec_ < 3.0f && read_map_spots(adapter).size() < 2) {
+    if (arrived && adapter && arena_settle_sec_ < 3.0f && map_spots(adapter, pending_arena_reanchor_level_).size() < 2) {
         arena_settle_sec_ += dt_seconds;   // the map's objects can take a moment to appear
         arrived = false;
     }
@@ -5635,6 +5642,80 @@ void GameModeManager::track_boss_lives(CoopNetworkManager& net) {
                          std::to_string(boss_rush_order_.size()) + " bosses.");
         return;
     }
+}
+
+// One spot per line: the level, then where it is in centimeters
+std::vector<Vec3> GameModeManager::marked_spots(const std::string& level) const {
+    std::vector<Vec3> out;
+    if (arena_spots_file_.empty() || level.empty()) return out;
+    std::ifstream in(arena_spots_file_);
+    for (std::string line; out.size() < kMaxMarkedSpots && std::getline(in, line);) {
+        std::istringstream words(line);
+        std::string at;
+        Vec3 spot;
+        if (words >> at >> spot.x >> spot.y >> spot.z && at == level &&
+            std::isfinite(spot.x) && std::isfinite(spot.y) && std::isfinite(spot.z)) {
+            out.push_back(spot);
+        }
+    }
+    return out;
+}
+
+bool GameModeManager::save_marked_spots(const std::string& level, const std::vector<Vec3>& spots) const {
+    std::string text;
+    {
+        std::ifstream in(arena_spots_file_);
+        for (std::string line; std::getline(in, line);) {
+            std::istringstream words(line);
+            std::string at;
+            if (words >> at && at != level) text += line + '\n';
+        }
+    }
+    char line[96];
+    for (const Vec3& s : spots) {
+        std::snprintf(line, sizeof(line), "%s %.0f %.0f %.0f\n", level.c_str(), s.x, s.y, s.z);
+        text += line;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(arena_spots_file_).parent_path(), ec);
+    std::ofstream out(arena_spots_file_, std::ios::trunc);
+    out << text;
+    out.flush();
+    return out.good();
+}
+
+std::vector<Vec3> GameModeManager::map_spots(EngineAdapter* adapter, const std::string& level) const {
+    std::vector<Vec3> marked = marked_spots(level);
+    return marked.size() >= 2 ? marked : read_map_spots(adapter);
+}
+
+void GameModeManager::mark_spot(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& what) {
+    const auto tell = [&](const std::string& text) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] " + text);
+    };
+    const std::uint8_t me = net.local_global_index();
+    const std::string level = net.session().network_players()[me].level_code;
+    if (net.role() != NetworkRole::Host) return tell("Only the host can mark spots.");
+    if (arena_spots_file_.empty()) return tell("Spots can't be saved here.");
+    if (net.dedicated_server() || !net.has_player_state(me) || level.empty()) return tell("Go into a level first.");
+    std::vector<Vec3> spots = marked_spots(level);
+    if (what == "undo") {
+        if (!spots.empty()) spots.pop_back();
+    } else if (what == "clear") {
+        spots.clear();
+    } else if (!what.empty()) {
+        return tell("Use /markspot, /markspot undo or /markspot clear.");
+    } else {
+        const Vec3 here = net.latest_player_state(me).position;
+        if (spots.size() >= kMaxMarkedSpots) return tell("This map already has " + std::to_string(kMaxMarkedSpots) + " spots.");
+        for (const Vec3& s : spots) {
+            if (distance_3d(s, here) < kMarkedSpotGap) return tell("Too close to another spot. Move at least 6.5 m away.");
+        }
+        spots.push_back(here);
+    }
+    if (!save_marked_spots(level, spots)) return tell("Couldn't save the spots.");
+    tell(WorldRegistry::short_label(level) + ": " + std::to_string(spots.size()) + (spots.size() == 1 ? " spot marked." : " spots marked.") +
+         (spots.size() < 2 ? " Modes use yours once there are 2." : ""));
 }
 
 // Which bosses a run had, such as "0123456". Times only compare between the same ones.

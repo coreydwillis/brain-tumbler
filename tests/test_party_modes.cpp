@@ -1270,6 +1270,48 @@ void test_boss_rush_options(Lobby& lobby) {
 // Everyone at a mode's own spot, or far away from everything
 void put(Lobby& lobby, std::size_t i, const Vec3& at) { lobby.game[i].state.position = at; }
 
+void test_marked_spots(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    auto& game = lobby.game[0];
+    GameModeManager gm;
+    const auto file = std::filesystem::temp_directory_path() / "psycoop_spots_test" / "arena-spots.txt";
+    std::filesystem::remove_all(file.parent_path());
+    lobby.spread_out();
+    const std::string level = game.level;
+    const std::string scanned = game.spots;
+    game.spots = "1,2,3;4000,5,6;8000,8,9";
+    const auto mark_at = [&](float x, const char* command = "/markspot") {
+        game.state.position = Vec3{x, 20.0f, -30.0f};
+        lobby.run(3);
+        gm.handle_chat_command(host, &game, command);
+    };
+    mark_at(500.0f);                                    // nowhere to save it
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    gm.set_arena_spots_file(file.string());
+    mark_at(500.0f);
+    REQUIRE(gm.map_spots(&game, level).size() == 3);    // one isn't enough to play with
+    mark_at(600.0f);                                    // too close to the first
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    mark_at(2500.0f);
+    REQUIRE(gm.map_spots(&game, level).size() == 2);
+    REQUIRE(gm.map_spots(&game, level)[1].x == 2500.0f && gm.map_spots(&game, level)[1].z == -30.0f);
+    REQUIRE(gm.map_spots(&game, "ELSE").size() == 3);   // other maps keep the scan
+    GameModeManager later;                              // kept for the next session
+    later.set_arena_spots_file(file.string());
+    REQUIRE(later.map_spots(&game, level).size() == 2);
+    gm.handle_chat_command(lobby.net[1], &lobby.game[1], "/markspot clear");   // guests can't
+    REQUIRE(gm.map_spots(&game, level).size() == 2);
+    mark_at(0.0f, "/markspot undo");
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    mark_at(5000.0f);
+    REQUIRE(gm.map_spots(&game, level).size() == 2);
+    mark_at(0.0f, "/markspot clear");
+    REQUIRE(gm.map_spots(&game, level).size() == 3);
+    game.spots = scanned;
+    std::filesystem::remove_all(file.parent_path());
+    lobby.spread_out();
+}
+
 void test_capture_brain(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
@@ -1697,6 +1739,7 @@ int main() {
     test_sight_and_floating_race(lobby);
     test_laps_and_late_joiners(lobby);
     test_scavenger_hunt(lobby);
+    test_marked_spots(lobby);
     test_boss_rush_options(lobby);   // last: its many warps use up the host's limit on level changes
     std::puts("party modes ok");
     return 0;

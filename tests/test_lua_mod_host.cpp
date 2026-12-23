@@ -330,6 +330,7 @@ int main() {
             assert(psy_get_merit_count(0) == 1, "1 merit unlocked")
             assert(psy_award_merit(0, "not_a_real_merit") == false, "unknown merit rejected")
             assert(psy_get_gravity() == 100 and psy_get_speed() == 100 and psy_get_scale() == 100)
+            assert(type(psy_map_spots()) == "table")
             assert(psy_is_one_hit_ko() == false)
             assert(psy_set_gravity(50) == true and psy_get_gravity() == 50)
             assert(psy_set_speed(150) == true and psy_get_speed() == 150)

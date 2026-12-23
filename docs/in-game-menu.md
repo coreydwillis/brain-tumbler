@@ -141,7 +141,7 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 - The ping to each room's host in the online list, which needs a server change ([#140](https://github.com/coreydwillis/brain-tumbler/issues/140))
 - Hiding controller buttons from the game on macOS while a panel is open ([#139](https://github.com/coreydwillis/brain-tumbler/issues/139))
 - The other launcher options listed in [#155](https://github.com/coreydwillis/brain-tumbler/issues/155)
-- Dedicated servers ([#142](https://github.com/coreydwillis/brain-tumbler/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
+- Starting a [dedicated server](dedicated-server.md) from the menu. The Host door always starts a room where you play, so a dedicated server starts with a command
 
 ## How It Works
 

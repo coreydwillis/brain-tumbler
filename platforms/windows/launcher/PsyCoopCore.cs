@@ -34,6 +34,7 @@ namespace PsyCoopDX
         public bool RelayOnly;
         public bool DedicatedHost;
         public bool DedicatedServer;
+        public string ServerFile = ""; // server.ini, which the game reads over everything else
         public bool PublicListing = true;
         public bool PlayOnline; // menu mode: Host starts online
         public string Password = "";
@@ -1119,7 +1120,7 @@ namespace PsyCoopDX
             return env;
         }
 
-        public static void Launch(LaunchOptions opts)
+        public static Process Launch(LaunchOptions opts)
         {
             var gameDir = (opts.GameDir ?? "").Trim();
             if (!IsValidGameDir(gameDir))
@@ -1266,6 +1267,7 @@ namespace PsyCoopDX
             if (opts.RelayOnly) psi.EnvironmentVariables["PSYCOOP_RELAY_ONLY"] = "1";
             if (opts.DedicatedHost) psi.EnvironmentVariables["PSYCOOP_DEDICATED_HOST"] = "1";
             if (opts.DedicatedServer) psi.EnvironmentVariables["PSYCOOP_DEDICATED_SERVER"] = "1";
+            psi.EnvironmentVariables["PSYCOOP_SERVER_FILE"] = opts.ServerFile ?? "";
             psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
             // An invite can carry the password too, so the file gets it without one
             psi.EnvironmentVariables["PSYCOOP_JOIN"] = SanitizeIniValue(ExtractShareInvite(opts.JoinInvite ?? ""), MaxInvite);
@@ -1286,6 +1288,7 @@ namespace PsyCoopDX
             {
                 try { proc.ProcessorAffinity = (IntPtr)3; } catch (Exception) { }
             }
+            return proc;
         }
 
         public static int RemoveModFromGameDir(string gameDir)

@@ -147,6 +147,12 @@ To keep a setting, change it before hosting in **Host > Rules**.
 
 Distances are in game units, with 100 to a metre.
 
+### Your Own Spots
+
+King of the Mind, Mental Race and Capture the Brain place their beacons, checkpoints and jars around a map's collectibles, and on some maps that's an odd place. To choose the places yourself, host a game, stand somewhere good and send `/markspot`. Do it at least twice on a map, up to 12 times. From then on your spots are used there, whenever you host. Mental Race needs at least four, each 6 m from the start.
+
+They're kept in `arena-spots.txt`, in the same folder as the Co-op saves, one per line: the level, then x, y and z. You can copy lines from a friend's file.
+
 ### Teams
 
 King of the Mind, Psychic Crown and Bounty Hunt can be played in red and blue teams. Turn on **Red and Blue Teams** in the mode's settings. The next round starts in teams. Dodgeball starts in teams unless you turn them off, and Capture the Brain is always played in teams.
@@ -403,6 +409,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/save` - Save current Co-op Campaign team progress to the active save slot (Host)
 - `/freeroam [on|off]` - Toggle Co-op Free-Roam Override to unlock gated areas and the Hub Psychic Warp Portal (Host)
 - `/hidetime <5-120>` / `/roundtime <30-600>` - Customize Hide & Seek hiding countdown or competitive round length in seconds (Host)
+- `/markspot` / `/markspot undo` / `/markspot clear` - Save where you stand as a good spot on this map, take back the last one, or remove them all (Host). See [Your Own Spots](#your-own-spots)
 - `/seekers <1|2|3>` / `/caughtjoin [on|off]` / `/seekermap <world>` - Customize starting seekers, whether caught Hiders become Seekers, and the Seeker Start Map (Host)
 - `/invite` - Display your active Online Room Code or LAN UDP port and player count
 - `/mods` / `/reloadmods` - List or live hot-reload sandboxed Lua 5.4 community mods

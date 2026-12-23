@@ -146,6 +146,8 @@ public struct CoopLaunchConfig: Sendable {
     /// Menu mode only: an invite or psycoop:// link the game joins once its menu loads
     public var joinInvite = ""
     public var checkedUpdates = false
+    /// server.ini for a dedicated server, which the game reads over everything else
+    public var serverFile = ""
     public var serverName: String
     public var lobbyPassword: String
     public var relayOnly = false
@@ -1525,6 +1527,7 @@ public enum GameLauncher {
         env["PSYCOOP_COMPACT_HUD"] = config.compactHud ? "1" : "0"
         env["PSYCOOP_DEDICATED_HOST"] = config.dedicatedHost ? "1" : "0"
         env["PSYCOOP_DEDICATED_SERVER"] = config.dedicatedServer ? "1" : "0"
+        env["PSYCOOP_SERVER_FILE"] = config.serverFile
         env["PSYCOOP_SERVER_CONSOLE"] = "" // only psycoopdx-server (Linux) uses a console folder
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"

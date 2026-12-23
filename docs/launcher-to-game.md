@@ -43,7 +43,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Enemy Damage, Health, Speed; Gravity; Player Speed; Character Scale | Host > Rules |
 | Round Length, Hiding Countdown, Starting Seekers, Caught Hiders Join Seekers, Seeker Starting Map, Tag Shield, Target Score | Host > Rules, for the modes they apply to |
 | Always-On Host Mode | Host > Rules > Always-On Host |
-| Dedicated Server (host doesn't play) | **Not in the game yet** ([#142](https://github.com/coreydwillis/brain-tumbler/issues/142)). `psycoopdx-server` on Linux still runs one |
+| Dedicated Server (host doesn't play) | Started with a command. See [Dedicated Server](dedicated-server.md) |
 
 ## Join
 

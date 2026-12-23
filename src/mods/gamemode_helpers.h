@@ -43,6 +43,9 @@ inline bool inside_marker(const Vec3& pos, const Vec3& marker, float radius) {
     return dx * dx + dz * dz <= radius * radius && std::fabs(pos.y - marker.y) <= std::max(radius, 400.0f);
 }
 
+inline constexpr std::size_t kMaxMarkedSpots = 12;
+inline constexpr float kMarkedSpotGap = 650.0f; // the map scan keeps its spots this far apart too
+
 inline std::vector<Vec3> read_map_spots(EngineAdapter* adapter) {
     std::vector<Vec3> spots;
     if (!adapter) return spots;

@@ -310,6 +310,11 @@ public:
     static void pick_chaos_choice(CoopNetworkManager& net, int choice);   // 0 is normal rules
     // Where the best Boss Rush times are kept. None are without it.
     void set_boss_times_file(std::string path) { boss_times_file_ = std::move(path); }
+    // Where the host's /markspot spots are kept. None can be marked without it.
+    void set_arena_spots_file(std::string path) { arena_spots_file_ = std::move(path); }
+    // Good places on a map for beacons, checkpoints and jars: the ones the host marked if there are at
+    // least two, otherwise the ones found around the map's collectibles
+    std::vector<Vec3> map_spots(EngineAdapter* adapter, const std::string& level) const;
     GameMode pick_random_party_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void set_party_playlist(CoopNetworkManager& net, EngineAdapter* adapter, bool enabled, bool with_chaos = false);
     GameMode advance_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, bool auto_start = true);
@@ -533,6 +538,10 @@ private:
     int boss_rush_lives_ = 0;
     std::array<bool, kMaxPlayers> boss_rush_downed_{};
     std::string boss_times_file_;
+    std::string arena_spots_file_;
+    std::vector<Vec3> marked_spots(const std::string& level) const;
+    bool save_marked_spots(const std::string& level, const std::vector<Vec3>& spots) const;
+    void mark_spot(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& what);
     int boss_rush_defeated_ = 0;
     float boss_rush_elapsed_sec_ = 0.0f;
     float boss_rush_stage_elapsed_sec_ = 0.0f;

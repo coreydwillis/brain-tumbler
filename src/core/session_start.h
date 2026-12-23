@@ -114,6 +114,7 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         const GameMode initial_mode = s.gamemode.current_mode(s.net);
         if (const auto saves = CoopSaveStore::default_saves_dir(); !saves.empty()) {
             s.gamemode.set_boss_times_file((saves / "boss-rush-times.txt").string());
+            s.gamemode.set_arena_spots_file((saves / "arena-spots.txt").string());
         }
         for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
             const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(i)];
