@@ -69,7 +69,10 @@ enum PsyCoopDXMain {
         // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
         // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
         // installs it.
-        let checkUpdates = join == nil && !discordLaunch && chosenGame == nil
+        // Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
+        let bundled = Starter.isPartOfBrainTumbler
+        if bundled { Starter.forgetUpdateStatus() }
+        let checkUpdates = !bundled && join == nil && !discordLaunch && chosenGame == nil
         if checkUpdates && Starter.updateIfWanted() { exit(0) }
         let launched: Result<Process, Error> = {
             switch selection.engine {

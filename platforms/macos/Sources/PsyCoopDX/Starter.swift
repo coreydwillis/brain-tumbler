@@ -114,6 +114,16 @@ enum Starter {
         return box.value
     }
 
+    /// Whether this copy is the one inside Brain Tumbler.app
+    static var isPartOfBrainTumbler: Bool {
+        Bundle.main.bundleURL.deletingLastPathComponent().path.hasSuffix(".app/Contents/Helpers")
+    }
+
+    /// The in-game menu would otherwise offer an update that an older, separate PsyCoopDX found
+    static func forgetUpdateStatus() {
+        try? FileManager.default.removeItem(at: settingsDir.appendingPathComponent("update-status.ini"))
+    }
+
     /// Checks for an update, and installs it only when the player asked for that version in the
     /// game. True when the updated app has been started, so this copy should exit.
     static func updateIfWanted() -> Bool {

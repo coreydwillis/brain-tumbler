@@ -32,9 +32,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(sed -nE 's/^project\(psycoopdx VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
-          if [ -z "$VERSION" ]; then
-            echo "::error::Couldn't read the version from CMakeLists.txt."
+          PRODUCT=psychonauts-launcher/platforms/shared/product.json
+          VERSION=$(jq -r .version "$PRODUCT")
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Couldn't read the version from $PRODUCT."
             exit 1
           fi
           TAG="v$VERSION"
@@ -55,18 +56,15 @@ jobs:
           bad=0
           check() {
             if [ "$2" != "$VERSION" ]; then
-              echo "::error file=$1::$1 says ${2:-nothing}, but CMakeLists.txt says $VERSION."
+              echo "::error file=$1::$1 says ${2:-nothing}, but product.json says $VERSION."
               bad=1
             fi
           }
-          check launcher/psycoopdx_launcher/__init__.py "$(sed -nE 's/^VERSION = "([^"]+)"/\1/p' launcher/psycoopdx_launcher/__init__.py)"
-          check launcher/psycoopdx_launcher/__init__.py "$(sed -nE 's/^TAG_VERSION = "v([^"]+)"/\1/p' launcher/psycoopdx_launcher/__init__.py)"
-          check packaging/arch/PKGBUILD "$(sed -nE 's/^pkgver=(.+)/\1/p' packaging/arch/PKGBUILD)"
-          check packaging/io.github.coreydwillis.PsyCoopDX.metainfo.xml \
-            "$(grep -m1 -oE '<release version="[^"]+"' packaging/io.github.coreydwillis.PsyCoopDX.metainfo.xml | sed -E 's/.*"(.*)"/\1/')"
+          check psychonauts-launcher/psychonauts_launcher/__init__.py "$(sed -nE 's/^VERSION = "([^"]+)"/\1/p' psychonauts-launcher/psychonauts_launcher/__init__.py)"
           [ "$bad" = 0 ] || exit 1
-          LATEST=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
-          if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$TAG" | sort -V | tail -1)" != "$TAG" ]; then
+          # sort -V puts v2.0.0~beta.1 before v2.0.0, as it should be
+          LATEST=$(git tag --list 'v[0-9]*' | sed 's/-/~/' | sort -V | tail -1 | sed 's/~/-/')
+          if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$TAG" | sed 's/-/~/' | sort -V | tail -1)" != "$(echo "$TAG" | sed 's/-/~/')" ]; then
             echo "::error::$TAG is older than the newest release, $LATEST."
             exit 1
           fi
@@ -80,7 +78,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "psycoopdx $TAG" "$GITHUB_SHA"
+          git tag -a "$TAG" -m "Brain Tumbler $TAG" "$GITHUB_SHA"
           git push origin "refs/tags/$TAG"
 
       # A tag pushed with GITHUB_TOKEN doesn't start other workflows, so start

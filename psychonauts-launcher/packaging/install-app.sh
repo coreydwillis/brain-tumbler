@@ -31,7 +31,8 @@ cp LICENSE "$files/share/licenses/$id/"
 if [ -f "THIRD_PARTY_NOTICES.md" ]; then
     cp THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
 fi
-cp "packaging/$id.desktop" "$files/share/applications/"
+cp "packaging/$id.desktop" "packaging/$id.Multiplayer.desktop" "$files/share/applications/"
+sh ../packaging/stage-multiplayer.sh "$files"
 cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
 cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
 if [ -f "packaging/psychonauts-launcher-256.png" ]; then
