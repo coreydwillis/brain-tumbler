@@ -83,7 +83,7 @@ namespace PsychonautsLauncher
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
-        ToggleSwitch tgFixBugs, tgShowFixes, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
+        ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
         InkLabel lblFixBugs;
         readonly List<Control> bugFixCards = new List<Control>();
         readonly List<Control> belowBugFixes = new List<Control>();
@@ -815,8 +815,6 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Fix Known Bugs", "Fixes mistakes in the original game", out tgFixBugs);
             lblFixBugs = page.Controls[page.Controls.Count - 1].Controls.OfType<InkLabel>().Last();
             tgFixBugs.CheckedChanged += (o, e) => SetAllBugFixes();
-            y = AddToggleRow(page, y, "Show All Fixes", "Pick the fixes one by one", out tgShowFixes);
-            tgShowFixes.CheckedChanged += (o, e) => RefreshBugFixes();
             int firstFix = page.Controls.Count;
             y = AddToggleRow(page, y, "Raz Speaks His Own Lines", "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him", out tgRazLines);
             y = AddToggleRow(page, y, "Boyd's Missing Replies", "Boyd answers when Raz shows him the hedge trimmers or Lili's bracelet", out tgBoydItems);
@@ -852,8 +850,9 @@ namespace PsychonautsLauncher
             lblFixBugs.Text = on > 0 && on < total
                 ? on + " of " + total + " fixes are on"
                 : "Fixes " + total + " mistakes in the original game";
-            if (bugFixesShown == tgShowFixes.Checked) return;
-            bugFixesShown = tgShowFixes.Checked;
+            bool showIndividual = !tgFixBugs.Checked;
+            if (bugFixesShown == showIndividual) return;
+            bugFixesShown = showIndividual;
             int height = bugFixCards.Count * 64;
             foreach (var card in bugFixCards) card.Visible = bugFixesShown;
             foreach (var control in belowBugFixes) control.Top += bugFixesShown ? height : -height;
@@ -999,8 +998,7 @@ namespace PsychonautsLauncher
             tgBoydItems.Checked = st.Fixes.FixBoydItems;
             tgFredProps.Checked = st.Fixes.FixFredProps;
             tgCleaverFire.Checked = st.Fixes.FixCleaverFire;
-            // Don't hide a mix of fixes that are on and off.
-            if (BugFixes.Any(fix => fix.Checked) && !BugFixes.All(fix => fix.Checked)) tgShowFixes.Checked = true;
+            RefreshBugFixes();
             tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;

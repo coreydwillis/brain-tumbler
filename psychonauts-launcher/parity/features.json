@@ -448,7 +448,7 @@
         ],
         [
           "psychonauts_launcher/ui/window.py",
-          "Show All Fixes"
+          "Fix Known Bugs"
         ],
         [
           "psychonauts_launcher/ui/window.py",
@@ -478,7 +478,7 @@
         ],
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
-          "Show All Fixes"
+          "Fix Known Bugs"
         ],
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
@@ -508,7 +508,7 @@
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",
-          "Show All Fixes"
+          "Fix Known Bugs"
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",

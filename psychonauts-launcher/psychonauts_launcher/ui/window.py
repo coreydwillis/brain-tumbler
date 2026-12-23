@@ -878,9 +878,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.fix_bugs_row = Adw.SwitchRow(title="Fix Known Bugs", sensitive=self.has_graphics_mod)
         self.fix_bugs_row.connect("notify::active", lambda *_: self._set_all_bug_fixes())
         bugs_group.add(self.fix_bugs_row)
-        self.show_fixes_row = Adw.SwitchRow(title="Show All Fixes", subtitle="Pick the fixes one by one.")
-        self.show_fixes_row.connect("notify::active", lambda *_: self._refresh_bug_fixes())
-        bugs_group.add(self.show_fixes_row)
         self.raz_lines_row = self._add_tweak_row(
             bugs_group,
             "Raz Speaks His Own Lines",
@@ -1498,9 +1495,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.items_row.set_active(g.unlock_items)
             for name, row in self.bug_fix_rows.items():
                 row.set_active(getattr(f, name))
-            # Don't hide a mix of fixes that are on and off
-            if 0 < sum(getattr(f, name) for name in self.bug_fix_rows) < len(self.bug_fix_rows):
-                self.show_fixes_row.set_active(True)
             self._refresh_bug_fixes()
 
             self._refresh_binding_rows()
@@ -1679,7 +1673,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         else:
             self.fix_bugs_row.set_subtitle(f"Fixes {total} mistakes in the original game.")
         for row in self.bug_fix_rows.values():
-            row.set_visible(self.show_fixes_row.get_active())
+            row.set_visible(on != total)
 
     def _set_all_bug_fixes(self) -> None:
         if self._loading:

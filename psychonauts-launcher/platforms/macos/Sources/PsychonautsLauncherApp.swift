@@ -1853,7 +1853,6 @@ struct ContentView: View {
     @State private var modBusy = false
     @State private var askInstallMod = false
     @State private var askReset: SettingsReset?
-    @State private var showAllFixes = false
     @State private var profilesFound = 0
     @State private var profileNames: [String] = []
     @State private var toastMessage: String? = nil
@@ -2601,8 +2600,7 @@ struct ContentView: View {
     private var fixesTabSections: some View {
         Section {
             toggle("Fix Known Bugs", bugFixStatus, isOn: $fixes.allBugFixes)
-            toggle("Show All Fixes", "Pick the fixes one by one.", isOn: $showAllFixes)
-            if showAllFixes {
+            if !fixes.allBugFixes {
                 toggle("Raz Speaks His Own Lines",
                        "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him.",
                        isOn: $fixes.fix_raz_lines)
@@ -2831,8 +2829,6 @@ struct ContentView: View {
         controls = loaded.controls
         enhancedGraphics = loaded.enhancedGraphics
         gameplay = loaded.gameplay
-        // Don't hide a mix of fixes that are on and off
-        if fixes.bugFixesOn > 0 && !fixes.allBugFixes { showAllFixes = true }
         gameDir = loaded.gameDir
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
