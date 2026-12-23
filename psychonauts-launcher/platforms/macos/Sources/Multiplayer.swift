@@ -45,7 +45,7 @@ enum Multiplayer {
 
     /// Downloads the disk image, checks it against the SHA-256 GitHub published for it and installs the app.
     static func install(_ release: ReleaseUpdate) async throws {
-        guard release.canSelfInstall, MacLauncherCore.isTrustedGitHubURL(release.assetURL) else {
+        guard release.hasInstaller, MacLauncherCore.isTrustedGitHubURL(release.assetURL) else {
             throw Failure("No \(modName) download was found for macOS.")
         }
         guard !release.sha256.isEmpty else {

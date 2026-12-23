@@ -504,9 +504,12 @@ struct ReleaseUpdate: Equatable {
     let assetURL: String
     let sha256: String
 
-    var canSelfInstall: Bool {
+    var hasInstaller: Bool {
         !assetURL.isEmpty && assetName.lowercased().hasSuffix(".dmg")
-            && sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
+    }
+
+    var canSelfInstall: Bool {
+        hasInstaller && sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
     }
 }
 

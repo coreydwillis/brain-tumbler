@@ -201,7 +201,8 @@ namespace PsychonautsLauncher
         public string AssetName = "";
         public string Sha256 = "";
         public long Size = 0;
-        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
+        public bool HasInstaller { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
+        public bool CanSelfInstall { get { return HasInstaller && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
     }
 
     sealed class LoadedState

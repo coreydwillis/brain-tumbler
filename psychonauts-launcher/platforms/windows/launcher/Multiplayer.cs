@@ -74,7 +74,7 @@ namespace PsychonautsLauncher
         // Returns once PsyCoopDX is installed.
         public static void Install(ReleaseUpdateInfo release)
         {
-            if (release == null || !release.CanSelfInstall || !LauncherCore.IsTrustedUrl(release.AssetUrl))
+            if (release == null || !release.HasInstaller || !LauncherCore.IsTrustedUrl(release.AssetUrl))
                 throw new InvalidOperationException("No " + ModName + " installer was found for Windows.");
             if (!Regex.IsMatch(release.Sha256 ?? "", "^[0-9a-f]{64}$"))
                 throw new InvalidOperationException("GitHub didn't list a checksum for the " + ModName + " installer, so it wasn't downloaded.");
