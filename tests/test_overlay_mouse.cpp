@@ -206,6 +206,23 @@ void test_pads() {
     xinput.apply(false, packet, pad);
     PSY_CHECK(pad.buttons == 0x0010);
 
+    // The second stick of the quick menu's shortcut never reaches the game, before the menu has opened
+    pad.buttons = 0x0040;
+    xinput.apply(false, packet, pad);
+    PSY_CHECK(pad.buttons == 0x0040);
+    pad.buttons = 0x00C0;
+    PSY_CHECK((XInputFilter::read(pad) & kPadSticks) != 0);
+    xinput.apply(false, packet, pad);
+    PSY_CHECK(pad.buttons == 0x0040);
+    pad.buttons = 0x00C0;
+    xinput.apply(true, packet, pad);
+    PSY_CHECK(pad.buttons == 0x0040);
+    pad.buttons = 0;
+    xinput.apply(true, packet, pad);
+    pad.buttons = 0x0080;
+    xinput.apply(false, packet, pad);
+    PSY_CHECK(pad.buttons == 0x0080);
+
     // SDL 1.2: one button at a time, and axes that rest at -32768
     PadButtonFilter buttons;
     PSY_CHECK(buttons.apply_one(false, 7, true) && buttons.apply_one(true, 7, true) && !buttons.apply_one(true, 0, true));

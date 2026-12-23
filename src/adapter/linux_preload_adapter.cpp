@@ -288,6 +288,19 @@ static std::uint8_t real_joy_hat(void* joystick, int hat) {
     return fn && hats && hat < hats(joystick) ? fn(joystick, hat) : 0;
 }
 
+// Both sticks pressed in, which opens the quick menu. Buttons 9 and 10 on the Linux Xbox driver.
+static bool both_sticks_in(void* joystick) {
+    return real_joy_button(joystick, 9) && real_joy_button(joystick, 10);
+}
+// The press that completes the shortcut is hidden from the game, even though the menu isn't open yet.
+static bool hide_stick_event(const std::uint8_t* event) {   // SDL_JOYBUTTONDOWN: type, which, button, state
+    if (event[0] != 10 || (event[2] != 9 && event[2] != 10)) return false;
+    for (const auto& pad : linux_pads()) {
+        if (pad.joystick && both_sticks_in(pad.joystick)) return true;
+    }
+    return false;
+}
+
 // What the game's controllers hold now. Buttons 0 to 3 are A, B, X and Y, as in the game's own list.
 static std::uint32_t read_linux_pads() {
     std::uint32_t out = 0;
@@ -298,8 +311,7 @@ static std::uint32_t read_linux_pads() {
         for (int i = 0; i < 4; ++i) {
             if (real_joy_button(pad.joystick, i)) out |= kFace[i];
         }
-        // The sticks' own buttons, in the order the Linux Xbox driver reports them
-        if (real_joy_button(pad.joystick, 9) && real_joy_button(pad.joystick, 10)) out |= kPadSticks;
+        if (both_sticks_in(pad.joystick)) out |= kPadSticks;
     }
     return out;
 }
@@ -1148,7 +1160,8 @@ extern "C" int SDL_PollEvent(void* event) {
     if (!psycoop_in_game()) return found;
     while (found && event &&
            (psycoop::filter_sdl12_event(psycoop::overlay_mouse(), static_cast<const std::uint8_t*>(event)) ||
-            psycoop::filter_sdl12_pad_event(psycoop::overlay_mouse().capturing(), static_cast<const std::uint8_t*>(event)))) {
+            psycoop::filter_sdl12_pad_event(psycoop::overlay_mouse().capturing(), static_cast<const std::uint8_t*>(event)) ||
+            psycoop::hide_stick_event(static_cast<const std::uint8_t*>(event)))) {
         found = real_poll(event);
     }
     return found;
@@ -1194,7 +1207,8 @@ extern "C" std::uint8_t SDL_JoystickGetButton(void* joystick, int button) {
     const std::uint8_t down = psycoop::real_joy_button(joystick, button);
     auto* pad = psycoop::find_linux_pad(joystick);
     if (!pad || button < 0 || button >= 32) return down;
-    return pad->buttons.apply_one(psycoop::overlay_mouse().capturing(), static_cast<unsigned>(button), down != 0) ? 1 : 0;
+    const bool shortcut = (button == 9 || button == 10) && psycoop::both_sticks_in(joystick);
+    return pad->buttons.apply_one(shortcut || psycoop::overlay_mouse().capturing(), static_cast<unsigned>(button), down != 0) ? 1 : 0;
 }
 
 extern "C" std::int16_t SDL_JoystickGetAxis(void* joystick, int axis) {
