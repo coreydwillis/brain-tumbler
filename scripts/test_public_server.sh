@@ -34,16 +34,30 @@ for _ in $(seq 30); do
     sleep 1
 done
 if [ -n "$code" ]; then
-    # Search the list for this room's code, so nobody else's room is ever joined:
-    # down to Search, Enter, the code, Enter, then down past Show and Sort to the only room left
-    keys=240:274,250:274,260:13
+    # Search the list for this room's code, so nobody else's room is ever joined
+    if [[ $(flatpak info --user "$app" | sed -n 's/^ *Version: *//p') == 2.0.* ]]; then
+        # 2.0 has the games at the bottom: down to Search, then down past Show and Sort to the only room left
+        keys=240:274,250:274
+        to_room=(274 274 274)
+    else
+        # Up from the top row to Search, past Back, Help, Sort and Show, then up past Join by Code to the only room left
+        keys=210:273,220:273,230:273,240:273,250:273
+        to_room=(273 273)
+    fi
+    keys+=,260:13
     at=280
     for ((i = 0; i < ${#code}; i++)); do
         char=${code:i:1}
         keys+=,$at:$(printf %d "'${char,,}")
         at=$((at + 10))
     done
-    keys+=,$at:13,$((at + 20)):274,$((at + 30)):274,$((at + 40)):274,$((at + 60)):13
+    keys+=,$at:13
+    at=$((at + 20))
+    for key in "${to_room[@]}"; do
+        keys+=,$at:$key
+        at=$((at + 10))
+    done
+    keys+=,$((at + 10)):13
     play join 1 "$keys" 1200
 fi
 wait

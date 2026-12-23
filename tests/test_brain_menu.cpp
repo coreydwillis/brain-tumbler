@@ -1643,6 +1643,20 @@ void test_join_browser() {
     }
     PSY_CHECK(p.list.shortcuts[1] == "OTHER VERSION");
     PSY_CHECK(p.list.items[2] == "Join by Code");
+    // The cursor stays on a row below the games as they come and go
+    for (const char* row : {"Join by Code", "Help", "Back"}) {
+        const auto selected = [&] { return p.list.items[static_cast<std::size_t>(p.list.selected_index)]; };
+        while (selected() != row) p.press(&OverlayKeySnapshot::down);
+        for (int i = 0; i < 400 && p.list.items.size() == 5; ++i) p.frames(1); // the game stops being announced
+        PSY_CHECK(p.list.items.size() == 4 && selected() == row);
+        for (int i = 0; i < 40 && p.list.items.size() == 4; ++i) {
+            PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            p.frames(2);
+        }
+        PSY_CHECK(p.list.items.size() == 5 && selected() == row);
+    }
+    while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.empty() && p.list.subtitle.find("older version") != std::string::npos);
