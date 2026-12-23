@@ -130,7 +130,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 `.github/workflows/launcher.yml`, at the top of the repository, runs when the launcher or `shared/` changes:
 
 - **Tests:** the unit tests on Windows and Linux, the gameplay script in Lua 4.0, and `scripts/check_parity.py`.
-- **Builds:** the Windows Setup, with an update from the first beta and a silent uninstall, the macOS app, and the Flatpak manifest.
+- **Builds:** the Windows Setup, with an update from 2.0.0 and a silent uninstall, the macOS app, and the Flatpak manifest.
 - **Starting the game:** the installed Windows and macOS apps with a stand-in game. CI Build does the same with the Linux `.deb`.
 - **Pictures:** each tab on all three systems, in light and dark.
 
