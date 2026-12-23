@@ -25,6 +25,7 @@ constexpr float kSnapshotPeriodSec = 1.0f / 30.0f;
 constexpr float kKeepAlivePeriodSec = 1.0f;
 constexpr float kLanBeaconPeriodSec = 1.5f;
 constexpr float kRelayHeartbeatPeriodSec = 5.0f;
+constexpr float kRelayAnswerSec = 12.0f;   // three registrations, then say the server is silent
 constexpr float kHandshakeRetrySec = 0.5f;
 // A host that crashed keeps its room code for 30 seconds, and the next one has to wait for it.
 constexpr float kTakeoverRegisterSec = 45.0f;
@@ -1114,6 +1115,8 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_room_code_ = room_code;
     relay_host_name_ = relay_host;
     relay_registered_ = false;
+    relay_answered_ = false;
+    relay_unanswered_sec_ = 0.0f;
     relay_peer_resolved_ = false;
     relay_heartbeat_accum_ = kRelayHeartbeatPeriodSec;
 }
@@ -1712,23 +1715,16 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         return;
     }
 
-    if (role_ == NetworkRole::Host && relay_enabled_) {
-        relay_heartbeat_accum_ += std::max(0.0f, dt_seconds);
-        const bool waiting_for_code = took_over_ && !relay_registered_ && takeover_wait_sec_ < kTakeoverRegisterSec;
-        if (waiting_for_code) {
-            takeover_wait_sec_ += std::max(0.0f, dt_seconds);
-            if (takeover_wait_sec_ >= kTakeoverRegisterSec) {
-                // The last host is still there, so it was this player's connection that failed.
-                last_disconnect_reason_ = "Lost connection to the host";
-                cleanup_to_main_menu(adapter, "[psycoopdx] Lost connection to the host - returning to Main Menu", "AlertDefault");
-                return;
-            }
-        }
-        if (relay_heartbeat_accum_ >= (waiting_for_code ? 2.0f : kRelayHeartbeatPeriodSec)) {
-            relay_heartbeat_accum_ = 0.0f;
-            send_relay_register();
+    if (role_ == NetworkRole::Host && relay_enabled_ && waiting_for_code()) {
+        takeover_wait_sec_ += std::max(0.0f, dt_seconds);
+        if (takeover_wait_sec_ >= kTakeoverRegisterSec) {
+            // The last host is still there, so it was this player's connection that failed.
+            last_disconnect_reason_ = "Lost connection to the host";
+            cleanup_to_main_menu(adapter, "[psycoopdx] Lost connection to the host - returning to Main Menu", "AlertDefault");
+            return;
         }
     }
+    tick_relay_room(adapter, dt_seconds);
 
     // 3. Periodic heartbeat & RTT ping measurement + timeout eviction + ping/alert TTL decay
     keepalive_accum_ += dt_seconds;
@@ -1785,33 +1781,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             next_host_accum_ = 0.0f;
             choose_next_host();
         }
-        if (lan_broadcast_enabled_ && !relay_enabled_) {
-            lan_beacon_accum_ += dt_seconds;
-            if (lan_beacon_accum_ >= kLanBeaconPeriodSec) {
-                lan_beacon_accum_ = 0.0f;
-                DiscoveredLobby beacon;
-                beacon.game_port = transport_.local_port();
-                beacon.host_name = local_name_;
-                beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
-                // A dedicated server holds a slot but isn't a player, same as the relay listing
-                const bool dedicated = dedicated_server();
-                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers - (dedicated ? 1 : 0));
-                beacon.has_password = !password_hash_.empty();
-                beacon.server_name = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
-                std::uint8_t count = 0;
-                for (const auto& p : session_.network_players()) {
-                    if (p.connected) ++count;
-                }
-                beacon.player_count = (dedicated && count > 0) ? static_cast<std::uint8_t>(count - 1) : count;
-                if (auto gm = session_.global_sync_table().get("gamemode");
-                    gm && std::holds_alternative<std::string>(*gm)) {
-                    beacon.gamemode = std::get<std::string>(*gm);
-                } else {
-                    beacon.gamemode = "coop";
-                }
-                lan_discovery_.broadcast_lobby(beacon);
-            }
-        }
+        tick_lan_beacon(dt_seconds);
     }
 
     // 4. Check local level transitions
@@ -4373,6 +4343,134 @@ std::string CoopNetworkManager::unique_player_name(const std::string& name, std:
     }
 }
 
+// A player who took over the room is still waiting to be given its code
+bool CoopNetworkManager::waiting_for_code() const {
+    return took_over_ && !relay_registered_ && takeover_wait_sec_ < kTakeoverRegisterSec;
+}
+
+void CoopNetworkManager::tick_relay_room(EngineAdapter& adapter, float dt_seconds) {
+    if (role_ == NetworkRole::Host && relay_enabled_) {
+        relay_heartbeat_accum_ += std::max(0.0f, dt_seconds);
+        if (!relay_answered_ && relay_unanswered_sec_ >= 0.0f) {
+            relay_unanswered_sec_ += std::max(0.0f, dt_seconds);
+            if (relay_unanswered_sec_ >= kRelayAnswerSec) {
+                relay_unanswered_sec_ = -1.0f;
+                adapter.show_hud_message("[psycoopdx] PsyNet at " + relay_host_name_ + ":" +
+                                         std::to_string(relay_endpoint_.port) +
+                                         " isn't answering, so nobody can join online. Check PsyNet Server in Options.");
+            }
+        }
+        if (relay_heartbeat_accum_ >= (waiting_for_code() ? 2.0f : kRelayHeartbeatPeriodSec)) {
+            relay_heartbeat_accum_ = 0.0f;
+            send_relay_register();
+        }
+    }
+}
+
+void CoopNetworkManager::tick_lan_beacon(float dt_seconds) {
+    if (lan_broadcast_enabled_ && !relay_enabled_) {
+        lan_beacon_accum_ += dt_seconds;
+        if (lan_beacon_accum_ >= kLanBeaconPeriodSec) {
+            lan_beacon_accum_ = 0.0f;
+            DiscoveredLobby beacon;
+            beacon.game_port = transport_.local_port();
+            beacon.host_name = local_name_;
+            beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
+            // A dedicated server holds a slot but isn't a player, same as the relay listing
+            const bool dedicated = dedicated_server();
+            beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers - (dedicated ? 1 : 0));
+            beacon.has_password = !password_hash_.empty();
+            beacon.server_name = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
+            std::uint8_t count = 0;
+            for (const auto& p : session_.network_players()) {
+                if (p.connected) ++count;
+            }
+            beacon.player_count = (dedicated && count > 0) ? static_cast<std::uint8_t>(count - 1) : count;
+            if (auto gm = session_.global_sync_table().get("gamemode");
+                gm && std::holds_alternative<std::string>(*gm)) {
+                beacon.gamemode = std::get<std::string>(*gm);
+            } else {
+                beacon.gamemode = "coop";
+            }
+            lan_discovery_.broadcast_lobby(beacon);
+        }
+    }
+}
+
+namespace {
+// Stands in for the game while it isn't drawing, when its scripts can't be used. Keeps the messages for later.
+class QuietAdapter final : public EngineAdapter {
+public:
+    explicit QuietAdapter(std::vector<std::string>& messages) : messages_(messages) {}
+    bool initialize() override { return true; }
+    void shutdown() override {}
+    bool is_lua_ready() const override { return false; }
+    std::string get_current_level_code() const override { return {}; }
+    PlayerState read_local_player_state() const override { return {}; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return false; }
+    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+    void despawn_remote_puppet(std::uint8_t) override {}
+    void apply_saved_progression(const SavedProgression&) override {}
+    bool execute_game_lua(const std::string&) override { return false; }
+    void show_hud_message(const std::string& message) override { messages_.push_back(message); }
+
+private:
+    std::vector<std::string>& messages_;
+};
+} // namespace
+
+void CoopNetworkManager::tick_without_game(float dt_seconds) {
+    if (role_ == NetworkRole::Disconnected) return;
+    const float dt = std::max(0.0f, dt_seconds);
+    elapsed_sec_ += dt;
+    QuietAdapter quiet(pending_local_hud_);
+
+    // Players can join, and the ones already here aren't timed out. Everything else they send is
+    // dropped: what has to arrive is sent again until the game draws and answers it.
+    const auto receive = [&](const ReceivedDatagram& dgram) {
+        PacketReader r(dgram.payload.data(), dgram.payload.size());
+        const PacketHeader hdr = r.read_header();
+        if (!r.ok()) return;
+        if (role_ == NetworkRole::Client) {
+            if (connected_ && dgram.from == host_endpoint_) peer_last_heard_sec_[0] = elapsed_sec_;
+        } else if (hdr.type == PacketType::HandshakeHello) {
+            handle_datagram(dgram, quiet);
+        } else if (hdr.sender_global_index > 0 && hdr.sender_global_index < kMaxPlayers &&
+                   peer_endpoints_[hdr.sender_global_index] == dgram.from) {
+            peer_last_heard_sec_[hdr.sender_global_index] = elapsed_sec_;
+        }
+    };
+    ReceivedDatagram dgram;
+    for (int received = 0; received < 2048 && transport_.poll_receive(dgram); ++received) {
+        if (!relay_enabled_) {
+            receive(dgram);
+        } else if (dgram.from == relay_endpoint_) {
+            if (dgram.payload.size() >= 10 && std::memcmp(dgram.payload.data(), "PSYRELAY1|", 10) == 0) {
+                // For a client these can end the session, which needs the game
+                if (role_ == NetworkRole::Host) {
+                    handle_relay_control(std::string(dgram.payload.begin(), dgram.payload.end()), quiet);
+                }
+            } else {
+                psynet_.input(dgram.payload);
+            }
+        }
+    }
+    if (relay_enabled_) {
+        psynet_.tick();
+        while (psynet_.poll(dgram)) receive(dgram);
+    }
+    tick_relay_room(quiet, dt);
+    if (role_ == NetworkRole::Host) tick_lan_beacon(dt);
+    if (role_ == NetworkRole::Host || connected_) {
+        keepalive_accum_ += dt;
+        if (keepalive_accum_ >= kKeepAlivePeriodSec) {
+            keepalive_accum_ = 0.0f;
+            send_keepalive();
+        }
+        flush_channels(quiet, dt);
+    }
+}
+
 void CoopNetworkManager::send_relay_register() {
     if (!relay_enabled_ || relay_room_code_.empty()) return;
     int count = 0;
@@ -4422,6 +4520,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     }
     if (parts.size() < 2 || parts[0] != "PSYRELAY1") return;
     const std::string& cmd = parts[1];
+    relay_answered_ = true;
     if (cmd == "REGISTERED" && role_ == NetworkRole::Host && parts.size() >= 3) {
         if (relay_asked_) {
             // Lets the online list show how far this room is. Servers before 2.3 ignore it.
