@@ -53,7 +53,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import multiplayer, recomp  # noqa: E402
+from ..core import flatpak, multiplayer, recomp  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -1338,6 +1338,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     Adw.Toast.new("Multiplayer needs the original Linux version of Psychonauts. Choose its folder here first.")
                 )
                 return
+            if not self._flatpak_is_complete():
+                return
             self._save_from_ui()
             self._save_launcher_opts()
             self._save_controls_and_fixes()
@@ -2349,6 +2351,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
             return
+        if not self._flatpak_is_complete():
+            return
         try:
             proc = launch_psychonauts(
                 Path(gdir),
@@ -2537,39 +2541,48 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._show_update(f"Update failed: {err}", "Retry")
         return False
 
+    def _show_command(self, heading: str, body: str, command: str) -> None:
+        """Shows a command that has to run outside the sandbox, with a button that copies it."""
+        dlg = Adw.AlertDialog(heading=heading, body=f"{body}\n\n{command}")
+        dlg.add_response("close", "Close")
+        dlg.add_response("copy", "Copy Command")
+        dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("copy")
+
+        def on_response(_dialog, response: str) -> None:
+            if response == "copy":
+                display = Gdk.Display.get_default()
+                if display is not None:
+                    display.get_clipboard().set(command)
+                self.toast_overlay.add_toast(Adw.Toast.new("Copied. Paste it in Terminal."))
+
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _flatpak_is_complete(self) -> bool:
+        """The original game is 32-bit, and a Flatpak installed from a file doesn't bring what it needs."""
+        missing = flatpak.missing_parts()
+        if missing:
+            self._show_command(
+                "One More Thing to Install",
+                "Psychonauts is a 32-bit game, and the files it needs from Flathub aren't installed. "
+                f"Run this in Terminal once, then open {APP_NAME} again.",
+                flatpak.install_command(missing),
+            )
+        return not missing
+
     def _on_update_installed(self, tag: str) -> bool:
         self._updating = False
         if tag.startswith("MANUAL_INSTALL|"):
             parts = tag.split("|", 2)
             ver = parts[1] if len(parts) > 1 else "latest"
             bundle_path = parts[2] if len(parts) > 2 else ""
-            reinstall_cmd = f'flatpak install --user -y --reinstall "{bundle_path}"'
             self._hide_update()
-            dlg = Adw.AlertDialog(
-                heading=f"{APP_NAME} {ver} Downloaded",
-                body=(
-                    f"Saved to:\n{bundle_path}\n\n"
-                    "Because Flatpak Software Centers cannot overwrite an existing single-file bundle directly, "
-                    "copy and paste this command in your terminal to finish updating (or click Update inside Nebula):\n\n"
-                    f"{reinstall_cmd}"
-                ),
+            self._show_command(
+                f"{APP_NAME} {ver} Downloaded",
+                f"To finish the update, close {APP_NAME} and run this in Terminal. If you use Nebula, you can click Update there instead.",
+                flatpak.update_command(bundle_path),
             )
-            dlg.add_response("close", "Close")
-            dlg.add_response("copy", "Copy Update Command")
-            dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
-            dlg.set_default_response("copy")
-
-            def _on_resp(_d, resp_id: str) -> None:
-                if resp_id == "copy":
-                    disp = Gdk.Display.get_default()
-                    if disp is not None:
-                        disp.get_clipboard().set(reinstall_cmd)
-                    self.toast_overlay.add_toast(
-                        Adw.Toast.new("Update command copied! Paste in Terminal to finish updating.")
-                    )
-
-            dlg.connect("response", _on_resp)
-            dlg.present(self)
             return False
         if relaunch_after_update(APP_ID):
             self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))

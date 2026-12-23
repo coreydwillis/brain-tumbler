@@ -9,20 +9,20 @@
     <name>Corey Willis</name>
   </developer>
   <description>
-    <p>Psychonauts Launcher lets you configure resolution, display options, enhanced runtime graphics, and modern camera and controller bindings before launching Psychonauts (2005).</p>
+    <p>Brain Tumbler starts Psychonauts, alone or online with friends. It finds your copy of the game, sets your screen size and controller up, and turns on bug fixes and better graphics.</p>
     <ul>
-      <li>Writes DisplaySettings.ini and syncs profile control bindings automatically across all saved profiles</li>
-      <li>Adds optional Enhanced Graphics: draw distance, mesh LOD, shadow resolution, NPC shadow distance, menu blur quality, anisotropic filtering, MSAA, Alpha-to-Coverage foliage anti-aliasing, forced trilinear filtering, camera FOV, HUD scaling, and post-processing toggles</li>
-      <li>Applies universal modernization fixes including un-inverted camera controls, modern controller right-stick mapping, and auto-center camera options</li>
-      <li>Runs Psychonauts natively inside a hardened Linux Flatpak sandbox with automatic GitHub Releases update checks</li>
+      <li>Two big buttons: Single Player and Multiplayer</li>
+      <li>Co-op and other game modes, online or on your own network</li>
+      <li>Sharper graphics, wider views and modern camera and controller settings</li>
+      <li>Cheats, gameplay options and fixes, the same in single player and multiplayer</li>
     </ul>
     <p>You need your own legitimate copy of Psychonauts. No copyrighted game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsychonautsLauncher.desktop</launchable>
   <screenshots>
     <screenshot type="default">
-      <caption>Adjust resolution, gamma and graphics settings</caption>
-      <image type="source">https://raw.githubusercontent.com/coreydwillis/psychonauts-launcher/v0.9.9/packaging/linux.png</image>
+      <caption>The front page, with Single Player and Multiplayer</caption>
+      <image type="source">https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/psychonauts-launcher/packaging/linux.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -52,24 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.0.0" type="development" date="2026-12-23">
+    <release version="2.0.0" date="2026-12-23">
       <description>
-        <p>Test builds of the next version. Each one has its own build number.</p>
-      </description>
-    </release>
-    <release version="2.0.0-rc.1" type="development" date="2026-12-23">
-      <description>
-        <p>Enhanced graphics and controller settings now work in multiplayer on Linux and macOS, Single Player never starts multiplayer by mistake, and the Mac app opens on Intel Macs. The separate PsyCoopDX packages are gone, because Brain Tumbler includes multiplayer.</p>
-      </description>
-    </release>
-    <release version="2.0.0-beta.2" type="development" date="2026-12-23">
-      <description>
-        <p>Links and update checks use Brain Tumbler's new address, and an update is only installed when GitHub lists a checksum for it.</p>
-      </description>
-    </release>
-    <release version="2.0.0-beta.1" type="development" date="2026-12-23">
-      <description>
-        <p>Psychonauts Launcher is now Brain Tumbler, with multiplayer included. Bug fixes and better graphics are on from the start, and the screen size and button prompts are set for you.</p>
+        <p>The first full release of Brain Tumbler: one app for playing Psychonauts alone or online. New since the test versions: the buttons show that the game is starting, hosted games stay listed on Linux, players who are out fly around as figments, and a new Flatpak replaces the one you have.</p>
       </description>
     </release>
     <release version="1.2.1" date="2026-12-21">
