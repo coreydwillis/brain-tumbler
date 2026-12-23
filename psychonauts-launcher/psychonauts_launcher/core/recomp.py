@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "496bc7989b62f6415145b861d4fb6b9d4de6b94a"
+PINNED_DECOMP_COMMIT = "d415b38238d604413b0515f87cae077663d7c5dc"
 REQUIRED_TOOLS = ("git", "python3", "cmake", "clang", "clang++")
 
 
@@ -113,6 +113,33 @@ def clear_build_cache(cache_home: Path | None = None) -> None:
         shutil.rmtree(folder)
     # A build that stopped partway leaves its output here
     recomp_binary_path(cache_home).with_name("psychonauts.new").unlink(missing_ok=True)
+
+
+def has_earlier_work(cache_home: Path | None = None, data_home: Path | None = None) -> bool:
+    return any(path.exists() for path in (
+        decomp_repo_dir(cache_home), recomp_binary_path(cache_home), build_commit_path(cache_home),
+        extracted_game_data_dir(data_home),
+    ))
+
+
+def delete_earlier_work(
+    source_path: Path | None, cache_home: Path | None = None, data_home: Path | None = None
+) -> None:
+    """Delete everything earlier builds made: the build cache, the finished build and the unpacked GOG
+    files. Saves stay. The unpacked files stay too unless source_path is a working copy of the game
+    somewhere else, because they could be the only copy."""
+    clear_build_cache(cache_home)
+    recomp_binary_path(cache_home).unlink(missing_ok=True)
+    build_commit_path(cache_home).unlink(missing_ok=True)
+    game_data = extracted_game_data_dir(data_home)
+    kind, resolved = detect_source(source_path)
+    exe = find_windows_exe(resolved) if kind == SourceKind.INSTALLED_FOLDER else None
+    if (
+        game_data.exists()
+        and (kind == SourceKind.GOG_OFFLINE_INSTALLER or (exe is not None and is_supported_windows_exe(exe)))
+        and not source_path.resolve().is_relative_to(game_data.resolve())
+    ):
+        shutil.rmtree(game_data)
 
 
 def extracted_game_data_dir(data_home: Path | None = None) -> Path:
@@ -267,6 +294,10 @@ def parse_build_progress(line: str, current: tuple[float, str]) -> tuple[float, 
         return (max(frac, 0.38), "Installing Python dependencies...")
     if text.startswith("Translating "):
         return (max(frac, 0.42), "Translating Psychonauts.exe into C...")
+    if text.startswith("Translated ") and text.endswith("%"):
+        num = text[len("Translated "):-1]
+        if num.isdigit() and int(num) <= 100:
+            return (max(frac, 0.42 + 0.08 * (int(num) / 100.0)), "Translating Psychonauts.exe into C...")
     if "Configuring and building native binary" in text:
         return (max(frac, 0.50), "Configuring native CMake build (SDL3)...")
     if "Built native recomp binary" in text:
