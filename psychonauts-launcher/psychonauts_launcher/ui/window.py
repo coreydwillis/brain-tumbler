@@ -1391,12 +1391,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return False
 
         def worker() -> None:
-            ok, msg = recomp.build_recomp_local(
-                Path(src_text),
-                on_log=lambda line: GLib.idle_add(add_log, line),
-                job=job,
-                on_progress=lambda f, s: GLib.idle_add(update_progress, f, s),
-            )
+            try:
+                ok, msg = recomp.build_recomp_local(
+                    Path(src_text),
+                    on_log=lambda line: GLib.idle_add(add_log, line),
+                    job=job,
+                    on_progress=lambda f, s: GLib.idle_add(update_progress, f, s),
+                )
+            except OSError as error:
+                ok, msg = False, str(error)
             GLib.idle_add(done, ok, msg)
 
         def done(ok: bool, msg: str) -> bool:

@@ -379,7 +379,10 @@ def build_recomp_local(
     if job is not None and job.cancelled:
         return False, "Build cancelled."
     if rc == 0:
-        build_commit_path(cache_home).write_text(PINNED_DECOMP_COMMIT + "\n", encoding="utf-8")
+        try:
+            build_commit_path(cache_home).write_text(PINNED_DECOMP_COMMIT + "\n", encoding="utf-8")
+        except OSError as error:
+            return False, f"The build finished, but its version couldn't be saved: {error}"
         if on_progress:
             on_progress(1.0, "Linux Recomp build complete!")
         return True, str(out_bin)

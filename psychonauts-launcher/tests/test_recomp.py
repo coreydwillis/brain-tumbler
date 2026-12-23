@@ -164,6 +164,26 @@ class RecompTests(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 30)  # the output pipe closed, so the child is gone too
             self.assertFalse(recomp.build_commit_path(root / "cache").exists())
 
+    @unittest.skipIf(os.name == "nt", "Recomp builds run on Linux and macOS")
+    def test_build_fails_cleanly_when_its_version_cannot_be_saved(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cache = root / "cache"
+            tools = root / "bin"
+            tools.mkdir()
+            git = tools / "git"
+            git.write_text("#!/bin/sh\nexit 0\n")
+            git.chmod(0o755)
+            script = recomp.decomp_repo_dir(cache) / "recomp" / "build_recomp.sh"
+            script.parent.mkdir(parents=True)
+            script.write_text('echo built > "$2"\n')
+            recomp.build_commit_path(cache).mkdir(parents=True)  # a folder in the way, so the write fails
+            with mock.patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
+                ok, message = recomp.build_recomp_local(root, cache_home=cache, data_home=root / "data")
+            self.assertFalse(ok)
+            self.assertIn("version couldn't be saved", message)
+            self.assertTrue(recomp.recomp_binary_path(cache).exists())
+
     def test_parse_build_progress_monotonic_stages(self) -> None:
         cur = (0.02, "Starting")
         lines = [

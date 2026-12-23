@@ -652,7 +652,7 @@ enum RecompBuilder {
                 if job.isCancelled {
                     onFinish("Build cancelled.")
                 } else if exitCode == 0 {
-                    try? Data(pinnedDecompCommit.utf8).write(to: buildCommitURL(appSupport: appSupport))
+                    try Data(pinnedDecompCommit.utf8).write(to: buildCommitURL(appSupport: appSupport))
                     onProgress(RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!"))
                     onFinish(nil)
                 } else {
