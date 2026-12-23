@@ -6,6 +6,9 @@ set -eu
 out=$1 sdl=$2 innoextract=$3 sevenzip=$4 python=$5
 here=$(dirname "$0")/recomp-tools
 usr=$out/usr
+# The Flatpak manifest sets these for the 32-bit game files. These tools are 64-bit
+unset CC CXX PKG_CONFIG_LIBDIR
+PATH=/usr/bin:$PATH
 triple=x86_64-unknown-linux-gnu
 libs=lib/x86_64-linux-gnu
 gcc=$(gcc -dumpfullversion)
