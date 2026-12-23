@@ -1,0 +1,32 @@
+name: PsyNet
+
+# Checks the real PsyNet server from GitHub's Windows, Linux and Mac machines.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-d484hz]
+    paths: [.github/workflows/psynet.yml, scripts/check_psynet.py]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that this machine can use UDP at all
+        shell: python
+        run: |
+          import socket
+          udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          udp.settimeout(5)
+          udp.sendto(bytes.fromhex("abcd01000001000000000000076578616d706c6503636f6d0000010001"), ("1.1.1.1", 53))
+          print("DNS answered with", len(udp.recv(512)), "bytes")
+      - run: python scripts/check_psynet.py
+        shell: bash
