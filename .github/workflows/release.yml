@@ -75,6 +75,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
           sh packaging/flatpak.sh
+          ./scripts/test_flatpak_update.sh out/*.flatpak
           sh packaging/deb.sh
           sh packaging/arch.sh
           sudo apt-get install -y ./out/Brain_Tumbler_*_Linux_amd64.deb
