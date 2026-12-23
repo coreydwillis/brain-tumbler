@@ -354,12 +354,18 @@ enum RecompBuilder {
                 exit 1
             fi
 
-            # Automatically fetch official universal macOS CMake if not already installed
+            # Automatically fetch official universal macOS CMake (verified against pinned SHA-256)
             if ! command -v cmake >/dev/null 2>&1; then
                 echo "Downloading portable CMake for macOS..."
                 CMAKE_VER="3.31.6"
+                CMAKE_SHA256="330b9514f5112e5ed4fb08b8b05803b776fd9b539a6ae12927d14dcc0ee2ba8d"
                 CMAKE_TGZ="$TOOLS_DIR/cmake-${CMAKE_VER}.tar.gz"
                 curl -fL --retry 3 "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VER}/cmake-${CMAKE_VER}-macos-universal.tar.gz" -o "$CMAKE_TGZ"
+                echo "${CMAKE_SHA256}  ${CMAKE_TGZ}" | shasum -a 256 -c - >/dev/null || {
+                    rm -f "$CMAKE_TGZ"
+                    echo "Error: downloaded CMake archive did not match expected SHA-256." >&2
+                    exit 1
+                }
                 rm -rf "$TOOLS_DIR/cmake"
                 mkdir -p "$TOOLS_DIR/cmake"
                 tar -xzf "$CMAKE_TGZ" --strip-components=1 -C "$TOOLS_DIR/cmake"

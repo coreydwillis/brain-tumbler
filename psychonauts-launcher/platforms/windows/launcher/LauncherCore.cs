@@ -1523,11 +1523,11 @@ namespace PsychonautsLauncher
 
         public static ReleaseUpdateInfo CheckForUpdate()
         {
-            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, false);
+            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, false, "Brain_Tumbler_");
         }
 
         // The newest release of a repository after `newerThan`, with its Windows installer, or null
-        internal static ReleaseUpdateInfo FindRelease(string repoSlug, string newerThan, bool prereleases)
+        internal static ReleaseUpdateInfo FindRelease(string repoSlug, string newerThan, bool prereleases, string assetPrefix = "")
         {
             var releasesUrl = "https://github.com/" + repoSlug + "/releases";
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -1564,7 +1564,9 @@ namespace PsychonautsLauncher
                     if (a == null) continue;
                     var name = MiniJson.Str(a, "name", "") ?? "";
                     var dl = MiniJson.Str(a, "browser_download_url", "") ?? "";
-                    if (name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase) && IsTrustedUrl(dl))
+                    if (name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase)
+                        && (string.IsNullOrEmpty(assetPrefix) || name.StartsWith(assetPrefix, StringComparison.OrdinalIgnoreCase))
+                        && IsTrustedUrl(dl))
                     {
                         var digest = MiniJson.Str(a, "digest", "") ?? "";
                         info.AssetName = name;

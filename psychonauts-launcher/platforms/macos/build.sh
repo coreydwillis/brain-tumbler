@@ -44,11 +44,11 @@ fi
 # so users can unpack GOG offline backup installers with zero Homebrew or Terminal commands.
 if command -v innoextract >/dev/null 2>&1; then
     tools_dir="$app/Contents/Resources/tools"
-    mkdir -p "$tools_dir"
+    mkdir -p "$tools_dir/libs"
     cp "$(command -v innoextract)" "$tools_dir/innoextract"
     chmod +x "$tools_dir/innoextract"
     if command -v dylibbundler >/dev/null 2>&1; then
-        dylibbundler -of -b -x "$tools_dir/innoextract" -d "$tools_dir/libs" -p "@executable_path/libs/"
+        dylibbundler -od -b -x "$tools_dir/innoextract" -d "$tools_dir/libs" -p "@executable_path/libs/"
     fi
 fi
 

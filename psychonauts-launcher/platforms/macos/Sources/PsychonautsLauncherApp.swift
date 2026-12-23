@@ -1531,11 +1531,11 @@ enum MacLauncherCore {
     }
 
     static func checkForUpdate() async throws -> ReleaseUpdate? {
-        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: false)
+        try await findRelease(repo: repo, name: "Brain Tumbler", newerThan: "v\(currentVersion)", prereleases: false, assetPrefix: "Brain_Tumbler_")
     }
 
     /// The newest release of a repository after `newerThan`, with its disk image, or nil
-    static func findRelease(repo: String, name: String, newerThan: String, prereleases: Bool) async throws -> ReleaseUpdate? {
+    static func findRelease(repo: String, name: String, newerThan: String, prereleases: Bool, assetPrefix: String = "") async throws -> ReleaseUpdate? {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10") else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
@@ -1562,7 +1562,9 @@ enum MacLauncherCore {
                 for asset in assets {
                     let file = (asset["name"] as? String) ?? ""
                     let dl = (asset["browser_download_url"] as? String) ?? ""
-                    if file.lowercased().hasSuffix(".dmg"), isTrustedGitHubURL(dl) {
+                    if file.lowercased().hasSuffix(".dmg"),
+                       (assetPrefix.isEmpty || file.lowercased().hasPrefix(assetPrefix.lowercased())),
+                       isTrustedGitHubURL(dl) {
                         assetName = file
                         assetURL = dl
                         let digest = ((asset["digest"] as? String) ?? "").lowercased()
@@ -3322,7 +3324,7 @@ struct ContentView: View {
                     showToast(msg)
                     let targetApp = Bundle.main.bundlePath.hasSuffix(".app")
                         ? Bundle.main.bundlePath
-                        : "/Applications/Psychonauts Launcher.app"
+                        : "/Applications/Brain Tumbler.app"
                     let relaunch = Process()
                     relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
                     relaunch.arguments = ["-c", "sleep 1 && open -n \"$1\"", "--", targetApp]
