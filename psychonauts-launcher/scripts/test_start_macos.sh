@@ -95,12 +95,15 @@ on run {appID}
         repeat 30 times
             delay 1
             try
-                set target to first process whose unix id is (appID as integer)
-                repeat with element in (entire contents of window 1 of target)
+                set target to item 1 of (every process whose unix id is (appID as integer))
+                set frontmost of target to true
+                set found to entire contents of window 1 of target
+                repeat with n from 1 to count of found
+                    set element to item n of found
                     try
-                        if value of attribute "AXIdentifier" of element is "Multiplayer" then
+                        if (value of attribute "AXIdentifier" of element) is "Multiplayer" then
                             set label to value of attribute "AXDescription" of element
-                            if label contains "online" and label contains "players" then return label
+                            if label contains "players online" then return label
                         end if
                     end try
                 end repeat
