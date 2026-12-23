@@ -258,6 +258,28 @@ void test_compute_state() {
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     assert(!squatter.relay_registered() && squatter.online_invite().empty());
+
+    // A server that never answers is named once, after three tries. One that answers isn't.
+    UdpTransport silent;
+    assert(silent.bind(0));
+    const std::string silent_server = "PsyNet at 127.0.0.1:" + std::to_string(silent.local_port()) + " isn't answering";
+    CoopNetworkManager alone;
+    alone.set_lan_broadcast_enabled(false);
+    alone.configure_relay("127.0.0.1", silent.local_port(), "CAMP-484");
+    assert(alone.start_host(0, "AloneRaz"));
+    int told = 0;
+    for (int i = 0; i < 1500; ++i) {
+        relay.poll_once();
+        ad.shown.clear();
+        host.tick(ad, 0.02f);
+        assert(ad.shown.find("isn't answering") == std::string::npos);
+        ad.shown.clear();
+        alone.tick(ad, 0.02f);
+        if (ad.shown.find(silent_server) != std::string::npos) ++told;
+        if (i < 500) assert(told == 0);
+    }
+    assert(told == 1);
+    alone.stop();
     DiscordPresence other;
     other.configure(ds);
     assert(other.compute_state(squatter, gm, "CASA").join_secret.empty());

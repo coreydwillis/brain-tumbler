@@ -517,6 +517,25 @@ void test_online_choices() {
     Player q(online);
     q.open_door(kHostDoor);
     PSY_CHECK(q.list.items[4] == "Who Can Join: Anyone Online");
+
+    // Up to 2.0.0-rc.2, the old launcher's LAN choice was saved as the player's. Online wins once.
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_online.ini").string();
+    std::ofstream(file) << "name = Raz\nplay_online = 0\npublic_listing = 1\n";
+    {
+        Player old(online, 1, file);
+        old.open_door(kHostDoor);
+        PSY_CHECK(old.list.items[4] == "Who Can Join: Anyone Online");
+        for (int i = 0; i < 4; ++i) old.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(old.list.subtitle.find("password") != std::string::npos);
+        old.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(old.list.items[4] == "Who Can Join: My Network Only");
+    }
+    {
+        Player chosen(online, 1, file);   // picked in this menu, so it's kept
+        chosen.open_door(kHostDoor);
+        PSY_CHECK(chosen.list.items[4] == "Who Can Join: My Network Only");
+    }
+    std::remove(file.c_str());
 }
 
 void test_host_settings() {
@@ -1429,6 +1448,7 @@ void test_players_in_the_menu() {
 
 void test_join_browser() {
     PsyCoopRelayServer relay;
+    relay.set_control_rate_limit(100000);
     PSY_CHECK(relay.start(0));
     CoopConfig cfg = base_config(27956);
     cfg.relay_host = "127.0.0.1";
@@ -1461,8 +1481,20 @@ void test_join_browser() {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         p.frames(2);
     }
-    PSY_CHECK(p.list.items.size() == 5 && p.list.items[2] == "Local Camp");
+    PSY_CHECK(p.list.items.size() == 5 && p.list.items[2] == "Local Camp" && p.list.shortcuts[2] == "1/16 PLAYERS");
+    // One on another version is marked, and says who has to update
+    local.version = 1;
+    for (int i = 0; i < 40 && p.list.shortcuts[2] != "OTHER VERSION"; ++i) {
+        PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        p.frames(2);
+    }
+    PSY_CHECK(p.list.shortcuts[2] == "OTHER VERSION");
     p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.empty() && p.list.subtitle.find("older version") != std::string::npos);
+    p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.chat.open && p.chat.prompt_title == "JOIN BY CODE");
     PSY_CHECK(p.chat.input_text.empty());
@@ -1486,9 +1518,10 @@ void test_join_browser() {
 
     UdpTransport host;
     PSY_CHECK(host.bind(0));
-    const auto register_room = [&](const std::string& code, const std::string& public_flag, const std::string& name) {
+    const auto register_room = [&](const std::string& code, const std::string& public_flag, const std::string& name,
+                                   unsigned version = kProtocolVersion) {
         const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|2|8|coop|CAMA|Raz|" + public_flag +
-                                "|0|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+                                "|0|" + name + "|psychonauts|" + std::to_string(version);
         PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
         relay.poll_once();
     };
@@ -1522,6 +1555,24 @@ void test_join_browser() {
     p.frames(4);
     p.open_door(kJoinDoor);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+
+    // A room on a newer version can't be joined, and says so
+    register_room("CAMP-484", "1", "Newer Camp", kProtocolVersion + 1);
+    const auto newer = [&] {
+        for (std::size_t i = 0; i < p.list.items.size(); ++i) {
+            if (p.list.items[i].rfind("Newer Camp", 0) == 0) return static_cast<int>(i);
+        }
+        return -1;
+    };
+    for (int i = 0; i < 600 && newer() < 0; ++i) {
+        relay.poll_once();
+        p.frames(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    PSY_CHECK(newer() > 0 && p.list.shortcuts[static_cast<std::size_t>(newer())] == "OTHER VERSION");
+    for (int i = 0; i < 20 && p.list.selected_index != newer(); ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.list.subtitle.find("needs a newer version") != std::string::npos);
 }
 
 // Favorite rooms come first, are marked, and stay after a restart with the rooms played in before

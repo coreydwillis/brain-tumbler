@@ -44,7 +44,7 @@ def split_host_fingerprint(raw: str) -> tuple[str, str]:
 
 # PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
 PSYNET_GAME = "psychonauts"
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 
 
 @dataclass
@@ -59,6 +59,11 @@ class LanLobby:
     last_seen: float
     has_password: bool = False
     server_name: str = ""
+    version: int = PROTOCOL_VERSION
+
+    @property
+    def joinable(self) -> bool:
+        return self.version == PROTOCOL_VERSION
 
 
 def encode_room_code(ip: str, port: int) -> str | None:
@@ -570,9 +575,11 @@ class LanLobbyScanner:
             game_port = int(parts[1])
             count = int(parts[2])
             max_p = int(parts[3])
+            # Versions up to 2.0 don't send it, and use version 1.
+            version = int(parts[9]) if len(parts) >= 10 else 1
         except ValueError:
             return
-        if not (1 <= game_port <= 65535 and 0 <= count <= 255 and 1 <= max_p <= 255):
+        if not (1 <= game_port <= 65535 and 0 <= version <= 65535 and 0 <= count <= 255 and 1 <= max_p <= 255):
             return
         clean_gm = "".join(c for c in parts[4].strip() if 0x20 <= ord(c) < 0x7F)[:32]
         clean_lv = "".join(c for c in parts[5].strip() if 0x20 <= ord(c) < 0x7F)[:16]
@@ -604,5 +611,6 @@ class LanLobbyScanner:
             last_seen=now,
             has_password=has_pw,
             server_name=sname,
+            version=version,
         )
         self._lobbies[key] = lobby
