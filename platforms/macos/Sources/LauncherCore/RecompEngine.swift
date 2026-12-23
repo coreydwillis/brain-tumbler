@@ -3,7 +3,7 @@ import Foundation
 
 /// Selects whether the launcher starts the store's native macOS build or the locally built
 /// Apple Silicon (arm64 / Metal) static recompilation from a Windows Steam/GOG copy.
-public enum GameEngineKind: String, Codable, CaseIterable, Equatable {
+public enum GameEngineKind: String, Codable, CaseIterable, Equatable, Hashable {
     case native = "native"
     case recomp = "recomp"
 }
@@ -27,7 +27,10 @@ public enum RecompEngine {
     public static let expectedWindowsExeSHA256 =
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
-    public static let requiredTools = ["python3", "cmake", "clang", "clang++"]
+    /// Pinned reviewed commit of coreydwillis/psychonauts-decomp used by the local recomp builder.
+    public static let pinnedDecompCommit = "bb12d507e14b0921974b558a5e40340bffbb2475"
+
+    public static let requiredTools = ["git", "python3", "cmake", "clang", "clang++"]
 
     /// Finds Psychonauts.exe (case-insensitive) inside `folder`, or returns `folder` if it already
     /// points directly to the executable file.
@@ -89,10 +92,22 @@ public enum RecompEngine {
         appSupport.appendingPathComponent("BrainTumbler/saves", isDirectory: true)
     }
 
+    /// Default search paths including Homebrew prefixes (which Finder-launched apps omit from PATH).
+    public static func defaultToolSearchPaths() -> [String] {
+        let envPaths = (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            .split(separator: ":").map(String.init)
+        let extras = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        var seen = Set<String>()
+        var result: [String] = []
+        for dir in envPaths + extras where !dir.isEmpty && seen.insert(dir).inserted {
+            result.append(dir)
+        }
+        return result
+    }
+
     /// Returns any required host build tools not found in `searchPaths`.
     public static func missingTools(
-        searchPaths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/usr/local/bin:/opt/homebrew/bin")
-            .split(separator: ":").map(String.init)
+        searchPaths: [String] = defaultToolSearchPaths()
     ) -> [String] {
         let fm = FileManager.default
         return requiredTools.filter { tool in
