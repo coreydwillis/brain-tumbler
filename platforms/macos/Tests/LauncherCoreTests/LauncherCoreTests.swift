@@ -46,11 +46,11 @@ final class LauncherCoreTests: XCTestCase {
             "name": "psycoopdx v0.7.0-alpha.1",
             "draft": false,
             "prerelease": true,
-            "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.7.0-alpha.1",
+            "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.7.0-alpha.1",
             "assets": [
               {
                 "name": "PsyCoopDX_0.7.0_macOS.dmg",
-                "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v0.7.0-alpha.1/PsyCoopDX_0.7.0_macOS.dmg"
+                "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v0.7.0-alpha.1/PsyCoopDX_0.7.0_macOS.dmg"
               }
             ]
           }
@@ -79,12 +79,12 @@ final class LauncherCoreTests: XCTestCase {
 
         let json = """
         [{"tag_name": "v9.9.9", "draft": false, "prerelease": false,
-          "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+          "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v9.9.9",
           "assets": [
             {"name": "PsyCoopDX_9.9.9_macOS.dmg", "digest": "sha256:\(String(repeating: "ef", count: 32))",
-             "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_9.9.9_macOS.dmg"},
-            {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS"},
-            {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS.sig"}
+             "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/PsyCoopDX_9.9.9_macOS.dmg"},
+            {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/SHA256SUMS"},
+            {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/SHA256SUMS.sig"}
           ]}]
         """.data(using: .utf8)!
         let upd = try XCTUnwrap(try Updates.parseLatestRelease(from: json, currentTag: "v1.0.0"))
@@ -112,8 +112,8 @@ final class LauncherCoreTests: XCTestCase {
     }
 
     func testUpdatesSecurityRejectsUntrustedHostsAndTraversal() throws {
-        XCTAssertTrue(Updates.isTrustedGitHubURL(URL(string: "https://github.com/coreydwillis/psycoopdx")!))
-        XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "http://github.com/coreydwillis/psycoopdx")!))
+        XCTAssertTrue(Updates.isTrustedGitHubURL(URL(string: "https://github.com/coreydwillis/brain-tumbler")!))
+        XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "http://github.com/coreydwillis/brain-tumbler")!))
         XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "https://example.com/evil.dmg")!))
         XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "file:///etc/passwd")!))
 
@@ -130,6 +130,10 @@ final class LauncherCoreTests: XCTestCase {
               {
                 "name": "../../evil.dmg",
                 "browser_download_url": "https://evil.example/evil.dmg"
+              },
+              {
+                "name": "PsyCoopDX_9.9.9_macOS.dmg",
+                "browser_download_url": "https://evil.example/PsyCoopDX_9.9.9_macOS.dmg"
               }
             ]
           }
@@ -137,7 +141,7 @@ final class LauncherCoreTests: XCTestCase {
         """.data(using: .utf8)!
         let upd = try Updates.parseLatestRelease(from: spoofed, currentTag: "v0.9.6")
         XCTAssertNotNil(upd)
-        XCTAssertEqual(upd?.htmlURL.absoluteString, "https://github.com/coreydwillis/psycoopdx/releases")
+        XCTAssertEqual(upd?.htmlURL.absoluteString, "https://github.com/coreydwillis/brain-tumbler/releases")
         XCTAssertNil(upd?.assetURL)
         XCTAssertNil(upd?.assetName)
     }

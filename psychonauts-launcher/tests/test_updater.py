@@ -4,7 +4,9 @@ from __future__ import annotations
 import tempfile
 import unittest
 import zipfile
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from psychonauts_launcher.core.updater import (
     _download_asset,
@@ -30,9 +32,9 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(parse_semver_tuple("not-a-version"), (0, 0, 0, 0, 0))
 
     def test_trusted_github_url_validation(self) -> None:
-        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/psycoopdx/releases"))
+        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/brain-tumbler/releases"))
         self.assertTrue(is_trusted_github_url("https://objects.githubusercontent.com/some-asset"))
-        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/psycoopdx/releases"))
+        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/brain-tumbler/releases"))
         self.assertFalse(is_trusted_github_url("https://evil.example.com/github.com/file.flatpak"))
         self.assertFalse(is_trusted_github_url(""))
 
@@ -49,16 +51,18 @@ class TestUpdater(unittest.TestCase):
                 "tag_name": "v0.3.0",
                 "name": "Psychonauts Launcher 0.3.0",
                 "body": "Modernization fixes",
-                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.3.0",
+                "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.3.0",
                 "prerelease": False,
                 "assets": [
                     {
                         "name": "Psychonauts_Launcher_0.3.0_Linux.flatpak",
-                        "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Linux.flatpak",
+                        "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Linux.flatpak",
+                        "digest": "sha256:" + "a" * 64,
                     },
                     {
                         "name": "Psychonauts_Launcher_0.3.0_macOS.dmg",
-                        "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_macOS.dmg",
+                        "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_macOS.dmg",
+                        "digest": "sha256:" + "a" * 64,
                     },
                     {
                         "name": "Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
@@ -92,14 +96,39 @@ class TestUpdater(unittest.TestCase):
             tag="v0.3.0",
             title="Psychonauts Launcher 0.3.0",
             notes="",
-            html_url="https://github.com/coreydwillis/psycoopdx/releases/tag/v0.3.0",
+            html_url="https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.3.0",
             asset_name="Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
-            asset_url="https://github.com/coreydwillis/psycoopdx/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
+            asset_url="https://github.com/coreydwillis/brain-tumbler/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
+            sha256="a" * 64,
         )
         self.assertTrue(can_self_install(trusted_win, os_name="windows"))
+        self.assertFalse(can_self_install(replace(trusted_win, sha256=""), os_name="windows"))
 
         # Up-to-date returns None
         self.assertIsNone(parse_latest_release(releases, "v0.3.0", asset_suffix=".flatpak"))
+
+    def test_other_apps_in_the_repository_are_not_updates(self) -> None:
+        base = "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.0.0/"
+        names = ["PsyCoopDX_9.0.0_Linux.flatpak", "Brain_Tumbler_9.0.0_Linux.flatpak"]
+        assets = [{"name": n, "browser_download_url": base + n} for n in names]
+        found = parse_latest_release([{"tag_name": "v9.0.0", "assets": assets}], "v2.0.0", asset_suffix=".flatpak")
+        assert found is not None
+        self.assertEqual(found.asset_name, names[1])
+        # A newer release with only the other app's files doesn't hide this one.
+        newer = {"tag_name": "v10.0.0", "assets": assets[:1]}
+        found = parse_latest_release([newer, {"tag_name": "v9.0.0", "assets": assets}], "v2.0.0", asset_suffix=".flatpak")
+        assert found is not None
+        self.assertEqual(found.tag, "v9.0.0")
+
+    def test_safe_extract_zip_limits_unpacked_size(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            zpath = Path(tmp) / "big.zip"
+            with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("big.bin", b"0" * 2048)
+            with mock.patch("psychonauts_launcher.core.updater.MAX_UPDATE_BYTES", 1024), zipfile.ZipFile(zpath) as zf:
+                with self.assertRaises(RuntimeError):
+                    _safe_extract_zip(zf, Path(tmp) / "dest")
+            self.assertFalse((Path(tmp) / "dest" / "big.bin").exists())
 
     def test_safe_extract_zip_blocks_zip_slip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

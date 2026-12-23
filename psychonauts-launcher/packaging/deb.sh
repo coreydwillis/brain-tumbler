@@ -63,7 +63,7 @@ Section: games
 Priority: optional
 Architecture: amd64
 Maintainer: Corey Willis <coreydwillis@users.noreply.github.com>
-Homepage: https://github.com/coreydwillis/psycoopdx
+Homepage: https://github.com/coreydwillis/brain-tumbler
 Installed-Size: $installed_size
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1
 Recommends: desktop-file-utils

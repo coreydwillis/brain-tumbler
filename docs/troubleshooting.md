@@ -1,7 +1,7 @@
 # Troubleshooting
 
 ## Public Online Lobbies Don't Load or Room Shows "Not Found"
-- Make sure both players are running the same version of psycoopdx, from the [latest release](https://github.com/coreydwillis/psycoopdx/releases/latest).
+- Make sure both players are running the same version of psycoopdx, from the [latest release](https://github.com/coreydwillis/brain-tumbler/releases/latest).
 - Confirm outbound UDP traffic on port `27779` (PsyNet 2) and port `3478` (STUN) is not blocked by your firewall or network.
 - Make sure the Host has chosen **Start Hosting** and is in-game before friends try to join the room code (e.g. `CAMP-571`).
 - If you are connecting to a self-hosted PsyNet 2 server instead of the community directory, check **PsyNet Server** in the game's Options and verify the server address (`hostname:27779`). You can also test reachability with [`check_psynet.py`](https://github.com/coreydwillis/psynet-server/blob/main/scripts/check_psynet.py).
@@ -44,4 +44,4 @@ The GOG Linux release is a 32-bit x86 binary. Make sure 32-bit compatibility lib
 - If your *Psychonauts* install is on an external drive or non-standard folder, grant Flatpak access, then choose it when PsyCoopDX asks where Psychonauts is.
 
 ## Reporting a Bug
-Open an issue on [GitHub Issues](https://github.com/coreydwillis/psycoopdx/issues/new/choose) using the **Bug report** template and include your platform, game edition (GOG/Steam), `psycoopdx` version, and terminal/log output.
+Open an issue on [GitHub Issues](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) using the **Bug report** template and include your platform, game edition (GOG/Steam), `psycoopdx` version, and terminal/log output.

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """
 Automatically detects and inherits settings & modernization fixes configured in
-Psychonauts Launcher (https://github.com/coreydwillis/psychonauts-launcher) when
+Psychonauts Launcher (https://github.com/coreydwillis/brain-tumbler) when
 installed on the same system, so multiplayer sessions keep the user's display,
 audio, gamescope, camera, and controller fixes.
 """

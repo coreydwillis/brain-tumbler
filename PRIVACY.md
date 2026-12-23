@@ -44,4 +44,4 @@ Uninstall PsyCoopDX and delete its files to remove everything it stored. The Psy
 
 ## Changes and Questions
 
-Changes appear on this page with a new date, and its [history](https://github.com/coreydwillis/psycoopdx/commits/main/PRIVACY.md) is public. For questions, [open an issue](https://github.com/coreydwillis/psycoopdx/issues). Don't include private details. To report a security problem, follow the [security policy](SECURITY.md).
+Changes appear on this page with a new date, and its [history](https://github.com/coreydwillis/brain-tumbler/commits/main/PRIVACY.md) is public. For questions, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Don't include private details. To report a security problem, follow the [security policy](SECURITY.md).

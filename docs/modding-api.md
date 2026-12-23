@@ -14,7 +14,7 @@ In-game, press **`F3`** (or **`⌥3`** / **`/`**) and type:
 - `/mods` - List all loaded Lua 5.4 mods and custom slash commands
 - `/reloadmods` - Hot-reload all mods from disk live without restarting *Psychonauts*
 
-The [`mods/` folder](https://github.com/coreydwillis/psycoopdx/tree/main/mods) has examples to copy. The Windows version installs them for you.
+The [`mods/` folder](https://github.com/coreydwillis/brain-tumbler/tree/main/mods) has examples to copy. The Windows version installs them for you.
 
 - `psychic-greeter`, `party-announcer` and `character-select`: hooks and chat commands
 - `hide-and-seek`: Sardines, a game mode where everyone who finds the hider hides with them

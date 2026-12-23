@@ -13,7 +13,7 @@ CompanionSpec(
         "sm64coopdx - independent level exploration, shared progression, Hide & Seek, "
         "Tag, and playable characters."
     ),
-    github_repo="coreydwillis/psycoopdx",
+    github_repo="coreydwillis/brain-tumbler",
     flatpak_app_id="io.github.coreydwillis.PsyCoopDX",
     asset_suffix=".flatpak",
     match_titles=("psychonauts",),
@@ -34,7 +34,7 @@ CompanionSpec(
     "id": "psycoopdx",
     "name": "psycoopdx (Online Multiplayer)",
     "description": "Online co-op, Hide & Seek, Tag, and playable characters for Psychonauts (2005).",
-    "github_repo": "coreydwillis/psycoopdx",
+    "github_repo": "coreydwillis/brain-tumbler",
     "flatpak_app_id": "io.github.coreydwillis.PsyCoopDX",
     "asset_suffix": ".flatpak",
     "match_titles": ["psychonauts"],

@@ -130,7 +130,7 @@ def discover_directory() -> str:
     spec = os.environ.get("PSYCOOP_DIRECTORY", "").strip()
     if not spec:
         try:
-            url = "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt"
+            url = "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt"
             with urllib.request.urlopen(url, timeout=5) as response:
                 spec = response.read(265).decode("ascii").strip()
         except (OSError, UnicodeError, ValueError):

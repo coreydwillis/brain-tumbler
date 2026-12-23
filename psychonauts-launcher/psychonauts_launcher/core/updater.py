@@ -19,8 +19,10 @@ from typing import Any, Callable
 from .. import APP_ID, APP_NAME, VERSION
 from .settings import current_os
 
-LAUNCHER_REPO = "coreydwillis/psycoopdx"
+LAUNCHER_REPO = "coreydwillis/brain-tumbler"
 RELEASES_URL = f"https://api.github.com/repos/{LAUNCHER_REPO}/releases?per_page=10"
+# The repository also holds PsyCoopDX's releases, so only files with these names are updates.
+ASSET_PREFIXES = ("brain_tumbler_", "psychonauts_launcher_")
 USER_AGENT = f"PsychonautsLauncher/{VERSION}"
 MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
 
@@ -119,6 +121,7 @@ def parse_latest_release(
     *,
     include_prereleases: bool = True,
     asset_suffix: str | None = None,
+    asset_prefixes: tuple[str, ...] = ASSET_PREFIXES,
     repo: str = LAUNCHER_REPO,
     app_name: str = APP_NAME,
 ) -> ReleaseUpdate | None:
@@ -145,6 +148,11 @@ def parse_latest_release(
         raw_html = str(rel.get("html_url") or "")
         html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
 
+        # A release with files, but none of this app's, is the other app's.
+        names = [str(a.get("name") or "").lower() for a in rel.get("assets") or [] if isinstance(a, dict)]
+        if names and not any(n.startswith(asset_prefixes) for n in names):
+            continue
+
         asset_name = ""
         asset_url = ""
         sha256 = ""
@@ -153,7 +161,7 @@ def parse_latest_release(
                 continue
             name = safe_asset_filename(str(asset.get("name") or ""), "")
             dl = str(asset.get("browser_download_url") or "")
-            if name and name.lower().endswith(want_suffix) and is_trusted_github_url(dl):
+            if name and name.lower().endswith(want_suffix) and name.lower().startswith(asset_prefixes) and is_trusted_github_url(dl):
                 asset_name = name
                 asset_url = dl
                 digest = re.fullmatch(r"sha256:([0-9a-fA-F]{64})", str(asset.get("digest") or ""))
@@ -176,6 +184,8 @@ def parse_latest_release(
 
 def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatpak: bool | None = None) -> bool:
     if not update.asset_url or not is_trusted_github_url(update.asset_url):
+        return False
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", update.sha256):
         return False
     lower = update.asset_name.lower()
     plat = os_name or current_os()
@@ -210,6 +220,8 @@ def _safe_extract_zip(zf: zipfile.ZipFile, dest: Path) -> None:
     """Extracts a ZipFile into dest while blocking Zip Slip path traversal."""
     dest_resolved = dest.resolve()
     dest_resolved.mkdir(parents=True, exist_ok=True)
+    if sum(info.file_size for info in zf.infolist()) > MAX_UPDATE_BYTES:
+        raise RuntimeError("The update is larger than the maximum allowed size when unpacked.")
     for info in zf.infolist():
         target = (dest_resolved / info.filename).resolve()
         if target != dest_resolved and dest_resolved not in target.parents:

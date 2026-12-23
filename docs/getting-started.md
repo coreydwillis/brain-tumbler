@@ -4,7 +4,7 @@ This guide walks you through installing psycoopdx and starting your first multip
 
 ## 1. Install `psycoopdx`
 
-Download the installer for your platform from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
+Download the installer for your platform from [Releases](https://github.com/coreydwillis/brain-tumbler/releases).
 
 ### Windows
 1. Download and run `PsyCoopDX_<version>_Windows_Setup.exe` (no extra runtimes required).

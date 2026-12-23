@@ -14,9 +14,9 @@ It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and th
 
 The label at the top left of the brain shows the version you're running. When there's a newer one, it says so there: press **U** to install it the next time you start PsyCoopDX, and **U** again to change your mind. With a controller, use **Install vX Next Start** in Options. Asking counts for one start, so nothing updates again by itself.
 
-To go back to an older version, install it from the [Releases page](https://github.com/coreydwillis/psycoopdx/releases). Version 1.9.0 updates itself unless `auto_update = 0` is in `in-game-menu.ini`. Newer versions write that line whenever they save your choices.
+To go back to an older version, install it from the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases). Version 1.9.0 updates itself unless `auto_update = 0` is in `in-game-menu.ini`. Newer versions write that line whenever they save your choices.
 
-- [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
+- [Psychonauts Launcher](../psychonauts-launcher/README.md) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
 - A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it. If the game is already running, it joins from there. See [Discord Invites](discord.md).
 - If it doesn't know which Psychonauts to start, a setup window asks. See [Choosing Your Game](#choosing-your-game).
 - If the game still can't start, a message says why.
@@ -140,11 +140,11 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 
 ## Not Built Yet
 
-- An on-screen keyboard, and opening the `F2` menu from a controller ([#139](https://github.com/coreydwillis/psycoopdx/issues/139))
-- Ping, recent and favorite rooms in the online list ([#140](https://github.com/coreydwillis/psycoopdx/issues/140))
-- Each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
-- The other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
-- Dedicated servers ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
+- An on-screen keyboard, and opening the `F2` menu from a controller ([#139](https://github.com/coreydwillis/brain-tumbler/issues/139))
+- Ping, recent and favorite rooms in the online list ([#140](https://github.com/coreydwillis/brain-tumbler/issues/140))
+- Each mode's own settings ([#109](https://github.com/coreydwillis/brain-tumbler/issues/109))
+- The other launcher options listed in [#155](https://github.com/coreydwillis/brain-tumbler/issues/155)
+- Dedicated servers ([#142](https://github.com/coreydwillis/brain-tumbler/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
 
 ## How It Works
 
