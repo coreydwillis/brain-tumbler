@@ -246,4 +246,4 @@ The workflows in `.github/workflows` use GitHub's own actions, like `actions/che
 To keep checks fast:
 
 - A new push to a pull request cancels the CI Build, Platform Parity and Launcher runs it replaces.
-- CI Build skips a merge to main when its files are identical to a pull request that already passed. Direct pushes get the full build.
+- CI Build and Launcher skip a merge to main when its files are identical to a pull request that already passed them (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.
