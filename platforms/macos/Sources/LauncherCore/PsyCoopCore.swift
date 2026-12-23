@@ -200,7 +200,7 @@ public struct CoopLaunchConfig: Sendable {
                 relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
                 serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true,
                 unlockAllPowers: Bool = false, unlockAllItems: Bool = false, hubWarpPortal: Bool = true,
-                showStoryIntro: Bool = false, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
+                showStoryIntro: Bool = true, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
                 hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
                 initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,

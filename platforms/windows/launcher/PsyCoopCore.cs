@@ -61,7 +61,7 @@ namespace PsyCoopDX
         public bool ShowRadar = true;
         public bool CompactHud = false;
         public bool HubWarpPortal = true;
-        public bool ShowStoryIntro = false;
+        public bool ShowStoryIntro = true;
         public bool FreeRoamOverride = false;
         public string CoopSaveSlot = "";
         public int HideTimeSec = 20;

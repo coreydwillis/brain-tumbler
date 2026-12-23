@@ -427,7 +427,8 @@ public:
             }
         }
 
-        if (state_ == State::Connecting && net.is_connected()) {
+        // While the host watches the opening movie or picks a save, wait here, where Esc still works
+        if (state_ == State::Connecting && net.is_connected() && !net.waiting_for_host_level()) {
             if (joining_room_) {
                 remember_room(*joining_room_);
                 joining_room_.reset();
@@ -474,7 +475,8 @@ public:
                 out_menu.open = true;
                 out_menu.show_row_numbers = false;
                 out_menu.title = "JOINING";
-                out_menu.subtitle = "Connecting to " + joining_;
+                out_menu.subtitle = net.waiting_for_host_level() ? "Waiting for the host to start playing"
+                                                                 : "Connecting to " + joining_;
                 out_menu.footer_hint = "ESC CANCEL";
                 out_menu.items = {"Please wait..."};
                 out_menu.shortcuts = {""};
@@ -1512,9 +1514,9 @@ private:
 
     void host(CoopConfig cfg, EngineAdapter& adapter) {
         cfg.mode = "host";
-        // As in the launchers: Boss Rush starts at its first boss, and the story at camp unless every area is open
+        // As in the launchers: Boss Rush starts at its first boss, and the story where the game does unless every area is open
         if (GameModeManager::mode_from_name(cfg.gamemode) == GameMode::BossRush) cfg.start_level = "LLLL";
-        else if (GameModeManager::mode_from_name(cfg.gamemode) == GameMode::Coop && !cfg.free_roam_override) cfg.start_level = "CAMA";
+        else if (GameModeManager::mode_from_name(cfg.gamemode) == GameMode::Coop && !cfg.free_roam_override) cfg.start_level = kStoryStartLevel;
         cfg.skip_intro = true; // the doors replace New Game, so hosting has to load the level itself
         cfg.public_listing = online_ && public_;
         if (!online_) {

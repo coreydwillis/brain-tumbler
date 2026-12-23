@@ -681,6 +681,14 @@ public:
         do_string(L, cmd.c_str());
     }
 
+    void stage_story(const std::vector<WorldEvent>& story) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, "__psycoop_staged_story = {} __psycoop_staged_count = 0");
+        for (const auto& ev : story) do_string(L, format_stage_story_lua(ev).c_str());
+    }
+
     void set_local_controls_paused(bool paused) override {
         lua_State* L = active_lua_state();
         if (!L) return;
@@ -1058,6 +1066,19 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     }
 
     auto& s = psycoop::linux_rt();
+    // The opening movie plays inside our tick and draws its own frames. This thread already holds the lock.
+    static thread_local bool in_frame = false;
+    if (in_frame) {
+        const auto now = std::chrono::steady_clock::now();
+        if (s.net.playing_movie()) s.net.tick_without_game(psycoop::seconds_between(s.last_net_tick, now));
+        s.last_frame = s.last_net_tick = now;
+        if (real_swap) real_swap();
+        return;
+    }
+    struct InFrame {
+        InFrame() { in_frame = true; }
+        ~InFrame() { in_frame = false; }
+    } const in_this_frame;
     std::unique_lock<std::mutex> lock(s.mutex);
     if (!s.initialized) {
         s.initialized = true;

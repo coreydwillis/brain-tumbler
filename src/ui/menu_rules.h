@@ -182,7 +182,7 @@ inline std::string rule_help(const MenuRule& r) {
         {"unlock_all_powers", "Everyone has every PSI power from the start."},
         {"unlock_all_items", "Everyone has the key items and tools from the start."},
         {"free_roam_override", "Opens every world, and lets you pick where the story starts."},
-        {"show_story_intro", "Plays the game's opening movie first."},
+        {"show_story_intro", "Plays the game's opening movie when a new story starts."},
         {"round_time_sec", "How long a round lasts."},
         {"hide_time_sec", "How long hiders get before the seekers can move."},
         {"initial_seekers", "How many players start on the other side."},
