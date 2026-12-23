@@ -31,7 +31,10 @@ enum class GameMode : std::uint8_t {
     BountyHunt = 12,
     BattleRoyale = 13,
     FreeRoam = 14,
-    Custom = 15,   // registered by a mod; the synced mode name is "mod_<id>"
+    CaptureBrain = 15,
+    ScavengerHunt = 16,
+    Dodgeball = 17,
+    Custom = 18,   // last; registered by a mod; the synced mode name is "mod_<id>"
 };
 
 struct GameModeInfo {
@@ -141,16 +144,24 @@ public:
     enum SettingId : int { PotatoFuse, PotatoShrink, KothMove, LavaRise, LavaRest, LavaTime,
                            ZoneStart, ZoneEnd, BountyStep, HuntMaps, PotatoPass, RaceLaps, InfectLate,
                            BossCount, BossLives, BossPick, KothTeams = BossPick + kBossRushStageCount,
-                           CrownTeams, BountyTeams, kSettingCount };
+                           CrownTeams, BountyTeams, BrainGoal, ScavItems, DodgeLives, DodgeTeams,
+                           HideSight, RaceAir, kSettingCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
     // Clamped to the setting's range. Changes the next round, or the current one where it can.
     void set_setting(CoopNetworkManager& net, SettingId id, float value);
 
-    static const std::array<GameModeInfo, 15>& builtin_modes();   // in GameMode order
+    static constexpr std::size_t kBuiltinModes = static_cast<std::size_t>(GameMode::Custom);
+    static const std::array<GameModeInfo, kBuiltinModes>& builtin_modes();   // in GameMode order
     // The order lists show them in: Free-Roam Hangout first, then GameMode order. Row to GameMode and back.
-    static std::size_t mode_at_row(std::size_t row) { return (row + builtin_modes().size() - 1) % builtin_modes().size(); }
-    static std::size_t row_of_mode(std::size_t mode) { return (mode + 1) % builtin_modes().size(); }
+    static std::size_t mode_at_row(std::size_t row) {
+        constexpr auto first = static_cast<std::size_t>(GameMode::FreeRoam);
+        return row == 0 ? first : row <= first ? row - 1 : row;
+    }
+    static std::size_t row_of_mode(std::size_t mode) {
+        constexpr auto first = static_cast<std::size_t>(GameMode::FreeRoam);
+        return mode == first ? 0 : mode < first ? mode + 1 : mode;
+    }
     // Built-in modes, then the host's mod modes. Works on guests too.
     std::vector<GameModeInfo> list_modes(const CoopNetworkManager& net) const;
     // The mode's display name, including a mod's.
@@ -247,6 +258,25 @@ public:
                              EngineAdapter* adapter,
                              const std::string& arena_level = "",
                              float round_seconds = 180.0f);
+    // Two teams, each with a brain in a jar. Carry the other team's to your own jar.
+    void start_capture_brain(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level = "",
+                             float round_seconds = 240.0f);
+    // Items on every map around camp. Everyone finds their own, and the first with all of them wins.
+    void start_scavenger_hunt(CoopNetworkManager& net, EngineAdapter* adapter);
+    // Get hit too often and you're out
+    void start_dodgeball(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level = "",
+                         float round_seconds = 180.0f);
+
+    struct HuntMap { const char* code; const char* name; };
+    static constexpr int kHuntMapCount = 8;
+    static constexpr int kHuntItemsPerMap = 2;
+    static const std::array<HuntMap, kHuntMapCount>& hunt_map_list();
+    // The hunt map a level is, day or night, or -1
+    static int hunt_map_of(const std::string& level);
+    // Where a map's items are. Empty until someone has been there this round. Works on guests too.
+    static std::vector<Vec3> hunt_spots(const CoopNetworkManager& net, int map);
+    // Runs on every player's game: the first one on a map tells the host where items can go.
+    static void offer_hunt_spots(CoopNetworkManager& net, EngineAdapter& adapter, float seconds_on_map);
     static ModePowerLoadout recommended_loadout(GameMode mode, bool is_special_role = false);
     static const char* power_name(PsiPowerId power);
     bool start_ready_check(CoopNetworkManager& net,
@@ -366,6 +396,24 @@ private:
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_capture_brain(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_scavenger_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_dodgeball(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    // What the newer modes' rounds have in common
+    void begin_round(CoopNetworkManager& net, GameMode mode, const std::string& level, float seconds, std::int64_t goal);
+    void end_round(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& winner, const std::string& chat);
+    void run_clock(CoopNetworkManager& net, float dt_seconds);
+    // True while a finished round's results are up. Starts the next round after them.
+    bool between_rounds(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    // Stops the round when only one player is left
+    bool too_few_players(CoopNetworkManager& net, EngineAdapter* adapter);
+    void force_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);   // until the round is over
+    void place_jars(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& level);
+    void send_brain_home(CoopNetworkManager& net, int team);
+    void publish_brain(CoopNetworkManager& net, int team);
+    void clear_brains(CoopNetworkManager& net);
+    void clear_hunt(CoopNetworkManager& net);
+    void share_sight(CoopNetworkManager& net, float dt_seconds);
     void open_chaos_vote(CoopNetworkManager& net);
     // Applies what won. False when there was no vote or nobody picked.
     bool close_chaos_vote(CoopNetworkManager& net, EngineAdapter* adapter);
@@ -538,6 +586,22 @@ private:
     bool bounty_saved_ff_ = false;
     bool bounty_ff_override_active_ = false;
     std::array<float, kMaxPlayers> bounty_streak_sec_{};
+    struct Brain {
+        Vec3 jar{}, at{};
+        std::uint8_t carrier = 0xFF;
+        bool home = true;
+        float safe_sec = 0.0f;   // before a guard can take it back
+        float lying_sec = 0.0f;  // dropped away from its jar
+    };
+    std::array<Brain, 3> brains_{};   // by team, 1 and 2
+    std::uint32_t brain_placed_mask_ = 0;   // who was moved to their own jar
+    float brain_round_duration_sec_ = 180.0f;
+    float dodge_round_duration_sec_ = 180.0f;
+    std::array<float, kMaxPlayers> dodge_safe_sec_{};
+    float hunt_elapsed_sec_ = 0.0f;
+    float sight_wait_sec_ = 0.0f;
+    float sight_busy_sec_ = 0.0f;
+    std::int64_t sight_id_ = 0;
     float br_round_duration_sec_ = 180.0f;
     float br_drop_duration_sec_ = 12.0f;
     float br_zone_initial_radius_ = 2800.0f;

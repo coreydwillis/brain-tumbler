@@ -2040,7 +2040,7 @@ private:
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/brainstart", "/scavengerstart", "/dodgestart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",

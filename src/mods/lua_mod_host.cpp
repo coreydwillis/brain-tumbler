@@ -624,7 +624,7 @@ int l_psy_character_count(lua_State* L) {
 }
 
 int l_psy_gamemode_count(lua_State* L) {
-    lua_pushinteger(L, 15);
+    lua_pushinteger(L, static_cast<lua_Integer>(GameModeManager::kBuiltinModes));
     return 1;
 }
 

@@ -37,7 +37,7 @@ All three then do the same steps:
 | Characters | `src/mods/character_registry.h` |
 | Emote animations and voice lines | `src/mods/emote_tables.h` |
 | Levels | `src/mods/world_registry.h` |
-| Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `src/net/network_manager.cpp` |
+| Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `gamemode_team_modes.cpp` and `gamemode_scavenger_hunt.cpp` next to it, `src/net/network_manager.cpp` |
 | Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |
 | Effects on other players | [Effects on Other Players](#effects-on-other-players) |
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |

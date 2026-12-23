@@ -115,7 +115,7 @@ Players take a few seconds to load when a round starts in another level, so chec
 - `psy_get_scale()` / `psy_set_scale(pct)` -> get or set server-wide character scale % (`50..175`, Host-only setter returns `boolean`)
 - `psy_is_one_hit_ko()` / `psy_set_one_hit_ko(enabled)` -> get or toggle One-Hit KO Hardcore Mode (Host-only setter returns `boolean`)
 - `psy_start_countdown(seconds)` -> trigger a synced `3..10s` Psychic Countdown (Host-only, returns `boolean`)
-- `psy_character_count()` / `psy_gamemode_count()` / `psy_merit_count()` -> returns `100`, `15`, and `10` respectively
+- `psy_character_count()` / `psy_gamemode_count()` / `psy_merit_count()` -> returns `100`, `18`, and `10` respectively
 - `psy_get_merit_count([player_idx])` -> returns the number of Psychic Merit Badges unlocked by a player (defaults to local player)
 - `psy_award_merit(player_idx, merit_slug)` -> awards a Psychic Merit Badge (e.g. `"bounty_hunter"`, `"camp_legend"`) and returns `boolean` (Host can award any player; clients can award local merits)
 

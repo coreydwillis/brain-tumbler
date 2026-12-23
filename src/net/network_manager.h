@@ -159,6 +159,8 @@ public:
     bool is_teleport_blocked_by_mode(std::string* out_mode_label = nullptr) const;
     // The map a round keeps its players on, or empty when they can go anywhere.
     std::string locked_map() const;
+    // Every map a round is played on, when there's more than one (Scavenger Hunt). By day, without _NIGHT.
+    std::vector<std::string> round_maps() const;
     std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;
     bool kick_player(const std::string& query, const std::string& reason, EngineAdapter& adapter, bool ban = false);
     std::size_t clear_bans(EngineAdapter* adapter = nullptr);
@@ -344,6 +346,10 @@ public:
     std::string spectate_target_name() const;
     bool toggle_spectate(EngineAdapter& adapter, const std::string& target_query = "");
     void stop_spectate(EngineAdapter* adapter = nullptr, bool restore_position = true);
+    // Shows a player from behind for a moment, then puts this one back.
+    static constexpr float kGlimpseSec = 3.0f;
+    bool is_glimpsing() const { return glimpse_sec_ > 0.0f; }
+    bool glimpse(EngineAdapter& adapter, std::uint8_t target);
     bool is_spectate_allowed_by_mode(std::string* out_mode_label = nullptr) const;
     bool relay_enabled() const { return relay_enabled_; }
     // The relay accepted this host's room (a TAKEN or rejected code never sets it)
@@ -609,6 +615,7 @@ private:
     int pending_cu_attempts_ = 0;
     std::uint8_t spectate_target_slot_ = 0xFF;
     Vec3 spectate_saved_pos_{};
+    float glimpse_sec_ = 0.0f;
     std::string spectate_saved_level_;
 };
 

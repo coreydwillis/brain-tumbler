@@ -322,7 +322,7 @@ int main() {
         // Verify Lua 5.4 Mod API v2 (#66) & v0.9.69 Psychic Merits API
         assert(host_mods.load_mod_string("v2-api-host", R"lua(
             assert(psy_character_count() == 100, "100 playable characters")
-            assert(psy_gamemode_count() == 15, "15 gamemodes")
+            assert(psy_gamemode_count() == 18, "18 gamemodes")
             assert(psy_merit_count() == 10, "10 psychic merits")
             assert(psy_get_merit_count(0) == 0, "0 initial merits")
             assert(psy_award_merit(0, "bounty_hunter") == true, "award bounty_hunter merit")
@@ -470,14 +470,14 @@ int main() {
             assert(!mods.load_mod_string("dash_copy", kMode, &host, &host_ad));   // same id
             assert(!mods.load_mod_string("bad_id", "register_mode({ id = 'tag', name = 'Tag' })", &host, &host_ad));
             assert(!mods.load_mod_string("half", "register_mode({ id = 'half', name = 'Half' }) error('x')", &host, &host_ad));
-            assert(gm.list_modes(host).size() == 16);   // only dash was kept
+            assert(gm.list_modes(host).size() == GameModeManager::kBuiltinModes + 1);   // only dash was kept
             assert(gm.handle_chat_command(host, &host_ad, "/mode dash"));
             assert(gm.current_mode(host) == GameMode::Custom && gm.mode_label(host) == "Dash");
             assert(gm.start_active_mode_round(host, &host_ad));
             assert(text(host, "modeText") == "GO");
             pump(5);
             assert(gm.round_state(host) == RoundState::Active);   // a mod can't write roundState
-            assert(guest_gm.mode_label(cli) == "Dash" && guest_gm.list_modes(cli).size() == 16);
+            assert(guest_gm.mode_label(cli) == "Dash" && guest_gm.list_modes(cli).size() == GameModeManager::kBuiltinModes + 1);
             std::string blocked;
             assert(cli.is_teleport_blocked_by_mode(&blocked) && blocked == "Dash");
             const auto panel = build_mode_hud_panel(cli, guest_gm);
@@ -527,7 +527,7 @@ int main() {
             }
             mods.shutdown();
             gm.tick(host, 0.04f, &host_ad);
-            assert(gm.current_mode(host) == GameMode::FreeRoam && gm.list_modes(host).size() == 15);
+            assert(gm.current_mode(host) == GameMode::FreeRoam && gm.list_modes(host).size() == GameModeManager::kBuiltinModes);
         }
 
         cli.stop();

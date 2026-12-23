@@ -448,12 +448,30 @@ public enum PsyCoopCatalog {
             badge: "BATTLE ROYALE",
             summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)!"
         ),
+        .init(
+            id: "capture_brain",
+            displayName: "Capture the Brain (Red Against Blue)",
+            badge: "CAPTURE THE BRAIN",
+            summary: "Red against blue. Carry the other team's brain from their jar to yours, and touch a thief to get your own back. The first team to 3 wins."
+        ),
+        .init(
+            id: "scavenger_hunt",
+            displayName: "Scavenger Hunt (Race Around Camp)",
+            badge: "SCAVENGER HUNT",
+            summary: "Everyone gets the same list of 16 items across eight maps around camp and Asylum Grounds. Finding one doesn't take it from anyone else, and the first with all of them wins."
+        ),
+        .init(
+            id: "dodgeball",
+            displayName: "Psi-Ball Dodgeball (Three Hits and You're Out)",
+            badge: "DODGEBALL",
+            summary: "Hit the others with PSI Blasts and punches. Three hits and you're out, and the last team standing wins."
+        ),
     ]
 
     public static let timedModes: Set<String> = [
         "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
         "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
-        "bounty_hunt", "battle_royale",
+        "bounty_hunt", "battle_royale", "capture_brain", "dodgeball",
     ]
     public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"]
 
@@ -462,6 +480,7 @@ public enum PsyCoopCatalog {
         switch mode {
         case "bounty_hunt": return (45, 360)
         case "battle_royale": return (60, 360)
+        case "capture_brain": return (60, 600)
         default: return (30, 600)
         }
     }
