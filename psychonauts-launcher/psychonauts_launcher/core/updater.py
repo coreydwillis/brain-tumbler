@@ -299,7 +299,7 @@ def install_update(
     stage_dir = _update_stage_dir()
     safe_tag = re.sub(r"[^A-Za-z0-9._-]", "", update.tag) or "latest"
     plat = current_os()
-    fallback_name = f"Psychonauts_Launcher_{safe_tag}{desired_asset_suffix(plat)}"
+    fallback_name = f"Brain_Tumbler_{safe_tag}{desired_asset_suffix(plat)}"
     fname = safe_asset_filename(update.asset_name, fallback_name)
 
     with tempfile.TemporaryDirectory(prefix=".psychonauts-launcher-update-", dir=str(stage_dir)) as tmp:

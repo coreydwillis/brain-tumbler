@@ -60,10 +60,12 @@ Builds the 32-bit `libpsygraphics.so` into `psychonauts_launcher/native/`. Uses 
 ./packaging/flatpak.sh
 ```
 
+Every Linux package includes multiplayer, so build `build-linux32/libpsycoopdx.so` in the repository root first. See [Development](../../docs/development.md). The Windows and macOS builds do this themselves.
+
 - Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
 - Bundles a 32-bit `sdl12-compat` from `build-sdl12-compat/` if present. The release workflow builds this from pinned SDL2 and sdl12-compat sources.
 - Validates the desktop and AppStream files.
-- Outputs `out/Psychonauts_Launcher_<version>_Linux.flatpak`.
+- Outputs `out/Brain_Tumbler_<version>_Linux.flatpak`.
 
 ### Linux `.deb` (Ubuntu, Debian, Linux Mint)
 
@@ -73,7 +75,7 @@ Builds the 32-bit `libpsygraphics.so` into `psychonauts_launcher/native/`. Uses 
 
 - Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
 - Bundles `build-sdl12-compat/libSDL-1.2.so.0` into `/usr/share/psychonauts-launcher/lib32/` if present.
-- Outputs `out/Psychonauts_Launcher_<version>_Linux_amd64.deb`.
+- Outputs `out/Brain_Tumbler_<version>_Linux_amd64.deb`.
 
 ### Arch Linux `.pkg.tar.zst`
 
@@ -92,7 +94,7 @@ Requires macOS 14+ and Swift:
 ./platforms/macos/build.sh
 ```
 
-Builds the SwiftUI app, a universal `libpsygraphics.dylib`, and an ad hoc signed `platforms/macos/out/Psychonauts_Launcher_<version>_macOS.dmg`.
+Builds the SwiftUI app, a universal `libpsygraphics.dylib`, and an ad hoc signed `platforms/macos/out/Brain_Tumbler_<version>_macOS.dmg`.
 
 ### Windows Setup
 
@@ -102,7 +104,7 @@ Requires the .NET Framework 4 C# compiler (or Roslyn) and MSVC x86 tools for the
 .\platforms\windows\build.ps1
 ```
 
-Outputs `platforms/windows/out/Psychonauts_Launcher_<version>_Windows_Setup.exe` plus a `.sha256` file. The Setup installs per-user to `%LOCALAPPDATA%\Programs\Psychonauts Launcher` and supports `/install`, `/uninstall`, `/silent`, `/dir=`, `/open`, `/nodesktop`, and `/nostartmenu`.
+Outputs `platforms/windows/out/Brain_Tumbler_<version>_Windows_Setup.exe` plus a `.sha256` file. The Setup installs per-user to `%LOCALAPPDATA%\Programs\Psychonauts Launcher` and supports `/install`, `/uninstall`, `/silent`, `/dir=`, `/open`, `/nodesktop`, and `/nostartmenu`.
 
 To check the controller proxy on its own:
 
@@ -120,7 +122,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 - **Builds:** the Windows Setup, with a silent install and uninstall, the macOS app, and the Flatpak manifest.
 - **Pictures:** each tab on all three systems, in light and dark.
 
-There is no release build here yet. It comes with the combined app.
+See [Releases](../../docs/developer-guide.md#releases).
 
 ## Environment Variables
 

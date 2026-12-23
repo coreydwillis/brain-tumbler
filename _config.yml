@@ -3,7 +3,7 @@ description: "Launcher and multiplayer for the original Psychonauts (2005) on Wi
 url: "https://coreydwillis.github.io"
 baseurl: "/brain-tumbler"
 repo_url: "https://github.com/coreydwillis/brain-tumbler"
-releases_url: "https://github.com/coreydwillis/brain-tumbler/releases/latest"
+releases_url: "https://github.com/coreydwillis/brain-tumbler/releases"
 icon: "/assets/icon.svg"
 social_image: "/assets/icon-256.png"
 footer: "Brain Tumbler is MIT licensed. Unofficial fan project, no game files included"

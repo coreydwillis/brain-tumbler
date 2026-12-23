@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping improve Psychonauts Launcher.
+Thank you for helping improve Brain Tumbler.
 
 ## Report a Bug or Suggest a Feature
 

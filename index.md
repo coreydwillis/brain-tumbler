@@ -13,13 +13,13 @@ description: "Launcher and multiplayer for the original Psychonauts (2005) on Wi
   </div>
   <p class="hero-lead">Launcher and multiplayer for the original 2005 <em>Psychonauts</em>. Set the game up for a modern computer, or play it online with friends. Free, and no game files are included, so everyone needs their own copy from GOG or Steam.</p>
   <div class="hero-actions">
-    <a class="btn btn-primary" href="{{ site.releases_url }}">Download Latest Release</a>
+    <a class="btn btn-primary" href="{{ site.releases_url }}">Download</a>
     <a class="btn btn-secondary" href="{{ '/docs/getting-started.html' | relative_url }}">Getting Started</a>
     <a class="btn btn-secondary" href="{{ '/docs/multiplayer-modes.html' | relative_url }}">Modes &amp; Characters</a>
   </div>
 </div>
 
-Brain Tumbler joins two apps, Psychonauts Launcher and PsyCoopDX, in one. It has no release yet. The downloads on this page are the current multiplayer app, PsyCoopDX, and the launcher is on [its own page](https://coreydwillis.github.io/psychonauts-launcher/) until Brain Tumbler replaces both.
+Brain Tumbler joins two apps, Psychonauts Launcher and PsyCoopDX, in one. It's in beta and hasn't been tested much in the real game. Betas are marked **Pre-release** on the [downloads page]({{ site.releases_url }}).
 
 ## Single Player
 
@@ -40,7 +40,7 @@ Brain Tumbler joins two apps, Psychonauts Launcher and PsyCoopDX, in one. It has
 <div class="card-grid">
   <a class="card" href="{{ site.releases_url }}">
     <h3>Windows 10 &amp; 11</h3>
-    <p>Run <code>PsyCoopDX_&lt;version&gt;_Windows_Setup.exe</code>. It finds your GOG or Steam copy.</p>
+    <p>Run <code>Brain_Tumbler_&lt;version&gt;_Windows_Setup.exe</code>. It finds your GOG or Steam copy.</p>
   </a>
   <a class="card" href="{{ site.releases_url }}">
     <h3>Linux &amp; Steam Deck</h3>
@@ -48,13 +48,13 @@ Brain Tumbler joins two apps, Psychonauts Launcher and PsyCoopDX, in one. It has
   </a>
   <a class="card" href="{{ '/docs/macos-guide.html' | relative_url }}">
     <h3>Mac</h3>
-    <p>Open <code>PsyCoopDX_&lt;version&gt;_macOS.dmg</code> and follow the Mac guide.</p>
+    <p>Open <code>Brain_Tumbler_&lt;version&gt;_macOS.dmg</code> and follow the Mac guide.</p>
   </a>
 </div>
 
 ## Start a Game
 
-1. Open psycoopdx. It starts *Psychonauts* on its main menu, the brain with doors. Set your name and character at the middle door, **Profile & Options**.
+1. Open Brain Tumbler and click **Multiplayer**. It starts *Psychonauts* on its main menu, the brain with doors. Set your name and character at the middle door, **Profile & Options**.
 2. To host, walk to the right door, **Host a Game**. Pick a mode, choose **Start Hosting**, and send friends the room code. `/invite` in chat shows it.
 3. To join, walk to the left door, **Join a Game**. Pick a public room, or choose **Join by Code**.
 

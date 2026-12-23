@@ -31,7 +31,7 @@
 Brain Tumbler puts two projects in one app: **Psychonauts Launcher**, which sets up the original game for modern computers, and **PsyCoopDX**, which adds online multiplayer. It opens with two buttons, **Single Player** and **Multiplayer**.
 
 > [!IMPORTANT]
-> Brain Tumbler has no release yet. The downloads here are still the separate multiplayer app, PsyCoopDX. The launcher is in the [old launcher repository](https://github.com/coreydwillis/psychonauts-launcher/releases) until Brain Tumbler replaces both.
+> Brain Tumbler is in beta and hasn't been tested much in the real game. Betas are marked **Pre-release** on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases). The older separate apps are still there too: PsyCoopDX 1.9.6 on the same page, and Psychonauts Launcher in the [old launcher repository](https://github.com/coreydwillis/psychonauts-launcher/releases).
 
 ### Single player
 
@@ -56,48 +56,46 @@ Brain Tumbler puts two projects in one app: **Psychonauts Launcher**, which sets
 
 - **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It's an Intel build, so it runs natively on Intel Macs and through Rosetta 2 on Apple Silicon.
 - **A Windows 10/11 PC, a Linux PC or Steam Deck, or a Mac.**
-- **For multiplayer, friends.** Everyone needs the multiplayer app and their own copy of the game.
+- **For multiplayer, friends.** Everyone needs Brain Tumbler and their own copy of the game.
 
 ## Install
-
-These steps install the current release, PsyCoopDX.
 
 Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/brain-tumbler/releases)**.
 
 ### Windows
 
-1. Download and run **`PsyCoopDX_<version>_Windows_Setup.exe`**.
-2. Open **PsyCoopDX** from your Start Menu or Desktop.
+1. Download and run **`Brain_Tumbler_<version>_Windows_Setup.exe`**.
+2. Open **Brain Tumbler** from your Start Menu or Desktop.
 3. It finds your Steam or GOG copy of *Psychonauts* automatically. If it can't, or it finds both, a window lets you choose.
 
 ### Linux and Steam Deck
 
-- **Ubuntu, Debian, and Linux Mint:** Download **`PsyCoopDX_<version>_Linux_amd64.deb`** and double-click it, or run:
+- **Ubuntu, Debian, and Linux Mint:** Download **`Brain_Tumbler_<version>_Linux_amd64.deb`** and double-click it, or run:
   ```bash
-  sudo apt install ./PsyCoopDX_<version>_Linux_amd64.deb
+  sudo apt install ./Brain_Tumbler_<version>_Linux_amd64.deb
   ```
-- **Arch Linux:** Download **`psycoopdx-<version>-1-x86_64.pkg.tar.zst`** and run:
+- **Arch Linux:** Download **`psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst`** and run:
   ```bash
-  sudo pacman -U psycoopdx-<version>-1-x86_64.pkg.tar.zst
+  sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
   ```
-- **Steam Deck, Bazzite, and other Flatpak desktops:** Download **`PsyCoopDX_<version>_Linux.flatpak`** and double-click it, or run:
+- **Steam Deck, Bazzite, and other Flatpak desktops:** Download **`Brain_Tumbler_<version>_Linux.flatpak`** and double-click it, or run:
   ```bash
-  flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
+  flatpak install --user -y Brain_Tumbler_<version>_Linux.flatpak
   ```
 
-Then open **psycoopdx** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog), you can also launch it from there.
+Then open **Brain Tumbler** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog), you can also launch it from there.
 
 ### Mac
 
 1. Install *Psychonauts* from GOG so it's at `/Applications/Psychonauts.app`.
-2. Download **`PsyCoopDX_<version>_macOS.dmg`**, open it, and drag **psycoopdx** into **Applications**.
+2. Download **`Brain_Tumbler_<version>_macOS.dmg`**, open it, and drag **Brain Tumbler** into **Applications**.
 3. The first time you open it, macOS may block it. Go to **System Settings > Privacy & Security** and click **Open Anyway**.
 
 Need more help? See the step-by-step [Getting Started guide](docs/getting-started.md).
 
 ## Play with Friends
 
-Open psycoopdx. It starts Psychonauts on its main menu, the brain with doors. Walk Raz to a door:
+Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main menu, the brain with doors. Walk Raz to a door:
 
 - **Join a Game** (left door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Switch to Local Games** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
 - **Profile & Options** (middle door) sets your character, name and settings.
@@ -153,8 +151,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 
 ## Works Great With
 
-- **Psychonauts Launcher** ([download](https://github.com/coreydwillis/psychonauts-launcher/releases)) fixes resolution, controller, and display problems in the original game. psycoopdx uses its settings when both are installed.
-- **[Nebula](https://github.com/coreydwillis/nebula-gog)** is a GOG game library app for Linux, Mac, and Windows that can install and launch psycoopdx for you.
+- **[Nebula](https://github.com/coreydwillis/nebula-gog)** is a GOG game library app for Linux, Mac, and Windows that can install and launch Brain Tumbler for you.
 
 ## Documentation
 
