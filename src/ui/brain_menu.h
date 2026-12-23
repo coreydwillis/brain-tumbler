@@ -15,6 +15,7 @@
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
 #include "net/online_lobbies.h"
+#include "ui/menu_crowd.h"
 #include "net/discord_presence.h"
 #include "ui/clipboard.h"
 #include "ui/help_pages.h"
@@ -309,8 +310,9 @@ public:
         }
         std::string world = room.level;
         if (const auto* w = room.level.empty() ? nullptr : WorldRegistry::find_by_code(room.level)) world = w->display_name;
-        if (mode.empty()) return world;
-        return world.empty() ? mode : mode + ", " + world;
+        std::string text = mode.empty() || world.empty() ? mode + world : mode + ", " + world;
+        if (room.ping_ms > 0) text += (text.empty() ? "" : ", ") + std::to_string(room.ping_ms) + " ms";
+        return text;
     }
 
     // The players in a room, FULL when there's no room left, or OTHER VERSION when it can't be joined
@@ -363,6 +365,8 @@ public:
             fade_ = 1.0f;
             sent_fade_ = 100;
             turning_ = false;
+            menu_players_.leave();
+            crowd_.clear(adapter, false);
             // Keep the hold through a load that hasn't named its level yet
             if (offline) net.hold_world_entry(true);
             else if (!level.empty()) net.hold_world_entry(false);
@@ -469,6 +473,7 @@ public:
         }
         // On the brain itself, U installs an update, and U again changes your mind
         at_home_ = offline && !password && state_ == State::Idle && !is_open();
+        update_menu_players(offline && level == "STMU", dt, adapter);
         if (at_home_ && ready && can_install() && !out_chat.open && !out_menu.open && keys.focused && !keys.game_menu &&
             pressed(keys.letters['u' - 'a'], prev_.letters['u' - 'a'])) {
             toggle_install();
@@ -489,7 +494,7 @@ private:
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
     enum class Action {
         StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
-        EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer,
+        EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepMenuPlayers, StepUiScale, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
@@ -499,7 +504,7 @@ private:
     // Online list: also after Search, Show and Sort, and Favorite and Recent Rooms once there are any
     int first_online_row() const { return favorites_.empty() && recent_rooms_.empty() ? 5 : 6; }
     static constexpr const char* kShowLabels[] = {"All Games", "Has Room", "Has Room, No Password"};
-    static constexpr const char* kSortLabels[] = {"Most Players", "Name"};
+    static constexpr const char* kSortLabels[] = {"Most Players", "Name", "Ping"};
     struct Row {
         std::string label;
         std::string badge;
@@ -628,6 +633,7 @@ private:
                 if (i == 2) out.push_back({"UI Scale", ui_scale_text(cfg_.ui_scale), Action::StepUiScale});
                 out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
             }
+            out.push_back({"Other Players in This Menu", kMenuPlayersLabels[show_menu_players_], Action::StepMenuPlayers});
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::OpenServers});
             if (can_install()) {
@@ -772,6 +778,8 @@ private:
             step(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
             step_ui_scale(right ? 1 : -1, adapter);
+        } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepMenuPlayers) {
+            step_menu_players(right ? 1 : -1, adapter);
         } else if (confirm) {
             run(row, adapter);
         }
@@ -844,6 +852,24 @@ private:
         error_.clear();
         save_choices();
         adapter.play_sound_cue("MenuLetterToggle");
+    }
+
+    static constexpr const char* kMenuPlayersLabels[] = {"OFF", "HIDE ME", "ON"};
+    void step_menu_players(int step, EngineAdapter& adapter) {
+        show_menu_players_ = (show_menu_players_ + step + 3) % 3;
+        save_choices();
+        adapter.play_sound_cue("MenuLetterToggle");
+    }
+    void update_menu_players(bool here, float dt, EngineAdapter& adapter) {
+        if (!here || show_menu_players_ == 0 || cfg_.relay_host.empty()) {
+            menu_players_.leave();
+            crowd_.clear(adapter);
+            return;
+        }
+        if (!adapter.is_lua_ready()) return;
+        menu_players_.tick(dt, cfg_.relay_host, cfg_.relay_port, cfg_.player_name,
+                           show_menu_players_ == 2 ? write_menu_state(cfg_.character, adapter.read_local_player_state()) : std::string());
+        crowd_.show(menu_players_.people(), dt, adapter);
     }
 
     static constexpr std::size_t kOptionCount = 5;
@@ -1197,6 +1223,9 @@ private:
         case Action::ToggleOption:
             set_option(row.index, !option(row.index));
             save_choices();
+            break;
+        case Action::StepMenuPlayers:
+            step_menu_players(1, adapter);
             break;
         case Action::StepUiScale:
             step_ui_scale(1, adapter);
@@ -1566,6 +1595,7 @@ private:
         relay_only_ = private_ip && std::string(private_ip) == "1";
         MenuChoices c;
         c.relay_only = relay_only_;
+        c.menu_players = show_menu_players_;
         c.player_name = cfg_.player_name;
         c.character = cfg_.character;
         c.gamemode = cfg_.gamemode;
@@ -1591,6 +1621,7 @@ private:
         apply_psynet_server();
         online_ = c.play_online && !cfg_.relay_host.empty();
         relay_only_ = c.relay_only;
+        show_menu_players_ = c.menu_players;
         set_relay_only(relay_only_);
         old_auto_update_ = c.auto_update;
         install_update_ = c.install_update;
@@ -1629,7 +1660,7 @@ private:
             }
             if (key == "room_code") cfg_.room_code = clean_room_code(value).value_or("");
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
-            if (key == "online_sort" && (value == "0" || value == "1")) online_sort_ = value[0] - '0';
+            if (key == "online_sort" && (value == "0" || value == "1" || value == "2")) online_sort_ = value[0] - '0';
         }
         // Saved before Free-Roam had peaceful defaults, so its rules are the normal ones, not a choice
         if (!peaceful_known && is_hangout_mode(cfg_.gamemode)) make_peaceful();
@@ -1648,6 +1679,7 @@ private:
         c.public_listing = public_;
         c.psynet_server = psynet_server_;
         c.relay_only = relay_only_;
+        c.menu_players = show_menu_players_;
         c.install_update = install_update_;
         for (const auto& room : recent_rooms_) c.recent_rooms.push_back(room.line());
         for (const auto& room : favorites_) c.favorite_rooms.push_back(room.line());
@@ -1729,6 +1761,7 @@ private:
             if (x.compatible != y.compatible) return x.compatible; // rooms you can join first
             if (const bool fx = is_favorite(listed_room(x)); fx != is_favorite(listed_room(y))) return fx;
             if (online_sort_ == 0 && x.players != y.players) return x.players > y.players;
+            if (online_sort_ == 2 && x.ping_ms != y.ping_ms) return x.ping_ms - 1 < y.ping_ms - 1; // unknown ones last
             return lower_copy(x.name) < lower_copy(y.name);
         });
         return out;
@@ -1742,7 +1775,7 @@ private:
     // "Hide and Seek, Milkman Conspiracy" for a room's mode and world, as far as the room says them
     void step_online_view(Action action, int by, EngineAdapter& adapter) {
         if (action == Action::CycleShow) online_show_ = (online_show_ + 3 + by) % 3;
-        else online_sort_ = (online_sort_ + 2 + by) % 2;
+        else online_sort_ = (online_sort_ + 3 + by) % 3;
         save_choices();
         adapter.play_sound_cue("MenuLetterToggle");
     }
@@ -1832,7 +1865,7 @@ private:
             if (r.action == Action::StepRule) group = rule_group(menu_rules()[r.index]);
             else if (r.action == Action::StepUiScale || (r.action == Action::ToggleOption && r.index < 2)) group = "SCREEN";
             else if (r.action == Action::ToggleOption && r.index < 4) group = discord_title();
-            else if (r.action == Action::ToggleOption || r.action == Action::EditPort || r.action == Action::OpenServers) group = "NETWORK";
+            else if (r.action == Action::ToggleOption || r.action == Action::StepMenuPlayers || r.action == Action::EditPort || r.action == Action::OpenServers) group = "NETWORK";
             else if (r.action == Action::InstallNextStart) group = "UPDATE";
             if (group != last) out[i] = group;
             last = group;
@@ -2026,6 +2059,9 @@ private:
     std::string launcher_relay_host_;
     std::uint16_t launcher_relay_port_ = 27779;
     bool relay_only_ = false;
+    int show_menu_players_ = 2;    // index into kMenuPlayersLabels
+    MenuPlayers menu_players_;
+    MenuCrowd crowd_;
     bool old_auto_update_ = false; // the settings file needs saving again
     // The enemy and animal rules to go back to after Free-Roam, and the ones it started with
     std::array<bool, 3> before_hangout_{true, true, false};

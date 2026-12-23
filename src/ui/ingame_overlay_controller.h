@@ -605,6 +605,7 @@ private:
         DropCuPortal,
         OpenWarpPortal,
         CloseMyPortal,
+        EnterPortal,
         DropTeamCheckpoint,
         WarpToTeamCheckpoint,
         VisitCollectiveUnconscious,
@@ -697,7 +698,7 @@ private:
     static int menu_place(MenuActionId id) {
         using A = MenuActionId;
         switch (id) {
-            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel: case A::PickChaos: case A::PickTeam:
+            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel: case A::PickChaos: case A::PickTeam: case A::EnterPortal:
                 return kPlayPage * 10;
             case A::OpenInvites:
                 return kPlayPage * 10 + 1;
@@ -829,6 +830,7 @@ private:
             case A::DropTownPortal: return "Opens a portal to camp that everyone can use.";
             case A::DropCuPortal: return "Opens a door to the Collective Unconscious that everyone can use.";
             case A::OpenWarpPortal: return "Pick any world, then open a portal there or go straight in.";
+            case A::EnterPortal: return "Takes you where it leads.";
             case A::CloseMyPortal: return "Removes the portal you opened.";
             case A::DropTeamCheckpoint: return "Marks a spot here that the group can come back to.";
             case A::WarpToTeamCheckpoint: return "Takes you to the group's checkpoint.";
@@ -903,7 +905,9 @@ private:
         const bool asked = on("voteActive") || on("readyCheckActive") ||
                            !GameModeManager::chaos_choices(net).empty() ||
                            (duel && std::holds_alternative<std::int64_t>(*duel) && std::get<std::int64_t>(*duel) == 1);
-        if (asked || menu_page_ >= menu_page_count(net)) menu_page_ = kPlayPage;
+        // So is the portal the player stands at, for a controller, which has no E
+        near_portal_ = adapter.nearby_world_portal_slot();
+        if (asked || near_portal_ >= 0 || menu_page_ >= menu_page_count(net)) menu_page_ = kPlayPage;
         menu_selected_ = 0;
         menu_selected_action_.reset();
         adapter.play_sound_cue("MenuPopup");
@@ -992,6 +996,11 @@ private:
         }
         if (net.hub_warp_portal() || (net.are_all_areas_unlocked() && is_host)) {
             items.push_back({MenuActionId::OpenWarpPortal, "Open a Portal to Any World...", ""});
+        }
+        if (near_portal_ >= 0 && near_portal_ < static_cast<int>(kMaxPlayers)) {
+            if (const auto portal = net.active_world_portal(static_cast<std::uint8_t>(near_portal_)); portal && portal->source_level == me.level_code) {
+                items.push_back({MenuActionId::EnterPortal, "Enter " + portal->owner_name + "'s Portal", "E", near_portal_});
+            }
         }
         if (net.active_world_portal(net.local_global_index()).has_value()) {
             items.push_back({MenuActionId::CloseMyPortal, "Close My Portal", ""});
@@ -1292,6 +1301,11 @@ private:
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }
+            case MenuActionId::EnterPortal:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.enter_world_portal(static_cast<std::uint8_t>(near_portal_), adapter);
+                break;
             case MenuActionId::DropTownPortal:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -2434,6 +2448,7 @@ private:
     int portal_action_mode_ = 0; // 0 = Drop Shared Portal, 1 = Solo Jump, 2 = Host Party Warp
     int menu_selected_ = 0;
     int menu_page_ = 0;
+    int near_portal_ = -1;   // whose portal the player stood at when the menu opened
     std::optional<MenuAction> menu_selected_action_;
     bool mode_picker_open_ = false;
     int mode_picker_selected_ = 0;
