@@ -12,13 +12,13 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Choose the game folder by hand (Browse) | The starter's setup window, when the game isn't found or there are several copies. See [Choosing Your Game](in-game-menu.md#choosing-your-game), which also says how to change it later |
 | Skip Opening Logos & Menu | Not needed: the game opens on its menu |
 | Install psycoopdx into the game folder | The starter does this before each start, as the launcher did |
-| Remove Mod (take psycoopdx out of the game folder) | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)) |
+| Remove Mod (take psycoopdx out of the game folder) | Brain Tumbler on Windows: Menu > Remove Multiplayer From the Game. Linux and macOS add nothing to the game's folder |
 | Update check and install | The starter checks before starting the game, and installs an update only if you asked for it. In the game: **U** on the brain, or Options > Install vX Next Start |
 | Check for Updates now | The starter checks every start |
 | Discord Join (friend presses Join while PsyCoopDX is closed) | The starter reads the invite from Discord and the game joins it from the menu |
 | Discord Join, or opening an invite, while the game is already running | The game leaves what it was in and joins from the menu. See [Discord Invites](discord.md) |
 | Opening a `psycoop://` link or `--join` | The game joins it from the menu |
-| Open Logs Folder, Open Network Log | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)). The log is `psycoopdx.log` in the game folder |
+| Open Logs Folder, Open Network Log | Brain Tumbler: Menu > Open Multiplayer Logs. The log is `psycoopdx.log` in the game folder on Windows, `~/.local/share/psycoopdx` on Linux and `~/Library/Logs` on macOS |
 | Appearance (light or dark window) | Not needed without a window |
 
 ## Host
@@ -67,6 +67,6 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Discord status and Join buttons | Options |
 | Custom PsyNet Server, Recent Relays | Options > PsyNet Server, with the last five |
 | Test relay latency | Options > PsyNet Server shows each one's ping |
-| Start Local Relay | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)). `psycoop_relay` runs one by hand |
-| Open Lua Mods Folder | **Not in the game yet** ([#155](https://github.com/coreydwillis/brain-tumbler/issues/155)). Mods are in `psycoopdx_mods` in the game folder; `/mods` and `/reloadmods` in a game |
+| Start Local Relay | Not needed for LAN games. `psycoop_relay` runs one by hand |
+| Open Lua Mods Folder | Brain Tumbler: Menu > Open Multiplayer Mods Folder. `/mods` and `/reloadmods` in a game |
 | Guide page | Help, on every main panel and in the F2 menu |

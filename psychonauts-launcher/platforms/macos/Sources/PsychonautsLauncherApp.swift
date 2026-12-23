@@ -2138,6 +2138,21 @@ struct ContentView: View {
                     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     NSWorkspace.shared.open(folder)
                 }
+                Button("Open Multiplayer Mods Folder") {
+                    let folder = FileManager.default.homeDirectoryForCurrentUser
+                        .appendingPathComponent("Library/Application Support/PsyCoopDX/mods", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(folder)
+                }
+                Button("Open Multiplayer Logs") {
+                    let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
+                    let log = logs.appendingPathComponent("psycoopdx.log")
+                    if FileManager.default.fileExists(atPath: log.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([log])
+                    } else {
+                        NSWorkspace.shared.open(logs)
+                    }
+                }
             }
             .fixedSize()
         }
