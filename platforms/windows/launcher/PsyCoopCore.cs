@@ -344,7 +344,7 @@ namespace PsyCoopDX
                 if (String.IsNullOrWhiteSpace(spec))
                 {
                     ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-                    var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt");
+                    var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt");
                     request.Timeout = request.ReadWriteTimeout = 5000;
                     request.AllowAutoRedirect = false;
                     using (var response = request.GetResponse())
@@ -509,7 +509,7 @@ namespace PsyCoopDX
                 var file = NamesPath;
                 if (File.Exists(file) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalDays < 7) return;
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt");
+                var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/moderation/blocked-names.txt");
                 request.Timeout = request.ReadWriteTimeout = 8000;
                 request.AllowAutoRedirect = false;
                 using (var response = (HttpWebResponse)request.GetResponse())
@@ -1353,8 +1353,12 @@ namespace PsyCoopDX
                 if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ver, bestVer) <= 0) continue;
 
                 var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
-                if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/psycoopdx/releases/", StringComparison.OrdinalIgnoreCase))
+                if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/brain-tumbler/releases/", StringComparison.OrdinalIgnoreCase))
                     htmlUrl = ProductInfo.RepoUrl + "/releases";
+
+                // A release with files, but none of this app's, is the other app's.
+                var names = MiniJson.List(rel, "assets").OfType<IDictionary<string, object>>().Select(a => MiniJson.Str(a, "name", "") ?? "").ToList();
+                if (names.Count > 0 && !names.Any(n => n.StartsWith("PsyCoopDX_", StringComparison.OrdinalIgnoreCase))) continue;
 
                 var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
                 foreach (var aObj in MiniJson.List(rel, "assets"))
@@ -1366,7 +1370,9 @@ namespace PsyCoopDX
                     if (!IsTrustedUrl(dl)) continue;
                     if (name == "SHA256SUMS") info.SumsUrl = dl;
                     else if (name == "SHA256SUMS.sig") info.SigUrl = dl;
-                    else if (string.IsNullOrEmpty(info.AssetUrl) && name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase))
+                    // The repository also holds Brain Tumbler's files, which aren't updates for this app.
+                    else if (string.IsNullOrEmpty(info.AssetUrl) && name.StartsWith("PsyCoopDX_", StringComparison.OrdinalIgnoreCase)
+                        && name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         var digest = MiniJson.Str(a, "digest", "") ?? "";
                         info.AssetName = name;

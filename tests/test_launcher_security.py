@@ -45,11 +45,11 @@ from psycoopdx_launcher.updater import (
 
 class LauncherSecurityTests(unittest.TestCase):
     def test_trusted_github_urls(self):
-        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/psycoopdx/releases/tag/v1.0.0"))
+        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/brain-tumbler/releases/tag/v1.0.0"))
         self.assertTrue(is_trusted_github_url("https://objects.githubusercontent.com/some/asset.flatpak"))
         self.assertTrue(is_trusted_github_url("https://release-assets.githubusercontent.com/file.flatpak"))
 
-        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/psycoopdx"))
+        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/brain-tumbler"))
         self.assertFalse(is_trusted_github_url("file:///etc/passwd"))
         self.assertFalse(is_trusted_github_url("javascript:alert(1)"))
         self.assertFalse(is_trusted_github_url("https://github.com.evil.example/a.flatpak"))
@@ -73,13 +73,17 @@ class LauncherSecurityTests(unittest.TestCase):
                     {
                         "name": "../../evil.flatpak",
                         "browser_download_url": "https://evil.example/evil.flatpak",
-                    }
+                    },
+                    {
+                        "name": "PsyCoopDX_9.9.9_Linux.flatpak",
+                        "browser_download_url": "https://evil.example/PsyCoopDX_9.9.9_Linux.flatpak",
+                    },
                 ],
             }
         ]
         upd = parse_latest_release(releases, "v0.9.6")
         self.assertIsNotNone(upd)
-        self.assertEqual(upd.html_url, "https://github.com/coreydwillis/psycoopdx/releases")
+        self.assertEqual(upd.html_url, "https://github.com/coreydwillis/brain-tumbler/releases")
         self.assertEqual(upd.asset_url, "")
         self.assertEqual(upd.asset_name, "")
 
@@ -156,7 +160,7 @@ class LauncherSecurityTests(unittest.TestCase):
         # Trusted URL pinning (HTTPS raw.githubusercontent.com only)
         self.assertTrue(
             is_trusted_wordlist_url(
-                "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt"
+                "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/moderation/blocked-names.txt"
             )
         )
         self.assertFalse(is_trusted_wordlist_url("http://raw.githubusercontent.com/a/b"))
@@ -432,8 +436,8 @@ class LauncherSecurityTests(unittest.TestCase):
                 self.assertIn(f"mode = {saved}\n", write_ini(Path(tmp), LauncherConfig(mode=mode)).read_text(encoding="utf-8"))
 
         releases = [
-            {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.8.0", "assets": []},
-            {"tag_name": "v0.9.99", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.9.99", "assets": []},
+            {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.8.0", "assets": []},
+            {"tag_name": "v0.9.99", "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.9.99", "assets": []},
         ]
         upd = parse_latest_release(releases, "v0.9.26")
         self.assertIsNotNone(upd)
@@ -492,7 +496,7 @@ class LauncherSecurityTests(unittest.TestCase):
             p.read_text(encoding="utf-8")
             for p in sorted((repo_root / "platforms" / "windows").rglob("*.cs"))
         )
-        self.assertIn("https://github.com/coreydwillis/psycoopdx/releases", win_cs)
+        self.assertIn("https://github.com/coreydwillis/brain-tumbler/releases", win_cs)
         self.assertIn("SanitizeIniValue", win_cs)
         self.assertIn("GetValidPort", win_cs)
         self.assertIn("DefaultDllImportSearchPaths(DllImportSearchPath.System32)", win_cs)
@@ -1149,6 +1153,21 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("__psycoop_is_passive_animal", bridge)
         self.assertIn("__psycoop_is_aggressive_animal", bridge)
 
+    def test_updater_ignores_the_other_app_in_the_repository(self) -> None:
+        from psycoopdx_launcher import updater
+
+        base = "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/"
+        names = ["Brain_Tumbler_9.9.9_Linux.flatpak", "PsyCoopDX_9.9.9_Linux.flatpak"]
+        assets = [{"name": n, "browser_download_url": base + n} for n in names]
+        upd = updater.parse_latest_release([{"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
+        assert upd is not None
+        self.assertEqual(upd.asset_name, names[1])
+        # A newer release with only the other app's files doesn't hide this one.
+        newer = {"tag_name": "v10.0.0", "assets": assets[:1]}
+        upd = updater.parse_latest_release([newer, {"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
+        assert upd is not None
+        self.assertEqual(upd.tag, "v9.9.9")
+
     def test_updater_sha256_digest_parsing_and_verification(self) -> None:
         import hashlib
         import io
@@ -1161,11 +1180,11 @@ class LauncherSecurityTests(unittest.TestCase):
             {
                 "tag_name": "v9.9.9",
                 "name": "v9.9.9",
-                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+                "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v9.9.9",
                 "assets": [
                     {
                         "name": "PsyCoopDX_9.9.9_Linux.flatpak",
-                        "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_9.9.9_Linux.flatpak",
+                        "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/PsyCoopDX_9.9.9_Linux.flatpak",
                         "digest": f"sha256:{expected_sha.upper()}",
                     }
                 ],
@@ -1239,12 +1258,12 @@ class LauncherSecurityTests(unittest.TestCase):
 
         releases = [{
             "tag_name": "v9.9.9", "prerelease": False, "draft": False,
-            "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+            "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v9.9.9",
             "assets": [
-                {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS"},
-                {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS.sig"},
+                {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/SHA256SUMS"},
+                {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/SHA256SUMS.sig"},
                 {"name": "PsyCoopDX_v9.9.9.flatpak", "digest": "sha256:" + "ef" * 32,
-                 "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_v9.9.9.flatpak"},
+                 "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/PsyCoopDX_v9.9.9.flatpak"},
             ],
         }]
         upd = updater.parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
@@ -1400,7 +1419,7 @@ class StarterTests(unittest.TestCase):
     def test_update_status_for_the_game(self):
         from psycoopdx_launcher.updater import ReleaseUpdate
 
-        upd = ReleaseUpdate(tag="v99.0.0", title="", notes="", html_url="https://github.com/coreydwillis/psycoopdx/releases/tag/v99.0.0",
+        upd = ReleaseUpdate(tag="v99.0.0", title="", notes="", html_url="https://github.com/coreydwillis/brain-tumbler/releases/tag/v99.0.0",
                             asset_url="https://github.com/x.flatpak", asset_name="x.flatpak")
         with self.mock.patch.object(self.starter, "check_for_update", return_value=None):
             self.assertFalse(self.starter.update_if_wanted())

@@ -8,7 +8,7 @@ namespace PsychonautsLauncher
         public const string Name = "Brain Tumbler";
         public const string Kicker = "PSYCHONAUTS (2005)";
         public const string Publisher = "Corey Willis";
-        public const string RepoSlug = "coreydwillis/psycoopdx";
+        public const string RepoSlug = "coreydwillis/brain-tumbler";
         public const string RepoUrl = "https://github.com/" + RepoSlug;
         public const string ExeName = "BrainTumbler.exe";
         public const string SetupFileName = "BrainTumbler_Setup.exe";

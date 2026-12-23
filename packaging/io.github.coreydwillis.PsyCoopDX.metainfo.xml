@@ -25,17 +25,17 @@
   <screenshots>
     <screenshot type="default">
       <caption>Configure a co-op game and choose a save slot</caption>
-      <image type="source">https://raw.githubusercontent.com/coreydwillis/psycoopdx/v0.9.727/packaging/linux.png</image>
+      <image type="source">https://raw.githubusercontent.com/coreydwillis/brain-tumbler/v0.9.727/packaging/linux.png</image>
     </screenshot>
   </screenshots>
   <branding>
     <color type="primary" scheme_preference="light">#d6f5e6</color>
     <color type="primary" scheme_preference="dark">#2b144d</color>
   </branding>
-  <url type="homepage">https://github.com/coreydwillis/psycoopdx</url>
-  <url type="bugtracker">https://github.com/coreydwillis/psycoopdx/issues</url>
-  <url type="vcs-browser">https://github.com/coreydwillis/psycoopdx</url>
-  <url type="help">https://github.com/coreydwillis/psycoopdx#readme</url>
+  <url type="homepage">https://github.com/coreydwillis/brain-tumbler</url>
+  <url type="bugtracker">https://github.com/coreydwillis/brain-tumbler/issues</url>
+  <url type="vcs-browser">https://github.com/coreydwillis/brain-tumbler</url>
+  <url type="help">https://github.com/coreydwillis/brain-tumbler#readme</url>
   <categories>
     <category>Game</category>
   </categories>

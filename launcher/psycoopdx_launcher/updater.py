@@ -17,7 +17,7 @@ from . import VERSION
 from .core import is_flatpak
 from .release_signature import RELEASE_SIGNING_PUBLIC_KEY, signed_sha256
 
-PSYCOOP_REPO = "coreydwillis/psycoopdx"
+PSYCOOP_REPO = "coreydwillis/brain-tumbler"
 RELEASES_URL = f"https://api.github.com/repos/{PSYCOOP_REPO}/releases?per_page=10"
 USER_AGENT = f"psycoopdx/{VERSION} (Linux)"
 MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
@@ -123,6 +123,11 @@ def parse_latest_release(
         raw_html = str(rel.get("html_url") or "")
         html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
 
+        # A release with files, but none of this app's, is the other app's.
+        names = [str(a.get("name") or "").lower() for a in rel.get("assets") or [] if isinstance(a, dict)]
+        if names and not any(n.startswith("psycoopdx") for n in names):
+            continue
+
         asset_name = ""
         asset_url = ""
         asset_sha256 = ""
@@ -139,7 +144,8 @@ def parse_latest_release(
                 sums_url = dl
             elif name == "SHA256SUMS.sig":
                 sig_url = dl
-            elif not asset_name and name and name.lower().endswith(want_suffix):
+            # The repository also holds Brain Tumbler's files, which aren't updates for this app.
+            elif not asset_name and name.lower().startswith("psycoopdx") and name.lower().endswith(want_suffix):
                 asset_name = name
                 asset_url = dl
                 digest = str(asset.get("digest") or "").strip()
