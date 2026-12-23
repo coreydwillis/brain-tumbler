@@ -5,6 +5,8 @@ set -eu
 cd "$(dirname "$0")"
 
 version=$(python3 -c "import json; print(json.load(open('../shared/product.json'))['version'])")
+# macOS only takes numbers here: 2.1.0 for 2.1.0-alpha.0+128.7120afe
+bundle_version=${version%%[-+]*}
 # Both processor types, because the game runs on Intel Macs too
 swift build -c release --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
@@ -16,7 +18,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/PsychonautsLauncher" "$app/Contents/MacOS/PsychonautsLauncher"
 lipo "$app/Contents/MacOS/PsychonautsLauncher" -verify_arch arm64 x86_64
 cp ../../psychonauts_launcher/core/hosting-options.json "$app/Contents/Resources/"
-sed "s/@VERSION@/$version/g" Info.plist.in > "$app/Contents/Info.plist"
+sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_VERSION@/$bundle_version/g" Info.plist.in > "$app/Contents/Info.plist"
 
 # Build universal (x86_64 + arm64) macOS runtime graphics enhancer dylib
 if [ -f ../../native/macos/psygraphics.c ]; then

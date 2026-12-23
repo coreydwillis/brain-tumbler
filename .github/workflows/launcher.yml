@@ -65,11 +65,11 @@ jobs:
           # The install folder itself does not exist yet, only the junction above it
           $p0 = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$junction\app" -Wait -PassThru
           if ($p0.ExitCode -eq 0 -or (Get-ChildItem $elsewhere)) { throw "Installer wrote through a junction" }
-          # Install over the first beta, like an update
-          $beta = Join-Path $env:RUNNER_TEMP "beta.exe"
-          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0-beta.1/Brain_Tumbler_2.0.0-beta.1_Windows_Setup.exe" -OutFile $beta
-          $p1 = Start-Process $beta -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
-          if ($p1.ExitCode -ne 0) { throw "Installing the beta failed (exit $($p1.ExitCode))" }
+          # Install over 2.0.0, like an update
+          $old = Join-Path $env:RUNNER_TEMP "old.exe"
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Brain_Tumbler_2.0.0_Windows_Setup.exe" -OutFile $old
+          $p1 = Start-Process $old -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p1.ExitCode -ne 0) { throw "Installing 2.0.0 failed (exit $($p1.ExitCode))" }
           $before = (Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
