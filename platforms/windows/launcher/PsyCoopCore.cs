@@ -788,7 +788,7 @@ namespace PsyCoopDX
 
         // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
         const string PsyNetGame = "psychonauts";
-        const string ProtocolVersion = "1";
+        const string ProtocolVersion = "2";
 
         static RelayQueryResult UnsupportedGame(Tuple<string, int> server)
         {

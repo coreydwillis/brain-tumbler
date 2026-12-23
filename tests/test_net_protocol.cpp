@@ -20,7 +20,7 @@ int main() {
     expected.in_cutscene = true;
 
     PacketWriter w;
-    w.write_header(PacketHeader{0x5043, 1, PacketType::PlayerSnapshot, 3, 0});
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PlayerSnapshot, 3, 0});
     w.write_player_state(expected);
     w.finalize_header();
 
@@ -45,7 +45,7 @@ int main() {
     SavedProgression expected_saved{kPsiLevitation | kPsiTelekinesis, 25, 450, 0x0Fu};
 
     PacketWriter w2;
-    w2.write_header(PacketHeader{0x5043, 1, PacketType::SyncTableDelta, 0, 0});
+    w2.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SyncTableDelta, 0, 0});
     w2.write_sync_change(expected_change);
     w2.write_saved(expected_saved);
     w2.finalize_header();

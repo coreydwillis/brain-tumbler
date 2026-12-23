@@ -29,6 +29,7 @@ from psycoopdx_launcher.launcher_sync import (
     patch_profile_ini,
 )
 from psycoopdx_launcher.network_helpers import (
+    PROTOCOL_VERSION,
     classify_join_target,
     explain_relay_error,
     generate_room_code,
@@ -435,11 +436,11 @@ class LauncherSecurityTests(unittest.TestCase):
                     srv.sendto(b"PSYRELAY1|LIST_CHALLENGE|12-34", addr)
                 elif msg == "PSYRELAY1|LIST3|psychonauts|12-34":
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|1".encode("utf-8"),
+                        f"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|1".encode("utf-8"),
+                        f"PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
