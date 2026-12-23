@@ -1,4 +1,4 @@
-/* Nebula & PsyCoopDX-aligned libadwaita styling: follows system light/dark theme and accent color. */
+/* Brain Tumbler unified styling + libadwaita settings styling. */
 
 .psy-banner {
   margin: 6px 12px 10px 12px;
@@ -10,4 +10,80 @@
 
 .psy-play-bar {
   padding: 10px 20px;
+}
+
+.bt-home {
+  background-color: #1d1f24;
+  color: #f4f4f6;
+}
+
+.bt-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #f4f4f6;
+}
+
+.bt-subtitle {
+  color: #c3c7d1;
+}
+
+.bt-quiet-btn {
+  background-color: #2a2d35;
+  color: #f4f4f6;
+  border: 1px solid #565b68;
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-weight: 500;
+}
+
+.bt-quiet-btn:hover {
+  background-color: #3a3e48;
+}
+
+.bt-card-single {
+  background-color: #f2b63a;
+  color: #1c1608;
+  border-radius: 20px;
+  padding: 28px;
+  border: none;
+}
+
+.bt-card-single:hover {
+  background-color: #f7c355;
+}
+
+.bt-card-multi {
+  background-color: #55c7d9;
+  color: #06191d;
+  border-radius: 20px;
+  padding: 28px;
+  border: none;
+}
+
+.bt-card-multi:hover {
+  background-color: #6cd1e1;
+}
+
+.bt-card-heading {
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.bt-card-sub {
+  font-size: 16px;
+}
+
+.bt-status-bar {
+  background-color: #2a2d35;
+  border-radius: 12px;
+  padding: 14px 20px;
+}
+
+.bt-status-title {
+  font-weight: 600;
+  color: #f4f4f6;
+}
+
+.bt-status-sub {
+  color: #c3c7d1;
 }

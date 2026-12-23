@@ -1,0 +1,60 @@
+"""Tests for Brain Tumbler Linux recomp helpers (installed folder + GOG offline installer)."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from psychonauts_launcher.core import recomp
+
+
+class RecompTests(unittest.TestCase):
+    def test_engine_mode_parse(self) -> None:
+        self.assertEqual(recomp.EngineMode.parse("native"), recomp.EngineMode.NATIVE)
+        self.assertEqual(recomp.EngineMode.parse("recomp"), recomp.EngineMode.RECOMP)
+        self.assertEqual(recomp.EngineMode.parse("RECOMP"), recomp.EngineMode.RECOMP)
+        self.assertEqual(recomp.EngineMode.parse("other"), recomp.EngineMode.NATIVE)
+        self.assertEqual(recomp.EngineMode.parse(None), recomp.EngineMode.NATIVE)
+
+    def test_detect_gog_offline_installer_and_missing_parts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = root / "setup_psychonauts_2.2.0.13.exe"
+            exe.write_bytes(b"installer")
+            kind, path = recomp.detect_source(root)
+            self.assertEqual(kind, recomp.SourceKind.GOG_MISSING_PARTS)
+            self.assertEqual(path, exe)
+
+            part1 = root / "setup_psychonauts_2.2.0.13-1.bin"
+            part1.write_bytes(b"part1")
+            kind2, path2 = recomp.detect_source(root)
+            self.assertEqual(kind2, recomp.SourceKind.GOG_OFFLINE_INSTALLER)
+            self.assertEqual(path2, exe)
+
+            # Selecting the .exe directly works too
+            kind3, path3 = recomp.detect_source(exe)
+            self.assertEqual(kind3, recomp.SourceKind.GOG_OFFLINE_INSTALLER)
+            self.assertEqual(path3, exe)
+
+    def test_readiness_requires_innoextract_for_gog_installer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gog_dir = root / "gog"
+            gog_dir.mkdir()
+            (gog_dir / "setup_psychonauts_2.2.0.13.exe").write_bytes(b"exe")
+            (gog_dir / "setup_psychonauts_2.2.0.13-1.bin").write_bytes(b"bin")
+            empty_bin = root / "empty_bin"
+            empty_bin.mkdir()
+
+            r = recomp.check_recomp_readiness(
+                gog_dir,
+                cache_home=root / "cache",
+                data_home=root / "data",
+                search_path=str(empty_bin),
+            )
+            self.assertEqual(r.source_kind, recomp.SourceKind.GOG_OFFLINE_INSTALLER)
+            self.assertIn("innoextract", r.missing_tools)
+            self.assertFalse(r.can_build)
+            self.assertFalse(r.can_launch)
+
+
+if __name__ == "__main__":
+    unittest.main()

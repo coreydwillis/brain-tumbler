@@ -1798,6 +1798,7 @@ enum SettingsReset: String {
 struct ContentView: View {
     private let displayInfo = MacDisplayModes.buildOptions()
 
+    @State private var showSettings = (Snapshot.folder != nil)
     @State private var activeTab: LauncherTab = .display
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
@@ -1885,15 +1886,24 @@ struct ContentView: View {
     // The same frame as on Windows and Linux: a banner with the menu, tabs down the left side, and a
     // bottom bar with the status and Play.
     var body: some View {
-        VStack(spacing: 0) {
-            banner
-            HStack(spacing: 0) {
-                sidebar
-                Divider()
-                page
+        Group {
+            if showSettings {
+                settingsShell
+            } else {
+                BrainTumblerHomeView(
+                    statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
+                    statusSubtitle: launchBarSubtitle,
+                    canPlaySingle: canLaunchSelectedEngine,
+                    canPlayMulti: validGame,
+                    onSinglePlayer: { launchFromHome(multiplayerMode: false) },
+                    onMultiplayer: { launchFromHome(multiplayerMode: true) },
+                    onOpenSettings: { showSettings = true },
+                    onChangeGameCopy: {
+                        activeTab = .display
+                        showSettings = true
+                    }
+                )
             }
-            Divider()
-            playBar
         }
         .onAppear {
             load()
@@ -1964,6 +1974,45 @@ struct ContentView: View {
         }
     }
 
+    private var settingsShell: some View {
+        VStack(spacing: 0) {
+            banner
+            HStack(spacing: 0) {
+                sidebar
+                Divider()
+                page
+            }
+            Divider()
+            playBar
+        }
+    }
+
+    private func launchFromHome(multiplayerMode: Bool) {
+        if multiplayerMode {
+            guard validGame else {
+                activeTab = .display
+                showSettings = true
+                return
+            }
+            multiplayer = true
+            saveImmediate()
+            playMultiplayer()
+            return
+        }
+        if !canLaunchSelectedEngine {
+            activeTab = .display
+            showSettings = true
+            return
+        }
+        if engineKind == .recomp {
+            play()
+        } else {
+            multiplayer = false
+            saveImmediate()
+            play()
+        }
+    }
+
     private var banner: some View {
         HStack(spacing: 16) {
             if let appIcon = NSApp.applicationIconImage {
@@ -1985,6 +2034,8 @@ struct ContentView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 12)
+            Button("Back") { showSettings = false }
+                .buttonStyle(.bordered)
             Menu("Menu") {
                 Button("Check for Updates") { checkUpdates(manual: true) }
                 Button("Reset to Recommended") { askReset = .recommended }
@@ -2344,9 +2395,9 @@ struct ContentView: View {
 
         if engineKind == .recomp {
             HStack {
-                TextField("Windows Steam/GOG Psychonauts Folder", text: $windowsGameDir)
+                TextField("Windows Steam/GOG Folder or GOG setup_psychonauts_*.exe", text: $windowsGameDir)
                     .disabled(isBuildingRecomp)
-                Button("Choose Folder…") { chooseWindowsGameDir() }
+                Button("Choose Folder or GOG Installer…") { chooseWindowsGameDir() }
                     .disabled(isBuildingRecomp)
             }
 
@@ -2876,18 +2927,13 @@ struct ContentView: View {
 
     private func chooseWindowsGameDir() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Windows Psychonauts Folder"
-        panel.message = "Choose your Windows Steam or GOG Psychonauts folder containing Psychonauts.exe."
+        panel.title = "Choose Windows Psychonauts Folder or GOG Offline Installer"
+        panel.message = "Select your installed Windows Steam/GOG Psychonauts folder (with Psychonauts.exe) or a folder/file containing GOG offline installer setup_psychonauts_*.exe + -1.bin + -2.bin."
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
-            var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue {
-                windowsGameDir = url.deletingLastPathComponent().path
-            } else {
-                windowsGameDir = url.path
-            }
+            windowsGameDir = url.path
         }
     }
 
@@ -2922,7 +2968,9 @@ struct ContentView: View {
         if recompBuildError != nil { return "xmark.octagon.fill" }
         if recompReadiness.canLaunch { return "checkmark.circle.fill" }
         if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "info.circle.fill" }
-        if !recompReadiness.hasSupportedWindowsExe { return "xmark.octagon.fill" }
+        if case .none = recompReadiness.sourceKind { return "xmark.octagon.fill" }
+        if case .gogMissingParts = recompReadiness.sourceKind { return "exclamationmark.triangle.fill" }
+        if case .installedFolder = recompReadiness.sourceKind, !recompReadiness.hasSupportedWindowsExe { return "xmark.octagon.fill" }
         if !recompReadiness.missingTools.isEmpty { return "exclamationmark.triangle.fill" }
         return "hammer.fill"
     }
@@ -2932,14 +2980,16 @@ struct ContentView: View {
         if recompBuildError != nil { return .red }
         if recompReadiness.canLaunch { return .green }
         if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .accentColor }
-        if !recompReadiness.hasSupportedWindowsExe { return .red }
+        if case .none = recompReadiness.sourceKind { return .red }
+        if case .gogMissingParts = recompReadiness.sourceKind { return .orange }
+        if case .installedFolder = recompReadiness.sourceKind, !recompReadiness.hasSupportedWindowsExe { return .red }
         if !recompReadiness.missingTools.isEmpty { return .orange }
         return .accentColor
     }
 
     private var recompStatusText: String {
         if isBuildingRecomp {
-            return "Translating and compiling native arm64 Apple Silicon executable (1 to 2 minutes)..."
+            return "Extracting/translating and compiling native arm64 Apple Silicon executable (1 to 2 minutes)..."
         }
         if let err = recompBuildError {
             return err
@@ -2948,15 +2998,27 @@ struct ContentView: View {
             return "Apple Silicon Metal build is ready to play (standalone native engine; multiplayer hooks in progress)."
         }
         if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Pick your Windows Steam or GOG Psychonauts folder to build and run natively on Apple Silicon."
+            return "Pick your Windows Steam/GOG Psychonauts folder OR your GOG offline installer (setup_psychonauts_*.exe + -1.bin + -2.bin)."
         }
-        if !recompReadiness.hasSupportedWindowsExe {
-            return "No supported Steam/GOG Psychonauts.exe found in the selected folder."
+        switch recompReadiness.sourceKind {
+        case .none:
+            return "No supported Psychonauts.exe or GOG setup_psychonauts_*.exe found at the selected path."
+        case .gogMissingParts(let exe):
+            return "Found \(exe.lastPathComponent), but missing sibling -1.bin part in the same folder."
+        case .installedFolder:
+            if !recompReadiness.hasSupportedWindowsExe {
+                return "No supported Steam/GOG Psychonauts.exe found in the selected folder."
+            }
+            if !recompReadiness.missingTools.isEmpty {
+                return "Missing build tools: \(recompReadiness.missingTools.joined(separator: ", ")). Install Xcode Command Line Tools and CMake (brew install cmake)."
+            }
+            return "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile locally."
+        case .gogOfflineInstaller(let exe):
+            if !recompReadiness.missingTools.isEmpty {
+                return "Missing tools: \(recompReadiness.missingTools.joined(separator: ", ")). Install with xcode-select --install and brew install cmake innoextract."
+            }
+            return "GOG offline installer detected (\(exe.lastPathComponent)). Click Build Apple Silicon Version to unpack via innoextract and compile locally."
         }
-        if !recompReadiness.missingTools.isEmpty {
-            return "Missing build tools: \(recompReadiness.missingTools.joined(separator: ", ")). Install Xcode Command Line Tools and CMake (brew install cmake)."
-        }
-        return "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile locally."
     }
 
     private func buildAppleSiliconRecomp() {
@@ -2967,7 +3029,7 @@ struct ContentView: View {
         recompBuildLog = "Starting native Apple Silicon recompilation...\n"
         let dirURL = URL(fileURLWithPath: trimmed)
         RecompBuilder.build(
-            windowsGameDir: dirURL,
+            windowsSource: dirURL,
             onLog: { chunk in
                 DispatchQueue.main.async {
                     recompBuildLog += chunk
@@ -3072,7 +3134,7 @@ struct ContentView: View {
                 return
             }
             do {
-                let pid = try RecompBuilder.launch(windowsGameDir: URL(fileURLWithPath: trimmed))
+                let pid = try RecompBuilder.launch(windowsSource: URL(fileURLWithPath: trimmed))
                 showToast("Launching Apple Silicon Psychonauts…")
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: pid) {
@@ -3169,7 +3231,7 @@ struct ContentView: View {
 @main
 struct PsychonautsLauncherApp: App {
     var body: some Scene {
-        WindowGroup("Psychonauts Launcher") {
+        WindowGroup("Brain Tumbler") {
             ContentView().frame(minWidth: 840, minHeight: 600)
         }
         .defaultSize(width: 960, height: 760)

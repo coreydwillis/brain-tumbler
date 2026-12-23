@@ -1,0 +1,265 @@
+"""Linux static-recompilation (recomp) engine helpers for Brain Tumbler.
+
+Supports both:
+- An already-installed Windows Steam/GOG Psychonauts folder containing Psychonauts.exe
+- GOG offline backup installer files (setup_psychonauts_*.exe + -1.bin + -2.bin) unpacked via innoextract
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+from typing import Callable
+
+EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
+PINNED_DECOMP_COMMIT = "4814d985ca669293e62ad2d12e17592b6d460278"
+REQUIRED_TOOLS = ("git", "python3", "cmake", "clang", "clang++")
+
+
+class EngineMode(str, Enum):
+    NATIVE = "native"
+    RECOMP = "recomp"
+
+    @classmethod
+    def parse(cls, value: str | None) -> "EngineMode":
+        if not value:
+            return cls.NATIVE
+        return cls.RECOMP if value.strip().lower() == cls.RECOMP.value else cls.NATIVE
+
+
+class SourceKind(str, Enum):
+    NONE = "none"
+    INSTALLED_FOLDER = "installed_folder"
+    GOG_OFFLINE_INSTALLER = "gog_offline_installer"
+    GOG_MISSING_PARTS = "gog_missing_parts"
+
+
+@dataclass(frozen=True)
+class RecompReadiness:
+    source_kind: SourceKind
+    source_path: Path | None
+    has_supported_windows_exe: bool
+    has_cached_binary: bool
+    missing_tools: tuple[str, ...]
+    cached_binary_path: Path
+    game_data_dir: Path
+    save_dir: Path
+
+    @property
+    def can_build(self) -> bool:
+        if self.missing_tools:
+            return False
+        if self.source_kind == SourceKind.INSTALLED_FOLDER:
+            return self.has_supported_windows_exe
+        return self.source_kind == SourceKind.GOG_OFFLINE_INSTALLER
+
+    @property
+    def can_launch(self) -> bool:
+        if not self.has_cached_binary:
+            return False
+        if self.source_kind == SourceKind.INSTALLED_FOLDER:
+            return self.has_supported_windows_exe
+        if self.source_kind == SourceKind.GOG_OFFLINE_INSTALLER:
+            extracted = find_windows_exe(self.game_data_dir)
+            return extracted is not None and is_supported_windows_exe(extracted)
+        return False
+
+
+def default_cache_home() -> Path:
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    return Path(xdg) if xdg else Path.home() / ".cache"
+
+
+def default_data_home() -> Path:
+    xdg = os.environ.get("XDG_DATA_HOME")
+    return Path(xdg) if xdg else Path.home() / ".local" / "share"
+
+
+def decomp_repo_dir(cache_home: Path | None = None) -> Path:
+    base = cache_home if cache_home is not None else default_cache_home()
+    return base / "brain-tumbler" / "decomp"
+
+
+def recomp_binary_path(cache_home: Path | None = None) -> Path:
+    base = cache_home if cache_home is not None else default_cache_home()
+    return base / "brain-tumbler" / "recomp" / "psychonauts"
+
+
+def extracted_game_data_dir(data_home: Path | None = None) -> Path:
+    base = data_home if data_home is not None else default_data_home()
+    return base / "brain-tumbler" / "game-data"
+
+
+def recomp_save_dir(data_home: Path | None = None) -> Path:
+    base = data_home if data_home is not None else default_data_home()
+    return base / "brain-tumbler" / "saves"
+
+
+def find_windows_exe(path: Path) -> Path | None:
+    if not path.exists():
+        return None
+    if path.is_file():
+        return path if path.name.lower() == "psychonauts.exe" else None
+    try:
+        for entry in path.iterdir():
+            if entry.is_file() and entry.name.lower() == "psychonauts.exe":
+                return entry
+    except OSError:
+        return None
+    return None
+
+
+def find_gog_installer(path: Path) -> Path | None:
+    if not path.exists():
+        return None
+    if path.is_file():
+        low = path.name.lower()
+        return path if low.startswith("setup_psychonauts") and low.endswith(".exe") else None
+    try:
+        for entry in sorted(path.iterdir()):
+            if entry.is_file():
+                low = entry.name.lower()
+                if low.startswith("setup_psychonauts") and low.endswith(".exe"):
+                    return entry
+    except OSError:
+        return None
+    return None
+
+
+def has_gog_part1_bin(installer_exe: Path) -> bool:
+    part1 = installer_exe.with_name(f"{installer_exe.stem}-1.bin")
+    return part1.is_file()
+
+
+def detect_source(path: Path | None) -> tuple[SourceKind, Path | None]:
+    if path is None:
+        return SourceKind.NONE, None
+    exe = find_windows_exe(path)
+    if exe is not None:
+        return SourceKind.INSTALLED_FOLDER, exe.parent
+    gog = find_gog_installer(path)
+    if gog is not None:
+        if has_gog_part1_bin(gog):
+            return SourceKind.GOG_OFFLINE_INSTALLER, gog
+        return SourceKind.GOG_MISSING_PARTS, gog
+    return SourceKind.NONE, None
+
+
+def sha256_file(path: Path) -> str | None:
+    try:
+        h = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def is_supported_windows_exe(path: Path) -> bool:
+    return sha256_file(path) == EXPECTED_WINDOWS_EXE_SHA256
+
+
+def missing_tools(include_innoextract: bool = False, search_path: str | None = None) -> tuple[str, ...]:
+    tools = REQUIRED_TOOLS + (("innoextract",) if include_innoextract else ())
+    return tuple(tool for tool in tools if shutil.which(tool, path=search_path) is None)
+
+
+def check_recomp_readiness(
+    source_path: Path | None,
+    cache_home: Path | None = None,
+    data_home: Path | None = None,
+    search_path: str | None = None,
+) -> RecompReadiness:
+    bin_path = recomp_binary_path(cache_home)
+    game_data = extracted_game_data_dir(data_home)
+    save_dir = recomp_save_dir(data_home)
+    has_bin = bin_path.is_file() and os.access(bin_path, os.X_OK)
+    kind, resolved = detect_source(source_path)
+    has_exe = False
+    needs_inno = kind in (SourceKind.GOG_OFFLINE_INSTALLER, SourceKind.GOG_MISSING_PARTS)
+    if kind == SourceKind.INSTALLED_FOLDER and resolved is not None:
+        exe = find_windows_exe(resolved)
+        if exe is not None:
+            has_exe = is_supported_windows_exe(exe)
+    missing = missing_tools(include_innoextract=needs_inno, search_path=search_path)
+    return RecompReadiness(
+        source_kind=kind,
+        source_path=resolved,
+        has_supported_windows_exe=has_exe,
+        has_cached_binary=has_bin,
+        missing_tools=missing,
+        cached_binary_path=bin_path,
+        game_data_dir=game_data,
+        save_dir=save_dir,
+    )
+
+
+def build_recomp_local(
+    source_path: Path,
+    on_log: Callable[[str], None] | None = None,
+    cache_home: Path | None = None,
+    data_home: Path | None = None,
+) -> tuple[bool, str]:
+    repo_dir = decomp_repo_dir(cache_home)
+    out_bin = recomp_binary_path(cache_home)
+    game_data = extracted_game_data_dir(data_home)
+    script = (
+        "set -euo pipefail\n"
+        'DECOMP_DIR="$1"\n'
+        'SOURCE_PATH="$2"\n'
+        'OUT_BIN="$3"\n'
+        'EXTRACT_DIR="$4"\n'
+        'DECOMP_COMMIT="$5"\n'
+        'mkdir -p "$(dirname "$DECOMP_DIR")" "$(dirname "$OUT_BIN")" "$EXTRACT_DIR"\n'
+        'if [ ! -d "$DECOMP_DIR/.git" ]; then\n'
+        '  echo "Initializing psychonauts-decomp..."\n'
+        '  git init "$DECOMP_DIR"\n'
+        '  git -C "$DECOMP_DIR" remote add origin https://github.com/coreydwillis/psychonauts-decomp.git\n'
+        "fi\n"
+        'echo "Fetching pinned psychonauts-decomp commit $DECOMP_COMMIT..."\n'
+        'git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"\n'
+        'git -C "$DECOMP_DIR" checkout --force FETCH_HEAD\n'
+        'bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN" "$EXTRACT_DIR"\n'
+    )
+    proc = subprocess.Popen(
+        [
+            "bash", "-c", script, "--",
+            str(repo_dir), str(source_path), str(out_bin), str(game_data), PINNED_DECOMP_COMMIT,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        if on_log:
+            on_log(line)
+    rc = proc.wait()
+    if rc == 0:
+        return True, str(out_bin)
+    return False, f"Build exited with status {rc}."
+
+
+def launch_recomp(
+    source_path: Path,
+    cache_home: Path | None = None,
+    data_home: Path | None = None,
+) -> subprocess.Popen:
+    bin_path = recomp_binary_path(cache_home)
+    if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
+        raise FileNotFoundError("Build the Linux Recomp executable first before launching.")
+    kind, resolved = detect_source(source_path)
+    if kind == SourceKind.INSTALLED_FOLDER and resolved is not None:
+        runtime_game_dir = resolved
+    elif kind == SourceKind.GOG_OFFLINE_INSTALLER:
+        runtime_game_dir = extracted_game_data_dir(data_home)
+    else:
+        raise ValueError("Choose a valid Windows Psychonauts folder or GOG offline installer first.")
+    saves = recomp_save_dir(data_home)
+    saves.mkdir(parents=True, exist_ok=True)
+    return subprocess.Popen([str(bin_path), str(runtime_game_dir), str(saves)], cwd=str(runtime_game_dir))
