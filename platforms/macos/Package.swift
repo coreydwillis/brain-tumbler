@@ -1,5 +1,5 @@
 // swift-tools-version:5.9
-// psycoopdx native macOS launcher. Build the .app and .dmg with ./build.sh --dmg.
+// psycoopdx native macOS launcher. Build the app with ./build.sh.
 import PackageDescription
 
 let package = Package(

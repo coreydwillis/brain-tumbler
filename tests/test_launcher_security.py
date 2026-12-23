@@ -773,7 +773,8 @@ class LauncherSecurityTests(unittest.TestCase):
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
         bridge_text = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
-        flatpak_sh = (repo / "packaging" / "flatpak.sh").read_text(encoding="utf-8")
+        flatpak_sh = (repo / "psychonauts-launcher" / "packaging" / "flatpak.sh").read_text(encoding="utf-8")
+        stage_sh = (repo / "packaging" / "stage-multiplayer.sh").read_text(encoding="utf-8")
         core_py = (repo / "launcher" / "psycoopdx_launcher" / "core.py").read_text(encoding="utf-8")
         sync_py = (repo / "launcher" / "psycoopdx_launcher" / "launcher_sync.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
@@ -814,7 +815,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("--socket=pulseaudio", flatpak_sh)
         self.assertIn("app-info/icons/flatpak/256x256", flatpak_sh)
         self.assertIn("libSDL-1.2.so.0", flatpak_sh)
-        self.assertIn("ERROR: build-linux32/libpsycoopdx.so not found", flatpak_sh)
+        self.assertIn("ERROR: build-linux32/libpsycoopdx.so not found", stage_sh)
         self.assertNotIn("flatpak-spawn", core_py)
         self.assertNotIn("flatpak-spawn", sync_py)
 

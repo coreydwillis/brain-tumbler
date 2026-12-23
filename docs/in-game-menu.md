@@ -1,33 +1,23 @@
 # In-Game Menu
 
-Host or join from Psychonauts' own main menu, the brain with four doors. Opening PsyCoopDX starts the game on this menu, with no launcher window.
+Host or join from Psychonauts' own main menu, the brain with four doors. **Multiplayer** in Brain Tumbler starts the game on this menu, with no other window.
 
 ## Starting PsyCoopDX
 
-The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is a starter with no window of its own, apart from the setup window below. When you open it:
+PsyCoopDX, the multiplayer part of Brain Tumbler, is a starter with no window of its own, apart from the setup window below. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
 
-1. It checks GitHub for a newer release.
-2. If there is one and you asked for it in the game, it installs it. Otherwise it leaves your version alone. The download must match the release's checksums, and its signed list once releases are signed ([Release Signing](release-signing.md)). The new version then starts by itself.
-3. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
+Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the multiplayer version you're running.
 
-It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and the menu shows it in Options and mentions it once on the brain.
-
-The label at the top left of the brain shows the version you're running. When there's a newer one, it says so there: press **U** to install it the next time you start PsyCoopDX, and **U** again to change your mind. With a controller, use **Install vX Next Start** in Options. Asking counts for one start, so nothing updates again by itself.
-
-To go back to an older version, install it from the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases). Version 1.9.0 updates itself unless `auto_update = 0` is in `in-game-menu.ini`. Newer versions write that line whenever they save your choices.
-
-- [Psychonauts Launcher](../psychonauts-launcher/README.md) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
-- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. It skips installing an update that time, because the update would restart PsyCoopDX without the invite (the same goes for `--game-dir`). The next plain start installs it. If the game is already running, it joins from there. See [Discord Invites](discord.md).
+- [Brain Tumbler](../psychonauts-launcher/README.md) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
+- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).
 - If it doesn't know which Psychonauts to start, a setup window asks. See [Choosing Your Game](#choosing-your-game).
 - If the game still can't start, a message says why.
 
 [Launcher Options and Where They Live in the Game](launcher-to-game.md) lists every setting the old launcher windows had.
 
-Linux packages from a package manager (`.deb`, Arch) are updated by the package manager, and the menu says so. On macOS, PsyCoopDX updates itself only from a folder it can write, such as Applications.
-
 ### Choosing Your Game
 
-PsyCoopDX uses the copy you chose before, or the one set in Psychonauts Launcher. Otherwise it looks in the usual Steam and GOG places, and starts the game if it finds one copy. The **Choose Your Game** window opens when it finds none, or more than one.
+PsyCoopDX uses the copy you chose before, or the one set in Brain Tumbler. Otherwise it looks in the usual Steam and GOG places, and starts the game if it finds one copy. The **Choose Your Game** window opens when it finds none, or more than one.
 
 - It lists each copy with its store and folder. Pick one and press **Play**. You're only asked once.
 - **Choose Folder** (**Choose App** on macOS) opens your system's own picker. If the game isn't there, the window says so and you can pick again. The folder above the game, or your Steam library, works too.

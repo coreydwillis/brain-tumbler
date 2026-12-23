@@ -50,7 +50,7 @@ jobs:
           apt-get install -y python3 appstream desktop-file-utils
       - name: Validate desktop integration
         run: |
-          appstreamcli validate --no-net packaging/*.metainfo.xml
-          desktop-file-validate packaging/*.desktop
+          appstreamcli validate --no-net psychonauts-launcher/packaging/*.metainfo.xml
+          desktop-file-validate psychonauts-launcher/packaging/*.desktop
       - name: The starter's command line works
         run: cd launcher && python3 -m psycoopdx_launcher --help

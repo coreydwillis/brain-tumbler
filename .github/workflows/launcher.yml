@@ -59,6 +59,12 @@ jobs:
           # The install folder itself does not exist yet, only the junction above it
           $p0 = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$junction\app" -Wait -PassThru
           if ($p0.ExitCode -eq 0 -or (Get-ChildItem $elsewhere)) { throw "Installer wrote through a junction" }
+          # Install over the first beta, like an update
+          $beta = Join-Path $env:RUNNER_TEMP "beta.exe"
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0-beta.1/Brain_Tumbler_2.0.0-beta.1_Windows_Setup.exe" -OutFile $beta
+          $p1 = Start-Process $beta -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p1.ExitCode -ne 0) { throw "Installing the beta failed (exit $($p1.ExitCode))" }
+          $before = (Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
           foreach ($req in "BrainTumbler.exe", "BrainTumbler_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll", "multiplayer\PsyCoopDX.exe", "multiplayer\dinput8.dll", "multiplayer\psycoop_relay.exe") {
@@ -68,6 +74,9 @@ jobs:
           if ((Get-ItemProperty $link).'(default)' -ne "`"$testDir\multiplayer\PsyCoopDX.exe`" --join `"%1`"") { throw "Invite links don't open the installed multiplayer" }
           $navigation = Start-Process (Join-Path $testDir "BrainTumbler.exe") -ArgumentList "--navigation-test" -Wait -PassThru
           if ($navigation.ExitCode -ne 0) { throw "Windows navigation test failed (exit $($navigation.ExitCode))" }
+          if ((Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc -eq $before) { throw "The update didn't replace the app" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test_start_windows.ps1 -InstallDir $testDir
+          if ($LASTEXITCODE -ne 0) { throw "Starting the stand-in game failed" }
           foreach ($theme in "light", "dark") {
             $snapDir = Join-Path $env:RUNNER_TEMP "launcher-snapshots"
             $snapshot = Start-Process (Join-Path $testDir "BrainTumbler.exe") -ArgumentList "/theme=$theme", "/snapshot=`"$snapDir`"" -Wait -PassThru
@@ -123,6 +132,8 @@ jobs:
           mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app/Contents"
           test -x "$mod/MacOS/PsyCoopDX"
           test -f "$mod/Resources/libpsycoopdx.dylib"
+      - name: Start a stand-in game from the app
+        run: bash scripts/test_start_macos.sh "platforms/macos/out/Brain Tumbler.app"
       - name: Take a picture of each tab
         run: |
           app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"

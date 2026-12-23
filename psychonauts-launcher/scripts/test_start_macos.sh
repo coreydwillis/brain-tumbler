@@ -1,0 +1,96 @@
+#!/bin/bash
+# Starts the built Mac app, presses its big buttons, and checks what a stand-in game was given.
+#   scripts/test_start_macos.sh "<path to>/Brain Tumbler.app"
+# It saves settings for the current user, so it runs only on a build machine.
+set -euo pipefail
+[ -n "${CI:-}" ] || { echo "This would change your own Brain Tumbler settings. Run it on a build machine." >&2; exit 1; }
+app=$(cd "$1" && pwd)
+source=$(cd "$(dirname "$0")/.." && pwd)/tests/native/fake_game.c
+work=$(mktemp -d)
+game="$work/My Games/Psychonauts.app"
+mkdir -p "$game/Contents/MacOS"
+clang -arch x86_64 -Wall -Wextra -o "$game/Contents/MacOS/Psychonauts" "$source"
+cat > "$game/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Psychonauts</string>
+<key>CFBundleIdentifier</key><string>test.fake.psychonauts</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+codesign --force --sign - "$game"
+support="$HOME/Library/Application Support"
+mkdir -p "$support/Psychonauts Launcher" "$support/Psychonauts"
+printf '{"game_dir": "%s"}\n' "$game" > "$support/Psychonauts Launcher/config.json"
+
+reports() { find "$work" "$support/psycoopdx" -name fake-game.txt 2>/dev/null || true; }
+
+press() {
+    reports | while IFS= read -r old; do rm -f "$old"; done
+    "$app/Contents/MacOS/PsychonautsLauncher" >"$work/app.log" 2>&1 &
+    pid=$!
+    osascript - "$pid" "$1" <<'APPLESCRIPT'
+on run {appID, wanted}
+    tell application "System Events"
+        repeat 30 times
+            delay 1
+            set targets to (every process whose unix id is (appID as integer))
+            if targets is not {} then
+                set target to item 1 of targets
+                if (count of windows of target) > 0 then
+                    set frontmost of target to true
+                    set found to entire contents of window 1 of target
+                    repeat with n from 1 to count of found
+                        set element to item n of found
+                        set label to ""
+                        try
+                            set label to value of attribute "AXIdentifier" of element
+                        end try
+                        if label is wanted then
+                            perform action "AXPress" of element
+                            return "pressed"
+                        end if
+                    end repeat
+                end if
+            end if
+        end repeat
+    end tell
+    error "The " & wanted & " button didn't appear"
+end run
+APPLESCRIPT
+    for _ in $(seq 60); do
+        report=$(reports | head -1)
+        [ -z "$report" ] || break
+        sleep 0.5
+    done
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    if [ -z "$report" ]; then
+        cat "$work/app.log"
+        find "$HOME/Library/Logs" "$support/psycoopdx" -name '*.log' -newer "$game/Contents/Info.plist" -exec tail -n 40 {} + || true
+        echo "$1: the game didn't start, or stopped early"
+        exit 1
+    fi
+}
+has() { if grep -q -- "$1" "$report"; then echo "ok: $2"; else cat "$report"; echo "FAILED: $2"; exit 1; fi; }
+hasnt() { if grep -q -- "$1" "$report"; then cat "$report"; echo "FAILED: $2"; exit 1; else echo "ok: $2"; fi; }
+
+press "Single Player"
+has "library .*libpsygraphics.dylib" "Single Player loads the graphics library"
+hasnt "library .*libpsycoopdx.dylib" "Single Player leaves multiplayer out"
+has "setting PSY_TWEAKS=.*fix" "Single Player has the bug fixes on"
+report="$support/Psychonauts/psygraphics.log"
+has "lua=1" "The bug fixes find the game's functions"
+
+press "Multiplayer"
+has "library .*libpsycoopdx.dylib" "Multiplayer loads the mod"
+has "library .*libpsygraphics.dylib" "Multiplayer loads the graphics library"
+has "setting PSYCOOP_FIX_KNOWN_BUGS=1" "Multiplayer has the bug fixes on"
+hasnt "setting PSY_TWEAKS=" "Multiplayer leaves the rules to the host"
+report="$HOME/Library/Logs/psycoopdx.log"
+has "Resolved gGameApp via Mach-O symtab" "The mod finds the game's functions"
+hasnt "Resolved .* via slide" "The mod guesses no addresses"
+pkill -f "$app/Contents/Helpers/PsyCoopDX.app" || true
+
+press "Single Player"
+hasnt "library .*libpsycoopdx.dylib" "Single Player works after Multiplayer"

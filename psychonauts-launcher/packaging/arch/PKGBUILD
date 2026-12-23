@@ -6,7 +6,7 @@ pkgdesc="Modern settings and compatibility launcher for Psychonauts (2005)"
 arch=('x86_64')
 url="https://github.com/coreydwillis/brain-tumbler"
 license=('MIT')
-depends=('python' 'python-gobject' 'gtk4' 'libadwaita')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'libadwaita')
 optdepends=(
     'lib32-glibc: run 32-bit Linux Psychonauts'
     'lib32-openal: 32-bit OpenAL audio fix'

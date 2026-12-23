@@ -116,6 +116,10 @@ jobs:
           psycoopdx-launcher --help
           test -x /usr/bin/psychonauts-launcher
           test -f /usr/share/psycoopdx/libpsycoopdx.so
+          sudo apt-get install -y xvfb xauth dbus-x11
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 scripts/test_start_linux.py /usr/share
+          sudo apt-get remove -y psychonauts-launcher
+          if [ -e /usr/bin/psychonauts-launcher ] || [ -e /usr/share/psycoopdx ]; then echo "Files left behind after removing the package"; exit 1; fi
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
       - name: Run the Python tests
         run: python3 -m unittest discover -s tests -v
@@ -148,48 +152,13 @@ jobs:
           $out = & $exe.FullName
           $out
           if ($LASTEXITCODE -ne 0 -or ($out -match "skipped")) { throw "The live Discord check didn't run" }
-      - name: Build PsyCoopDX.exe (the starter) and Setup installer
-        shell: pwsh
-        run: ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
-      - name: Verify silent install and uninstall
+      - name: Build PsyCoopDX.exe (the starter)
         shell: pwsh
         run: |
-          $setup = (Get-Item platforms/windows/out/PsyCoopDX_*_Windows_Setup.exe).FullName
-          $testDir = Join-Path $env:RUNNER_TEMP "psycoopdx-install-test"
-          $assembly = [Reflection.Assembly]::LoadFrom($setup)
-          $resolve = $assembly.GetType("PsyCoopDX.Installer").GetMethod("ResolvePayloadPath", [Reflection.BindingFlags]"NonPublic,Static")
-          $expected = Join-Path $testDir "mods\character-select\main.lua"
-          if ($resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, "mods/character-select/main.lua")) -ne $expected) {
-            throw "Normal payload path did not resolve under the install directory"
+          ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
+          foreach ($req in "PsyCoopDX.exe", "dinput8.dll", "psycoop_relay.exe", "mods\character-select\main.lua") {
+            if (-not (Test-Path (Join-Path "$env:GITHUB_WORKSPACE\platforms\windows\out\obj\stage" $req))) { throw "Missing file: $req" }
           }
-          foreach ($entry in @("", "mods//main.lua", "mods/CON.txt", "README.md.")) {
-            try {
-              $null = $resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, $entry.PSObject.BaseObject))
-              throw "Installer accepted an invalid payload filename"
-            } catch {
-              if ($_.Exception.GetBaseException() -isnot [System.IO.InvalidDataException]) { throw }
-            }
-          }
-          $elsewhere = Join-Path $env:RUNNER_TEMP "psycoopdx-elsewhere"
-          $junction = Join-Path $env:RUNNER_TEMP "psycoopdx-junction"
-          $null = New-Item -ItemType Directory -Force $elsewhere
-          $null = New-Item -ItemType Junction -Path $junction -Target $elsewhere
-          # The install folder itself does not exist yet, only the junction above it
-          $p0 = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$junction\app" -Wait -PassThru
-          if ($p0.ExitCode -eq 0 -or (Get-ChildItem $elsewhere)) { throw "Installer wrote through a junction" }
-          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
-          foreach ($req in "PsyCoopDX.exe", "PsyCoopDX_Setup.exe", "dinput8.dll", "psycoop_relay.exe") {
-            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
-          }
-          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
-          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
-          if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: psynet-windows
-          path: platforms/windows/out/PsyCoopDX_*_Windows_Setup.exe
-          if-no-files-found: error
 
   build-macos-x86_64:
     needs: already-tested
@@ -201,7 +170,7 @@ jobs:
       - name: Build native macOS psycoopdx.app, libpsycoopdx.dylib, and run CTest + Swift tests
         run: |
           chmod +x platforms/macos/build.sh
-          ./platforms/macos/build.sh --dmg
+          ./platforms/macos/build.sh
       - name: Check the clipboard time limit
         shell: bash
         run: |
@@ -210,8 +179,3 @@ jobs:
           start=$SECONDS
           if /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/sleep 20; then exit 1; fi
           [ $((SECONDS - start)) -lt 6 ]
-      - uses: actions/upload-artifact@v7
-        with:
-          name: psynet-macos
-          path: platforms/macos/out/*.dmg
-          if-no-files-found: error
