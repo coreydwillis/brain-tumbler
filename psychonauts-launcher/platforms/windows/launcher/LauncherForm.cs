@@ -41,6 +41,7 @@ namespace PsychonautsLauncher
         readonly Timer saveDebounce = new Timer { Interval = 160 };
 
         // Hero & update bar
+        readonly BrainTumblerHomePanel homePanel = new BrainTumblerHomePanel();
         readonly DoubleBufferedPanel hero = new DoubleBufferedPanel();
         readonly InfoBar gameStatusBar = new InfoBar();
         readonly InfoBar updateBar = new InfoBar();
@@ -110,7 +111,7 @@ namespace PsychonautsLauncher
         public LauncherForm(string overrideGameDir = null)
         {
             this.overrideGameDir = overrideGameDir;
-            Text = ProductInfo.Name;
+            Text = "Brain Tumbler";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
             FormBorderStyle = FormBorderStyle.Sizable;
             MinimumSize = new Size(820, 580);
@@ -127,6 +128,14 @@ namespace PsychonautsLauncher
             BuildLayout();
             LoadState();
             ShowPage(0);
+            homePanel.Dock = DockStyle.Fill;
+            homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
+            homePanel.MultiplayerClicked += () => LaunchFromHome(true);
+            homePanel.SettingsClicked += () => { homePanel.Visible = false; };
+            homePanel.ChangeGameCopyClicked += () => { homePanel.Visible = false; ShowPage(0); };
+            Controls.Add(homePanel);
+            homePanel.BringToFront();
+            homePanel.Visible = AutomaticChecks;
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
@@ -250,6 +259,11 @@ namespace PsychonautsLauncher
             menuButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             menuButton.AccessibleName = "Launcher menu";
             menuButton.Click += (o, e) => ShowLauncherMenu(menuButton);
+            var backButton = Theme.Button("Back", false).Fit(78);
+            backButton.Location = new Point(hero.Width - menuButton.Width - backButton.Width - 20, 24);
+            backButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            backButton.Click += (o, e) => { homePanel.Visible = true; homePanel.BringToFront(); };
+            hero.Controls.Add(backButton);
             hero.Controls.Add(menuButton);
 
             nav.Bounds = new Rectangle(12, 110, NavW, H - 110 - 68);
@@ -1146,6 +1160,10 @@ namespace PsychonautsLauncher
             const string ready = "Ready to Play", required = "Game Folder Required";
             if (statusLabel.Text == "" || statusLabel.Text.EndsWith(ready) || statusLabel.Text.EndsWith(required))
                 statusLabel.Text = validGame ? ready : required;
+            homePanel.SetStatus(
+                validGame ? "Ready to play" : "Choose your game copy",
+                validGame ? ("Psychonauts ready at " + gameDir) : "Select your Psychonauts folder under Change Game Copy."
+            );
 
             if (profiles > 0)
             {
@@ -1303,6 +1321,18 @@ namespace PsychonautsLauncher
             tgTrilinear.Checked = eg.TrilinearFiltering;
             tgNoBloom.Checked = eg.NoBloom;
             tgNoMotionBlur.Checked = eg.NoMotionBlur;
+        }
+
+        void LaunchFromHome(bool multiplayerMode)
+        {
+            if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
+            {
+                homePanel.Visible = false;
+                ShowPage(0);
+                return;
+            }
+            tgMultiplayer.Checked = multiplayerMode;
+            LaunchGame();
         }
 
         void LaunchGame()

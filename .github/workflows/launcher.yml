@@ -76,6 +76,12 @@ jobs:
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "PsychonautsLauncher.exe")) { throw "Executable left behind after uninstall" }
+      - name: Upload Brain Tumbler Windows Setup
+        uses: actions/upload-artifact@v7
+        with:
+          name: brain-tumbler-windows-setup
+          path: psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe
+          if-no-files-found: error
       - name: Upload native UI snapshots
         if: always()
         uses: actions/upload-artifact@v7
@@ -182,8 +188,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --install --force-clean --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsychonautsLauncher.json
+          flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsychonautsLauncher.json
+          flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher
           flatpak run --user io.github.coreydwillis.PsychonautsLauncher --help
+      - name: Upload Brain Tumbler Linux Flatpak
+        uses: actions/upload-artifact@v7
+        with:
+          name: brain-tumbler-linux-flatpak
+          path: ${{ runner.temp }}/Brain_Tumbler_Linux.flatpak
+          if-no-files-found: error
 
   windows-native:
     runs-on: windows-latest

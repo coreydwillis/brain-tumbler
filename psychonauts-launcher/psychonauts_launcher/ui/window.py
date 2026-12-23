@@ -51,7 +51,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import multiplayer  # noqa: E402
+from ..core import multiplayer, recomp  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -204,16 +204,29 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.connect("close-request", self._on_close_request)
 
         self.toast_overlay = Adw.ToastOverlay()
-        toolbar = Adw.ToolbarView()
-        self.toast_overlay.set_child(toolbar)
+        self.root_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.toast_overlay.set_child(self.root_stack)
         self.set_content(self.toast_overlay)
+
+        self._recomp_building = False
+        self._recomp_readiness = recomp.check_recomp_readiness(
+            Path(self.cfg.get("recomp_source", "")) if self.cfg.get("recomp_source") else None
+        )
+        self.root_stack.add_named(self._build_home_page(), "home")
+
+        toolbar = Adw.ToolbarView()
+        self.root_stack.add_named(toolbar, "settings")
+        self.root_stack.set_visible_child_name("home")
 
         # The same frame as on Windows and macOS: a banner with the menu, tabs down the left side, and a
         # bottom bar with the status and Play
         self.view_stack = Adw.ViewStack(hexpand=True, vexpand=True)
 
         # Header bar
-        header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=APP_NAME))
+        header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="Brain Tumbler"))
+        back_btn = Gtk.Button(label="Back")
+        back_btn.connect("clicked", lambda *_: self._show_home())
+        header.pack_start(back_btn)
 
         menu = Gio.Menu()
         menu.append("Check for Updates", "win.check-updates")
@@ -256,6 +269,38 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # =====================================================================
         display_page = Adw.PreferencesPage()
         self._add_tab(display_page, "display", "Display & Launch", "video-display-symbolic")
+
+        # ---- Engine group (Native Linux vs Linux Recomp) ----
+        engine_group = Adw.PreferencesGroup(
+            title="Engine",
+            description="Run the native Linux build or compile the local Linux Recomp (Vulkan) from a Windows Steam/GOG copy or GOG offline installer.",
+        )
+        self.engine_row = _make_combo_row(
+            "Runtime Engine",
+            ["Native Linux", "Linux Recomp (Vulkan)"],
+            subtitle="Switch between the store's Linux build and the local static recompilation.",
+        )
+        self.engine_row.set_selected(1 if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP else 0)
+        self.engine_row.connect("notify::selected", lambda *_: self._on_engine_changed())
+        engine_group.add(self.engine_row)
+
+        self.recomp_source_row = Adw.ActionRow(
+            title="Windows Folder or GOG Offline Installer",
+            subtitle=_esc(self.cfg.get("recomp_source") or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin"),
+        )
+        self.recomp_browse_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
+        self.recomp_browse_btn.connect("clicked", lambda *_: self._choose_recomp_source())
+        self.recomp_source_row.add_suffix(self.recomp_browse_btn)
+        engine_group.add(self.recomp_source_row)
+
+        self.recomp_status_row = Adw.ActionRow(title="Linux Recomp Status", subtitle="")
+        self.recomp_build_btn = Gtk.Button(label="Build Linux Recomp", valign=Gtk.Align.CENTER)
+        self.recomp_build_btn.add_css_class("suggested-action")
+        self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
+        self.recomp_status_row.add_suffix(self.recomp_build_btn)
+        engine_group.add(self.recomp_status_row)
+        display_page.add(engine_group)
+        self._refresh_recomp_ui()
 
         # ---- Multiplayer group ----
         mp_group = Adw.PreferencesGroup(
@@ -1013,7 +1058,255 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if row is not None:
             self.view_stack.set_visible_child_name(row.get_name())
 
+    def _show_home(self) -> None:
+        self._refresh_home_status()
+        self.root_stack.set_visible_child_name("home")
+
+    def _show_settings(self, tab_index: int | None = None) -> None:
+        self.root_stack.set_visible_child_name("settings")
+        if tab_index is not None:
+            self._show_tab(tab_index)
+
+    def _draw_goggles(self, area, cr, width: int, height: int, multi: bool) -> None:
+        import math
+        if multi:
+            cr.set_source_rgb(0x06 / 255.0, 0x19 / 255.0, 0x1d / 255.0)
+            s = min(width / 330.0, height / 120.0)
+            cr.set_line_width(9.0 * s)
+            for cx1, cx2, cy, ls, rs in ((46, 94, 38, 4, 118), (218, 266, 38, 176, 290), (132, 180, 90, 90, 204)):
+                cr.move_to(ls * s, cy * s)
+                cr.line_to((ls + 18) * s, cy * s)
+                cr.move_to(rs * s, cy * s)
+                cr.line_to((rs + 18) * s, cy * s)
+                cr.stroke()
+                for cx in (cx1, cx2):
+                    cr.arc(cx * s, cy * s, 22 * s, 0, 2 * math.pi)
+                    cr.stroke()
+        else:
+            cr.set_source_rgb(0x1c / 255.0, 0x16 / 255.0, 0x08 / 255.0)
+            s = min(width / 240.0, height / 120.0)
+            cr.set_line_width(9.0 * s)
+            cr.move_to(4 * s, 60 * s)
+            cr.line_to(26 * s, 60 * s)
+            cr.move_to(130 * s, 60 * s)
+            cr.line_to(152 * s, 60 * s)
+            cr.stroke()
+            for cx in (50, 106):
+                cr.arc(cx * s, 60 * s, 25 * s, 0, 2 * math.pi)
+                cr.stroke()
+
+    def _build_home_page(self) -> Gtk.Widget:
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        outer.add_css_class("bt-home")
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                         margin_top=24, margin_bottom=16, margin_start=32, margin_end=32)
+        title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        lbl_title = Gtk.Label(label="Brain Tumbler", xalign=0)
+        lbl_title.add_css_class("bt-title")
+        lbl_sub = Gtk.Label(label="Launcher and multiplayer for Psychonauts", xalign=0)
+        lbl_sub.add_css_class("bt-subtitle")
+        title_box.append(lbl_title)
+        title_box.append(lbl_sub)
+        header.append(title_box)
+
+        settings_btn = Gtk.Button(label="Settings", valign=Gtk.Align.CENTER)
+        settings_btn.add_css_class("bt-quiet-btn")
+        settings_btn.connect("clicked", lambda *_: self._show_settings())
+        header.append(settings_btn)
+        outer.append(header)
+
+        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, vexpand=True, valign=Gtk.Align.CENTER,
+                         margin_start=32, margin_end=32, margin_bottom=32)
+        cards = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24, homogeneous=True)
+
+        def make_hero_card(title: str, subtitle: str, css_class: str, multi: bool, on_click) -> Gtk.Button:
+            btn = Gtk.Button()
+            btn.add_css_class(css_class)
+            btn.set_size_request(-1, 260)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
+            art = Gtk.DrawingArea()
+            art.set_content_width(240 if multi else 180)
+            art.set_content_height(90)
+            art.set_halign(Gtk.Align.START)
+            art.set_draw_func(lambda a, cr, w, h, m=multi: self._draw_goggles(a, cr, w, h, m))
+            box.append(art)
+            text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, vexpand=True, valign=Gtk.Align.END)
+            t_lbl = Gtk.Label(label=title, xalign=0)
+            t_lbl.add_css_class("bt-card-heading")
+            s_lbl = Gtk.Label(label=subtitle, xalign=0)
+            s_lbl.add_css_class("bt-card-sub")
+            text_box.append(t_lbl)
+            text_box.append(s_lbl)
+            box.append(text_box)
+            btn.set_child(box)
+            btn.connect("clicked", lambda *_: on_click())
+            return btn
+
+        cards.append(make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
+                                    lambda: self._play_from_home(multiplayer_mode=False)))
+        cards.append(make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
+                                    lambda: self._play_from_home(multiplayer_mode=True)))
+        center.append(cards)
+
+        status_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        status_bar.add_css_class("bt-status-bar")
+        status_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        self.home_status_title = Gtk.Label(label="Ready to play", xalign=0)
+        self.home_status_title.add_css_class("bt-status-title")
+        self.home_status_sub = Gtk.Label(label="", xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self.home_status_sub.add_css_class("bt-status-sub")
+        status_text.append(self.home_status_title)
+        status_text.append(self.home_status_sub)
+        status_bar.append(status_text)
+
+        change_btn = Gtk.Button(label="Change Game Copy", valign=Gtk.Align.CENTER)
+        change_btn.add_css_class("bt-quiet-btn")
+        change_btn.connect("clicked", lambda *_: self._show_settings(0))
+        status_bar.append(change_btn)
+        center.append(status_bar)
+
+        outer.append(center)
+        self._refresh_home_status()
+        return outer
+
+    def _refresh_home_status(self) -> None:
+        if not hasattr(self, "home_status_title"):
+            return
+        mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
+        if mode == recomp.EngineMode.RECOMP:
+            r = self._recomp_readiness
+            if r.can_launch:
+                self.home_status_title.set_label("Ready to play")
+                self.home_status_sub.set_label(f"Linux Recomp (Vulkan) ready · {self.cfg.get('recomp_source', '')}")
+            else:
+                self.home_status_title.set_label("Linux Recomp setup needed")
+                self.home_status_sub.set_label("Open Change Game Copy to select a Windows folder or GOG offline installer and build.")
+            return
+        gdir = self.cfg.get("game_dir", "")
+        if is_valid_game_dir(gdir):
+            self.home_status_title.set_label("Ready to play")
+            self.home_status_sub.set_label(
+                f"Native Linux copy ready · {self.settings.screen_width} x {self.settings.screen_height}"
+            )
+        else:
+            self.home_status_title.set_label("Choose your game copy")
+            self.home_status_sub.set_label("Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy.")
+
+    def _play_from_home(self, multiplayer_mode: bool) -> None:
+        mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
+        if multiplayer_mode:
+            if mode == recomp.EngineMode.RECOMP:
+                self._show_settings(0)
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new("Multiplayer currently uses the Native Linux engine. Switch Runtime Engine to Native Linux to play multiplayer.")
+                )
+                return
+            gdir = self.cfg.get("game_dir", "")
+            if not is_valid_game_dir(gdir):
+                self._show_settings(0)
+                return
+            self.cfg["multiplayer"] = True
+            self.multiplayer_row.set_active(True)
+            self._on_play()
+            return
+        if mode == recomp.EngineMode.RECOMP:
+            if not self._recomp_readiness.can_launch:
+                self._show_settings(0)
+                return
+            self._on_play()
+            return
+        gdir = self.cfg.get("game_dir", "")
+        if not is_valid_game_dir(gdir):
+            self._show_settings(0)
+            return
+        self.cfg["multiplayer"] = False
+        self.multiplayer_row.set_active(False)
+        self._on_play()
+
+    def _on_engine_changed(self) -> None:
+        mode = recomp.EngineMode.RECOMP if self.engine_row.get_selected() == 1 else recomp.EngineMode.NATIVE
+        self.cfg["engine_mode"] = mode.value
+        save_launcher_config(self.cfg)
+        self._refresh_recomp_ui()
+        self._refresh_home_status()
+
+    def _choose_recomp_source(self) -> None:
+        dlg = Gtk.FileDialog(title="Choose Folder Containing Psychonauts.exe or GOG Installer Parts")
+        def on_done(dialog, res) -> None:
+            try:
+                folder = dialog.select_folder_finish(res)
+            except GLib.Error:
+                return
+            if folder and folder.get_path():
+                self.cfg["recomp_source"] = folder.get_path()
+                save_launcher_config(self.cfg)
+                self._refresh_recomp_ui()
+                self._refresh_home_status()
+        dlg.select_folder(self, None, on_done)
+
+    def _refresh_recomp_ui(self) -> None:
+        if not hasattr(self, "engine_row"):
+            return
+        is_recomp = self.engine_row.get_selected() == 1
+        self.recomp_source_row.set_visible(is_recomp)
+        self.recomp_status_row.set_visible(is_recomp)
+        src_text = self.cfg.get("recomp_source", "")
+        self.recomp_source_row.set_subtitle(
+            _esc(src_text or "Pick a Windows Psychonauts folder or GOG setup_psychonauts_*.exe + -1.bin + -2.bin")
+        )
+        if not is_recomp:
+            return
+        src_path = Path(src_text) if src_text else None
+        r = recomp.check_recomp_readiness(src_path)
+        self._recomp_readiness = r
+        if self._recomp_building:
+            self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
+            self.recomp_build_btn.set_sensitive(False)
+        elif r.can_launch:
+            self.recomp_status_row.set_subtitle("Linux Recomp (Vulkan) build is ready to play.")
+            self.recomp_build_btn.set_label("Rebuild Linux Recomp")
+            self.recomp_build_btn.set_sensitive(r.can_build)
+        elif r.source_kind == recomp.SourceKind.NONE:
+            self.recomp_status_row.set_subtitle("Select a Windows Steam/GOG folder or GOG offline installer folder.")
+            self.recomp_build_btn.set_sensitive(False)
+        elif r.source_kind == recomp.SourceKind.GOG_MISSING_PARTS:
+            self.recomp_status_row.set_subtitle("GOG installer .exe found, but missing sibling -1.bin and/or -2.bin parts in the same folder.")
+            self.recomp_build_btn.set_sensitive(False)
+        elif r.missing_tools:
+            self.recomp_status_row.set_subtitle(f"Missing tools: {', '.join(r.missing_tools)}.")
+            self.recomp_build_btn.set_sensitive(False)
+        elif r.source_kind == recomp.SourceKind.GOG_OFFLINE_INSTALLER:
+            self.recomp_status_row.set_subtitle("GOG offline installer detected. Click Build Linux Recomp to extract via innoextract and compile.")
+            self.recomp_build_btn.set_label("Build Linux Recomp")
+            self.recomp_build_btn.set_sensitive(True)
+        elif r.has_supported_windows_exe:
+            self.recomp_status_row.set_subtitle("Windows Psychonauts.exe verified. Click Build Linux Recomp to compile locally.")
+            self.recomp_build_btn.set_label("Build Linux Recomp")
+            self.recomp_build_btn.set_sensitive(True)
+        else:
+            self.recomp_status_row.set_subtitle("No supported Steam/GOG Psychonauts.exe found in the selected folder.")
+            self.recomp_build_btn.set_sensitive(False)
+
+    def _build_recomp(self) -> None:
+        src_text = self.cfg.get("recomp_source", "")
+        if not src_text or self._recomp_building:
+            return
+        self._recomp_building = True
+        self._refresh_recomp_ui()
+        def worker() -> None:
+            ok, msg = recomp.build_recomp_local(Path(src_text))
+            GLib.idle_add(done, ok, msg)
+        def done(ok: bool, msg: str) -> bool:
+            self._recomp_building = False
+            self._refresh_recomp_ui()
+            self._refresh_home_status()
+            self.toast_overlay.add_toast(Adw.Toast.new("Linux Recomp build finished!" if ok else f"Build failed: {msg}"))
+            return False
+        threading.Thread(target=worker, daemon=True).start()
+
     def _show_tab(self, index: int) -> None:
+        self.root_stack.set_visible_child_name("settings")
         row = self.tab_list.get_row_at_index(index)
         if row is not None:
             self.tab_list.select_row(row)
@@ -1687,6 +1980,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
 
     def _on_play(self) -> None:
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP and not self.cfg.get("multiplayer"):
+            src = self.cfg.get("recomp_source", "")
+            if not src:
+                self.toast_overlay.add_toast(Adw.Toast.new("Choose a Windows Psychonauts folder or GOG offline installer first."))
+                return
+            try:
+                recomp.launch_recomp(Path(src))
+                self.toast_overlay.add_toast(Adw.Toast.new("Launching Linux Recomp (Vulkan)…"))
+            except Exception as exc:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
+            return
         self._save_from_ui()
         self._save_launcher_opts()
         self._save_controls_and_fixes()
