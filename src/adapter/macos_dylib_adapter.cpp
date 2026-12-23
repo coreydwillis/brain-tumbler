@@ -329,6 +329,7 @@ class MacOSDylibAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
         syms_.resolve();
+        write_log_line("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
         write_log_line("[psycoopdx] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O, main-queue timer)");
         return true;
     }

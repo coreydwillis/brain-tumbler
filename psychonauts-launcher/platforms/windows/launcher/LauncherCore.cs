@@ -1540,7 +1540,8 @@ namespace PsychonautsLauncher
 
         static Tuple<int, int, int, int, int> ParseSemver(string tag)
         {
-            var clean = (tag ?? "").Trim().TrimStart('v', 'V');
+            // A test build's label, like +128.7120afe, doesn't make it newer
+            var clean = (tag ?? "").Trim().TrimStart('v', 'V').Split('+')[0];
             var parts = clean.Split(new[] { '-' }, 2);
             var nums = parts[0].Split('.').Select(p => { int n; return int.TryParse(p, out n) ? n : 0; }).ToArray();
             int maj = nums.Length > 0 ? nums[0] : 0;

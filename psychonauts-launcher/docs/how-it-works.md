@@ -66,7 +66,7 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 
 | Launcher option | `DisplaySettings.ini` key | Default |
 | :--- | :--- | :--- |
-| Resolution | `ScreenWidth`, `ScreenHeight` | 1920x1080 (1280x800 on macOS) |
+| Resolution | `ScreenWidth`, `ScreenHeight` | your screen's size (1920x1080, or 1280x800 on macOS, if it can't be read) |
 | Fullscreen | `FullScreen` | on |
 | Vertical Sync | `VSync` | off (reduces mouse lag) |
 | Gamma Correction | `GammaCorrection` (0.5 to 2.0) | 1.0 |
@@ -76,6 +76,8 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 | Shadows | `Shadows` | on |
 
 Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.
+
+On Linux, the launcher uses the screen it opens on and allows for desktop scaling, so a 4K screen at 145% is still 3840x2160. Versions up to 2.0.0-rc.3 rounded the scaling up and picked sizes such as 5296x2980. The launcher replaces a size like that once and keeps any you choose afterwards. The code is in `psychonauts_launcher/core/screen.py`.
 
 ## Camera and Controls
 
@@ -302,7 +304,7 @@ Drafts are skipped. Pre-releases are offered only if you're running one, like `2
 | :--- | :--- |
 | Windows | Downloads `*_Windows_Setup.exe`, checks its SHA-256 against GitHub's published digest when available, and runs it in update mode. One click. |
 | macOS | Downloads the `.dmg`, copies the new app over the old one, and relaunches. One click. |
-| Linux Flatpak | Downloads the `.flatpak` and gives you a ready-to-copy `flatpak install --user -y --reinstall` command, since a sandboxed app can't reinstall itself. |
+| Linux Flatpak | Downloads the `.flatpak` and gives you a command to run, since a sandboxed app can't install itself. The command updates the copy you're running, whether it was installed for you or for the whole system. |
 | Ubuntu, Debian, Arch | The button is **View Release**, which opens the download page. Install the new package the way you installed the first one. |
 
 The Linux updater also checks that every redirect stays on a trusted GitHub host and caps downloads at 256 MiB.
@@ -321,6 +323,8 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
   - `~/.local/share/psycoopdx` and Discord's socket, for multiplayer.
 
 It can't use your computer's compiler, so it carries its own tools for building Recomp in `/app/lib/recomp-tools`: GCC, CMake, Git, SDL, innoextract and 7-Zip. They add about 55 MB to the download.
+
+The 32-bit files come from Flathub. Flatpak doesn't look for them there when an app is installed from a file, so if they're missing, the launcher shows the command that installs them before it starts the game.
 
 ## Multiplayer and Nebula
 
