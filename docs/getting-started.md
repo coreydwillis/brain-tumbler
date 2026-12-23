@@ -55,7 +55,7 @@ Set your name and character (100 playable characters) at the middle door, **Prof
    - **Friends I Invite**: online with a room code, but not in the public list.
    - **My Network Only**: a local game for your Wi-Fi, a direct IP address or Tailscale.
 
-   You can also set a **Password**. Once you're in the game, press `F2` (`⌥2` on macOS) and pick **Invite Friends** to invite people on Discord or copy an invite.
+   To limit who can join an online game, set a **Password**. Once you're in the game, press `F2` (`⌥2` on macOS) and pick **Invite Friends** to invite people on Discord or copy an invite.
 4. Optional: in **Rules**, turn on **Always-On Host** to leave a 24/7 lobby running with auto-rotating party modes (`/playlist`) and player voting (`/vote`).
 5. Choose **Start Hosting**. In the game, `/invite` or the quick menu shows the room code to share.
 
