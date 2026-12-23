@@ -37,7 +37,7 @@ def ask(address: tuple[str, int], source_port: int = 0, wait: float = 3.0) -> tu
 
 
 def main() -> int:
-    default = Path(__file__).resolve().parents[1] / "deploy" / "psynet.txt"
+    default = Path(sys.argv[0]).resolve().parents[1] / "deploy" / "psynet.txt"
     spec = sys.argv[1] if len(sys.argv) > 1 else default.read_text(encoding="utf-8").strip()
     host, _, port = spec.partition(":")
     good = 0
