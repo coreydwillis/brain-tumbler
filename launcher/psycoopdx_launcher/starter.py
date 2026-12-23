@@ -163,15 +163,15 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
         setattr(cfg, field.name, value)
     # Keep My IP Private is on unless the player turned it off, as in the old launcher
     cfg.relay_only = bool(prefs.get("relay_only", True))
-    # The old Host page's Online or LAN choice, online unless the player picked LAN
-    cfg.play_online = str(prefs.get("host_conn_mode", "relay")) not in ("lan", "direct")
+    # The old launcher's own server and LAN choice aren't used: a forgotten one hides everyone's games.
+    # The game menu has both, and its saved choices win.
+    cfg.play_online = True
     cfg.name = str(prefs.get("player_name") or cfg.name)
     cfg.room_code = ""
     cfg.lobby_password = ""
     cfg.dedicated_host = False
     cfg.dedicated_server = False
-    relay = str(prefs.get("relay_server", "") or "").strip() or directory
-    parsed = parse_host_port(relay, 27779) or parse_host_port(DEFAULT_PSYNET_DIRECTORY, 27779)
+    parsed = parse_host_port(directory, 27779) or parse_host_port(DEFAULT_PSYNET_DIRECTORY, 27779)
     cfg.relay_host, cfg.relay_port = parsed
     return cfg
 

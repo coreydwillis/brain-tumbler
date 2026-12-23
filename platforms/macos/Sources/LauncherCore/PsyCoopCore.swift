@@ -1425,7 +1425,8 @@ public enum GameLauncher {
         if fm.fileExists(atPath: contentsURL.appendingPathComponent("WorkResource").path) ||
            fm.fileExists(atPath: contentsURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
             proc.currentDirectoryURL = contentsURL
-        } else if fm.fileExists(atPath: resourcesURL.appendingPathComponent("WorkResource").path) {
+        } else if fm.fileExists(atPath: resourcesURL.appendingPathComponent("WorkResource").path) ||
+                  fm.fileExists(atPath: resourcesURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
             proc.currentDirectoryURL = resourcesURL
         } else {
             proc.currentDirectoryURL = contentsURL

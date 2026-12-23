@@ -8,6 +8,9 @@ app=$(cd "$1" && pwd)
 source=$(cd "$(dirname "$0")/.." && pwd)/tests/native/fake_game.c
 work=$(mktemp -d)
 game="$work/My Games/Psychonauts.app"
+# Makes the stand-in game. Its data has to be there before it's signed.
+make_game() {
+rm -rf "$game"
 mkdir -p "$game/Contents/MacOS"
 clang -arch x86_64 -Wall -Wextra -o "$game/Contents/MacOS/Psychonauts" "$source"
 cat > "$game/Contents/Info.plist" <<PLIST
@@ -18,7 +21,11 @@ cat > "$game/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
+mkdir -p "$game/Contents/$1"
+[ -z "${2:-}" ] || : > "$game/Contents/$1/$2"
 codesign --force --sign - "$game"
+}
+make_game WorkResource
 support="$HOME/Library/Application Support"
 mkdir -p "$support/Psychonauts Launcher" "$support/Psychonauts"
 printf '{"game_dir": "%s"}\n' "$game" > "$support/Psychonauts Launcher/config.json"
@@ -76,6 +83,7 @@ has() { if grep -q -- "$1" "$report"; then echo "ok: $2"; else cat "$report"; ec
 hasnt() { if grep -q -- "$1" "$report"; then cat "$report"; echo "FAILED: $2"; exit 1; else echo "ok: $2"; fi; }
 
 press "Single Player"
+has "folder .*/Psychonauts.app/Contents$" "Single Player starts in the game's data folder"
 has "library .*libpsygraphics.dylib" "Single Player loads the graphics library"
 hasnt "library .*libpsycoopdx.dylib" "Single Player leaves multiplayer out"
 has "setting PSY_TWEAKS=.*fix" "Single Player has the bug fixes on"
@@ -83,6 +91,7 @@ report="$support/Psychonauts/psygraphics.log"
 has "lua=1" "The bug fixes find the game's functions"
 
 press "Multiplayer"
+has "folder .*/Psychonauts.app/Contents$" "Multiplayer starts in the game's data folder"
 has "library .*libpsycoopdx.dylib" "Multiplayer loads the mod"
 has "library .*libpsygraphics.dylib" "Multiplayer loads the graphics library"
 has "setting PSYCOOP_FIX_KNOWN_BUGS=1" "Multiplayer has the bug fixes on"
@@ -96,13 +105,27 @@ press "Single Player"
 hasnt "library .*libpsycoopdx.dylib" "Single Player works after Multiplayer"
 
 # A dedicated server starts from the command line
-reports | while IFS= read -r old; do rm -f "$old"; done
-"$app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --server "$work/my server.ini" --game-dir "$game" >"$work/app.log" 2>&1 &
-pid=$!
-for _ in $(seq 120); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-if kill "$pid" 2>/dev/null; then cat "$work/app.log"; echo "FAILED: The dedicated server stops when the game closes"; exit 1; fi
-report=$(reports | head -1)
-[ -n "$report" ] || { cat "$work/app.log"; echo "FAILED: The dedicated server starts the game"; exit 1; }
+start_server() {
+    reports | while IFS= read -r old; do rm -f "$old"; done
+    "$app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --server "$work/my server.ini" --game-dir "$game" >"$work/app.log" 2>&1 &
+    pid=$!
+    for _ in $(seq 120); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+    if kill "$pid" 2>/dev/null; then cat "$work/app.log"; echo "FAILED: The dedicated server stops when the game closes"; exit 1; fi
+    report=$(reports | head -1)
+    [ -n "$report" ] || { cat "$work/app.log"; echo "FAILED: The dedicated server starts the game"; exit 1; }
+}
+start_server
 has "library .*libpsycoopdx.dylib" "The dedicated server loads the mod"
+has "folder .*/Psychonauts.app/Contents$" "The dedicated server starts in the game's data folder"
 has "setting PSYCOOP_DEDICATED_SERVER=1" "The dedicated server has no player"
 has "setting PSYCOOP_SERVER_FILE=.*my server.ini" "The dedicated server gets its settings file"
+
+# Some copies keep their data in Contents/Resources, as a package
+make_game Resources Psychonautsdata2.pkg
+press "Single Player"
+has "folder .*/Psychonauts.app/Contents/Resources$" "Single Player finds data in Resources"
+press "Multiplayer"
+has "folder .*/Psychonauts.app/Contents/Resources$" "Multiplayer finds data in Resources"
+pkill -f "$app/Contents/Helpers/PsyCoopDX.app" || true
+start_server
+has "folder .*/Psychonauts.app/Contents/Resources$" "The dedicated server finds data in Resources"

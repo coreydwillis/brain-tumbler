@@ -581,6 +581,21 @@ enum MacLauncherCore {
         return bundle
     }
 
+    /// Where the app keeps the game's data: Contents, next to MacOS, or Contents/Resources.
+    /// The game stops with a crash report when it isn't started from there.
+    static func dataFolder(in appBundle: URL) -> URL {
+        let contents = appBundle.appendingPathComponent("Contents", isDirectory: true)
+        let resources = contents.appendingPathComponent("Resources", isDirectory: true)
+        let fm = FileManager.default
+        for folder in [contents, resources] {
+            for name in ["WorkResource", "Psychonautsdata2.pkg"]
+            where fm.fileExists(atPath: folder.appendingPathComponent(name).path) {
+                return folder
+            }
+        }
+        return contents
+    }
+
     static func resolveBundleExecutable(in appBundle: URL) -> URL? {
         let macOSDir = appBundle.appendingPathComponent("Contents/MacOS", isDirectory: true)
         let plistURL = appBundle.appendingPathComponent("Contents/Info.plist")
@@ -1188,18 +1203,10 @@ enum MacLauncherCore {
         guard !gameDir.isEmpty else { return nil }
         let root = URL(fileURLWithPath: gameDir)
         let rel = "WorkResource/Textures/Icons/UI_Icons"
-        let candidates: [URL] = [
-            root.appendingPathComponent(rel),
-            root.appendingPathComponent("Contents/Resources/\(rel)"),
-            root.appendingPathComponent("Psychonauts.app/Contents/Resources/\(rel)"),
-        ]
-        let fm = FileManager.default
-        for c in candidates where fm.fileExists(atPath: c.path) {
-            return c
+        if let appBundle = resolveAppBundle(from: gameDir) {
+            return dataFolder(in: appBundle).appendingPathComponent(rel)
         }
-        return root.pathExtension.lowercased() == "app"
-            ? root.appendingPathComponent("Contents/Resources/\(rel)")
-            : root.appendingPathComponent(rel)
+        return root.appendingPathComponent(rel)
     }
 
     private static func renderButtonTGA(
@@ -1533,7 +1540,7 @@ enum MacLauncherCore {
         let proc = Process()
         if let exeURL = resolveBundleExecutable(in: appBundle) {
             proc.executableURL = exeURL
-            proc.currentDirectoryURL = exeURL.deletingLastPathComponent()
+            proc.currentDirectoryURL = dataFolder(in: appBundle)
             proc.arguments = gameArgs
         } else {
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")

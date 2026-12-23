@@ -232,7 +232,7 @@ namespace PsyCoopDX
         }
 
         // Starts the game on its own multiplayer menu with the settings the launcher saved, so a
-        // player who used the old launcher keeps their name, character and server. `joinInvite`
+        // player who used the old launcher keeps their name and character. `joinInvite`
         // is a psycoop:// link or invite the game joins once the menu loads. Returns why it couldn't
         // start, or null.
         public static string StartGame(string gameDir, string joinInvite)
@@ -240,16 +240,15 @@ namespace PsyCoopDX
             var prefs = PsyCoopCore.LoadLauncherPrefs();
             Func<string, string> get = key => { string v; return prefs.TryGetValue(key, out v) ? (v ?? "").Trim() : ""; };
 
-            var server = get("relay_host");
-            if (server.Length == 0)
+            // The old launcher's own server isn't used: a forgotten one hides everyone's games. The game
+            // menu has the setting, and its saved choice wins.
+            var server = "";
+            try
             {
-                try
-                {
-                    var discover = Task.Run(() => PsyCoopCore.DefaultDirectory());
-                    if (discover.Wait(TimeSpan.FromSeconds(6))) server = (discover.Result ?? "").Trim();
-                }
-                catch (Exception) { }
+                var discover = Task.Run(() => PsyCoopCore.DefaultDirectory());
+                if (discover.Wait(TimeSpan.FromSeconds(6))) server = (discover.Result ?? "").Trim();
             }
+            catch (Exception) { }
             var hp = PsyCoopCore.ParseRelayHostPort(server.Length > 0 ? server : PsyCoopCore.CommunityDirectoryFallback, 27779)
                 ?? PsyCoopCore.ParseRelayHostPort(PsyCoopCore.CommunityDirectoryFallback, 27779);
 
@@ -268,7 +267,7 @@ namespace PsyCoopDX
                 KeepCutscenes = get("keep_cutscenes") == "1",
                 FreeRoamOverride = get("free_roam_override") == "1",
                 PublicListing = get("public_listing") != "0",
-                PlayOnline = get("host_transport") != "lan", // the old Host page's Online or LAN
+                PlayOnline = true, // the game menu's own choice wins once it has saved one
                 ShowRadar = get("show_radar") != "0",
                 CompactHud = get("compact_hud") == "1",
                 // Keep My IP Private: on unless the launcher's toggle was turned off (relay-only.direct).

@@ -23,6 +23,8 @@ All three then do the same steps:
 5. `tick_gamemode_effects` applies the results to the game, including pausing the player.
 6. The overlay is drawn.
 
+The game can stop drawing, for example when its window is hidden. On macOS, timers keep running the steps. On Linux, a thread calls `net.tick_without_game` after 2 seconds without a frame, which keeps a hosted game listed and lets players join, without touching the game. Windows has neither.
+
 **The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
 
 ## Where to Make a Change

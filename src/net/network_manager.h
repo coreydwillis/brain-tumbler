@@ -119,6 +119,9 @@ public:
     void stop();
 
     void tick(EngineAdapter& adapter, float dt_seconds);
+    // Call instead of tick() while the game has stopped drawing, so a hosted game can still be found and
+    // joined, and nobody is timed out. Doesn't touch the game.
+    void tick_without_game(float dt_seconds);
 
     // Progression, entity, character, warp, and chat helpers
     void publish_saved_progression(const SavedProgression& delta);
@@ -385,6 +388,10 @@ private:
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
+    // Keep a hosted game findable, online and on the local network
+    void tick_relay_room(EngineAdapter& adapter, float dt_seconds);
+    void tick_lan_beacon(float dt_seconds);
+    bool waiting_for_code() const;
     void send_relay_join();
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
     // Straight onto the network, for the handshake and goodbyes
@@ -477,6 +484,8 @@ private:
     bool relay_enabled_ = false;
     std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
     bool relay_registered_ = false;
+    bool relay_answered_ = false;       // the PsyNet server has said anything about this room
+    float relay_unanswered_sec_ = 0.0f; // since hosting started. Negative once the player has been told
     std::array<std::uint32_t, kMaxPlayers> down_count_{};
     bool relay_peer_resolved_ = false;
     Endpoint relay_endpoint_{};
