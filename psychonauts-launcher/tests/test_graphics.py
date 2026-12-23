@@ -62,6 +62,7 @@ class TestEnhancedGraphics(unittest.TestCase):
             ("fog_mode", f'"{best.fog_mode}"'),
             ("anisotropic_filtering", str(best.anisotropic_filtering)),
             ("fov_override", str(best.fov_override)),
+            ("blur_quality", str(best.blur_quality)),
             ("shadow_resolution", str(best.shadow_resolution)),
             ("alpha_to_coverage", "true"),
             ("trilinear_filtering", "true"),

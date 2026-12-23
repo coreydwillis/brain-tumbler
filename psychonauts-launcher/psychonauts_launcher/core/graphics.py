@@ -96,13 +96,15 @@ class EnhancedGraphicsSettings:
     def recommended(cls) -> "EnhancedGraphicsSettings":
         """What new installs and Reset to Recommended use. The same on every platform."""
         return cls(
-            lod_mode="ultra",
-            draw_distance_scale=3.0,
-            fog_mode="far",
+            lod_mode="max",
+            draw_distance_scale=4.0,
+            fog_mode="minimal",
             anisotropic_filtering=16,
+            msaa_samples=8,
             fov_override=115,
             hud_fix_aspect=True,
-            shadow_resolution=4,
+            blur_quality=8,
+            shadow_resolution=8,
             shadow_distance_scale=4.0,
             alpha_to_coverage=True,
             trilinear_filtering=True,
