@@ -11,6 +11,7 @@ from psychonauts_launcher.core.controller_prompts import (
     MANIFEST_NAME,
     apply_controller_prompt_pack,
     build_sdl_gamecontroller_config,
+    detect_controller_style,
 )
 from psychonauts_launcher.core.controls import ControlSettings
 from psychonauts_launcher.core.fixes import ModernizationFixes
@@ -91,6 +92,20 @@ class TestControllerPrompts(unittest.TestCase):
         self.assertIn("Xbox Series Controller", normal)
         self.assertIn("a:b1,b:b0,x:b3,y:b2", normal)
         self.assertIn("b:b1,a:b0,y:b3,x:b2", swapped)
+
+    def test_auto_matches_the_connected_controller(self) -> None:
+        device = "I: Bus=0003 Vendor={} Product=0001 Version=0001\nN: Name=\"Pad\"\nH: Handlers={}\n\n"
+        for vendor, handlers, expected in [
+            ("054c", "event5 js0", "playstation"),
+            ("057e", "event5 js0", "switch"),
+            ("045e", "event5 js0", "xbox"),
+            ("054c", "event5 mouse0", "original"),  # a touchpad, not a controller
+        ]:
+            with tempfile.TemporaryDirectory() as folder:
+                devices = Path(folder) / "devices"
+                devices.write_text(device.format("046d", "kbd event1") + device.format(vendor, handlers))
+                self.assertEqual(detect_controller_style(devices), expected)
+        self.assertEqual(detect_controller_style("/nonexistent"), "original")
 
     def test_control_settings_controller_fields_roundtrip(self) -> None:
         ctrl = ControlSettings(

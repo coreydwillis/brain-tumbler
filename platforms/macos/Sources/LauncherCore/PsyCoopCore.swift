@@ -176,7 +176,7 @@ public struct CoopLaunchConfig: Sendable {
     public var regenerateHealth = false
     public var unlimitedLives = false
     public var unlimitedAmmo = false
-    public var fixKnownBugs = false
+    public var fixKnownBugs = true
     public var enemiesAttack: Bool
     public var attackPassiveAnimals: Bool
     public var peacefulAggressiveAnimals: Bool

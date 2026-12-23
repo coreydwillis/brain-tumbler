@@ -8,6 +8,7 @@ import struct
 from pathlib import Path
 
 PROMPT_STYLES: tuple[tuple[str, str], ...] = (
+    ("auto", "Auto (Match Your Controller)"),
     ("original", "Original (Game Default)"),
     ("xbox", "Xbox (A / B / X / Y)"),
     ("playstation", "PlayStation (Cross / Circle / Square / Triangle)"),
@@ -81,6 +82,20 @@ _STYLE_SPECS: dict[str, dict[str, tuple[str, str, tuple[int, int, int], tuple[in
         "rt": ("pill", "ZR", (30, 41, 59), (255, 255, 255)),
     },
 }
+
+
+def detect_controller_style(devices: Path | str = "/proc/bus/input/devices") -> str:
+    """The prompts for the connected controller, or "original" when there isn't one."""
+    try:
+        text = Path(devices).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "original"
+    for device in text.split("\n\n"):
+        if not re.search(r"^H: Handlers=.*\bjs\d", device, re.MULTILINE):
+            continue
+        vendor = re.search(r"^I: .*\bVendor=([0-9a-fA-F]{4})", device, re.MULTILINE)
+        return {"054c": "playstation", "057e": "switch"}.get(vendor.group(1).lower() if vendor else "", "xbox")
+    return "original"
 
 
 def resolve_ui_icons_dir(game_dir: Path | str | None) -> Path | None:
@@ -228,6 +243,8 @@ def apply_controller_prompt_pack(game_dir: Path | str | None, style: str) -> tup
     overwriting any existing files, and restores originals cleanly when style == 'original'.
     """
     norm = (style or "original").strip().lower()
+    if norm == "auto":
+        norm = detect_controller_style()
     if norm not in VALID_PROMPT_STYLES:
         norm = "original"
 

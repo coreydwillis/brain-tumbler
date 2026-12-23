@@ -51,7 +51,7 @@ namespace PsyCoopDX
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
-        public bool FixKnownBugs = false;
+        public bool FixKnownBugs = true;
         public bool EnemiesAttack = true;
         public bool AttackPassiveAnimals = true;
         public bool PeacefulAggressiveAnimals = false;
@@ -1355,6 +1355,10 @@ namespace PsyCoopDX
                 var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
                 if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/brain-tumbler/releases/", StringComparison.OrdinalIgnoreCase))
                     htmlUrl = ProductInfo.RepoUrl + "/releases";
+
+                // A release with files, but none of this app's, is the other app's.
+                var names = MiniJson.List(rel, "assets").OfType<IDictionary<string, object>>().Select(a => MiniJson.Str(a, "name", "") ?? "").ToList();
+                if (names.Count > 0 && !names.Any(n => n.StartsWith("PsyCoopDX_", StringComparison.OrdinalIgnoreCase))) continue;
 
                 var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
                 foreach (var aObj in MiniJson.List(rel, "assets"))

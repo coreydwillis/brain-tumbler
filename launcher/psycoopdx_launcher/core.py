@@ -503,7 +503,7 @@ class LauncherConfig:
     regenerate_health: bool = False
     unlimited_lives: bool = False
     unlimited_ammo: bool = False
-    fix_known_bugs: bool = False
+    fix_known_bugs: bool = True
     enemies_attack: bool = True
     attack_passive_animals: bool = True
     peaceful_aggressive_animals: bool = False

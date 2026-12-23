@@ -34,10 +34,10 @@ namespace PsychonautsLauncher
         public bool WindowsCompatMode = false;
         public bool WindowsLimitCpuCores = false;
         // Bugs in the original game's scripts, fixed while it runs (shared/tweaks/tweaks.lua)
-        public bool FixRazLines = false;
-        public bool FixBoydItems = false;
-        public bool FixFredProps = false;
-        public bool FixCleaverFire = false;
+        public bool FixRazLines = true;
+        public bool FixBoydItems = true;
+        public bool FixFredProps = true;
+        public bool FixCleaverFire = true;
     }
 
     // Single-player options. The defaults are the original game.
@@ -111,7 +111,7 @@ namespace PsychonautsLauncher
         public bool EnableRumble = true;
         public double MouseSensitivity = 0.50;
         public double JoystickDeadzone = 0.15;
-        public string ControllerPrompts = "original";
+        public string ControllerPrompts = "auto";
         public bool ControllerHotplugFix = true;
         public bool ControllerSwapAbxy = false;
         public Dictionary<string, string> KeyboardBindings = new Dictionary<string, string>(LauncherCore.ModernKbPreset, StringComparer.OrdinalIgnoreCase);
@@ -201,8 +201,7 @@ namespace PsychonautsLauncher
         public string AssetName = "";
         public string Sha256 = "";
         public long Size = 0;
-        public bool HasInstaller { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
-        public bool CanSelfInstall { get { return HasInstaller && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
+        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
     }
 
     sealed class LoadedState
@@ -973,6 +972,7 @@ namespace PsychonautsLauncher
         {
             if (!IsValidGameDir(gameDir)) return;
             var norm = (style ?? "original").Trim().ToLowerInvariant();
+            if (norm == "auto") norm = ConnectedController.PromptStyle();
             if (norm != "xbox" && norm != "playstation" && norm != "switch") norm = "original";
 
             var iconsDir = Path.Combine(gameDir, "WorkResource", "Textures", "Icons", "UI_Icons");
@@ -1155,6 +1155,10 @@ namespace PsychonautsLauncher
             return fallback;
         }
 
+        // Settings saved before Brain Tumbler have no defaults_version. They get the bug fixes, recommended
+        // graphics and automatic button prompts once, unless the player had changed the graphics or picked prompts.
+        const int DefaultsVersion = 2;
+
         public static LoadedState LoadAll(string overrideGameDir = null)
         {
             var gameDir = overrideGameDir ?? "";
@@ -1179,6 +1183,7 @@ namespace PsychonautsLauncher
                             gameDir = MiniJson.Str(root, "game_dir", "") ?? "";
                         extraArgs = MiniJson.Str(root, "extra_args", "") ?? "";
                         multiplayer = MiniJson.Bool(root, "multiplayer", false);
+                        bool oldDefaults = !root.ContainsKey("defaults_version");
 
                         var f = MiniJson.Dict(root, "fixes");
                         if (f != null)
@@ -1194,6 +1199,8 @@ namespace PsychonautsLauncher
                             fixes.FixFredProps = MiniJson.Bool(f, "fix_fred_props", fixes.FixFredProps);
                             fixes.FixCleaverFire = MiniJson.Bool(f, "fix_cleaver_fire", fixes.FixCleaverFire);
                         }
+
+                        if (oldDefaults) fixes.FixRazLines = fixes.FixBoydItems = fixes.FixFredProps = fixes.FixCleaverFire = true;
 
                         var g = MiniJson.Dict(root, "gameplay");
                         if (g != null)
@@ -1227,8 +1234,9 @@ namespace PsychonautsLauncher
                             controls.EnableRumble = MiniJson.Bool(c, "enable_rumble", controls.EnableRumble);
                             controls.MouseSensitivity = ClampDouble(MiniJson.Double(c, "mouse_sensitivity", controls.MouseSensitivity), 0.1, 2.0);
                             controls.JoystickDeadzone = ClampDouble(MiniJson.Double(c, "joystick_deadzone", controls.JoystickDeadzone), 0.05, 0.4);
-                            var pr = (MiniJson.Str(c, "controller_prompts", controls.ControllerPrompts) ?? "original").Trim().ToLowerInvariant();
-                            controls.ControllerPrompts = (pr == "xbox" || pr == "playstation" || pr == "switch") ? pr : "original";
+                            var pr = (MiniJson.Str(c, "controller_prompts", controls.ControllerPrompts) ?? "auto").Trim().ToLowerInvariant();
+                            controls.ControllerPrompts = (pr == "auto" || pr == "xbox" || pr == "playstation" || pr == "switch") ? pr : "original";
+                            if (oldDefaults && controls.ControllerPrompts == "original") controls.ControllerPrompts = "auto";
                             controls.ControllerHotplugFix = MiniJson.Bool(c, "controller_hotplug_fix", controls.ControllerHotplugFix);
                             controls.ControllerSwapAbxy = MiniJson.Bool(c, "controller_swap_abxy", controls.ControllerSwapAbxy);
                             var kb = MiniJson.Dict(c, "keyboard_bindings");
@@ -1258,6 +1266,7 @@ namespace PsychonautsLauncher
                             enh.NoBloom = MiniJson.Bool(eg, "disable_bloom", enh.NoBloom);
                             enh.NoMotionBlur = MiniJson.Bool(eg, "disable_motion_blur", enh.NoMotionBlur);
                         }
+                        if (oldDefaults && enh.IsDefault) enh = EnhancedGraphicsData.Recommended();
                     }
                 }
                 catch (Exception) { }
@@ -1286,6 +1295,12 @@ namespace PsychonautsLauncher
             }
 
             var settings = LoadDisplaySettings(gameDir);
+            if (!configExisted)
+            {
+                var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                settings.ScreenWidth = ClampInt(screen.Width, 640, 7680);
+                settings.ScreenHeight = ClampInt(screen.Height, 480, 4320);
+            }
             int total;
             if (savedControls)
                 ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out total);
@@ -1339,6 +1354,7 @@ namespace PsychonautsLauncher
                 { "game_dir", gameDir ?? "" },
                 { "extra_args", extraArgs ?? "" },
                 { "multiplayer", multiplayer },
+                { "defaults_version", DefaultsVersion },
                 { "fixes", new Dictionary<string, object>
                     {
                         { "uninvert_camera", fixes.UninvertCamera },
@@ -1560,6 +1576,10 @@ namespace PsychonautsLauncher
 
                 var htmlUrl = MiniJson.Str(rel, "html_url", releasesUrl);
                 if (!IsTrustedUrl(htmlUrl)) htmlUrl = releasesUrl;
+
+                // A release with files, but none of this app's, is the other app's.
+                var names = MiniJson.List(rel, "assets").OfType<IDictionary<string, object>>().Select(a => MiniJson.Str(a, "name", "") ?? "").ToList();
+                if (names.Count > 0 && !names.Any(n => n.StartsWith(assetPrefix, StringComparison.OrdinalIgnoreCase))) continue;
 
                 var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
                 foreach (var aObj in MiniJson.List(rel, "assets"))

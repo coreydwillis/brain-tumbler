@@ -116,6 +116,10 @@ public enum Updates {
             let parsedHTML = URL(string: htmlStr)
             let htmlURL = (parsedHTML != nil && isTrustedGitHubURL(parsedHTML!)) ? parsedHTML! : fallbackHTML
 
+            // A release with files, but none of this app's, is the other app's.
+            let names = ((rel["assets"] as? [[String: Any]]) ?? []).compactMap { ($0["name"] as? String)?.lowercased() }
+            if !names.isEmpty && !names.contains(where: { $0.hasPrefix("psycoopdx_") }) { continue }
+
             var assetName: String?
             var assetURL: URL?
             var assetSha256: String?

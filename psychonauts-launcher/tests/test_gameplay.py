@@ -62,8 +62,9 @@ def names(tweaks: str) -> list[str]:
 
 
 class TestGameplay(unittest.TestCase):
-    def test_defaults_leave_the_game_alone(self) -> None:
-        self.assertEqual(build_tweak_list(GameplaySettings(), ModernizationFixes()), "")
+    def test_defaults_only_fix_bugs(self) -> None:
+        self.assertEqual(build_tweak_list(GameplaySettings(), ModernizationFixes()),
+                         "fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire")
         self.assertEqual(load_gameplay_settings({}), GameplaySettings())
 
     def test_every_option_adds_its_tweak(self) -> None:

@@ -73,7 +73,11 @@ class LauncherSecurityTests(unittest.TestCase):
                     {
                         "name": "../../evil.flatpak",
                         "browser_download_url": "https://evil.example/evil.flatpak",
-                    }
+                    },
+                    {
+                        "name": "PsyCoopDX_9.9.9_Linux.flatpak",
+                        "browser_download_url": "https://evil.example/PsyCoopDX_9.9.9_Linux.flatpak",
+                    },
                 ],
             }
         ]
@@ -1158,6 +1162,11 @@ class LauncherSecurityTests(unittest.TestCase):
         upd = updater.parse_latest_release([{"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
         assert upd is not None
         self.assertEqual(upd.asset_name, names[1])
+        # A newer release with only the other app's files doesn't hide this one.
+        newer = {"tag_name": "v10.0.0", "assets": assets[:1]}
+        upd = updater.parse_latest_release([newer, {"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
+        assert upd is not None
+        self.assertEqual(upd.tag, "v9.9.9")
 
     def test_updater_sha256_digest_parsing_and_verification(self) -> None:
         import hashlib

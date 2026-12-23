@@ -114,6 +114,11 @@ class TestUpdater(unittest.TestCase):
         found = parse_latest_release([{"tag_name": "v9.0.0", "assets": assets}], "v2.0.0", asset_suffix=".flatpak")
         assert found is not None
         self.assertEqual(found.asset_name, names[1])
+        # A newer release with only the other app's files doesn't hide this one.
+        newer = {"tag_name": "v10.0.0", "assets": assets[:1]}
+        found = parse_latest_release([newer, {"tag_name": "v9.0.0", "assets": assets}], "v2.0.0", asset_suffix=".flatpak")
+        assert found is not None
+        self.assertEqual(found.tag, "v9.0.0")
 
     def test_safe_extract_zip_limits_unpacked_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

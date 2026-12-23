@@ -148,6 +148,11 @@ def parse_latest_release(
         raw_html = str(rel.get("html_url") or "")
         html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
 
+        # A release with files, but none of this app's, is the other app's.
+        names = [str(a.get("name") or "").lower() for a in rel.get("assets") or [] if isinstance(a, dict)]
+        if names and not any(n.startswith(asset_prefixes) for n in names):
+            continue
+
         asset_name = ""
         asset_url = ""
         sha256 = ""

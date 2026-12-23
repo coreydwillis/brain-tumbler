@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 
@@ -44,6 +45,7 @@ struct CoopConfig {
     std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
     int tag_shield_sec = 3;           // Psychic Tag immunity shield seconds
     int score_goal = 200;             // Target score for Figment Hunt / King of the Mind
+    std::map<std::string, float> mode_settings; // The /modeset numbers by name, from modeset_<name>. Missing ones are normal
     bool player_collision = false;    // Solid player-to-player body collision / blocking
     bool friendly_fire = false;       // Allow players to damage and knock back each other with melee & PSI powers
     int enemy_damage_pct = 100;       // Damage players take from anything but other players (0..400, 0 = none)
@@ -59,7 +61,7 @@ struct CoopConfig {
     bool regenerate_health = false;   // These four are the ones in core/shared_options.h
     bool unlimited_lives = false;
     bool unlimited_ammo = false;
-    bool fix_known_bugs = false;
+    bool fix_known_bugs = true;
     // The ini file or environment sets these three, so Free-Roam's peaceful defaults leave them alone
     bool enemies_attack_set = false;
     bool attack_passive_animals_set = false;
@@ -151,6 +153,11 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "seeker_start_map" || key == "seeker_map") cfg.seeker_start_map = val;
             else if (key == "tag_shield" || key == "tag_shield_sec") cfg.tag_shield_sec = std::atoi(val.c_str());
             else if (key == "score_goal") cfg.score_goal = std::atoi(val.c_str());
+            else if (key.rfind("modeset_", 0) == 0) {
+                char* end = nullptr;
+                const float number = std::strtof(val.c_str(), &end);
+                if (end != val.c_str() && *end == '\0') cfg.mode_settings[key.substr(8)] = number;
+            }
             else if (key == "player_collision" || key == "collision") cfg.player_collision = parse_bool_str(val, cfg.player_collision);
             else if (key == "friendly_fire" || key == "pvp") cfg.friendly_fire = parse_bool_str(val, cfg.friendly_fire);
             else if (key == "enemy_damage_pct" || key == "enemy_damage") cfg.enemy_damage_pct = std::atoi(val.c_str());

@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import CryptoKit
 import Foundation
+import GameController
 import SwiftUI
 
 enum LauncherTab: String, CaseIterable, Identifiable {
@@ -56,10 +57,10 @@ struct ModernizationFixesData: Codable, Equatable {
     var macos_disable_retina_hidpi: Bool = false
     var macos_disable_steam_overlay: Bool = true
     // Bugs in the original game's scripts, fixed while it runs (shared/tweaks/tweaks.lua)
-    var fix_raz_lines: Bool = false
-    var fix_boyd_items: Bool = false
-    var fix_fred_props: Bool = false
-    var fix_cleaver_fire: Bool = false
+    var fix_raz_lines: Bool = true
+    var fix_boyd_items: Bool = true
+    var fix_fred_props: Bool = true
+    var fix_cleaver_fire: Bool = true
 
     static let bugFixes: [WritableKeyPath<ModernizationFixesData, Bool>] =
         [\.fix_raz_lines, \.fix_boyd_items, \.fix_fred_props, \.fix_cleaver_fire]
@@ -205,7 +206,7 @@ struct ControlSettingsData: Codable, Equatable {
     var enable_rumble: Bool = true
     var mouse_sensitivity: Double = 0.50
     var joystick_deadzone: Double = 0.15
-    var controller_prompts: String = "original"
+    var controller_prompts: String = "auto"
     var controller_hotplug_fix: Bool = true
     var controller_swap_abxy: Bool = false
     var keyboard_bindings: [String: String] = ControlPresets.modernKeyboard
@@ -223,8 +224,8 @@ extension ControlSettingsData {
         enable_rumble = try c.decodeIfPresent(Bool.self, forKey: .enable_rumble) ?? true
         mouse_sensitivity = try c.decodeIfPresent(Double.self, forKey: .mouse_sensitivity) ?? 0.50
         joystick_deadzone = try c.decodeIfPresent(Double.self, forKey: .joystick_deadzone) ?? 0.15
-        let rawPrompts = (try c.decodeIfPresent(String.self, forKey: .controller_prompts) ?? "original").lowercased()
-        controller_prompts = ["original", "xbox", "playstation", "switch"].contains(rawPrompts) ? rawPrompts : "original"
+        let rawPrompts = (try c.decodeIfPresent(String.self, forKey: .controller_prompts) ?? "auto").lowercased()
+        controller_prompts = ["auto", "original", "xbox", "playstation", "switch"].contains(rawPrompts) ? rawPrompts : "original"
         controller_hotplug_fix = try c.decodeIfPresent(Bool.self, forKey: .controller_hotplug_fix) ?? true
         controller_swap_abxy = try c.decodeIfPresent(Bool.self, forKey: .controller_swap_abxy) ?? false
         keyboard_bindings = try c.decodeIfPresent([String: String].self, forKey: .keyboard_bindings) ?? ControlPresets.modernKeyboard
@@ -938,6 +939,10 @@ enum MacLauncherCore {
         return (modified, inis.count)
     }
 
+    /// Settings saved before Brain Tumbler have no defaults_version. They get the bug fixes, recommended graphics
+    /// and automatic button prompts once, unless the player had changed the graphics or picked prompts.
+    static let defaultsVersion = 2
+
     static func loadAll() -> (
         settings: DisplaySettingsData,
         fixes: ModernizationFixesData,
@@ -958,7 +963,8 @@ enum MacLauncherCore {
         var enhancedGraphics = EnhancedGraphicsData()
         var gameplay = GameplayData()
 
-        if !FileManager.default.fileExists(atPath: launcherConfigURL.path) {
+        let firstStart = !FileManager.default.fileExists(atPath: launcherConfigURL.path)
+        if firstStart {
             enhancedGraphics = .recommended
         }
         if let data = try? Data(contentsOf: launcherConfigURL),
@@ -1030,6 +1036,11 @@ enum MacLauncherCore {
                 if let v = eg["disable_motion_blur"] as? Bool { enhancedGraphics.disable_motion_blur = v }
                 if let v = eg["disable_screen_distortion"] as? Bool { enhancedGraphics.disable_screen_distortion = v }
             }
+            if json["defaults_version"] == nil {
+                fixes.allBugFixes = true
+                if enhancedGraphics == EnhancedGraphicsData() { enhancedGraphics = .recommended }
+                if loadedControls?.controller_prompts == "original" { loadedControls?.controller_prompts = "auto" }
+            }
         }
 
         if !isValidGameDir(gameDir) {
@@ -1037,7 +1048,11 @@ enum MacLauncherCore {
             if !detected.isEmpty { gameDir = detected }
         }
 
-        let settings = loadDisplaySettings(gameDir: gameDir)
+        var settings = loadDisplaySettings(gameDir: gameDir)
+        if firstStart, let screen = MacDisplayModes.detect().recommended {
+            settings.screen_width = screen.0
+            settings.screen_height = screen.1
+        }
         let inis = findProfileINIs(gameDir: gameDir)
         let controls: ControlSettingsData
         if let existing = loadedControls {
@@ -1086,6 +1101,7 @@ enum MacLauncherCore {
             "game_dir": gameDir,
             "extra_args": extraArgs,
             "multiplayer": multiplayer,
+            "defaults_version": defaultsVersion,
             "fixes": [
                 "uninvert_camera": syncedFixes.uninvert_camera,
                 "disable_smart_camera": syncedFixes.disable_smart_camera,
@@ -1310,8 +1326,17 @@ enum MacLauncherCore {
         return Data(bytes)
     }
 
+    /// The prompts for the connected controller, or "original" when there isn't one
+    static func connectedControllerStyle() -> String {
+        guard let name = GCController.controllers().first?.productCategory.lowercased() else { return "original" }
+        if name.contains("dualshock") || name.contains("dualsense") { return "playstation" }
+        if name.contains("switch") || name.contains("joy-con") { return "switch" }
+        return "xbox"
+    }
+
     static func applyControllerPromptPack(gameDir: String, style: String) {
-        let norm = style.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var norm = style.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if norm == "auto" { norm = connectedControllerStyle() }
         let activeStyle = ["xbox", "playstation", "switch"].contains(norm) ? norm : "original"
         guard let iconsDir = resolveUIIconsDir(gameDir: gameDir) else { return }
         let fm = FileManager.default
@@ -1564,6 +1589,10 @@ enum MacLauncherCore {
             guard let tag = (rel["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tag.isEmpty else { continue }
             let ver = parseSemver(tag)
             if !(ver > bestTuple) { continue }
+
+            // A release with files, but none of this app's, is the other app's.
+            let names = ((rel["assets"] as? [[String: Any]]) ?? []).compactMap { ($0["name"] as? String)?.lowercased() }
+            if !assetPrefix.isEmpty && !names.isEmpty && !names.contains(where: { $0.hasPrefix(assetPrefix.lowercased()) }) { continue }
 
             let rawHTML = (rel["html_url"] as? String) ?? ""
             let htmlURL = isTrustedGitHubURL(rawHTML) ? rawHTML : "https://github.com/\(repo)/releases"
@@ -2682,6 +2711,7 @@ struct ContentView: View {
             Toggle("Controller Vibration (Rumble)", isOn: $controls.enable_rumble)
             Toggle("Fix Modern Controller Camera Spin (Remap Right Stick)", isOn: $fixes.fix_controller_spin)
             Picker("In-Game Button Prompts", selection: $controls.controller_prompts) {
+                Text("Auto (Match Your Controller)").tag("auto")
                 Text("Original (Game Default)").tag("original")
                 Text("Xbox (A / B / X / Y)").tag("xbox")
                 Text("PlayStation (Cross / Circle / Square / Triangle)").tag("playstation")
@@ -2946,7 +2976,11 @@ struct ContentView: View {
             disable_smart_camera: false,
             fix_controller_spin: false,
             macos_disable_retina_hidpi: false,
-            macos_disable_steam_overlay: false
+            macos_disable_steam_overlay: false,
+            fix_raz_lines: false,
+            fix_boyd_items: false,
+            fix_fred_props: false,
+            fix_cleaver_fire: false
         )
         enhancedGraphics = EnhancedGraphicsData()
         gameplay = GameplayData()
@@ -2959,6 +2993,7 @@ struct ContentView: View {
             enable_rumble: true,
             mouse_sensitivity: 0.50,
             joystick_deadzone: 0.15,
+            controller_prompts: "original",
             keyboard_bindings: ControlPresets.classicKeyboard,
             gamepad_bindings: ControlPresets.classicGamepad
         )
