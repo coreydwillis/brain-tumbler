@@ -120,6 +120,12 @@ jobs:
           name: swiftui-ui
           path: psychonauts-launcher/captures/
           if-no-files-found: warn
+      - name: Upload Brain Tumbler macOS DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: brain-tumbler-macos-dmg
+          path: psychonauts-launcher/platforms/macos/out/*.dmg
+          if-no-files-found: error
 
   linux-sources:
     runs-on: ubuntu-24.04
