@@ -195,8 +195,11 @@ jobs:
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" artifacts/* --clobber
           else
+            # Every release waits as a pre-release until Corey makes it official. Corey asked for 2.0.0 to go out directly.
+            kind=--prerelease
+            if [ "$TAG_NAME" = v2.0.0 ]; then kind=--latest; fi
             gh release create "$TAG_NAME" artifacts/* \
               --title "Brain Tumbler $TAG_NAME" \
-              --prerelease \
+              "$kind" \
               --notes-file .github/release-notes.md
           fi
