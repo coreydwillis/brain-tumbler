@@ -393,7 +393,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
 - `/regen [on|off]` / `/lives [on|off]` / `/ammo [on|off]` - Regenerate Health, Unlimited Lives, and Unlimited PSI Blast and Confusion (Host)
-- `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in Psychonauts Launcher (Host)
+- `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in the launcher (Host)
 - `/peaceful [on|off]` / `/enemiesattack [on|off]` (aliases `/noenemies`, `/pacifist`) - Toggle whether enemies & bosses attack or damage players (auto-Peaceful in Free-Roam Hangout; Host)
 - `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings
 - `/scale <50-175|tiny|small|normal|big|giant>` / `/tiny` / `/giant` - Change server-wide character scale across all players (Host)

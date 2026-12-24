@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import VERSION
 
-USER_AGENT = f"PsyCoopDX-Launcher/{VERSION}"
+USER_AGENT = f"BrainTumbler/{VERSION}"
 
 DEFAULT_WORDLIST_URL = "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/moderation/blocked-names.txt"
 TRUSTED_WORDLIST_HOSTS = frozenset({"raw.githubusercontent.com"})

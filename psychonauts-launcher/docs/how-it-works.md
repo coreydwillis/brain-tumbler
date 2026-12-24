@@ -1,6 +1,6 @@
-# How Psychonauts Launcher Works
+# How the Launcher Works
 
-This page is for the curious. It explains exactly what Psychonauts Launcher changes, where, and how. If you just want to play, the [main README](../README.md) is all you need.
+This page is for the curious. It explains exactly what Brain Tumbler changes, where, and how. If you just want to play, the [main README](../README.md) is all you need.
 
 ## Contents
 
@@ -22,7 +22,7 @@ This page is for the curious. It explains exactly what Psychonauts Launcher chan
 
 ## Overview
 
-Psychonauts Launcher is three native apps that share one design and the same settings model:
+The launcher is three native apps that share one design and the same settings model:
 
 | Platform | Technology | Source |
 | :--- | :--- | :--- |
@@ -353,11 +353,11 @@ Multiplayer is installed with the launcher and updated with it. Its files never 
 
 It also opens `psycoop://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop`. The `.deb` and Arch packages replace a separate `psycoopdx` package.
 
-**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX file in the game folder.
+**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older multiplayer file in the game folder.
 
 The code is in `psychonauts_launcher/core/multiplayer.py`, `platforms/windows/launcher/Multiplayer.cs`, and `platforms/macos/Sources/Multiplayer.swift`.
 
-- **[Nebula](https://github.com/coreydwillis/nebula-gog)** recommends Psychonauts Launcher when you install *Psychonauts*, keeps it updated, and can open it when you press **Play**.
+- **[Nebula](https://github.com/coreydwillis/nebula-gog)** recommends Brain Tumbler when you install *Psychonauts*, keeps it updated, and can open it when you press **Play**.
 
 ---
 

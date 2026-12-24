@@ -407,7 +407,11 @@ void test_held_key_and_player() {
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
     p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.selected_index == 1);
-    PSY_CHECK(p.list.subtitle == "Showing " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
+    PSY_CHECK(p.list.subtitle == CharacterRegistry::about(all[1].id));
+    for (const auto& c : all) {
+        const std::string about = CharacterRegistry::about(c.id);
+        PSY_CHECK(!about.empty() && about.size() <= 52); // what fits beside the character on a small screen
+    }
     // Scrolling past doesn't load each model. Stopping on one fades the old one out and it in, turning.
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("alpha") == "1.0");
     double lowest = 1.0;
