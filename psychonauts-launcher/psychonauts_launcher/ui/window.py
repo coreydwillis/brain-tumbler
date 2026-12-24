@@ -2185,7 +2185,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     @staticmethod
     def _monitor_pixels(monitor: Gdk.Monitor) -> tuple[int, int]:
         geom = monitor.get_geometry()
-        return real_size(geom.width, geom.height, monitor.get_scale(), read_screen_modes())
+        # GTK before 4.14 only knows whole-number scales
+        scale = monitor.get_scale() if hasattr(monitor, "get_scale") else monitor.get_scale_factor()
+        return real_size(geom.width, geom.height, scale, read_screen_modes())
 
     def _detect_monitor_size(self) -> tuple[int, int] | None:
         monitors = self._monitors()
