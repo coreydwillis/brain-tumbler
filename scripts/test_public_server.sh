@@ -26,7 +26,11 @@ play() { # name door keys frames
 }
 code_in() { sed -n "s/.*$2 \([A-Z0-9-]*\).*/\1/p" "$1" 2>/dev/null | head -1; }
 
-play host 3 120:13 2400 &
+version=$(flatpak info --user "$app" | sed -n 's/^ *Version: *//p')
+# Enter on Play Co-op. From 2.0.3 it lists the save slots, so a second Enter picks the first one.
+host_keys=120:13,150:13
+case $version in 2.0.[0-2]*) host_keys=120:13 ;; esac
+play host 3 "$host_keys" 2400 &
 code=
 for _ in $(seq 30); do
     code=$(code_in "$HOME/Games/PsyNetTest/host/.local/share/psycoopdx/game-standby.log" "PsyNet online room ready:")
@@ -35,8 +39,8 @@ for _ in $(seq 30); do
 done
 if [ -n "$code" ]; then
     # Search the list for this room's code, so nobody else's room is ever joined
-    if [[ $(flatpak info --user "$app" | sed -n 's/^ *Version: *//p') == 2.0.* ]]; then
-        # 2.0 has the games at the bottom: down to Search, then down past Show and Sort to the only room left
+    if [[ $version == 2.0.0* ]]; then
+        # 2.0.0 has the games at the bottom: down to Search, then down past Show and Sort to the only room left
         keys=240:274,250:274
         to_room=(274 274 274)
     else

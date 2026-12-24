@@ -1,6 +1,6 @@
 {
   "name": "Brain Tumbler",
-  "version": "2.0.3-alpha.0",
+  "version": "2.0.3",
   "appId": "io.github.coreydwillis.PsychonautsLauncher",
   "repository": "https://github.com/coreydwillis/brain-tumbler",
   "license": "MIT"

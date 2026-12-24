@@ -1,28 +1,44 @@
-This version lets you get new versions early, inside the app. It also has everything from 2.0.1, which fixed how co-op starts and what happens when someone joins during a cutscene.
+This version makes co-op start together and saves easier to understand, makes rounds fairer, and cleans up the game modes.
 
-You need your own copy of the game from GOG or Steam.
+**Everyone in a multiplayer game needs this version.** 2.0.2 and older can't join 2.0.3 games, and 2.0.3 can't join theirs.
 
-Everyone in a multiplayer game should update. You can still play with someone on 2.0.0, but joining their game can take 30 seconds longer, and they don't get the co-op fixes.
+None of the new gameplay has been tried in the real game yet. You need your own copy of the game from GOG or Steam.
 
-## New in 2.0.2
+## Co-op
 
-- To get new versions before they're official, open **Settings** and turn on **Menu > Get Test Versions**. The update notice then offers them too, marked **(test version)**. It's off until you turn it on.
+- **Everyone starts together.** A new story first opens a waiting room in the Main Grounds. When everyone picks **I'm Ready** in the `F2` menu, the opening movie plays for all players and the story starts in the Kids' Cabins. The host can press `F10` to start without waiting, or turn off **Wait for Everyone** in the rules.
+- **Save slots are easy to see.** **Play Co-op** shows three slots with the area, rank and time of each, and **Play Without Saving**. Before, co-op didn't save unless the host found the setting for it.
+- In the game, the host sees which slot the story saved in. **Save the Story** in the `F2` menu shows the slot and when it last saved.
 
-## Co-op, from 2.0.1
+## Rounds
 
-- A new story starts where the game does: the opening movie plays for the host, then everyone starts in the Kids' Cabins. Before, it started in the main camp. To skip the movie, turn off **Opening Story Movie** when you host.
-- A saved story continues in its last level, without the movie.
-- If the host is still in the menu or watching the movie, players who join wait for them. Before, they could end up in the camp alone.
-- Starting a conversation no longer starts it for everyone else. Changes that others make to the level, and teleports, wait until your own cutscene ends.
-- If a cutscene never ends, type `/unstuck` in the chat.
+- The host starts a round. It no longer starts because a second player joined. **Start a Round** can start it at a number of players instead.
+- There are 30 seconds between rounds instead of 10. The host can change that, or start each round themselves.
+- In Floor Is Lava, everyone starts together at the lowest place on the map, after a countdown.
+- Losing all your health works the same in every mode with rounds. You turn into a figment and come back after 5 seconds. In Battle Royale you're out.
+- Figments fly at a steady speed instead of zooming around.
+- You can't start conversations with characters in the competitive modes.
 
-## Everything else, from 2.0.1
+## Game modes
 
-- The **Multiplayer** button shows how many people are playing online. It counts public games.
-- In the game's **Join** list, the games come first, right under the switch between online and local games. Join by Code, Search, Show and Sort are below them.
-- The Linux app starts on systems with GTK 4.12.
+- There are 14 modes instead of 18. Psychic Tag is now part of Hot Potato, Bounty Hunt is part of Psychic Crown, Censor Infection is part of Hide & Seek, and Dodgeball is part of Battle Royale.
+- **King of the Mind:** hits shove players without hurting them, and nobody scores while the beacon is shared.
+- **Freeze Tag:** Taggers wait 8 seconds at the start, and bigger groups get more Taggers.
+- **Mental Race:** after someone wins, the others have 20 seconds to finish.
+- **Figment Hunt and Scavenger Hunt:** everyone starts at the same time.
+- **Capture the Brain:** a tie gets one more minute, and the next brain wins.
+- **Boss Rush:** Linda the Lungfish should now appear. The other bosses' scenes play too.
 
-## Download
+## Menus and app
+
+- **Read the Rules** in the `F2` menu, or `/rules` in chat, shows any player what the host has set. A small pop-up shows the rules when you join and when they change. The host can turn it off.
+- There's more space between the sections of the menus, and **Choose a Character** says who each character is.
+- On Mac, controller buttons no longer reach the game while a menu is open.
+- The online player count refreshes every 10 seconds while nobody is online, and every 30 seconds after that.
+
+## Install
+
+If you have 2.0.0 or newer, open the app and update from the notice on the front page. The Flatpak shows one command to run. Otherwise, download it and install it over the version you have:
 
 | System | File |
 | :--- | :--- |
@@ -32,26 +48,23 @@ Everyone in a multiplayer game should update. You can still play with someone on
 | Ubuntu, Debian, Mint | `Brain_Tumbler_..._Linux_amd64.deb` |
 | Arch | `psychonauts-launcher-...-x86_64.pkg.tar.zst` |
 
-The `psycoopdx-*.tar.gz` files are only for starting multiplayer from a terminal.
-
-Install it over 2.0.0 or 2.0.1. Your settings and saves stay. The app shows 2.0.2, and the game shows Multiplayer v1.10.1 in **Options**.
+The `psycoopdx-*.tar.gz` files are only for starting multiplayer from a terminal. Your settings and saves stay. The app shows 2.0.3, and the game shows Multiplayer v1.11.0 in **Options**.
 
 ## What was tested
 
-GitHub's machines installed this version's code over 2.0.0 on Windows and as a Flatpak, and opened the app on a Mac. They started a stand-in for the game and checked co-op, joining and the new list with it.
+GitHub's machines installed this version's code over 2.0.0 on Windows and as a Flatpak, and opened the app on a Mac. They ran the multiplayer code against a stand-in for the game.
 
-## Not tried yet
+## Not tried in the real game
 
-- **Get Test Versions** on real Windows and Mac computers, and installing a test version from the notice
+- The waiting room, and the opening movie playing from inside a level
+- The save slot list, and going on with a saved story
+- Where Floor Is Lava starts you on each map, and whether there's a way up
+- How figments fly, and coming back after losing all your health
+- Linda and the other bosses in Boss Rush
+- The changed and combined game modes
+- The rules pop-up during play
+- Controllers in the menus on a Mac
 
-In the real game:
-
-- The opening movie followed by the Kids' Cabins
-- Joining during the movie, and joining, skipping or leaving during a cutscene
-- Continuing a saved story without seeing finished cutscenes again
-- `/unstuck` in a cutscene that won't end
-- The new order of the join list
-- The player count with several real games open
-- The Linux app on a system with GTK 4.12
+The finished files on this page weren't tried on a real computer before they were published, and neither was updating to them from inside the app.
 
 If something goes wrong, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).
