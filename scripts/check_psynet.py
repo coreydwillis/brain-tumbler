@@ -42,7 +42,7 @@ def has_menu_players(address: tuple[str, int]) -> bool:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.settimeout(2)
             try:
-                udp.sendto(b"PSYRELAY1|MENU|psychonauts|0|Check|", address)
+                udp.sendto(b"PSYRELAY1|MENU|psychonauts|1|Check|", address)
                 if udp.recv(2048).startswith(b"PSYRELAY1|LIST_CHALLENGE|"):
                     return True
             except OSError:
