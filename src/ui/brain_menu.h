@@ -1512,6 +1512,7 @@ private:
         cfg.auto_start_players = cfg_.auto_start_players;
         cfg.round_break_sec = cfg_.round_break_sec;
         cfg.host_migration = cfg_.host_migration;
+        cfg.rules_popup = cfg_.rules_popup;
         return cfg;
     }
 

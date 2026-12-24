@@ -412,7 +412,9 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/bring <player>` - Summon one specific player directly to the Host's level and position (Host)
 - `/lock [on|off]` - Lock or unlock the lobby against new joiners (Host)
 - `/kick <player> [reason]` / `/ban <player> [reason]` / `/unban` - Kick or session-ban a player, or clear session bans (Host)
-- `/rules` - Print current gamemode, lobby lock status, All PSI Powers status, and cutscene setting
+- `/rules` - [Read the rules](in-game-menu.md#reading-the-rules) the host has set
+- `/rules show` - Show everyone the rules pop-up (Host)
+- `/rules popup <on|off>` - Show it by itself when players join or the rules change (Host)
 - `/hidestart [world]` / `/tagstart [world]` / `/huntstart [world]` / `/kothstart [world]` / `/racestart [world]` / `/infectstart [world]` - Start competitive rounds using friendly names or codes (Host; auto-reanchors beacons on arena change and ends with a Top-3 Podium summary)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)

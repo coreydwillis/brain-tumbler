@@ -47,6 +47,7 @@ The opening movie plays inside step 1 and draws its own frames. Those only run `
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
 | Hosting rules, worlds and modes | `src/ui/menu_rules.h`, then [the list for the launcher](#hosting-options) |
+| What players read about a mode's rules | `src/ui/game_rules.h`. Change its lines when you change how a mode plays |
 | Hosting setup files | `src/ui/hosting_file.h`, and `Hosting` in each launcher |
 | The launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
@@ -181,6 +182,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_coop_scenes` | Where the co-op story starts, and joining, leaving and skipping around cutscenes |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
+| `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
