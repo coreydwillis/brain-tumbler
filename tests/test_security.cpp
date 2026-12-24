@@ -818,6 +818,16 @@ int main() {
             PSY_CHECK(in.collected_entities.size() == 1 && in.collected_entities[0].second == "Figment_01");
             PSY_CHECK(in.world_events.size() == 1 && in.world_events[0].key == "bSavedFlag");
 
+            // One that was cut short isn't a story
+            {
+                std::ifstream whole(CoopSaveStore::slot_path(save_tmp, "slot1"), std::ios::binary);
+                std::string text((std::istreambuf_iterator<char>(whole)), {});
+                text.resize(text.rfind("E|"));
+                std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot2"), std::ios::binary) << text;
+                PSY_CHECK(!CoopSaveStore::load(save_tmp, "slot2", in));
+                PSY_CHECK(CoopSaveStore::stories(save_tmp)[1].state == CoopStory::State::Unreadable);
+            }
+
             // Host loading slot1 resumes last_level MMI1 and saved progression!
             SecAdapter sad;
             sad.level = "STMU";

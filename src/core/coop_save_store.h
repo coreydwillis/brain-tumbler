@@ -204,16 +204,14 @@ public:
         oss << "unlocked_minds=" << data.progression.unlocked_minds_mask << "\n";
         oss << "collected_brains=" << data.progression.collected_brains_mask << "\n";
         oss << "scavenger_items=" << data.progression.scavenger_items_mask << "\n";
-        oss << "collected_count=" << std::min(data.collected_entities.size(), kMaxCollected) << "\n";
-        oss << "event_count=" << std::min(data.world_events.size(), kMaxWorldEvents) << "\n";
-
+        std::ostringstream records;
         std::size_t ccount = 0;
         for (const auto& [lvl, ent] : data.collected_entities) {
             if (ccount >= kMaxCollected) break;
             const std::string sl = sanitize_token(lvl, 16);
             const std::string se = sanitize_field(ent, 96);
             if (sl.empty() || se.empty()) continue;
-            oss << "C|" << sl << "|" << se << "\n";
+            records << "C|" << sl << "|" << se << "\n";
             ++ccount;
         }
         std::size_t ecount = 0;
@@ -221,13 +219,17 @@ public:
             if (ecount >= kMaxWorldEvents) break;
             const std::string sk = sanitize_field(ev.key, 96);
             if (sk.empty()) continue;
-            oss << "E|" << static_cast<unsigned>(ev.kind)
+            records << "E|" << static_cast<unsigned>(ev.kind)
                 << "|" << sanitize_field(ev.scope, 32)
                 << "|" << sk
                 << "|" << (ev.is_number ? 1 : 0)
                 << "|" << sanitize_field(ev.value, 96) << "\n";
             ++ecount;
         }
+        // How many there really are, so a file that was cut short can be told apart
+        oss << "collected_count=" << ccount << "\n";
+        oss << "event_count=" << ecount << "\n";
+        oss << records.str();
 
         const auto dst = dir / (slot + ".psycoop");
         const auto tmp = dir / ("." + slot + ".psycoop.tmp");
@@ -268,12 +270,15 @@ public:
 
         bool has_level = false;
         bool whole_header = false; // event_count is the last of the lines every save has
+        std::size_t expected = 0;  // collected things and story events
+        std::size_t found = 0;
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.empty()) continue;
 
             if (line.size() > 2 && line[0] == 'C' && line[1] == '|') {
+                ++found;
                 if (data.collected_entities.size() >= kMaxCollected) continue;
                 const std::size_t sep = line.find('|', 2);
                 if (sep == std::string::npos) continue;
@@ -285,6 +290,7 @@ public:
                 continue;
             }
             if (line.size() > 2 && line[0] == 'E' && line[1] == '|') {
+                ++found;
                 if (data.world_events.size() >= kMaxWorldEvents) continue;
                 const std::size_t p1 = line.find('|', 2);
                 if (p1 == std::string::npos) continue;
@@ -320,7 +326,10 @@ public:
                 const std::string lvl = sanitize_token(val, 16);
                 if (!lvl.empty()) data.last_level = lvl;
                 has_level = !lvl.empty();
+            } else if (key == "collected_count") {
+                expected += std::strtoul(val.c_str(), nullptr, 10);
             } else if (key == "event_count") {
+                expected += std::strtoul(val.c_str(), nullptr, 10);
                 whole_header = true;
             } else if (key == "psi_rank") {
                 data.progression.psi_rank = static_cast<std::uint16_t>(std::strtoul(val.c_str(), nullptr, 10));
@@ -344,7 +353,7 @@ public:
         }
 
         // A damaged file isn't a story, so it's never saved over
-        if (!has_level || !whole_header) return false;
+        if (!has_level || !whole_header || found < expected) return false;
         out = std::move(data);
         return true;
     }

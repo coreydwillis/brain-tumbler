@@ -606,8 +606,7 @@ private:
     static std::string story_text(const CoopStory& story) {
         if (story.state == CoopStory::State::Empty) return "Empty";
         if (story.state == CoopStory::State::Unreadable) return "Can't Be Read";
-        return WorldRegistry::friendly_name(story.last_level) +
-               (story.psi_rank > 0 ? ", Rank " + std::to_string(story.psi_rank) : std::string());
+        return WorldRegistry::friendly_name(story.last_level) + ", Rank " + std::to_string(story.psi_rank);
     }
     // The slot Advanced uses, with what's in it
     std::string save_slot_text() const {
