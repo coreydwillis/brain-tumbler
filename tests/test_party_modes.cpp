@@ -1153,6 +1153,8 @@ void test_hangout_to_story() {
         CoopSaveData in{};
         return CoopSaveStore::load(dir, slot, in) ? in.progression.psi_rank : -1;
     };
+    const auto broken = CoopSaveStore::slot_path(dir, "slot3");
+    std::ofstream(broken) << "from a newer version\n";
     for (const char* slot : {"slot1", "slot2"}) {
         const bool taken = std::string(slot) == "slot1";
         CoopNetworkManager host;
@@ -1166,14 +1168,16 @@ void test_hangout_to_story() {
         gm.set_mode(host, GameMode::FreeRoam, &game);
         REQUIRE(gm.list_modes(host).front().id == "freeroam" && gm.list_modes(host)[1].id == "coop");
         gm.set_mode(host, GameMode::Coop, &game);
-        REQUIRE(host.save_coop_progress(&game, false) == !taken);
-        REQUIRE(host.save_coop_progress(&game, true) == !taken);   // the slot it made is its own
+        // By itself it leaves the other story alone. When the host asks, it goes in an empty slot.
+        if (taken) REQUIRE(!host.save_coop_progress(&game, true) && !host.story_has_slot());
+        REQUIRE(host.save_coop_progress(&game, false) && host.story_has_slot());
+        REQUIRE(host.coop_save_slot() == "slot2" && host.story_saved_at() > 0);
+        REQUIRE(host.save_coop_progress(&game, true));   // the slot it made is its own
         host.stop();
+        REQUIRE(rank("slot1") == 24 && rank("slot2") >= 0);
+        if (taken) REQUIRE(CoopSaveStore::remove(dir, "slot2"));
     }
-    REQUIRE(rank("slot1") == 24 && rank("slot2") >= 0);
-    // Neither does a Campaign whose save can't be read, or one with no slot chosen
-    const auto broken = CoopSaveStore::slot_path(dir, "slot3");
-    std::ofstream(broken) << "from a newer version\n";
+    // With no empty slot, nothing is written over: a save that can't be read, or no slot chosen
     for (const char* slot : {"slot1", "slot3", ""}) {
         CoopNetworkManager host;
         Game game;
@@ -1181,6 +1185,7 @@ void test_hangout_to_story() {
         host.configure_coop_options(false, false, slot, dir.string());
         host.set_gamemode("coop");
         REQUIRE(host.start_host(0, "Host"));
+        REQUIRE(host.story_has_slot() == (std::string(slot) == "slot1") && (host.story_saved_at() > 0) == host.story_has_slot());
         REQUIRE(host.save_coop_progress(&game, false) == (std::string(slot) == "slot1"));
         host.stop();
     }

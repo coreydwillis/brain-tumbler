@@ -291,7 +291,13 @@ public:
     bool are_all_areas_unlocked() const { return !is_coop_gated(); }
     const std::string& coop_save_slot() const { return coop_save_slot_; }
     bool loaded_from_save() const { return loaded_from_save_; }
+    // Saves the story. Not silent is the host asking for it: that finds an empty slot when the story has none.
     bool save_coop_progress(EngineAdapter* adapter = nullptr, bool silent = false);
+    // Whether the story is being kept in coop_save_slot(). False with no slot, or when the last save didn't work.
+    bool story_has_slot() const {
+        return !coop_save_slot_.empty() && last_story_save_ != StorySave::SlotTaken && last_story_save_ != StorySave::Failed;
+    }
+    std::int64_t story_saved_at() const { return story_saved_at_; } // seconds since 1970, or 0 when it hasn't been saved
     bool hub_warp_portal() const { return hub_warp_portal_; }
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_powers() const { return unlock_all_powers_; }
@@ -486,6 +492,14 @@ private:
     bool loaded_from_save_ = false;
     bool story_save_ours_ = false;   // this session loaded or made the story save, so it may write over it
     std::string coop_save_slot_;
+    enum class StorySave { NotStarted, Saved, NoStory, NoSlot, SlotTaken, Failed };
+    StorySave write_story(bool asked);
+    void tell_story_save(StorySave result, EngineAdapter& adapter);
+    StorySave last_story_save_ = StorySave::NotStarted;
+    StorySave told_story_save_ = StorySave::NotStarted;
+    std::int64_t story_saved_at_ = 0;
+    static constexpr float kStoryAutosaveSec = 60.0f;
+    float story_unsaved_sec_ = 0.0f;
     std::filesystem::path coop_saves_dir_;
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;
