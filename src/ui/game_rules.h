@@ -262,8 +262,8 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
 inline std::vector<std::string> how_to_play(const CoopNetworkManager& net, const GameModeManager& gm, const CoopConfig& cfg) {
     std::vector<std::string> out = how_to_play(cfg);
     // The host can still start a full run by hand
-    const auto bosses = net.session().global_sync_table().get("bossStageTotal");
-    const bool full_run = gm.round_in_progress(net) && bosses && std::holds_alternative<std::int64_t>(*bosses) && std::get<std::int64_t>(*bosses) > 1;
+    const auto full = net.session().global_sync_table().get("bossFullRun");
+    const bool full_run = gm.round_state(net) != RoundState::Waiting && full && std::holds_alternative<bool>(*full) && std::get<bool>(*full);
     if (cfg.gamemode == "boss_rush" && !rules_text(net, "playlistMode").empty() && !full_run) {
         out[0] = "Beat the boss as a team.";
         out[1] = "In the Party Playlist it's one random boss, with 10 minutes to beat it.";

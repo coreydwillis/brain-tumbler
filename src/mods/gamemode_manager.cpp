@@ -1603,6 +1603,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     g.set("winner", std::string(""));
     g.set("bossStage", static_cast<std::int64_t>(stage + 1));
     g.set("bossStageTotal", static_cast<std::int64_t>(total));
+    g.set("bossFullRun", !single_stage);
     g.set("bossLives", static_cast<std::int64_t>(boss_rush_lives_ > 0 ? boss_rush_lives_ : -1));
     g.set("bossStageName", std::string(st.boss_title));
     g.set("bossStageLevel", std::string(st.level_code));

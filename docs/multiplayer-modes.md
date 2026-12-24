@@ -401,7 +401,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/lastround` - Show the last round's results again
 - `/playlist skip <mode>` - Leave a mode out of the Party Playlist, or put it back (Host)
 - `/playlist twice <mode>` - Play a mode twice as often in the Party Playlist, or stop that (Host)
-- `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through the party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host). From Free-Roam Hangout, the first mode starts 10 seconds after 2 players are there. In Co-op it waits for `/nextmode`, so it never cuts off the story
+- `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through the party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host). From Free-Roam Hangout, the first mode starts 10 seconds after 2 players are there, or as many as `/autostart` is set to. In Co-op it waits for `/nextmode`, so it never cuts off the story
 - `/randommode` (alias `/shuffle`) - Pick a random non-repeating competitive party mode (Host)
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
