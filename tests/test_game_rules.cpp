@@ -285,6 +285,16 @@ void test_host_choices() {
     REQUIRE(!room.guest.popup());
 }
 
+void test_playlist_boss() {
+    Room room;
+    REQUIRE(room.host.gm.set_mode_by_id(room.host.net, "boss_rush", &room.host.game));
+    const auto read = [&] { return how_to_play(room.host.net, room.host.gm, rules_in_use(room.host.net, room.host.gm)); };
+    REQUIRE(read()[0] == "Beat the bosses as a team, one after another.");
+    room.host.gm.set_party_playlist(room.host.net, &room.host.game, true, false);
+    const auto lines = read();
+    REQUIRE(lines[0] == "Beat the boss as a team." && lines[1].find("10 minutes") != std::string::npos);
+}
+
 void test_mod_mode() {
     Room room;
     CustomMode mode;
@@ -316,6 +326,7 @@ int main() {
     test_guest_reads_the_rules();
     test_round_friendly_fire();
     test_host_choices();
+    test_playlist_boss();
     test_mod_mode();
     std::puts("game rules: all passed");
     return 0;
