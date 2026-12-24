@@ -582,7 +582,8 @@ void GameModeManager::keep_players_on_map(CoopNetworkManager& net, float dt_seco
         off_map_sec_[i] = 0.0f;
         on_map_mask_ &= ~bit;
         net.warp_player_to_level(i, arena, adapter);
-        net.send_chat(players[i].display_name + " was brought back to the round.");
+        net.send_chat(players[i].display_name + (net.story_waiting() ? " was brought back to wait for the story."
+                                                                     : " was brought back to the round."));
     }
 }
 
@@ -1651,6 +1652,7 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
 
 bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return false;
+    if (net.story_waiting()) return net.start_story_now(adapter);
     if (round_state(net) == RoundState::Ended) close_chaos_vote(net, adapter);
     const std::string lvl = anchor_level(net);
     const GameMode active = current_mode(net);
@@ -2624,7 +2626,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (!net.locked_map().empty()) {
             if (adapter) {
                 adapter->play_sound_cue("MenuCancel");
-                adapter->show_hud_message("[psycoopdx] This round stays on its map. Use /stopround first.");
+                adapter->show_hud_message(net.story_waiting()
+                                              ? "[psycoopdx] Everyone is waiting here for the story to start."
+                                              : "[psycoopdx] This round stays on its map. Use /stopround first.");
             }
             return true;
         }
@@ -6940,7 +6944,9 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
 void GameModeManager::apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
                                         const std::string& kind, const std::string& target) {
     if (kind == "world") {
-        if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) {
+        if (net.story_waiting()) {
+            net.send_chat("World warp vote skipped: everyone is waiting here for the story to start.");
+        } else if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) {
             net.send_chat("World warp vote skipped: warps are locked during active rounds or gated Co-op.");
         } else {
             net.broadcast_warp(target, adapter);

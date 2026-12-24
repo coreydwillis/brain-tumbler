@@ -64,7 +64,7 @@ From left to right:
 
   | Group | Rules |
   | :--- | :--- |
-  | Co-op Campaign only | Unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
+  | Co-op Campaign only | Unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie, wait for everyone |
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, and target score |
   | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Psychic Crown, Figment Hunt, Mental Race, Boss Rush, Hide & Seek, Capture the Brain, Scavenger Hunt | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse, the laps or which bosses to fight |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
