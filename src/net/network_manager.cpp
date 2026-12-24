@@ -931,7 +931,9 @@ void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
         scenes_sent_ = scenes_play();
         adapter->set_cutscenes_enabled(scenes_sent_);
     }
-    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
+    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled."
+              : scenes_play() ? "Cutscene skipping enabled, but Boss Rush still plays its scenes."
+                              : "Open-World cutscene skipping enabled.");
 }
 
 void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapter) {
@@ -1234,6 +1236,8 @@ void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std:
         active_night_level_.clear();
         active_night_base_.clear();
     }
+    scenes_sent_ = scenes_play(); // before the level loads, or its first scene could be skipped
+    adapter.set_cutscenes_enabled(scenes_sent_);
     adapter.warp_to_level(level_code);
 }
 

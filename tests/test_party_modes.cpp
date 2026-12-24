@@ -30,6 +30,7 @@ struct Game final : EngineAdapter {
     std::string highest;
     std::string boss;
     bool scenes = true;            // whether the game may play its scenes
+    bool scenes_at_warp = true;
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
     std::string locked;            // the last map lock sent
@@ -49,7 +50,7 @@ struct Game final : EngineAdapter {
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void teleport_local_player(const Vec3& p) override { state.position = p; }
-    void warp_to_level(const std::string& l) override { level = l; }
+    void warp_to_level(const std::string& l) override { level = l; scenes_at_warp = scenes; }
     void set_cutscenes_enabled(bool on) override { scenes = on; }
     std::string read_koth_map_spots() const override { return spots; }
     std::string read_highest_collectible() const override { return highest; }
@@ -309,7 +310,8 @@ void test_boss_scenes() {
     host.set_keep_cutscenes(false);
     lobby.run(12);
     REQUIRE(all(false));
-    gm.start_boss_rush(host, nullptr, 0);
+    gm.start_boss_rush(host, &lobby.game[0], 0);
+    REQUIRE(lobby.game[0].level == "LLLL" && lobby.game[0].scenes_at_warp); // told before the level loads
     lobby.run(12);
     REQUIRE(all(true));
     host.set_keep_cutscenes(false, &lobby.game[0]); // not even if the host turns them off
@@ -327,6 +329,11 @@ void test_boss_scenes() {
         lobby.game[0].boss = fought ? "Lungfish|100|Player1" : "";
         lobby.run(12);
         gm.tick(host, 3.0f);
+        lobby.game[1].level = "LOMA"; // one player there doesn't end a fight that's still going
+        lobby.run(12);
+        gm.tick(host, 0.1f);
+        gm.tick(host, 4.6f);
+        REQUIRE(lobby.global("bossStage") == 1);
         lobby.game[0].boss.clear();
         for (auto& g : lobby.game) g.level = "LOMA";
         lobby.run(12);

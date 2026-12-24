@@ -5872,14 +5872,15 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
         const bool last = boss_rush_single_stage_ || boss_rush_stage_ + 1 >= static_cast<int>(boss_rush_order_.size());
         net.send_chat("BOSS DEFEATED! (" + std::string(boss.boss_title) + ")" + (last ? "" : " Advancing to next arena in 5s..."));
     };
-    if (boss_rush_boss_seen_ && moved_on) {
+    const bool boss_here = !bname.empty() && blvl == want_lvl;
+    if (boss_rush_boss_seen_ && moved_on && !boss_here) {
         if (boss_rush_advance_delay_sec_ <= 0.0f) announce();
         else count_down();
     } else if (!team_there) {
         boss_rush_boss_seen_ = false;
         boss_rush_advance_delay_sec_ = 0.0f;
         boss_rush_gone_sec_ = 0.0f;
-    } else if (!bname.empty() && blvl == want_lvl) {
+    } else if (boss_here) {
         boss_rush_boss_seen_ = true;
         boss_rush_advance_delay_sec_ = 0.0f;
         boss_rush_gone_sec_ = 0.0f;
