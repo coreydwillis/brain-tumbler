@@ -291,7 +291,13 @@ public:
     bool are_all_areas_unlocked() const { return !is_coop_gated(); }
     const std::string& coop_save_slot() const { return coop_save_slot_; }
     bool loaded_from_save() const { return loaded_from_save_; }
+    // Saves the story. Not silent is the host asking for it: that finds an empty slot when the story has none.
     bool save_coop_progress(EngineAdapter* adapter = nullptr, bool silent = false);
+    // Whether the story is being kept in coop_save_slot(). False with no slot, or when the last save didn't work.
+    bool story_has_slot() const {
+        return !coop_save_slot_.empty() && last_story_save_ != StorySave::SlotTaken && last_story_save_ != StorySave::Failed;
+    }
+    std::int64_t story_saved_at() const { return story_saved_at_; } // seconds since 1970, or 0 when it hasn't been saved
     bool hub_warp_portal() const { return hub_warp_portal_; }
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_powers() const { return unlock_all_powers_; }
@@ -330,6 +336,13 @@ public:
     void configure_host_migration(bool enabled) { host_migration_ = enabled; }
     bool host_migration() const;
     void set_host_migration(bool enabled, EngineAdapter* adapter = nullptr);
+    // Whether the host wants players to see the rules pop-up (src/ui/game_rules.h)
+    void configure_rules_popup(bool enabled) { rules_popup_ = enabled; }
+    bool rules_popup() const;
+    void set_rules_popup(bool enabled, EngineAdapter* adapter = nullptr);
+    // Shows the pop-up to everyone now, also when it's off. Each time counts one up.
+    void show_rules_to_everyone();
+    std::int64_t rules_shown() const;
     // This player became the host after the last one left, and the room hasn't been closed since.
     bool took_over() const { return took_over_; }
     std::uint32_t takeovers() const { return takeovers_; }   // goes up each time, so others can notice
@@ -342,6 +355,8 @@ public:
     bool shared_healing() const;
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
+    // Boss Rush always plays the levels' own scenes, because they bring in the bosses and start the fights
+    bool scenes_play() const;
     bool photo_mode() const { return photo_mode_; }
     void set_photo_mode(bool enabled, EngineAdapter* adapter = nullptr);
     bool show_radar() const { return show_radar_; }
@@ -448,6 +463,7 @@ private:
     float story_wait_sec_ = 0.0f;
     std::string last_played_level_;      // the last level that wasn't a menu
     bool keep_cutscenes_ = true;
+    bool scenes_sent_ = true;            // what the game was last told
     bool unlock_all_powers_ = false;
     bool unlock_all_items_ = false;
     bool player_collision_ = false;
@@ -458,6 +474,7 @@ private:
     int gravity_pct_ = 100;
     int player_speed_pct_ = 100;
     bool host_migration_ = true;
+    bool rules_popup_ = true;
     bool took_over_ = false;
     std::uint32_t takeovers_ = 0;
     std::vector<FormerPlayer> former_players_;
@@ -475,6 +492,14 @@ private:
     bool loaded_from_save_ = false;
     bool story_save_ours_ = false;   // this session loaded or made the story save, so it may write over it
     std::string coop_save_slot_;
+    enum class StorySave { NotStarted, Saved, NoStory, NoSlot, SlotTaken, Failed };
+    StorySave write_story(bool asked);
+    void tell_story_save(StorySave result, EngineAdapter& adapter);
+    StorySave last_story_save_ = StorySave::NotStarted;
+    StorySave told_story_save_ = StorySave::NotStarted;
+    std::int64_t story_saved_at_ = 0;
+    static constexpr float kStoryAutosaveSec = 60.0f;
+    float story_unsaved_sec_ = 0.0f;
     std::filesystem::path coop_saves_dir_;
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;

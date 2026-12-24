@@ -37,8 +37,14 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.net.configure_hud_prefs(cfg.show_radar, cfg.compact_hud);
     s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
     s.net.configure_host_migration(cfg.host_migration);
+    s.net.configure_rules_popup(cfg.rules_popup);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
-    s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
+    // With no slot picked, a hosted story goes on from the latest one. "none" is what doesn't save.
+    const bool hosts_story = cfg.mode == "host" && parse_gamemode_name(cfg.gamemode) == GameMode::Coop;
+    s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override,
+                                 cfg.coop_save_slot.empty() && hosts_story
+                                     ? CoopSaveStore::latest_slot(CoopSaveStore::stories(CoopSaveStore::default_saves_dir()))
+                                     : cfg.coop_save_slot);
 
     GameModeRules rules{};
     rules.hide_time_sec = static_cast<float>(cfg.hide_time_sec);

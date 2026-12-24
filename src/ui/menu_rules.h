@@ -81,7 +81,7 @@ inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<MenuRule> kRules = [] {
     std::vector<MenuRule> rules = {
         {"Save Slot", "coop_save_slot", nullptr, nullptr, &CoopConfig::coop_save_slot,
-         {{"", "None"}, {"slot1", "Slot 1"}, {"slot2", "Slot 2"}, {"slot3", "Slot 3"}}, kStory},
+         {{"", "Latest Story"}, {"slot1", "Slot 1"}, {"slot2", "Slot 2"}, {"slot3", "Slot 3"}, {"none", "Don't Save"}}, kStory},
         {"Unlock All PSI Powers", "unlock_all_powers", &CoopConfig::unlock_all_powers, nullptr, nullptr, {}, kStory},
         {"Unlock All Key Items", "unlock_all_items", &CoopConfig::unlock_all_items, nullptr, nullptr, {}, kStory},
         {"Unlock All 48 Areas", "free_roam_override", &CoopConfig::free_roam_override, nullptr, nullptr, {}, kStory},
@@ -130,6 +130,7 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Player Size", "player_scale_pct", nullptr, &CoopConfig::player_scale_pct, nullptr,
          {{"55", "Tiny"}, {"75", "Small"}, {"100", "Normal"}, {"135", "Big"}, {"165", "Giant"}}, {}},
 
+        {"Rules Pop-Up", "rules_popup", &CoopConfig::rules_popup, nullptr, nullptr, {}, {}},
         {"New Host When You Leave", "host_migration", &CoopConfig::host_migration, nullptr, nullptr, {}, {}},
         {"Always-On Host", "dedicated_host", &CoopConfig::dedicated_host, nullptr, nullptr, {}, {}},
     };
@@ -138,7 +139,7 @@ inline const std::vector<MenuRule>& menu_rules() {
     const auto settings = mode_setting_rules();
     rules.insert(team_rules, settings.begin(), settings.end());
     for (const auto& o : shared_options()) {
-        rules.insert(rules.end() - 2, {o.label, o.key, o.flag, nullptr, nullptr, {}, {}});
+        rules.insert(rules.end() - 3, {o.label, o.key, o.flag, nullptr, nullptr, {}, {}});
     }
     return rules;
     }();
@@ -175,7 +176,7 @@ inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
 // The group a rule is shown under
 inline const char* rule_group(const MenuRule& r) {
     const std::string key = r.key;
-    if (key == "dedicated_host" || key == "host_migration") return "HOST";
+    if (key == "dedicated_host" || key == "host_migration" || key == "rules_popup") return "HOST";
     for (const auto& o : shared_options()) {
         if (key == o.key) return "CHEATS AND FIXES";
     }
@@ -188,7 +189,7 @@ inline const char* rule_group(const MenuRule& r) {
 // One line about what a rule does. Empty when its name says it all.
 inline std::string rule_help(const MenuRule& r) {
     static const std::vector<std::pair<std::string, std::string>> kHelp = {
-        {"coop_save_slot", "Where the group's story progress is kept."},
+        {"coop_save_slot", "Where the story is saved. Latest Story goes on with the one you played last, or starts your first."},
         {"unlock_all_powers", "Everyone has every PSI power from the start."},
         {"unlock_all_items", "Everyone has the key items and tools from the start."},
         {"free_roam_override", "Opens every world, and lets you pick where the story starts."},
@@ -216,6 +217,7 @@ inline std::string rule_help(const MenuRule& r) {
         {"gravity_pct", "How fast players fall. Lower also means higher jumps."},
         {"player_speed_pct", "How fast players run."},
         {"player_scale_pct", "How big players are."},
+        {"rules_popup", "Shows players the rules when they join, or when the mode or rules change."},
         {"host_migration", "When you leave, another player becomes the host and the game goes on."},
         {"dedicated_host", "Changes modes by itself and lets players vote for the next one."},
     };

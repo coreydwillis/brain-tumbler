@@ -182,6 +182,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     const bool is_coop = (gamemode_.empty() || gamemode_ == "coop");
     loaded_from_save_ = false;
     story_save_ours_ = false;
+    last_story_save_ = told_story_save_ = StorySave::NotStarted;
+    story_saved_at_ = 0;
     story_intro_played_ = false;
 
     if (is_coop) {
@@ -192,6 +194,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
             if (CoopSaveStore::load(dir, coop_save_slot_, loaded)) {
                 loaded_from_save_ = true;
                 story_save_ours_ = true;
+                story_saved_at_ = loaded.saved_at_epoch;
                 saved_ = loaded.progression;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
                     start_level_ = loaded.last_level;
@@ -213,6 +216,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
                     }
                     world_events_[dkey] = std::move(ev);
                 }
+            } else if (CoopSaveStore::exists(dir, coop_save_slot_)) {
+                last_story_save_ = StorySave::SlotTaken; // it can't be read, and it won't be saved over
             }
         }
         if (!free_roam_override_) {
@@ -252,6 +257,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     }
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("host_migration", host_migration_);
+    session_.global_sync_table().set("rulesPopup", rules_popup_);
+    session_.global_sync_table().set("rulesShown", std::int64_t{0});
     session_.global_sync_table().set("roomName", server_name_);
     session_.global_sync_table().set("roomPublic", public_listing_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
@@ -649,6 +656,32 @@ void CoopNetworkManager::set_host_migration(bool enabled, EngineAdapter* adapter
     }
 }
 
+bool CoopNetworkManager::rules_popup() const {
+    if (role_ == NetworkRole::Client) return global_flag(session_, "rulesPopup", false);
+    return rules_popup_;
+}
+
+void CoopNetworkManager::set_rules_popup(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    rules_popup_ = enabled;
+    session_.global_sync_table().set("rulesPopup", rules_popup_);
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(rules_popup_ ? "[psycoopdx] Players see the rules when they join or the rules change."
+                                               : "[psycoopdx] The rules pop-up is off. Players can still read them with /rules.");
+    }
+}
+
+void CoopNetworkManager::show_rules_to_everyone() {
+    if (role_ != NetworkRole::Host) return;
+    session_.global_sync_table().set("rulesShown", rules_shown() + 1);
+}
+
+std::int64_t CoopNetworkManager::rules_shown() const {
+    const auto v = session_.global_sync_table().get("rulesShown");
+    return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+}
+
 // The host says who's next, so everyone agrees when it's gone. On a LAN it also gives that player's
 // address, which the others don't know. Internet games by IP can't move, since only the old host was reachable.
 void CoopNetworkManager::choose_next_host() {
@@ -786,6 +819,7 @@ void CoopNetworkManager::adopt_host_rules() {
     flag("free_roam_override", free_roam_override_);
     flag("hub_warp_portal", hub_warp_portal_);
     host_migration_ = true;
+    rules_popup_ = global_flag(session_, "rulesPopup", rules_popup_);
     server_name_ = sanitize_printable_text(text("roomName"), 48);
     for (char& c : server_name_) if (c == '|') c = '-';
     public_listing_ = global_flag(session_, "roomPublic", false);
@@ -839,6 +873,8 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     coop_save_slot_.clear();
     loaded_from_save_ = false;
     story_save_ours_ = false;
+    last_story_save_ = told_story_save_ = StorySave::NotStarted;
+    story_saved_at_ = 0;
     story_intro_played_ = true;
     for (auto& channel : channels_) channel.reset();
     for (auto& queue : legacy_pending_) queue.clear();
@@ -918,14 +954,22 @@ void CoopNetworkManager::set_shared_healing(bool enabled, EngineAdapter* adapter
                               : "Shared Co-op Healing is now OFF.");
 }
 
+bool CoopNetworkManager::scenes_play() const {
+    const auto mode = session_.global_sync_table().get("gamemode");
+    return keep_cutscenes_ || (mode && std::holds_alternative<std::string>(*mode) && std::get<std::string>(*mode) == "boss_rush");
+}
+
 void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) return;
     keep_cutscenes_ = keep;
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     if (adapter) {
-        adapter->set_cutscenes_enabled(keep_cutscenes_);
+        scenes_sent_ = scenes_play();
+        adapter->set_cutscenes_enabled(scenes_sent_);
     }
-    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
+    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled."
+              : scenes_play() ? "Cutscene skipping enabled, but Boss Rush still plays its scenes."
+                              : "Open-World cutscene skipping enabled.");
 }
 
 void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapter) {
@@ -981,42 +1025,22 @@ void CoopNetworkManager::set_free_roam_override(bool enabled, EngineAdapter* ada
                   : "Host switched Co-op back to Gated Campaign Progression.");
 }
 
-bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent) {
-    if (role_ != NetworkRole::Host) {
-        if (adapter && !silent) {
-            adapter->show_hud_message("[psycoopdx] Only the Host can save Co-op campaign progress.");
-        }
-        return false;
-    }
+CoopNetworkManager::StorySave CoopNetworkManager::write_story(bool asked) {
     std::string active_mode = gamemode_;
     if (auto mv = session_.global_sync_table().get("gamemode");
         mv && std::holds_alternative<std::string>(*mv)) {
         active_mode = std::get<std::string>(*mv);
     }
-    if (!active_mode.empty() && active_mode != "coop") {
-        if (adapter && !silent) {
-            adapter->show_hud_message("[psycoopdx] Co-op saves are only available in Co-op Campaign mode.");
-        }
-        return false;
-    }
-    if (coop_save_slot_.empty()) {
-        if (silent) return false;
-        coop_save_slot_ = "slot1";
-    }
+    if (role_ != NetworkRole::Host || (!active_mode.empty() && active_mode != "coop")) return StorySave::NoStory;
+    if (coop_save_slot_.empty()) return StorySave::NoSlot;
     const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
-    if (!story_save_ours_ && CoopSaveStore::exists(dir, coop_save_slot_)) {
-        // The story in this slot was never loaded: the session started in another mode or with no slot,
-        // or the file can't be read. Saving would wipe it.
-        if (adapter && !silent) {
-            adapter->play_sound_cue("Negative_no_beep");
-            adapter->show_hud_message("[psycoopdx] Not saved: " + coop_save_slot_ +
-                                      " already has another story. Use a different save slot to keep this one.");
-        }
-        return false;
-    }
+    // The story in this slot was never loaded: the session started in another mode or with no slot,
+    // or the file can't be read. Saving would wipe it.
+    if (!story_save_ours_ && CoopSaveStore::exists(dir, coop_save_slot_)) return StorySave::SlotTaken;
+    if (!asked && last_played_level_.empty() && !loaded_from_save_) return StorySave::NotStarted;
     CoopSaveData data{};
     data.slot_id = coop_save_slot_;
-    if (silent && last_played_level_.empty() && !loaded_from_save_) return false; // the story hasn't started yet
+    data.saved_at_epoch = CoopSaveStore::now_epoch();
     // Not the menu: the host may be on the way out
     data.last_level = !last_played_level_.empty()
                           ? last_played_level_
@@ -1030,20 +1054,78 @@ bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent)
             data.world_events.push_back(it->second);
         }
     }
-    const bool ok = CoopSaveStore::save(dir, data);
-    if (ok) story_save_ours_ = true;
-    if (adapter && !silent) {
-        if (ok) {
-            adapter->play_sound_cue("MenuPopup");
-            adapter->show_hud_message("[psycoopdx] Saved Co-op progress (" + coop_save_slot_ + ": " +
-                                      WorldRegistry::friendly_name(data.last_level) + ", Rank " +
-                                      std::to_string(data.progression.psi_rank) + ")!");
-        } else {
-            adapter->play_sound_cue("Negative_no_beep");
-            adapter->show_hud_message("[psycoopdx] Could not write Co-op save file.");
-        }
+    if (!CoopSaveStore::save(dir, data)) return StorySave::Failed;
+    story_save_ours_ = true;
+    story_saved_at_ = data.saved_at_epoch;
+    story_unsaved_sec_ = 0.0f;
+    return StorySave::Saved;
+}
+
+bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent) {
+    if (silent) {
+        last_story_save_ = write_story(false);
+        return last_story_save_ == StorySave::Saved;
     }
-    return ok;
+    const auto say = [&](bool good, const std::string& message) {
+        if (!adapter) return;
+        adapter->play_sound_cue(good ? "MenuPopup" : "Negative_no_beep");
+        adapter->show_hud_message("[psycoopdx] " + message);
+    };
+    if (role_ != NetworkRole::Host) {
+        say(false, "Only the host can save the story.");
+        return false;
+    }
+    const std::string wanted = coop_save_slot_;
+    StorySave result = write_story(true);
+    if (result == StorySave::NoSlot || result == StorySave::SlotTaken) {
+        const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
+        const std::string empty = CoopSaveStore::empty_slot(dir);
+        if (empty.empty()) {
+            last_story_save_ = result;
+            say(false, "Erase one in the main menu: Host a Game, Play Co-op");
+            say(false, "Not saved. Every slot has a story.");
+            return false;
+        }
+        coop_save_slot_ = empty;
+        story_save_ours_ = false;
+        result = write_story(true);
+    }
+    last_story_save_ = result;
+    const std::string slot = CoopSaveStore::slot_name(coop_save_slot_);
+    if (result == StorySave::NoStory) {
+        say(false, "Only Co-op Campaign has a story to save.");
+    } else if (result != StorySave::Saved) {
+        say(false, "Couldn't save the story in " + slot + ".");
+    } else if (!wanted.empty() && wanted != coop_save_slot_) {
+        say(true, "Story saved in " + slot + ". " + CoopSaveStore::slot_name(wanted) + " has another.");
+    } else {
+        say(true, "Story saved in " + slot + ".");
+    }
+    return result == StorySave::Saved;
+}
+
+// On arriving in an area: what the host should know about the save that just happened, or didn't
+void CoopNetworkManager::tell_story_save(StorySave result, EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Host || dedicated_server_) return;
+    // Short lines, because the feed cuts long ones
+#if defined(__APPLE__)
+    const std::string how = "OPT+2, Save the Story";
+#else
+    const std::string how = "F2, Save the Story";
+#endif
+    const auto say = [&](const std::string& message) { adapter.show_hud_message("[psycoopdx] " + message); };
+    const std::string slot = CoopSaveStore::slot_name(coop_save_slot_);
+    const bool again = result == told_story_save_;
+    if (result == StorySave::Saved) {
+        if (!again) say("To save it any time: " + how);
+        say("Story saved in " + slot + "." + (again ? "" : " It saves by itself."));
+    } else if (result == StorySave::Failed) {
+        say("Couldn't save the story in " + slot + ".");
+    } else if (!again && (result == StorySave::NoSlot || result == StorySave::SlotTaken)) {
+        say("To keep it: " + how);
+        say("This story isn't being saved." + (result == StorySave::SlotTaken ? " " + slot + " has another." : ""));
+    }
+    told_story_save_ = result;
 }
 
 CharacterId CoopNetworkManager::effective_character_for_player(std::uint8_t global_index) const {
@@ -1205,7 +1287,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_shared_healing(false);
     adapter.set_unlock_all_items(false);
     adapter.set_unlock_cu_doors(false);
-    keep_cutscenes_ = true;
+    keep_cutscenes_ = scenes_sent_ = true;
     adapter.set_cutscenes_enabled(true);
     if (!sound_cue.empty()) {
         adapter.play_sound_cue(sound_cue);
@@ -1228,6 +1310,8 @@ void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std:
         active_night_level_.clear();
         active_night_base_.clear();
     }
+    scenes_sent_ = scenes_play(); // before the level loads, or its first scene could be skipped
+    adapter.set_cutscenes_enabled(scenes_sent_);
     adapter.warp_to_level(level_code);
 }
 
@@ -1546,7 +1630,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     const bool lua_ready = adapter.is_lua_ready();
     if (!status_announced_ && lua_ready) {
         status_announced_ = true;
-        adapter.set_cutscenes_enabled(keep_cutscenes_);
+        scenes_sent_ = scenes_play();
+        adapter.set_cutscenes_enabled(scenes_sent_);
         if (role_ == NetworkRole::Host) {
             adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
@@ -1558,13 +1643,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     if (role_ == NetworkRole::Client && connected_) {
         if (auto kc = session_.global_sync_table().get("keep_cutscenes");
             kc && std::holds_alternative<bool>(*kc)) {
-            const bool host_keep = std::get<bool>(*kc);
-            if (host_keep != keep_cutscenes_) {
-                keep_cutscenes_ = host_keep;
-                if (lua_ready) {
-                    adapter.set_cutscenes_enabled(keep_cutscenes_);
-                }
-            }
+            keep_cutscenes_ = std::get<bool>(*kc);
         }
         if (auto up = session_.global_sync_table().get("unlock_all_powers");
             up && std::holds_alternative<bool>(*up)) {
@@ -1583,6 +1662,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 }
             }
         }
+    }
+    if (lua_ready && scenes_play() != scenes_sent_) { // the mode or the rule changed
+        scenes_sent_ = scenes_play();
+        adapter.set_cutscenes_enabled(scenes_sent_);
     }
     if (unlock_all_powers_ && (saved_.unlocked_powers & kPsiAll) != kPsiAll) {
         saved_.unlocked_powers |= kPsiAll;
@@ -1696,7 +1779,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     playing_movie_ = false;
                 }
                 adapter.show_hud_message(loaded_from_save_
-                                             ? ("[psycoopdx] Resuming Co-op Save (" + coop_save_slot_ + ") in " +
+                                             ? ("[psycoopdx] Continuing the story in " + CoopSaveStore::slot_name(coop_save_slot_) + ", from " +
                                                 WorldRegistry::friendly_name(target_lvl) + "...")
                                              : ("[psycoopdx] Loading " + WorldRegistry::friendly_name(target_lvl) + "..."));
                 stage_story();
@@ -1840,7 +1923,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         local_character_applied_ = false;
         local_state_valid_for_level_ = false;
         if (lua_ready) {
-            adapter.set_cutscenes_enabled(keep_cutscenes_);
+            scenes_sent_ = scenes_play();
+            adapter.set_cutscenes_enabled(scenes_sent_);
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
         if (dedicated_server()) {
@@ -1883,8 +1967,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     adapter.apply_remote_world_event(ev);
                 }
             }
-            if (role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
+            if (role_ == NetworkRole::Host) {
                 save_coop_progress(nullptr, true);
+                tell_story_save(last_story_save_, adapter);
             }
             // Announce any teammates already present in this map!
             std::string present_mates;
@@ -1960,6 +2045,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         latest_states_[local_global_index_] = local_state;
         local_state_valid_for_level_ = true;
         send_local_snapshot(local_state);
+    }
+
+    // A minute after the last save, save again: what the group picks up or does in an area counts too
+    story_unsaved_sec_ += dt;
+    if (story_unsaved_sec_ >= kStoryAutosaveSec) {
+        story_unsaved_sec_ = 0.0f;
+        if (role_ == NetworkRole::Host && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+            save_coop_progress(nullptr, true);
+        }
     }
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
@@ -3591,6 +3685,7 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     if (adapter) {
         warp_and_track_level(*adapter, level_code);
     }
+    flush_dirty_sync_tables(); // guests need the new mode before they load the level
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, local_global_index_, 0});

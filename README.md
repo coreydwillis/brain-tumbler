@@ -28,10 +28,10 @@
 
 ## What Is This?
 
-Brain Tumbler puts two projects in one app: **Psychonauts Launcher**, which sets up the original game for modern computers, and **PsyCoopDX**, which adds online multiplayer. It opens with two buttons, **Single Player** and **Multiplayer**.
+Brain Tumbler sets up the original game for modern computers and adds online multiplayer. It opens with two buttons, **Single Player** and **Multiplayer**.
 
 > [!IMPORTANT]
-> Brain Tumbler is in beta and hasn't been tested much in the real game. Betas are marked **Pre-release** on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases). The older separate apps are still there too: PsyCoopDX 1.9.6 on the same page, and Psychonauts Launcher in the [old launcher repository](https://github.com/coreydwillis/psychonauts-launcher/releases).
+> Versions marked **Pre-release** on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases) are newer, but less tested in the real game. The release notes say what hasn't been tried yet. Brain Tumbler replaces two older apps, Psychonauts Launcher and PsyCoopDX.
 
 ### Single player
 
@@ -99,7 +99,7 @@ Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main 
 
 - **Join a Game** (left door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Switch to Local Games** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
 - **Profile & Options** (middle door) sets your character, name and settings.
-- **Host a Game** (right door) starts a co-op game right away with **Play Co-op**. **Other Game Modes** picks another mode, and **Advanced** has every setting. In the game, `/invite` or the quick menu shows the room code to share.
+- **Host a Game** (right door) starts a co-op story, or goes on with a saved one, with **Play Co-op**. It [saves by itself](docs/multiplayer-modes.md#saving-a-co-op-story). **Other Game Modes** picks another mode, and **Advanced** has every setting. In the game, `/invite` or the quick menu shows the room code to share.
 
 You can also set up and start your room in Brain Tumbler with **Host a Game**, and save the settings as a file. See [Hosting Setups](docs/hosting-setups.md).
 

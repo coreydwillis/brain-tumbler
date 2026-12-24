@@ -175,7 +175,7 @@ void GameModeManager::set_setting(CoopNetworkManager& net, SettingId id, float v
 
 const std::array<BossRushStage, GameModeManager::kBossRushStageCount>& GameModeManager::boss_rush_stages() {
     static const std::array<BossRushStage, kBossRushStageCount> kStages = {{
-        {"LLLL", "Linda the Lungfish"},
+        {"LLLL", "Linda the Lungfish", "LOMA"},   // she stays in the lair until someone enters her mind
         {"NIBA", "Brain Tank"},
         {"LOCB", "Kochamara"},
         {"MMDM", "Den Mother"},
@@ -3715,6 +3715,24 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/rules") {
+        // The rules screen itself is src/ui/game_rules.h. This prints a summary where there's no menu.
+        std::string what, on;
+        iss >> what >> on;
+        what = to_lower_ascii(what);
+        if (what == "show" || what == "popup") {
+            if (net.role() != NetworkRole::Host) {
+                if (adapter) {
+                    adapter->show_hud_message(what == "show" ? "[psycoopdx] Only the Host can show everyone the rules."
+                                                             : "[psycoopdx] Only the Host can turn the rules pop-up on or off.");
+                }
+            } else if (what == "show") {
+                net.show_rules_to_everyone();
+            } else {
+                on = to_lower_ascii(on);
+                net.set_rules_popup(on == "on" || on == "1" || (on != "off" && on != "0" && !net.rules_popup()), adapter);
+            }
+            return true;
+        }
         if (adapter) {
             const std::string mname = mode_label(net);
 
@@ -4628,6 +4646,35 @@ void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
     net.session().global_sync_table().set("hostRules", out.str());
 }
 
+bool GameModeManager::read_host_rules(const CoopNetworkManager& net, HostRules& out, ChaosRestorePoint& base) {
+    const auto v = net.session().global_sync_table().get("hostRules");
+    if (!v || !std::holds_alternative<std::string>(*v)) return false;
+    std::istringstream in(std::get<std::string>(*v));
+    GameModeRules& r = out.rules;
+    if (!(in >> r.hide_time_sec >> r.round_time_sec >> r.caught_join_seekers >> r.initial_seekers >> r.seeker_start_map >>
+          r.tag_shield_sec >> r.score_goal >> r.match_wins >> base.gravity_pct >> base.speed_pct >> base.scale_pct >>
+          base.collision >> base.friendly_fire >> base.one_hit_ko)) return false;
+    if (!WorldRegistry::resolve_level_code(r.seeker_start_map)) r.seeker_start_map = "CAMA";
+    for (std::size_t i = 0; i < out.settings.size(); ++i) {
+        float value = 0.0f;
+        if (!(in >> value)) break;
+        out.settings[i] = std::clamp(value, mode_settings()[i].min, mode_settings()[i].max);
+    }
+    int auto_start = 0, round_break = 0;
+    if (in >> auto_start >> round_break) {
+        r.auto_start_players = auto_start;
+        r.round_break_sec = round_break;
+    }
+    return true;
+}
+
+GameModeManager::HostRules GameModeManager::host_rules(const CoopNetworkManager& net) const {
+    if (net.role() == NetworkRole::Host) return {rules_, settings_};
+    HostRules out;
+    ChaosRestorePoint base{};
+    return read_host_rules(net, out, base) ? out : HostRules{};
+}
+
 void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter) {
     auto& g = net.session().global_sync_table();
     const bool playing = round_state(net) != RoundState::Waiting;
@@ -4638,20 +4685,13 @@ void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter)
     const std::string id = text("gamemode");
 
     reset_session();
-    GameModeRules rules = rules_;
+    HostRules host{rules_, settings_};
     ChaosRestorePoint base{};
-    std::istringstream in(text("hostRules"));
-    if (in >> rules.hide_time_sec >> rules.round_time_sec >> rules.caught_join_seekers >> rules.initial_seekers >>
-        rules.seeker_start_map >> rules.tag_shield_sec >> rules.score_goal >> rules.match_wins >> base.gravity_pct >>
-        base.speed_pct >> base.scale_pct >> base.collision >> base.friendly_fire >> base.one_hit_ko) {
-        if (!WorldRegistry::resolve_level_code(rules.seeker_start_map)) rules.seeker_start_map = "CAMA";
-        configure_rules(rules);
+    if (read_host_rules(net, host, base)) {
+        configure_rules(host.rules);
         for (int i = 0; i < kSettingCount; ++i) {
-            float value = 0.0f;
-            if (!(in >> value)) break;
-            set_setting(net, static_cast<SettingId>(i), value);
+            set_setting(net, static_cast<SettingId>(i), host.settings[static_cast<std::size_t>(i)]);
         }
-        if (in >> rules.auto_start_players >> rules.round_break_sec) configure_rules(rules);
         if (net.gravity_pct() != base.gravity_pct || net.player_speed_pct() != base.speed_pct) {
             net.set_physics_modifiers(base.gravity_pct, base.speed_pct, adapter);
         }
@@ -6071,10 +6111,26 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
 
     // Any player in the arena counts: the host may be on a dedicated server or still loading.
     bool team_there = false;
+    bool moved_on = false;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (mode_player(net, i) && net.session().network_players()[i].level_code == want_lvl) team_there = true;
+        if (!mode_player(net, i)) continue;
+        const std::string& at = net.session().network_players()[i].level_code;
+        if (at == want_lvl) team_there = true;
+        if (!at.empty() && at == boss.next_level) moved_on = true;
     }
-    if (!team_there) {
+    const auto count_down = [&] {
+        boss_rush_advance_delay_sec_ -= dt_seconds;
+        if (boss_rush_advance_delay_sec_ <= 0.0f) advance_boss_rush_stage(net, adapter, false);
+    };
+    const auto announce = [&] {
+        boss_rush_advance_delay_sec_ = 4.5f;
+        const bool last = boss_rush_single_stage_ || boss_rush_stage_ + 1 >= static_cast<int>(boss_rush_order_.size());
+        net.send_chat("BOSS DEFEATED! (" + std::string(boss.boss_title) + ")" + (last ? "" : " Advancing to next arena in 5s..."));
+    };
+    if (boss_rush_boss_seen_ && moved_on && !team_there) {
+        if (boss_rush_advance_delay_sec_ <= 0.0f) announce();
+        else count_down();
+    } else if (!team_there) {
         boss_rush_boss_seen_ = false;
         boss_rush_advance_delay_sec_ = 0.0f;
         boss_rush_gone_sec_ = 0.0f;
@@ -6091,14 +6147,9 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
         if (boss_rush_last_hp_ > 20 && boss_rush_gone_sec_ < 12.0f) return;
         // Boss was alive in this stage and is now defeated! Wait 4.5s for victory celebration then auto-advance.
         if (boss_rush_advance_delay_sec_ <= 0.0f) {
-            boss_rush_advance_delay_sec_ = 4.5f;
-            const bool last = boss_rush_single_stage_ || boss_rush_stage_ + 1 >= static_cast<int>(boss_rush_order_.size());
-            net.send_chat("BOSS DEFEATED! (" + std::string(boss.boss_title) + ")" + (last ? "" : " Advancing to next arena in 5s..."));
+            announce();
         } else {
-            boss_rush_advance_delay_sec_ -= dt_seconds;
-            if (boss_rush_advance_delay_sec_ <= 0.0f) {
-                advance_boss_rush_stage(net, adapter, false);
-            }
+            count_down();
         }
     }
 }

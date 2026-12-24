@@ -9,7 +9,7 @@ Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows
 ### 1. Co-op Campaign (`coop`)
 Explore Whispering Rock and Mental Worlds together or independently while sharing PSI powers, PSI rank, arrowheads, collectibles, broken objects, quest goals, doors/switches, shared inventory items, and 10 Hz Area-Host NPC/enemy sync.
 - **Natural Gated Progression (Default):** A new Co-op Campaign starts where the game does: the opening movie, then the Kids' Cabins (`CAKC`). A saved one continues in its last level, without the movie. It respects Psychonauts' natural gated world progression unless the Host enables **Override Gated Progression (Free-Roam)** in the launcher or live via `/freeroam on` (which unlocks all 48 maps and the Hub Psychic Warp Portal).
-- **Multiplayer Co-op Saves:** Choose **Save Slot 1, 2, or 3** in the launcher to persist your team's shared PSI rank, arrowheads, unlocked powers, collected items, synced world flags, and last visited map across sessions (auto-saved on map transitions, progression updates, and session exit, or manually anytime via `/save` or `F2`/`⌥2`).
+- **Saving:** The story saves by itself in the slot you picked. See [Saving a Co-op Story](#saving-a-co-op-story).
 - **Opening Story Cutscene & In-Game Cutscenes:** The opening movie (`INTRO.bik`) plays for the host when a new story starts. Turn it off with **Opening Story Movie** in the rules. **Story Cutscenes** keeps or skips the scenes inside levels.
 - **Joining During a Cutscene:** If the host is still in the menu or watching the opening movie, joining players wait at the menu until the host is in a level. In a level, each player watches their own scenes. Changes other players make to the level wait until your scene ends. If a scene never ends, use `/unstuck`.
 - **Map Join / Leave Notifications:** Players automatically get a chime and HUD alert whenever a teammate joins or leaves the map they are currently in.
@@ -18,6 +18,26 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 
 ### Party, Sandbox & Competitive Modes (All 8 PSI Powers, Auto 3-Slot Kits, Key Items & All 48 Maps Unlocked)
 All of the sandbox and competitive modes below automatically unlock all 8 PSI powers, equip the 3 most useful PSI powers for your mode and role into your 3 Quick-Pick slots (`RMB`, `E`, `Q`, re-equippable anytime via `/loadout`), unlock all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), open all 10 Collective Unconscious mental doors, and enable all 48 playable Psychonauts maps and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
+
+#### Saving a Co-op Story
+
+There are three save slots, on the host's computer. **Host a Game > Play Co-op** shows what's in each one: the last area, the PSI rank and when it was saved. Pick one with a story to go on with it, or an empty one to start a new story. **Play Without Saving** starts a story that isn't kept.
+
+- **It saves by itself** when the host enters an area, every minute, and when the host leaves. A message says so in each new area, and also says if the story isn't being saved.
+- **To save it any time,** the host opens the quick menu with `F2` (`⌥2` on macOS) and picks **Save the Story**, or types `/save`. The row shows the slot, or **NOT SAVED**. Picking it for a story with no slot puts it in the first empty one.
+- **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
+- **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
+- **Save in the game's own pause menu** is for single player. It doesn't save the co-op story.
+- **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.psycoop` until you erase that slot again. To get it back, rename it to `slot1.psycoop`.
+- A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it.
+
+In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the story played last, or starts your first one. Hosting from Brain Tumbler uses this setting too.
+
+| System | Saves folder |
+| :--- | :--- |
+| Windows | `%LOCALAPPDATA%\psycoopdx\saves` |
+| macOS | `~/Library/Application Support/PsyCoopDX/saves` |
+| Linux | `~/.local/share/psycoopdx/saves` |
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -52,6 +72,8 @@ All of the sandbox and competitive modes below automatically unlock all 8 PSI po
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
+- Boss Rush always plays the scenes in the boss levels, even with **Story Cutscenes** off, because they bring in the bosses and start the fights. Each player can skip them with the game's own skip button.
+- Linda stays in her lair when she's beaten. Her stage is finished when the team has left the lair for her mind (`LOMA`).
 - Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. The host takes that player's word for it, because the boss only runs in their game. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires beating every boss in the run.
 - The host can choose the bosses, how many there are and shared lives in the [mode settings](#mode-settings). The five best times for each set of bosses are kept in `boss-rush-times.txt`, next to the co-op saves on the host's computer. `/bossbest` shows them.
 
@@ -398,7 +420,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
 - `/regen [on|off]` / `/lives [on|off]` / `/ammo [on|off]` - Regenerate Health, Unlimited Lives, and Unlimited PSI Blast and Confusion (Host)
-- `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in Psychonauts Launcher (Host)
+- `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in the launcher (Host)
 - `/peaceful [on|off]` / `/enemiesattack [on|off]` (aliases `/noenemies`, `/pacifist`) - Toggle whether enemies & bosses attack or damage players (auto-Peaceful in Free-Roam Hangout; Host)
 - `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings
 - `/scale <50-175|tiny|small|normal|big|giant>` / `/tiny` / `/giant` - Change server-wide character scale across all players (Host)
@@ -415,12 +437,14 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/bring <player>` - Summon one specific player directly to the Host's level and position (Host)
 - `/lock [on|off]` - Lock or unlock the lobby against new joiners (Host)
 - `/kick <player> [reason]` / `/ban <player> [reason]` / `/unban` - Kick or session-ban a player, or clear session bans (Host)
-- `/rules` - Print current gamemode, lobby lock status, All PSI Powers status, and cutscene setting
+- `/rules` - [Read the rules](in-game-menu.md#reading-the-rules) the host has set
+- `/rules show` - Show everyone the rules pop-up (Host)
+- `/rules popup <on|off>` - Show it by itself when players join or the rules change (Host)
 - `/hidestart [world]` / `/tagstart [world]` / `/huntstart [world]` / `/kothstart [world]` / `/racestart [world]` / `/infectstart [world]` - Start competitive rounds using friendly names or codes (Host; auto-reanchors beacons on arena change and ends with a Top-3 Podium summary)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
 - `/cutscenes [on|off]` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
-- `/save` - Save current Co-op Campaign team progress to the active save slot (Host)
+- `/save` - Save the Co-op Campaign story now (Host)
 - `/freeroam [on|off]` - Toggle Co-op Free-Roam Override to unlock gated areas and the Hub Psychic Warp Portal (Host)
 - `/hidetime <5-120>` / `/roundtime <30-600>` - Customize Hide & Seek hiding countdown or competitive round length in seconds (Host)
 - `/markspot` / `/markspot undo` / `/markspot clear` - Save where you stand as a good spot on this map, take back the last one, or remove them all (Host). See [Your Own Spots](#your-own-spots)

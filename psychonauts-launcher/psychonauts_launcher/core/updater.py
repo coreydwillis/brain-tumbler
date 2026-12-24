@@ -23,7 +23,7 @@ LAUNCHER_REPO = "coreydwillis/brain-tumbler"
 RELEASES_URL = f"https://api.github.com/repos/{LAUNCHER_REPO}/releases?per_page=10"
 # The repository also holds PsyCoopDX's releases, so only files with these names are updates.
 ASSET_PREFIXES = ("brain_tumbler_", "psychonauts_launcher_")
-USER_AGENT = f"PsychonautsLauncher/{VERSION}"
+USER_AGENT = f"BrainTumbler/{VERSION}"
 MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
 
 ALLOWED_UPDATE_HOSTS = frozenset(
