@@ -194,6 +194,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
             if (CoopSaveStore::load(dir, coop_save_slot_, loaded)) {
                 loaded_from_save_ = true;
                 story_save_ours_ = true;
+                story_saved_at_ = loaded.saved_at_epoch;
                 saved_ = loaded.progression;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
                     start_level_ = loaded.last_level;
@@ -215,6 +216,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
                     }
                     world_events_[dkey] = std::move(ev);
                 }
+            } else if (CoopSaveStore::exists(dir, coop_save_slot_)) {
+                last_story_save_ = StorySave::SlotTaken; // it can't be read, and it won't be saved over
             }
         }
         if (!free_roam_override_) {

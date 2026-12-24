@@ -1112,6 +1112,7 @@ void test_hangout_to_story() {
         host.configure_coop_options(false, false, slot, dir.string());
         host.set_gamemode("coop");
         REQUIRE(host.start_host(0, "Host"));
+        REQUIRE(host.story_has_slot() == (std::string(slot) == "slot1") && (host.story_saved_at() > 0) == host.story_has_slot());
         REQUIRE(host.save_coop_progress(&game, false) == (std::string(slot) == "slot1"));
         host.stop();
     }
