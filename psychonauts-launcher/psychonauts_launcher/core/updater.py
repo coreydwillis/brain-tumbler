@@ -16,7 +16,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import APP_ID, APP_NAME, VERSION
+from .. import APP_NAME, VERSION
+from . import flatpak as own_flatpak
 from .settings import current_os
 
 LAUNCHER_REPO = "coreydwillis/brain-tumbler"
@@ -183,15 +184,15 @@ def parse_latest_release(
 
 
 def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatpak: bool | None = None) -> bool:
+    plat = os_name or current_os()
+    if plat == "linux":
+        # Flatpak downloads and checks the update itself. The .deb and Arch packages have nothing that could
+        return is_flatpak() if flatpak is None else flatpak
     if not update.asset_url or not is_trusted_github_url(update.asset_url):
         return False
     if not re.fullmatch(r"[0-9a-fA-F]{64}", update.sha256):
         return False
     lower = update.asset_name.lower()
-    plat = os_name or current_os()
-    in_fp = is_flatpak() if flatpak is None else flatpak
-    if plat == "linux":
-        return in_fp and lower.endswith(".flatpak")
     if plat == "macos":
         return lower.endswith(".dmg")
     if plat == "windows":
@@ -200,7 +201,12 @@ def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatp
 
 
 def wants_test_versions(cfg: dict[str, Any], current: str = VERSION) -> bool:
-    """The player's choice in the menu. Until they make one, only test versions are offered test versions."""
+    """The player's choice in the menu. Until they make one, only test versions are offered test versions.
+
+    In a Flatpak it's the version that's installed, because test versions are installed separately there.
+    """
+    if is_flatpak():
+        return own_flatpak.branch() == "beta"
     choice = cfg.get("test_versions")
     return choice if isinstance(choice, bool) else "-" in current
 
@@ -265,7 +271,6 @@ def _update_stage_dir() -> Path:
     elif plat == "macos":
         d = Path.home() / "Library" / "Caches" / "Psychonauts Launcher" / "updates"
     else:
-        # Mounted :create on host in packaging/flatpak.sh so the Software Center portal can read it
         d = Path.home() / ".local" / "share" / "psychonauts-launcher"
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -305,7 +310,11 @@ def install_update(
     update: ReleaseUpdate,
     on_progress: Callable[[str], None] | None = None,
 ) -> str:
-    """Downloads and installs an update (Linux Flatpak, macOS DMG, or Windows ZIP)."""
+    """Installs an update: through Flatpak on Linux, or by downloading the macOS DMG or Windows Setup."""
+    if is_flatpak():
+        own_flatpak.install_update(
+            lambda done: on_progress(f"Installing {APP_NAME} {update.tag}… {done}%") if on_progress else None)
+        return f"Updated to {APP_NAME} {update.tag}."
     if not update.asset_url or not is_trusted_github_url(update.asset_url):
         raise RuntimeError(f"No trusted downloadable asset found for {update.tag}.")
 
@@ -318,32 +327,6 @@ def install_update(
     with tempfile.TemporaryDirectory(prefix=".psychonauts-launcher-update-", dir=str(stage_dir)) as tmp:
         bundle_path = Path(tmp) / fname
         _download_asset(update, bundle_path, on_progress=on_progress)
-
-        if plat == "linux" and fname.lower().endswith(".flatpak"):
-            if is_flatpak():
-                # Sandboxed Flatpak: stage the .flatpak bundle and let the UI offer a one-click
-                # --reinstall command (Software Centers reject single-file bundles when already installed).
-                dest = stage_dir / fname
-                shutil.copy2(bundle_path, dest)
-                if on_progress:
-                    on_progress(f"Downloaded {update.tag} Flatpak bundle.")
-                return f"MANUAL_INSTALL|{update.tag}|{dest}"
-            if on_progress:
-                on_progress(f"Installing {update.tag} Flatpak…")
-            install_args = [
-                "flatpak",
-                "install",
-                "--user",
-                "-y",
-                "--noninteractive",
-                "--reinstall",
-                str(bundle_path),
-            ]
-            proc = subprocess.run(install_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
-            if proc.returncode != 0:
-                lines = (proc.stdout or "").strip().splitlines()
-                raise RuntimeError(lines[-1] if lines else f"flatpak exited {proc.returncode}")
-            return f"Updated to {APP_NAME} {update.tag}."
 
         if plat == "macos" and fname.lower().endswith(".dmg"):
             if on_progress:
@@ -432,18 +415,3 @@ def install_update(
             return f"Extracted {APP_NAME} {update.tag} to {extract_root}."
 
     raise RuntimeError("Automatic self-update is not supported for this install type.")
-
-
-def relaunch_after_update(app_id: str = APP_ID) -> bool:
-    """Spawns a detached relaunch of the updated Linux launcher when not sandboxed in Flatpak."""
-    if is_flatpak():
-        # Sandboxed Flatpak hands updates to the desktop Software Center via XDG Portal; do not force-quit
-        return False
-    subprocess.Popen(
-        [sys.executable, "-m", "psychonauts_launcher"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    return True

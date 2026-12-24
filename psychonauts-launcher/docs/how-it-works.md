@@ -307,20 +307,20 @@ The app asks when the front page opens or you come back to it, and again while i
 
 When it opens, Brain Tumbler checks this repository's releases on GitHub. If there's a newer version, a notice with an **Update Now** button appears on the front page, and in Settings. **What's New** opens the release notes. You can check again with **Menu > Check for Updates** in Settings.
 
-Normally an update is offered once its release is marked official. To get new versions earlier, turn on **Menu > Get Test Versions** in Settings. The app then offers pre-releases too, marked **(test version)**, and installs them the same way. It's on from the start if the version you're running has a label like `2.0.0-rc.1`. Turning it off keeps the version you have until a newer official one is out.
+Normally an update is offered once its release is marked official. To get new versions earlier, turn on **Menu > Get Test Versions** in Settings. The app then offers pre-releases too, marked **(test version)**, and installs them the same way. It's on from the start if the version you're running has a label like `2.0.0-rc.1`. Turning it off keeps the version you have until a newer official one is out. In the Flatpak, test versions are installed separately, next to the official one, so the menu opens the [page to install them from](https://coreydwillis.github.io/brain-tumbler/linux.html).
 
-Your choice is kept in `config.json` as `test_versions` on Linux, in the registry under `HKCU\Software\PsychonautsLauncher` on Windows, and in the app's preferences on Mac.
+Your choice is kept in `config.json` as `test_versions` on Linux (not in the Flatpak, where it's the version you installed), in the registry under `HKCU\Software\PsychonautsLauncher` on Windows, and in the app's preferences on Mac.
 
-Drafts are skipped. Downloads only come from GitHub's own hosts over HTTPS.
+Drafts are skipped. On Windows and Mac, downloads only come from GitHub's own hosts over HTTPS.
 
 | Platform | How updates install |
 | :--- | :--- |
 | Windows | Downloads `*_Windows_Setup.exe`, checks its SHA-256 against GitHub's published digest when available, and runs it in update mode. One click. |
 | macOS | Downloads the `.dmg`, copies the new app over the old one, and relaunches. One click. |
-| Linux Flatpak | Downloads the `.flatpak` and gives you a command to run, since a sandboxed app can't install itself. The command updates the copy you're running, whether it was installed for you or for the whole system. |
+| Linux Flatpak | Asks Flatpak to install the update from where the app was installed, then offers **Restart Now**. Your desktop asks for permission the first time. App stores and `flatpak update` install the same updates. |
 | Ubuntu, Debian, Arch | The button is **View Release**, which opens the download page. Install the new package the way you installed the first one. |
 
-The Linux updater also checks that every redirect stays on a trusted GitHub host and caps downloads at 256 MiB.
+Flatpak checks the signature of each update. See [Updates on Linux](../../docs/developer-guide.md#updates-on-linux).
 
 ## Flatpak Sandbox
 
@@ -337,7 +337,7 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
 
 It can't use your computer's compiler, so it carries its own tools for building Recomp in `/app/lib/recomp-tools`: GCC, CMake, Git, SDL, innoextract and 7-Zip. They add about 55 MB to the download.
 
-The 32-bit files come from Flathub. Flatpak doesn't look for them there when an app is installed from a file, so if they're missing, the launcher shows the command that installs them before it starts the game.
+The 32-bit files come from Flathub. Flatpak doesn't look for them there when an app isn't from Flathub, so if they're missing, the launcher shows the command that installs them before it starts the game.
 
 ## Multiplayer and Nebula
 

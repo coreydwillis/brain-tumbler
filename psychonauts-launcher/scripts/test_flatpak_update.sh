@@ -17,9 +17,9 @@ sudo flatpak install --system -y --noninteractive --no-deps "$new"
 expect "$version"
 
 inside() { flatpak run --command=python3 "$id" -c "import sys; sys.path.insert(0, '/app/share/psychonauts-launcher'); from psychonauts_launcher.core import flatpak; print($1)"; }
-[ "$(inside 'flatpak.install_scope()')" = --system ]
+[ "$(inside 'flatpak.branch()')" = stable ]
 [ "$(inside '__import__("psychonauts_launcher").VERSION')" = "$version" ]
-# An app installed from a file doesn't bring the 32-bit parts, so the launcher has to notice
+# An app that isn't from Flathub doesn't bring the 32-bit parts, so the launcher has to notice
 command=$(inside 'flatpak.install_command(flatpak.missing_parts())')
 echo "The launcher asks for: $command"
 [[ "$command" == *Compat.i386//25.08*GL32.default//25.08 ]]

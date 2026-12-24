@@ -79,7 +79,6 @@ from ..core.updater import (  # noqa: E402
     describe_update,
     install_update,
     is_flatpak,
-    relaunch_after_update,
     wants_test_versions,
 )
 from .hosting_page import HostingPage  # noqa: E402
@@ -176,6 +175,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 controls=self.controls,
             )
         self._pending_update: ReleaseUpdate | None = None
+        self._restart_ready = False
         self._updating = False
         self._online_checking = False
         self._online_checked = float("-inf")
@@ -2583,6 +2583,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_test_versions_changed(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
         if self._updating:
             return
+        if is_flatpak():
+            if value.get_boolean():
+                self._show_install_page(
+                    "Install the Test Version",
+                    "Test versions are installed next to this one, with the same settings and saves, and get their own "
+                    f"updates. Install it from this page, then open {APP_NAME} again. To go back, remove it in your app store.",
+                )
+            else:
+                self._show_install_page(
+                    "Go Back to the Official Version",
+                    "Remove this test version in your app store. If the official version isn't installed, "
+                    "get it from this page. Your settings and saves stay.",
+                )
+            return
         action.set_state(value)
         self.cfg["test_versions"] = value.get_boolean()
         save_launcher_config(self.cfg)
@@ -2591,7 +2605,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._check_updates_async(manual=True)
 
     def _check_updates_async(self, *, manual: bool) -> None:
-        if self._updating:
+        if self._updating or self._restart_ready:
             return
         tests = wants_test_versions(self.cfg)
 
@@ -2608,7 +2622,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _update_check_is_stale(self, tests: bool) -> bool:
         """An answer from before Get Test Versions was switched, or before an update started, is out of date."""
-        return self._updating or tests != wants_test_versions(self.cfg)
+        return self._updating or self._restart_ready or tests != wants_test_versions(self.cfg)
 
     def _on_update_check_failed(self, err: str, tests: bool) -> bool:
         if not self._update_check_is_stale(tests):
@@ -2649,6 +2663,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             Gtk.UriLauncher.new(self._pending_update.html_url).launch(self, None, None, None)
 
     def _on_update_clicked(self) -> None:
+        if self._restart_ready:
+            self._restart_updated()
+            return
         upd = self._pending_update
         if not upd or self._updating:
             return
@@ -2657,18 +2674,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
 
         self._updating = True
-        self._show_update(f"Downloading {APP_NAME} {upd.tag}…", "Updating…")
+        self._show_update(f"Installing {APP_NAME} {upd.tag}…", "Updating…")
 
         def worker() -> None:
             try:
-                result = install_update(
-                    upd,
-                    on_progress=lambda msg: GLib.idle_add(self._show_update, msg),
-                )
+                install_update(upd, on_progress=lambda msg: GLib.idle_add(self._show_update, msg))
+            except flatpak.NoUpdate:
+                GLib.idle_add(self._on_update_missing, upd.tag)
+                return
             except Exception as exc:
                 GLib.idle_add(self._on_update_failed, str(exc))
                 return
-            GLib.idle_add(self._on_update_installed, result if result.startswith("MANUAL_INSTALL|") else upd.tag)
+            GLib.idle_add(self._on_update_installed, upd.tag)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -2696,7 +2713,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         dlg.present(self)
 
     def _flatpak_is_complete(self) -> bool:
-        """The original game is 32-bit, and a Flatpak installed from a file doesn't bring what it needs."""
+        """The original game is 32-bit, and a Flatpak that isn't from Flathub doesn't bring what it needs."""
         missing = flatpak.missing_parts()
         if missing:
             self._show_command(
@@ -2708,26 +2725,38 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         return not missing
 
     def _on_update_installed(self, tag: str) -> bool:
+        """The new version is installed next to the running one, so a game that's open can be finished first."""
         self._updating = False
-        if tag.startswith("MANUAL_INSTALL|"):
-            parts = tag.split("|", 2)
-            ver = parts[1] if len(parts) > 1 else "latest"
-            bundle_path = parts[2] if len(parts) > 2 else ""
-            self._hide_update()
-            self._show_command(
-                f"{APP_NAME} {ver} Downloaded",
-                f"To finish the update, close {APP_NAME} and run this in Terminal. If you use Nebula, you can click Update there instead.",
-                flatpak.update_command(bundle_path),
-            )
-            return False
-        if relaunch_after_update(APP_ID):
-            self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))
-            app = self.get_application()
-            if app:
-                GLib.timeout_add(300, lambda: (app.quit(), False)[1])
-        else:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"Downloaded {tag}. Restart after installing."))
+        self._restart_ready = True
+        self._show_update(f"{APP_NAME} {tag} is installed. Restart to use it", "Restart Now")
         return False
+
+    def _restart_updated(self) -> None:
+        try:
+            flatpak.restart(["psychonauts-launcher"])
+        except GLib.Error:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Close {APP_NAME} and open it again."))
+            return
+        self.get_application().quit()
+
+    def _on_update_missing(self, tag: str) -> bool:
+        self._updating = False
+        self._show_update(f"{APP_NAME} {tag} is available", "Update Now")
+        self._show_install_page(
+            "The Update Isn't There Yet",
+            f"A new version takes a few minutes to arrive, so try again soon. If you installed {APP_NAME} from a file "
+            "and it still doesn't update, install it again from this page. Your settings and saves stay.",
+        )
+        return False
+
+    def _show_install_page(self, heading: str, body: str) -> None:
+        dlg = Adw.AlertDialog(heading=heading, body=body)
+        dlg.add_response("close", "Close")
+        dlg.add_response("open", "Open Page")
+        dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
+        dlg.connect("response", lambda _dialog, response: response == "open"
+                    and Gtk.UriLauncher.new(flatpak.INSTALL_PAGE).launch(self, None, None, None))
+        dlg.present(self)
 
     def _open_about(self) -> None:
         about = Adw.AboutDialog(

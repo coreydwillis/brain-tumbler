@@ -68,6 +68,8 @@ jobs:
           tar -czf psycoopdx-linux-x86.tar.gz -C dist psycoopdx-linux-x86
 
       - name: Build and check the Brain Tumbler packages
+        env:
+          FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
         run: |
           cp -R build-sdl12-compat psychonauts-launcher/
           cd psychonauts-launcher
@@ -147,6 +149,9 @@ jobs:
     needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      contents: write
+      actions: write  # build the website again
     steps:
       - uses: actions/checkout@v7
 
@@ -169,3 +174,9 @@ jobs:
               --prerelease \
               --notes-file .github/release-notes.md
           fi
+
+      # A release made with GITHUB_TOKEN doesn't start other workflows
+      - name: Offer this version to the Linux app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
