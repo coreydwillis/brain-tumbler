@@ -401,6 +401,9 @@ public:
         return interpolators_[global_index].has_state();
     }
 
+    // The character others see: a Seeker can be a Censor, and otherwise it's the player's own
+    CharacterId effective_character_for_player(std::uint8_t global_index) const;
+
 private:
     void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
     void cleanup_to_main_menu(EngineAdapter& adapter, const std::string& hud_message, const std::string& sound_cue,
@@ -440,7 +443,6 @@ private:
     bool move_to_next_host(EngineAdapter& adapter);
     void become_host(EngineAdapter& adapter);
     void adopt_host_rules();
-    CharacterId effective_character_for_player(std::uint8_t global_index) const;
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
     static void clamp_saved_progression(SavedProgression& p);

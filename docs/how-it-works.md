@@ -141,7 +141,7 @@ More: [Game Modes & Characters](multiplayer-modes.md#all-100-playable-characters
 
 ### Built-in modes
 
-There are 18 modes: Co-op Campaign, Free-Roam Hangout, Psychic Battle Royale, Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, Censor Infection, Boss Rush Gauntlet, Psychic Crown Keep-Away, Floor Is Lava, Psychic Freeze Tag, Psychic Hot Potato, Psychic Bounty Hunt, Capture the Brain, Scavenger Hunt, and Psi-Ball Dodgeball. The host can switch modes live (`F11`, `/randommode`, or `/playlist`). Each mode and role gets an automatic 3-slot PSI power loadout (`/loadout`).
+There are 14 modes: Co-op Campaign, Free-Roam Hangout, Psychic Battle Royale, Hide & Seek, Figment Hunt, King of the Mind, Mental Race, Boss Rush Gauntlet, Psychic Crown, Floor Is Lava, Psychic Freeze Tag, Psychic Hot Potato, Capture the Brain, and Scavenger Hunt. The host can switch modes live (`F11`, `/randommode`, or `/playlist`). Each mode and role gets an automatic 3-slot PSI power loadout (`/loadout`).
 
 Extras include Psychic Merit Badges (`/merits`, `/title`), ready-checks (`/readycheck`), Chaos Mutators (`/chaos`), map and mode voting (`/vote`), 1v1 duels (`/duel`), gravity, speed, and size modifiers, a one-hit KO mode (`/onehit`), countdowns, an MVP leaderboard, spectating, photo mode, and droppable world portals (`/townportal`, `/cu`).
 

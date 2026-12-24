@@ -125,12 +125,12 @@ void test_server_file() {
     assert(again.room_code == first.room_code);
 
     std::ofstream(file, std::ios::trunc) << "\xEF\xBB\xBF; a comment\r\n[Server]\r\nName = Camp = Fun\r\npassword = a;b\r\n"
-        "gamemode = tag\r\npublic = no\r\nport = 99999\r\ndirectory = example.org\r\nroom_code = MY CAMP-1\r\nstart_level =\r\n"
+        "gamemode = hot_potato\r\npublic = no\r\nport = 99999\r\ndirectory = example.org\r\nroom_code = MY CAMP-1\r\nstart_level =\r\n"
         "[rules]\r\nfriendly_fire = true\r\nmodeset_brain_goal = 5\r\nmode = client\r\ndedicated_server = no\r\nroom_code = OTHER\r\n";
     CoopConfig set;
     set.join_invite = "ROOM@example.org";
     apply_server_file(set, file);
-    assert(set.server_name == "Camp = Fun" && set.lobby_password == "a;b" && set.gamemode == "tag" && !set.public_listing);
+    assert(set.server_name == "Camp = Fun" && set.lobby_password == "a;b" && set.gamemode == "hot_potato" && !set.public_listing);
     assert(set.port == 27777 && set.start_level == "CAMA" && set.join_invite.empty());
     assert(set.relay_host == "example.org" && set.relay_port == 27779 && set.room_code == "MYCAMP-1");
     assert(set.friendly_fire && set.mode_settings.at("brain_goal") == 5.0f);
@@ -246,17 +246,17 @@ int main() {
     };
     // Nobody can press start on a server, so rounds start by themselves with two players (the server doesn't count)
     {
-        gm.set_mode(host, GameMode::Tag);
+        gm.set_mode(host, GameMode::FreezeTag);
         gm.tick(host, 0.1f, &host_ad);
         gm.tick(host, 9.0f, &host_ad);
         assert(gm.round_state(host) == RoundState::Waiting);
         gm.tick(host, 1.1f, &host_ad);
-        assert(gm.current_mode(host) == GameMode::Tag && gm.round_state(host) == RoundState::Active);
+        assert(gm.current_mode(host) == GameMode::FreezeTag && gm.round_state(host) == RoundState::Active);
         assert(!seeker(0));
     }
     for (int round = 0; round < 12; ++round) {
-        if (round % 3 == 0) gm.start_tag(host, &host_ad, "", 60.0f);
-        else if (round % 3 == 1) gm.start_infection(host, &host_ad, "", 60.0f);
+        if (round % 3 == 0) gm.start_freeze_tag(host, &host_ad, "", 60.0f);
+        else if (round % 3 == 1) gm.start_hot_potato(host, &host_ad, "", 15.0f);
         else gm.start_hide_and_seek(host, &host_ad, "CASA", 5.0f, 60.0f);
         assert(!seeker(0));
         const int seekers = (seeker(c1.local_global_index()) ? 1 : 0) + (seeker(c2.local_global_index()) ? 1 : 0);
@@ -269,7 +269,7 @@ int main() {
 
     // The server isn't sent to the arena
     host_ad.warps = 0;
-    gm.start_tag(host, &host_ad, "BBA1", 60.0f);
+    gm.start_freeze_tag(host, &host_ad, "BBA1", 60.0f);
     assert(host_ad.warps == 0);
 
     // A player in a menu never becomes the arena; the next player in a real level does
@@ -326,7 +326,7 @@ int main() {
         assert(sl && std::holds_alternative<std::string>(*sl) && std::get<std::string>(*sl).empty());
     }
 
-    // With nobody connected, the server is never handed the bomb or the bounty
+    // With nobody connected, the server is never handed the bomb
     {
         CoopNetworkManager empty;
         GameModeManager egm;
@@ -334,8 +334,7 @@ int main() {
         empty.set_dedicated_server(true);
         assert(empty.start_host(0, "Empty"));
         egm.start_hot_potato(empty, &ead, "CASA", 15.0f);
-        egm.start_bounty_hunt(empty, &ead, "CASA", 60.0f, 250);
-        assert(egm.current_mode(empty) != GameMode::HotPotato && egm.current_mode(empty) != GameMode::BountyHunt);
+        assert(egm.current_mode(empty) != GameMode::HotPotato);
         assert(!egm.round_in_progress(empty));
         empty.stop();
     }

@@ -51,7 +51,7 @@ class SettingsTests(unittest.TestCase):
             folder = Path(td)
             ini = folder / "server.ini"
             ini.write_text("[server]\nname = Ini Name\nport = 27800\npassword = ini\nhosting = camp.json\n", encoding="utf-8")
-            setup = {"format": "brain-tumbler-hosting", "version": 1, "game_mode": "tag", "room_name": "Camp",
+            setup = {"format": "brain-tumbler-hosting", "version": 1, "game_mode": "freeze_tag", "room_name": "Camp",
                      "who_can_join": "friends", "password": " hunter 2 ", "port": 99, "rules": {"gravity_pct": 50}}
             (folder / "camp.json").write_text(json.dumps(setup), encoding="utf-8")
             st = server.load_settings(ini, {"gamemode": "coop", "hosting": None})
@@ -65,7 +65,7 @@ class SettingsTests(unittest.TestCase):
             setup["who_can_join"] = "network"
             (folder / "camp.json").write_text(json.dumps(setup), encoding="utf-8")
             st = server.load_settings(None, {"hosting": str(folder / "camp.json")})
-            self.assertEqual((st.directory, st.gamemode), ("", "tag"))
+            self.assertEqual((st.directory, st.gamemode), ("", "freeze_tag"))
             self.assertEqual(server.build_config(st, folder).relay_host, "")
             setup.update(game_mode="nope", start_level="NOPE", room_name="a" * 49, room_code="abc", who_can_join="all")
             (folder / "camp.json").write_text(json.dumps(setup), encoding="utf-8")

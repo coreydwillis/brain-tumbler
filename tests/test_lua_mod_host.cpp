@@ -322,11 +322,11 @@ int main() {
         // Verify Lua 5.4 Mod API v2 (#66) & v0.9.69 Psychic Merits API
         assert(host_mods.load_mod_string("v2-api-host", R"lua(
             assert(psy_character_count() == 100, "100 playable characters")
-            assert(psy_gamemode_count() == 18, "18 gamemodes")
+            assert(psy_gamemode_count() == 14, "14 gamemodes")
             assert(psy_merit_count() == 10, "10 psychic merits")
             assert(psy_get_merit_count(0) == 0, "0 initial merits")
-            assert(psy_award_merit(0, "bounty_hunter") == true, "award bounty_hunter merit")
-            assert(psy_award_merit(0, "bounty_hunter") == false, "merit award is idempotent")
+            assert(psy_award_merit(0, "crown_thief") == true, "award crown_thief merit")
+            assert(psy_award_merit(0, "crown_thief") == false, "merit award is idempotent")
             assert(psy_get_merit_count(0) == 1, "1 merit unlocked")
             assert(psy_award_merit(0, "not_a_real_merit") == false, "unknown merit rejected")
             assert(psy_get_gravity() == 100 and psy_get_speed() == 100 and psy_get_scale() == 100)
@@ -469,7 +469,7 @@ int main() {
             )lua";
             assert(mods.load_mod_string("dash_mod", kMode, &host, &host_ad));
             assert(!mods.load_mod_string("dash_copy", kMode, &host, &host_ad));   // same id
-            assert(!mods.load_mod_string("bad_id", "register_mode({ id = 'tag', name = 'Tag' })", &host, &host_ad));
+            assert(!mods.load_mod_string("bad_id", "register_mode({ id = 'hot_potato', name = 'Tag' })", &host, &host_ad));
             assert(!mods.load_mod_string("half", "register_mode({ id = 'half', name = 'Half' }) error('x')", &host, &host_ad));
             assert(gm.list_modes(host).size() == GameModeManager::kBuiltinModes + 1);   // only dash was kept
             assert(gm.handle_chat_command(host, &host_ad, "/mode dash"));

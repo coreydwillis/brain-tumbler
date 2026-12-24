@@ -603,7 +603,6 @@ class LauncherSecurityTests(unittest.TestCase):
                 caught_join_seekers=False,
                 initial_seekers=2,
                 seeker_start_map="CAGP",
-                tag_shield_sec=4,
                 score_goal=300,
             )
             ini_path = write_ini(Path(tmp), cfg)
@@ -740,27 +739,24 @@ class LauncherSecurityTests(unittest.TestCase):
         win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
         self.assertIn(r"[-\s]+", win_core, "Windows DecodeInviteCode must strip whitespace as well as hyphens")
 
-    def test_v0969_bounty_merits_readycheck_parity(self):
-        """Verify 13th mode (Psychic Bounty Hunt), Psychic Merits, and Ready-Check parity across all 3 launchers."""
+    def test_modes_merits_readycheck_parity(self):
+        """Verify modes, Psychic Merits, and Ready-Check parity across all 3 launchers."""
         from psycoopdx_launcher.core import GAMEMODES, GAMEMODE_SUMMARIES
 
         mode_ids = [m[0] for m in GAMEMODES]
-        self.assertEqual(len(mode_ids), 18)
-        for mode in ("capture_brain", "scavenger_hunt", "dodgeball"):
+        self.assertEqual(len(mode_ids), 14)
+        for mode in ("capture_brain", "scavenger_hunt"):
             self.assertIn(mode, mode_ids)
             self.assertIn(mode, GAMEMODE_SUMMARIES)
-        self.assertIn("bounty_hunt", mode_ids)
         self.assertIn("battle_royale", mode_ids)
         self.assertIn("freeroam", mode_ids)
-        self.assertIn("bounty_hunt", GAMEMODE_SUMMARIES)
         self.assertIn("battle_royale", GAMEMODE_SUMMARIES)
         self.assertIn("freeroam", GAMEMODE_SUMMARIES)
 
         repo = Path(__file__).resolve().parent.parent
 
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
-        self.assertIn('id: "bounty_hunt"', swift_core)
-        for mode in ("capture_brain", "scavenger_hunt", "dodgeball"):
+        for mode in ("capture_brain", "scavenger_hunt"):
             self.assertIn(f'id: "{mode}"', swift_core)
 
         win_cs = "\n".join(
@@ -1156,9 +1152,9 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("Force Steam Play", str(pctx.exception))
             self.assertFalse((proton_dir / "psycoopdx.ini").exists())
 
-        # 3. Strict 3-platform parity for all 18 gamemode IDs and 48 world codes
+        # 3. Strict 3-platform parity for all 14 gamemode IDs and 48 world codes
         linux_modes = {gid for gid, _ in GAMEMODES}
-        self.assertEqual(len(linux_modes), 18)
+        self.assertEqual(len(linux_modes), 14)
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
         linux_levels = {code for _, lvls in START_LEVEL_CATEGORIES for code, _ in lvls}
         self.assertEqual(len(linux_levels), 48)
@@ -1332,14 +1328,9 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_mode_previews_use_effective_host_rules(self):
         from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
 
-        self.assertEqual(mode_rules_preview("tag", 90, 300, 15, 5), "5s tag-back shield · 90s round")
-        self.assertEqual(mode_rules_preview("infection", 240, 300, 15, 5), "240s round")
-        self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15, 5), "180s round · 500 pts to win")
-        self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
-        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
-        self.assertEqual(mode_rules_preview("bounty_hunt", 600, 50, 15, 5), "360s round · 100 pts to win")
-        self.assertEqual(mode_rules_preview("battle_royale", 30, 800, 15, 5), "60s after the sky-drop")
-        self.assertIn("bounty_hunt", SHARED_SCORE_MODES)
+        self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15), "180s round · 500 pts to win")
+        self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15), "180s round · 800 pts to win")
+        self.assertEqual(mode_rules_preview("battle_royale", 30, 800, 15), "60s after the sky-drop")
         self.assertNotIn("hot_potato", TIMED_MODES)
         self.assertIn("battle_royale", TIMED_MODES)
         self.assertNotIn("battle_royale", SHARED_SCORE_MODES)

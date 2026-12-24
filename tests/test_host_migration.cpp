@@ -104,14 +104,14 @@ struct Room {
         }
         return -1;
     }
-    void play_tag() {
+    void play_freeze_tag() {
         GameModeRules rules{};
         rules.round_time_sec = 240.0f;
-        rules.tag_shield_sec = 5.0f;
+        rules.hide_time_sec = 45.0f;
         modes[0].configure_rules(rules);
         modes[0].set_setting(net[0], GameModeManager::RaceLaps, 3);
         net[0].set_physics_modifiers(75, 100);
-        modes[0].set_mode(net[0], GameMode::Tag, &game[0]);
+        modes[0].set_mode(net[0], GameMode::FreezeTag, &game[0]);
         net[0].session().player_sync_table(0).set("wins", std::int64_t{4});
         net[0].session().player_sync_table(1).set("wins", std::int64_t{2});
         net[0].session().player_sync_table(3).set("wins", std::int64_t{1});
@@ -125,9 +125,9 @@ struct Room {
     void check_kept() {
         REQUIRE(net[1].local_global_index() == 0 && net[1].took_over());
         // The others hear the rules from the new host, which can be just after connecting
-        WAIT_FOR(*this, text(1, "gamemode") == "tag" && text(3, "gamemode") == "tag");
+        WAIT_FOR(*this, text(1, "gamemode") == "freeze_tag" && text(3, "gamemode") == "freeze_tag");
         WAIT_FOR(*this, net[1].gravity_pct() == 75 && net[2].gravity_pct() == 75);
-        REQUIRE(modes[1].rules().round_time_sec == 240.0f && modes[1].rules().tag_shield_sec == 5.0f);
+        REQUIRE(modes[1].rules().round_time_sec == 240.0f && modes[1].rules().hide_time_sec == 45.0f);
         REQUIRE(modes[1].setting(GameModeManager::RaceLaps) == 3);
         run(60);
         WAIT_FOR(*this, wins(2, "Player1") == 2 && wins(2, "Player3") == 1 && wins(2, "Player2") == 0);
@@ -140,7 +140,7 @@ struct Room {
 
 void test_host_leaves(bool online) {
     Room room(online);
-    room.play_tag();
+    room.play_freeze_tag();
     const std::string old_key = room.net[0].host_fingerprint();
     room.net[0].leave_multiplayer(room.game[0]);
     room.run_until([&] { return room.moved(); });
@@ -174,7 +174,7 @@ void test_host_leaves(bool online) {
 void test_host_crashes(bool online) {
     Room room(online);
     if (online) room.relay.set_room_ttl_seconds(1.0f);
-    room.play_tag();
+    room.play_freeze_tag();
     room.crashed[0] = true;   // no goodbye, and its room code stays taken for a while
     room.run_until([&] { return room.moved(); }, 4000);
     REQUIRE(room.moved());

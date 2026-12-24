@@ -256,21 +256,17 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("freeroam", "Free-Roam Hangout"),
     ("coop", "Co-op Campaign"),
     ("hide_and_seek", "Hide & Seek"),
-    ("tag", "Psychic Tag"),
     ("figment_hunt", "Figment Hunt"),
     ("king_of_the_mind", "King of the Mind"),
     ("mental_race", "Mental Race"),
-    ("infection", "Censor Infection"),
     ("boss_rush", "Boss Rush"),
     ("keep_away", "Psychic Crown"),
     ("floor_is_lava", "Floor Is Lava"),
     ("freeze_tag", "Psychic Freeze Tag"),
     ("hot_potato", "Psychic Hot Potato"),
-    ("bounty_hunt", "Psychic Bounty Hunt"),
     ("battle_royale", "Psychic Battle Royale"),
     ("capture_brain", "Capture the Brain"),
     ("scavenger_hunt", "Scavenger Hunt"),
-    ("dodgeball", "Psi-Ball Dodgeball"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -284,11 +280,7 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "hide_and_seek": (
         "HIDE & SEEK",
-        "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders.",
-    ),
-    "tag": (
-        "PSYCHIC TAG",
-        "Chase with a tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts).",
+        "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders. Seekers can look like Censors.",
     ),
     "figment_hunt": (
         "FIGMENT HUNT",
@@ -296,15 +288,11 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "king_of_the_mind": (
         "KING OF THE MIND",
-        "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). The zone shifts every 30s.",
+        "Hold the golden beacon on your own (+10 pts/s), and hit rivals to shove them out. Nobody scores while it's shared, and it moves every 30s.",
     ),
     "mental_race": (
         "MENTAL RACE",
         "Follow your personal cyan 3D & radar beacons through a 5-checkpoint circuit (+25 pts each, +100 pt finish bonus).",
-    ),
-    "infection": (
-        "CENSOR INFECTION",
-        "The Alpha Censor hunts and converts Survivors. Survivors earn +15 pts every 3s and +250 pts if they outlast the round.",
     ),
     "boss_rush": (
         "BOSS RUSH GAUNTLET",
@@ -312,7 +300,7 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "keep_away": (
         "PSYCHIC CROWN",
-        "Grab the golden relic spawned in the arena and keep it away from rivals (+10 pts/s). Tag the crown holder after their 2.5s shield to steal it (+25 pts); first to target score wins!",
+        "Hold the golden crown (+5 pts/s). Touch the holder or knock them out to take it, for 25 pts and more the longer they've had it. First to the target score wins!",
     ),
     "floor_is_lava": (
         "FLOOR IS LAVA",
@@ -326,13 +314,9 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
         "PSYCHIC HOT POTATO",
         "A ticking Psychic Bomb shrinks from 15s down to 8s each wave! Touch an alive rival after the 1.5s shield to pass it (+20 pts); detonation eliminates the holder and last standing wins (+150 pts)!",
     ),
-    "bounty_hunt": (
-        "PSYCHIC BOUNTY HUNT",
-        "One rotating player is marked MOST WANTED with an escalating bounty (50 to 150 PTS, +15 every 10s)! PvP auto-enables: hunt the pulsing red target to claim the bounty (+50-150 pts) or survive as Most Wanted (+5 pts/5s)!",
-    ),
     "battle_royale": (
         "PSYCHIC BATTLE ROYALE",
-        "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle rivals to be Last Mind Standing (+150 pts)!",
+        "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle rivals to be Last Mind Standing (+150 pts)! Red and blue teams, or a set number of hits, are options.",
     ),
     "capture_brain": (
         "CAPTURE THE BRAIN",
@@ -342,29 +326,23 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
         "SCAVENGER HUNT",
         "Everyone gets the same list of 16 items across eight maps around camp and Asylum Grounds. Finding one doesn't take it from anyone else, and the first with all of them wins.",
     ),
-    "dodgeball": (
-        "PSI-BALL DODGEBALL",
-        "Hit the others with PSI Blasts and punches. Three hits and you're out, and the last team standing wins.",
-    ),
 }
 
 TIMED_MODES = frozenset({
-    "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
-    "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
-    "bounty_hunt", "battle_royale", "capture_brain", "dodgeball",
+    "hide_and_seek", "figment_hunt", "king_of_the_mind",
+    "mental_race", "keep_away", "floor_is_lava", "freeze_tag",
+    "battle_royale", "capture_brain",
 })
-SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"})
+SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away"})
 # The game clamps these modes' round length and score goal to its own limits.
-ROUND_LIMITS = {"bounty_hunt": (45, 360), "battle_royale": (60, 360), "capture_brain": (60, 600)}
-SCORE_LIMITS = {"figment_hunt": (50, 1000), "bounty_hunt": (100, 1000)}
+ROUND_LIMITS = {"battle_royale": (60, 360), "capture_brain": (60, 600)}
+SCORE_LIMITS = {"figment_hunt": (50, 1000)}
 
 
-def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int, shield_sec: int) -> str:
+def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int) -> str:
     details = []
     if mode == "hide_and_seek":
         details.append(f"{max(5, min(120, hide_sec))}s to hide")
-    if mode == "tag":
-        details.append(f"{max(1, min(10, shield_sec))}s tag-back shield")
     if mode in TIMED_MODES:
         low, high = ROUND_LIMITS.get(mode, (30, 600))
         seconds = max(low, min(high, round_sec))
@@ -504,7 +482,6 @@ class LauncherConfig:
     caught_join_seekers: bool = True
     initial_seekers: int = 1
     seeker_start_map: str = "CAMA"
-    tag_shield_sec: int = 3
     score_goal: int = 200
     player_collision: bool = False
     friendly_fire: bool = False
@@ -779,7 +756,6 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     hide_time = max(5, min(120, int(cfg.hide_time_sec)))
     round_time = max(30, min(600, int(cfg.round_time_sec)))
     init_seekers = max(1, min(3, int(cfg.initial_seekers)))
-    tag_shield = max(1, min(10, int(cfg.tag_shield_sec)))
     score_goal = max(50, min(1000, int(cfg.score_goal)))
     enemy_dmg = max(0, min(400, int(cfg.enemy_damage_pct)))
     enemy_hp = max(50, min(500, int(cfg.enemy_health_pct)))
@@ -818,7 +794,6 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"caught_join_seekers = {'true' if cfg.caught_join_seekers else 'false'}\n"
         f"initial_seekers = {init_seekers}\n"
         f"seeker_start_map = {seeker_map}\n"
-        f"tag_shield_sec = {tag_shield}\n"
         f"score_goal = {score_goal}\n"
         f"player_collision = {'true' if cfg.player_collision else 'false'}\n"
         f"friendly_fire = {'true' if cfg.friendly_fire else 'false'}\n"
@@ -1057,7 +1032,6 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         f"PSYCOOP_CAUGHT_SEEKERS={'1' if cfg.caught_join_seekers else '0'}",
         f"PSYCOOP_INITIAL_SEEKERS={max(1, min(3, int(cfg.initial_seekers)))}",
         f"PSYCOOP_SEEKER_MAP={''.join(ch for ch in (cfg.seeker_start_map or 'CAMA') if ch.isalnum() or ch == '_')[:16] or 'CAMA'}",
-        f"PSYCOOP_TAG_SHIELD={max(1, min(10, int(cfg.tag_shield_sec)))}",
         f"PSYCOOP_SCORE_GOAL={max(50, min(1000, int(cfg.score_goal)))}",
         f"PSYCOOP_PLAYER_COLLISION={'1' if cfg.player_collision else '0'}",
         f"PSYCOOP_FRIENDLY_FIRE={'1' if cfg.friendly_fire else '0'}",

@@ -29,7 +29,7 @@ class LaunchSettingsTests(unittest.TestCase):
             "hub_warp_portal": "HUB_PORTAL", "free_roam_override": "FREE_ROAM",
             "coop_save_slot": "SAVE_SLOT", "hide_time_sec": "HIDE_TIME",
             "round_time_sec": "ROUND_TIME", "caught_join_seekers": "CAUGHT_SEEKERS",
-            "seeker_start_map": "SEEKER_MAP", "tag_shield_sec": "TAG_SHIELD",
+            "seeker_start_map": "SEEKER_MAP",
         }
         swift = (ROOT / "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift").read_text(encoding="utf-8")
         for key in sorted(keys):

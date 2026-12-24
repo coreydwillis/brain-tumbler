@@ -1457,7 +1457,6 @@ private:
             low.rfind("[to ", 0) == 0) {
             r = 0.88f; g = 0.56f; b = 1.0f; // Private Whisper Violet
         } else if (low.find("low on mental health") != std::string::npos ||
-                   low.find("infected") != std::string::npos ||
                    low.find("disconnected") != std::string::npos ||
                    low.find("host ended") != std::string::npos ||
                    low.find("connection lost") != std::string::npos ||
@@ -1478,8 +1477,6 @@ private:
         } else if (low.find("win") != std::string::npos ||
                    low.find("champion") != std::string::npos ||
                    low.find("victory royale") != std::string::npos ||
-                   low.find("bounty claimed") != std::string::npos ||
-                   low.find("bounty escalation") != std::string::npos ||
                    low.find("touchdown!") != std::string::npos ||
                    low.find("podium:") != std::string::npos ||
                    low.find("all 8 psi powers") != std::string::npos ||

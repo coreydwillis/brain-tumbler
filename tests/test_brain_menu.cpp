@@ -913,15 +913,15 @@ void test_simple_hosting() {
         }
         p.press(&OverlayKeySnapshot::enter);
     };
-    pick("Psychic Tag");
-    PSY_CHECK(p.list.title == "HOST A GAME / PSYCHIC TAG" && p.list.selected_index == 0 && p.list.items[0] == "Start Hosting" &&
+    pick("Psychic Freeze Tag");
+    PSY_CHECK(p.list.title == "HOST A GAME / PSYCHIC FREEZE TAG" && p.list.selected_index == 0 && p.list.items[0] == "Start Hosting" &&
               p.list.items[1] == "Start In: Sasha's Underground Lab" && p.list.items[2] == "Round Length");
     // A world and Rules go back to where they were opened from
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.title == "CHOOSE A WORLD");
     p.press(&OverlayKeySnapshot::escape);
-    PSY_CHECK(p.list.title == "HOST A GAME / PSYCHIC TAG" && p.list.selected_index == 1);
+    PSY_CHECK(p.list.title == "HOST A GAME / PSYCHIC FREEZE TAG" && p.list.selected_index == 1);
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::right);
     PSY_CHECK(p.list.shortcuts[2] == "4:00");
@@ -932,7 +932,7 @@ void test_simple_hosting() {
     PSY_CHECK(p.list.title == "HOST A GAME" && p.list.selected_index == 1);
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[1] == "Game Mode: Psychic Tag");
+    PSY_CHECK(p.list.title == "HOST A GAME / ADVANCED" && p.list.items[1] == "Game Mode: Psychic Freeze Tag");
     p.press(&OverlayKeySnapshot::escape);
     PSY_CHECK(p.list.title == "HOST A GAME" && p.list.selected_index == 2);
     p.press(&OverlayKeySnapshot::up);
@@ -1039,19 +1039,19 @@ void test_hosting_setup() {
     CoopConfig cfg = base_config(27973);
     cfg.relay_host = "127.0.0.1";
     cfg.hosting_file = given;
-    write(given, head + "\"game_mode\": \"tag\", \"start_level\": \"CASA\", \"who_can_join\": \"network\", "
+    write(given, head + "\"game_mode\": \"hot_potato\", \"start_level\": \"CASA\", \"who_can_join\": \"network\", "
                         "\"password\": \"pw\", \"rules\": {\"gravity_pct\": 60, \"nonsense\": 1}}");
     {
         Player p(cfg, 1, "", "", "", true, saved);
         p.frames(3);
         PSY_CHECK(p.started.size() == 1 && p.net.role() == NetworkRole::Host);
-        PSY_CHECK(p.started[0].mode == "host" && p.started[0].gamemode == "tag" && p.started[0].start_level == "CASA" &&
+        PSY_CHECK(p.started[0].mode == "host" && p.started[0].gamemode == "hot_potato" && p.started[0].start_level == "CASA" &&
                   p.started[0].gravity_pct == 60 && p.started[0].lobby_password == "pw" && p.started[0].room_code.empty());
         PSY_CHECK(std::any_of(p.game.hud.begin(), p.game.hud.end(),
                               [](const std::string& m) { return m.find("nonsense") != std::string::npos; }));
     }
     // One that can't be read hosts nothing and says so
-    write(given, "{\"game_mode\": \"tag\"}");
+    write(given, "{\"game_mode\": \"hot_potato\"}");
     {
         Player p(cfg, 1, "", "", "", true, saved);
         p.frames(3);
@@ -2004,10 +2004,10 @@ void test_room_label() {
     room.mode = "zero_gravity";
     room.level = "ZZZZ";
     PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - zero_gravity, ZZZZ");
-    room.mode = "tag";
+    room.mode = "hot_potato";
     room.level = "CAMA";
     room.has_password = true;
-    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - Psychic Tag, Campgrounds  (password)");
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - Psychic Hot Potato, Campgrounds  (password)");
     room.mode.clear();
     room.level.clear();
     room.has_password = false;
@@ -2033,7 +2033,7 @@ void test_online_filter() {
     };
     room("CAMP-101", 2, "coop", "CAMA", "0", "Camp Friends");
     room("MILK-202", 8, "hide_and_seek", "MMI1", "0", "Full Milkman");
-    room("LOCK-303", 5, "tag", "CAMA", "1", "Locked Tag");
+    room("LOCK-303", 5, "hot_potato", "CAMA", "1", "Locked Room");
     {
         // Changing the server while its rooms are loading doesn't show them as the new server's.
         Player p(cfg);
@@ -2082,7 +2082,7 @@ void test_online_filter() {
         // Most players first
         PSY_CHECK(p.list.items[1].rfind("Full Milkman - Hide & Seek, Milkman Conspiracy", 0) == 0);
         PSY_CHECK(p.list.shortcuts[1] == "FULL");
-        PSY_CHECK(p.list.items[2] == "Locked Tag - Psychic Tag, Campgrounds  (password)");
+        PSY_CHECK(p.list.items[2] == "Locked Room - Psychic Hot Potato, Campgrounds  (password)");
         PSY_CHECK(p.list.items[3].rfind("Camp Friends", 0) == 0);
 
         const auto selected = [&] { return p.list.items[static_cast<std::size_t>(p.list.selected_index)]; };

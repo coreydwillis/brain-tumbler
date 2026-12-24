@@ -43,31 +43,25 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
 - The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
-- Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**.
+- Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**. Everyone hears it when only one Hider is left.
+- **Censors:** turn on **Seekers Look Like Censors** (`hide_censors`) and everyone who seeks turns into a Censor until the round ends. With caught Hiders joining the Seekers and a 5-second countdown, it's a growing swarm with hardly any hiding.
 
-### 3. Psychic Tag (`tag`)
-- Hot-potato tag match with a 3-second tag-back shield and glowing red seeker aura.
-- Safe players earn **+10 pts every 2s**; tagging another player awards **+25 pts** and transfers "It".
-
-### 4. Figment Hunt (`figment_hunt`)
+### 3. Figment Hunt (`figment_hunt`)
 - Collectible point race (first to 200 pts or highest score when timer ends): **Figments +10**, **First Find +15**, **PSI Cards / Vaults / Baggage +25**.
 - Items stay collected, so each new round moves to another of the 17 maps with figments. All of them come up before any repeats. `/modeset hunt_maps 0` stays on the same map. The first round is played wherever the host starts it.
 
-### 5. King of the Mind (`king_of_the_mind` / `koth`)
+### 4. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
-- Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
+- Hold the beacon on your own (`<= 2.8m`) to score **+10 pts/s**. While players from different sides share it, nobody scores.
+- **Shove them out:** punches, slams and PSI powers push other players without hurting them. The host's own PvP setting comes back after the round.
+- Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 
-### 6. Mental Race (`mental_race` / `race`)
+### 5. Mental Race (`mental_race` / `race`)
 - Everyone is moved to a shared start line where the host stands and held there for a 3-2-1-GO countdown, which begins once all players have loaded (or after 20 seconds). The round clock starts at GO.
 - A 5-checkpoint course placed on real spots across the map, in the order that makes the shortest run. Maps without enough known spots get a loop around the players. Each player's next checkpoint is shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
 - Clearing each checkpoint awards **+25 pts** (`PsiCard` sound); first player to finish all 5 checkpoints wins with a **+100 pt** finish bonus.
 
-### 7. Censor Infection (`infection`)
-- One rotating player starts as the **Alpha Censor** (morphs into the Censor character with a red psychic aura and `CensorScream` cue) while everyone else starts as a **Psychonaut Survivor** earning **+15 pts every 3s**.
-- Touching a Survivor converts them into a Censor (**+100 pts** to the tagger, with **DOUBLE INFECT!**, **UNSTOPPABLE CENSOR!**, and **LAST SURVIVOR!** announcements).
-- Survivors who outlast the host's round timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
-
-### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
+### 6. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
 - Boss Rush always plays the scenes in the boss levels, even with **Story Cutscenes** off, because they bring in the bosses and start the fights. Each player can skip them with the game's own skip button.
@@ -75,12 +69,14 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. The host takes that player's word for it, because the boss only runs in their game. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires beating every boss in the run.
 - The host can choose the bosses, how many there are and shared lives in the [mode settings](#mode-settings). The five best times for each set of bosses are kept in `boss-rush-times.txt`, next to the co-op saves on the host's computer. `/bossbest` shows them.
 
-### 9. Psychic Crown Keep-Away (`keep_away`)
+### 7. Psychic Crown (`keep_away` / `crown`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
-- Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+10 pts/s** while evading rivals.
-- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**. If the holder leaves or disconnects, the crown drops right where they stood. The host chooses the score goal, which defaults to **200 points**.
+- Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+5 pts/s** while evading rivals.
+- **Taking it:** touch the holder (`<= 1.55m`), once their **2.5-second steal shield** is over, or knock them out. A knockout gives the crown to whoever landed the last hit in the past 8 seconds. If nobody did, or the holder leaves, it drops where they stood. PvP is on during the round, and the host's own setting comes back after it.
+- **It gets more valuable:** whoever takes the crown gets **25 pts**, plus 15 for every 10 seconds the holder had it (`crown_step`), up to **150**. The panel shows what it's worth.
+- The host chooses the score goal, which defaults to **200 points**.
 
-### 10. Floor Is Lava (`floor_is_lava` / `lava`)
+### 8. Floor Is Lava (`floor_is_lava` / `lava`)
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts. Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
 - A red sheet shows how high the lava is. It is faint between waves, when it rises to the height of the next one, and bright while it can eliminate you.
 - Anyone below the lava during a wave is out. Surviving a wave gives **+30 pts**, and the last Psychonaut standing wins **+150 pts**. If the lava takes everyone who is left at once, whoever was highest wins.
@@ -88,37 +84,34 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **It fits the map:** the lava rises in even steps and stops just under the highest place players can get to, with about a quarter of the round left. The host's game judges that from the highest collectible within 80 m. If someone stands somewhere higher, the lava follows, and it remembers that place for later rounds with the same gravity, speed and size, until the session ends. With nothing to go by, such as on a dedicated server, it stops 4.6 m up until someone climbs higher.
 - **Knock players in:** punches, slams and PSI powers push other players back without hurting them. Knocking someone into the lava gives **+40 pts**. The host's own PvP setting comes back after the round.
 
-### 11. Psychic Freeze Tag (`freeze_tag` / `freeze`)
+### 9. Psychic Freeze Tag (`freeze_tag` / `freeze`)
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
 - **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**). A freeze lasts at least 1.5 seconds, so two Runners standing together can't undo it at once.
 - Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner is still free in the arena when the round timer expires.
 
-### 12. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
+### 10. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
 - One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
 - Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**.
 - When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder. Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win.
 
-### 13. Psychic Bounty Hunt (`bounty_hunt` / `bounty`)
-- One rotating player is marked **MOST WANTED** with a glowing red 3D aura and a pulsing red `WANTED` radar warning triangle.
-- The Most Wanted bounty starts at **50 PTS** and escalates by **+15 PTS every 10 seconds** they stay alive (up to **150 PTS**), while the Most Wanted player earns **+5 PTS every 5 seconds** of survival (and unlocks the **Untouchable** Merit Badge at a 30s streak!).
-- Friendly Fire auto-enables during active rounds (and restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter. A knockout pays whoever landed the last hit. If the host can't tell who did, it pays the nearest hunter within 16 m, or nobody. First to the host's score goal (100 to 1000 PTS) wins, or the highest score when the host's round time (45 to 360 s) runs out.
-
-### 14. Psychic Battle Royale (`battle_royale` / `br`)
+### 11. Psychic Battle Royale (`battle_royale` / `br`)
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
 - **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take **Psychic Storm** damage every 2 seconds, and anyone who stays outside for 30 seconds is out, while Friendly Fire PvP is live across the map.
 - **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. A knockout gives **+40 pts** to the player who landed the last hit, if it was in the last 8 seconds and the host saw them attack nearby. Players on 1.6.0 or older don't report hits, so knocking them out gives no points. The **Last Mind Standing** wins **+150 PTS** + Win. If time runs out, the best score among the players still in wins. The next round starts by itself.
+- **Hits instead of health:** set **Hits Until You're Out** (`br_hits`) to 3 and everyone is out after three hits, for a game of dodgeball in a shrinking ring. Hits push but don't hurt, and each gives **+10 pts**. A hit counts if the host saw the attacker attack nearby, and not within 1.5 seconds of the last one. The storm still hurts.
+- **Teams:** with **Red and Blue Teams** (`br_teams`), the round is over when one side has nobody left. If time runs out, the side with more players left wins, then the one with more points.
 
-### 15. Free-Roam Hangout (`freeroam` / `hangout`)
+### 12. Free-Roam Hangout (`freeroam` / `hangout`)
 - A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and a peaceful world: enemies don't attack, harmless animals can't be hurt, and dangerous animals leave you alone. If you host with different settings in **Rules** or `psycoopdx.ini`, yours are used. Switching to another mode puts the normal rules back.
 - Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
-### 16. Capture the Brain (`capture_brain` / `brain`)
+### 13. Capture the Brain (`capture_brain` / `brain`)
 - Always red against blue. Each team has a brain in a jar, about 45 m apart when the map has room, and everyone starts next to their own.
 - Walk up to the other team's jar to take their brain, then carry it to your own jar. The first team to 3 wins (`brain_goal`), or the one with the most when time runs out.
 - Touch a thief to stop them, and the brain goes straight home. They get a 2-second head start first. A thief who's knocked out drops the brain. Their team can pick it up again, yours can send it home by touching it, and after 15 seconds it goes back by itself.
 - Friendly fire is on during the round, but teammates can't hurt each other. The radar and the markers in the world show where to go: the brain to take, your jar when you have it, and your own brain when it's gone.
 
-### 17. Scavenger Hunt (`scavenger_hunt` / `scavenger`)
+### 14. Scavenger Hunt (`scavenger_hunt` / `scavenger`)
 - 16 items are spread over the Kids' Cabins, Campgrounds, Lodge, GPC & Wilderness, Reception, Boathouse, Sasha's Lab and Asylum Grounds, two on each. The first player to find them all wins. `scav_items` sets a shorter list.
 - Everyone finds their own. Taking an item leaves it there for the others.
 - You can move between those eight maps on foot, or with `/goto <map>` and the world list in the `F2` menu. The rest of the game is closed until the round ends.
@@ -126,22 +119,17 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - The items are thought bubbles this mode puts on the map, in the same places for everyone. They aren't the ones from Ford's scavenger hunt, so your story save doesn't matter and doesn't change.
 - It's not in the Party Playlist, because it takes a while.
 
-### 18. Psi-Ball Dodgeball (`dodgeball` / `dodge`)
-- Hit the others with PSI Blasts, Telekinesis throws and punches. After 3 hits (`dodge_lives`) you're out. The last team standing wins, or whoever has the most hits left when time runs out.
-- It's red against blue. Turn that off (`dodge_teams`) to play everyone against everyone.
-- A hit gives **10 pts**. It counts if the host saw the attacker attack nearby, and not within 1.5 seconds of the last one. Throwing something with Telekinesis counts like a blast: it hits whoever is in front of the thrower, up to 9.5 m away.
-
 ### Starting and Finishing Rounds
 - **Starting:** the host presses `F10` (`⌥0` on macOS) or picks **Start Round** in the `F2` menu. Rounds don't start just because someone joined. To have them start by themselves, set **Start a Round** to a number of players (`/autostart 4`). Once that many are in the game, the round starts 10 seconds later. A round also starts once everyone is ready (`/ready`). On a [dedicated server](dedicated-server.md) and with the Party Playlist on, rounds start by themselves with 2 players.
 - **Losing all your health:** it works the same way in every mode with rounds. Your character dies, turns into a glowing figment, and comes back after about 5 seconds with full health, where you last stood. Until then you can't tag, score or carry anything. It doesn't cost a life. In Battle Royale it puts you out of the round instead. In Boss Rush and Co-op a teammate can revive you. Drowning and falling out of the map still work the game's own way.
-- **Being out:** in modes that put players out (Floor Is Lava, Hot Potato, Battle Royale, Dodgeball, classic Hide & Seek, and modes from mods that do), you die the same way, and then fly around as a figment until the round is over. Move as usual, and look up or down to climb or dive. You fly about as fast as you run. Nothing can hurt you, and you can't hurt anyone. `/spectate` still follows another player. A Seeker can't see figments, because one could give away a hiding place. In Freeze Tag, players who are caught stay frozen where they are, because teammates have to reach them.
+- **Being out:** in modes that put players out (Floor Is Lava, Hot Potato, Battle Royale, classic Hide & Seek, and modes from mods that do), you die the same way, and then fly around as a figment until the round is over. Move as usual, and look up or down to climb or dive. You fly about as fast as you run. Nothing can hurt you, and you can't hurt anyone. `/spectate` still follows another player. A Seeker can't see figments, because one could give away a hiding place. In Freeze Tag, players who are caught stay frozen where they are, because teammates have to reach them.
 - **The winner:** whoever won cheers and then dances, and can move at any time to stop. Nobody can be hurt between rounds. Everyone who's out sees **BACK IN 7** count down, then returns with full health to the last place they stood. Teammates of the winners come back right away to celebrate.
 - **The break:** the next round starts 30 seconds after the last one. The host can change that with **Break Between Rounds** or `/roundbreak` (10 to 120 seconds), or choose to start each round by hand (`/roundbreak off`). After Boss Rush, the host always starts the next run.
 - **Talking to characters:** nobody can start a conversation with a character in these modes, because it would take over their camera and controls. Co-op, Free-Roam Hangout, Boss Rush and modes from mods keep conversations.
-- **Results:** when a round ends, the scoreboard shows the podium, the MVP, who held the crown or bomb (or was IT or Most Wanted) the longest, who ran the most, and what fits the mode: the most finds, passes, knockouts, bounties or steals, the closest escape from the lava, or how long each boss took. `/lastround` shows them again.
+- **Results:** when a round ends, the scoreboard shows the podium, the MVP, who held the crown or bomb the longest, who ran the most, and what fits the mode: the most finds, passes, knockouts or steals, the closest escape from the lava, or how long each boss took. `/lastround` shows them again.
 - **Ready early:** between rounds, the next one starts as soon as everyone is ready (`/ready`, or **I'm Ready** in the `F2` menu). Otherwise it starts when the time runs out.
 - **Matches:** `/firstto 5` plays until someone has won 5 rounds (2 to 10, or `off`). Turning it on sets everyone's wins to 0. After a match is won, the next round starts a new one.
-- **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found or infected.
+- **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found.
 
 ### Mode Settings
 The host can change these with `/modeset <name> <value>` or on the **Match** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back. Changes made in a game last until it ends.
@@ -158,11 +146,10 @@ To keep a setting, change it before hosting in **Host > Rules**.
 | `lava_time` | Floor Is Lava | Seconds the lava stays | 5 | 3 to 15 |
 | `zone_start` | Battle Royale | Safe zone size at the start | 2800 | 1000 to 6000 |
 | `zone_end` | Battle Royale | Safe zone size at the end | 260 | 150 to 900 |
-| `bounty_step` | Bounty Hunt | Points the bounty gains every 10 seconds | 15 | 0 to 50 |
+| `crown_step` | Psychic Crown | Points the crown gains every 10 seconds someone holds it | 15 | 0 to 50 |
 | `hunt_maps` | Figment Hunt | Whether each new round moves to another map (1 is on, 0 is off) | 1 | 0 or 1 |
 | `potato_pass` | Hot Potato | How close you have to be to pass the bomb | 145 | 80 to 300 |
 | `race_laps` | Mental Race | Laps around the course. The time limit grows with them | 1 | 1 to 5 |
-| `infect_late` | Censor Infection | Whether late joiners become Censors (0 makes them wait for the next round) | 1 | 0 or 1 |
 | `boss_count` | Boss Rush | How many bosses a run has, picked at random from the ones that are on | 7 | 1 to 7 |
 | `boss_lives` | Boss Rush | Lives the team shares. Each knockout takes one, and the run ends when they're gone (0 is unlimited) | 0 | 0 to 15 |
 | `boss_linda`, `boss_tank`, `boss_kochamara`, `boss_den_mother`, `boss_jasper`, `boss_odio`, `boss_butcher` | Boss Rush | Whether that boss can come up | 1 | 0 or 1 |
@@ -170,9 +157,9 @@ To keep a setting, change it before hosting in **Host > Rules**.
 | `race_air` | Mental Race | How high the checkpoints float, for a race with Levitation | 0 | 0 to 600 |
 | `brain_goal` | Capture the Brain | Brains a team needs to win | 3 | 1 to 10 |
 | `scav_items` | Scavenger Hunt | Items to find | 16 | 4 to 16 |
-| `dodge_lives` | Dodgeball | Hits until you're out | 3 | 1 to 10 |
-| `dodge_teams` | Dodgeball | Red and blue [teams](#teams) | 1 | 0 or 1 |
-| `koth_teams`, `crown_teams`, `bounty_teams` | King of the Mind, Psychic Crown, Bounty Hunt | Red and blue [teams](#teams) | 0 | 0 or 1 |
+| `br_hits` | Battle Royale | Hits until you're out (0 uses health) | 0 | 0 to 10 |
+| `hide_censors` | Hide & Seek | Whether Seekers look like Censors | 0 | 0 or 1 |
+| `koth_teams`, `crown_teams`, `br_teams` | King of the Mind, Psychic Crown, Battle Royale | Red and blue [teams](#teams) | 0 | 0 or 1 |
 
 Distances are in game units, with 100 to a metre.
 
@@ -184,29 +171,29 @@ They're kept in `arena-spots.txt`, in the same folder as the Co-op saves, one pe
 
 ### Teams
 
-King of the Mind, Psychic Crown and Bounty Hunt can be played in red and blue teams. Turn on **Red and Blue Teams** in the mode's settings. The next round starts in teams. Dodgeball starts in teams unless you turn them off, and Capture the Brain is always played in teams.
+King of the Mind, Psychic Crown and Battle Royale can be played in red and blue teams. Turn on **Red and Blue Teams** in the mode's settings. The next round starts in teams. Capture the Brain is always played in teams.
 
-- A team's points count together. The first team to the target score wins, and everyone on it gets the win.
+- A team's points count together. The first team to the target score wins, or the last one standing in Battle Royale, and everyone on it gets the win.
 - Sides are kept even. To ask for one, use **My Team** in the `F2` menu or `/team red`, `/team blue` or `/team auto`. It counts from the next round. Anyone who joins late goes to the smaller team.
-- Teammates can't hurt each other, steal the crown from each other or claim each other's bounty. On the radar they're red or blue.
+- Teammates can't hurt or push each other, or steal the crown from each other. On the radar they're red or blue.
 - In King of the Mind, teammates in the beacon take turns scoring, so standing there together isn't faster. It does make the beacon harder to take.
 
 ### Game Modes From Mods
 A mod can add its own game modes. They appear in the mode lists with the built-in ones, in **Host a Game** too, and only the host needs the mod. The Party Playlist includes the ones with a time limit when there are enough players. `/playlist skip <id>` leaves one out. See the [Modding API](modding-api.md#game-modes).
 
 ### During a Round
-- **Joining mid-round:** in Floor Is Lava, Hot Potato, Battle Royale and Dodgeball, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor, unless the host turned that off. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
+- **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Hide & Seek they can still hide during the countdown. After that they join as a Seeker, or sit the round out if caught hiders don't become Seekers.
 - **Staying on the map:** during a round everyone stays on the round's map. The game's own exits lead back to it, near where the player was, and `/hub`, `/goto`, `/warp`, `/tp` and portals wait until the round ends. The host's game brings back anyone who is somewhere else. Going to the main menu still works. This covers every mode except Co-op Campaign, Free-Roam Hangout, Boss Rush, which moves between maps, and modes from mods. Scavenger Hunt has eight maps, and you can go anywhere in them. In Hide & Seek, Seekers can still wait on their own map while everyone hides.
-- **Not making it back:** a player who is still away from the arena after 45 seconds is out in Floor Is Lava, Hot Potato, Battle Royale and Dodgeball. In Hide & Seek a hider counts as caught, and in Censor Infection a survivor becomes a Censor. If nobody who chases is left in the arena for 45 seconds in Psychic Tag, Freeze Tag, Hide & Seek or Censor Infection, someone there takes over.
+- **Not making it back:** a player who is still away from the arena after 45 seconds is out in Floor Is Lava, Hot Potato and Battle Royale. In Hide & Seek a hider counts as caught. If nobody who chases is left in the arena for 45 seconds in Freeze Tag or Hide & Seek, someone there takes over.
 - **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
-- **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
+- **Who goes first:** the first seeker, tagger or bomb holder is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
-- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of the whole run. A mutator can't change during a Bounty Hunt, Battle Royale or Floor Is Lava round, which manage PvP themselves.
-- **Round length and score goal:** Bounty Hunt follows the host's round time (45 to 360 s) and score goal (100 to 1000 PTS), and Battle Royale follows the round time (60 to 360 s after the sky drop).
+- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of the whole run. A mutator can't change during a round of a mode that turns PvP on, such as Battle Royale or King of the Mind. Those manage PvP themselves.
+- **Round length:** Battle Royale follows the host's round time (60 to 360 s after the sky drop).
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
 - **Per-Mode & Role 3-Slot PSI Power Loadouts (`/loadout`):** Every mode and role (such as Hide & Seek Hiders getting Invisibility/Levitation/Confusion while Seekers get Clairvoyance/Levitation/PSI-Blast, or Battle Royale fighters getting PSI-Blast/Shield/Levitation) automatically maps its 3 best powers into `RMB`, `E`, and `Q` once per round without overwriting manual remaps mid-round or touching Gated Story Co-op progression.
-- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 18 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
+- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 14 modes (**First Catch**, **Crown Thief**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
 - **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **I'm Ready** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting).
 - **Chaos Mutators (`/chaos`):** sets of silly rules for everyone. The host picks one in the `F2` menu or with `/chaos <number>`:
 
@@ -391,16 +378,15 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
 - `/merits` / `/title <name|next|clear>` - View all 10 Psychic Merit Badges and equip/cycle/clear your synced Roster title badge
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|freeroam|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|bounty_hunt|battle_royale|capture_brain|scavenger_hunt|dodgeball>` - Change lobby gamemode across all 18 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|freeroam|hide_and_seek|figment_hunt|koth|race|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|battle_royale|capture_brain|scavenger_hunt>` - Change lobby gamemode across all 14 modes (Host; broadcasts a synced objective briefing and chime to all players)
 - `/brstart [world] [seconds]` (aliases `/battleroyale`, `/br`, `/royale`) - Start a Psychic Battle Royale sky-drop survival round (Host)
 - `/hangout` (alias `/chill`) - Switch to Free-Roam Hangout open sandbox mode (Host)
 - `/loadout` (aliases `/powers`, `/kit`) - Re-equip the recommended 3-slot PSI power kit (`RMB`, `E`, `Q`) for the active mode and role
-- `/bountystart [world] [seconds] [goal]` (aliases `/bounty`, `/bountyhunt`) - Start a Psychic Bounty Hunt round (Host)
 - `/potatostart [world] [fuse_sec]` (aliases `/hotpotato`, `/bombstart`) - Start a Psychic Hot Potato bomb-passing elimination round (Host)
 - `/freezestart [world] [seconds]` - Start a Psychic Freeze Tag round (Host)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
-- `/brainstart [world]`, `/dodgestart [world]`, `/scavengerstart` - Start a Capture the Brain, Dodgeball or Scavenger Hunt round (Host)
-- `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
+- `/brainstart [world]`, `/scavengerstart` - Start a Capture the Brain or Scavenger Hunt round (Host)
+- `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown round (Host)
 - `/chaos [number] [number]` (alias `/mutator`) - Turn on the next Chaos Mutator, or the ones you name. `/chaos list` shows them, `/chaos off` goes back to normal rules, and `/chaos vote` lets everyone pick after each round (Host)
 - `/pick <number>` - Pick the next round's chaos rules while there's a vote
 - `/bossbest` - Show the best Boss Rush times for the bosses picked now (Host)
@@ -435,7 +421,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/rules` - [Read the rules](in-game-menu.md#reading-the-rules) the host has set
 - `/rules show` - Show everyone the rules pop-up (Host)
 - `/rules popup <on|off>` - Show it by itself when players join or the rules change (Host)
-- `/hidestart [world]` / `/tagstart [world]` / `/huntstart [world]` / `/kothstart [world]` / `/racestart [world]` / `/infectstart [world]` - Start competitive rounds using friendly names or codes (Host; auto-reanchors beacons on arena change and ends with a Top-3 Podium summary)
+- `/hidestart [world]` / `/huntstart [world]` / `/kothstart [world]` / `/racestart [world]` - Start competitive rounds using friendly names or codes (Host; auto-reanchors beacons on arena change and ends with a Top-3 Podium summary)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
 - `/cutscenes [on|off]` - Toggle Story Co-op vs Open-World cutscene skipping (Host)

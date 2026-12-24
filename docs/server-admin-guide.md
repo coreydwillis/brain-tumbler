@@ -10,7 +10,7 @@ Type these in the in-game chat box (`F3` or `/`; on macOS, `⌥3` or `/`).
 
 ### Gamemodes & Playlists (Host Only)
 
-- `/mode <name>`: Switch gamemode (for example: `coop`, `freeroam`, `hideseek`, `hunt`, `koth`, `race`, `infection`, `bossrush`, `crown`, `lava`, `freeze`, `potato`, `bounty`, `br`).
+- `/mode <name>`: Switch gamemode (for example: `coop`, `freeroam`, `hideseek`, `hunt`, `koth`, `race`, `bossrush`, `crown`, `lava`, `freeze`, `potato`, `br`).
 - `/playlist on`: Auto-rotate through party gamemodes between rounds.
 - `/playlist chaos`: Auto-rotate party modes with random chaos mutators enabled.
 - `/playlist off`: Stop automatic mode rotation.

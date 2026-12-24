@@ -9,7 +9,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -105,13 +104,11 @@ struct Room {
 };
 
 void test_text() {
-    // The mode threads are folding these four into other modes, so they only have their one-line description
-    const std::set<std::string> no_text = {"tag", "infection", "bounty_hunt", "dodgeball"};
     for (const auto& m : GameModeManager::builtin_modes()) {
         CoopConfig cfg;
         cfg.gamemode = m.id;
         for (const auto& def : GameModeManager::mode_settings()) cfg.mode_settings[def.key] = def.standard;
-        if (!no_text.count(m.id)) REQUIRE(how_to_play(cfg).size() >= 2);
+        REQUIRE(how_to_play(cfg).size() >= 2);
         // Also with every setting at its ends, as the longest lines come from there
         for (const bool most : {false, true}) {
             for (const auto& def : GameModeManager::mode_settings()) cfg.mode_settings[def.key] = most ? def.max : def.min;
@@ -132,7 +129,7 @@ void test_text() {
     REQUIRE(all.find("First to 300 points wins, or the most after 1:30.") != std::string::npos);
     REQUIRE(all.find("every 45 seconds") != std::string::npos && all.find("Red plays against blue") != std::string::npos);
     cfg.mode_settings["koth_teams"] = 0.0f;
-    REQUIRE(how_to_play(cfg).size() == 4);
+    REQUIRE(how_to_play(cfg).size() == 5);
 
     REQUIRE((wrap_rules_text("one two  three", 7) == std::vector<std::string>{"one two", "three"}));
     REQUIRE(wrap_rules_text("", 7).empty());
@@ -202,16 +199,16 @@ void test_guest_reads_the_rules() {
     REQUIRE((room.guest.menu.tabs == std::vector<std::string>{"HOW TO PLAY", "CHANGED", "THIS MODE", "EVERYONE"}));
     room.press(room.guest, &OverlayKeySnapshot::right);
     REQUIRE(room.guest.value("Gravity") == "Moon" && room.guest.value("Player Size") == "160%");
-    REQUIRE(room.guest.value("Friendly Fire") == "-"); // not changed
+    REQUIRE(room.guest.value("Friendly Fire") == "-"); // it comes with this mode's rounds
     room.press(room.guest, &OverlayKeySnapshot::right);
     REQUIRE(room.guest.value("Beacon Moves Every") == "60s" && room.guest.value("Red and Blue Teams") == "OFF");
     room.press(room.guest, &OverlayKeySnapshot::right);
-    REQUIRE(room.guest.value("Friendly Fire") == "OFF" && room.guest.value("Gravity") == "Moon");
+    REQUIRE(room.guest.value("Friendly Fire") == "ON" && room.guest.value("Gravity") == "Moon");
     REQUIRE(room.guest.value("Always-On Host") == "-" && room.guest.value("Rules Pop-Up") == "-");
     // It follows the host while it's open
-    room.host.net.set_friendly_fire(true, &room.host.game);
+    room.host.net.set_friendly_fire(false, &room.host.game);
     room.run(0.5f);
-    REQUIRE(room.guest.value("Friendly Fire") == "ON");
+    REQUIRE(room.guest.value("Friendly Fire") == "OFF");
     room.press(room.guest, &OverlayKeySnapshot::escape);
     REQUIRE(room.guest.menu.open && room.guest.menu.title.rfind("MULTIPLAYER", 0) == 0);
     room.press(room.guest, &OverlayKeySnapshot::escape);
@@ -223,6 +220,20 @@ void test_guest_reads_the_rules() {
     REQUIRE(room.guest.menu.title == "RULES  |  King of the Mind");
     room.press(room.guest, &OverlayKeySnapshot::escape);
     REQUIRE(!room.guest.menu.open);
+}
+
+// Friendly fire that a mode turns on for its rounds isn't something the host changed
+void test_round_friendly_fire() {
+    for (const char* mode : {"lava", "br", "brain", "koth", "crown"}) {
+        Room room;
+        REQUIRE(room.host.gm.handle_chat_command(room.host.net, &room.host.game, std::string("/mode ") + mode));
+        REQUIRE(room.host.gm.start_active_mode_round(room.host.net, &room.host.game));
+        room.run(0.5f);
+        for (int i = 0; i < 15 && !room.guest.net.friendly_fire(); ++i) room.run(1.0f); // Battle Royale waits for the sky drop
+        REQUIRE(room.guest.net.friendly_fire());
+        const CoopConfig cfg = rules_in_use(room.guest.net, room.guest.gm);
+        REQUIRE(normal_rules(cfg).friendly_fire);
+    }
 }
 
 void test_host_choices() {
@@ -298,6 +309,7 @@ void test_mod_mode() {
 int main() {
     test_text();
     test_guest_reads_the_rules();
+    test_round_friendly_fire();
     test_host_choices();
     test_mod_mode();
     std::puts("game rules: all passed");

@@ -27,7 +27,7 @@ class TestHosting(IsolatedHome, unittest.TestCase):
 
     def test_saved_without_the_password(self) -> None:
         setup = hosting.defaults()
-        hosting.set_mode(setup, "tag")
+        hosting.set_mode(setup, "freeze_tag")
         setup["rules"]["gravity_pct"] = 50
         setup["room_code"] = "CAMP-RAZ"
         hosting.save(setup)
@@ -52,7 +52,7 @@ class TestHosting(IsolatedHome, unittest.TestCase):
     def test_mode_change_moves_untouched_rules(self) -> None:
         setup = hosting.defaults()
         setup["rules"]["attack_passive_animals"] = True
-        hosting.set_mode(setup, "tag")
+        hosting.set_mode(setup, "freeze_tag")
         self.assertTrue(setup["rules"]["enemies_attack"])
         hosting.set_mode(setup, "freeroam")
         self.assertFalse(setup["rules"]["enemies_attack"])

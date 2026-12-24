@@ -72,7 +72,6 @@ inline CoopConfig rules_in_use(const CoopNetworkManager& net, const GameModeMana
     cfg.caught_join_seekers = host.rules.caught_join_seekers;
     cfg.initial_seekers = host.rules.initial_seekers;
     cfg.seeker_start_map = host.rules.seeker_start_map;
-    cfg.tag_shield_sec = static_cast<int>(host.rules.tag_shield_sec);
     cfg.score_goal = static_cast<int>(host.rules.score_goal);
     cfg.auto_start_players = host.rules.auto_start_players;
     cfg.round_break_sec = host.rules.round_break_sec;
@@ -125,7 +124,7 @@ inline CoopConfig normal_rules(const CoopConfig& in_use) {
     normal.gamemode = in_use.gamemode;
     reset_rules(normal, in_use.gamemode);
     // These modes turn friendly fire on for each round and put it back after
-    for (const char* id : {"floor_is_lava", "battle_royale", "capture_brain", "bounty_hunt", "dodgeball"}) {
+    for (const char* id : {"floor_is_lava", "battle_royale", "capture_brain", "king_of_the_mind", "keep_away"}) {
         if (in_use.gamemode == id) normal.friendly_fire = in_use.friendly_fire;
     }
     return normal;
@@ -181,6 +180,7 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "Seekers catch hiders by touching them.",
                cfg.caught_join_seekers ? "Caught hiders become Seekers." : "Caught hiders are out until the next round.",
                "Seekers win by catching everyone within " + time + "."};
+        if (set("hide_censors") > 0.5f) out.push_back("Seekers look like Censors.");
         if (set("hide_sight") > 0.0f) {
             out.push_back("Every " + num("hide_sight") + " seconds, Seekers see where a random hider is.");
         }
@@ -190,7 +190,8 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
         if (set("hunt_maps") > 0.5f) out.push_back("Each new round moves to a random map.");
     } else if (mode == "king_of_the_mind") {
         out = {"Stand in the golden beacon to score.",
-               "If a rival stands in it too, you both score less.",
+               "If a rival stands in it too, nobody scores.",
+               "Hits push other players but don't hurt, so shove them out.",
                "It moves every " + num("koth_move") + " seconds. Follow the radar.", goal};
         if (set("koth_teams") > 0.5f) out.push_back(teams);
     } else if (mode == "mental_race") {
@@ -202,8 +203,10 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
         if (set("race_air") >= 1.0f) out.push_back("The checkpoints float. Levitation helps you reach them.");
     } else if (mode == "keep_away") {
         out = {"Touch the crown to take it. You score while you hold it.",
-               "Touch whoever has it to steal it.",
-               "Right after a steal, it's safe for a moment.", goal};
+               "Touch whoever has it to steal it, or knock them out.",
+               "Right after a steal, it's safe for a moment."};
+        if (set("crown_step") > 0.0f) out.push_back("Stealing it pays more the longer they've had it.");
+        out.push_back(goal);
         if (set("crown_teams") > 0.5f) out.push_back(teams);
     } else if (mode == "floor_is_lava") {
         out = {"Lava rises in waves. Get up high before each one.",
@@ -222,10 +225,17 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "The first fuse is " + num("potato_fuse") + " seconds" + (set("potato_shrink") > 0.0f ? ", and they get shorter." : "."),
                "The last one standing wins."};
     } else if (mode == "battle_royale") {
+        const int hits = static_cast<int>(set("br_hits"));
         out = {"You drop in from the sky. Steer to where you want to land.",
-               "Fight the others. If you're knocked out, you're out.",
-               "Stay in the golden zone. It shrinks, and outside it hurts.",
-               "The last one standing wins."};
+               hits == 0   ? std::string("Fight the others. If you're knocked out, you're out.")
+               : hits == 1 ? std::string("One hit puts you out. Hits don't hurt.")
+                           : std::to_string(hits) + " hits put you out. Hits don't hurt.",
+               "Stay in the golden zone. It shrinks, and outside it hurts."};
+        if (set("br_teams") > 0.5f) {
+            out.push_back("Red plays against blue. The last team standing wins.");
+        } else {
+            out.push_back("The last one standing wins.");
+        }
     } else if (mode == "capture_brain") {
         const int brains = static_cast<int>(set("brain_goal"));
         out = {"Red plays against blue. Each team has a brain in a jar.",
