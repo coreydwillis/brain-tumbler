@@ -423,6 +423,7 @@ public:
             host(cfg_, adapter);
             if (state_ == State::Idle) { // it couldn't, so show why where it can be changed
                 panel_ = host_panel_ = Panel::Host;
+                read_stories();
                 selected_ = 0;
             }
         }
@@ -506,11 +507,11 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, HostStart, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
+    enum class Panel { None, HostStart, Stories, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
     enum class Action {
-        QuickCoop, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
+        QuickCoop, PickStory, OpenStories, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepMenuPlayers, StepUiScale, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
         InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
@@ -546,6 +547,7 @@ private:
         error_.clear();
         release_keys_ = true;
         if (panel_ == Panel::JoinOnline) reset_online_list();
+        if (panel_ == Panel::HostStart) read_stories();
         adapter.play_sound_cue("MenuPopup");
     }
 
@@ -599,6 +601,32 @@ private:
         return cfg_.server_name.empty() ? cfg_.player_name + "'s Lobby" : cfg_.server_name;
     }
 
+    // The save slots. Read when a Host panel opens, not on every frame.
+    void read_stories() { stories_ = CoopSaveStore::stories(CoopSaveStore::default_saves_dir()); }
+    static std::string story_text(const CoopStory& story) {
+        if (story.state == CoopStory::State::Empty) return "Empty";
+        if (story.state == CoopStory::State::Unreadable) return "Can't Be Read";
+        return WorldRegistry::friendly_name(story.last_level) + ", Rank " + std::to_string(story.psi_rank);
+    }
+    // The slot Advanced uses, with what's in it
+    std::string save_slot_text() const {
+        if (cfg_.coop_save_slot == "none") return "Don't Save";
+        const bool latest = cfg_.coop_save_slot.empty();
+        const std::string slot = latest ? CoopSaveStore::latest_slot(stories_) : cfg_.coop_save_slot;
+        std::string text = CoopSaveStore::slot_name(slot);
+        for (const CoopStory& story : stories_) {
+            if (story.slot == slot) text += ", " + story_text(story);
+        }
+        if (slot.empty()) return "No Slot Is Free"; // none of them can be read
+        return latest ? "Latest (" + text + ")" : text;
+    }
+    static const MenuRule& save_slot_rule() {
+        static const MenuRule& rule = *std::find_if(menu_rules().begin(), menu_rules().end(), [](const MenuRule& r) {
+            return r.text == &CoopConfig::coop_save_slot;
+        });
+        return rule;
+    }
+
     std::vector<Row> rows() const {
         std::vector<Row> out;
         if (panel_ == Panel::HostStart) {
@@ -610,6 +638,15 @@ private:
             }
             out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
             out.push_back({"Help", "", Action::OpenHelp});
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Stories) {
+            for (std::size_t i = 0; i < stories_.size(); ++i) {
+                const CoopStory& story = stories_[i];
+                std::string badge = story.state == CoopStory::State::Empty ? "NEW STORY"
+                                                                           : upper_copy(CoopSaveStore::ago(story.saved_at, CoopSaveStore::now_epoch()));
+                out.push_back({CoopSaveStore::slot_name(story.slot) + ": " + story_text(story), badge, Action::PickStory, i});
+            }
+            out.push_back({"Play Without Saving", "", Action::PickStory, stories_.size()});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::HostMode) {
             out.push_back({"Start Hosting", "", Action::StartQuick});
@@ -637,6 +674,7 @@ private:
                 out.push_back({"Start In: " + WorldRegistry::builtins()[world_index(cfg_.start_level)].display_name, "< >",
                                Action::CycleWorld});
             }
+            if (story_mode()) out.push_back({"Save Slot: " + save_slot_text(), "< >", Action::OpenStories});
             if (story_mode()) out.push_back({"Story Cutscenes", cfg_.keep_cutscenes ? "ON" : "OFF", Action::ToggleStory});
             out.push_back({"Rules", "", Action::OpenRules});
             if (!cfg_.relay_host.empty()) {
@@ -670,6 +708,7 @@ private:
             const std::string& mode = picked_mode().id;
             const auto& all = menu_rules();
             for (std::size_t i = 0; i < all.size(); ++i) {
+                if (&all[i] == &save_slot_rule()) continue; // it's in Advanced itself
                 if (rule_applies(all[i], mode)) out.push_back({all[i].label, rule_shown(all[i], cfg_), Action::StepRule, i});
             }
             out.push_back({"Back", "", Action::Back});
@@ -789,7 +828,12 @@ private:
         const bool right = pressed(keys.nav_right(), prev_.nav_right());
         const bool favorite = pressed(keys.letters['f' - 'a'], prev_.letters['f' - 'a']) || (keys.pad & ~prev_.pad & kPadY) != 0;
         const Row& row = list[static_cast<std::size_t>(selected_)];
-        if ((back || (confirm && row.action == Action::Back)) &&
+        const bool erase = pressed(keys.letters['x' - 'a'], prev_.letters['x' - 'a']) || (keys.pad & ~prev_.pad & kPadX) != 0;
+        if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Stories) {
+            back_to_host(adapter, host_panel_ == Panel::Host ? Action::OpenStories : Action::QuickCoop);
+        } else if (erase && row.action == Action::PickStory) {
+            erase_story(row.index, adapter);
+        } else if ((back || (confirm && row.action == Action::Back)) &&
             (panel_ == Panel::Rules || panel_ == Panel::Modes || panel_ == Panel::Worlds)) {
             const Action target = panel_ == Panel::Modes ? (host_panel_ == Panel::HostStart ? Action::OpenModes : Action::CycleMode)
                                 : (panel_ == Panel::Worlds ? Action::CycleWorld : Action::OpenRules);
@@ -809,6 +853,7 @@ private:
             leave_panel(adapter);
         } else if (up || down) {
             selected_ = (selected_ + (down ? 1 : total - 1)) % total;
+            erase_asked_ = false;
             error_.clear();
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (favorite && row.action == Action::JoinOnline) {
@@ -841,7 +886,7 @@ private:
     }
 
     static bool changes_with_arrows(Action a) {
-        return a == Action::CycleMode || a == Action::CycleWorld || a == Action::ToggleStory ||
+        return a == Action::CycleMode || a == Action::CycleWorld || a == Action::OpenStories || a == Action::ToggleStory ||
                a == Action::CycleWho || a == Action::ToggleInvitePassword;
     }
 
@@ -907,6 +952,8 @@ private:
             const auto& worlds = WorldRegistry::builtins();
             const std::size_t n = worlds.size();
             cfg_.start_level = worlds[(world_index(cfg_.start_level) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].code;
+        } else if (action == Action::OpenStories) {
+            step_rule(save_slot_rule(), cfg_, step);
         } else if (action == Action::ToggleStory) {
             cfg_.keep_cutscenes = !cfg_.keep_cutscenes;
         } else if (action == Action::ToggleInvitePassword) {
@@ -1224,13 +1271,18 @@ private:
             host(cfg_, adapter);
             return;
         case Action::QuickCoop:
-            host(quick_setup("coop"), adapter);
+        case Action::OpenStories:
+            open_stories();
+            break;
+        case Action::PickStory:
+            pick_story(row.index, adapter);
             return;
         case Action::StartQuick:
             host(quick_setup(picked_mode().id), adapter);
             return;
         case Action::OpenAdvanced:
             panel_ = host_panel_ = Panel::Host;
+            read_stories();
             selected_ = 0;
             error_.clear();
             break;
@@ -1514,6 +1566,67 @@ private:
         cfg.host_migration = cfg_.host_migration;
         cfg.rules_popup = cfg_.rules_popup;
         return cfg;
+    }
+
+    void open_stories() {
+        read_stories();
+        panel_ = Panel::Stories;
+        const std::string slot = host_panel_ == Panel::Host && !cfg_.coop_save_slot.empty()
+                                     ? cfg_.coop_save_slot
+                                     : CoopSaveStore::latest_slot(stories_);
+        selected_ = slot == "none" ? static_cast<int>(stories_.size()) : 0;
+        for (std::size_t i = 0; i < stories_.size(); ++i) {
+            if (stories_[i].slot == slot) selected_ = static_cast<int>(i);
+        }
+        erase_asked_ = false;
+        error_.clear();
+    }
+
+    // From Play Co-op this starts the game. From Advanced it only sets the slot. The one after the slots is no slot.
+    void pick_story(std::size_t i, EngineAdapter& adapter) {
+        if (i < stories_.size() && stories_[i].state == CoopStory::State::Unreadable) {
+            error_ = "This version can't read that story. Pick another slot, or press X to erase it.";
+            adapter.play_sound_cue("AlertDefault");
+            return;
+        }
+        const std::string slot = i < stories_.size() ? stories_[i].slot : "none";
+        if (host_panel_ == Panel::Host) {
+            cfg_.coop_save_slot = slot;
+            save_choices();
+            back_to_host(adapter, Action::OpenStories, "MenuSelect");
+            return;
+        }
+        CoopConfig cfg = quick_setup("coop");
+        cfg.coop_save_slot = slot;
+        host(cfg, adapter);
+    }
+
+    // Asks once first
+    void erase_story(std::size_t i, EngineAdapter& adapter) {
+        if (i >= stories_.size() || stories_[i].state == CoopStory::State::Empty) return;
+        const std::string name = CoopSaveStore::slot_name(stories_[i].slot);
+        if (!erase_asked_) {
+            erase_asked_ = true;
+            error_ = "Erase the story in " + name + "? Press X again to erase it.";
+            adapter.play_sound_cue("AlertDefault");
+            return;
+        }
+        erase_asked_ = false;
+        const bool erased = CoopSaveStore::erase(CoopSaveStore::default_saves_dir(), stories_[i].slot);
+        read_stories();
+        error_ = erased ? name + " is empty now." : "Couldn't erase " + name + ".";
+        adapter.play_sound_cue(erased ? "MenuCancel" : "AlertDefault");
+    }
+
+    std::string story_help() const {
+        const std::vector<Row> list = rows();
+        const Row& row = list[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(list.size()) - 1))];
+        if (row.action != Action::PickStory) return "Where the story is saved, on this computer.";
+        if (row.index >= stories_.size()) return "A new story that isn't kept. You can still save it from the quick menu.";
+        const CoopStory& story = stories_[row.index];
+        if (story.state == CoopStory::State::Empty) return "Starts a new story here. It saves by itself as you play.";
+        if (story.state == CoopStory::State::Unreadable) return "This version of Brain Tumbler can't read the story in this slot.";
+        return "Continues this story, from the start of " + WorldRegistry::friendly_name(story.last_level) + ".";
     }
 
     void host(CoopConfig cfg, EngineAdapter& adapter) {
@@ -1989,7 +2102,8 @@ private:
         const std::vector<Row> list = rows();
         const auto& mode = picked_mode();
         switch (list[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(list.size()) - 1))].action) {
-        case Action::QuickCoop: return "Starts a co-op game now, from camp, with the normal rules.";
+        case Action::QuickCoop: return "Go on with a saved story or start a new one, with the normal rules.";
+        case Action::OpenStories: return "Where the story is saved. Enter shows what's in each slot.";
         case Action::OpenModes: return "Hide & Seek, races, Hangout and more. Pick one and start.";
         case Action::OpenAdvanced: return "Every setting: the mode, the room, the password and all the rules.";
         case Action::StepRule: return rule_help(menu_rules()[list[static_cast<std::size_t>(selected_)].index]);
@@ -2076,6 +2190,11 @@ private:
             out_menu.subtitle = host_help();
             out_menu.steady = true;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
+        } else if (panel_ == Panel::Stories) {
+            out_menu.title = "CHOOSE A SAVE SLOT";
+            out_menu.subtitle = story_help();
+            out_menu.steady = true;
+            out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | X ERASE | ESC BACK";
         } else if (panel_ == Panel::Modes) {
             out_menu.title = "CHOOSE A GAME MODE";
             const std::vector<Row> shown = rows();
@@ -2182,6 +2301,9 @@ private:
         } else if (panel_ == Panel::Rooms || panel_ == Panel::Servers) {
             out_menu.section_breaks.assign(list.size(), "");
             if (list.size() > 1) out_menu.section_breaks.back() = "-";
+        } else if (panel_ == Panel::Stories) {
+            out_menu.section_breaks.assign(list.size(), "");
+            out_menu.section_breaks[stories_.size()] = "-";
         } else if (panel_ == Panel::HostStart || panel_ == Panel::HostMode) {
             out_menu.section_breaks.assign(list.size(), "");
             for (std::size_t i = 0; i < list.size(); ++i) {
@@ -2262,6 +2384,8 @@ private:
     std::string server_asked_;
     ScreenKeyboard keyboard_;
     CoopConfig cfg_;
+    std::vector<CoopStory> stories_;
+    bool erase_asked_ = false; // X was pressed once on the story picked now
     std::vector<GameModeInfo> modes_ = built_in_modes();
     StartFn start_;
     State state_ = State::Idle;

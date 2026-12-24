@@ -48,13 +48,13 @@ From left to right:
 | 4 | Options | Options (the game's own) |
 
 - **Host** opens a short list first:
-  - **Play Co-op** starts a co-op game right away, from camp, with the normal rules.
+  - **Play Co-op** shows the three save slots and what's in each. Pick one to go on with its story or start a new one, with the normal rules. `X` empties a slot, after asking. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story).
   - **Other Game Modes** lists the modes. Pick one, and **Start Hosting** is next, with the few settings people change most and a way to **All Settings**. The mode starts with its normal rules.
   - **Advanced** has everything. It starts from the settings you used last, or in **Free-Roam Hangout** the first time.
   - **Who Can Join** and **Password** are here too, for all three.
 
   You can also host from [Brain Tumbler's Hosting tab](hosting-setups.md), which has the same settings.
-- In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
+- In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), the save slot and story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
@@ -64,7 +64,7 @@ From left to right:
 
   | Group | Rules |
   | :--- | :--- |
-  | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
+  | Co-op Campaign only | Unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, tag-back shield and target score |
   | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Bounty Hunt, Figment Hunt, Mental Race, Infection, Boss Rush, Hide & Seek, Capture the Brain, Scavenger Hunt, Dodgeball | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse, the laps or which bosses to fight |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
@@ -136,6 +136,7 @@ The panels on the brain and the ones during play (the `F2` menu, the character, 
 | Change a setting, change tab, turn a page, or move ten worlds or a group of characters | Left and Right, or A and D | | D-pad or left stick |
 | A list's extra action: a random character, or the kind of portal | Tab | | Y |
 | Mark a room as a favorite | F | | Y |
+| Empty a save slot | X, twice | | X, twice |
 | Open the quick menu during play | F2 (⌥2 on macOS) | | Both sticks pressed in |
 
 The mouse picks the highlighted row, not the one under the pointer, because the game hides the pointer. The line at the bottom of a panel shows controller buttons once you use a controller.

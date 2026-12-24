@@ -36,6 +36,13 @@ inline const std::vector<HelpPage>& help_pages() {
               {"Online rooms get a code like CAMP-482 to share with friends.", "", ""},
               {"Profile: your character, name, Options and this Help.", "", ""},
               {"Leave a game any time to come back to the brain.", "", ""}}},
+            {"Saving a Co-op Story", "SAVING",
+             {{"Host a Game, Play Co-op lists three save slots.", "", "Pick one with a story to go on with it, or an empty one to start."},
+              {"The story saves by itself while you play.", "", "In each new area, every minute, and when the host leaves."},
+              {"To save it any time, pick Save the Story.", k[0], "It's on the first tab of the quick menu. The host can also type /save."},
+              {"It's saved on the host's computer.", "", "The same host has to open it again. Everyone who joins gets its progress."},
+              {"A saved story goes on from its last area.", "", "Everyone starts where that area starts, not at the exact spot."},
+              {"Save in the game's own menu doesn't save it.", "", "That one is for single player."}}},
             {"Hotkeys", "KEYS",
              {{"Quick menu and character browser", k[0], ""},
               {"Quick menu on a controller", "L3 + R3", "Press both sticks in. Chat and emotes are in the menu."},
@@ -58,7 +65,7 @@ inline const std::vector<HelpPage>& help_pages() {
               {"/w <player> <message>, /players", "PLAYERS", ""},
               {"/invite", "SHARE", ""},
               {"/radar, /compacthud, /photo", "HUD", ""},
-              {"/kick, /ban, /lock (host)", "HOST", ""}}},
+              {"/save, /kick, /ban, /lock (host)", "HOST", ""}}},
         };
         HelpPage modes{"What Each Mode Is", "MODES", {}};
         const auto& all = GameModeManager::builtin_modes();

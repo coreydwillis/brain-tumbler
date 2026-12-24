@@ -818,6 +818,24 @@ int main() {
             PSY_CHECK(in.collected_entities.size() == 1 && in.collected_entities[0].second == "Figment_01");
             PSY_CHECK(in.world_events.size() == 1 && in.world_events[0].key == "bSavedFlag");
 
+            // One that was cut short isn't a story
+            {
+                std::ifstream whole(CoopSaveStore::slot_path(save_tmp, "slot1"), std::ios::binary);
+                std::string text((std::istreambuf_iterator<char>(whole)), {});
+                std::string odd = text;
+                odd.replace(odd.find("event_count=1"), 13, "event_count=x");
+                std::string uncounted = text;
+                uncounted.erase(uncounted.find("collected_count=1\n"), 18);
+                std::string swapped = text; // two events, and the collected thing is missing
+                swapped.replace(swapped.find("C|"), swapped.find('\n', swapped.find("C|")) - swapped.find("C|"), "E|0|CA|bOther|0|1");
+                text.resize(text.rfind("E|"));
+                for (const std::string& damaged : {odd, uncounted, swapped, text + "E|0|CA|\n", text}) {
+                    std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot2"), std::ios::binary) << damaged;
+                    PSY_CHECK(!CoopSaveStore::load(save_tmp, "slot2", in));
+                }
+                PSY_CHECK(CoopSaveStore::stories(save_tmp)[1].state == CoopStory::State::Unreadable);
+            }
+
             // Host loading slot1 resumes last_level MMI1 and saved progression!
             SecAdapter sad;
             sad.level = "STMU";
@@ -2210,7 +2228,7 @@ int main() {
         pad_a.pad = kPadA;
         press(pad_a);
         press(k0);
-        PSY_CHECK(menu_st.title == "HELP" && menu_st.tabs.size() == 4 && overlay.hides_game_keys());
+        PSY_CHECK(menu_st.title == "HELP" && menu_st.tabs.size() == 5 && overlay.hides_game_keys());
         press(pad_b);
         press(k0);
         PSY_CHECK(menu_st.title.rfind("HOSTING", 0) == 0);
