@@ -162,11 +162,11 @@ void init_macos_log_files(const std::string& role) {
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/Library/Logs/";
         {
-            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::trunc);
+            std::ofstream clear_role(dir + "brain-tumbler-" + g_log_role() + ".log", std::ios::trunc);
         }
-        std::ofstream combined(dir + "psycoopdx.log", std::ios::app);
+        std::ofstream combined(dir + "brain-tumbler.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- psycoopdx session (" << g_log_role() << ") ---\n";
+            combined << "\n--- multiplayer session (" << g_log_role() << ") ---\n";
         }
     }
 }
@@ -176,13 +176,13 @@ void write_log_line(const std::string& msg) {
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/Library/Logs/";
         {
-            std::ofstream out(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::app);
+            std::ofstream out(dir + "brain-tumbler-" + g_log_role() + ".log", std::ios::app);
             if (out.is_open()) {
                 out << msg << "\n";
             }
         }
         {
-            std::ofstream out(dir + "psycoopdx.log", std::ios::app);
+            std::ofstream out(dir + "brain-tumbler.log", std::ios::app);
             if (out.is_open()) {
                 out << "[" << g_log_role() << "] " << msg << "\n";
             }
@@ -204,18 +204,18 @@ std::string escape_lua_single_quoted(const std::string& s) {
 template <typename T>
 T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
     if (void* p = dlsym(RTLD_MAIN_ONLY, sym_name)) {
-        write_log_line(std::string("[psycoopdx] Resolved ") + sym_name + " via dlsym");
+        write_log_line(std::string("[multiplayer] Resolved ") + sym_name + " via dlsym");
         return reinterpret_cast<T>(p);
     }
     const std::string macho_sym = std::string("_") + sym_name;
     if (void* p = find_main_macho_symbol(macho_sym.c_str())) {
-        write_log_line(std::string("[psycoopdx] Resolved ") + sym_name + " via Mach-O symtab");
+        write_log_line(std::string("[multiplayer] Resolved ") + sym_name + " via Mach-O symtab");
         return reinterpret_cast<T>(p);
     }
     const std::intptr_t slide = _dyld_get_image_vmaddr_slide(main_image_index());
     const auto addr = static_cast<std::uintptr_t>(static_cast<std::intptr_t>(unslid_addr) + slide);
     char buf[160];
-    std::snprintf(buf, sizeof(buf), "[psycoopdx] Resolved %s via slide (slide=0x%llx addr=0x%llx)",
+    std::snprintf(buf, sizeof(buf), "[multiplayer] Resolved %s via slide (slide=0x%llx addr=0x%llx)",
                   sym_name, static_cast<unsigned long long>(slide), static_cast<unsigned long long>(addr));
     write_log_line(buf);
     return reinterpret_cast<T>(addr);
@@ -269,8 +269,8 @@ struct MacSymbols {
             if (text) game_menu_offset = find_macos_game_menu_offset(text, reinterpret_cast<std::uintptr_t>(text), size,
                                                                      reinterpret_cast<std::uintptr_t>(p));
         }
-        write_log_line(game_menu_offset ? "[psycoopdx] Found the game's pause menu state"
-                                        : "[psycoopdx] WARN: the game's pause menu wasn't found; panels won't make way for it");
+        write_log_line(game_menu_offset ? "[multiplayer] Found the game's pause menu state"
+                                        : "[multiplayer] WARN: the game's pause menu wasn't found; panels won't make way for it");
     }
 };
 
@@ -330,13 +330,13 @@ class MacOSDylibAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
         syms_.resolve();
-        write_log_line("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
-        write_log_line("[psycoopdx] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O, main-queue timer)");
+        write_log_line("[multiplayer] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" MULTIPLAYER_VERSION);
+        write_log_line("[multiplayer] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O, main-queue timer)");
         return true;
     }
 
     void shutdown() override {
-        write_log_line("[psycoopdx] MacOSDylibAdapter shutting down");
+        write_log_line("[multiplayer] MacOSDylibAdapter shutting down");
     }
 
     GameApp* resolved_game_app() const {
@@ -348,7 +348,7 @@ public:
         static bool s_logged_lua = false;
         if (L && !s_logged_lua) {
             s_logged_lua = true;
-            write_log_line("[psycoopdx] Lua VM is ready!");
+            write_log_line("[multiplayer] Lua VM is ready!");
         }
         return L != nullptr;
     }
@@ -362,7 +362,7 @@ public:
         static std::string s_last_logged_lvl = "__unset__";
         if (lvl != s_last_logged_lvl) {
             s_last_logged_lvl = lvl;
-            write_log_line("[psycoopdx] Observed level='" + lvl + "'");
+            write_log_line("[multiplayer] Observed level='" + lvl + "'");
         }
         return lvl;
     }
@@ -499,7 +499,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L || !is_valid_level_code(level_code)) return;
         ensure_helpers(L);
-        write_log_line("[psycoopdx] Warping to level " + level_code);
+        write_log_line("[multiplayer] Warping to level " + level_code);
         const std::string cmd = "__psycoop_warp_to_level('" + escape_lua_single_quoted_str(level_code, 16) + "')";
         do_string(L, cmd.c_str());
     }
@@ -843,7 +843,7 @@ static void sync_macos_user_profile(MacRuntimeState& s) {
                 set_sens(s.profile_settings.mouse_sensitivity);
             }
         }
-        write_log_line("[psycoopdx] Loaded user Psychonauts profile & launcher settings (native_init=" +
+        write_log_line("[multiplayer] Loaded user Psychonauts profile & launcher settings (native_init=" +
                        std::string(native_init_called ? "1" : "0") +
                        ", found_ini=" + (s.profile_settings.found_profile ? "1" : "0") +
                        ", invert_h=" + (s.profile_settings.invert_cam_horiz ? "1" : "0") +
@@ -898,7 +898,7 @@ static void tick_from_macos_loop() {
     static bool s_logged_first_tick = false;
     if (!s_logged_first_tick) {
         s_logged_first_tick = true;
-        write_log_line("[psycoopdx] First main-thread tick running");
+        write_log_line("[multiplayer] First main-thread tick running");
     }
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
@@ -949,8 +949,8 @@ static void hide_macos_pads_from_game() {
                    in_segment("__TEXT", *entry);
         },
         [] { return overlay_mouse().capturing(); });
-    write_log_line(count == 6 ? std::string("[psycoopdx] Panels hide controller presses from the game")
-                              : "[psycoopdx] WARN: the game can also get controller presses made in panels (" +
+    write_log_line(count == 6 ? std::string("[multiplayer] Panels hide controller presses from the game")
+                              : "[multiplayer] WARN: the game can also get controller presses made in panels (" +
                                     std::to_string(count) + " of 6 ways hidden)");
 }
 
@@ -979,7 +979,7 @@ static std::uint32_t read_macos_pads() {
         find(f.attached, "_SDL_GameControllerGetAttached");
         find(f.button, "_SDL_GameControllerGetButton");
         find(f.axis, "_SDL_GameControllerGetAxis");
-        write_log_line(f.ready() ? "[psycoopdx] Panels take controllers" : "[psycoopdx] WARN: no controller input in panels");
+        write_log_line(f.ready() ? "[multiplayer] Panels take controllers" : "[multiplayer] WARN: no controller input in panels");
         return f;
     }();
     constexpr std::uint32_t kSdlGameController = 0x2000;
@@ -1025,7 +1025,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     ++s_flush_count;
     if (s_flush_count == 1 || s_flush_count == 120) {
         char buf[160];
-        std::snprintf(buf, sizeof(buf), "[psycoopdx] flushBuffer #%d (main=%d lua_ready=%d)",
+        std::snprintf(buf, sizeof(buf), "[multiplayer] flushBuffer #%d (main=%d lua_ready=%d)",
                       s_flush_count, pthread_main_np() ? 1 : 0, s.adapter.is_lua_ready() ? 1 : 0);
         write_log_line(buf);
     }
@@ -1171,16 +1171,16 @@ static void install_nsopengl_flush_hook() {
         }
     }
     if (!target_cls) {
-        write_log_line("[psycoopdx] WARN: NSOpenGLContext class not found for swizzling");
+        write_log_line("[multiplayer] WARN: NSOpenGLContext class not found for swizzling");
         return;
     }
     Method method = class_getInstanceMethod(target_cls, sel);
     if (!method) {
-        write_log_line("[psycoopdx] WARN: flushBuffer method not found");
+        write_log_line("[multiplayer] WARN: flushBuffer method not found");
         return;
     }
     rt().orig_flush_buffer = method_setImplementation(method, reinterpret_cast<IMP>(psycoop_nsopengl_flush_buffer));
-    write_log_line(std::string("[psycoopdx] Swizzled -[") + class_getName(target_cls) + " flushBuffer] for per-frame ticking");
+    write_log_line(std::string("[multiplayer] Swizzled -[") + class_getName(target_cls) + " flushBuffer] for per-frame ticking");
 }
 
 // SDL 2 is built into the macOS game, so its events are read where it takes them from Cocoa.
@@ -1219,7 +1219,7 @@ static void install_mouse_hook() {
     Class app_cls = objc_getClass("NSApplication");
     Method method = app_cls ? class_getInstanceMethod(app_cls, sel_registerName("nextEventMatchingMask:untilDate:inMode:dequeue:")) : nullptr;
     if (!method) {
-        write_log_line("[psycoopdx] WARN: no mouse hook; use the arrow keys on the emote wheel");
+        write_log_line("[multiplayer] WARN: no mouse hook; use the arrow keys on the emote wheel");
         return;
     }
     s_orig_next_event = reinterpret_cast<NextEventFn>(method_getImplementation(method));
@@ -1256,10 +1256,10 @@ static void psycoop_macos_on_load() {
     if (_NSGetExecutablePath(exe_buf, &exe_sz) == 0) {
         base_dir = std::filesystem::path(exe_buf).parent_path();
     }
-    std::string ini_path = "psycoopdx.ini";
+    std::string ini_path = "brain-tumbler.ini";
     std::error_code ec;
-    if (!base_dir.empty() && std::filesystem::is_regular_file(base_dir / "psycoopdx.ini", ec)) {
-        ini_path = (base_dir / "psycoopdx.ini").string();
+    if (!base_dir.empty() && std::filesystem::is_regular_file(base_dir / "brain-tumbler.ini", ec)) {
+        ini_path = (base_dir / "brain-tumbler.ini").string();
     }
     const CoopConfig cfg = load_game_config(ini_path);
     const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
@@ -1269,11 +1269,11 @@ static void psycoop_macos_on_load() {
     g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
                              std::memory_order_relaxed);
     init_macos_log_files(cfg.mode);
-    write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
+    write_log_line("[multiplayer] libbraintumbler.dylib constructor entered");
     {
         const auto wr = find_work_resource_dir(base_dir);
         const auto cstats = ensure_character_assets_cached(wr);
-        write_log_line("[psycoopdx] WorkResource='" + wr.string() +
+        write_log_line("[multiplayer] WorkResource='" + wr.string() +
                        "' writable=" + (cstats.writable ? "1" : "0") +
                        " cached=" + (cstats.skipped_cached ? "1" : "0") +
                        " wrote=" + std::to_string(cstats.meshes_written) + "m/" +
@@ -1283,7 +1283,7 @@ static void psycoop_macos_on_load() {
     if (mp_active && cfg.skip_intro) {
         if (void* seen_logos = find_main_macho_symbol("__ZZN9EMainPage10RenderMenuEvE10bSeenLogos")) {
             *reinterpret_cast<volatile std::uint8_t*>(seen_logos) = 1;
-            write_log_line("[psycoopdx] Marked EMainPage::RenderMenu()::bSeenLogos=1 to skip opening logos");
+            write_log_line("[multiplayer] Marked EMainPage::RenderMenu()::bSeenLogos=1 to skip opening logos");
         }
     }
     auto& s = rt();
@@ -1298,10 +1298,10 @@ static void psycoop_macos_on_load() {
     apply_session_config(s, cfg);
     if (is_session_mode(cfg) || is_menu_mode(cfg)) {
         std::filesystem::path mods_dir;
-        if (const char* env_mods = std::getenv("PSYCOOP_MODS_DIR"); env_mods && env_mods[0] != '\0') {
+        if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
             mods_dir = env_mods;
         } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
-            mods_dir = std::filesystem::path(home) / "Library/Application Support/PsyCoopDX/mods";
+            mods_dir = std::filesystem::path(home) / "Library/Application Support/BrainTumblerMultiplayer/mods";
         }
         load_session_mods(s, mods_dir, write_log_line);
     }
@@ -1321,9 +1321,9 @@ static void psycoop_macos_on_load() {
     if (is_session_mode(cfg)) {
         start_session(s, cfg, write_log_line, tell);
     } else if (is_menu_mode(cfg)) {
-        tell("[psycoopdx] Walk to a door to host or join");
+        tell("[multiplayer] Walk to a door to host or join");
     } else {
-        tell("[psycoopdx] Standby mode (set mode = host, client or menu in psycoopdx.ini)");
+        tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
     }
 
     // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.

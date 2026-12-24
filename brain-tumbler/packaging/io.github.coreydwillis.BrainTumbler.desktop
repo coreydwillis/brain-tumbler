@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Brain Tumbler
+Comment=Launcher and multiplayer for Psychonauts
+Exec=brain-tumbler
+Icon=io.github.coreydwillis.BrainTumbler
+Terminal=false
+Categories=Game;
+StartupNotify=true
+Keywords=Psychonauts;Graphics;Controls;Gamepad;Camera;

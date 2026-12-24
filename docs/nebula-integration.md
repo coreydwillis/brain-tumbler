@@ -6,11 +6,11 @@ The entry in `nebula_app/core/companions.py`:
 
 ```python
 CompanionSpec(
-    id="psychonauts-launcher",
+    id="brain-tumbler",
     name="Brain Tumbler",
     description="Launcher and multiplayer for Psychonauts, with bug fixes and better graphics.",
     github_repo="coreydwillis/brain-tumbler",
-    flatpak_app_id="io.github.coreydwillis.PsychonautsLauncher",
+    flatpak_app_id="io.github.coreydwillis.BrainTumbler",
     asset_suffix=".flatpak",
     match_titles=("psychonauts",),
     exclude_titles=("psychonauts 2", "psychonauts in the rhombus"),

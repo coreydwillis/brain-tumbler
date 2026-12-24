@@ -1,5 +1,18 @@
 # Troubleshooting
 
+## Two Copies of Brain Tumbler, or Settings That Are Gone
+
+Versions up to 2.0.3 used the names of the older apps, Psychonauts Launcher and PsyCoopDX, for their folders and app IDs. Newer versions don't look there, so they start with normal settings and no saved co-op stories.
+
+- **Uninstall the old copy.** On Windows, uninstall it before you install the new one. On Linux with Flatpak, run `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher`. On a Mac, replacing the app is enough, and so is installing the new package on Ubuntu, Debian, Mint or Arch.
+- **Keep your co-op stories.** Copy the files ending in `.psycoop` from the old `saves` folder to the new one, and change the ending to `.save`. In each file, change the first line from `PSYCOOPSAVE1` to `BRAINTUMBLERSAVE1`.
+
+| System | Old folder | New folder |
+| :--- | :--- | :--- |
+| Windows | `%APPDATA%\PsyCoopDX\saves` | `%APPDATA%\BrainTumblerMultiplayer\saves` |
+| macOS | `~/Library/Application Support/PsyCoopDX/saves` | `~/Library/Application Support/BrainTumblerMultiplayer/saves` |
+| Linux | `~/.local/share/psycoopdx/saves` | `~/.local/share/brain-tumbler-multiplayer/saves` |
+
 ## "This Game Needs a Newer Version" or "The Host Has an Older Version"
 - Everyone in a game needs a matching version of Brain Tumbler. Whoever has the older one updates it, from the [latest release](https://github.com/coreydwillis/brain-tumbler/releases/latest).
 - Rooms marked **OTHER VERSION** in the online and local lists can't be joined for the same reason.
@@ -31,14 +44,14 @@ The Windows files aren't signed yet, and each version is a new file that browser
 
 ## Windows Antivirus Blocking `dinput8.dll`
 - If Windows Defender quarantines `dinput8.dll` (a common false positive for DLL proxies), add your *Psychonauts* folder to Windows Security exclusions and choose **Multiplayer** in Brain Tumbler again to put `dinput8.dll` back.
-- If *Psychonauts* is installed inside a read-only `Program Files (x86)` folder and you see a permissions error about `psycoopdx.ini`, run **Brain Tumbler** as administrator or move the game to a user-writable folder.
+- If *Psychonauts* is installed inside a read-only `Program Files (x86)` folder and you see a permissions error about `brain-tumbler.ini`, run **Brain Tumbler** as administrator or move the game to a user-writable folder.
 
 ## macOS Gatekeeper ("Unidentified Developer")
 Because Brain Tumbler is signed ad hoc (not Apple-notarized), macOS blocks it on first launch:
 - Go to **System Settings -> Privacy & Security**, scroll down, and click **Open Anyway**.
-- If using the CLI tarball (`psycoopdx-macos-x86_64.tar.gz`), remove quarantine once with:
+- If using the CLI tarball (`brain-tumbler-multiplayer-macos-x86_64.tar.gz`), remove quarantine once with:
   ```bash
-  xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
+  xattr -dr com.apple.quarantine ./brain-tumbler-multiplayer-macos-x86_64
   ```
 
 ## macOS (Whisky / CrossOver / Wine) Doesn't Load `dinput8.dll`
@@ -53,7 +66,7 @@ The GOG Linux release is a 32-bit x86 binary. Make sure 32-bit compatibility lib
 - Make sure Flathub is configured so Flatpak can pull `org.gnome.Platform//50`, `org.freedesktop.Platform.Compat.i386//25.08`, and `org.freedesktop.Platform.GL32.default//25.08`.
 - If Brain Tumbler says one more thing has to be installed, run the command it shows. It's needed once: `flatpak install flathub org.freedesktop.Platform.Compat.i386//25.08 org.freedesktop.Platform.GL32.default//25.08`.
 - **"This version is already installed"** means the file you opened is the version you already have. Download the newer one.
-- **An old version keeps opening:** run `flatpak list --columns=application,version,branch,installation | grep -i psychonauts`. There should be one line, with the branch `stable`. Remove an old test build with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`, and an extra copy by adding `--user` or `--system`. Your settings and saves stay.
+- **An old version keeps opening:** run `flatpak list --columns=application,version,branch,installation | grep -i psychonauts`. There should be one line, with the branch `stable`. Remove an old test build with `flatpak uninstall io.github.coreydwillis.BrainTumbler//master`, and an extra copy by adding `--user` or `--system`. Your settings and saves stay.
 - App stores such as Bazaar show Brain Tumbler once it's installed, but can't find it in a search or update it, because it isn't on Flathub. Brain Tumbler tells you when there's an update.
 - If your *Psychonauts* install is on an external drive or non-standard folder, grant Flatpak access, then choose it when it asks where Psychonauts is.
 

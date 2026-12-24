@@ -53,11 +53,11 @@ Each platform needs a different trick to load Brain Tumbler into the game. No ga
 | Platform | Game binary | How Brain Tumbler loads | Per-frame hook |
 | :--- | :--- | :--- | :--- |
 | **Linux** | GOG or Steam 32-bit x86 ELF | `LD_PRELOAD` of the Brain Tumbler shared library | Intercepts `SDL_GL_SwapBuffers`, plus a thread that keeps the network going when the game stops drawing |
-| **macOS** | GOG native 64-bit `Psychonauts.app` (runs under Rosetta 2 on Apple Silicon) | `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` | Swizzles `-[NSOpenGLContext flushBuffer]` plus a `CFRunLoopTimer` |
+| **macOS** | GOG native 64-bit `Psychonauts.app` (runs under Rosetta 2 on Apple Silicon) | `DYLD_INSERT_LIBRARIES` with `libbraintumbler.dylib` | Swizzles `-[NSOpenGLContext flushBuffer]` plus a `CFRunLoopTimer` |
 | **Windows** | Steam or GOG 32-bit `Psychonauts.exe` | Drop-in `dinput8.dll` proxy placed next to the game | Hooks Direct3D 9 `Present` |
 | **Wine / Proton / CrossOver** | Windows build | Same `dinput8.dll`, with the `dinput8=n,b` DLL override | Same as Windows |
 
-On Windows, game builds differ between Steam and GOG and Windows randomizes memory addresses (ASLR). Brain Tumbler uses a multi-strategy PE auto-detector (`detect_win32_offsets_in_image()`) that combines known Steam offsets with signature and string-reference scanning to find the functions it needs. Advanced users can override offsets in the `[win32_offsets]` section of `psycoopdx.ini`.
+On Windows, game builds differ between Steam and GOG and Windows randomizes memory addresses (ASLR). Brain Tumbler uses a multi-strategy PE auto-detector (`detect_win32_offsets_in_image()`) that combines known Steam offsets with signature and string-reference scanning to find the functions it needs. Advanced users can override offsets in the `[win32_offsets]` section of `brain-tumbler.ini`.
 
 Full details, including verified addresses: [Game Internals: Cross-Platform Binary Hook Map](game-internals.md#4-cross-platform-binary-hook-map).
 
@@ -108,13 +108,13 @@ Brain Tumbler uses a custom fixed-width, little-endian **UDP** protocol that wor
 | :--- | :--- |
 | UDP `27777` | Game traffic between players |
 | UDP `27778` | LAN discovery broadcasts (how lobbies show up on the same Wi-Fi) |
-| UDP `27779` | PsyNet relay server (`psycoop_relay`) |
+| UDP `27779` | PsyNet relay server (`brain_tumbler_relay`) |
 
 ### Ways to connect
 
 - **LAN:** the host broadcasts its lobby on `27778`, and the Join tab lists it automatically.
 - **Invite codes:** a `PSY-XXXX-XXXX-XXXX` code encodes the host's address and port. This works over LAN, Tailscale, ZeroTier, or a forwarded port.
-- **PsyNet relay:** a small dedicated server (`psycoop_relay`) that anyone can [self-host](https://github.com/coreydwillis/psynet-server). It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `psycoop://` links), and a public server browser.
+- **PsyNet relay:** a small dedicated server (`brain_tumbler_relay`) that anyone can [self-host](https://github.com/coreydwillis/psynet-server). It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `braintumbler://` links), and a public server browser.
 
 ### Direct or relayed
 
@@ -123,7 +123,7 @@ An online game starts on the encrypted relay, so it works at once. The players' 
 ### Security
 
 - Online game traffic is encrypted between players, so the relay can't read it. LAN and direct IP games aren't encrypted.
-- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `psycoopdx.ini`.
+- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `brain-tumbler.ini`.
 - The server limits requests and repeated password attempts.
 - The [name filter](../moderation/blocked-names.txt) checks player and server names locally.
 
@@ -160,27 +160,27 @@ The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by Brain T
 - **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
 - **Windows:** a double-buffered, layered Win32 GDI overlay window.
 
-The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. Both overlays lay the HUD out for a 1280x720 screen and draw it scaled to the real one (the OpenGL one through its projection, the Windows one through a GDI world transform), times the **UI Scale** setting ([In-Game Menu](in-game-menu.md#ui-size)). The size comes from `src/ui/ui_scale.h`. While chat, a menu or the emote wheel is open, your character stays still.
+The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `brain-tumbler.ini`. Both overlays lay the HUD out for a 1280x720 screen and draw it scaled to the real one (the OpenGL one through its projection, the Windows one through a GDI world transform), times the **UI Scale** setting ([In-Game Menu](in-game-menu.md#ui-size)). The size comes from `src/ui/ui_scale.h`. While chat, a menu or the emote wheel is open, your character stays still.
 
 ## Starters and Packaging
 
-[Brain Tumbler](../psychonauts-launcher/README.md) includes a small starter for multiplayer on each system. It finds your game, writes `psycoopdx.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with Brain Tumbler loaded.
+[Brain Tumbler](../brain-tumbler/README.md) includes a small starter for multiplayer on each system. It finds your game, writes `brain-tumbler.ini`, and starts the game on its [multiplayer menu](in-game-menu.md) with the mod loaded.
 
 | Platform | Starter | Package |
 | :--- | :--- | :--- |
-| Linux | Python, with GTK 4 for messages and the folder picker | In `share/psycoopdx` in Brain Tumbler's Flatpak, using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, and in its `.deb` and Arch packages. Also a plain `.tar.gz` with `launch_linux_gog.sh`. |
-| macOS | Swift | `Contents/Helpers/PsyCoopDX.app` in the Brain Tumbler app (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
-| Windows | C# | The `multiplayer` folder in the Brain Tumbler install: the starter, `dinput8.dll`, `psycoop_relay.exe`, and sample mods. |
+| Linux | Python, with GTK 4 for messages and the folder picker | In `share/brain-tumbler-multiplayer` in Brain Tumbler's Flatpak, using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, and in its `.deb` and Arch packages. Also a plain `.tar.gz` with `launch_linux_gog.sh`. |
+| macOS | Swift | `Contents/Helpers/BrainTumblerMultiplayer.app` in the Brain Tumbler app (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
+| Windows | C# | The `multiplayer` folder in the Brain Tumbler install: the starter, `dinput8.dll`, `brain_tumbler_relay.exe`, and sample mods. |
 
 **Game detection on Linux** checks native GOG installs, `~/.local/share/Steam`, Flatpak Steam, and extra Steam library folders listed in `libraryfolders.vdf` (including SD cards). Proton installs work with the launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`. **On Windows**, Steam is found through the registry and `libraryfolders.vdf`.
 
 The Linux Flatpak runs sandboxed without `org.freedesktop.Flatpak` access. Brain Tumbler's own updates include multiplayer.
 
-The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`psycoopdx.ini.example`](../psycoopdx.ini.example) shows the settings file. Platform-specific notes are in the [macOS Guide](macos-guide.md).
+The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`brain-tumbler.ini.example`](../brain-tumbler.ini.example) shows the settings file. Platform-specific notes are in the [macOS Guide](macos-guide.md).
 
 ## Working with the Launcher and Nebula
 
-- **[The launcher](../psychonauts-launcher/README.md):** multiplayer reads the launcher's display, compatibility, and control fixes, so you only configure them once. The launcher also starts multiplayer: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
+- **[The launcher](../brain-tumbler/README.md):** multiplayer reads the launcher's display, compatibility, and control fixes, so you only configure them once. The launcher also starts multiplayer: it passes the game folder with `--game-dir`, or opens `braintumbler://menu` from its Flatpak, which can open links but not start other apps.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog):** Nebula can install Brain Tumbler as a companion app for *Psychonauts*. See [Nebula GOG Integration](nebula-integration.md).
 
 ## The Long-Term Plan: Native Decomp Support
@@ -202,7 +202,7 @@ All game-specific calls go through an **engine adapter** layer (`src/adapter/`),
 | `src/core/` | Session management, level presence, and Area Host election |
 | `src/mods/` | Sandboxed Lua 5.4 mod runtime |
 | `src/ui/` | HUD overlay, chat, and quick menu |
-| `launcher/` | Linux starter and `psycoopdx-server` |
+| `launcher/` | Linux starter and `brain-tumbler-server` |
 | `platforms/` | macOS and Windows starters |
 | `deploy/` | Default PsyNet 2 server address. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server) |
 | `scripts/` | Launch scripts, repository checks, and [`game_files.py`](game-files.md) for reading an installed game |

@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "launcher"))
 
-from psycoopdx_launcher import core, discord_join, network_helpers  # noqa: E402
+from brain_tumbler_multiplayer import core, discord_join, network_helpers  # noqa: E402
 
 
 def dispatch(evt: str, data: dict) -> str:
@@ -63,20 +63,20 @@ class DiscordPipeReadTests(unittest.TestCase):
 
 class DiscordInviteTests(unittest.TestCase):
     def test_accepts_only_valid_psynet_invites(self):
-        good = "psycoop://psynet.example.com:27779/CAMP-482"
+        good = "braintumbler://psynet.example.com:27779/CAMP-482"
         self.assertEqual(discord_join.join_secret_from_event(dispatch("ACTIVITY_JOIN", {"secret": good})), good)
         self.assertEqual(
             discord_join.join_secret_from_event(dispatch("ACTIVITY_JOIN", {"secret": "CAMP-482@203.0.113.9:27779"})),
             "CAMP-482@203.0.113.9:27779",
         )
         # With the room's password in it, for hosts who include it. Even the longest one gets through whole.
-        long = "psycoop://" + "a" * 60 + ".example.com:27779/CAMP-482#ABCDEFGHJKMNPQRS." + "b" * 86
+        long = "braintumbler://" + "a" * 60 + ".example.com:27779/CAMP-482#ABCDEFGHJKMNPQRS." + "b" * 86
         self.assertEqual(discord_join.join_secret_from_event(dispatch("ACTIVITY_JOIN", {"secret": long})), long)
         for bad in (
             "https://evil.example.com/x",
-            "psycoop://evil.example.com:27779/../../etc",
-            "psycoop://bad host/CAMP-482",
-            "psycoop://psynet.example.com:27779/1234",
+            "braintumbler://evil.example.com:27779/../../etc",
+            "braintumbler://bad host/CAMP-482",
+            "braintumbler://psynet.example.com:27779/1234",
             "x" * 400,
             "",
         ):
@@ -89,14 +89,14 @@ class DiscordInviteTests(unittest.TestCase):
     def test_invite_password_stays_out_of_the_settings_file(self):
         fp = "ABCDEFGHJKMNPQRS"
         strip = network_helpers.without_invite_password
-        self.assertEqual(strip(f"psycoop://a.example.com:1/CAMP-482#{fp}.c2VjcmV0"), f"psycoop://a.example.com:1/CAMP-482#{fp}")
+        self.assertEqual(strip(f"braintumbler://a.example.com:1/CAMP-482#{fp}.c2VjcmV0"), f"braintumbler://a.example.com:1/CAMP-482#{fp}")
         self.assertEqual(strip("CAMP-482@a.example.com#.c2VjcmV0"), "CAMP-482@a.example.com")
         for same in ("", "CAMP-482@a.example.com:1", f"CAMP-482@a.example.com#{fp}", "PSY-1.2"):
             self.assertEqual(strip(same), same)
         with tempfile.TemporaryDirectory() as d:
-            cfg = core.LauncherConfig(join=f"psycoop://a.example.com:1/CAMP-482#{fp}.c2VjcmV0")
+            cfg = core.LauncherConfig(join=f"braintumbler://a.example.com:1/CAMP-482#{fp}.c2VjcmV0")
             text = core.write_ini(Path(d), cfg).read_text(encoding="utf-8")
-        self.assertIn(f"join = psycoop://a.example.com:1/CAMP-482#{fp}\n", text)
+        self.assertIn(f"join = braintumbler://a.example.com:1/CAMP-482#{fp}\n", text)
         self.assertNotIn("c2VjcmV0", text)
 
     def test_app_id_and_launch_args(self):
@@ -105,7 +105,7 @@ class DiscordInviteTests(unittest.TestCase):
             self.assertFalse(discord_join.is_valid_app_id(bad), bad)
         self.assertTrue(discord_join.is_discord_launch_arg("--discord-join"))
         self.assertTrue(discord_join.is_discord_launch_arg("discord-123456789012345678://"))
-        self.assertFalse(discord_join.is_discord_launch_arg("psycoop://psynet.example.com/CAMP-482"))
+        self.assertFalse(discord_join.is_discord_launch_arg("braintumbler://psynet.example.com/CAMP-482"))
 
     def test_no_app_id_means_no_listener(self):
         self.assertIsNone(discord_join.start_listener(lambda _i: None, app_id=""))
@@ -124,7 +124,7 @@ class DiscordRegistrationTests(unittest.TestCase):
                 self.assertIn("--discord-join %u", text)
                 self.assertIn("NoDisplay=true", text)
                 self.assertIsNone(discord_join.register_launch_handler("", home=Path(td)))
-                os.environ["FLATPAK_ID"] = "io.github.coreydwillis.PsyCoopDX"
+                os.environ["FLATPAK_ID"] = "io.github.coreydwillis.BrainTumbler.Multiplayer"
                 self.assertIsNone(discord_join.register_launch_handler("123456789012345678", home=Path(td)))
         finally:
             os.environ.pop("FLATPAK_ID", None)
@@ -171,7 +171,7 @@ class DiscordLiveListenerTests(unittest.TestCase):
                 c.sendall(discord_join.encode_frame(1, dispatch("ACTIVITY_JOIN", {"secret": "https://evil.example.com"})))
                 c.sendall(
                     discord_join.encode_frame(
-                        1, dispatch("ACTIVITY_JOIN", {"secret": "psycoop://psynet.example.com:27779/LAVA-1"})
+                        1, dispatch("ACTIVITY_JOIN", {"secret": "braintumbler://psynet.example.com:27779/LAVA-1"})
                     )
                 )
                 done.wait(5)
@@ -197,7 +197,7 @@ class DiscordLiveListenerTests(unittest.TestCase):
                     else:
                         os.environ[k] = v
 
-            self.assertEqual(got, ["psycoop://psynet.example.com:27779/LAVA-1"])
+            self.assertEqual(got, ["braintumbler://psynet.example.com:27779/LAVA-1"])
             self.assertEqual(seen["handshake"][0], discord_join.OP_HANDSHAKE)
             self.assertEqual(json.loads(seen["handshake"][1]), {"v": 1, "client_id": "123456789012345678"})
             sub = json.loads(seen["subscribe"][1])
@@ -206,11 +206,11 @@ class DiscordLiveListenerTests(unittest.TestCase):
 
 class DiscordSettingsTests(unittest.TestCase):
     def test_launching_keeps_discord_settings(self):
-        from psycoopdx_launcher.core import LauncherConfig, write_ini
+        from brain_tumbler_multiplayer.core import LauncherConfig, write_ini
 
         with tempfile.TemporaryDirectory() as td:
-            ini = Path(td) / "psycoopdx.ini"
-            ini.write_text("[psycoopdx]\nname = Old\ndiscord_presence = false\ndiscord_invites = maybe\n"
+            ini = Path(td) / "brain-tumbler.ini"
+            ini.write_text("[multiplayer]\nname = Old\ndiscord_presence = false\ndiscord_invites = maybe\n"
                            "discord_app_id = 123456789012345678\n", encoding="utf-8")
             for _ in range(2):  # kept across launches, and only once
                 text = write_ini(Path(td), LauncherConfig(mode="host", name="Raz")).read_text(encoding="utf-8")
@@ -218,7 +218,7 @@ class DiscordSettingsTests(unittest.TestCase):
             self.assertEqual(text.count("discord_app_id = 123456789012345678\n"), 1)
             self.assertNotIn("maybe", text)
             self.assertNotIn("Old", text)
-        windows = (ROOT / "platforms/windows/launcher/PsyCoopCore.cs").read_text(encoding="utf-8")
+        windows = (ROOT / "platforms/windows/launcher/MultiplayerCore.cs").read_text(encoding="utf-8")
         self.assertIn("+ KeptIniSettings(iniPath)", windows)
 
 
@@ -241,7 +241,7 @@ class DiscordAppIdConsistencyTests(unittest.TestCase):
         self.assertEqual(len(set(ids.values())), 1, ids)
         if ids["game"]:
             self.assertTrue(discord_join.is_valid_app_id(ids["game"]))
-            desktop = (ROOT / "psychonauts-launcher/packaging/io.github.coreydwillis.PsychonautsLauncher.Multiplayer.desktop").read_text(encoding="utf-8")
+            desktop = (ROOT / "brain-tumbler/packaging/io.github.coreydwillis.BrainTumbler.Multiplayer.desktop").read_text(encoding="utf-8")
             self.assertIn(f"x-scheme-handler/discord-{ids['game']};", desktop)
 
 

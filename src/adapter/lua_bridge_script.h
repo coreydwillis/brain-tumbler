@@ -1803,9 +1803,9 @@ struct CoopHotkeyState {
                 leave_confirm_sec = 5.0f;
                 adapter.play_sound_cue("MenuPopup");
 #ifdef __APPLE__
-                adapter.show_hud_message("[psycoopdx] Press OPT+DEL (or F12) again within 5s to Leave Multiplayer -> Main Menu");
+                adapter.show_hud_message("[multiplayer] Press OPT+DEL (or F12) again within 5s to Leave Multiplayer -> Main Menu");
 #else
-                adapter.show_hud_message("[psycoopdx] Press F12 again within 5s to Leave Multiplayer -> Main Menu");
+                adapter.show_hud_message("[multiplayer] Press F12 again within 5s to Leave Multiplayer -> Main Menu");
 #endif
             }
         }
@@ -2517,7 +2517,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                           static_cast<int>(kit.slot2),
                                           static_cast<int>(kit.slot3),
                                           true);
-                adapter.show_hud_message(std::string("[psycoopdx] ") + kit.role_label +
+                adapter.show_hud_message(std::string("[multiplayer] ") + kit.role_label +
                                          " Powers: [RMB] " + GameModeManager::power_name(kit.primary) +
                                          " | [E] " + GameModeManager::power_name(kit.slot2) +
                                          " | [Q] " + GameModeManager::power_name(kit.slot3));
@@ -2769,7 +2769,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         adapter.play_sound_cue("MenuPopup");
         const std::string brief = read_sync_str(gst, "modeBrief");
         if (!brief.empty()) {
-            adapter.show_hud_message("[psycoopdx] " + brief);
+            adapter.show_hud_message("[multiplayer] " + brief);
         }
     }
 
@@ -3085,7 +3085,7 @@ if __psycoop_helpers_loaded == 1 then return end
         -- Skipped cutscenes never ran, so never call restoreTheme()/resumeLevelTheme() (which stops & restarts live music!)
         if not __psycoop_skipped_cs_log[key] then
             __psycoop_skipped_cs_log[key] = 1
-            if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene: ' .. key) end
+            if GamePrint then GamePrint('[multiplayer] Open-world skipped cutscene: ' .. key) end
         end
     end
 
@@ -3098,7 +3098,7 @@ if __psycoop_helpers_loaded == 1 then return end
             __psycoop_orig_playvideo = PlayVideo
             function PlayVideo(...)
                 if __psycoop_keep_cutscenes == 0 then
-                    if GamePrint then GamePrint('[psycoopdx] Open-world skipped video: ' .. (arg[1] or '')) end
+                    if GamePrint then GamePrint('[multiplayer] Open-world skipped video: ' .. (arg[1] or '')) end
                     return
                 end
                 return __psycoop_call_exact(__psycoop_orig_playvideo, arg)
@@ -3153,7 +3153,7 @@ if __psycoop_helpers_loaded == 1 then return end
                 cs.__psycoop_orig_playVideo = cs.playVideo
                 cs.playVideo = function(self, a1, a2, a3, a4)
                     if __psycoop_keep_cutscenes == 0 then
-                        if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene video: ' .. (a1 or '')) end
+                        if GamePrint then GamePrint('[multiplayer] Open-world skipped cutscene video: ' .. (a1 or '')) end
                         return
                     end
                     return self.__psycoop_orig_playVideo(self, a1, a2, a3, a4)
@@ -3548,19 +3548,19 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
                     if Global.save then Global:save(key, v) end
                 end
                 if GamePrint then
-                    GamePrint('[psycoopdx] World sync[' .. (scope or '') .. ']: ' .. key .. ' = ' .. tostring(v))
+                    GamePrint('[multiplayer] World sync[' .. (scope or '') .. ']: ' .. key .. ' = ' .. tostring(v))
                 end
             end
         elseif kind == "GA" then
             if Global and Global.goalManager and Global.goalManager.activate then
                 Global.goalManager:activate(key)
-                if GamePrint then GamePrint('[psycoopdx] World sync goal+: ' .. key) end
+                if GamePrint then GamePrint('[multiplayer] World sync goal+: ' .. key) end
             end
         elseif kind == "GD" then
             if Global and Global.goalManager and Global.goalManager.deactivate then
 )lua"
 R"lua(                Global.goalManager:deactivate(key)
-                if GamePrint then GamePrint('[psycoopdx] World sync goal-: ' .. key) end
+                if GamePrint then GamePrint('[multiplayer] World sync goal-: ' .. key) end
             end
         elseif kind == "SM" then
             if FindScriptObject and SendMessage and val ~= "" then
@@ -3569,7 +3569,7 @@ R"lua(                Global.goalManager:deactivate(key)
                    and __psycoop_starts_talk(tgt, val) == 0 then
                     local sender = (Global and Global.player) or tgt
                     SendMessage(sender, tgt, val, "")
-                    if GamePrint then GamePrint('[psycoopdx] World sync msg: ' .. key .. ' -> ' .. val) end
+                    if GamePrint then GamePrint('[multiplayer] World sync msg: ' .. key .. ' -> ' .. val) end
                 end
             end
         elseif kind == "KILL" then
@@ -3592,7 +3592,7 @@ R"lua(                Global.goalManager:deactivate(key)
                     elseif KillScript then
                         KillScript(tgt)
                     end
-                    if GamePrint then GamePrint('[psycoopdx] World sync broken/destroyed: ' .. key) end
+                    if GamePrint then GamePrint('[multiplayer] World sync broken/destroyed: ' .. key) end
                 end
             end
         elseif kind == "INV" then
@@ -3614,7 +3614,7 @@ R"lua(                Global.goalManager:deactivate(key)
                     end
                     if obj then
                         Global.player:addToInventory(obj)
-                        if GamePrint then GamePrint('[psycoopdx] Shared co-op inventory item: ' .. key) end
+                        if GamePrint then GamePrint('[multiplayer] Shared co-op inventory item: ' .. key) end
                     end
                 end
             end
@@ -5405,7 +5405,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                         local asc = (__psycoop_player_speed_pct or 100) / 100.0
                         SetEntityAnimSpeedScale(avatar, asc)
                     end
-                    if GamePrint then GamePrint('[psycoopdx] Local avatar loaded: ' .. loaded_path) end
+                    if GamePrint then GamePrint('[multiplayer] Local avatar loaded: ' .. loaded_path) end
                     return
                 else
                     if KillScript then KillScript(avatar) end
@@ -5418,7 +5418,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_set_ent_visible(Global.player, 1)
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
         __psycoop_local_char_applied = 1
-        if GamePrint then GamePrint('[psycoopdx] Local character using tinted Raz fallback for ' .. meshPath) end
+        if GamePrint then GamePrint('[multiplayer] Local character using tinted Raz fallback for ' .. meshPath) end
     end
 
     function __psycoop_tick_spawn_offset(p)
@@ -5462,7 +5462,7 @@ R"lua(                SetOrientation(p, rx, ny, rz)
         end
         if SetVelocity then SetVelocity(p, 0, 0, 0) end
         __psycoop_pending_spawn_slot = 0
-        if GamePrint then GamePrint('[psycoopdx] Applied co-op formation spawn offset for slot #' .. slot) end
+        if GamePrint then GamePrint('[multiplayer] Applied co-op formation spawn offset for slot #' .. slot) end
     end
 
     function __psycoop_set_local_char_extra(hurtAnim, emoteAnim, landAnim, landSfx, hurtSfx, djumpSfx, voiceBanks)
@@ -5888,7 +5888,7 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                 if __psycoop_is_gameplay_transition_cs(active_name) == 0 then
                     if GamePrint and active_name ~= "" and not __psycoop_skipped_cs_log[active_name] then
                         __psycoop_skipped_cs_log[active_name] = 1
-                        GamePrint('[psycoopdx] Open-world ended active cutscene: ' .. active_name)
+                        GamePrint('[multiplayer] Open-world ended active cutscene: ' .. active_name)
                     end
                     __psycoop_ended_scene_ticks = 30
                     if cs.endCutscene then cs:endCutscene()
@@ -5951,7 +5951,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                             __psycoop_puppet_idle_anim[id] = fallbackIdleAnim
                         end
                     end
-                    if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. loaded_path) end
+                    if GamePrint then GamePrint('[multiplayer] Spawned puppet #' .. id .. ' with ' .. loaded_path) end
                 else
                     -- Fallback when .plb isn't available: common.ppf Raz + signature color tint
                     if LoadMesh then
@@ -5972,7 +5972,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     __psycoop_puppet_sfx_hurt[id] = "raz_melee_hit"
                     __psycoop_puppet_sfx_land[id] = "FS_Dirt_Land"
                     __psycoop_puppet_sfx_djump[id] = "DoubleJumpBubble"
-                    if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
+                    if GamePrint then GamePrint('[multiplayer] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
                 __psycoop_puppets[id] = puppet

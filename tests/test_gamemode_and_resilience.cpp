@@ -393,7 +393,7 @@ int main() {
 
     // Password prompts and retries over the real loopback PsyNet directory and relay.
     {
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         assert(relay.start(0));
         const auto port = relay.local_port();
         MockAdapter rhost_ad;
@@ -434,7 +434,7 @@ int main() {
 
     // Online bans go by the name a player asks for, so banning a "(2)" still keeps them out.
     {
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         assert(relay.start(0));
         const auto port = relay.local_port();
         MockAdapter bhost_ad;
@@ -481,7 +481,7 @@ int main() {
 
     // --- Test PsyNet Open-Source Relay (Host <-> Relay <-> Client by Room Code) + Client Join Host Level + F12 Exit ---
     {
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         assert(relay.start(0));
         const std::uint16_t rport = relay.local_port();
 
@@ -1190,7 +1190,7 @@ int main() {
 
         // --- Test user Profile .ini parsing & Lua camera/sensitivity bridge ---
         {
-            const auto tmp_prof = std::filesystem::temp_directory_path() / "psycoopdx_test_profiles";
+            const auto tmp_prof = std::filesystem::temp_directory_path() / "brain_tumbler_test_profiles";
             std::error_code ec;
             std::filesystem::remove_all(tmp_prof, ec);
             std::filesystem::create_directories(tmp_prof / "Profile 1", ec);

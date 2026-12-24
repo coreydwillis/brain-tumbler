@@ -5,6 +5,6 @@
 
 namespace psycoop {
 
-using PsyCoopRelayServer = psynet::RelayServer;
+using RelayServer = psynet::RelayServer;
 
 } // namespace psycoop

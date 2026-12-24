@@ -22,17 +22,17 @@ jobs:
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
 
-      - name: Configure and build libpsycoopdx.so (Linux 32-bit)
+      - name: Configure and build libbraintumbler.so (Linux 32-bit)
         run: |
-          cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
+          cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON
           cmake --build build-linux32 --parallel
           ctest --test-dir build-linux32 --output-on-failure
-          if objdump -T build-linux32/libpsycoopdx.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)'; then
-            echo "ERROR: libpsycoopdx.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
+          if objdump -T build-linux32/libbraintumbler.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)'; then
+            echo "ERROR: libbraintumbler.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
             exit 1
           fi
-          if nm -D build-linux32/libpsycoopdx.so | grep -E ' [TW] lua'; then
-            echo "ERROR: Lua 5.4 symbols leaked into libpsycoopdx.so dynamic symbol table!"
+          if nm -D build-linux32/libbraintumbler.so | grep -E ' [TW] lua'; then
+            echo "ERROR: Lua 5.4 symbols leaked into libbraintumbler.so dynamic symbol table!"
             exit 1
           fi
           python3 -m unittest discover -s tests -v
@@ -57,20 +57,20 @@ jobs:
 
       - name: Package Linux x86 release archive
         run: |
-          mkdir -p dist/psycoopdx-linux-x86
-          cp build-linux32/libpsycoopdx.so dist/psycoopdx-linux-x86/
-          cp build-linux32/psycoop_relay dist/psycoopdx-linux-x86/
-          cp scripts/launch_linux_gog.sh dist/psycoopdx-linux-x86/
-          chmod +x dist/psycoopdx-linux-x86/launch_linux_gog.sh
-          cp psycoopdx.ini.example dist/psycoopdx-linux-x86/
-          cp -r mods dist/psycoopdx-linux-x86/
-          cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-linux-x86/
-          tar -czf psycoopdx-linux-x86.tar.gz -C dist psycoopdx-linux-x86
+          mkdir -p dist/brain-tumbler-multiplayer-linux-x86
+          cp build-linux32/libbraintumbler.so dist/brain-tumbler-multiplayer-linux-x86/
+          cp build-linux32/brain_tumbler_relay dist/brain-tumbler-multiplayer-linux-x86/
+          cp scripts/launch_linux_gog.sh dist/brain-tumbler-multiplayer-linux-x86/
+          chmod +x dist/brain-tumbler-multiplayer-linux-x86/launch_linux_gog.sh
+          cp brain-tumbler.ini.example dist/brain-tumbler-multiplayer-linux-x86/
+          cp -r mods dist/brain-tumbler-multiplayer-linux-x86/
+          cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/brain-tumbler-multiplayer-linux-x86/
+          tar -czf brain-tumbler-multiplayer-linux-x86.tar.gz -C dist brain-tumbler-multiplayer-linux-x86
 
       - name: Build and check the Brain Tumbler packages
         run: |
-          cp -R build-sdl12-compat psychonauts-launcher/
-          cd psychonauts-launcher
+          cp -R build-sdl12-compat brain-tumbler/
+          cd brain-tumbler
           ./scripts/build_linux_graphics.sh
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
@@ -79,16 +79,16 @@ jobs:
           sh packaging/deb.sh
           sh packaging/arch.sh
           sudo apt-get install -y ./out/Brain_Tumbler_*_Linux_amd64.deb
-          psycoopdx-launcher --help
-          test -x /usr/bin/psychonauts-launcher
-          test -f /usr/share/psycoopdx/libpsycoopdx.so
+          brain-tumbler-multiplayer --help
+          test -x /usr/bin/brain-tumbler
+          test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler.so
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
 
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-linux
           path: |
-            psycoopdx-linux-x86.tar.gz
+            brain-tumbler-multiplayer-linux-x86.tar.gz
             *.flatpak
             *.deb
             *.pkg.tar.zst
@@ -100,15 +100,15 @@ jobs:
 
       - name: Build the Brain Tumbler installer
         shell: pwsh
-        run: ./psychonauts-launcher/platforms/windows/build.ps1
+        run: ./brain-tumbler/platforms/windows/build.ps1
 
       # The Launcher workflow installs and uninstalls the same build on every pull request.
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-windows
           path: |
-            psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe
-            psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe.sha256
+            brain-tumbler/platforms/windows/out/*_Windows_Setup.exe
+            brain-tumbler/platforms/windows/out/*_Windows_Setup.exe.sha256
           if-no-files-found: error
 
   build-macos:
@@ -120,28 +120,28 @@ jobs:
         run: brew install innoextract unar dylibbundler
       - name: Build the Brain Tumbler app and disk image
         run: |
-          ./psychonauts-launcher/platforms/macos/build.sh
-          mv psychonauts-launcher/platforms/macos/out/*.dmg .
+          ./brain-tumbler/platforms/macos/build.sh
+          mv brain-tumbler/platforms/macos/out/*.dmg .
 
       - name: Package macOS CLI archive (optional)
         run: |
-          mkdir -p dist/psycoopdx-macos-x86_64
-          cp build-macos/libpsycoopdx.dylib dist/psycoopdx-macos-x86_64/
-          cp build-macos/psycoop_relay dist/psycoopdx-macos-x86_64/
-          cp scripts/launch_macos_gog.sh dist/psycoopdx-macos-x86_64/
-          chmod +x dist/psycoopdx-macos-x86_64/launch_macos_gog.sh
-          cp psycoopdx.ini.example dist/psycoopdx-macos-x86_64/
-          cp docs/macos-guide.md dist/psycoopdx-macos-x86_64/
-          cp -r mods dist/psycoopdx-macos-x86_64/
-          cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-macos-x86_64/
-          tar -czf psycoopdx-macos-x86_64.tar.gz -C dist psycoopdx-macos-x86_64
+          mkdir -p dist/brain-tumbler-multiplayer-macos-x86_64
+          cp build-macos/libbraintumbler.dylib dist/brain-tumbler-multiplayer-macos-x86_64/
+          cp build-macos/brain_tumbler_relay dist/brain-tumbler-multiplayer-macos-x86_64/
+          cp scripts/launch_macos_gog.sh dist/brain-tumbler-multiplayer-macos-x86_64/
+          chmod +x dist/brain-tumbler-multiplayer-macos-x86_64/launch_macos_gog.sh
+          cp brain-tumbler.ini.example dist/brain-tumbler-multiplayer-macos-x86_64/
+          cp docs/macos-guide.md dist/brain-tumbler-multiplayer-macos-x86_64/
+          cp -r mods dist/brain-tumbler-multiplayer-macos-x86_64/
+          cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/brain-tumbler-multiplayer-macos-x86_64/
+          tar -czf brain-tumbler-multiplayer-macos-x86_64.tar.gz -C dist brain-tumbler-multiplayer-macos-x86_64
 
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-macos
           path: |
             *.dmg
-            psycoopdx-macos-x86_64.tar.gz
+            brain-tumbler-multiplayer-macos-x86_64.tar.gz
 
   publish-release:
     needs: [build-linux, build-windows, build-macos]

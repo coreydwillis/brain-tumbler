@@ -257,7 +257,7 @@ int main() {
         assert(saw_mod_list);
 
         // 3. Load all bundled repository example mods from mods/ directory cleanly
-        const auto tmp_mods = std::filesystem::temp_directory_path() / "psycoopdx_test_mods_dir";
+        const auto tmp_mods = std::filesystem::temp_directory_path() / "brain_tumbler_test_mods_dir";
         std::error_code ec;
         std::filesystem::remove_all(tmp_mods, ec);
         std::filesystem::create_directories(tmp_mods / "sample-greeter", ec);

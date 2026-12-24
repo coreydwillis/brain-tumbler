@@ -1,4 +1,4 @@
-"""psycoopdx-server: settings, game config, room codes, console spool and the CLI."""
+"""brain-tumbler-server: settings, game config, room codes, console spool and the CLI."""
 
 import io
 import json
@@ -14,9 +14,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "launcher"))
 
-from psycoopdx_launcher import server  # noqa: E402
-from psycoopdx_launcher.core import LauncherConfig, write_ini  # noqa: E402
-from psycoopdx_launcher.network_helpers import parse_online_invite  # noqa: E402
+from brain_tumbler_multiplayer import server  # noqa: E402
+from brain_tumbler_multiplayer.core import LauncherConfig, write_ini  # noqa: E402
+from brain_tumbler_multiplayer.network_helpers import parse_online_invite  # noqa: E402
 
 
 class SettingsTests(unittest.TestCase):
@@ -108,7 +108,7 @@ class SettingsTests(unittest.TestCase):
             self.assertFalse(server.wants_headless("auto", {"DISPLAY": ":0"}))
 
     def test_default_directory_matches_launcher(self):
-        text = (ROOT / "launcher/psycoopdx_launcher/starter.py").read_text(encoding="utf-8")
+        text = (ROOT / "launcher/brain_tumbler_multiplayer/starter.py").read_text(encoding="utf-8")
         m = re.search(r'DEFAULT_PSYNET_DIRECTORY = "([^"]+)"', text)
         self.assertEqual(m.group(1), server.DEFAULT_DIRECTORY)
 
@@ -145,7 +145,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(text.count("\nmode ="), 1)
 
 
-@unittest.skipUnless(sys.platform.startswith("linux"), "psycoopdx-server is Linux-only")
+@unittest.skipUnless(sys.platform.startswith("linux"), "brain-tumbler-server is Linux-only")
 
 class SupervisorTests(unittest.TestCase):
     def test_virtual_screen_stops_when_launch_fails(self):

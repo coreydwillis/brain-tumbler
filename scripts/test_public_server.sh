@@ -10,7 +10,7 @@ out=${1:?folder for the logs}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/.."
-app=io.github.coreydwillis.PsychonautsLauncher
+app=io.github.coreydwillis.BrainTumbler
 game=$HOME/Games/PsyNetTest/game
 mkdir -p "$game/WorkResource"
 gcc -m32 -shared -fPIC -Wl,-soname,libmenugame.so -o "$game/libmenugame.so" tests/menu_game_sdl.c
@@ -21,8 +21,8 @@ play() { # name door keys frames
     local home=$HOME/Games/PsyNetTest/$1
     mkdir -p "$home"
     timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=HOME="$home" \
-        --command=psycoopdx-launcher "$app" --game-dir "$game" > "$out/$1.txt" 2>&1 || echo "$1 stopped with an error"
-    cat "$home/.local/share/psycoopdx/game-standby.log" >> "$out/$1.txt" || true
+        --command=brain-tumbler-multiplayer "$app" --game-dir "$game" > "$out/$1.txt" 2>&1 || echo "$1 stopped with an error"
+    cat "$home/.local/share/brain-tumbler-multiplayer/game-standby.log" >> "$out/$1.txt" || true
 }
 code_in() { sed -n "s/.*$2 \([A-Z0-9-]*\).*/\1/p" "$1" 2>/dev/null | head -1; }
 
@@ -33,7 +33,7 @@ case $version in 2.0.[0-2]*) host_keys=120:13 ;; esac
 play host 3 "$host_keys" 2400 &
 code=
 for _ in $(seq 30); do
-    code=$(code_in "$HOME/Games/PsyNetTest/host/.local/share/psycoopdx/game-standby.log" "PsyNet online room ready:")
+    code=$(code_in "$HOME/Games/PsyNetTest/host/.local/share/brain-tumbler-multiplayer/game-standby.log" "PsyNet online room ready:")
     [ -n "$code" ] && break
     sleep 1
 done

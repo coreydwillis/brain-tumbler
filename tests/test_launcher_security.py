@@ -9,25 +9,25 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "launcher"))
 
-from psycoopdx_launcher.content_filter import (
+from brain_tumbler_multiplayer.content_filter import (
     CommunityWordFilter,
     is_trusted_wordlist_url,
     normalize_for_filter,
 )
-from psycoopdx_launcher.core import (
+from brain_tumbler_multiplayer.core import (
     LauncherConfig,
     detect_install_edition,
     parse_steam_library_folders,
     write_ini,
 )
-from psycoopdx_launcher.launcher_sync import (
-    PsychonautsLauncherSettings,
+from brain_tumbler_multiplayer.launcher_sync import (
+    BrainTumblerSettings,
     build_inherited_linux_env,
-    load_psychonauts_launcher_settings,
+    load_brain_tumbler_settings,
     parse_safe_extra_args,
     patch_profile_ini,
 )
-from psycoopdx_launcher.network_helpers import (
+from brain_tumbler_multiplayer.network_helpers import (
     PROTOCOL_VERSION,
     classify_join_target,
     explain_relay_error,
@@ -52,7 +52,7 @@ class LauncherSecurityTests(unittest.TestCase):
             )
             ini_path = write_ini(Path(tmp), cfg)
             lines = ini_path.read_text(encoding="utf-8").splitlines()
-            self.assertEqual([ln for ln in lines if ln.startswith("[")], ["[psycoopdx]"])
+            self.assertEqual([ln for ln in lines if ln.startswith("[")], ["[multiplayer]"])
             self.assertEqual(sum(1 for ln in lines if ln.startswith("mode = ")), 1)
             self.assertIn("start_level = CAMAfoobar", lines)
 
@@ -73,12 +73,12 @@ class LauncherSecurityTests(unittest.TestCase):
 
     def test_linux_launch_keeps_password_out_of_process_arguments(self):
         from unittest.mock import patch
-        from psycoopdx_launcher import core
+        from brain_tumbler_multiplayer import core
 
         with tempfile.TemporaryDirectory() as tmp:
             game = Path(tmp)
             (game / "Psychonauts").touch()
-            injected = game / "libpsycoopdx.so"
+            injected = game / "libbraintumbler.so"
             injected.touch()
             for gamescope in (False, True):
                 with patch.object(core.Path, "home", return_value=game), \
@@ -88,10 +88,10 @@ class LauncherSecurityTests(unittest.TestCase):
                     core.launch_psychonauts(game, core.LauncherConfig(lobby_password=" test-only-room-password "))
                     args, kwargs = spawn.call_args
                     self.assertNotIn("test-only-room-password", str(args[0]))
-                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], " test-only-room-password ")
+                    self.assertEqual(kwargs["env"]["BRAIN_TUMBLER_PASSWORD"], " test-only-room-password ")
 
     def test_public_name_character_policy(self):
-        from psycoopdx_launcher.content_filter import valid_public_name
+        from brain_tumbler_multiplayer.content_filter import valid_public_name
 
         self.assertTrue(valid_public_name("Café — 森", 32))
         self.assertFalse(valid_public_name("森" * 11, 32))
@@ -114,7 +114,7 @@ class LauncherSecurityTests(unittest.TestCase):
         defaults = CommunityWordFilter(cache_path=Path("/nonexistent/test_cache.txt"))
         self.assertTrue(defaults.contains_blocked("Steam_Supp0rt"))
         self.assertTrue(defaults.contains_blocked("Camp s-i-e-g he1l"))
-        invite = classify_join_target("Join my PsyCoopDX room. Paste this in Join Game: psycoop://relay.example:27779/CAMP-123")
+        invite = classify_join_target("Join my Brain Tumbler room. Paste this in Join Game: braintumbler://relay.example:27779/CAMP-123")
         self.assertEqual((invite.host, invite.room_code), ("relay.example", "CAMP-123"))
         self.assertFalse(defaults.contains_blocked("Camp Supporters"))
         self.assertEqual(defaults.load_from_text("# empty"), 0)
@@ -153,7 +153,7 @@ class LauncherSecurityTests(unittest.TestCase):
             (proton_dir / "Psychonauts.exe").write_bytes(b"mz")
             self.assertEqual(detect_install_edition(proton_dir), "Steam (Proton)")
 
-    def test_psychonauts_launcher_config_discovery_prefers_newest(self):
+    def test_brain_tumbler_config_discovery_prefers_newest(self):
         import json
         import os
 
@@ -190,7 +190,7 @@ class LauncherSecurityTests(unittest.TestCase):
             os.utime(new_cfg, (2000, 2000))
             os.utime(bad_cfg, (3000, 3000))  # newest but invalid -> must fall back to new_cfg
 
-            settings = load_psychonauts_launcher_settings([old_cfg, new_cfg, bad_cfg])
+            settings = load_brain_tumbler_settings([old_cfg, new_cfg, bad_cfg])
             self.assertTrue(settings.found)
             self.assertEqual(settings.source_path, new_cfg)
             self.assertEqual(settings.game_dir, "/games/Psychonauts/game")
@@ -203,7 +203,7 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertEqual(parse_safe_extra_args(settings.extra_args), ["--windowed", "test arg"])
             self.assertEqual(parse_safe_extra_args('"unterminated'), [])
 
-            missing = load_psychonauts_launcher_settings([Path(tmp) / "missing.json"])
+            missing = load_brain_tumbler_settings([Path(tmp) / "missing.json"])
             self.assertFalse(missing.found)
 
     def test_patch_profile_ini_and_linux_env_inheritance(self):
@@ -220,7 +220,7 @@ class LauncherSecurityTests(unittest.TestCase):
                 "LookUp_Alt=JoyRZ\r\n",
                 encoding="utf-8",
             )
-            settings = PsychonautsLauncherSettings(
+            settings = BrainTumblerSettings(
                 found=True,
                 video_driver="wayland",
                 uninvert_camera=True,
@@ -248,20 +248,20 @@ class LauncherSecurityTests(unittest.TestCase):
             env_gs = build_inherited_linux_env(settings, using_gamescope=True)
             self.assertEqual(env_gs["SDL_VIDEODRIVER"], "x11")
             self.assertEqual(env_gs["SDL_AUDIODRIVER"], "pulse")
-            self.assertEqual(env_gs["PSYCOOP_UNINVERT_CAMERA"], "1")
-            self.assertEqual(env_gs["PSYCOOP_DISABLE_SMART_CAMERA"], "1")
+            self.assertEqual(env_gs["BRAIN_TUMBLER_UNINVERT_CAMERA"], "1")
+            self.assertEqual(env_gs["BRAIN_TUMBLER_DISABLE_SMART_CAMERA"], "1")
 
             env_direct = build_inherited_linux_env(settings, using_gamescope=False)
             self.assertEqual(env_direct["SDL_VIDEODRIVER"], "wayland")
             self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pulse")
-            self.assertEqual(env_direct["PSYCOOP_UNINVERT_CAMERA"], "1")
+            self.assertEqual(env_direct["BRAIN_TUMBLER_UNINVERT_CAMERA"], "1")
 
     def test_brain_tumbler_camera_and_controller_settings_reach_multiplayer(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.json"
             data = {"controls": {"auto_level_camera_pitch": False}, "sdl_controller_config": "guid,Pad,a:b1,"}
             config.write_text(json.dumps(data), encoding="utf-8")
-            settings = load_psychonauts_launcher_settings([config])
+            settings = load_brain_tumbler_settings([config])
             self.assertEqual(settings.graphics_env, {"PSY_CAM_NO_AUTO_LEVEL": "1"})
             settings.graphics_lib_path = Path("/lib/libpsygraphics.so")
             with mock.patch.dict(os.environ, {"SDL_GAMECONTROLLERCONFIG": ""}):
@@ -271,19 +271,19 @@ class LauncherSecurityTests(unittest.TestCase):
 
             data["controls"]["auto_level_camera_pitch"] = True
             config.write_text(json.dumps(data), encoding="utf-8")
-            self.assertIsNone(load_psychonauts_launcher_settings([config]).graphics_env)
+            self.assertIsNone(load_brain_tumbler_settings([config]).graphics_env)
 
     def test_graphics_library_beside_multiplayer_is_found_first(self):
-        from psycoopdx_launcher import launcher_sync
+        from brain_tumbler_multiplayer import launcher_sync
 
         with tempfile.TemporaryDirectory() as tmp:
             share = Path(tmp) / "share"
-            native = share / "psychonauts-launcher" / "psychonauts_launcher" / "native"
+            native = share / "brain-tumbler" / "brain_tumbler" / "native"
             staged = Path(tmp) / ".local" / "share" / "Psychonauts"
             for folder in (native, staged):
                 folder.mkdir(parents=True)
                 (folder / "libpsygraphics.so").write_bytes(b"\x7fELF\x01")
-            here = share / "psycoopdx" / "psycoopdx_launcher" / "launcher_sync.py"
+            here = share / "brain-tumbler-multiplayer" / "brain_tumbler_multiplayer" / "launcher_sync.py"
             with mock.patch.object(launcher_sync, "__file__", str(here)), \
                     mock.patch.object(Path, "home", return_value=Path(tmp)):
                 found = launcher_sync.find_inherited_linux_graphics_so()
@@ -327,8 +327,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(room_ready.ready)
         self.assertEqual((room_ready.host, room_ready.port, room_ready.room_code), ("relay.example.com", 27779, "CAMP-482"))
 
-        # 1-step Online Invites (ROOM@host:port and psycoop://host:port/ROOM) and recent relays
-        from psycoopdx_launcher.network_helpers import format_online_invite, parse_online_invite, record_recent_relay
+        # 1-step Online Invites (ROOM@host:port and braintumbler://host:port/ROOM) and recent relays
+        from brain_tumbler_multiplayer.network_helpers import format_online_invite, parse_online_invite, record_recent_relay
 
         self.assertEqual(
             record_recent_relay(["old.example.com:27779", "bad:99999"], "relay.example.com"),
@@ -341,7 +341,7 @@ class LauncherSecurityTests(unittest.TestCase):
 
         self.assertEqual(format_online_invite("CAMP-482", "relay.example.com:27779"), "CAMP-482@relay.example.com:27779")
         self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779"), ("CAMP-482", "relay.example.com", 27779))
-        self.assertEqual(parse_online_invite("psycoop://relay.example.com:27779/CAMP-482"), ("CAMP-482", "relay.example.com", 27779))
+        self.assertEqual(parse_online_invite("braintumbler://relay.example.com:27779/CAMP-482"), ("CAMP-482", "relay.example.com", 27779))
         self.assertIsNone(parse_online_invite("CAMP-482@27779"))
         self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779#ABCD-EFGH-JKLM-NPQR"),
                          ("CAMP-482", "relay.example.com", 27779))
@@ -351,7 +351,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(online_inv.ready)
         self.assertEqual((online_inv.host, online_inv.port, online_inv.room_code), ("relay.example.com", 27779, "CAMP-482"))
 
-        uri_inv = classify_join_target("psycoop://relay.example.com/CAMP-482", "")
+        uri_inv = classify_join_target("braintumbler://relay.example.com/CAMP-482", "")
         self.assertEqual(uri_inv.kind, "room_code")
         self.assertTrue(uri_inv.ready)
         self.assertEqual((uri_inv.host, uri_inv.port, uri_inv.room_code), ("relay.example.com", 27779, "CAMP-482"))
@@ -406,7 +406,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(list_res.lobbies[0].host_name, "Lili Café")
         t.join(timeout=1.0)
 
-        # Verify unlock_all_powers serializes into psycoopdx.ini
+        # Verify unlock_all_powers serializes into brain-tumbler.ini
         with tempfile.TemporaryDirectory() as tmp:
             cfg = LauncherConfig(mode="host", unlock_all_powers=True)
             ini_path = write_ini(Path(tmp), cfg)
@@ -418,9 +418,9 @@ class LauncherSecurityTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         sources = {
             "src/net/packet.h": r"kProtocolVersion = (\d+);",
-            "launcher/psycoopdx_launcher/network_helpers.py": r"\nPROTOCOL_VERSION = (\d+)\n",
-            "platforms/windows/launcher/PsyCoopCore.cs": r'ProtocolVersion = "(\d+)";',
-            "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift": r"let protocolVersion = (\d+)\n",
+            "launcher/brain_tumbler_multiplayer/network_helpers.py": r"\nPROTOCOL_VERSION = (\d+)\n",
+            "platforms/windows/launcher/MultiplayerCore.cs": r'ProtocolVersion = "(\d+)";',
+            "platforms/macos/Sources/LauncherCore/MultiplayerCore.swift": r"let protocolVersion = (\d+)\n",
         }
         versions = {
             path: re.findall(pattern, (root / path).read_text(encoding="utf-8")) for path, pattern in sources.items()
@@ -447,7 +447,7 @@ class LauncherSecurityTests(unittest.TestCase):
             for p in paths:
                 if not p.is_file() or "__pycache__" in p.parts:
                     continue
-                if p.suffix.lower() not in text_exts and p.name != "psycoopdx-launcher":
+                if p.suffix.lower() not in text_exts and p.name != "brain-tumbler-multiplayer":
                     continue
                 txt = p.read_text(encoding="utf-8", errors="ignore")
                 if "\u2014" in txt:
@@ -455,12 +455,12 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(offenders, [], f"Em dashes found in: {offenders}")
 
     def test_uri_sanitization_and_windows_launcher_hardening(self):
-        from psycoopdx_launcher.network_helpers import parse_online_invite
+        from brain_tumbler_multiplayer.network_helpers import parse_online_invite
 
-        # Crafted psycoop:// URIs with control chars, newlines, or excessive length must be rejected
-        self.assertIsNone(parse_online_invite("psycoop://relay.example.com:27779/CAMP-482\n&calc"))
+        # Crafted braintumbler:// URIs with control chars, newlines, or excessive length must be rejected
+        self.assertIsNone(parse_online_invite("braintumbler://relay.example.com:27779/CAMP-482\n&calc"))
         self.assertIsNone(parse_online_invite("CAMP-482\x00@relay.example.com:27779"))
-        self.assertIsNone(parse_online_invite("psycoop://" + ("a" * 165) + "/CAMP-482"))
+        self.assertIsNone(parse_online_invite("braintumbler://" + ("a" * 165) + "/CAMP-482"))
 
         repo_root = Path(__file__).resolve().parent.parent
         win_cs = "\n".join(
@@ -470,11 +470,11 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("SanitizeIniValue", win_cs)
         self.assertIn("GetValidPort", win_cs)
         self.assertIn("DefaultDllImportSearchPaths(DllImportSearchPath.System32)", win_cs)
-        self.assertFalse((repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.bat").exists())
-        self.assertFalse((repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").exists())
+        self.assertFalse((repo_root / "platforms" / "windows" / "BrainTumblerMultiplayer-Launcher.bat").exists())
+        self.assertFalse((repo_root / "platforms" / "windows" / "BrainTumblerMultiplayer-Launcher.ps1").exists())
 
         # Ensure Linux 32-bit OpenAL detector rejects ELF64 libraries and accepts ELF32 libraries
-        from psycoopdx_launcher.launcher_sync import _is_elf32_file
+        from brain_tumbler_multiplayer.launcher_sync import _is_elf32_file
 
         with tempfile.TemporaryDirectory() as tmp:
             elf32 = Path(tmp) / "lib32.so"
@@ -485,7 +485,7 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertFalse(_is_elf32_file(elf64))
 
     def test_v0947_level_categories_coop_saves_and_rules_ini(self):
-        from psycoopdx_launcher.core import (
+        from brain_tumbler_multiplayer.core import (
             LauncherConfig,
             START_LEVELS,
             START_LEVEL_CATEGORIES,
@@ -508,8 +508,8 @@ class LauncherSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             saves_dir = Path(tmp) / "saves"
             saves_dir.mkdir()
-            (saves_dir / "slot1.psycoop").write_text(
-                "PSYCOOPSAVE1\nslot_id=slot1\nsaved_at=1766000000\nlast_level=MMI1\npsi_rank=18\narrowheads=250\n",
+            (saves_dir / "slot1.save").write_text(
+                "BRAINTUMBLERSAVE1\nslot_id=slot1\nsaved_at=1766000000\nlast_level=MMI1\npsi_rank=18\narrowheads=250\n",
                 encoding="utf-8",
             )
             summary = read_coop_save_summary("slot1", saves_dir)
@@ -549,15 +549,15 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("score_goal = 300", ini_text)
 
     def test_v0949_gtk_pango_escaping_17_characters_and_interaction_ini(self):
-        from psycoopdx_launcher.core import CHARACTERS, CHARACTER_DETAILS, LauncherConfig, write_ini
+        from brain_tumbler_multiplayer.core import CHARACTERS, CHARACTER_DETAILS, LauncherConfig, write_ini
 
         # The starter's error message can hold '&' or '<', so it must stay plain text: Gtk.AlertDialog, never markup.
         repo_root = Path(__file__).resolve().parent.parent
-        dialogs = (repo_root / "launcher" / "psycoopdx_launcher" / "dialogs.py").read_text(encoding="utf-8")
+        dialogs = (repo_root / "launcher" / "brain_tumbler_multiplayer" / "dialogs.py").read_text(encoding="utf-8")
         self.assertIn("Gtk.AlertDialog(", dialogs)
         self.assertNotIn("markup", dialogs.lower())
         # The setup window's rows read markup, so the folder paths in them are escaped
-        setup = (repo_root / "launcher" / "psycoopdx_launcher" / "setup_window.py").read_text(encoding="utf-8")
+        setup = (repo_root / "launcher" / "brain_tumbler_multiplayer" / "setup_window.py").read_text(encoding="utf-8")
         self.assertIn("subtitle=GLib.markup_escape_text(subtitle)", setup)
 
         # 100 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
@@ -575,17 +575,17 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(required, char_ids)
 
         # Verify LAN beacon parser extracts password-protected flag & server name backward-compatibly
-        from psycoopdx_launcher.network_helpers import LanLobbyScanner
+        from brain_tumbler_multiplayer.network_helpers import LanLobbyScanner
         scanner = LanLobbyScanner()
-        scanner._parse("PSYCOOP1|27777|2|16|coop|CAMA|RazHost|1|Secret Camp", "192.168.1.44", 100.0)
-        scanner._parse("PSYCOOP1|27778|1|16|tag|MMI1|OpenHost", "192.168.1.45", 100.0)
+        scanner._parse("BRAINTUMBLER1|27777|2|16|coop|CAMA|RazHost|1|Secret Camp", "192.168.1.44", 100.0)
+        scanner._parse("BRAINTUMBLER1|27778|1|16|tag|MMI1|OpenHost", "192.168.1.45", 100.0)
         parsed_lan = {l.host_name: l for l in scanner._lobbies.values()}
         self.assertTrue(parsed_lan["RazHost"].has_password)
         self.assertEqual(parsed_lan["RazHost"].server_name, "Secret Camp")
         self.assertFalse(parsed_lan["OpenHost"].has_password)
         self.assertFalse(parsed_lan["OpenHost"].joinable)   # versions up to 2.0 don't send a version
-        scanner._parse(f"PSYCOOP1|27779|1|16|tag|MMI1|SameHost|0|Camp|{PROTOCOL_VERSION}", "192.168.1.46", 100.0)
-        scanner._parse(f"PSYCOOP1|27780|1|16|tag|MMI1|NewHost|0|Camp|{PROTOCOL_VERSION + 1}", "192.168.1.47", 100.0)
+        scanner._parse(f"BRAINTUMBLER1|27779|1|16|tag|MMI1|SameHost|0|Camp|{PROTOCOL_VERSION}", "192.168.1.46", 100.0)
+        scanner._parse(f"BRAINTUMBLER1|27780|1|16|tag|MMI1|NewHost|0|Camp|{PROTOCOL_VERSION + 1}", "192.168.1.47", 100.0)
         parsed_lan = {l.host_name: l for l in scanner._lobbies.values()}
         self.assertTrue(parsed_lan["SameHost"].joinable)
         self.assertFalse(parsed_lan["NewHost"].joinable)
@@ -623,7 +623,7 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("compact_hud = false", ini_text)
 
         # Ensure GAMEMODES includes boss_rush, keep_away, floor_is_lava, freeze_tag & hot_potato and labels stay <= 22 chars
-        from psycoopdx_launcher.core import GAMEMODES
+        from brain_tumbler_multiplayer.core import GAMEMODES
         mode_ids = {gid for gid, _ in GAMEMODES}
         self.assertIn("boss_rush", mode_ids)
         self.assertIn("keep_away", mode_ids)
@@ -646,12 +646,12 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_v0967_launcher_regression_guards(self):
         """Regression checks for Windows invite whitespace & macOS manual password prompt."""
         repo = Path(__file__).resolve().parent.parent
-        win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
+        win_core = (repo / "platforms" / "windows" / "launcher" / "MultiplayerCore.cs").read_text(encoding="utf-8")
         self.assertIn(r"[-\s]+", win_core, "Windows DecodeInviteCode must strip whitespace as well as hyphens")
 
     def test_modes_merits_readycheck_parity(self):
         """Verify modes, Psychic Merits, and Ready-Check parity across all 3 launchers."""
-        from psycoopdx_launcher.core import GAMEMODES, GAMEMODE_SUMMARIES
+        from brain_tumbler_multiplayer.core import GAMEMODES, GAMEMODE_SUMMARIES
 
         mode_ids = [m[0] for m in GAMEMODES]
         self.assertEqual(len(mode_ids), 14)
@@ -665,7 +665,7 @@ class LauncherSecurityTests(unittest.TestCase):
 
         repo = Path(__file__).resolve().parent.parent
 
-        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
         for mode in ("capture_brain", "scavenger_hunt"):
             self.assertIn(f'id: "{mode}"', swift_core)
 
@@ -691,13 +691,13 @@ class LauncherSecurityTests(unittest.TestCase):
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
         bridge_text = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
-        flatpak_sh = (repo / "psychonauts-launcher" / "packaging" / "flatpak.sh").read_text(encoding="utf-8")
+        flatpak_sh = (repo / "brain-tumbler" / "packaging" / "flatpak.sh").read_text(encoding="utf-8")
         stage_sh = (repo / "packaging" / "stage-multiplayer.sh").read_text(encoding="utf-8")
-        core_py = (repo / "launcher" / "psycoopdx_launcher" / "core.py").read_text(encoding="utf-8")
-        sync_py = (repo / "launcher" / "psycoopdx_launcher" / "launcher_sync.py").read_text(encoding="utf-8")
-        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        core_py = (repo / "launcher" / "brain_tumbler_multiplayer" / "core.py").read_text(encoding="utf-8")
+        sync_py = (repo / "launcher" / "brain_tumbler_multiplayer" / "launcher_sync.py").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v19", cache_text)
+        self.assertIn(".brain_tumbler_cache_v19", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -733,7 +733,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("--socket=pulseaudio", flatpak_sh)
         self.assertIn("app-info/icons/flatpak/${size}x$size", flatpak_sh)
         self.assertIn("libSDL-1.2.so.0", flatpak_sh)
-        self.assertIn("ERROR: build-linux32/libpsycoopdx.so not found", stage_sh)
+        self.assertIn("ERROR: build-linux32/libbraintumbler.so not found", stage_sh)
         self.assertNotIn("flatpak-spawn", core_py)
         self.assertNotIn("flatpak-spawn", sync_py)
 
@@ -764,7 +764,7 @@ class LauncherSecurityTests(unittest.TestCase):
                 skeleton[m.group(1)] = current
             elif m := re.match(r"- `(anims/.+/)`: (.+)", line):
                 skeleton.update((m.group(1) + leaf + ".jan", current) for leaf in m.group(2).split(", "))
-        # Animations psycoopdx builds itself get the skeleton of the first animation in their row
+        # Animations multiplayer builds itself get the skeleton of the first animation in their row
         built = {}
         for row in re.findall(r'\{((?:"anims/[^"]+"(?:,\s*)?){3,4})\}', cache):
             paths = re.findall(r'"([^"]+)"', row)
@@ -802,11 +802,11 @@ class LauncherSecurityTests(unittest.TestCase):
 
     def test_lan_scanner_limits_work_and_retained_lobbies(self):
         from unittest.mock import Mock
-        from psycoopdx_launcher.network_helpers import LanLobbyScanner
+        from brain_tumbler_multiplayer.network_helpers import LanLobbyScanner
 
         scanner = LanLobbyScanner()
         source = Mock()
-        source.recvfrom.return_value = (b"PSYCOOP1|27777|1|4|coop|CAMA|Camp Host", ("192.168.1.10", 27778))
+        source.recvfrom.return_value = (b"BRAINTUMBLER1|27777|1|4|coop|CAMA|Camp Host", ("192.168.1.10", 27778))
         scanner._sock = source
         self.assertEqual(len(scanner.poll()), 1)
         self.assertEqual(source.recvfrom.call_count, scanner._MAX_BEACONS_PER_POLL)
@@ -815,11 +815,11 @@ class LauncherSecurityTests(unittest.TestCase):
         now = time.monotonic()
         scanner._sock = None
         for i in range(scanner._MAX_LOBBIES + 5):
-            scanner._parse(f"PSYCOOP1|27777|1|4|coop|CAMA|Camp {i}", "192.168.1.10", now)
+            scanner._parse(f"BRAINTUMBLER1|27777|1|4|coop|CAMA|Camp {i}", "192.168.1.10", now)
         self.assertEqual(len(scanner.poll()), scanner._MAX_LOBBIES)
         # A full list still refreshes a lobby it already holds: "Camp Host" came from the first poll
         self.assertIn("Camp Host", [lobby.host_name for lobby in scanner.poll()])
-        scanner._parse("PSYCOOP1|27777|2|4|coop|CAMA|Camp Host", "192.168.1.10", now)
+        scanner._parse("BRAINTUMBLER1|27777|2|4|coop|CAMA|Camp Host", "192.168.1.10", now)
         self.assertEqual(len(scanner.poll()), scanner._MAX_LOBBIES)
         host = next(lobby for lobby in scanner.poll() if lobby.host_name == "Camp Host")
         self.assertEqual(host.player_count, 2)
@@ -827,7 +827,7 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_existing_portrait_cache_extracts_new_atlas_portraits(self):
         import struct
         import zlib
-        from psycoopdx_launcher import portraits
+        from brain_tumbler_multiplayer import portraits
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -897,7 +897,7 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_v0971_modes_portraits_ui_and_emotes(self):
         """Verify v0.9.71: 15 modes (Battle Royale & Free-Roam), local portrait extractor, clean roles, UI polish, and Bobby/Raz taunt."""
         import struct
-        from psycoopdx_launcher import core, portraits
+        from brain_tumbler_multiplayer import core, portraits
 
         repo = Path(__file__).resolve().parent.parent
 
@@ -925,12 +925,12 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn(b"IEND", png)
 
         # 3. Linux GTK4 UI polish: Advanced Co-op toggle, One-Hit KO in Difficulty (not Physics), natural popover width, no NPC Avatar pills
-        style_css = (repo / "launcher" / "psycoopdx_launcher" / "style.css").read_text(encoding="utf-8")
+        style_css = (repo / "launcher" / "brain_tumbler_multiplayer" / "style.css").read_text(encoding="utf-8")
         self.assertIn("min-width: 0;", style_css)
         self.assertNotIn("min-width: 340px;", style_css)
 
         # 4. macOS & Windows launcher parity for battle_royale, freeroam, clean character roles, and Advanced Co-op / One-Hit KO placement
-        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
         win_cs = "\n".join(
             p.read_text(encoding="utf-8")
             for p in sorted((repo / "platforms" / "windows" / "launcher").glob("*.cs"))
@@ -969,8 +969,8 @@ class LauncherSecurityTests(unittest.TestCase):
             untouched = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam")).read_text(encoding="utf-8")
             for key in ("enemies_attack", "attack_passive_animals", "peaceful_aggressive_animals"):
                 self.assertNotIn(key, untouched)
-        swift = (Path(__file__).resolve().parents[1] / "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift").read_text(encoding="utf-8")
-        self.assertIn('if !config.enemiesAttack { env["PSYCOOP_ENEMIES_ATTACK"] = "0" }', swift)
+        swift = (Path(__file__).resolve().parents[1] / "platforms/macos/Sources/LauncherCore/MultiplayerCore.swift").read_text(encoding="utf-8")
+        self.assertIn('if !config.enemiesAttack { env["BRAIN_TUMBLER_ENEMIES_ATTACK"] = "0" }', swift)
         self.assertIn('opts.EnemiesAttack ? "" : "enemies_attack = false', win_cs)
 
     def test_v09711_linux_glibc_pin_and_macos_portraits(self) -> None:
@@ -994,12 +994,12 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("Contents/Resources/WorkResource/PCLevelPackFiles", swift_portraits)
 
     def test_v09714_launcher_settings_and_enhanced_graphics_inheritance(self) -> None:
-        from psycoopdx_launcher.launcher_sync import build_inherited_graphics_env
+        from brain_tumbler_multiplayer.launcher_sync import build_inherited_graphics_env
 
         repo = Path(__file__).resolve().parent.parent
-        core_py = (repo / "launcher" / "psycoopdx_launcher" / "core.py").read_text(encoding="utf-8")
-        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
-        win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
+        core_py = (repo / "launcher" / "brain_tumbler_multiplayer" / "core.py").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
+        win_core = (repo / "platforms" / "windows" / "launcher" / "MultiplayerCore.cs").read_text(encoding="utf-8")
 
         # Default enhanced_graphics returns empty dict; non-default emits all PSY_GFX_* vars
         self.assertEqual(build_inherited_graphics_env({}), {})
@@ -1024,8 +1024,8 @@ class LauncherSecurityTests(unittest.TestCase):
 
     def test_v09720_ship_day_hardening_and_cross_platform_parity(self) -> None:
         import re
-        from psycoopdx_launcher.core import GAMEMODES, START_LEVEL_CATEGORIES, LauncherConfig, launch_psychonauts
-        from psycoopdx_launcher.network_helpers import LanLobbyScanner
+        from brain_tumbler_multiplayer.core import GAMEMODES, START_LEVEL_CATEGORIES, LauncherConfig, launch_psychonauts
+        from brain_tumbler_multiplayer.network_helpers import LanLobbyScanner
 
         repo = Path(__file__).resolve().parent.parent
 
@@ -1033,24 +1033,24 @@ class LauncherSecurityTests(unittest.TestCase):
         import time
         now_t = time.monotonic()
         scanner = LanLobbyScanner()
-        scanner._parse("PSYCOOP1|0|1|4|coop|CAMA|BadPort", "192.168.1.5", now_t)
-        scanner._parse("PSYCOOP1|70000|1|4|coop|CAMA|HugePort", "192.168.1.5", now_t)
-        scanner._parse("PSYCOOP1|27777|-1|4|coop|CAMA|NegCount", "192.168.1.5", now_t)
-        scanner._parse("PSYCOOP1|27777|1|0|coop|CAMA|ZeroMax", "192.168.1.5", now_t)
+        scanner._parse("BRAINTUMBLER1|0|1|4|coop|CAMA|BadPort", "192.168.1.5", now_t)
+        scanner._parse("BRAINTUMBLER1|70000|1|4|coop|CAMA|HugePort", "192.168.1.5", now_t)
+        scanner._parse("BRAINTUMBLER1|27777|-1|4|coop|CAMA|NegCount", "192.168.1.5", now_t)
+        scanner._parse("BRAINTUMBLER1|27777|1|0|coop|CAMA|ZeroMax", "192.168.1.5", now_t)
         self.assertEqual(scanner.poll(), [])
-        scanner._parse("PSYCOOP1|27777|2|8|battle_royale|CAMA|Host\x07\x1bName|1|My\x01Server", "192.168.1.9", now_t)
+        scanner._parse("BRAINTUMBLER1|27777|2|8|battle_royale|CAMA|Host\x07\x1bName|1|My\x01Server", "192.168.1.9", now_t)
         lobbies = scanner.poll()
         self.assertEqual(len(lobbies), 1)
         self.assertEqual(lobbies[0].host_name, "HostName")
         self.assertEqual(lobbies[0].server_name, "MyServer")
 
-        # 2. Fresh-install launch_psychonauts validates binary before writing psycoopdx.ini
+        # 2. Fresh-install launch_psychonauts validates binary before writing brain-tumbler.ini
         with tempfile.TemporaryDirectory() as td:
             missing_dir = Path(td) / "DoesNotExist"
             with self.assertRaises(FileNotFoundError) as ctx:
                 launch_psychonauts(missing_dir, LauncherConfig(mode="host", name="Raz"))
             self.assertIn("Could not find native Psychonauts binary", str(ctx.exception))
-            self.assertFalse((missing_dir / "psycoopdx.ini").exists())
+            self.assertFalse((missing_dir / "brain-tumbler.ini").exists())
 
             proton_dir = Path(td) / "ProtonInstall"
             proton_dir.mkdir()
@@ -1058,27 +1058,27 @@ class LauncherSecurityTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError) as pctx:
                 launch_psychonauts(proton_dir, LauncherConfig(mode="host", name="Raz"))
             self.assertIn("Force Steam Play", str(pctx.exception))
-            self.assertFalse((proton_dir / "psycoopdx.ini").exists())
+            self.assertFalse((proton_dir / "brain-tumbler.ini").exists())
 
         # 3. Strict 3-platform parity for all 14 gamemode IDs and 48 world codes
         linux_modes = {gid for gid, _ in GAMEMODES}
         self.assertEqual(len(linux_modes), 14)
-        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
         linux_levels = {code for _, lvls in START_LEVEL_CATEGORIES for code, _ in lvls}
         self.assertEqual(len(linux_levels), 48)
         world_reg = (repo / "src" / "mods" / "world_registry.h").read_text(encoding="utf-8")
         cpp_levels = set(re.findall(r'\{"([A-Z0-9_]{4,12})"\s*,', world_reg))
         self.assertEqual(linux_levels, cpp_levels, "Linux launcher and C++ WorldRegistry level codes drifted")
 
-        # 4. Standalone Linux launch script checks local libpsycoopdx.so first & release.yml guards Lua symbols
+        # 4. Standalone Linux launch script checks local libbraintumbler.so first & release.yml guards Lua symbols
         launch_sh = (repo / "scripts" / "launch_linux_gog.sh").read_text(encoding="utf-8")
-        self.assertIn('$SCRIPT_DIR/libpsycoopdx.so', launch_sh)
+        self.assertIn('$SCRIPT_DIR/libbraintumbler.so', launch_sh)
         release_yml = (repo / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertIn("nm -D build-linux32/libpsycoopdx.so", release_yml)
-        self.assertIn("chmod +x dist/psycoopdx-linux-x86/launch_linux_gog.sh", release_yml)
+        self.assertIn("nm -D build-linux32/libbraintumbler.so", release_yml)
+        self.assertIn("chmod +x dist/brain-tumbler-multiplayer-linux-x86/launch_linux_gog.sh", release_yml)
 
     def test_v09721_wildlife_protection_toggles_parity(self) -> None:
-        from psycoopdx_launcher.core import LauncherConfig, write_ini
+        from brain_tumbler_multiplayer.core import LauncherConfig, write_ini
 
         repo = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as td:
@@ -1095,19 +1095,19 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("attack_passive_animals = false", txt)
             self.assertIn("peaceful_aggressive_animals = true", txt)
 
-        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
-        win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
+        win_core = (repo / "platforms" / "windows" / "launcher" / "MultiplayerCore.cs").read_text(encoding="utf-8")
         bridge = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
 
-        self.assertIn("PSYCOOP_ATTACK_PASSIVE_ANIMALS", swift_core)
-        self.assertIn("PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS", swift_core)
+        self.assertIn("BRAIN_TUMBLER_ATTACK_PASSIVE_ANIMALS", swift_core)
+        self.assertIn("BRAIN_TUMBLER_PEACEFUL_AGGRESSIVE_ANIMALS", swift_core)
         self.assertIn("attack_passive_animals =", win_core)
         self.assertIn("peaceful_aggressive_animals =", win_core)
         self.assertIn("__psycoop_is_passive_animal", bridge)
         self.assertIn("__psycoop_is_aggressive_animal", bridge)
 
     def test_invite_host_fingerprint(self):
-        from psycoopdx_launcher.network_helpers import classify_join_target, split_host_fingerprint
+        from brain_tumbler_multiplayer.network_helpers import classify_join_target, split_host_fingerprint
 
         info = classify_join_target("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
         self.assertEqual((info.kind, info.room_code, info.host_fingerprint), ("room_code", "CAMP-482", "ABCDEFGHJKMNPQRS"))
@@ -1115,11 +1115,11 @@ class LauncherSecurityTests(unittest.TestCase):
         # Malformed fingerprints are dropped, never passed on.
         for bad in ("#SHORT", "#ABCDEFGHJKMNPQR0", "#ABCDEFGHJKMNPQRS1", "#ABC$EFGHJKMNPQRS"):
             self.assertEqual(split_host_fingerprint("CAMP-1@h.example.com" + bad)[1], "")
-        self.assertEqual(classify_join_target("psycoop://relay.example.com/CAMP-9#ABCDEFGHJKMNPQRS").host_fingerprint,
+        self.assertEqual(classify_join_target("braintumbler://relay.example.com/CAMP-9#ABCDEFGHJKMNPQRS").host_fingerprint,
                          "ABCDEFGHJKMNPQRS")
 
     def test_mode_previews_use_effective_host_rules(self):
-        from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
+        from brain_tumbler_multiplayer.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
 
         self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15), "180s round · 500 pts to win")
         self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15), "180s round · 800 pts to win")
@@ -1135,7 +1135,7 @@ class StarterTests(unittest.TestCase):
     def setUp(self):
         from unittest import mock
 
-        from psycoopdx_launcher import starter
+        from brain_tumbler_multiplayer import starter
 
         self.starter = starter
         self.mock = mock
@@ -1144,14 +1144,14 @@ class StarterTests(unittest.TestCase):
         patcher = mock.patch.dict("os.environ", {"XDG_CONFIG_HOME": self.tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.dir = Path(self.tmp.name) / "psycoopdx"
+        self.dir = Path(self.tmp.name) / "brain-tumbler-multiplayer"
 
     def known(self, given=None):
         found = self.starter.known_game_dir(given)
         return found and found.relative_to(self.tmp.name).as_posix()
 
     def test_finds_the_game_or_asks(self):
-        from psycoopdx_launcher import core, setup_window
+        from brain_tumbler_multiplayer import core, setup_window
 
         home = Path(self.tmp.name)
         steam = ".local/share/Steam/steamapps/common/Psychonauts"
@@ -1162,14 +1162,14 @@ class StarterTests(unittest.TestCase):
             return home / folder
 
         prefs = {}
-        nothing = PsychonautsLauncherSettings()
+        nothing = BrainTumblerSettings()
         with self.mock.patch.object(Path, "home", return_value=home), \
-                self.mock.patch.object(core, "load_psychonauts_launcher_settings", return_value=nothing), \
+                self.mock.patch.object(core, "load_brain_tumbler_settings", return_value=nothing), \
                 self.mock.patch.object(self.starter, "load_launcher_prefs", side_effect=lambda: dict(prefs)):
             self.assertIsNone(self.known())
             self.assertEqual(setup_window.status_text(core.find_game_copies()), (setup_window.NOT_FOUND, "warning"))
 
-            # PsyCoopDX for Linux can't start the Windows version, so finding only that one asks too
+            # Multiplayer for Linux can't start the Windows version, so finding only that one asks too
             install(steam, "Psychonauts.exe")
             self.assertIsNone(self.known())
             self.assertEqual(setup_window.status_text(core.find_game_copies()), (setup_window.WINDOWS_ONLY, "warning"))
@@ -1198,8 +1198,8 @@ class StarterTests(unittest.TestCase):
             self.assertIsNone(core.game_copy_near(home))
 
     def test_a_folder_chosen_by_hand_is_listed_once(self):
-        from psycoopdx_launcher.core import GameCopy
-        from psycoopdx_launcher.setup_window import merge_copies
+        from brain_tumbler_multiplayer.core import GameCopy
+        from brain_tumbler_multiplayer.setup_window import merge_copies
 
         a, b = GameCopy(Path("/a"), "Steam", True), GameCopy(Path("/b"), "", True)
         self.assertEqual(merge_copies([a, b], b), [b, a])
@@ -1226,7 +1226,7 @@ class StarterTests(unittest.TestCase):
         import time
 
         request = self.dir / "join-request.txt"
-        self.assertFalse(self.starter.give_to_running_game("psycoop://a.example.com/CAMP-1", timeout=0.3))
+        self.assertFalse(self.starter.give_to_running_game("braintumbler://a.example.com/CAMP-1", timeout=0.3))
         self.assertFalse(request.exists())
         seen = []
 
@@ -1240,12 +1240,12 @@ class StarterTests(unittest.TestCase):
 
         thread = threading.Thread(target=game)
         thread.start()
-        self.assertTrue(self.starter.give_to_running_game(" psycoop://a.example.com/CAMP-1 ", timeout=4))
+        self.assertTrue(self.starter.give_to_running_game(" braintumbler://a.example.com/CAMP-1 ", timeout=4))
         thread.join()
-        self.assertEqual(seen, ["psycoop://a.example.com/CAMP-1\n"])
+        self.assertEqual(seen, ["braintumbler://a.example.com/CAMP-1\n"])
 
     def test_hosting_waits_for_a_running_game(self):
-        from psycoopdx_launcher import __main__ as program, dialogs
+        from brain_tumbler_multiplayer import __main__ as program, dialogs
 
         with self.mock.patch.dict(os.environ), \
                 self.mock.patch.object(self.starter, "give_to_running_game", return_value=True), \
@@ -1254,7 +1254,7 @@ class StarterTests(unittest.TestCase):
             self.assertEqual(program.main(["--host", "setup.json"]), 1)
             error.assert_called_once()
             start.assert_not_called()
-            self.assertNotIn("PSYCOOP_HOST_FILE", os.environ)
+            self.assertNotIn("BRAIN_TUMBLER_HOST_FILE", os.environ)
 
 
 if __name__ == "__main__":

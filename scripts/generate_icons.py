@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate all platform raster icons from packaging/io.github.coreydwillis.PsyCoopDX.svg."""
+"""Generate all platform raster icons from packaging/io.github.coreydwillis.BrainTumbler.Multiplayer.svg."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,7 +12,7 @@ from PIL import Image  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "packaging"
-SVG = PKG / "io.github.coreydwillis.PsyCoopDX.svg"
+SVG = PKG / "io.github.coreydwillis.BrainTumbler.Multiplayer.svg"
 
 
 def render_svg(size: int) -> Image.Image:
@@ -31,25 +31,25 @@ def render_svg(size: int) -> Image.Image:
 
 def main() -> None:
     png_1024 = render_svg(1024)
-    png_1024.save(PKG / "io.github.coreydwillis.PsyCoopDX.png", optimize=True)
+    png_1024.save(PKG / "io.github.coreydwillis.BrainTumbler.Multiplayer.png", optimize=True)
 
     png_256 = render_svg(256)
-    png_256.save(PKG / "psycoopdx-256.png", optimize=True)
+    png_256.save(PKG / "brain-tumbler-multiplayer-256.png", optimize=True)
 
     # Multi-resolution Windows .ico (crisp at taskbar, titlebar, Explorer, and Alt-Tab sizes)
     ico_sizes = [16, 24, 32, 48, 64, 128, 256]
     ico_imgs = [render_svg(s) for s in ico_sizes]
     ico_imgs[-1].save(
-        PKG / "psycoopdx.ico",
+        PKG / "brain-tumbler-multiplayer.ico",
         format="ICO",
         sizes=[(s, s) for s in ico_sizes],
         append_images=ico_imgs[:-1],
     )
     print(f"Generated icons from {SVG.name}:")
     for p in (
-        PKG / "io.github.coreydwillis.PsyCoopDX.png",
-        PKG / "psycoopdx-256.png",
-        PKG / "psycoopdx.ico",
+        PKG / "io.github.coreydwillis.BrainTumbler.Multiplayer.png",
+        PKG / "brain-tumbler-multiplayer-256.png",
+        PKG / "brain-tumbler-multiplayer.ico",
     ):
         print(f"  {p.relative_to(ROOT)} ({p.stat().st_size} bytes)")
 

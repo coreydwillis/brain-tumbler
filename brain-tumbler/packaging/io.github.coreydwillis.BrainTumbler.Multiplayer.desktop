@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Brain Tumbler Multiplayer
+Comment=Opens invites to multiplayer games
+Exec=brain-tumbler-multiplayer %u
+Icon=io.github.coreydwillis.BrainTumbler
+Terminal=false
+NoDisplay=true
+Categories=Game;
+MimeType=x-scheme-handler/braintumbler;x-scheme-handler/discord-1584431679290875946;
