@@ -178,6 +178,13 @@ struct QuickMenuOverlayState {
         return n;
     }
 
+    // How many groups have another one above them, so there's a gap between the two
+    int section_gaps() const {
+        int n = 0;
+        for (std::size_t i = 1; i < section_breaks.size() && i < items.size(); ++i) n += section_breaks[i].empty() ? 0 : 1;
+        return n;
+    }
+
     bool operator==(const QuickMenuOverlayState& o) const {
         return open == o.open && title == o.title && subtitle == o.subtitle &&
                footer_hint == o.footer_hint &&
