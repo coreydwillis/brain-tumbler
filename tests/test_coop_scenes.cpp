@@ -147,6 +147,16 @@ void test_saved_story() {
         host.net.publish_world_event(seen);
         host.game.level = "CAJA";
         run({&host}, 3);
+        // It saves every minute too, without a change of area
+        seen.key = "bSeenLater";
+        host.net.publish_world_event(seen);
+        const auto kept = [&] {
+            CoopSaveData now;
+            return CoopSaveStore::load(dir.string(), "slot1", now) ? now.world_events.size() : 0;
+        };
+        const auto before = kept();
+        run({&host}, 61, 1.0f);
+        REQUIRE(kept() == before + 1);
         host.game.level = "STMU"; // back to the menu, and then out
         run({&host}, 1);
     }
@@ -156,12 +166,13 @@ void test_saved_story() {
     host.net.configure_coop_options(true, false, "slot1", dir.string());
     REQUIRE(host.net.start_host(0, "Raz"));
     run({&host}, 3);
-    REQUIRE((host.game.log == Log{"save bFordIntroPlayed", "load CAJA"}));
+    REQUIRE((host.game.log == Log{"save bFordIntroPlayed", "save bSeenLater", "load CAJA"}));
+    REQUIRE(host.net.story_has_slot() && host.net.story_saved_at() > 0); // it saved on arriving
     // Someone who joins has the story before the level loads too
     Player guest;
     REQUIRE(guest.joins(host, "Lili"));
     run({&host, &guest}, 60);
-    REQUIRE((guest.game.log == Log{"save bFordIntroPlayed", "load CAJA"}));
+    REQUIRE((guest.game.log == Log{"save bFordIntroPlayed", "save bSeenLater", "load CAJA"}));
     std::filesystem::remove_all(dir);
 }
 
