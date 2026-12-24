@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.3-alpha.0" type="development" date="2026-12-24">
+      <description>
+        <p>Test builds of the next version. Each one has its own build number.</p>
+      </description>
+    </release>
     <release version="2.0.2" date="2026-12-24">
       <description>
         <p>Get Test Versions, in the Settings menu, offers new versions in the app before they're official.</p>
