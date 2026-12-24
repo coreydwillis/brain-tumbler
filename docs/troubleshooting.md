@@ -30,6 +30,7 @@ The Windows files aren't signed yet, and each version is a new file that browser
 - Download only from the [releases page](https://github.com/coreydwillis/brain-tumbler/releases).
 - To check the file, run `Get-FileHash` on it in PowerShell and compare the result with the SHA-256 listed next to it on that page. If they differ, delete the file.
 - If they match, you can keep the download. If SmartScreen appears when you run it, choose **More info**, then **Run anyway**.
+- To check that this project built the file, see [Check Where a File Came From](code-signing.md#check-where-a-file-came-from).
 - If your antivirus names a specific threat, don't run the file. [Open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) with the name.
 
 ## Windows Antivirus Blocking `dinput8.dll`
