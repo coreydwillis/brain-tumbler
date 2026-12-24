@@ -236,6 +236,8 @@ Set Brain Tumbler's version in `brain-tumbler/platforms/shared/product.json` and
 
 The version in `CMakeLists.txt` and `launcher/brain_tumbler_multiplayer/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes. It doesn't decide who can play together: that's [`kProtocolVersion`](#packets).
 
+Before publishing, the release workflow gives every file a GitHub attestation, which players can [check](code-signing.md). If that step fails, nothing is published.
+
 ### Test builds
 
 Between releases, main's version ends in `-alpha.0`, like `2.1.0-alpha.0`. `tag-release.yml` never publishes those. Once a version is released, move main to the next one.

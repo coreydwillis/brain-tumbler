@@ -38,4 +38,5 @@ For the technically curious, modders, and server hosts.
 - **[Working on Brain Tumbler Without the Game](developer-guide.md): the map for making changes.** Where everything is, the rules for game scripts, and what you can test.
 - [Development Guide](development.md): build from source, run the tests, and sync findings from `psychonauts-decomp`.
 - [Roadmap](roadmap.md): what works today and what's coming next.
+- [Code Signing Policy](code-signing.md): how releases are built, and how to check a download.
 - [Terms of Service](../TERMS.md) and [Privacy Policy](../PRIVACY.md): the rules for online play, and what information is used.
