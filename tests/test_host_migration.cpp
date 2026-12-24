@@ -47,7 +47,12 @@ struct Room {
     bool online;
 
     explicit Room(bool through_relay, bool allow = true) : online(through_relay) {
-        if (online) REQUIRE(relay.start(0));
+        if (online) {
+            REQUIRE(relay.start(0));
+            // Four players share one address here, and their time runs 20 times faster than the relay's
+            relay.set_relay_rate_limit(100000);
+            relay.set_control_rate_limit(10000);
+        }
         for (std::size_t i = 0; i < game.size(); ++i) {
             game[i].state.health = 10;
             game[i].state.position = Vec3{5000.0f * static_cast<float>(i), 0.0f, 0.0f};
