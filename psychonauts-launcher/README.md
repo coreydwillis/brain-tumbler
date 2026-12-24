@@ -66,10 +66,7 @@ Includes the GTK4/libadwaita app, the 32-bit `libpsygraphics.so` graphics enhanc
   ```bash
   sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
   ```
-- **Steam Deck, Bazzite, and other Flatpak desktops:** Download **`Brain_Tumbler_<version>_Linux.flatpak`** and double-click it, or run:
-  ```bash
-  flatpak install --user Brain_Tumbler_<version>_Linux.flatpak
-  ```
+- **Steam Deck, Bazzite, and other Flatpak desktops:** Use the [Linux install page](https://coreydwillis.github.io/brain-tumbler/linux.html). Your app store, such as Bazaar, then updates it with your other apps.
 
 Then open **Brain Tumbler** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog) to manage your GOG games, it can install Brain Tumbler for you automatically.
 

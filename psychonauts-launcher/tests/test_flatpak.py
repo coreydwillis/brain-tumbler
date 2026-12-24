@@ -22,15 +22,20 @@ class TestFlatpak(unittest.TestCase):
         (self.root / path).parent.mkdir(parents=True, exist_ok=True)
         (self.root / path).write_text("x", encoding="utf-8")
 
-    def test_an_update_replaces_the_copy_that_is_running(self) -> None:
-        app = "app/io.github.coreydwillis.PsychonautsLauncher/x86_64/stable/abc/files"
-        self._info(f"/var/lib/flatpak/{app}")
-        self.assertEqual(
-            flatpak.update_command("/home/raz/my updates/a.flatpak", self.root),
-            "flatpak install --system -y --reinstall '/home/raz/my updates/a.flatpak'",
-        )
-        self._info(f"/home/raz/.local/share/flatpak/{app}")
-        self.assertIn(" --user ", flatpak.update_command("a.flatpak", self.root))
+    def test_branch(self) -> None:
+        self.assertEqual(flatpak.branch(self.root), "stable")
+        (self.root / ".flatpak-info").write_text("[Instance]\nbranch=beta\napp-path=/x\n", encoding="utf-8")
+        self.assertEqual(flatpak.branch(self.root), "beta")
+
+    def test_progress_covers_every_part(self) -> None:
+        self.assertEqual(flatpak.percent({}), 0)
+        self.assertEqual(flatpak.percent({"n_ops": 2, "op": 1, "progress": 50}), 75)
+        self.assertEqual(flatpak.percent({"n_ops": 1, "op": 1, "progress": 100}), 100)
+
+    def test_update_problems_say_what_to_do(self) -> None:
+        self.assertIn("app store", flatpak.update_problem("org.freedesktop.DBus.Error.NotSupported", "x"))
+        self.assertIn("privacy settings", flatpak.update_problem("org.freedesktop.DBus.Error.AccessDenied", "x"))
+        self.assertEqual(flatpak.update_problem("org.freedesktop.DBus.Error.Failed", "No space left"), "No space left")
 
     def test_missing_parts(self) -> None:
         self.assertEqual(flatpak.missing_parts(self.root), [])  # not a Flatpak
