@@ -924,14 +924,23 @@ void CoopNetworkManager::set_shared_healing(bool enabled, EngineAdapter* adapter
                               : "Shared Co-op Healing is now OFF.");
 }
 
+bool CoopNetworkManager::scenes_play() const {
+    if (story_waiting()) return false;   // whatever the rule says
+    const auto mode = session_.global_sync_table().get("gamemode");
+    return keep_cutscenes_ || (mode && std::holds_alternative<std::string>(*mode) && std::get<std::string>(*mode) == "boss_rush");
+}
+
 void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) return;
     keep_cutscenes_ = keep;
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     if (adapter) {
-        adapter->set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
+        scenes_sent_ = scenes_play();
+        adapter->set_cutscenes_enabled(scenes_sent_);
     }
-    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
+    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled."
+              : scenes_play() ? "Cutscene skipping enabled, but Boss Rush still plays its scenes."
+                              : "Open-World cutscene skipping enabled.");
 }
 
 void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapter) {
@@ -1215,7 +1224,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_shared_healing(false);
     adapter.set_unlock_all_items(false);
     adapter.set_unlock_cu_doors(false);
-    keep_cutscenes_ = true;
+    keep_cutscenes_ = scenes_sent_ = true;
     adapter.set_cutscenes_enabled(true);
     if (!sound_cue.empty()) {
         adapter.play_sound_cue(sound_cue);
@@ -1238,6 +1247,8 @@ void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std:
         active_night_level_.clear();
         active_night_base_.clear();
     }
+    scenes_sent_ = scenes_play(); // before the level loads, or its first scene could be skipped
+    adapter.set_cutscenes_enabled(scenes_sent_);
     adapter.warp_to_level(level_code);
 }
 
@@ -1441,7 +1452,6 @@ void CoopNetworkManager::stop() {
     story_start_now_ = false;
     story_pending_level_.clear();
     story_pending_sec_ = 0.0f;
-    cutscenes_held_ = false;
     elapsed_sec_ = 0.0;
     char_switch_cooldown_sec_ = 0.0f;
     coop_rally_cooldown_sec_ = 0.0f;
@@ -1563,7 +1573,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     const bool lua_ready = adapter.is_lua_ready();
     if (!status_announced_ && lua_ready) {
         status_announced_ = true;
-        adapter.set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
+        scenes_sent_ = scenes_play();
+        adapter.set_cutscenes_enabled(scenes_sent_);
         if (role_ == NetworkRole::Host) {
             adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
@@ -1575,13 +1586,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     if (role_ == NetworkRole::Client && connected_) {
         if (auto kc = session_.global_sync_table().get("keep_cutscenes");
             kc && std::holds_alternative<bool>(*kc)) {
-            const bool host_keep = std::get<bool>(*kc);
-            if (host_keep != keep_cutscenes_) {
-                keep_cutscenes_ = host_keep;
-                if (lua_ready) {
-                    adapter.set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
-                }
-            }
+            keep_cutscenes_ = std::get<bool>(*kc);
         }
         if (auto up = session_.global_sync_table().get("unlock_all_powers");
             up && std::holds_alternative<bool>(*up)) {
@@ -1600,6 +1605,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 }
             }
         }
+    }
+    if (lua_ready && scenes_play() != scenes_sent_) { // the mode or the rule changed
+        scenes_sent_ = scenes_play();
+        adapter.set_cutscenes_enabled(scenes_sent_);
     }
     if (unlock_all_powers_ && (saved_.unlocked_powers & kPsiAll) != kPsiAll) {
         saved_.unlocked_powers |= kPsiAll;
@@ -1723,8 +1732,6 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     start_level_ = target_lvl;
                     set_story_start(StoryStart::Waiting);
                     session_.player_sync_table(local_global_index_).set("ready", false);
-                    adapter.set_cutscenes_enabled(false);
-                    cutscenes_held_ = true;
                     adapter.show_hud_message("[psycoopdx] Waiting in " + WorldRegistry::friendly_name(target_lvl) +
                                              ". The story starts when everyone is ready.");
                     warp_and_track_level(adapter, target_lvl);
@@ -1880,7 +1887,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         local_character_applied_ = false;
         local_state_valid_for_level_ = false;
         if (lua_ready) {
-            adapter.set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
+            scenes_sent_ = scenes_play();
+            adapter.set_cutscenes_enabled(scenes_sent_);
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
         if (dedicated_server()) {
@@ -3337,18 +3345,13 @@ void CoopNetworkManager::tick_story_wait(EngineAdapter& adapter, const std::stri
             if (story_pending_sec_ >= wait && !current_level.empty()) warp_to_story(adapter);
         }
     }
-    const bool hold = story_waiting();
-    if (hold != cutscenes_held_) {
-        cutscenes_held_ = hold;
-        adapter.set_cutscenes_enabled(keep_cutscenes_ && !hold);
-    }
     if (role_ != NetworkRole::Host) return;
     if (story_start() == StoryStart::Starting) {
         // The last host may have left as the story started, before this player followed
         if (!story_begun_ && !current_level.empty()) begin_story(adapter);
         else if (story_begun_ && story_pending_level_.empty()) set_story_start(StoryStart::Started);
     }
-    if (!hold) return;
+    if (!story_waiting()) return;
 
     const auto stop_countdown = [&] {
         story_countdown_ = false;
@@ -3413,8 +3416,6 @@ void CoopNetworkManager::begin_story(EngineAdapter& adapter) {
         adapter.play_story_intro_video();
         playing_movie_ = false;
     }
-    cutscenes_held_ = false;
-    adapter.set_cutscenes_enabled(keep_cutscenes_);
     adapter.show_hud_message("[psycoopdx] Loading " + WorldRegistry::friendly_name(start_level_) + "...");
     warp_to_story(adapter);
 }
@@ -3785,6 +3786,7 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     if (adapter) {
         warp_and_track_level(*adapter, level_code);
     }
+    flush_dirty_sync_tables(); // guests need the new mode before they load the level
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, local_global_index_, 0});

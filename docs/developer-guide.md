@@ -48,7 +48,7 @@ The opening movie plays inside step 1 and draws its own frames. Those only run `
 | Settings | `src/core/config.h`, and every launcher |
 | Hosting rules, worlds and modes | `src/ui/menu_rules.h`, then [the list for the launcher](#hosting-options) |
 | Hosting setup files | `src/ui/hosting_file.h`, and `Hosting` in each launcher |
-| Psychonauts Launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
+| The launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 
@@ -194,13 +194,13 @@ Pull requests also build the game library and launcher on all three systems.
 
 The tests above use their own server. Before a release, run the [PsyNet workflow](../.github/workflows/psynet.yml) by hand: **Actions > PsyNet > Run workflow**. It lists rooms on the public server from Windows, Linux and macOS, then hosts, finds and joins a room there from the built Linux Flatpak with a stand-in game. Give it the number of a Launcher run to test that build, or leave it empty for the newest release.
 
-`python scripts/check_psynet.py` does the first part from your own computer. If it gets an answer and the game doesn't, look at the game's settings and which copy is installed.
+`python scripts/check_psynet.py` does the first part from your own computer, and says whether the server is new enough for room pings and other players in the menu. If it gets an answer and the game doesn't, look at the game's settings and which copy is installed.
 
 **Only the game can show** whether an animation looks right, a sound is heard, a function does what its name suggests, or input feels right. Tests use a stand-in for the game. Say in the pull request what wasn't tried in the game.
 
 ## Cheats, Tweaks and Fixes
 
-[Psychonauts Launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
+[The launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
 

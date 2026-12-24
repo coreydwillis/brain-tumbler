@@ -1319,7 +1319,7 @@ namespace PsyCoopDX
             string raw;
             using (var wc = new WebClient())
             {
-                wc.Headers[HttpRequestHeader.UserAgent] = "PsyCoopDX-WinLauncher/" + ProductInfo.Version;
+                wc.Headers[HttpRequestHeader.UserAgent] = "BrainTumbler/" + ProductInfo.Version;
                 wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
                 wc.Encoding = Encoding.UTF8;
                 raw = wc.DownloadString("https://api.github.com/repos/" + ProductInfo.RepoSlug + "/releases?per_page=10");
@@ -1449,7 +1449,7 @@ namespace PsyCoopDX
             var tmp = Path.Combine(Path.GetTempPath(), "PsyCoopDX-sums-" + Guid.NewGuid().ToString("N"));
             try
             {
-                DownloadTrustedFile(url, tmp, "PsyCoopDX-WinLauncher/" + ProductInfo.Version, maxBytes);
+                DownloadTrustedFile(url, tmp, "BrainTumbler/" + ProductInfo.Version, maxBytes);
                 return File.ReadAllBytes(tmp);
             }
             finally
@@ -1471,7 +1471,7 @@ namespace PsyCoopDX
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             try
             {
-                DownloadTrustedFile(upd.AssetUrl, setupPath, "PsyCoopDX-WinLauncher/" + ProductInfo.Version);
+                DownloadTrustedFile(upd.AssetUrl, setupPath, "BrainTumbler/" + ProductInfo.Version);
             }
             catch
             {
