@@ -249,7 +249,9 @@ inline std::vector<std::string> how_to_play(const CoopNetworkManager& net, const
     if (cfg.gamemode.rfind("mod_", 0) == 0) { // "Name: what to do", from the host
         const std::string brief = rules_text(net, "modeBrief");
         const std::string name = gm.mode_label(net) + ": ";
-        if (!brief.empty()) return {brief.rfind(name, 0) == 0 ? brief.substr(name.size()) : brief};
+        const std::string text = brief.rfind(name, 0) == 0 ? brief.substr(name.size()) : brief;
+        if (text.find_first_not_of(" \t") != std::string::npos) return {text};
+        return {"This mod doesn't say how to play."};
     }
     for (const auto& m : gm.list_modes(net)) {
         if (m.id == cfg.gamemode) return {m.blurb};

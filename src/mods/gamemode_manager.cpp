@@ -3679,7 +3679,10 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         what = to_lower_ascii(what);
         if (what == "show" || what == "popup") {
             if (net.role() != NetworkRole::Host) {
-                if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can show everyone the rules.");
+                if (adapter) {
+                    adapter->show_hud_message(what == "show" ? "[psycoopdx] Only the Host can show everyone the rules."
+                                                             : "[psycoopdx] Only the Host can turn the rules pop-up on or off.");
+                }
             } else if (what == "show") {
                 net.show_rules_to_everyone();
             } else {

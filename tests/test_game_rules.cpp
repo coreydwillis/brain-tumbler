@@ -281,6 +281,16 @@ void test_mod_mode() {
     room.run(2.5f);
     REQUIRE(room.guest.popup() && room.guest.menu.title == "RULES: Sniper");
     REQUIRE(room.guest.menu.items.front() == "Hit people from far away.");
+
+    // A mod doesn't have to describe its mode
+    mode.id = "mod_plain";
+    mode.name = "Plain";
+    mode.blurb = "";
+    REQUIRE(room.host.gm.add_custom_mode(mode));
+    REQUIRE(room.host.gm.set_mode_by_id(room.host.net, "mod_plain", &room.host.game));
+    room.run(2.5f);
+    REQUIRE(room.guest.popup() && room.guest.menu.title == "RULES: Plain");
+    REQUIRE(room.guest.menu.items.front() == "This mod doesn't say how to play.");
 }
 
 } // namespace
