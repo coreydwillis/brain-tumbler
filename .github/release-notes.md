@@ -38,7 +38,7 @@ None of the new gameplay has been tried in the real game yet. You need your own 
 
 ## Install
 
-If you have 2.0.2, turn on **Menu > Get Test Versions** in **Settings** and update from the notice in the app. The Flatpak shows one command to run. Otherwise, download it and install it over the version you have:
+If you have 2.0.0 or newer, open the app and update from the notice on the front page. The Flatpak shows one command to run. Otherwise, download it and install it over the version you have:
 
 | System | File |
 | :--- | :--- |
@@ -65,6 +65,6 @@ GitHub's machines installed this version's code over 2.0.0 on Windows and as a F
 - The rules pop-up during play
 - Controllers in the menus on a Mac
 
-Updating from inside the app to a test version is also new, and hasn't been tried on a real computer.
+The finished files on this page weren't tried on a real computer before they were published, and neither was updating to them from inside the app.
 
 If something goes wrong, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).
