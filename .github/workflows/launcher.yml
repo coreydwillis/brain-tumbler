@@ -100,6 +100,7 @@ jobs:
           foreach ($req in "BrainTumbler.exe", "BrainTumbler_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll", "multiplayer\BrainTumblerMultiplayer.exe", "multiplayer\dinput8.dll", "multiplayer\brain_tumbler_relay.exe") {
             if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
           }
+          if (Test-Path (Join-Path $testDir "multiplayer\PsyCoopDX.exe")) { throw "The update left 2.0.0's old files behind" }
           $link = "HKCU:\Software\Classes\braintumbler\shell\open\command"
           if ((Get-ItemProperty $link).'(default)' -ne "`"$testDir\multiplayer\BrainTumblerMultiplayer.exe`" --join `"%1`"") { throw "Invite links don't open the installed multiplayer" }
           $navigation = Start-Process (Join-Path $testDir "BrainTumbler.exe") -ArgumentList "--navigation-test" -Wait -PassThru
@@ -117,7 +118,8 @@ jobs:
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "BrainTumbler.exe")) { throw "Executable left behind after uninstall" }
-          if (Test-Path (Join-Path $testDir "multiplayer")) { throw "Multiplayer files left behind after uninstall" }
+          $left = Join-Path $testDir "multiplayer"
+          if (Test-Path $left) { throw "Multiplayer files left behind after uninstall: $((Get-ChildItem $left -Recurse -Force).FullName -join ', ')" }
           if (Test-Path $link) { throw "Invite link left behind after uninstall" }
       - name: Upload Brain Tumbler Windows Setup
         uses: actions/upload-artifact@v7

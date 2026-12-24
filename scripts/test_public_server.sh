@@ -30,7 +30,8 @@ version=$(flatpak info --user "$app" | sed -n 's/^ *Version: *//p')
 # Enter on Play Co-op. From 2.0.3 it lists the save slots, so a second Enter picks the first one.
 host_keys=120:13,150:13
 case $version in 2.0.[0-2]*) host_keys=120:13 ;; esac
-play host 3 "$host_keys" 2400 &
+play host 3 "$host_keys" 3600 &
+features=1
 code=
 for _ in $(seq 30); do
     code=$(code_in "$HOME/Games/PsyNetTest/host/.local/share/brain-tumbler-multiplayer/game-standby.log" "PsyNet online room ready:")
@@ -38,6 +39,7 @@ for _ in $(seq 30); do
     sleep 1
 done
 if [ -n "$code" ]; then
+    python3 scripts/check_psynet.py --room "$code" || features=0
     # Search the list for this room's code, so nobody else's room is ever joined
     if [[ $version == 2.0.0* ]]; then
         # 2.0.0 has the games at the bottom: down to Search, then down past Show and Sort to the only room left
@@ -73,4 +75,5 @@ done
 [ -n "$code" ] || { echo "FAILED: the host's room never opened"; exit 1; }
 [ "$(code_in "$out/join.txt" "Joining PsyNet room")" = "$code" ] || { echo "FAILED: $code wasn't in the public list"; exit 1; }
 grep -q "Connected to lobby" "$out/join.txt" || { echo "FAILED: the other player couldn't join $code"; exit 1; }
+[ "$features" = 1 ] || { echo "FAILED: no room ping, or players in the menu don't see each other"; exit 1; }
 echo "ok: hosted, listed and joined $code through the real server"

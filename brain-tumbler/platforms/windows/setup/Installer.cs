@@ -120,6 +120,14 @@ namespace BrainTumbler
             WindowsFiles.Unblock(setupCopy);
             installedFiles.Add(ProductInfo.SetupFileName);
 
+            // An update can drop or rename files. The old ones would stay behind, even after uninstalling.
+            var dropped = ReadManifest(manifestPath);
+            dropped.ExceptWith(installedFiles);
+            foreach (var rel in dropped)
+                DeleteInstalled(dir, rel);
+            if (dropped.Count > 0)
+                RemoveEmptyDirs(dir);
+
             // Save installed file manifest for clean uninstall without deleting user files.
             FileUtil.WriteAtomic(manifestPath, Encoding.UTF8.GetBytes(string.Join("\r\n", installedFiles.Distinct(StringComparer.OrdinalIgnoreCase)) + "\r\n"));
 
@@ -173,17 +181,7 @@ namespace BrainTumbler
             DeleteShortcut(Path.Combine(startDir, ProductInfo.UninstallShortcutName), dir);
             DeleteShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ProductInfo.ShortcutName), dir);
 
-            var manifestPath = Path.Combine(dir, ProductInfo.ManifestFile);
-            var toRemove = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(manifestPath))
-            {
-                foreach (var line in File.ReadAllLines(manifestPath, Encoding.UTF8))
-                {
-                    var trimmed = line.Trim();
-                    if (!string.IsNullOrEmpty(trimmed))
-                        toRemove.Add(trimmed);
-                }
-            }
+            var toRemove = ReadManifest(Path.Combine(dir, ProductInfo.ManifestFile));
             toRemove.Add(ProductInfo.ExeName);
             toRemove.Add(ProductInfo.SetupFileName);
             toRemove.Add(ProductInfo.ManifestFile);
@@ -191,24 +189,7 @@ namespace BrainTumbler
             toRemove.Add(@"native\xinput1_3.dll");
 
             foreach (var rel in toRemove)
-            {
-                var target = Path.GetFullPath(Path.Combine(dir, rel));
-                if (!IsInside(target, dir))
-                    continue;
-                if (File.Exists(target))
-                {
-                    try
-                    {
-                        File.SetAttributes(target, FileAttributes.Normal);
-                        File.Delete(target);
-                        log("  - " + rel);
-                    }
-                    catch (Exception ex)
-                    {
-                        log("  ! Could not remove " + rel + ": " + ex.Message);
-                    }
-                }
-            }
+                DeleteInstalled(dir, rel);
 
             // Clean up empty subdirectories and the install directory if empty.
             RemoveEmptyDirs(dir);
@@ -223,6 +204,32 @@ namespace BrainTumbler
             RemoveLink(DiscordLinkKey, dir);
             log("Removed Windows Apps & Features entry.");
             log("Uninstall complete. Your settings in AppData were preserved.");
+        }
+
+        // The files an installation put in its folder, as paths inside it
+        static HashSet<string> ReadManifest(string path)
+        {
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(path))
+                files.UnionWith(File.ReadAllLines(path, Encoding.UTF8).Select(line => line.Trim()).Where(line => line.Length > 0));
+            return files;
+        }
+
+        void DeleteInstalled(string dir, string rel)
+        {
+            var target = Path.GetFullPath(Path.Combine(dir, rel));
+            if (!IsInside(target, dir) || !File.Exists(target))
+                return;
+            try
+            {
+                File.SetAttributes(target, FileAttributes.Normal);
+                File.Delete(target);
+                log("  - " + rel);
+            }
+            catch (Exception ex)
+            {
+                log("  ! Could not remove " + rel + ": " + ex.Message);
+            }
         }
 
         static void RemoveEmptyDirs(string root)
