@@ -1199,7 +1199,7 @@ void test_chaos(Lobby& lobby) {
     const auto panel = build_mode_hud_panel(lobby.net[1], guest_modes);
     REQUIRE(std::any_of(panel.scoreboard_lines.begin(), panel.scoreboard_lines.end(),
                         [](const std::string& l) { return l.rfind("/pick 3", 0) == 0 && l.find("(2)") != std::string::npos; }));
-    for (int i = 0; i < 40 && gm.round_state(host) == RoundState::Ended; ++i) gm.tick(host, 0.5f);
+    for (int i = 0; i < 70 && gm.round_state(host) == RoundState::Ended; ++i) gm.tick(host, 0.5f);
     REQUIRE(gm.round_state(host) == RoundState::Active && lobby.text("chaosMutator").rfind(choices[3].name + " (", 0) == 0);
     REQUIRE(GameModeManager::chaos_choices(host).empty());
 

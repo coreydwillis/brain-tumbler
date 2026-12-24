@@ -74,6 +74,8 @@ All settings go in `server.ini` (see `deploy/dedicated/server.ini.example`). The
 - `hosting`: a [hosting setup](#use-a-hosting-setup) to use.
 - `[rules]`: any host setting by its `psycoopdx.ini` name, such as `friendly_fire = true` or `round_time_sec = 240`.
 
+Nobody on the server can press start, so rounds start by themselves with 2 players, and there are 30 seconds between them. `auto_start_players` and `round_break_sec` under `[rules]` change that.
+
 Command-line flags (`--hosting`, `--name`, `--password`, `--gamemode`, `--directory`, `--room-code`, `--port`, `--headless`, `--no-restart`) override the file. `--print-config` shows the final game settings without starting anything.
 
 ### Use a Hosting Setup

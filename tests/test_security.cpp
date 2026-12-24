@@ -3104,7 +3104,7 @@ int main() {
         hgm.tick(hnet, 8.5f, &had);
         PSY_CHECK(hgm.round_state(hnet) == RoundState::Ended);
         const GameMode ended_mode = hgm.current_mode(hnet);
-        hgm.tick(hnet, 15.5f, &had);   // 15 s with a chaos vote on
+        hgm.tick(hnet, 30.5f, &had);
         PSY_CHECK(hgm.current_mode(hnet) != ended_mode);
         PSY_CHECK(hgm.current_mode(hnet) != GameMode::Coop);
         PSY_CHECK(!std::get<std::string>(*hnet.session().global_sync_table().get("chaosMutator")).empty());

@@ -4292,7 +4292,9 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
 
     if (now != RoundState::Ended || before == RoundState::Ended || mode_ == GameMode::Coop) return;
     // The winner celebrates for 7 seconds, then everyone who was out comes back for the rest of the break
-    const int rest = mode_ == GameMode::BossRush ? 10 : std::max(10, break_seconds(net));
+    const bool vote = (chaos_vote_ || playlist_chaos_) && mode_ != GameMode::BossRush;
+    const int shortest = vote ? 15 : 10;   // long enough to read three choices
+    const int rest = mode_ == GameMode::BossRush ? shortest : std::max(shortest, break_seconds(net));
     timer_sec_ = static_cast<float>(rest);
     last_published_timer_ = rest;
     g.set("timer", static_cast<std::int64_t>(rest));
@@ -4315,7 +4317,7 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
     g.set("lastRound", mode_label(net) + ": " + (winner.empty() ? std::string("no winner") : winner + " won") + ". " + podium +
                        (highlights.empty() ? "" : " | " + highlights));
 
-    if ((chaos_vote_ || playlist_chaos_) && mode_ != GameMode::BossRush) open_chaos_vote(net);
+    if (vote) open_chaos_vote(net);
 
     if (rules_.match_wins <= 0) return;
     std::string champions;
@@ -7259,8 +7261,6 @@ void GameModeManager::open_chaos_vote(CoopNetworkManager& net) {
     auto& g = net.session().global_sync_table();
     g.set("chaosVoteId", chaos_vote_id_);
     g.set("chaosVoteOptions", list);
-    // Long enough to read three choices
-    if (timer_sec_ < 15.0f) timer_sec_ = 15.0f;
     net.send_chat("Pick the next round's chaos with /pick or the F2 menu: " + chat + ", 0 NORMAL RULES.");
 }
 
