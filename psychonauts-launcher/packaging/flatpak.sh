@@ -120,7 +120,7 @@ PY
 # Fully sandboxed least-privilege permissions (no host-spawn portal escape, no forced X11 socket):
 #   - 32-bit Psychonauts runs directly inside the sandbox via Compat.i386 + GL32 + bundled sdl12-compat (native Wayland)
 #   - --device=dri provides GPU OpenGL acceleration without exposing raw host devices
-#   - --share=network is used strictly for GitHub Releases update checks and downloads, and for multiplayer
+#   - --share=network is used strictly for GitHub Releases update checks, and for multiplayer
 #   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging,
 #     Downloads to find a GOG installer (read only),
 #     plus the multiplayer files and Discord's socket, for invites
@@ -149,8 +149,21 @@ flatpak build-finish "$app" --command=psychonauts-launcher \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
 
-flatpak build-export "$work/repo" "$app" stable
+# With the signing key, a copy installed from the file gets its updates from the website, like one installed there
+if [ -n "${FLATPAK_GPG_KEY:-}" ]; then
+    GNUPGHOME=$(mktemp -d)
+    export GNUPGHOME
+    trap 'rm -rf "$GNUPGHOME"' EXIT
+    printf '%s\n' "$FLATPAK_GPG_KEY" | gpg --batch --quiet --import
+    key=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+    gpg --batch --export "$key" > "$work/key.gpg"
+    flatpak build-export --gpg-sign="$key" "$work/repo" "$app" stable
+    set -- --gpg-sign="$key" --gpg-keys="$work/key.gpg" --repo-url=https://coreydwillis.github.io/brain-tumbler/flatpak/repo/
+else
+    flatpak build-export "$work/repo" "$app" stable
+    set --
+fi
 flatpak build-bundle "$work/repo" "out/Brain_Tumbler_${version}_Linux.flatpak" "$id" stable \
-    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$@"
 rm -rf "$work"
 ls -lh out/*.flatpak

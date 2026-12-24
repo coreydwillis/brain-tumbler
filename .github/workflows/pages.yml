@@ -26,6 +26,17 @@ jobs:
       - name: Setup Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
+      # The website is also where the Linux app gets its updates. Without the key, the site has no Install button for it
+      - name: Build the Linux app's update source from the releases
+        if: github.event_name != 'pull_request'
+        env:
+          FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$FLATPAK_GPG_KEY" ]; then echo "::notice::No FLATPAK_GPG_KEY secret, so there's no update source"; exit 0; fi
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree
+          python3 scripts/flatpak_repo.py "$RUNNER_TEMP/flatpak" --releases --data _data/flatpak.json
       - name: Build with Jekyll
         uses: actions/jekyll-build-pages@v1
         with:
@@ -86,6 +97,9 @@ jobs:
               if updated != text:
                   html_file.write_text(updated, encoding="utf-8")
           PY
+      - name: Add the update source
+        run: |
+          if [ -d "$RUNNER_TEMP/flatpak/repo" ]; then mv "$RUNNER_TEMP/flatpak" _site/flatpak; du -sh _site; fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
 

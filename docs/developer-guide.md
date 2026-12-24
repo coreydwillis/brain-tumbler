@@ -245,6 +245,21 @@ To label a build you make yourself, run `python scripts/label_build.py <number> 
 
 A new test Flatpak replaces the one that's installed. Before build numbers were added, test Flatpaks were on the `master` branch and stayed installed beside the release, which kept opening the old one. Remove one of those with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`.
 
+### Updates on Linux
+
+The Linux app updates from a signed Flatpak repository on the website, at `/flatpak/repo/`. The [Pages workflow](../.github/workflows/pages.yml) builds it with `scripts/flatpak_repo.py` each time, from the `.flatpak` files of the releases:
+
+- `stable` is the newest official release.
+- `beta` is the newest release of any kind, for people who installed the test version.
+
+Making a pre-release official moves it to `stable` in a few minutes. Nothing has to be uploaded. Only releases with the current app ID are used.
+
+The updates are signed with the `FLATPAK_GPG_KEY` repository secret, made once with `scripts/make_flatpak_key.sh`. Without it, the website has no update source and builds everything else.
+
+Bazaar, `flatpak update` and **Update Now** all use this source. Flatpak doesn't let an app update itself to a version with more sandbox permissions, so after such a change players have to update in their app store. Say so in the release notes.
+
+`psychonauts-launcher/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. The Launcher workflow runs it.
+
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 
 ## Build Workflows

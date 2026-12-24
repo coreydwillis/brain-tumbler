@@ -3,9 +3,9 @@ name: Launcher
 on:
   push:
     branches: [main]
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', '.github/workflows/launcher.yml']
+    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', '.github/workflows/launcher.yml']
+    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
@@ -283,7 +283,7 @@ jobs:
       - name: Build from the Flatpak manifest
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak flatpak-builder ostree xdg-desktop-portal dbus-x11
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsychonautsLauncher.json
           flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_${BRAIN_TUMBLER_VERSION}_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher stable
@@ -291,6 +291,8 @@ jobs:
           flatpak run --user --command=psycoopdx-launcher io.github.coreydwillis.PsychonautsLauncher --help
           flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - < scripts/test_recomp_tools.py
           flatpak run --user --command=test io.github.coreydwillis.PsychonautsLauncher -f /app/share/psycoopdx/libpsycoopdx.so
+      - name: Install, update and restart it from an update source
+        run: dbus-run-session bash scripts/test_flatpak_repo.sh "$RUNNER_TEMP"/Brain_Tumbler_*_Linux.flatpak
       - name: Upload Brain Tumbler Linux Flatpak
         uses: actions/upload-artifact@v7
         with:

@@ -42,9 +42,9 @@ Brain Tumbler replaces two older apps, Psychonauts Launcher and PsyCoopDX. Versi
     <h3>Windows 10 &amp; 11</h3>
     <p>Run <code>Brain_Tumbler_&lt;version&gt;_Windows_Setup.exe</code>. It finds your GOG or Steam copy.</p>
   </a>
-  <a class="card" href="{{ site.releases_url }}">
+  <a class="card" href="{{ '/linux.html' | relative_url }}">
     <h3>Linux &amp; Steam Deck</h3>
-    <p>Use the <code>.flatpak</code> on Steam Deck and Bazzite, the <code>.deb</code> on Ubuntu and Debian, or the <code>.pkg.tar.zst</code> on Arch.</p>
+    <p>Install it in your app store on Steam Deck and Bazzite, or use the <code>.deb</code> on Ubuntu and Debian, or the <code>.pkg.tar.zst</code> on Arch.</p>
   </a>
   <a class="card" href="{{ '/docs/macos-guide.html' | relative_url }}">
     <h3>Mac</h3>

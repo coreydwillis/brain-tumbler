@@ -52,7 +52,7 @@ This doesn't replace trying a change in the real game. A new option needs the sa
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share
 ```
 
-`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs. `scripts/test_flatpak_update.sh` installs a Flatpak over an older one and checks that the new one is left and asks for the 32-bit files.
+`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs. `scripts/test_flatpak_update.sh` installs a Flatpak over an older one and checks that the new one is left and asks for the 32-bit files. `scripts/test_flatpak_repo.sh` updates and restarts it from inside the app.
 
 ## Building
 
@@ -76,7 +76,7 @@ Every Linux package includes multiplayer, so build `build-linux32/libpsycoopdx.s
 - Bundles a 32-bit `sdl12-compat` from `build-sdl12-compat/` if present. The release workflow builds this from pinned SDL2 and sdl12-compat sources.
 - Needs `org.gnome.Sdk//50` from Flathub, for the tools that build Recomp. Set `PSY_NO_RECOMP_TOOLS=1` to leave them out.
 - Validates the desktop and AppStream files.
-- Outputs `out/Brain_Tumbler_<version>_Linux.flatpak`.
+- Outputs `out/Brain_Tumbler_<version>_Linux.flatpak`. With the signing key in `FLATPAK_GPG_KEY`, a copy installed from it gets updates from the website.
 
 ### Linux `.deb` (Ubuntu, Debian, Linux Mint)
 

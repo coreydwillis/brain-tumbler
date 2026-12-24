@@ -56,8 +56,11 @@ The GOG Linux release is a 32-bit x86 binary. Make sure 32-bit compatibility lib
 - Make sure Flathub is configured so Flatpak can pull `org.gnome.Platform//50`, `org.freedesktop.Platform.Compat.i386//25.08`, and `org.freedesktop.Platform.GL32.default//25.08`.
 - If Brain Tumbler says one more thing has to be installed, run the command it shows. It's needed once: `flatpak install flathub org.freedesktop.Platform.Compat.i386//25.08 org.freedesktop.Platform.GL32.default//25.08`.
 - **"This version is already installed"** means the file you opened is the version you already have. Download the newer one.
-- **An old version keeps opening:** run `flatpak list --columns=application,version,branch,installation | grep -i psychonauts`. There should be one line, with the branch `stable`. Remove an old test build with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`, and an extra copy by adding `--user` or `--system`. Your settings and saves stay.
-- App stores such as Bazaar show Brain Tumbler once it's installed, but can't find it in a search or update it, because it isn't on Flathub. Brain Tumbler tells you when there's an update.
+- **An old version keeps opening:** run `flatpak list --columns=application,version,branch,installation | grep -i psychonauts`. There should be one line, with the branch `stable`, and one with `beta` if you installed the test version. Remove an old test build with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`, and an extra copy by adding `--user` or `--system`. Your settings and saves stay.
+- **It doesn't update:** 2.0.3 and older, and test builds from GitHub's Actions page, don't know where updates are. Remove Brain Tumbler, then install it from the [Linux install page](https://coreydwillis.github.io/brain-tumbler/linux.html). Your settings and saves stay.
+- **"Update is older than current version"** means you installed a test version from a file, and the official version hasn't caught up yet. It goes away by itself. To get test versions as updates, install the test version from the same page.
+- **"Your desktop doesn't let this app update itself":** you or your desktop said no when it asked. Allow it with `flatpak permission-reset io.github.coreydwillis.PsychonautsLauncher`, or update in your app store.
+- App stores can't find Brain Tumbler in a search until you install it once, because it isn't on Flathub.
 - If your *Psychonauts* install is on an external drive or non-standard folder, grant Flatpak access, then choose it when it asks where Psychonauts is.
 
 ## Reporting a Bug
