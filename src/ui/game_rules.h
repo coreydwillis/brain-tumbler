@@ -185,7 +185,8 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
             out.push_back("Every " + num("hide_sight") + " seconds, Seekers see where a random hider is.");
         }
     } else if (mode == "figment_hunt") {
-        out = {"Pick up figments and other collectibles for points.",
+        out = {"Everyone starts together after the countdown.",
+               "Pick up figments and other collectibles for points.",
                "Rarer things, like baggage and vaults, are worth more.", goal};
         if (set("hunt_maps") > 0.5f) out.push_back("Each new round moves to a random map.");
     } else if (mode == "king_of_the_mind") {
@@ -239,6 +240,7 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "If it's a tie, the next brain wins."};
     } else if (mode == "scavenger_hunt") {
         out = {num("scav_items") + " items are spread over the maps around camp.",
+               "Everyone starts at the Campgrounds after the countdown.",
                "Everyone finds their own, so nobody can take yours.",
                "The panel shows which maps you haven't finished.",
                "First to find them all wins."};
