@@ -39,6 +39,9 @@ namespace PsychonautsLauncher
         readonly List<string> pageNames = new List<string>();
         readonly InkLabel statusLabel = Theme.Label("", Theme.Body, Ink.Secondary);
         readonly Timer saveDebounce = new Timer { Interval = 160 };
+        readonly Timer onlineTimer = new Timer { Interval = OnlinePlayers.RefreshSeconds * 1000 };
+        readonly System.Diagnostics.Stopwatch onlineChecked = new System.Diagnostics.Stopwatch();
+        bool onlineChecking;
 
         // Hero & update bar
         readonly BrainTumblerHomePanel homePanel = new BrainTumblerHomePanel();
@@ -141,8 +144,12 @@ namespace PsychonautsLauncher
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
-                Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
-            Activated += (o, e) => { if (AutomaticChecks && !loading) { SyncProfiles(false); if (currentPage == HostingPageIndex) ReloadHosting(); } };
+            {
+                Shown += (o, e) => BeginInvoke(new Action(() => { CheckUpdatesAsync(false); RefreshOnlinePlayers(); onlineTimer.Start(); }));
+                // Not while a game is in front
+                onlineTimer.Tick += (o, e) => { if (ActiveForm == this) RefreshOnlinePlayers(); };
+            }
+            Activated += (o, e) => { if (AutomaticChecks && !loading) { SyncProfiles(false); RefreshOnlinePlayers(); if (currentPage == HostingPageIndex) ReloadHosting(); } };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -1449,12 +1456,28 @@ namespace PsychonautsLauncher
             nav.Visible = !showHome;
             content.Visible = !showHome;
             bottom.Visible = !showHome;
-            if (showHome) homePanel.BringToFront();
+            if (showHome) { homePanel.BringToFront(); RefreshOnlinePlayers(); }
+        }
+
+        // Updates the Multiplayer button's count on the front page, at most every 5 seconds
+        void RefreshOnlinePlayers()
+        {
+            if (!AutomaticChecks || !IsHandleCreated || !homePanel.Visible || onlineChecking) return;
+            if (onlineChecked.IsRunning && onlineChecked.ElapsedMilliseconds < 5000) return;
+            onlineChecking = true;
+            onlineChecked.Restart();
+            Task.Factory.StartNew(() => OnlinePlayers.Count(OnlinePlayers.FindServer())).ContinueWith(t =>
+            {
+                var players = t.IsFaulted ? null : t.Result;
+                OnUi(() => { onlineChecking = false; homePanel.SetOnlinePlayers(players); });
+            });
         }
 
         public void SaveHomeSnapshot(string filePath)
         {
             SetHomeVisible(true);
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (onlineChecking && wait.ElapsedMilliseconds < 10000) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
             PerformLayout();
             homePanel.PerformLayout();
             Application.DoEvents();
@@ -1722,6 +1745,7 @@ namespace PsychonautsLauncher
             if (hostingSave.Enabled) SaveHosting();
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
+            onlineTimer.Dispose();
             gameWatch.Dispose();
             hostingSave.Dispose();
             base.OnFormClosed(e);

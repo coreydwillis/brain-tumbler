@@ -176,13 +176,18 @@ jobs:
           expected=$(python3 -c "import json; print(*sorted([*json.load(open('tests/hosting-setup-mistakes.json'))['expected_skipped'], 'expected_skipped']))")
           test "$("$app" --check-hosting tests/hosting-setup-mistakes.json)" = "$expected"
           test "$("$app" --check-hosting tests/hosting-setup-password.json)" = "password left out"
-      - name: Take a picture of each tab
+      - name: Take a picture of the front page and each tab
+        env:
+          PSYCOOP_DIRECTORY: 127.0.0.1:27790
         run: |
+          python3 tests/fake_psynet.py 27790 3 2 &
           app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"
           for look in light dark; do
             /usr/bin/perl -e 'alarm 60; exec @ARGV' "$app" --snapshot "captures/$look" "--$look"
-            for tab in display graphics controls gameplay fixes launch hosting; do test -s "captures/$look/macos-$tab.png"; done
-            if [ "$(shasum captures/$look/*.png | cut -d' ' -f1 | sort -u | wc -l)" -ne 7 ]; then exit 1; fi
+            for tab in home display graphics controls gameplay fixes launch hosting; do test -s "captures/$look/macos-$tab.png"; done
+            if [ "$(shasum captures/$look/*.png | cut -d' ' -f1 | sort -u | wc -l)" -ne 8 ]; then exit 1; fi
+            swift tests/native/read_picture.swift "captures/$look/macos-home.png" | tee "$RUNNER_TEMP/home.txt"
+            grep -qi "5 players online" "$RUNNER_TEMP/home.txt" || { echo "FAILED: The front page shows 5 players online ($look)"; exit 1; }
           done
       - uses: actions/upload-artifact@v7
         if: always()

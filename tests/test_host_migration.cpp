@@ -120,6 +120,8 @@ struct Room {
     void check_kept() {
         REQUIRE(net[1].local_global_index() == 0 && net[1].took_over());
         REQUIRE(text(1, "gamemode") == "tag" && text(3, "gamemode") == "tag");
+        // Player 2 hears the rules from the new host, which can be just after connecting
+        run_until([&] { return net[2].gravity_pct() == 75; });
         REQUIRE(net[1].gravity_pct() == 75 && net[2].gravity_pct() == 75);
         REQUIRE(modes[1].rules().round_time_sec == 240.0f && modes[1].rules().tag_shield_sec == 5.0f);
         REQUIRE(modes[1].setting(GameModeManager::RaceLaps) == 3);
@@ -129,7 +131,7 @@ struct Room {
         // The round starts again once everyone's back.
         run_until([&] { return modes[1].round_state(net[1]) == RoundState::Active; });
         REQUIRE(modes[1].round_state(net[1]) == RoundState::Active);
-        run(20);
+        run_until([&] { return modes[2].round_state(net[2]) == RoundState::Active; });
         REQUIRE(modes[2].round_state(net[2]) == RoundState::Active);
     }
 };

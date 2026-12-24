@@ -3,9 +3,13 @@ set -euo pipefail
 export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
 export HOME="$(mktemp -d)"
 mkdir -p captures
+# The front page's player count comes from a stand-in for the PsyNet server
+python3 tests/fake_psynet.py 27790 3 2 &
+server=$!
+export PSYCOOP_DIRECTORY=127.0.0.1:27790
 python3 psychonauts-launcher >captures/application.log 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+trap 'kill "$pid" "$server" 2>/dev/null || true' EXIT
 for attempt in {1..30}; do
     if ! kill -0 "$pid" 2>/dev/null; then
         cat captures/application.log
