@@ -190,7 +190,7 @@ private struct HeroLaunchCard<Icon: View>: View {
         }
         .buttonStyle(PressableCardStyle())
         .disabled(game != nil)
-        .accessibilityLabel("\(title). \(subtitle)")
+        .accessibilityLabel("\(title). \(subtitle). \(badge)")
         .accessibilityIdentifier(title)
         .onHover { isHovering = $0 }
     }

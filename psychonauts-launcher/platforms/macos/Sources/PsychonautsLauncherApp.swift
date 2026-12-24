@@ -1821,7 +1821,7 @@ struct ProminentPlayButton: View {
     }
 }
 
-/// `--snapshot FOLDER [--dark]` saves a picture of each tab and quits. The checks on GitHub use it.
+/// `--snapshot FOLDER [--dark]` saves a picture of the front page and each tab, and quits. The checks on GitHub use it.
 @MainActor
 enum Snapshot {
     static var folder: URL? {
@@ -1830,9 +1830,9 @@ enum Snapshot {
         return URL(fileURLWithPath: args[i + 1], isDirectory: true)
     }
 
-    static func take(into folder: URL, show: (LauncherTab) -> Void) async {
+    static func take(into folder: URL, show: (LauncherTab?) -> Void) async {
         NSApp.appearance = NSAppearance(named: CommandLine.arguments.contains("--dark") ? .darkAqua : .aqua)
-        for tab in LauncherTab.allCases {
+        for tab in [nil] + LauncherTab.allCases.map(Optional.some) {
             show(tab)
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard let content = NSApp.windows.first(where: { $0.isVisible })?.contentView else { exit(1) }
@@ -1842,7 +1842,7 @@ enum Snapshot {
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try picture.representation(using: .png, properties: [:])?
-                    .write(to: folder.appendingPathComponent("macos-\(tab).png"))
+                    .write(to: folder.appendingPathComponent("macos-\(tab.map { "\($0)" } ?? "home").png"))
             } catch {
                 exit(1)
             }
@@ -1923,6 +1923,11 @@ struct ContentView: View {
     @State private var gameState: HomeGameState?
     @State private var gameWatchTimer: Timer?
     @State private var isUpdating = false
+    @State private var onlinePlayers: Int?
+    @State private var onlineServer: String?
+    @State private var onlineChecked = Date.distantPast
+    @State private var isCheckingOnline = false
+    private let onlineTimer = Timer.publish(every: OnlinePlayers.refreshSeconds, on: .main, in: .common).autoconnect()
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
     @State private var profileWatchTimer: Timer? = nil
@@ -1983,7 +1988,8 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
-                    multiBadge: engineKind == .recomp ? "Original Mac Version" : "Online & LAN",
+                    multiBadge: onlinePlayers.map(OnlinePlayers.label)
+                        ?? (engineKind == .recomp ? "Original Mac Version" : "Online & LAN"),
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
@@ -2035,10 +2041,16 @@ struct ContentView: View {
         .onAppear {
             load()
             if let folder = Snapshot.folder {
-                Task { await Snapshot.take(into: folder) { activeTab = $0 } }
+                Task {
+                    await Snapshot.take(into: folder) { tab in
+                        screen = tab == nil ? .home : .settings
+                        if let tab { activeTab = tab }
+                    }
+                }
                 return
             }
             checkUpdates(manual: false)
+            refreshOnlinePlayers()
             Multiplayer.registerInviteLinks()
         }
         .onChange(of: selectedResID) { _, newID in
@@ -2082,8 +2094,14 @@ struct ContentView: View {
             guard !isLoading else { return }
             syncProfilesNow(showFeedback: false)
             refreshRecompReadiness()
+            refreshOnlinePlayers()
             hosting.reload()
         }
+        .onReceive(onlineTimer) { _ in
+            // Not while a game is in front
+            if NSApp.isActive { refreshOnlinePlayers() }
+        }
+        .onChange(of: screen) { _, _ in refreshOnlinePlayers() }
         .onDisappear {
             if let pending = pendingSave {
                 pending.cancel()
@@ -3467,6 +3485,25 @@ struct ContentView: View {
         } catch {
             showToast(error.localizedDescription)
             return false
+        }
+    }
+
+    /// Updates the Multiplayer button's count on the front page, at most every 5 seconds
+    private func refreshOnlinePlayers() {
+        guard screen == .home, !isCheckingOnline, Date().timeIntervalSince(onlineChecked) >= 5 else { return }
+        isCheckingOnline = true
+        onlineChecked = Date()
+        let known = onlineServer
+        Task.detached {
+            let server: String
+            if let known { server = known } else { server = await OnlinePlayers.findServer() }
+            let players = OnlinePlayers.count(server: server)
+            await MainActor.run {
+                // An address that doesn't answer is looked up again
+                onlineServer = players == nil ? nil : server
+                onlinePlayers = players
+                isCheckingOnline = false
+            }
         }
     }
 

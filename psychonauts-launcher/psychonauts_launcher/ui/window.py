@@ -53,7 +53,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import flatpak, hosting, multiplayer, recomp  # noqa: E402
+from ..core import flatpak, hosting, multiplayer, online, recomp  # noqa: E402
 from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
@@ -175,6 +175,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
+        self._online_checking = False
+        self._online_checked = float("-inf")
         self._game_status = ""  # while the game starts or runs
         self._profile_note = "Auto-sync ready"
         self._loading = False
@@ -1012,6 +1014,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._populate_ui()
         self.connect("realize", self._on_realize)
         self._check_updates_async(manual=False)
+        self._refresh_online_players()
+        self._online_timer = GLib.timeout_add_seconds(online.REFRESH_SECONDS, self._on_online_timer)
 
     def _make_binding_handler(self, action_key: str, *, gamepad: bool):
         def _handler(row: Adw.ComboRow, *_args) -> None:
@@ -1129,6 +1133,37 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _show_home(self) -> None:
         self._refresh_home_status()
         self.root_stack.set_visible_child_name("home")
+        self._refresh_online_players()
+
+    def _refresh_online_players(self) -> None:
+        """Updates the Multiplayer button's count, at most every 5 seconds."""
+        now = time.monotonic()
+        if self._online_checking or now - self._online_checked < 5:
+            return
+        self._online_checking = True
+        self._online_checked = now
+
+        def worker() -> None:
+            players = None
+            try:
+                players = online.count_players(online.find_server())
+            finally:
+                GLib.idle_add(self._on_online_players, players)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_online_players(self, players: int | None) -> bool:
+        self._online_checking = False
+        self.home_online.set_visible(players is not None)
+        if players is not None:
+            self.home_online.set_label(online.label(players))
+        return False
+
+    def _on_online_timer(self) -> bool:
+        # Not while a game is in front, or in Settings
+        if self.is_active() and self.root_stack.get_visible_child_name() == "home":
+            self._refresh_online_players()
+        return True
 
     def _show_settings(self, tab_index: int | None = None) -> None:
         self.root_stack.set_visible_child_name("settings")
@@ -1218,11 +1253,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                          margin_start=32, margin_end=32, margin_bottom=32)
         cards = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24, homogeneous=True)
 
-        def make_hero_card(title: str, subtitle: str, css_class: str, multi: bool, on_click) -> Gtk.Button:
+        def make_hero_card(title: str, subtitle: str, css_class: str, multi: bool, on_click,
+                           badge: Gtk.Label | None = None) -> Gtk.Button:
             btn = Gtk.Button()
             btn.add_css_class(css_class)
             btn.set_size_request(-1, 260)
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            top = Gtk.Box(halign=Gtk.Align.END)  # the same height in both, so the pictures line up
+            top.set_size_request(-1, 24)
+            if badge:
+                top.append(badge)
+            box.append(top)
             art = Gtk.DrawingArea()
             art.set_content_width(240 if multi else 160)
             art.set_content_height(90)
@@ -1253,10 +1294,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             btn.connect("clicked", lambda *_: on_click())
             return btn
 
+        # Hidden until the server has answered
+        self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False)
+        self.home_online.add_css_class("bt-card-badge")
         self.home_single = make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
                                           lambda: self._play_from_home(multiplayer_mode=False))
         self.home_multi = make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
-                                         lambda: self._play_from_home(multiplayer_mode=True))
+                                         lambda: self._play_from_home(multiplayer_mode=True), self.home_online)
         cards.append(self.home_single)
         cards.append(self.home_multi)
         center.append(cards)
@@ -1878,6 +1922,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._debounced_saves[key] = GLib.timeout_add(delay_ms, _run)
 
     def _on_close_request(self, *_args) -> bool:
+        GLib.source_remove(self._online_timer)
         pending = list(self._debounced_saves.items())
         self._debounced_saves.clear()
         callbacks = list(self._debounced_callbacks.values())
@@ -2483,6 +2528,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
             self._reload_hosting()
+            if self.root_stack.get_visible_child_name() == "home":
+                self._refresh_online_players()
             if self._recomp_readiness.missing_tools and not self._recomp_building:
                 self._refresh_recomp_ui()  # they may have just been installed
                 self._refresh_home_status()

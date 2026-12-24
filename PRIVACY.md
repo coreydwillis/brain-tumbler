@@ -4,7 +4,7 @@ Last updated: December 23, 2026
 
 This covers Brain Tumbler (the launcher and its multiplayer mod), its Discord integration, and the default PsyNet server run by this project's maintainer.
 
-**In short:** there are no accounts, no ads, no analytics and no tracking. Brain Tumbler goes online only for multiplayer, updates and downloads.
+**In short:** there are no accounts, no ads, no analytics and no tracking. Brain Tumbler goes online only for multiplayer, its count of online players, updates and downloads.
 
 ## What Stays on Your Computer
 
@@ -13,6 +13,7 @@ Your player name, settings, co-op saves, character pictures and log files are st
 ## Online Play
 
 - **The PsyNet server** handles your IP address and the room details you share while you play online: room code, room name, host name, mode, level, player count, and whether there's a password. It keeps them in memory and removes a room about 30 seconds after its host stops. Its log records how many rooms are open, not names or IP addresses.
+- **The front page** asks the PsyNet server for the list of public rooms, to show how many people are playing. The server sees your IP address when it does. Nothing about you or your game is sent.
 - **In the multiplayer menu,** your game sends the PsyNet server your player name, character and where you stand on the brain. The server shows them to up to 6 others who are in the menu, and theirs to you. It never shows IP addresses, and forgets you a few seconds after you leave. To see others without being shown, set **Other Players in This Menu** to **HIDE ME** in the game's **Options**: only your name is sent then, and nobody sees it. **OFF** sends nothing.
 - **Public rooms** and their details can be seen by anyone who opens the online list. Host IP addresses aren't in the list. Turn off public listing to keep a room out of it.
 - **Other players** in your game can see your player name, character, position, progress and chat.
