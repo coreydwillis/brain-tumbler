@@ -14,6 +14,8 @@
 
 using namespace psycoop;
 #define REQUIRE(x) do { if (!(x)) { std::fprintf(stderr, "Failed at line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+// Packets can take a while on a busy machine, so what comes from another player is waited for.
+#define WAIT_FOR(room, x) do { (room).run_until([&] { return (x); }); REQUIRE(x); } while (0)
 
 namespace {
 
@@ -115,24 +117,24 @@ struct Room {
         net[0].session().player_sync_table(3).set("wins", std::int64_t{1});
         REQUIRE(modes[0].start_active_mode_round(net[0], &game[0]));
         run(60);
-        REQUIRE(modes[1].round_state(net[1]) == RoundState::Active);
+        WAIT_FOR(*this, modes[1].round_state(net[1]) == RoundState::Active);
+        // Players 1 to 3 have to know these before the host goes
+        for (std::size_t i = 1; i < net.size(); ++i)
+            WAIT_FOR(*this, net[i].gravity_pct() == 75 && wins(i, "Player0") == 4 && wins(i, "Player1") == 2 && wins(i, "Player3") == 1);
     }
     void check_kept() {
         REQUIRE(net[1].local_global_index() == 0 && net[1].took_over());
-        REQUIRE(text(1, "gamemode") == "tag" && text(3, "gamemode") == "tag");
-        // Player 2 hears the rules from the new host, which can be just after connecting
-        run_until([&] { return net[2].gravity_pct() == 75; });
-        REQUIRE(net[1].gravity_pct() == 75 && net[2].gravity_pct() == 75);
+        // The others hear the rules from the new host, which can be just after connecting
+        WAIT_FOR(*this, text(1, "gamemode") == "tag" && text(3, "gamemode") == "tag");
+        WAIT_FOR(*this, net[1].gravity_pct() == 75 && net[2].gravity_pct() == 75);
         REQUIRE(modes[1].rules().round_time_sec == 240.0f && modes[1].rules().tag_shield_sec == 5.0f);
         REQUIRE(modes[1].setting(GameModeManager::RaceLaps) == 3);
         run(60);
-        REQUIRE(wins(2, "Player1") == 2 && wins(2, "Player3") == 1 && wins(2, "Player2") == 0);
-        REQUIRE(wins(2, "Player0") == -1);
+        WAIT_FOR(*this, wins(2, "Player1") == 2 && wins(2, "Player3") == 1 && wins(2, "Player2") == 0);
+        WAIT_FOR(*this, wins(2, "Player0") == -1);
         // The round starts again once everyone's back.
-        run_until([&] { return modes[1].round_state(net[1]) == RoundState::Active; });
-        REQUIRE(modes[1].round_state(net[1]) == RoundState::Active);
-        run_until([&] { return modes[2].round_state(net[2]) == RoundState::Active; });
-        REQUIRE(modes[2].round_state(net[2]) == RoundState::Active);
+        WAIT_FOR(*this, modes[1].round_state(net[1]) == RoundState::Active);
+        WAIT_FOR(*this, modes[2].round_state(net[2]) == RoundState::Active);
     }
 };
 
@@ -153,19 +155,20 @@ void test_host_leaves(bool online) {
     } else {
         REQUIRE(room.net[0].start_client("127.0.0.1", room.net[1].local_port(), "Player0"));
     }
-    room.run_until([&] { return room.net[0].is_connected(); });
+    WAIT_FOR(room, room.net[0].is_connected());
     room.run(40);
-    REQUIRE(room.net[0].is_connected() && room.wins(1, "Player0") == 4);   // back as a guest, wins and all
+    WAIT_FOR(room, room.net[0].is_connected() && room.wins(1, "Player0") == 4);   // back as a guest, wins and all
+
+    WAIT_FOR(room, room.wins(2, "Player0") == 4 && room.wins(3, "Player0") == 4);
 
     // It can move again, to whoever is first in the room now.
     const std::size_t next = room.net[2].local_global_index() < room.net[3].local_global_index() ? 2 : 3;
     const std::size_t last = next == 2 ? 3 : 2;
     room.net[1].leave_multiplayer(room.game[1]);
-    room.run_until([&] { return room.net[next].role() == NetworkRole::Host && room.net[last].is_connected() && room.net[0].is_connected(); });
-    REQUIRE(room.net[next].role() == NetworkRole::Host && room.net[last].is_connected() && room.net[0].is_connected());
-    REQUIRE(room.text(last, "roomName") == "Camp Night");
+    WAIT_FOR(room, room.net[next].role() == NetworkRole::Host && room.net[last].is_connected() && room.net[0].is_connected());
+    WAIT_FOR(room, room.text(last, "roomName") == "Camp Night");
     room.run(60);
-    REQUIRE(room.wins(last, "Player0") == 4 && room.wins(0, "Player3") == 1);
+    WAIT_FOR(room, room.wins(last, "Player0") == 4 && room.wins(0, "Player3") == 1);
 }
 
 void test_host_crashes(bool online) {
@@ -188,7 +191,7 @@ void test_turned_off() {
     REQUIRE(other.net[2].host_migration());
     other.net[0].set_host_migration(false, &other.game[0]);
     other.run(20);
-    REQUIRE(!other.net[2].host_migration());
+    WAIT_FOR(other, !other.net[1].host_migration() && !other.net[2].host_migration() && !other.net[3].host_migration());
     other.net[0].leave_multiplayer(other.game[0]);
     other.run(60);
     REQUIRE(other.net[1].role() == NetworkRole::Disconnected);
@@ -199,12 +202,11 @@ void test_kicked() {
     Room room(false);
     room.net[0].kick_player("Player1", "", room.game[0]);
     room.run(40);
-    REQUIRE(room.net[1].role() == NetworkRole::Disconnected);
+    WAIT_FOR(room, room.net[1].role() == NetworkRole::Disconnected);
     REQUIRE(room.net[2].is_connected());
     room.run(40);
     room.net[0].leave_multiplayer(room.game[0]);
-    room.run_until([&] { return room.net[2].role() == NetworkRole::Host && room.net[3].is_connected(); });
-    REQUIRE(room.net[2].role() == NetworkRole::Host && room.net[3].is_connected());
+    WAIT_FOR(room, room.net[2].role() == NetworkRole::Host && room.net[3].is_connected());
 }
 
 } // namespace

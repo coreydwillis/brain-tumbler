@@ -17,7 +17,6 @@ namespace PsychonautsLauncher
         const string DefaultServer = "2.31.227.157:27779";
         const string ServerUrl = "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt";
         const string Request = "PSYRELAY1|LIST3|psychonauts";
-        public const int RefreshSeconds = 30;
         const int Attempts = 3;
         const int AttemptMs = 1200;
 
@@ -113,6 +112,9 @@ namespace PsychonautsLauncher
             var bytes = Encoding.ASCII.GetBytes(text);
             udp.Send(bytes, bytes.Length);
         }
+
+        // How long to wait before asking again: less while nobody is online, so the first player shows up soon
+        internal static int RefreshSeconds(int? players) { return players == 0 ? 10 : 30; }
 
         internal static string Label(int players)
         {
