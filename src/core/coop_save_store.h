@@ -270,9 +270,9 @@ public:
         data.slot_id = sanitize_slot_id(raw_slot);
 
         bool has_level = false;
-        bool whole_header = false; // event_count is the last of the lines every save has
-        std::size_t expected = 0;  // collected things and story events
-        std::size_t found = 0;
+        constexpr std::size_t kMissing = static_cast<std::size_t>(-1); // more than any save holds
+        std::size_t collected_count = kMissing;
+        std::size_t event_count = kMissing;
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -286,7 +286,6 @@ public:
                 const std::string ent = sanitize_field(line.substr(sep + 1), 96);
                 if (!lvl.empty() && !ent.empty()) {
                     data.collected_entities.emplace_back(lvl, ent);
-                    ++found;
                 }
                 continue;
             }
@@ -311,7 +310,6 @@ public:
                 ev.value = sanitize_field(line.substr(p4 + 1), 96);
                 if (!ev.key.empty()) {
                     data.world_events.push_back(std::move(ev));
-                    ++found;
                 }
                 continue;
             }
@@ -328,10 +326,9 @@ public:
                 if (!lvl.empty()) data.last_level = lvl;
                 has_level = !lvl.empty();
             } else if (key == "collected_count") {
-                if (!add_count(val, kMaxCollected, expected)) return false;
+                if (!read_count(val, kMaxCollected, collected_count)) return false;
             } else if (key == "event_count") {
-                if (!add_count(val, kMaxWorldEvents, expected)) return false;
-                whole_header = true;
+                if (!read_count(val, kMaxWorldEvents, event_count)) return false;
             } else if (key == "psi_rank") {
                 data.progression.psi_rank = static_cast<std::uint16_t>(std::strtoul(val.c_str(), nullptr, 10));
             } else if (key == "arrowheads") {
@@ -354,18 +351,18 @@ public:
         }
 
         // A damaged file isn't a story, so it's never saved over
-        if (!has_level || !whole_header || found < expected) return false;
+        if (!has_level || data.collected_entities.size() < collected_count || data.world_events.size() < event_count) return false;
         out = std::move(data);
         return true;
     }
 
 private:
-    static bool add_count(const std::string& text, std::size_t most, std::size_t& total) {
+    static bool read_count(const std::string& text, std::size_t most, std::size_t& out) {
         std::size_t n = 0;
         const char* end = text.data() + text.size();
         const auto read = std::from_chars(text.data(), end, n);
         if (read.ec != std::errc{} || read.ptr != end || n > most) return false;
-        total += n;
+        out = n;
         return true;
     }
 

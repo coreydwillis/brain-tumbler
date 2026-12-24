@@ -824,8 +824,12 @@ int main() {
                 std::string text((std::istreambuf_iterator<char>(whole)), {});
                 std::string odd = text;
                 odd.replace(odd.find("event_count=1"), 13, "event_count=x");
+                std::string uncounted = text;
+                uncounted.erase(uncounted.find("collected_count=1\n"), 18);
+                std::string swapped = text; // two events, and the collected thing is missing
+                swapped.replace(swapped.find("C|"), swapped.find('\n', swapped.find("C|")) - swapped.find("C|"), "E|0|CA|bOther|0|1");
                 text.resize(text.rfind("E|"));
-                for (const std::string& damaged : {odd, text + "E|0|CA|\n", text}) {
+                for (const std::string& damaged : {odd, uncounted, swapped, text + "E|0|CA|\n", text}) {
                     std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot2"), std::ios::binary) << damaged;
                     PSY_CHECK(!CoopSaveStore::load(save_tmp, "slot2", in));
                 }
