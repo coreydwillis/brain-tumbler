@@ -614,6 +614,7 @@ private:
     float initial_connect_elapsed_sec_ = 0.0f;
     float initial_connect_timeout_sec_ = 15.0f;
     bool relay_notfound_warned_ = false;
+    bool room_busy_ = false;   // the server has no join slot left for this internet connection
     struct AuthFailureWindow {
         int count = 0;
         double window_start_sec = 0.0;
