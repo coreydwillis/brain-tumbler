@@ -180,7 +180,7 @@ void GameModeManager::start_capture_brain(CoopNetworkManager& net, EngineAdapter
     brain_overtime_ = false;
     net.session().global_sync_table().set("overtime", false);
     place_jars(net, adapter, level);
-    gather_in_arena(net, adapter, arena_level, true);
+    gather_in_arena(net, adapter, level, true);
     net.send_chat("Capture the Brain Round #" + std::to_string(round_number_) +
                   "! Carry the other team's brain to your own jar. First to " + std::to_string(goal) + " wins!");
 }

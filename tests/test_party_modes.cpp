@@ -1002,9 +1002,11 @@ void test_hunt_maps(Lobby& lobby) {
         }
     };
     // There are no figments at camp, so the first round is somewhere else
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset hunt_maps 0"));   // even with this off
     gm.start_figment_hunt(host, &lobby.game[0], "", 60.0f, 200);
     const std::string first = lobby.text("arenaLevel");
     REQUIRE(first != "CAMA");
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset hunt_maps 1"));
     lobby.run();
     // Only a few rounds here: the host drops level changes that come this fast for long
     next_round();
@@ -1500,6 +1502,25 @@ void test_race_places(Lobby& lobby) {
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player1");
     REQUIRE(lobby.number(1, "wins") == 1 && lobby.number(2, "wins") == 0 && lobby.text("winnerSlots") == ",1,");
     gm.stop_round(host, nullptr);
+
+    // If the first to finish leaves, the best of the rest wins
+    lobby.spread_out();
+    gm.start_mental_race(host, &lobby.game[0], "", 300.0f);
+    lobby.run();
+    for (int i = 0; i < 12; ++i) gm.tick(host, 1.0f, &lobby.game[0]);
+    lobby.run();
+    for (int cp = 0; cp < 5; ++cp) clear(3, cp);
+    clear(2, 0);
+    REQUIRE(lobby.text("raceFirst") == "Player3");
+    lobby.net[3].stop();
+    lobby.run(20);
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.text("raceFirst").empty());
+    gm.tick(host, 20.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player2");
+    gm.stop_round(host, nullptr);
+    REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Player3"));
+    lobby.run(20);
     lobby.spread_out();
 }
 

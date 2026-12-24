@@ -1309,7 +1309,9 @@ std::string GameModeManager::next_hunt_map(const CoopNetworkManager& net) {
 std::string GameModeManager::first_hunt_map(const CoopNetworkManager& net) {
     const std::string here = anchor_level(net);
     const bool any = std::find(kFigmentMaps.begin(), kFigmentMaps.end(), here) != kFigmentMaps.end();
-    return any ? here : next_hunt_map(net);
+    if (any) return here;
+    fill_hunt_deck();   // also when the setting keeps later rounds on the same map
+    return hunt_deck_.back();
 }
 
 void GameModeManager::fill_hunt_deck() {
@@ -1639,7 +1641,7 @@ void GameModeManager::start_mental_race(CoopNetworkManager& net,
         pst.set("streak", static_cast<std::int64_t>(0));
     }
 
-    gather_in_arena(net, adapter, arena_level, true);
+    gather_in_arena(net, adapter, arena_level.empty() ? anchor_level(net) : arena_level, true);
     net.send_chat("Mental Race Round #" + std::to_string(round_number_) +
                   "! Follow your radar beacon. The first through " +
                   (race_total_ > kRaceCheckpointCount
@@ -4600,7 +4602,7 @@ void GameModeManager::tick_teams(CoopNetworkManager& net) {
     }
     publish_team_scores(net);
     const auto goal = g.get("scoreGoal");
-    if (goal && std::holds_alternative<std::int64_t>(*goal) && std::get<std::int64_t>(*goal) > 0 &&
+    if (!(mode_ == GameMode::CaptureBrain && brain_overtime_) && goal && std::holds_alternative<std::int64_t>(*goal) && std::get<std::int64_t>(*goal) > 0 &&
         std::max(team_score(net, 1), team_score(net, 2)) >= std::get<std::int64_t>(*goal)) {
         timer_sec_ = 0.0f;   // the mode ends the round the way it does when time runs out
     }
@@ -5617,7 +5619,11 @@ void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds
         last_published_timer_ = sec_left;
         g.set("timer", sec_left);
     }
-    if (race_first_ < kMaxPlayers && !mode_player(net, race_first_)) race_first_ = kMaxPlayers;   // left; the slot can go to someone new
+    if (race_first_ < kMaxPlayers && !mode_player(net, race_first_)) {   // left, so the best of the rest wins
+        race_first_ = kMaxPlayers;
+        race_first_name_.clear();
+        g.set("raceFirst", std::string(""));
+    }
     move_stuck_checkpoint(net, dt_seconds);
 
     const std::string host_lvl = play_level(net);
@@ -6756,7 +6762,7 @@ void GameModeManager::start_freeze_tag(CoopNetworkManager& net,
         }
     }
 
-    gather_in_arena(net, adapter, arena_level, true);
+    gather_in_arena(net, adapter, target_lvl, true);
     net.send_chat("Psychic Freeze Tag Round #" + std::to_string(round_number_) + "! Tagger(s): " +
                   (tagger_names.empty() ? "Host" : tagger_names) + " - Runners can touch frozen allies to thaw them!");
 }
