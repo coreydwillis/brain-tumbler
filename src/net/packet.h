@@ -30,7 +30,7 @@ enum class PacketType : std::uint8_t {
 // layout or meaning changed, or there's a new game mode or rule the last version doesn't know.
 // Both sides check it when someone joins, and room lists show it. Each launcher has its own copy,
 // checked by a test. 1 is every version up to 2.0, which didn't check.
-inline constexpr std::uint16_t kProtocolVersion = 3;
+inline constexpr std::uint16_t kProtocolVersion = 4;
 
 // The byte in front of every packet. Leave it alone: a different one is ignored without a word, so
 // an older game would wait and time out instead of being told to update.
@@ -44,7 +44,7 @@ inline const char* version_mismatch(std::uint32_t joiner, std::uint32_t host) {
 }
 
 struct PacketHeader {
-    std::uint16_t magic = 0x5043; // 'PC' (psycoopdx)
+    std::uint16_t magic = 0x5043; // 'PC' (multiplayer)
     std::uint8_t format = kPacketFormat;
     PacketType type = PacketType::HandshakeHello;
     std::uint8_t sender_global_index = 0;

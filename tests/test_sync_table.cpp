@@ -48,6 +48,6 @@ int main() {
     assert(players[1].is_area_host);  // Now Area Host of BVES
     assert(players[2].is_area_host);  // Migrated Area Host of MMI1
 
-    std::cout << "All psycoopdx_core tests passed!\n";
+    std::cout << "All brain_tumbler_core tests passed!\n";
     return 0;
 }

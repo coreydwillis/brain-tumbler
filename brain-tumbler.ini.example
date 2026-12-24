@@ -1,0 +1,45 @@
+; Example multiplayer configuration - drop next to Psychonauts.exe (Windows/macOS Wine)
+; or in your GOG Linux game/ directory.
+
+[multiplayer]
+; host | client | standby
+mode = host
+
+; Host IP (used when mode = client)
+host = 127.0.0.1
+
+; UDP port for lobby traffic
+port = 27777
+
+; Display name shown to other players
+name = Raz
+
+; Starting playable character (all 100 supported: raz, lili, dogen, sasha, milla, ford, oleander, boyd, bobby, censor, loboto, etc.)
+character = raz
+
+; Default gamemode (host only, all 14 supported): freeroam | coop | hide_and_seek | figment_hunt |
+;   king_of_the_mind | mental_race | boss_rush | keep_away | floor_is_lava | freeze_tag |
+;   hot_potato | battle_royale | capture_brain | scavenger_hunt
+gamemode = freeroam
+
+; A setting of one mode, as /modeset has it, with modeset_ in front (host only). docs/multiplayer-modes.md lists them
+; modeset_potato_fuse = 20
+
+; Whether enemies and bosses attack players. Without this line, they do in every mode but Free-Roam Hangout
+; enemies_attack = true
+
+; Skip opening logos/title menus and drop directly into start_level (like sm64coopdx)
+skip_intro = true
+
+; false = Free-Roam Co-op (skip cutscenes); true = Story Co-op (keep all story cutscenes)
+keep_cutscenes = false
+
+; Starting level when skip_intro = true (CAMA = Whispering Rock Campground, CASA = Sasha's Lab, CAGP = GPC & Wilderness, MMI1 = Milkman, BVES = Black Velvetopia)
+start_level = CAMA
+
+; Discord (needs the Discord desktop app): show "Playing Brain Tumbler" with the mode and world
+discord_presence = true
+; Add Discord's Join and Invite to Join buttons for online (PsyNet) rooms. Never shares your IP.
+discord_invites = true
+; Put the room's password in your invites, so friends you invite don't type it. Anyone with the invite can join.
+invite_password = false

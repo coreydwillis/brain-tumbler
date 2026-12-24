@@ -11,17 +11,17 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-### Linux (32-bit `libpsycoopdx.so` for Native GOG/Steam Psychonauts)
+### Linux (32-bit `libbraintumbler.so` for Native GOG/Steam Psychonauts)
 Requires 32-bit multilib (`g++-multilib` on Debian/Ubuntu or `glibc-devel.i686 libstdc++-devel.i686` on Fedora):
 ```bash
-cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
+cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON
 cmake --build build-linux32 --parallel
 ctest --test-dir build-linux32 --output-on-failure
 ```
 
 ### Building the App
 
-Brain Tumbler's packages include multiplayer. See the launcher's [development guide](../psychonauts-launcher/docs/development.md).
+Brain Tumbler's packages include multiplayer. See the launcher's [development guide](../brain-tumbler/docs/development.md).
 
 ### Windows (32-bit `dinput8.dll` Proxy)
 ```powershell

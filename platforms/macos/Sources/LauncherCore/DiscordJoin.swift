@@ -27,7 +27,7 @@ public enum JoinRequest {
 // Discord "Join" and "Invite to Join", like sm64coopdx. The game tells Discord which room it is in;
 // when a friend presses Join, Discord starts this launcher (through the command registered below)
 // and hands over the room's invite on its local socket. The invite goes through the normal invite
-// parser, so a Discord join can do nothing a pasted psycoop:// link couldn't.
+// parser, so a Discord join can do nothing a pasted braintumbler:// link couldn't.
 // No Discord SDK is shipped; this is Discord's documented local RPC socket.
 public enum DiscordJoin {
     // The Discord application that shows as "Playing Brain Tumbler". Public, not a secret. Empty keeps
@@ -97,7 +97,7 @@ public enum DiscordJoin {
         return out
     }
 
-    /// Tells the Discord desktop app how to start PsyCoopDX when a friend presses Join.
+    /// Tells the Discord desktop app how to start multiplayer when a friend presses Join.
     @discardableResult
     public static func registerLaunchHandler(executable: String? = Bundle.main.executablePath,
                                              home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {

@@ -52,7 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: psynet-linux-server
-          path: build/psycoop_relay
+          path: build/brain_tumbler_relay
 
   build-linux-preload-x86:
     needs: already-tested
@@ -66,17 +66,17 @@ jobs:
       - name: Give this build its own version
         run: python3 scripts/label_build.py "${{ github.run_number }}" "${{ github.event.pull_request.head.sha || github.sha }}"
       - name: Configure CMake (Linux 32-bit LD_PRELOAD .so)
-        run: cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
-      - name: Build libpsycoopdx.so and tests
+        run: cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON
+      - name: Build libbraintumbler.so and tests
         run: cmake --build build-linux32 --parallel
-      - name: Verify zero Lua 5.4 symbol leaks and Flatpak-compatible glibc in libpsycoopdx.so
+      - name: Verify zero Lua 5.4 symbol leaks and Flatpak-compatible glibc in libbraintumbler.so
         run: |
-          if nm -D build-linux32/libpsycoopdx.so | grep -E ' [TW] lua'; then
-            echo "ERROR: libpsycoopdx.so exported lua_* symbols that could collide with Psychonauts' Lua 4.0!"
+          if nm -D build-linux32/libbraintumbler.so | grep -E ' [TW] lua'; then
+            echo "ERROR: libbraintumbler.so exported lua_* symbols that could collide with Psychonauts' Lua 4.0!"
             exit 1
           fi
-          if objdump -T build-linux32/libpsycoopdx.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)'; then
-            echo "ERROR: libpsycoopdx.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
+          if objdump -T build-linux32/libbraintumbler.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)'; then
+            echo "ERROR: libbraintumbler.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
             exit 1
           fi
       - name: Run tests
@@ -100,8 +100,8 @@ jobs:
           file -L build-sdl12-compat/libSDL-1.2.so.0 | grep -q "ELF 32-bit"
       - name: Build and check the Brain Tumbler packages
         run: |
-          cp -R build-sdl12-compat psychonauts-launcher/
-          cd psychonauts-launcher
+          cp -R build-sdl12-compat brain-tumbler/
+          cd brain-tumbler
           ./scripts/build_linux_graphics.sh
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
@@ -110,13 +110,13 @@ jobs:
           sh packaging/deb.sh
           sh packaging/arch.sh
           sudo apt-get install -y ./out/Brain_Tumbler_*_Linux_amd64.deb
-          psycoopdx-launcher --help
-          test -x /usr/bin/psychonauts-launcher
-          test -f /usr/share/psycoopdx/libpsycoopdx.so
+          brain-tumbler-multiplayer --help
+          test -x /usr/bin/brain-tumbler
+          test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler.so
           sudo apt-get install -y xvfb xauth dbus-x11
           dbus-run-session -- xvfb-run -a /usr/bin/python3 scripts/test_start_linux.py /usr/share
-          sudo apt-get remove -y psychonauts-launcher
-          if [ -e /usr/bin/psychonauts-launcher ] || [ -e /usr/share/psycoopdx ]; then echo "Files left behind after removing the package"; exit 1; fi
+          sudo apt-get remove -y brain-tumbler
+          if [ -e /usr/bin/brain-tumbler ] || [ -e /usr/share/brain-tumbler-multiplayer ]; then echo "Files left behind after removing the package"; exit 1; fi
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
       - name: Run the Python tests
         run: python3 -m unittest discover -s tests -v
@@ -149,11 +149,11 @@ jobs:
           $out = & $exe.FullName
           $out
           if ($LASTEXITCODE -ne 0 -or ($out -match "skipped")) { throw "The live Discord check didn't run" }
-      - name: Build PsyCoopDX.exe (the starter)
+      - name: Build BrainTumblerMultiplayer.exe (the starter)
         shell: pwsh
         run: |
           ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
-          foreach ($req in "PsyCoopDX.exe", "dinput8.dll", "psycoop_relay.exe", "mods\character-select\main.lua") {
+          foreach ($req in "BrainTumblerMultiplayer.exe", "dinput8.dll", "brain_tumbler_relay.exe", "mods\character-select\main.lua") {
             if (-not (Test-Path (Join-Path "$env:GITHUB_WORKSPACE\platforms\windows\out\obj\stage" $req))) { throw "Missing file: $req" }
           }
 
@@ -164,7 +164,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Build native macOS psycoopdx.app, libpsycoopdx.dylib, and run CTest + Swift tests
+      - name: Build native macOS BrainTumblerMultiplayer.app, libbraintumbler.dylib, and run CTest + Swift tests
         run: |
           chmod +x platforms/macos/build.sh
           ./platforms/macos/build.sh

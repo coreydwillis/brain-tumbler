@@ -44,8 +44,8 @@ void test_pure_helpers() {
     assert(!is_valid_discord_app_id("12345"));
     assert(!is_valid_discord_app_id("12345678901234567x"));
 
-    assert(build_discord_join_secret("psynet.example.com", 27779, "CAMP-482") == "psycoop://psynet.example.com:27779/CAMP-482");
-    assert(build_discord_join_secret("203.0.113.9", 27779, "Lodge_7") == "psycoop://203.0.113.9:27779/Lodge_7");
+    assert(build_discord_join_secret("psynet.example.com", 27779, "CAMP-482") == "braintumbler://psynet.example.com:27779/CAMP-482");
+    assert(build_discord_join_secret("203.0.113.9", 27779, "Lodge_7") == "braintumbler://203.0.113.9:27779/Lodge_7");
     assert(build_discord_join_secret("", 27779, "CAMP-482").empty());
     assert(build_discord_join_secret("bad host", 27779, "CAMP-482").empty());
     assert(build_discord_join_secret("evil.example/x", 27779, "CAMP-482").empty());
@@ -77,21 +77,21 @@ void test_activity_json() {
     st.party_size = 3;
     st.party_max = 16;
     st.party_public = true;
-    st.join_secret = "psycoop://psynet.example.com:27779/CAMP-482";
+    st.join_secret = "braintumbler://psynet.example.com:27779/CAMP-482";
     st.start_unix = 1766246400;
     const std::string j = build_discord_set_activity_json(st, 4242, "7");
     assert(contains(j, "\"cmd\":\"SET_ACTIVITY\""));
     assert(contains(j, "\"pid\":4242"));
     assert(contains(j, "\"details\":\"Hide & Seek\""));
     assert(contains(j, "\"party\":{\"id\":\"psy-abc\",\"size\":[3,16],\"privacy\":1}"));
-    assert(contains(j, "\"secrets\":{\"join\":\"psycoop://psynet.example.com:27779/CAMP-482\"}"));
+    assert(contains(j, "\"secrets\":{\"join\":\"braintumbler://psynet.example.com:27779/CAMP-482\"}"));
     assert(contains(j, "\"timestamps\":{\"start\":1766246400}"));
     assert(contains(j, "\"nonce\":\"7\""));
 
     // No party: no secret either, even if one was set by mistake
     DiscordPresenceState solo;
     solo.details = "Playing solo";
-    solo.join_secret = "psycoop://x.example.com:1/AB";
+    solo.join_secret = "braintumbler://x.example.com:1/AB";
     const std::string s = build_discord_set_activity_json(solo, 1, "1");
     assert(!contains(s, "\"party\""));
     assert(!contains(s, "\"secrets\""));
@@ -109,15 +109,15 @@ void test_join_event() {
     const auto event = [](const std::string& secret) {
         return "{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"" + secret + "\"},\"evt\": \"ACTIVITY_JOIN\",\"nonce\":null}";
     };
-    const std::string invite = "psycoop://psynet.example.com:27779/CAMP-482#ABCDEFGHJKMNPQRS";
+    const std::string invite = "braintumbler://psynet.example.com:27779/CAMP-482#ABCDEFGHJKMNPQRS";
     assert(discord_join_invite_from_event(event(invite)) == invite);
-    assert(discord_join_invite_from_event(event("psycoop:\\/\\/a.example.com:1\\/AB")) == "psycoop://a.example.com:1/AB");
+    assert(discord_join_invite_from_event(event("braintumbler:\\/\\/a.example.com:1\\/AB")) == "braintumbler://a.example.com:1/AB");
     assert(discord_join_invite_from_event(event("https://evil.example.com")).empty());
-    assert(discord_join_invite_from_event(event("psycoop://" + std::string(200, 'a'))).empty());
-    assert(discord_join_invite_from_event(event("psycoop://a\\u0000b")).empty());
+    assert(discord_join_invite_from_event(event("braintumbler://" + std::string(200, 'a'))).empty());
+    assert(discord_join_invite_from_event(event("braintumbler://a\\u0000b")).empty());
     assert(discord_join_invite_from_event("{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"secret\":\"" + invite + "\"}}").empty());
     assert(discord_join_invite_from_event("{\"cmd\":\"SUBSCRIBE\",\"evt\":\"ACTIVITY_JOIN\"}").empty());
-    for (const char* bad : {"", "{", "{\"cmd\"", "{\"cmd\":\"DISPATCH\",\"evt\":\"ACTIVITY_JOIN\",\"secret\":\"psycoop://a"}) {
+    for (const char* bad : {"", "{", "{\"cmd\"", "{\"cmd\":\"DISPATCH\",\"evt\":\"ACTIVITY_JOIN\",\"secret\":\"braintumbler://a"}) {
         assert(discord_join_invite_from_event(bad).empty());
     }
 }
@@ -223,10 +223,10 @@ void test_compute_state() {
     assert(lan.in_session && lan.join_secret.empty());
     assert(lan.party_id.size() == 36 && lan.party_size == 1 && !lan.party_public);
 
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     assert(relay.start(0));
     ds.relay_port = relay.local_port();
-    const std::string want_secret = "psycoop://127.0.0.1:" + std::to_string(relay.local_port()) + "/CAMP-482";
+    const std::string want_secret = "braintumbler://127.0.0.1:" + std::to_string(relay.local_port()) + "/CAMP-482";
     QuietAdapter ad;
     CoopNetworkManager host;
     host.set_lan_broadcast_enabled(false);
@@ -420,7 +420,7 @@ void test_live_pipe() {
                 if (op == DiscordOpcode::Handshake) send_json("{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"v\":1}}");
                 if (contains(json, "\"SUBSCRIBE\"")) {
                     subscribed = true;
-                    send_json("{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"psycoop://psynet.example.com:27779/CAMP-1\"},\"evt\":\"ACTIVITY_JOIN\"}");
+                    send_json("{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"braintumbler://psynet.example.com:27779/CAMP-1\"},\"evt\":\"ACTIVITY_JOIN\"}");
                 }
                 if (contains(json, "SET_ACTIVITY")) activity = json;
             }
@@ -447,7 +447,7 @@ void test_live_pipe() {
     fake.join();
     dp.shutdown();
     CloseHandle(pipe);
-    assert(subscribed && joined && *joined == "psycoop://psynet.example.com:27779/CAMP-1");
+    assert(subscribed && joined && *joined == "braintumbler://psynet.example.com:27779/CAMP-1");
     assert(contains(activity, "\"details\":\"Floor Is Lava\""));
 }
 #else
@@ -495,7 +495,7 @@ void test_live_ipc() {
         while (read_frame(op, json)) {
             if (op == DiscordOpcode::Frame && contains(json, "\"SUBSCRIBE\"")) {
                 const auto join = encode_discord_frame(DiscordOpcode::Frame,
-                    "{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"psycoop://psynet.example.com:27779/CAMP-1\"},\"evt\":\"ACTIVITY_JOIN\"}");
+                    "{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"braintumbler://psynet.example.com:27779/CAMP-1\"},\"evt\":\"ACTIVITY_JOIN\"}");
                 assert(send(c, join.data(), join.size(), 0) == static_cast<ssize_t>(join.size()));
             }
             if (op == DiscordOpcode::Frame && contains(json, "SET_ACTIVITY")) {
@@ -524,14 +524,14 @@ void test_live_ipc() {
     st.party_id = build_discord_party_id();
     st.party_size = 2;
     st.party_max = 16;
-    st.join_secret = "psycoop://psynet.example.com:27779/LAVA-1";
+    st.join_secret = "braintumbler://psynet.example.com:27779/LAVA-1";
     dp.submit(st);
     std::optional<std::string> joined;
     for (int i = 0; i < 100 && !joined; ++i) {
         joined = dp.take_join_invite();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    assert(joined && *joined == "psycoop://psynet.example.com:27779/CAMP-1" && !dp.take_join_invite());
+    assert(joined && *joined == "braintumbler://psynet.example.com:27779/CAMP-1" && !dp.take_join_invite());
     assert(dp.link() == DiscordLink::Connected);
     dp.open_invite_window();
     std::optional<DiscordInviteResult> answer;
@@ -549,7 +549,7 @@ void test_live_ipc() {
 
     assert(contains(handshake, "\"client_id\":\"123456789012345678\""));
     assert(contains(activity, "\"details\":\"Floor Is Lava\""));
-    assert(contains(activity, "\"join\":\"psycoop://psynet.example.com:27779/LAVA-1\""));
+    assert(contains(activity, "\"join\":\"braintumbler://psynet.example.com:27779/LAVA-1\""));
     assert(contains(activity, "\"size\":[2,16]"));
 }
 #endif

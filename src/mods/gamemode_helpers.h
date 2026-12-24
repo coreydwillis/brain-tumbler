@@ -67,7 +67,7 @@ inline bool nobody_to_play(const CoopNetworkManager& net, EngineAdapter* adapter
     for (std::size_t i = 0; i < kMaxPlayers; ++i) {
         if (net.is_mode_player(i)) return false;
     }
-    if (adapter) adapter->show_hud_message("[psycoopdx] Wait for a player to join before starting this mode.");
+    if (adapter) adapter->show_hud_message("[multiplayer] Wait for a player to join before starting this mode.");
     return true;
 }
 

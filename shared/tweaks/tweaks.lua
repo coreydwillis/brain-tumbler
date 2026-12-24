@@ -2,7 +2,7 @@
 -- Lua 4.0: no true/false, no '#', and locals of an outer function need '%'.
 -- Loading a level clears every Lua global, so both apps load this again, and call it about
 -- once a second. PsyLauncherTweaks is a list like ",one_hit_ko,gravity_50,".
--- Used by the launcher and by PsyCoopDX. Read README.md in this folder before changing it.
+-- Used by the launcher and by multiplayer. Read README.md in this folder before changing it.
 
 function PsyLauncherOn(name)
   return strfind(PsyLauncherTweaks or "", "," .. name .. ",", 1, 1)
@@ -389,7 +389,7 @@ function PsyLauncherEntity(a, b)
     -- rAlertTrigger is set at the end of their setup.
     if e.rAlertTrigger then
       local safe = PsyLauncherOn("peaceful_predators")
-      -- PsyCoopDX sends "calm_predators" when enemies don't attack, and calms the others itself.
+      -- Multiplayer sends "calm_predators" when enemies don't attack, and calms the others itself.
       PsyLauncherAnimalState(e, safe or PsyLauncherOn("peaceful_enemies") or PsyLauncherOn("calm_predators"), safe)
     end
     return
@@ -682,9 +682,29 @@ function PsyLauncherRun()
   end
 end
 
+-- "cut_level_actionland" keeps the game in one leftover level, which cut-levels made from the
+-- player's own disc. It takes over from the start menu, and from a story save that's loaded later.
+-- PsyLauncherSavesBlocked is set by the launcher's library once the game can't write saves.
+function PsyLauncherCutLevel()
+  local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
+  if not name or not PsyLauncherSavesBlocked or PsyLauncherCutLoading then
+    return
+  end
+  name = strupper(name)
+  if not Global.levelScript or strupper(GetCurrentLevelName() or "") == name then
+    return
+  end
+  PsyLauncherCutLoading = 1
+  Global:prepareNewGame()
+  Global.saved.Global = Global.saved.Global or {}
+  Global.saved.Global.bLoadedFromMainMenu = 1
+  LoadNewLevel(name)
+end
+
 function PsyLauncherTick()
-  -- PsyCoopDX runs its own copy in multiplayer, with the host's rules.
+  -- Multiplayer runs its own copy in multiplayer, with the host's rules.
   if not __psycoop_helpers_loaded then
+    PsyLauncherCutLevel()
     PsyLauncherRun()
   end
 end

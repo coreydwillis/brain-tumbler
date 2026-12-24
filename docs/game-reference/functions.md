@@ -1,6 +1,6 @@
 # Functions the Game Gives Its Scripts
 
-All 1134 functions registered by the Windows GOG game. Arguments in `[]` are optional. Types come from the checks in the game's code: `value` means the type wasn't clear, and `(...)` means no argument check was found. Results list what a function can return. Being listed doesn't mean it has been tried: [Game Internals](../game-internals.md) lists the ones psycoopdx relies on.
+All 1134 functions registered by the Windows GOG game. Arguments in `[]` are optional. Types come from the checks in the game's code: `value` means the type wasn't clear, and `(...)` means no argument check was found. Results list what a function can return. Being listed doesn't mean it has been tried: [Game Internals](../game-internals.md) lists the ones multiplayer relies on.
 
 Built by `python scripts/game_files.py reference` from an installed game. Names only, no game content.
 

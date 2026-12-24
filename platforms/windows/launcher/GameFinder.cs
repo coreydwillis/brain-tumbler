@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
     // A Psychonauts install on this computer
     sealed class GameCopy
@@ -23,7 +23,7 @@ namespace PsyCoopDX
         {
             try
             {
-                if (!PsyCoopCore.IsValidGameDir(dir)) return null;
+                if (!MultiplayerCore.IsValidGameDir(dir)) return null;
                 dir = Path.GetFullPath(dir);
                 if (dir.Length > Path.GetPathRoot(dir).Length) dir = dir.TrimEnd('\\', '/');
                 return new GameCopy { Dir = dir, Store = StoreOf(dir) };
@@ -67,7 +67,7 @@ namespace PsyCoopDX
 
         public static List<GameCopy> FindAll()
         {
-            var dirs = new List<string> { PsyCoopCore.AppDir, LauncherDir() };
+            var dirs = new List<string> { MultiplayerCore.AppDir, LauncherDir() };
             AddGogGames(dirs);
             var steam = new List<string>();
             try
@@ -96,11 +96,11 @@ namespace PsyCoopDX
         }
 
         // The folder to start from without asking: the one given, the one chosen before, the one
-        // PsyCoopDX is in, the one in Psychonauts Launcher, or the only copy on this computer.
+        // Multiplayer is in, the one in Brain Tumbler, or the only copy on this computer.
         // Null when the player has to choose.
         public static string Known(string given, string saved)
         {
-            foreach (var dir in new[] { given, saved, PsyCoopCore.AppDir, LauncherDir() })
+            foreach (var dir in new[] { given, saved, MultiplayerCore.AppDir, LauncherDir() })
             {
                 var copy = At((dir ?? "").Trim());
                 if (copy != null) return copy.Dir;
@@ -111,7 +111,7 @@ namespace PsyCoopDX
 
         static string LauncherDir()
         {
-            var cfg = PsyCoopCore.GetPsychonautsLauncherConfig();
+            var cfg = MultiplayerCore.GetBrainTumblerConfig();
             return cfg == null ? "" : MiniJson.Str(cfg, "game_dir") ?? "";
         }
 

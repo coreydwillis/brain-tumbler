@@ -597,6 +597,21 @@ if PsyCoopTweakScan == 1 and foreach_entity then
 foreach_entity(PsyCoopTweakEntity, 1)
 end
 end
+function PsyCoopTweakCutLevel()
+local first, last, name = strfind(PsyCoopTweakTweaks or "", ",cut_level_([%w_]+),")
+if not name or not PsyCoopTweakSavesBlocked or PsyCoopTweakCutLoading then
+return
+end
+name = strupper(name)
+if not Global.levelScript or strupper(GetCurrentLevelName() or "") == name then
+return
+end
+PsyCoopTweakCutLoading = 1
+Global:prepareNewGame()
+Global.saved.Global = Global.saved.Global or {}
+Global.saved.Global.bLoadedFromMainMenu = 1
+LoadNewLevel(name)
+end
 )lua";
 
 } // namespace psycoop
