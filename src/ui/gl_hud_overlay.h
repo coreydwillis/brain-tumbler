@@ -887,11 +887,20 @@ public:
             }
             const std::size_t win_end = win_start + max_vis;
             // Group titles, when the whole list fits with them. A list that scrolls only gets lines.
-            const float title_h = qlh * 0.86f;
-            const float titles_h = static_cast<float>(quick_menu.section_titles()) * title_h;
+            const float title_text_h = qlh * 0.86f;
+            const float titles_h = static_cast<float>(quick_menu.section_titles()) * title_text_h;
             const bool show_titles = titles_h > 0.0f && total_items == max_vis &&
                                      static_cast<float>(max_vis) * qlh + titles_h <= static_cast<float>(avail_rows) * qlh;
-            const float qh = header_h + static_cast<float>(max_vis) * qlh + (show_titles ? titles_h : 0.0f) + footer_h + qpad * 1.1f;
+            // Space between the groups, and under their titles, when that fits too
+            const float group_gap = qlh * 0.5f;
+            const float title_gap = qlh * 0.2f;
+            const float gaps_h = static_cast<float>(quick_menu.section_gaps()) * group_gap +
+                                 static_cast<float>(quick_menu.section_titles()) * title_gap;
+            const bool show_gaps = gaps_h > 0.0f && total_items == max_vis && (show_titles || titles_h <= 0.0f) &&
+                                   static_cast<float>(max_vis) * qlh + titles_h + gaps_h <= static_cast<float>(avail_rows) * qlh;
+            const float title_h = title_text_h + (show_gaps ? title_gap : 0.0f);
+            const float qh = header_h + static_cast<float>(max_vis) * qlh + (show_titles ? titles_h : 0.0f) +
+                             (show_gaps ? gaps_h : 0.0f) + footer_h + qpad * 1.1f;
             const float qx = quick_menu.dock_left ? std::max(14.0f, vw * 0.04f) : std::max(14.0f, (vw - qw) * 0.5f);
             const float middle = (vh - qh) * 0.5f;
             const float qy = std::max(24.0f, quick_menu.steady ? std::min(middle, vh / 6.0f) : middle) + (1.0f - menu_ease) * 6.0f;
@@ -932,15 +941,17 @@ public:
             const float sb_reserve = (total_items > max_vis) ? 12.0f : 0.0f;
             for (std::size_t idx = win_start; idx < win_end; ++idx) {
                 const bool new_group = idx < quick_menu.section_breaks.size() && !quick_menu.section_breaks[idx].empty();
+                const float gap = new_group && show_gaps && idx > 0 ? group_gap : 0.0f;
+                cy += gap;
                 if (new_group && show_titles && quick_menu.section_breaks[idx].size() > 1) {
                     const std::string& group = quick_menu.section_breaks[idx];
-                    draw_string_shadow(qx + qpad, cy + title_h - 8.0f * bpx - 1.0f, bpx, group, ar, ag, ab, 0.80f * menu_ease);
+                    draw_string_shadow(qx + qpad, cy + title_text_h - 8.0f * bpx - 1.0f, bpx, group, ar, ag, ab, 0.80f * menu_ease);
                     const float line_x = qx + qpad + static_cast<float>(group.size()) * bcw + 6.0f;
-                    draw_rect(line_x, cy + title_h - 4.5f * bpx - 1.0f, qx + qw - qpad * 0.6f - line_x, 1.0f,
+                    draw_rect(line_x, cy + title_text_h - 4.5f * bpx - 1.0f, qx + qw - qpad * 0.6f - line_x, 1.0f,
                               ar, ag, ab, 0.28f * menu_ease);
                     cy += title_h;
                 } else if (new_group && idx > win_start) {
-                    draw_rect(qx + qpad * 0.6f, cy - 2.5f, qw - qpad * 1.2f - sb_reserve, 1.0f,
+                    draw_rect(qx + qpad * 0.6f, cy - 2.5f - gap * 0.5f, qw - qpad * 1.2f - sb_reserve, 1.0f,
                               ar, ag, ab, 0.28f * menu_ease);
                 }
                 const bool sel = (static_cast<int>(idx) == quick_menu.selected_index);

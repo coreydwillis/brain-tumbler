@@ -989,7 +989,13 @@ private:
             const int rows_h = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 - 2 +
                                (qmenu.tabs.empty() ? 0 : kLineHeight + 4);
             const bool show_titles = titles_h > 0 && qtotal == qmax && rows_h + titles_h <= h - 64;
-            const int qh = rows_h + (show_titles ? titles_h : 0);
+            // Space between the groups, and under their titles, when that fits too
+            constexpr int kGroupGap = kLineHeight / 2;
+            constexpr int kTitleGap = kLineHeight / 5;
+            const int gaps_h = qmenu.section_gaps() * kGroupGap + qmenu.section_titles() * kTitleGap;
+            const bool show_gaps = gaps_h > 0 && qtotal == qmax && (show_titles || titles_h == 0) &&
+                                   rows_h + titles_h + gaps_h <= h - 64;
+            const int qh = rows_h + (show_titles ? titles_h : 0) + (show_gaps ? gaps_h : 0);
             const int qx = qmenu.dock_left ? std::max(kMargin * 2, w * 4 / 100) : (w - qw) / 2;
             const int qy0 = qmenu.steady ? std::max(56, std::min((h - qh) / 2, h / 6)) : std::max(56, (h - qh) / 2);
             const int qright = qx + qw - kPad;
@@ -1052,6 +1058,8 @@ private:
             const int qtext_right = (qtotal > qmax) ? (qright - 12) : qright;
             for (std::size_t idx = qstart; idx < qend; ++idx) {
                 const bool new_group = idx < qmenu.section_breaks.size() && !qmenu.section_breaks[idx].empty();
+                const int gap = new_group && show_gaps && idx > 0 ? kGroupGap : 0;
+                y += gap;
                 if (new_group && show_titles && qmenu.section_breaks[idx].size() > 1) {
                     const std::string& group = qmenu.section_breaks[idx];
                     if (small_font_) SelectObject(target_dc, small_font_);
@@ -1063,9 +1071,9 @@ private:
                     HBRUSH sdbr = CreateSolidBrush(RGB(54, 78, 106));
                     FillRect(target_dc, &sdiv, sdbr);
                     DeleteObject(sdbr);
-                    y += kTitleHeight;
+                    y += kTitleHeight + (show_gaps ? kTitleGap : 0);
                 } else if (new_group && idx > qstart) {
-                    RECT sdiv{qx + kPad, y - 1, qtext_right, y};
+                    RECT sdiv{qx + kPad, y - 1 - gap / 2, qtext_right, y - gap / 2};
                     HBRUSH sdbr = CreateSolidBrush(RGB(54, 78, 106));
                     FillRect(target_dc, &sdiv, sdbr);
                     DeleteObject(sdbr);
