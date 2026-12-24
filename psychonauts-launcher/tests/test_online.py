@@ -51,6 +51,15 @@ class TestOnlinePlayers(unittest.TestCase):
         self.assertEqual([online.label(n) for n in (0, 1, 2)],
                          ["No players online", "1 player online", "2 players online"])
 
+    def test_asks_more_often_while_nobody_is_online(self) -> None:
+        self.assertEqual([online.refresh_seconds(n) for n in (0, 1, 5, None)], [10, 30, 30, 30])
+
+    def test_every_app_waits_as_long(self) -> None:
+        for name in ("psychonauts_launcher/core/online.py", "platforms/windows/launcher/OnlinePlayers.cs",
+                     "platforms/macos/Sources/OnlinePlayers.swift"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertRegex(text, r"10 if players == 0 else 30|players == 0 \? 10 : 30", name)
+
     def test_server_address(self) -> None:
         self.assertEqual(online.parse_server("# ours\n\nplay.example.org:27779\n"), ("play.example.org", 27779))
         for bad in ("", "example.org", "example.org:0", "example.org:70000", "a b:1", "http://x:1"):

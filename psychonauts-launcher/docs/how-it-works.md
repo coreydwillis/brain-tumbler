@@ -301,7 +301,7 @@ The **Multiplayer** button shows how many people are playing online. It adds up 
 
 It doesn't include unlisted games, local games, or people who are still in the multiplayer menu. The server lists up to 64 games, so more than that aren't counted.
 
-The app asks when the front page opens or you come back to it, and every 30 seconds while it's in front. If the server doesn't answer, there's no count. It asks the default server, even if you set another one in the game's **Options**. To ask another one, set `PSYCOOP_DIRECTORY` to its address before starting the app.
+The app asks when the front page opens or you come back to it, and again while it's in front: every 10 seconds when nobody is online, and every 30 seconds once someone is. If the server doesn't answer, there's no count, and it asks again after 30 seconds. It asks the default server, even if you set another one in the game's **Options**. To ask another one, set `PSYCOOP_DIRECTORY` to its address before starting the app.
 
 ## Automatic Updates
 
