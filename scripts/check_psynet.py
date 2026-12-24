@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Checks that a PsyNet server answers from this computer, the way the game asks it.
 
-python3 scripts/check_psynet.py [host[:port]]
+python3 scripts/check_psynet.py [host[:port]] [--room CODE]
 
 It lists the public rooms, which is what the game's Join menu does. It opens no room.
 It also says whether the server can show other players in the menu and each room's ping, which
 came together in psynet-server 2.3. Exits with 0 when the server answers and 1 when it doesn't.
+
+--room tries both for real, for tests: it waits for the ping of that open room, and puts two players
+named Check in the menu for a few seconds.
 """
 from __future__ import annotations
 
@@ -15,6 +18,63 @@ import time
 from pathlib import Path
 
 ASK = b"PSYRELAY1|LIST3|psychonauts"
+
+
+def room_ping(address: tuple[str, int], code: str) -> int | None:
+    """The ping in one room's row, or None when the room isn't listed or its row has none."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.settimeout(2)
+        try:
+            udp.sendto(ASK, address)
+            token = udp.recv(2048).decode("utf-8", "replace").split("|")[2]
+            udp.sendto(ASK + b"|" + token.encode(), address)
+            while True:
+                row = udp.recv(2048).decode("utf-8", "replace").split("|")
+                if row[1] == "LOBBY" and row[2] == code:
+                    return int(row[13]) if len(row) > 13 and row[13].isdigit() else None
+        except (OSError, IndexError):
+            return None
+
+
+def menu_players_meet(address: tuple[str, int]) -> bool:
+    """Puts two players in the menu, under a version no game has, and checks that each is shown the other."""
+    ask_menu = b"PSYRELAY1|MENU|psychonauts|65535|Check|raz"
+    seen = [False, False]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as two:
+        tokens = [b"", b""]
+        for udp in (one, two):
+            udp.settimeout(0.5)
+        for _ in range(12):
+            for i, udp in enumerate((one, two)):
+                try:
+                    udp.sendto(ask_menu + tokens[i], address)
+                    tokens[i] = b""
+                    reply = udp.recv(2048).decode("utf-8", "replace").split("|")
+                    if reply[1] == "LIST_CHALLENGE":
+                        tokens[i] = b"|" + reply[2].encode()
+                    elif reply[1] == "MENU" and "Check" in reply[2:]:
+                        seen[i] = True
+                except (OSError, IndexError):
+                    pass
+            if all(seen):
+                break
+            time.sleep(0.25)
+        for udp in (one, two):
+            udp.sendto(b"PSYRELAY1|MENU_LEAVE", address)
+    return all(seen)
+
+
+def check_room(address: tuple[str, int], code: str) -> int:
+    ping = None
+    for _ in range(15):
+        ping = room_ping(address, code)
+        if ping:
+            break
+        time.sleep(1)
+    print(f"The list shows a ping for {code}: " + (f"{ping} ms" if ping else "no"), flush=True)
+    meet = menu_players_meet(address)
+    print("Two players in the menu see each other: " + ("yes" if meet else "no"), flush=True)
+    return 0 if ping and meet else 1
 
 
 def ask(address: tuple[str, int], wait: float = 3.0) -> tuple[bool, str]:
@@ -52,8 +112,16 @@ def has_menu_players(address: tuple[str, int]) -> bool:
 
 def main() -> int:
     default = Path(sys.argv[0]).resolve().parents[1] / "deploy" / "psynet.txt"
-    spec = sys.argv[1] if len(sys.argv) > 1 else default.read_text(encoding="utf-8").strip()
+    args = sys.argv[1:]
+    room = ""
+    if "--room" in args:
+        at = args.index("--room")
+        room = args[at + 1]
+        del args[at:at + 2]
+    spec = args[0] if args else default.read_text(encoding="utf-8").strip()
     host, _, port = spec.partition(":")
+    if room:
+        return check_room((host, int(port or 27779)), room)
     good = 0
     for attempt in range(1, 4):
         ok, text = ask((host, int(port or 27779)))
