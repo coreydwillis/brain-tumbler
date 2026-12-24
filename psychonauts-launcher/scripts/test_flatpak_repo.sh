@@ -18,12 +18,12 @@ gpg --batch --quiet --passphrase '' --quick-gen-key test ed25519 sign never
 FLATPAK_GPG_KEY=$(gpg --batch --armor --export-secret-keys)
 export FLATPAK_GPG_KEY
 key=$(gpg --batch --list-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
-publish() { rm -rf "$work/site/flatpak"; python3 scripts/flatpak_repo.py "$work/site/flatpak" --site "$site" "$@"; }
+publish() { rm -rf "$work/site/flatpak"; python3 scripts/flatpak_repo.py "$work/site/flatpak" --site "$site" --no-deltas "$@"; }
 in_source() { ostree --repo="$work/site/flatpak/repo" rev-parse "$app/$1"; }
 installed() { flatpak info --user --show-commit "$id//$1"; }
 same() { [ "$1" = "$2" ] || { echo "FAILED: $3: $1 isn't $2"; exit 1; }; echo "OK: $3"; }
 inside() {
-    flatpak run --user --command=python3 "$id" -c "
+    timeout 300 flatpak run --user --command=python3 "$id" -c "
 import sys, time
 sys.path.insert(0, '/app/share/psychonauts-launcher')
 from psychonauts_launcher.core import flatpak

@@ -71,7 +71,7 @@ def import_key(armored: str) -> str:
     return keys[0]
 
 
-def build(out: Path, bundles: dict[str, Path], site: str) -> list[str]:
+def build(out: Path, bundles: dict[str, Path], site: str, deltas: bool = True) -> list[str]:
     """Returns the branches that were made. A bundle with an app ID from before a rename is left out."""
     key = import_key(os.environ["FLATPAK_GPG_KEY"])
     public = subprocess.run(["gpg", "--batch", "--export", key], check=True, stdout=subprocess.PIPE).stdout
@@ -102,7 +102,7 @@ def build(out: Path, bundles: dict[str, Path], site: str) -> list[str]:
     if not made:
         return made
     run("flatpak", "build-update-repo", f"--gpg-sign={key}", f"--title={APP_NAME}", f"--homepage={site}/",
-        "--default-branch=stable", "--generate-static-deltas", str(repo))
+        "--default-branch=stable", *(["--generate-static-deltas"] if deltas else []), str(repo))
     common = f"Url={site}/flatpak/repo/\nHomepage={site}/\nGPGKey={encoded}\n"
     for branch in made:
         name = REMOTE if branch == "stable" else f"{REMOTE}-test"
@@ -123,6 +123,7 @@ def main() -> None:
     parser.add_argument("--stable", type=Path)
     parser.add_argument("--test", type=Path)
     parser.add_argument("--site", default=SITE)
+    parser.add_argument("--no-deltas", action="store_true", help="skip the single-download copies, which are slow to make")
     parser.add_argument("--data", type=Path, help="write the versions here, for the website")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as keyring:
@@ -134,7 +135,7 @@ def main() -> None:
             picked = pick_releases(json.loads(run("gh", "api", f"repos/{repo}/releases?per_page=100")))
             versions = {branch: found["version"] for branch, found in picked.items()}
             bundles = {branch: download(found, Path(tmp)) for branch, found in picked.items()}
-        made = build(args.out, bundles, args.site)
+        made = build(args.out, bundles, args.site, not args.no_deltas)
     print("Branches:", ", ".join(f"{b} {versions.get(b, '')}".strip() for b in made) or "none")
     if args.data:
         args.data.parent.mkdir(parents=True, exist_ok=True)
