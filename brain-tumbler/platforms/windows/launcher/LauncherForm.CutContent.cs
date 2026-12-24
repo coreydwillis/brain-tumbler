@@ -137,7 +137,13 @@ namespace BrainTumbler
                 MessageDialog.Show(this, "Cut Content", "Close Psychonauts first.", Severity.Info);
                 return;
             }
-            StartGame(false, () => cutLevelSet = LaunchGame(cutLevels[i].Name));
+            StartGame(false, () =>
+            {
+                cutLevelSet = true;
+                if (LaunchGame(cutLevels[i].Name)) return true;
+                ForgetCutLevel();
+                return false;
+            });
         }
 
         // The game reads its settings file when it starts. The level is taken out again after that, so that

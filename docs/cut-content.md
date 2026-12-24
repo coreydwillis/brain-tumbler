@@ -30,7 +30,7 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 | Rounded Gravity Cube | The same with rounded edges |
 | Collision Test | Has no lights, so it's black |
 
-The levels were never finished. Many objects do nothing, because their scripts aren't in the PC game. The teleport pads in ActionLand and Combat Test use a script written for Brain Tumbler. Early Lungfishopolis Arena crashed once in 23 test runs, and the cause isn't known.
+The levels were never finished. Many objects do nothing, because their scripts aren't in the PC game. The teleport pads in ActionLand and Combat Test use a script written for Brain Tumbler. Early Lungfishopolis Arena crashed once in 28 test runs, and the cause isn't known.
 
 Only the US release works, SLUS-21120.
 
@@ -47,7 +47,7 @@ cut-levels remove GAME        takes them out
 
 It prints one line for each step, with tabs between the words. `note` lines say what was left out of a level.
 
-For each level it writes `<LEVEL>.ppf` and `<LEVEL>.apf` beside the game's own. `brain-tumbler-cut-content.txt` in the same folder lists what it added. It stops if a file with one of those names is already there and isn't on the list.
+For each level it writes `<LEVEL>.ppf` and `<LEVEL>.apf` beside the game's own. `brain-tumbler-cut-content.txt` in the same folder lists what it added. If converting fails, levels from an earlier time stay as they were. It stops if a file with one of those names is already there and isn't on the list.
 
 A new `.ppf` starts as a copy of a PC level's, which brings Raz's scripts, models and textures. The program then takes out that level's own script and adds the scene, models and textures from the disc. The `.apf` is a plain copy.
 

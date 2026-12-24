@@ -28,8 +28,10 @@ static int psysaves_blocked(void) {
     return blocked;
 }
 
+/* The game's own paths start in its folder, such as "Profiles/Profile 1/...". */
 static int psysaves_is_save(const char *path) {
-    return path && psysaves_blocked() && (strcasestr(path, "SavedGame") || strcasestr(path, "/Profiles/"));
+    return path && psysaves_blocked() &&
+           (strcasestr(path, "SavedGame") || strcasestr(path, "Profiles/") || strcasestr(path, "Profiles\\"));
 }
 
 static const char *psysaves_path(const char *path, int writing) {

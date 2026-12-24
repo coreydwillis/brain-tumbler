@@ -7,6 +7,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
+#include <direct.h>
+#define make_folder(name) _mkdir(name)
 #define environment _environ
 #include <stdlib.h>
 #elif defined(__APPLE__)
@@ -36,6 +38,11 @@ extern char **environ;
 #define environment environ
 #endif
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#define make_folder(name) mkdir(name, 0755)
+#endif
+
 static void write_libraries(FILE *out)
 {
 #ifdef _WIN32
@@ -61,10 +68,14 @@ static void write_libraries(FILE *out)
 #endif
 }
 
+/* The same kind of path as the game uses, from its own folder */
 static void try_to_save(FILE *out)
 {
-    const char *path = "SavedGame0";
-    FILE *save = fopen(path, "w");
+    const char *path = "Profiles/Stand-in/save";
+    FILE *save;
+    make_folder("Profiles");
+    make_folder("Profiles/Stand-in");
+    save = fopen(path, "w");
     if (save) {
         fputs("save", save);
         fclose(save);

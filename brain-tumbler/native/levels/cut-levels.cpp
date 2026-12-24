@@ -489,6 +489,10 @@ void part(Copier &r) {
     bool strip = (flags & STRIP) != 0;
     uint32_t sets = std::max(1u, textures);
 
+    Slot no_colour;
+    no_colour.width = 4;
+    no_colour.filled = true;
+    no_colour.v.assign(4, 32768);
     std::map<Point, uint32_t> known;
     std::vector<Point> points;
     std::vector<uint32_t> index;
@@ -502,6 +506,10 @@ void part(Copier &r) {
         std::vector<const Slot *> slots;
         for (uint32_t s = 3; s < 5 + sets; s++) {
             auto at = b.find(s > 5 && !b.count(s) ? 5 : s);
+            if (s == 4 && at == b.end() && !(flags & COLOURED)) {
+                slots.push_back(&no_colour);
+                continue;
+            }
             if (at == b.end() || at->second.width < (s == 3 ? 3 : s == 4 ? 4 : 2) ||
                 (!at->second.filled && at->second.v.size() / at->second.width < n)) {
                 throw Error("a part is missing vertex data");
@@ -1002,20 +1010,23 @@ Bytes read_file(const fs::path &path) {
     return s.str();
 }
 
-void write_file(const fs::path &path, const Bytes &data) {
-    fs::path part = path;
-    part += ".part";
-    {
-        std::ofstream f(part, std::ios::binary | std::ios::trunc);
-        f.write(data.data(), (std::streamsize)data.size());
-        f.close();
-        if (!f) {
-            std::error_code ignored;
-            fs::remove(part, ignored);
-            throw Error("can't write to the game folder. Check that there's enough free space, and that you can change files there");
-        }
+fs::path part_path(fs::path path) { return path += ".part"; }
+
+/* Files are written beside the real ones first. Renaming then replaces a file that's there, on every system. */
+void write_part(const fs::path &path, const Bytes &data) {
+    std::ofstream f(part_path(path), std::ios::binary | std::ios::trunc);
+    f.write(data.data(), (std::streamsize)data.size());
+    f.close();
+    if (!f) {
+        std::error_code ignored;
+        fs::remove(part_path(path), ignored);
+        throw Error("can't write to the game folder. Check that there's enough free space, and that you can change files there");
     }
-    fs::rename(part, path);
+}
+
+void write_file(const fs::path &path, const Bytes &data) {
+    write_part(path, data);
+    fs::rename(part_path(path), path);
 }
 
 /* A file's real path, whatever case its name has. */
@@ -1028,9 +1039,10 @@ fs::path find_file(const fs::path &folder, const std::string &name) {
     return {};
 }
 
-/* The game's folder of level packs. It's in a different place on each system. */
+/* The game's folder of level packs. It's in a different place on each system. The Mac game reads its files
+ * from Contents, and from Contents/Resources if they aren't there. */
 fs::path pack_folder(const fs::path &game) {
-    for (const char *place : {"WorkResource", "game/WorkResource", "Contents/Resources/WorkResource",
+    for (const char *place : {"WorkResource", "game/WorkResource", "Contents/WorkResource", "Contents/Resources/WorkResource",
                               "Contents/Resources/game/WorkResource", "Contents/MacOS/WorkResource"}) {
         for (const char *name : {"PCLevelPackFiles", "MacLevelPackFiles", "LevelPackFiles"}) {
             fs::path folder = game / place / name;
@@ -1057,7 +1069,10 @@ std::vector<std::string> added_files(const fs::path &folder) {
 }
 
 void remove_added(const fs::path &folder) {
-    for (const std::string &name : added_files(folder)) fs::remove(folder / name);
+    for (const std::string &name : added_files(folder)) {
+        fs::remove(folder / name);
+        fs::remove(part_path(folder / name));
+    }
     fs::remove(folder / LIST_NAME);
 }
 
@@ -1102,7 +1117,8 @@ void add(const fs::path &image, const fs::path &game) {
     };
 
     const std::vector<Level> &levels = disc.source().levels;
-    std::vector<std::string> names = added_files(folder);
+    const std::vector<std::string> before = added_files(folder);
+    std::vector<std::string> names = before;
     for (const Level &l : levels) {
         for (const char *end : {".ppf", ".apf"}) {
             std::string name = std::string(l.code) + end;
@@ -1112,9 +1128,16 @@ void add(const fs::path &image, const fs::path &game) {
         }
     }
     /* The list comes first, so that a conversion that's cut off can still be taken away. */
-    Bytes list = "Files that Brain Tumbler added from a disc image. Settings > Cut Content removes them.\n";
-    for (const std::string &n : names) list += n + "\n";
-    write_file(folder / LIST_NAME, list);
+    auto write_list = [&](const std::vector<std::string> &files) {
+        Bytes text = "Files that Brain Tumbler added from a disc image. Settings > Cut Content removes them.\n";
+        for (const std::string &n : files) text += n + "\n";
+        write_file(folder / LIST_NAME, text);
+    };
+    write_list(names);
+    auto remove_parts = [&] {
+        std::error_code ignored;
+        for (const std::string &n : names) fs::remove(part_path(folder / n), ignored);
+    };
     try {
         for (size_t i = 0; i < levels.size(); i++) {
             const Level &l = levels[i];
@@ -1125,13 +1148,30 @@ void add(const fs::path &image, const fs::path &game) {
             } catch (const Error &e) {
                 throw Error(std::string(l.title) + " couldn't be converted: " + e.what());
             }
-            write_file(folder / (std::string(l.code) + ".ppf"), pack);
+            write_part(folder / (std::string(l.code) + ".ppf"), pack);
             fs::path sounds = find_file(folder, std::string(l.base) + ".apf");
             if (sounds.empty()) throw Error(std::string(l.base) + ".apf is missing from the game");
-            write_file(folder / (std::string(l.code) + ".apf"), read_file(sounds));
+            write_part(folder / (std::string(l.code) + ".apf"), read_file(sounds));
         }
     } catch (...) {
-        try { remove_added(folder); } catch (...) {}
+        /* Levels from an earlier time stay as they were. */
+        remove_parts();
+        try {
+            if (before.empty()) fs::remove(folder / LIST_NAME);
+            else write_list(before);
+        } catch (...) {}
+        throw;
+    }
+    try {
+        for (const Level &l : levels) {
+            for (const char *end : {".ppf", ".apf"}) {
+                fs::path path = folder / (std::string(l.code) + end);
+                fs::rename(part_path(path), path);
+            }
+        }
+    } catch (...) {
+        /* The list keeps every name, so whatever is there can still be removed. */
+        remove_parts();
         throw;
     }
     say({"done", std::to_string(levels.size())});

@@ -231,6 +231,22 @@ class TestCutLevels(unittest.TestCase):
                     done = subprocess.run([str(self.tool), "add", str(bad), str(self.game)], capture_output=True, timeout=60)
                     self.assertIn(done.returncode, (0, 1), done.stderr)
 
+    def test_failed_repeat_keeps_levels(self) -> None:
+        cut_content.add(self.image, self.game, lambda text: None)
+        self.before = self.contents()
+        bad = self.folder / "bad.iso"
+        bad.write_bytes(disc(self.files | {"levels/mmtest.pl2": b""}))
+        self.fails("Collision Test couldn't be converted", bad)
+        self.assertEqual(len(cut_content.levels(self.game)), 11)
+
+    def test_mac_folders(self) -> None:
+        for place in ("Contents/Resources", "Contents"):
+            moved = self.folder / place / "WorkResource"
+            moved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(self.packs.parent, moved)
+            cut_content.add(self.image, self.folder, lambda text: None)
+            self.assertTrue((moved / "PCLevelPackFiles" / "ACTIONLAND.ppf").exists(), place)
+
     def test_no_game(self) -> None:
         with self.assertRaisesRegex(cut_content.CutContentError, "level files weren't found"):
             cut_content.levels(self.folder)
