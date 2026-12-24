@@ -45,7 +45,7 @@ Brain Tumbler sets up the original game for modern computers and adds online mul
 
 - **Play the story together.** Everyone shares PSI powers, ranks, and collectibles, and you can each be in a different level.
 - **Be anyone.** Choose from 100 characters, including Raz, Lili, the campers, the teachers, and the bosses.
-- **Party games.** There are 17 modes beyond the story, including Hide & Seek, Tag, Battle Royale, Floor Is Lava, and races.
+- **Party games.** There are 13 modes beyond the story, including Hide & Seek, Freeze Tag, Battle Royale, Floor Is Lava, and races.
 - **Play with anyone.** Windows, Linux, Steam Deck, and Mac players can join the same game.
 - **Chat and goof around.** There's chat, an emote wheel with character voice lines, a teammate radar, and a photo mode.
 
