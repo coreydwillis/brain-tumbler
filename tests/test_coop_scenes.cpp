@@ -108,10 +108,12 @@ void test_new_story() {
     {
         Player host; // a world picked with every area open isn't the start of the story
         host.net.configure_world_entry(true, true, "MMI1");
+        host.net.configure_story_wait(true);
         host.net.configure_coop_options(true, true, "");
         REQUIRE(host.net.start_host(0, "Raz"));
         run({&host}, 3);
         REQUIRE((host.game.log == Log{"load MMI1"}));
+        REQUIRE(!host.net.story_waiting());
     }
     {
         Player host; // nor is another mode

@@ -1705,18 +1705,18 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         } else {
             std::string target_lvl = start_level_.empty() ? std::string("CAMA") : start_level_;
             const bool new_story = role_ == NetworkRole::Host && (gamemode_.empty() || gamemode_ == "coop") &&
-                                   !dedicated_server_ && !story_intro_played_ && !loaded_from_save_;
+                                   !dedicated_server_ && !story_intro_played_ && !loaded_from_save_ &&
+                                   target_lvl == kStoryStartLevel;
             if (!intro_warp_sent_ && new_story) {
                 intro_warp_sent_ = true;
                 intro_retry_accum_ = 0.0f;
                 auto& g = session_.global_sync_table();
                 g.set("storyLevel", target_lvl);
-                g.set("storyMovie", show_story_intro_ && target_lvl == kStoryStartLevel);
+                g.set("storyMovie", show_story_intro_);
                 if (!wait_for_players_) {
                     begin_story(adapter);
                 } else {
-                    // Another level than the story's, so that starting it is always a level change
-                    target_lvl = target_lvl == "CAMA" ? kStoryStartLevel : "CAMA";
+                    target_lvl = "CAMA";
                     start_level_ = target_lvl;
                     set_story_start(StoryStart::Waiting);
                     session_.player_sync_table(local_global_index_).set("ready", false);
@@ -2512,9 +2512,7 @@ std::string CoopNetworkManager::locked_map() const {
         const auto v = gst.get(key);
         return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
     };
-    if (story_waiting()) {   // the players' own exits are closed, as in a round
-        return story_level() == "CAMA" ? std::string(kStoryStartLevel) : std::string("CAMA");
-    }
+    if (story_waiting()) return "CAMA";   // the players' own exits are closed, as in a round
     // A mod's game mode may need more than one map
     if (!connected_ || !is_teleport_blocked_by_mode() || text("gamemode").rfind("mod_", 0) == 0) return {};
     if (const auto maps = round_maps(); !maps.empty()) {   // the one the player is on now
