@@ -682,9 +682,30 @@ function PsyLauncherRun()
   end
 end
 
+-- "cut_level_actionland" keeps the game in one leftover level, which cut-levels made from the
+-- player's own disc. It takes over from the start menu, and from a story save that's loaded later.
+-- PsyLauncherSavesBlocked is set by the launcher's library once the game can't write saves.
+function PsyLauncherCutLevel()
+  local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
+  if not name or not PsyLauncherSavesBlocked or PsyLauncherCutLoading then
+    return
+  end
+  name = strupper(name)
+  -- The game only gives the first four letters of a level's name.
+  if not Global.levelScript or strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4) then
+    return
+  end
+  PsyLauncherCutLoading = 1
+  Global:prepareNewGame()
+  Global.saved.Global = Global.saved.Global or {}
+  Global.saved.Global.bLoadedFromMainMenu = 1
+  LoadNewLevel(name)
+end
+
 function PsyLauncherTick()
   -- Multiplayer runs its own copy in multiplayer, with the host's rules.
   if not __psycoop_helpers_loaded then
+    PsyLauncherCutLevel()
     PsyLauncherRun()
   end
 end
