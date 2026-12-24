@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.4-alpha.0" type="development" date="2026-12-24">
+      <description>
+        <p>Test builds of the next version. Each one has its own build number.</p>
+      </description>
+    </release>
     <release version="2.0.3" date="2026-12-24">
       <description>
         <p>A new co-op story starts for everyone at once, and co-op saves show what's in each slot. Rounds start fairly, with a longer break between them. Four similar game modes are now part of others, and everyone can read the rules. Everyone in a game needs this version.</p>
