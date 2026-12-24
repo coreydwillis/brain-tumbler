@@ -199,11 +199,12 @@ void test_session_over_bad_connection() {
     }
     for (int i = 0; i < 5; ++i) client.send_chat("line " + std::to_string(i));
     // With 30% loss the resends take a varying number of frames, and a busy
-    // CI runner needs more of them, so wait until the last event lands.
+    // CI runner needs more of them, so wait until the last of everything lands.
     auto last_landed = [&] {
-        for (const auto& ev : client_ad.applied)
-            if (ev.key == "hostVar" + std::to_string(kEvents - 1)) return true;
-        return false;
+        bool event = false, line = false;
+        for (const auto& ev : client_ad.applied) event = event || ev.key == "hostVar" + std::to_string(kEvents - 1);
+        for (const auto& entry : host.chat_log()) line = line || entry.text == "line 4";
+        return event && line && client.session().global_sync_table().get("key" + std::to_string(kEvents - 1)).has_value();
     };
     run(200);
     for (int i = 0; i < 3000 && !last_landed(); ++i) run(1);
