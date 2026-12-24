@@ -13,8 +13,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Skip Opening Logos & Menu | Not needed: the game opens on its menu |
 | Install multiplayer into the game folder | The starter does this before each start, as the launcher did |
 | Remove Mod (take multiplayer out of the game folder) | Brain Tumbler on Windows: Menu > Remove Multiplayer From the Game. Linux and macOS add nothing to the game's folder |
-| Update check and install | The starter checks before starting the game, and installs an update only if you asked for it. In the game: **U** on the brain, or Options > Install vX Next Start |
-| Check for Updates now | The starter checks every start |
+| Update check and install | Brain Tumbler checks and installs updates, and they include multiplayer |
 | Discord Join (friend presses Join while the game is closed) | The starter reads the invite from Discord and the game joins it from the menu |
 | Discord Join, or opening an invite, while the game is already running | The game leaves what it was in and joins from the menu. See [Discord Invites](discord.md) |
 | Opening a `psycoop://` link or `--join` | The game joins it from the menu |

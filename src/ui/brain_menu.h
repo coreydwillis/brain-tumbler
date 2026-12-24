@@ -227,8 +227,6 @@ public:
     void set_discord(const DiscordPresence* discord) { discord_ = discord; }
     // Reads the clipboard for Join by Code. Tests pass their own.
     void set_clipboard_reader(std::function<std::string()> fn) { read_clipboard_ = std::move(fn); }
-    // Where the starter writes what it found when it checked for updates. Empty shows nothing.
-    void set_update_status_file(std::string path) { update_file_ = std::move(path); }
     // Where a second start leaves an invite for this game. Empty never looks.
     void set_join_request_file(std::string path) { join_request_file_ = std::move(path); }
     // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
@@ -257,8 +255,6 @@ public:
             launcher_relay_port_ = cfg_.relay_port;
             load_choices();
             use_hosting_setup();
-            update_ = load_update_status(update_file_);
-            tidy_update_choice();
             // A psycoop:// link or invite the game was started with: join it once the menu loads
             pending_join_.reset();
             bad_invite_ = false;
@@ -335,19 +331,12 @@ public:
     // and the game would act on the same keys behind them (Esc opens its own menu). Only while the
     // game window has focus, so the game's own menus keep working when they are in front.
     bool hides_game_keys() const { return focused_ && (is_open() || state_ == State::Connecting); }
-    // Follows the version at the top left while the player is on the brain and there's an update
-    std::string status_note() const {
-        if (!at_home_ || !update_available()) return {};
-        if (!can_install()) return " | " + update_.latest + " IS OUT";
-        return " | " + update_.latest + (install_asked() ? " INSTALLS NEXT START, U CANCELS" : " IS OUT, PRESS U TO INSTALL");
-    }
     const std::string& character() const { return cfg_.character; }
     const CoopConfig& choices() const { return cfg_; }
 
     // Call after the overlay's own tick. While a panel is open it replaces what the overlay shows.
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
-        at_home_ = false;
         if (!enabled_) return;
         hints_.update(keys);
         join_again_sec_ = std::max(0.0f, join_again_sec_ - dt);
@@ -390,9 +379,8 @@ public:
             }
         }
 
-        if (!told_update_ && adapter.is_lua_ready()) {
-            told_update_ = true;
-            if (const std::string note = update_note(); !note.empty()) adapter.show_hud_message("[psycoopdx] " + note);
+        if (!told_start_ && adapter.is_lua_ready()) {
+            told_start_ = true;
             if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite Brain Tumbler was opened with.");
             if (!setup_note_.empty()) adapter.show_hud_message("[psycoopdx] " + setup_note_);
         }
@@ -488,15 +476,7 @@ public:
             if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
-        // On the brain itself, U installs an update, and U again changes your mind
-        at_home_ = offline && !password && state_ == State::Idle && !is_open();
         update_menu_players(offline && level == "STMU", dt, adapter);
-        if (at_home_ && ready && can_install() && !out_chat.open && !out_menu.open && keys.focused && !keys.game_menu &&
-            pressed(keys.letters['u' - 'a'], prev_.letters['u' - 'a'])) {
-            toggle_install();
-            adapter.play_sound_cue(install_asked() ? "MenuSelect" : "MenuCancel");
-            adapter.show_hud_message("[psycoopdx] " + (install_asked() ? update_note() : update_.latest + " won't be installed."));
-        }
         out_chat.hint_line = hints_.text(std::move(out_chat.hint_line));
         out_menu.footer_hint = hints_.text(std::move(out_menu.footer_hint));
         update_preview(dt, adapter);
@@ -513,7 +493,7 @@ private:
         QuickCoop, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleOption, StepMenuPlayers, StepUiScale, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
-        InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
+        OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstGameRow = 1; // both Join lists: right after Switch to Local or Online Games
@@ -681,10 +661,6 @@ private:
             out.push_back({"Other Players in This Menu", kMenuPlayersLabels[show_menu_players_], Action::StepMenuPlayers});
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::OpenServers});
-            if (can_install()) {
-                out.push_back({"Install " + update_.latest + " Next Start", install_asked() ? "ON" : "OFF",
-                               Action::InstallNextStart});
-            }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Help) {
             for (std::size_t i = 0; i < help_pages().size(); ++i) {
@@ -741,7 +717,7 @@ private:
             const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
             out.push_back({"Choose a Character", def ? def->display_name : std::string("Raz"), Action::OpenCharacters});
             out.push_back({"Your Name: " + cfg_.player_name, "", Action::EditName});
-            out.push_back({"Options", update_available() ? "UPDATE" : "", Action::OpenOptions});
+            out.push_back({"Options", "", Action::OpenOptions});
             out.push_back({"Help", "", Action::OpenHelp});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Characters) {
@@ -973,42 +949,6 @@ private:
         cfg_.relay_port = launcher_relay_port_;
         if (!psynet_server_.empty()) parse_menu_host_port(psynet_server_, cfg_.relay_host, cfg_.relay_port, 27779);
         online_ = online_ && !cfg_.relay_host.empty();
-    }
-    // Found a newer version, or couldn't install the one it found
-    bool update_available() const {
-        return (update_.state == "available" || update_.state == "failed") && !update_.latest.empty();
-    }
-    // The starter can't install it itself, such as a Linux package from a package manager. Its
-    // message says what to do instead.
-    bool updates_elsewhere() const { return update_.state == "available" && !update_.message.empty(); }
-    bool can_install() const { return update_available() && !updates_elsewhere(); }
-    bool install_asked() const { return can_install() && install_update_ == update_.latest; }
-    void toggle_install() {
-        install_update_ = install_asked() ? std::string() : update_.latest;
-        save_choices();
-    }
-    // Asking for an update counts for one start. Once the starter has tried it, forget it, so a player
-    // who goes back to an older version isn't updated again. Not being able to check doesn't count.
-    void tidy_update_choice() {
-        const bool tried = cfg_.update_checked && !update_.state.empty() &&
-                           !(update_.state == "failed" && update_.latest.empty());
-        if (tried && !install_update_.empty()) {
-            install_update_.clear();
-            old_auto_update_ = true;
-        }
-        if (old_auto_update_) save_choices();
-        old_auto_update_ = false;
-    }
-    // A line about updates for the player, or nothing
-    std::string update_note() const {
-        if (update_.state == "installed" && !update_.current.empty()) return "Updated to " + update_.current + ".";
-        if (install_asked()) return update_.latest + " installs the next time you start Brain Tumbler.";
-        if (update_.state == "failed" && !update_.message.empty()) {
-            return update_.message + (can_install() ? " Press U on the brain to try again." : "");
-        }
-        if (!update_available()) return {};
-        if (updates_elsewhere()) return update_.latest + " is out. " + update_.message;
-        return update_.latest + " is out. Press U on the brain, or pick it in Options.";
     }
 
     void back_from_sub_panel(EngineAdapter& adapter) {
@@ -1307,9 +1247,6 @@ private:
             break;
         case Action::StepUiScale:
             step_ui_scale(1, adapter);
-            break;
-        case Action::InstallNextStart:
-            toggle_install();
             break;
         case Action::EditPort:
             start_typing(Field::Port, std::to_string(cfg_.port));
@@ -1761,8 +1698,6 @@ private:
         relay_only_ = c.relay_only;
         show_menu_players_ = c.menu_players;
         set_relay_only(relay_only_);
-        old_auto_update_ = c.auto_update;
-        install_update_ = c.install_update;
         recent_rooms_.clear();
         favorites_.clear();
         for (const auto& line : c.recent_rooms) {
@@ -1822,7 +1757,6 @@ private:
         c.psynet_server = psynet_server_;
         c.relay_only = relay_only_;
         c.menu_players = show_menu_players_;
-        c.install_update = install_update_;
         for (const auto& room : recent_rooms_) c.recent_rooms.push_back(room.line());
         for (const auto& room : favorites_) c.favorite_rooms.push_back(room.line());
         c.recent_servers = recent_servers_;
@@ -2024,7 +1958,6 @@ private:
             else if (r.action == Action::StepUiScale || (r.action == Action::ToggleOption && r.index < 2)) group = "SCREEN";
             else if (r.action == Action::ToggleOption && r.index < 4) group = discord_title();
             else if (r.action == Action::ToggleOption || r.action == Action::StepMenuPlayers || r.action == Action::EditPort || r.action == Action::OpenServers) group = "NETWORK";
-            else if (r.action == Action::InstallNextStart) group = "UPDATE";
             if (group != last) out[i] = group;
             last = group;
         }
@@ -2088,9 +2021,7 @@ private:
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
-            out_menu.subtitle = update_note().empty()
-                                    ? std::string("Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" PSYCOOPDX_VERSION)
-                                    : update_note();
+            out_menu.subtitle = "Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" PSYCOOPDX_VERSION;
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;
             out_menu.subtitle = "How to play, hotkeys, chat commands and modes";
@@ -2229,13 +2160,11 @@ private:
 
     bool enabled_ = false;
     std::string settings_file_;
-    std::string update_file_;
     std::string hosting_file_;
     bool host_now_ = false;     // started with a hosting setup, so host as soon as the menu is up
     std::string setup_note_;    // what to tell the player about that setup
     std::string default_directory_;
-    UpdateStatus update_;
-    bool told_update_ = false;
+    bool told_start_ = false;   // said what the game was started with
     std::string psynet_server_;
     std::string launcher_relay_host_;
     std::uint16_t launcher_relay_port_ = 27779;
@@ -2243,12 +2172,9 @@ private:
     int show_menu_players_ = 2;    // index into kMenuPlayersLabels
     MenuPlayers menu_players_;
     MenuCrowd crowd_;
-    bool old_auto_update_ = false; // the settings file needs saving again
     // The enemy and animal rules to go back to after Free-Roam, and the ones it started with
     std::array<bool, 3> before_hangout_{true, true, false};
     std::array<bool, 3> hangout_rules_{false, false, true};
-    bool at_home_ = false;         // on the brain, with no panel or session
-    std::string install_update_;
     std::size_t help_page_ = 0;
     Panel help_back_ = Panel::Profile; // where Help was opened from
     std::vector<SavedRoom> recent_rooms_;

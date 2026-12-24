@@ -1,4 +1,3 @@
-import io
 import json
 import os
 import tempfile
@@ -37,66 +36,9 @@ from psycoopdx_launcher.network_helpers import (
     ping_relay_server,
     query_relay_lobbies_ex,
 )
-from psycoopdx_launcher import updater
-from psycoopdx_launcher.updater import (
-    is_trusted_github_url,
-    parse_latest_release,
-    safe_asset_filename,
-)
 
 
 class LauncherSecurityTests(unittest.TestCase):
-    def test_trusted_github_urls(self):
-        self.assertTrue(is_trusted_github_url("https://github.com/coreydwillis/brain-tumbler/releases/tag/v1.0.0"))
-        self.assertTrue(is_trusted_github_url("https://objects.githubusercontent.com/some/asset.flatpak"))
-        self.assertTrue(is_trusted_github_url("https://release-assets.githubusercontent.com/file.flatpak"))
-
-        self.assertFalse(is_trusted_github_url("http://github.com/coreydwillis/brain-tumbler"))
-        self.assertFalse(is_trusted_github_url("file:///etc/passwd"))
-        self.assertFalse(is_trusted_github_url("javascript:alert(1)"))
-        self.assertFalse(is_trusted_github_url("https://github.com.evil.example/a.flatpak"))
-        self.assertFalse(is_trusted_github_url("https://evil.example/PsyCoopDX.flatpak"))
-
-    def test_safe_asset_filename_blocks_traversal(self):
-        self.assertEqual(safe_asset_filename("PsyCoopDX_0.9.7_Linux.flatpak", "fb.flatpak"), "PsyCoopDX_0.9.7_Linux.flatpak")
-        self.assertEqual(safe_asset_filename("../../.bashrc", "fb.flatpak"), "fb.flatpak")
-        self.assertEqual(safe_asset_filename(".hidden.flatpak", "fb.flatpak"), "fb.flatpak")
-        # Shell metacharacters / spaces rejected to fallback
-        self.assertEqual(safe_asset_filename("a;rm -rf /.flatpak", "fb.flatpak"), "fb.flatpak")
-        self.assertEqual(safe_asset_filename("..", "fb.flatpak"), "fb.flatpak")
-
-    def test_parse_latest_release_rejects_untrusted_asset_urls(self):
-        releases = [
-            {
-                "tag_name": "v9.9.9",
-                "name": "Spoofed",
-                "html_url": "https://evil.example/phish",
-                "assets": [
-                    {
-                        "name": "../../evil.flatpak",
-                        "browser_download_url": "https://evil.example/evil.flatpak",
-                    },
-                    {
-                        "name": "PsyCoopDX_9.9.9_Linux.flatpak",
-                        "browser_download_url": "https://evil.example/PsyCoopDX_9.9.9_Linux.flatpak",
-                    },
-                ],
-            }
-        ]
-        upd = parse_latest_release(releases, "v0.9.6")
-        self.assertIsNotNone(upd)
-        self.assertEqual(upd.html_url, "https://github.com/coreydwillis/brain-tumbler/releases")
-        self.assertEqual(upd.asset_url, "")
-        self.assertEqual(upd.asset_name, "")
-
-    def test_update_check_skips_prereleases_unless_asked(self):
-        releases = [{"tag_name": "v9.9.9", "prerelease": True, "assets": []}]
-        opener = mock.Mock()
-        opener.open.side_effect = lambda *a, **k: io.BytesIO(json.dumps(releases).encode("utf-8"))
-        with mock.patch.object(updater, "_trusted_opener", return_value=opener):
-            self.assertIsNone(updater.check_for_update("v1.0.0"))
-            self.assertEqual(updater.check_for_update("v1.0.0", include_prereleases=True).tag, "v9.9.9")
-
     def test_write_ini_prevents_newline_section_injection(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = LauncherConfig(
@@ -472,14 +414,6 @@ class LauncherSecurityTests(unittest.TestCase):
             for mode, saved in (("menu", "menu"), ("client", "client"), ("bogus", "standby")):
                 self.assertIn(f"mode = {saved}\n", write_ini(Path(tmp), LauncherConfig(mode=mode)).read_text(encoding="utf-8"))
 
-        releases = [
-            {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.8.0", "assets": []},
-            {"tag_name": "v0.9.99", "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v0.9.99", "assets": []},
-        ]
-        upd = parse_latest_release(releases, "v0.9.26")
-        self.assertIsNotNone(upd)
-        self.assertEqual(upd.tag, "v0.9.99")
-
     def test_every_launcher_lists_rooms_for_the_games_protocol_version(self):
         root = Path(__file__).resolve().parent.parent
         sources = {
@@ -533,7 +467,6 @@ class LauncherSecurityTests(unittest.TestCase):
             p.read_text(encoding="utf-8")
             for p in sorted((repo_root / "platforms" / "windows").rglob("*.cs"))
         )
-        self.assertIn("https://github.com/coreydwillis/brain-tumbler/releases", win_cs)
         self.assertIn("SanitizeIniValue", win_cs)
         self.assertIn("GetValidPort", win_cs)
         self.assertIn("DefaultDllImportSearchPaths(DllImportSearchPath.System32)", win_cs)
@@ -710,29 +643,6 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("one_hit_ko", win_cs)
         self.assertIn("show_radar", win_cs)
         self.assertIn("compact_hud", win_cs)
-
-
-    def test_flatpak_portal_updater_fallback(self):
-        """Issue #9: updater degrades cleanly to XDG Portal handoff when org.freedesktop.Flatpak is unavailable."""
-        from unittest import mock
-        from psycoopdx_launcher import updater
-
-        with mock.patch.object(updater, "is_flatpak", return_value=False):
-            self.assertFalse(updater.has_flatpak_host_spawn())
-        with mock.patch.object(updater, "is_flatpak", return_value=True), \
-             mock.patch.object(updater.shutil, "which", return_value=None):
-            self.assertFalse(updater.has_flatpak_host_spawn())
-        # Ensure relaunch_after_update returns False without spawning when host spawn is absent
-        with mock.patch.object(updater, "is_flatpak", return_value=True), \
-             mock.patch.object(updater, "has_flatpak_host_spawn", return_value=False), \
-             mock.patch.object(updater.subprocess, "run") as mrun:
-            self.assertFalse(updater.relaunch_after_update())
-            mrun.assert_not_called()
-        with mock.patch.object(updater, "is_flatpak", return_value=True), \
-             mock.patch.object(updater, "has_flatpak_host_spawn", return_value=True), \
-             mock.patch.object(updater.subprocess, "run") as mrun:
-            self.assertTrue(updater.relaunch_after_update())
-            mrun.assert_called_once()
 
     def test_v0967_launcher_regression_guards(self):
         """Regression checks for Windows invite whitespace & macOS manual password prompt."""
@@ -1047,9 +957,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("__psycoop_set_sky_drop", bridge_text)
         self.assertIn("SAFE ZONE", bridge_text)
 
-        # 6. Enemies Attack / Peaceful Mode + voice-cutoff fix + macOS ALSOFT_CONF + 0.9.710 SemVer > 0.9.70
-        from psycoopdx_launcher.updater import is_version_outdated
-        self.assertTrue(is_version_outdated("v0.9.70", "v0.9.710"))
+        # 6. Enemies Attack / Peaceful Mode + voice-cutoff fix + macOS ALSOFT_CONF
         self.assertIn("__psycoop_set_enemies_attack", bridge_text)
         self.assertIn("__psycoop_pacify_enemy", bridge_text)
         self.assertIn("__psycoop_priority_voice_snd", bridge_text)
@@ -1202,71 +1110,6 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("__psycoop_is_passive_animal", bridge)
         self.assertIn("__psycoop_is_aggressive_animal", bridge)
 
-    def test_updater_ignores_the_other_app_in_the_repository(self) -> None:
-        from psycoopdx_launcher import updater
-
-        base = "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/"
-        names = ["Brain_Tumbler_9.9.9_Linux.flatpak", "PsyCoopDX_9.9.9_Linux.flatpak"]
-        assets = [{"name": n, "browser_download_url": base + n} for n in names]
-        upd = updater.parse_latest_release([{"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
-        assert upd is not None
-        self.assertEqual(upd.asset_name, names[1])
-        # A newer release with only the other app's files doesn't hide this one.
-        newer = {"tag_name": "v10.0.0", "assets": assets[:1]}
-        upd = updater.parse_latest_release([newer, {"tag_name": "v9.9.9", "assets": assets}], "v1.0.0")
-        assert upd is not None
-        self.assertEqual(upd.tag, "v9.9.9")
-
-    def test_updater_sha256_digest_parsing_and_verification(self) -> None:
-        import hashlib
-        import io
-        from unittest import mock
-        from psycoopdx_launcher import updater
-
-        payload = b"psycoopdx-test-flatpak-payload"
-        expected_sha = hashlib.sha256(payload).hexdigest()
-        releases = [
-            {
-                "tag_name": "v9.9.9",
-                "name": "v9.9.9",
-                "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v9.9.9",
-                "assets": [
-                    {
-                        "name": "PsyCoopDX_9.9.9_Linux.flatpak",
-                        "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/PsyCoopDX_9.9.9_Linux.flatpak",
-                        "digest": f"sha256:{expected_sha.upper()}",
-                    }
-                ],
-            }
-        ]
-        upd = updater.parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
-        self.assertIsNotNone(upd)
-        self.assertEqual(upd.sha256, expected_sha)
-
-        class _FakeResp(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                self.close()
-
-        class _FakeOpener:
-            def open(self, req, timeout=60):
-                return _FakeResp(payload)
-
-        with tempfile.TemporaryDirectory() as td:
-            good_dst = Path(td) / "good.flatpak"
-            bad_dst = Path(td) / "bad.flatpak"
-            with mock.patch.object(updater, "_trusted_opener", return_value=_FakeOpener()):
-                updater._download_verified_asset(upd.asset_url, good_dst, expected_sha)
-                self.assertTrue(good_dst.is_file())
-                self.assertEqual(good_dst.read_bytes(), payload)
-
-                with self.assertRaises(RuntimeError):
-                    updater._download_verified_asset(upd.asset_url, bad_dst, "0" * 64)
-                self.assertFalse(bad_dst.exists())
-
-
     def test_invite_host_fingerprint(self):
         from psycoopdx_launcher.network_helpers import classify_join_target, split_host_fingerprint
 
@@ -1278,56 +1121,6 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertEqual(split_host_fingerprint("CAMP-1@h.example.com" + bad)[1], "")
         self.assertEqual(classify_join_target("psycoop://relay.example.com/CAMP-9#ABCDEFGHJKMNPQRS").host_fingerprint,
                          "ABCDEFGHJKMNPQRS")
-
-    def test_signed_release_file_list(self):
-        import base64
-        from unittest import mock
-        from psycoopdx_launcher import updater
-        from psycoopdx_launcher.release_signature import ed25519_verify, release_message, signed_sha256
-
-        # RFC 8032 test vector 1.
-        self.assertTrue(ed25519_verify(
-            bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"), b"",
-            bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")))
-        # A fixed test key (seed 0..31) and its signature of this list for v9.9.9, so the check runs
-        # with no extra package.
-        pub = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
-        digest = "ab" * 32
-        sums = f"{digest}  PsyCoopDX_v9.9.9.flatpak\n{'cd' * 32}  PsyCoopDX_v9.9.9_Windows_Setup.exe\n".encode()
-        sig = "0IsorpCf5pYgYeyE3Ypin7WaK14qrzRQ8gnVnVrmIu5T/e3eOOe3m0uqyMccQBDUm97Gd5as+oMR95JVZtfzDQ=="
-        self.assertTrue(ed25519_verify(base64.b64decode(pub), release_message("v9.9.9", sums), base64.b64decode(sig)))
-        self.assertEqual(signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9"), digest)
-        with self.assertRaises(ValueError):
-            signed_sha256(sums + b"x", sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9")
-        with self.assertRaises(ValueError):
-            signed_sha256(sums, sig, "Other.flatpak", pub, "v9.9.9")
-        # A list signed for one release isn't accepted for another.
-        with self.assertRaises(ValueError):
-            signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v10.0.0")
-
-        releases = [{
-            "tag_name": "v9.9.9", "prerelease": False, "draft": False,
-            "html_url": "https://github.com/coreydwillis/brain-tumbler/releases/tag/v9.9.9",
-            "assets": [
-                {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/SHA256SUMS"},
-                {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/SHA256SUMS.sig"},
-                {"name": "PsyCoopDX_v9.9.9.flatpak", "digest": "sha256:" + "ef" * 32,
-                 "browser_download_url": "https://github.com/coreydwillis/brain-tumbler/releases/download/v9.9.9/PsyCoopDX_v9.9.9.flatpak"},
-            ],
-        }]
-        upd = updater.parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
-        self.assertTrue(upd.sums_url.endswith("/SHA256SUMS") and upd.sig_url.endswith("/SHA256SUMS.sig"))
-        # Without a signing key, the hash GitHub reports is used as before.
-        self.assertEqual(updater.expected_sha256(upd, ""), "ef" * 32)
-        with self.assertRaises(RuntimeError):
-            updater.expected_sha256(upd.__class__(tag="v9.9.9", title="", notes="", html_url=""), "")
-        # With a key, the signed list decides, and the GitHub digest is ignored.
-        files = {upd.sums_url: sums, upd.sig_url: sig.encode()}
-        with mock.patch.object(updater, "_fetch_small", side_effect=lambda url, limit=0: files[url]):
-            self.assertEqual(updater.expected_sha256(upd, pub), digest)
-        unsigned = updater.parse_latest_release([dict(releases[0], assets=releases[0]["assets"][2:])], "v1.0.0")
-        with self.assertRaises(RuntimeError):
-            updater.expected_sha256(unsigned or upd.__class__(tag="v9.9.9", title="", notes="", html_url=""), pub)
 
     def test_mode_previews_use_effective_host_rules(self):
         from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
@@ -1346,7 +1139,7 @@ class LauncherSecurityTests(unittest.TestCase):
 
 
 class StarterTests(unittest.TestCase):
-    """The starter: update, then straight into the game's menu."""
+    """The starter: straight into the game's menu."""
 
     def setUp(self):
         from unittest import mock
@@ -1361,9 +1154,6 @@ class StarterTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.dir = Path(self.tmp.name) / "psycoopdx"
-
-    def status(self):
-        return self.starter.read_ini(self.dir / "update-status.ini")
 
     def known(self, given=None):
         found = self.starter.known_game_dir(given)
@@ -1474,53 +1264,6 @@ class StarterTests(unittest.TestCase):
             error.assert_called_once()
             start.assert_not_called()
             self.assertNotIn("PSYCOOP_HOST_FILE", os.environ)
-
-    def test_update_status_for_the_game(self):
-        from psycoopdx_launcher.updater import ReleaseUpdate
-
-        upd = ReleaseUpdate(tag="v99.0.0", title="", notes="", html_url="https://github.com/coreydwillis/brain-tumbler/releases/tag/v99.0.0",
-                            asset_url="https://github.com/x.flatpak", asset_name="x.flatpak")
-        with self.mock.patch.object(self.starter, "check_for_update", return_value=None):
-            self.assertFalse(self.starter.update_if_wanted())
-        self.assertEqual(self.status()["state"], "up_to_date")
-
-        # Outside Flatpak the package manager updates it
-        with self.mock.patch.object(self.starter, "check_for_update", return_value=upd), \
-                self.mock.patch.object(self.starter, "is_flatpak", return_value=False):
-            self.assertFalse(self.starter.update_if_wanted())
-        self.assertEqual((self.status()["state"], self.status()["latest"]), ("available", "v99.0.0"))
-
-        # In Flatpak it waits for the player, even with the automatic updates older versions saved
-        self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / "in-game-menu.ini").write_text("auto_update = 1\n", encoding="utf-8")
-        install = self.mock.MagicMock(return_value="v99.0.0")
-        with self.mock.patch.object(self.starter, "check_for_update", return_value=upd), \
-                self.mock.patch.object(self.starter, "is_flatpak", return_value=True), \
-                self.mock.patch.object(self.starter, "has_flatpak_host_spawn", return_value=True), \
-                self.mock.patch.object(self.starter, "download_and_install_flatpak_update", install), \
-                self.mock.patch.object(self.starter, "relaunch_after_update", return_value=True):
-            self.assertFalse(self.starter.update_if_wanted())
-            install.assert_not_called()
-            # Asking for this version in the game installs it, and the new copy takes over
-            (self.dir / "in-game-menu.ini").write_text("auto_update = 0\ninstall_update = v99.0.0\n", encoding="utf-8")
-            self.assertTrue(self.starter.update_if_wanted())
-            install.assert_called_once()
-            install.side_effect = RuntimeError("bad signature")
-            self.assertFalse(self.starter.update_if_wanted())
-        self.assertEqual(self.status()["state"], "failed")
-        self.assertIn("bad signature", self.status()["message"])
-
-        # The next start after an update says so
-        (self.dir / "update-status.ini").write_text("current = v0.1.0\n", encoding="utf-8")
-        with self.mock.patch.object(self.starter, "check_for_update", return_value=None):
-            self.starter.update_if_wanted()
-        self.assertEqual(self.status()["state"], "installed")
-
-    def test_status_lines_stay_one_line(self):
-        self.starter.write_status("v1\nstate = installed", "", "failed", "a\nb = c # d")
-        st = self.status()
-        self.assertEqual(st["state"], "failed")
-        self.assertNotIn("\n", st["current"])
 
 
 if __name__ == "__main__":
