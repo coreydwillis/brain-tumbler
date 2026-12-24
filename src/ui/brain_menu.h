@@ -1510,6 +1510,7 @@ private:
         cfg.coop_save_slot = cfg_.coop_save_slot;
         cfg.round_time_sec = cfg_.round_time_sec;
         cfg.host_migration = cfg_.host_migration;
+        cfg.rules_popup = cfg_.rules_popup;
         return cfg;
     }
 

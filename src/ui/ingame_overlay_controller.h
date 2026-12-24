@@ -13,6 +13,7 @@
 #include "net/network_manager.h"
 #include "net/discord_presence.h"
 #include "ui/clipboard.h"
+#include "ui/game_rules.h"
 #include "ui/help_pages.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
@@ -126,7 +127,7 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
     // Where Invite on Discord goes. Without it, the row says Discord is off.
     void set_discord(DiscordPresence* discord) { discord_ = discord; }
@@ -145,7 +146,7 @@ public:
     int menu_page() const { return menu_page_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
@@ -173,7 +174,7 @@ public:
         hints_.update(keys);
         // The game's own menu came up, such as from Start on a controller. Only one menu at a time.
         if (keys.game_menu) close_panels();
-        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || help_open_;
+        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_;
         // Enter and A send or confirm typed text. In lists, Space and a left click pick too.
         const bool pad_a = (keys.pad & ~prev_.pad & kPadA) != 0;
         // A controller types with the keyboard on screen, where A picks a letter instead of sending
@@ -210,6 +211,8 @@ public:
             char_picker_open_ = false;
             mode_picker_open_ = false;
             help_open_ = false;
+            rules_open_ = false;
+            popup_ = RulesPopup{};
             menu_page_ = 0;
             leave_confirm_armed_ = false;
             if (net.needs_password_prompt()) {
@@ -469,6 +472,27 @@ public:
                 help_selected_ = (help_selected_ + (down_pressed ? 1 : total - 1)) % total;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
+        } else if (rules_open_) {
+            const auto tabs = game_rules(net, gm);
+            const int pages = static_cast<int>(tabs.size());
+            const int total = static_cast<int>(tabs[static_cast<std::size_t>(rules_tab_)].rows.size());
+            rules_selected_ = std::clamp(rules_selected_, 0, total - 1); // the host can change them meanwhile
+            if (net.role() == NetworkRole::Disconnected) {
+                rules_open_ = false;
+            } else if (f2_pressed || (esc_pressed && !rules_from_menu_)) {
+                rules_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (esc_pressed) {
+                rules_open_ = false;
+                open_menu(net, adapter);
+            } else if (left_pressed || right_pressed) {
+                rules_tab_ = (rules_tab_ + (right_pressed ? 1 : pages - 1)) % pages;
+                rules_selected_ = 0;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (up_pressed || down_pressed) {
+                rules_selected_ = (rules_selected_ + (down_pressed ? 1 : total - 1)) % total;
+                adapter.play_sound_cue("MenuLetterToggle");
+            }
         } else if (menu_open_) {
             const auto actions = build_page_actions(net, gm);
             // Entries come and go, such as a vote starting. Stay on the one that was picked, so
@@ -561,6 +585,12 @@ public:
         prev_ = keys;
         out_chat = build_chat_state(net, mods);
         out_menu = build_menu_state(net, gm);
+        // Any panel takes the pop-up away. Typing in chat only hides it until it's sent.
+        if (is_menu_open() || password_prompt_open_) popup_.dismiss();
+        const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
+        popup_.tick(net, gm, !level.empty() && level != "STMU" && !adapter.is_in_cutscene() && !keys.game_menu &&
+                                 !is_chat_open() && !is_menu_open() && !net.photo_mode(), dt_seconds);
+        if (popup_.visible()) out_menu = build_popup(net, gm);
         out_chat.hint_line = hints_.text(std::move(out_chat.hint_line));
         out_menu.footer_hint = hints_.text(std::move(out_menu.footer_hint));
         out_menu.emote_wheel.footer_hint = hints_.text(std::move(out_menu.emote_wheel.footer_hint));
@@ -571,8 +601,39 @@ public:
     bool hides_game_keys() const { return panel_focused_ && (is_chat_open() || is_menu_open()); }
 
 private:
+    // A small card at the left that doesn't stop the player or take any keys
+    QuickMenuOverlayState build_popup(const CoopNetworkManager& net, const GameModeManager& gm) const {
+        QuickMenuOverlayState st;
+        st.open = true;
+        st.dock_left = true;
+        st.notice = true;
+        st.show_row_numbers = false;
+        st.selected_index = -1;
+        st.title = "RULES: " + gm.mode_label(net);
+#ifdef __APPLE__
+        st.footer_hint = (hints_.pad() ? std::string("L3+R3") : std::string("OPT+2")) + ": MENU, THEN READ THE RULES";
+#else
+        st.footer_hint = (hints_.pad() ? std::string("L3+R3") : std::string("F2")) + ": MENU, THEN READ THE RULES";
+#endif
+        for (const auto& r : popup_rows(net, gm)) {
+            st.items.push_back(r.text);
+            st.shortcuts.push_back(r.badge);
+            st.section_breaks.push_back(r.group);
+        }
+        return st;
+    }
+
+    void open_rules(bool from_menu, EngineAdapter& adapter) {
+        close_panels();
+        rules_open_ = true;
+        rules_from_menu_ = from_menu;
+        rules_tab_ = 0;
+        rules_selected_ = 0;
+        adapter.play_sound_cue("MenuPopup");
+    }
+
     void close_panels() {
-        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = help_open_ = false;
+        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = help_open_ = rules_open_ = false;
         leave_confirm_armed_ = false;
         input_.clear();
         reset_tab_cycle();
@@ -677,6 +738,9 @@ private:
         CopyCode,
         ToggleInvitePassword,
         OpenHelp,
+        ReadRules,
+        ShowRules,
+        ToggleRulesPopup,
         PickChaos,
         PickTeam,
         ToggleChaosVote,
@@ -702,7 +766,7 @@ private:
                 return kPlayPage * 10;
             case A::OpenInvites:
                 return kPlayPage * 10 + 1;
-            case A::StartRound: case A::NextBossStage: case A::StopRound: case A::ChooseMode: case A::ToggleReady:
+            case A::StartRound: case A::NextBossStage: case A::StopRound: case A::ChooseMode: case A::ReadRules: case A::ToggleReady:
                 return kPlayPage * 10 + 2;
             case A::OpenChat: case A::QuickEmote: case A::DropPing: case A::WarpToTeammate: case A::ToggleSpectate:
             case A::NextSpectateTarget:
@@ -734,7 +798,7 @@ private:
                 return kHostPage * 10 + 3;
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
                 return kHostPage * 10 + 1;
-            case A::ToggleHostMigration:
+            case A::ToggleHostMigration: case A::ShowRules: case A::ToggleRulesPopup:
             case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
             case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
@@ -751,7 +815,8 @@ private:
     static int menu_rank(MenuActionId id) {
         switch (id) {
             case MenuActionId::ChooseMode: return 1;
-            case MenuActionId::ToggleReady: return 2;
+            case MenuActionId::ReadRules: return 2;
+            case MenuActionId::ToggleReady: return 3;
             default: return 0;
         }
     }
@@ -797,6 +862,9 @@ private:
             case A::NextBossStage: return "Moves everyone on to the next boss.";
             case A::StopRound: return "Ends this round without a winner.";
             case A::ChooseMode: return host ? "Pick what everyone plays, from the full list." : "Suggest a mode. Everyone gets to vote on it.";
+            case A::ReadRules: return "How this mode works, and everything the host has set.";
+            case A::ShowRules: return "Shows everyone the rules pop-up now.";
+            case A::ToggleRulesPopup: return "Shows players the rules when they join, or when the mode or rules change.";
             case A::ToggleReady: return "Tells the group you're ready to start.";
             case A::OpenChat: return "Talk to everyone, or type / for commands.";
             case A::QuickEmote: return "Pick an animation and a voice line for the others to see.";
@@ -1115,6 +1183,7 @@ private:
         }
 
         items.push_back({MenuActionId::ChooseMode, is_host ? "Choose a Mode..." : "Vote for a Mode...", gm.mode_label(net)});
+        items.push_back({MenuActionId::ReadRules, "Read the Rules...", ""});
         if (const auto last = net.session().global_sync_table().get("lastRound");
             last && std::holds_alternative<std::string>(*last) && !std::get<std::string>(*last).empty()) {
             items.push_back({MenuActionId::ShowLastRound, "Last Round's Results", ""});
@@ -1172,6 +1241,8 @@ private:
                 items.push_back({MenuActionId::StartReadyCheck, rc_on ? "Cancel the Ready Check" : "Start a Ready Check", ""});
             }
             items.push_back({MenuActionId::ToggleHostMigration, std::string("New Host When You Leave: ") + (net.host_migration() ? "ON" : "OFF"), ""});
+            items.push_back({MenuActionId::ShowRules, "Show Everyone the Rules", ""});
+            items.push_back({MenuActionId::ToggleRulesPopup, std::string("Rules Pop-Up: ") + (net.rules_popup() ? "ON" : "OFF"), ""});
             const bool keep_cs = read_keep_cutscenes(net);
             if (mode == GameMode::Coop) {
                 items.push_back({MenuActionId::ToggleFreeRoam, std::string("Unlock All Areas: ") + (net.free_roam_override() ? "ON" : "OFF"), ""});
@@ -1430,6 +1501,16 @@ private:
             case MenuActionId::Unstuck:
                 net.unstuck_local_player(adapter);
                 menu_open_ = false;
+                break;
+            case MenuActionId::ReadRules:
+                open_rules(true, adapter);
+                break;
+            case MenuActionId::ShowRules:
+                menu_open_ = false; // it's hidden while a menu is open
+                net.show_rules_to_everyone();
+                break;
+            case MenuActionId::ToggleRulesPopup:
+                net.set_rules_popup(!net.rules_popup(), &adapter);
                 break;
             case MenuActionId::OpenHelp:
                 menu_open_ = false;
@@ -1717,7 +1798,9 @@ private:
         }
         if (text[0] == '/') {
             const std::string low_cmd = to_lower_copy(text);
-            if (low_cmd == "/mods") {
+            if (low_cmd == "/rules") {
+                open_rules(false, adapter);
+            } else if (low_cmd == "/mods") {
                 if (!mods || mods->loaded_mods().empty()) {
                     const std::string dir_note = (mods && !mods->mods_directory().empty())
                                                      ? (" (folder: " + mods->mods_directory().string() + ")")
@@ -2062,7 +2145,7 @@ private:
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
-            "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
+            "/rules", "/rules show", "/rules popup ", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };
         for (const char* cmd : kCommands) {
             const std::string cs(cmd);
@@ -2386,6 +2469,27 @@ private:
             }
             return st;
         }
+        if (rules_open_) {
+            const auto tabs = game_rules(net, gm);
+            const RuleTab& tab = tabs[static_cast<std::size_t>(rules_tab_)];
+            const int pick = std::clamp(rules_selected_, 0, static_cast<int>(tab.rows.size()) - 1);
+            const std::string& about = tab.rows[static_cast<std::size_t>(pick)].about;
+            st.open = true;
+            st.show_row_numbers = false;
+            st.steady = true;
+            st.title = "RULES  |  " + gm.mode_label(net);
+            st.subtitle = about.empty() ? tab.about : about;
+            st.footer_hint = rules_from_menu_ ? "LEFT/RIGHT TAB | UP/DOWN SCROLL | ESC BACK" : "LEFT/RIGHT TAB | UP/DOWN SCROLL | ESC CLOSE";
+            for (const auto& t : tabs) st.tabs.push_back(t.tab);
+            st.tab_index = rules_tab_;
+            st.selected_index = pick;
+            for (const auto& r : tab.rows) {
+                st.items.push_back(r.text);
+                st.shortcuts.push_back(r.badge);
+                st.section_breaks.push_back(r.group);
+            }
+            return st;
+        }
         st.open = menu_open_;
         if (!menu_open_) {
             return st;
@@ -2435,6 +2539,11 @@ private:
     bool help_open_ = false;
     int help_page_ = 0;
     int help_selected_ = 0;
+    bool rules_open_ = false;
+    bool rules_from_menu_ = false;
+    int rules_tab_ = 0;
+    int rules_selected_ = 0;
+    RulesPopup popup_;
     ScreenKeyboard keyboard_;
     int char_picker_selected_ = 0;
     bool emote_wheel_open_ = false;

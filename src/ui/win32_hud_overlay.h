@@ -973,16 +973,16 @@ private:
             const std::size_t qmax = std::min<std::size_t>(qtotal, 14);
             std::size_t qchars = std::max(qmenu.title.size() + 4, qmenu.footer_hint.size() + 10);
             for (std::size_t idx = 0; idx < qtotal; ++idx) {
-                std::size_t rlen = qmenu.items[idx].size() + 10;
+                std::size_t rlen = qmenu.items[idx].size() + (qmenu.notice ? 2 : 10);
                 if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty()) {
                     rlen += qmenu.shortcuts[idx].size() + 4;
                 }
                 qchars = std::max(qchars, rlen);
             }
             if (qmenu.steady) qchars = std::max<std::size_t>(qchars, 72);
-            int qw = std::min(w - kMargin * 4, std::max(460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
+            int qw = std::min(w - kMargin * 4, std::max(qmenu.notice ? 300 : 460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
             // Docked menus keep to the left 42% of the screen, so the middle stays clear
-            if (qmenu.dock_left) qw = std::min(qw, w * 42 / 100);
+            if (qmenu.dock_left && !qmenu.notice) qw = std::min(qw, w * 42 / 100);
             // Group titles, when the whole list fits with them. A list that scrolls only gets lines.
             constexpr int kTitleHeight = 18;
             const int titles_h = qmenu.section_titles() * kTitleHeight;

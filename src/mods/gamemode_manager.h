@@ -197,6 +197,12 @@ public:
 
     void configure_rules(const GameModeRules& rules);
     const GameModeRules& rules() const { return rules_; }
+    // The rules only the host knows. On a guest, what the host last shared, or the normal ones.
+    struct HostRules {
+        GameModeRules rules;
+        std::array<float, kSettingCount> settings = default_settings();
+    };
+    HostRules host_rules(const CoopNetworkManager& net) const;
 
     void set_mode(CoopNetworkManager& net, GameMode mode, EngineAdapter* adapter = nullptr);
     void start_hide_and_seek(CoopNetworkManager& net,
@@ -358,6 +364,14 @@ public:
     static std::int64_t collectible_points_for_name(const std::string& entity_name);
 
 private:
+    struct ChaosRestorePoint {
+        int gravity_pct = 100;
+        int speed_pct = 100;
+        int scale_pct = 100;
+        bool collision = false;
+        bool friendly_fire = false;
+        bool one_hit_ko = false;
+    };
     static float distance_3d(const Vec3& a, const Vec3& b);
     static std::int64_t read_player_int(const CoopNetworkManager& net, std::uint8_t idx, const std::string& key);
     static void add_player_int(CoopNetworkManager& net, std::uint8_t idx, const std::string& key, std::int64_t delta);
@@ -381,6 +395,8 @@ private:
     bool setting_for_teams(GameMode mode) const;
     // Rules only the host knows, shared so another player can take over.
     void share_rules(CoopNetworkManager& net, float dt_seconds);
+    // Reads what share_rules() wrote. False, with `out` only partly filled in, when it's not all there.
+    static bool read_host_rules(const CoopNetworkManager& net, HostRules& out, ChaosRestorePoint& base);
     // This player became the host when the last one left: takes on its rules, and plays the round again.
     void take_over(CoopNetworkManager& net, EngineAdapter* adapter);
     void restart_after_takeover(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -661,14 +677,6 @@ private:
     std::int64_t chaos_vote_id_ = 0;
     std::vector<std::pair<int, int>> chaos_vote_options_;   // open while there are any
     // The rules in force before the first Chaos mutator, which /chaos off puts back.
-    struct ChaosRestorePoint {
-        int gravity_pct = 100;
-        int speed_pct = 100;
-        int scale_pct = 100;
-        bool collision = false;
-        bool friendly_fire = false;
-        bool one_hit_ko = false;
-    };
     std::array<std::int64_t, 3> team_left_score_{};   // from players who dropped out this round
     std::uint32_t takeovers_seen_ = 0;
     float share_rules_accum_ = 1.0f;
