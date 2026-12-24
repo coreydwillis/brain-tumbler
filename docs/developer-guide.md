@@ -194,7 +194,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 ### The Real PsyNet Server
 
-The tests above use their own server. Before a release, run the [PsyNet workflow](../.github/workflows/psynet.yml) by hand: **Actions > PsyNet > Run workflow**. It lists rooms on the public server from Windows, Linux and macOS, then hosts, finds and joins a room there from the built Linux Flatpak with a stand-in game, and checks that the room has a ping and that players in the menu see each other. Give it the number of a Launcher run to test that build, or leave it empty for the newest release.
+The tests above use their own server. Before a release, run the [PsyNet workflow](../.github/workflows/psynet.yml) by hand: **Actions > PsyNet > Run workflow**. It lists rooms on the public server from Windows, Linux and macOS, then hosts, finds and joins a room there from the built Linux Flatpak with a stand-in game, and checks that the room has a ping, that players in the menu see each other, and that 6 players can join from one connection. Give it the number of a Launcher run to test that build, or leave it empty for the newest release.
 
 `python scripts/check_psynet.py` does the first part from your own computer, and says whether the server is new enough for room pings and other players in the menu. If it gets an answer and the game doesn't, look at the game's settings and which copy is installed.
 

@@ -7,8 +7,9 @@ It lists the public rooms, which is what the game's Join menu does. It opens no 
 It also says whether the server can show other players in the menu and each room's ping, which
 came together in psynet-server 2.3. Exits with 0 when the server answers and 1 when it doesn't.
 
---room tries both for real, for tests: it waits for the ping of that open room, and puts two players
-whose names start with Check in the menu for a few seconds.
+--room tries more for real, for tests: it waits for the ping of that open room, puts two players
+whose names start with Check in the menu for a few seconds, and starts 6 joins of the room from this
+computer without finishing them. Servers before 2.3.1 take 4.
 """
 from __future__ import annotations
 
@@ -65,6 +66,27 @@ def menu_players_meet(address: tuple[str, int]) -> bool:
     return all(seen)
 
 
+def joins_answered(address: tuple[str, int], code: str, joins: int = 6) -> int:
+    """How many players from this connection the room's host answers. It leaves 2 of the 8 places free."""
+    head = b"PSY2%c" + bytes([len(code)]) + code.encode()
+    players = [(socket.socket(socket.AF_INET, socket.SOCK_DGRAM), secrets.token_bytes(16)) for _ in range(joins)]
+    answered = set()
+    for _ in range(5):
+        for udp, player in players:
+            if player in answered:
+                continue
+            udp.settimeout(0.5)
+            try:
+                udp.sendto(head % b"Q" + player, address)
+                if udp.recv(2048).startswith(head % b"K" + player):
+                    answered.add(player)
+            except OSError:
+                pass
+    for udp, _ in players:
+        udp.close()
+    return len(answered)
+
+
 def check_room(address: tuple[str, int], code: str) -> int:
     ping = None
     for _ in range(15):
@@ -75,7 +97,9 @@ def check_room(address: tuple[str, int], code: str) -> int:
     print(f"The list shows a ping for {code}: " + (f"{ping} ms" if ping else "no"), flush=True)
     meet = menu_players_meet(address)
     print("Two players in the menu see each other: " + ("yes" if meet else "no"), flush=True)
-    return 0 if ping and meet else 1
+    joins = joins_answered(address, code)
+    print(f"Players from one connection who can join: {joins} of 6", flush=True)
+    return 0 if ping and meet and joins == 6 else 1
 
 
 def ask(address: tuple[str, int], wait: float = 3.0) -> tuple[bool, str]:

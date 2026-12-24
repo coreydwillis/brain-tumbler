@@ -75,5 +75,5 @@ done
 [ -n "$code" ] || { echo "FAILED: the host's room never opened"; exit 1; }
 [ "$(code_in "$out/join.txt" "Joining PsyNet room")" = "$code" ] || { echo "FAILED: $code wasn't in the public list"; exit 1; }
 grep -q "Connected to lobby" "$out/join.txt" || { echo "FAILED: the other player couldn't join $code"; exit 1; }
-[ "$features" = 1 ] || { echo "FAILED: no room ping, or players in the menu don't see each other"; exit 1; }
+[ "$features" = 1 ] || { echo "FAILED: no room ping, players in the menu don't see each other, or too few can join from one connection"; exit 1; }
 echo "ok: hosted, listed and joined $code through the real server"
