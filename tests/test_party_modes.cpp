@@ -327,7 +327,7 @@ void test_boss_scenes() {
     const auto all = [&](bool on) {
         return std::all_of(lobby.game.begin(), lobby.game.end(), [&](const Game& g) { return g.scenes == on; });
     };
-    gm.set_mode(host, GameMode::Tag);
+    gm.set_mode(host, GameMode::FreezeTag);
     host.set_keep_cutscenes(false);
     lobby.run(12);
     REQUIRE(all(false));
@@ -340,7 +340,7 @@ void test_boss_scenes() {
     lobby.run(12);
     REQUIRE(all(true));
     gm.stop_round(host, nullptr);
-    gm.set_mode(host, GameMode::Tag);
+    gm.set_mode(host, GameMode::FreezeTag);
     lobby.run(12);
     REQUIRE(all(false));
 
