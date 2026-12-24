@@ -1,6 +1,6 @@
 """The converter for leftover levels, with a made-up disc image and game. No game files are involved.
 
-Set CUT_LEVELS to test a built program. Otherwise this compiles one, where there's a compiler.
+Set CUT_LEVELS to test a built program. Otherwise this compiles one, on Linux and macOS.
 """
 from __future__ import annotations
 
@@ -116,6 +116,8 @@ class TestCutLevels(unittest.TestCase):
         if built:
             cls.tool = Path(built).resolve()
             return
+        if os.name == "nt":
+            raise unittest.SkipTest("Set CUT_LEVELS to the program that build.ps1 makes")
         compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
         if not compiler:
             raise unittest.SkipTest("There's no C++ compiler. Set CUT_LEVELS to the built program")

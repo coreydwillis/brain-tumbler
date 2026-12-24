@@ -30,7 +30,7 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 | Rounded Gravity Cube | The same with rounded edges |
 | Collision Test | Has no lights, so it's black |
 
-The levels were never finished. Many objects do nothing, because their scripts aren't in the PC game. The teleport pads in ActionLand and Combat Test use a script written for Brain Tumbler.
+The levels were never finished. Many objects do nothing, because their scripts aren't in the PC game. The teleport pads in ActionLand and Combat Test use a script written for Brain Tumbler. Early Lungfishopolis Arena crashed once in 23 test runs, and the cause isn't known.
 
 Only the US release works, SLUS-21120.
 

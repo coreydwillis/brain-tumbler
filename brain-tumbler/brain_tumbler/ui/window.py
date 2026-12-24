@@ -1702,6 +1702,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("<Control>5", lambda: self._show_tab(4)),
             ("<Control>6", lambda: self._show_tab(5)),
             ("<Control>7", lambda: self._show_tab(6)),
+            ("<Control>8", lambda: self._show_tab(7)),
             ("<Control>Tab", lambda: self._next_tab(1)),
             ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
         ):
