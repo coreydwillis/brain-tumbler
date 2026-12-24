@@ -2198,7 +2198,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.br_last_storm_tick = -1;
         fx.br_last_storm_total = 0;
         fx.br_storm_round = -1;
-        if (fx.ghost_sent != std::array<int, kMaxPlayers>{} || fx.last_elim_rule != 0) {
+        if (fx.ghost_sent != std::array<int, kMaxPlayers>{} || fx.last_elim_rule != 0 || fx.last_no_talk != 0 ||
+            fx.last_push_only != 0) {
             adapter.execute_game_lua("if __psycoop_set_ghost then __psycoop_set_ghost(0) end __psycoop_elim_rule = 0 __psycoop_no_talk = 0 __psycoop_push_only = 0");
         }
         fx.ghost_sent.fill(0);
