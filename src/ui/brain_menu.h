@@ -1502,13 +1502,15 @@ private:
     }
 
     // The simple ways to host use the normal rules and keep what's set in Advanced for later. The room,
-    // the save slot and the round length are still the host's own.
+    // the save slot, the round length and how rounds start are still the host's own.
     CoopConfig quick_setup(const std::string& mode_id) const {
         CoopConfig cfg = cfg_;
         cfg.gamemode = mode_id;
         reset_rules(cfg, mode_id);
         cfg.coop_save_slot = cfg_.coop_save_slot;
         cfg.round_time_sec = cfg_.round_time_sec;
+        cfg.auto_start_players = cfg_.auto_start_players;
+        cfg.round_break_sec = cfg_.round_break_sec;
         cfg.host_migration = cfg_.host_migration;
         cfg.rules_popup = cfg_.rules_popup;
         return cfg;

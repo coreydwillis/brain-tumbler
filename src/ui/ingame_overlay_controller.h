@@ -695,6 +695,8 @@ private:
         ChooseMode,
         CycleMode,
         CycleMatchWins,
+        CycleAutoStart,
+        CycleRoundBreak,
         ModeSetting,
         ShowLastRound,
         RollRandomMode,
@@ -791,7 +793,7 @@ private:
                 return kViewPage * 10;
             case A::ToggleRadar: case A::ToggleCompactHud: case A::TogglePhotoMode:
                 return kViewPage * 10 + 1;
-            case A::CycleMode: case A::RollRandomMode: case A::TogglePartyPlaylist: case A::CycleMatchWins: case A::CycleChaosMutator:
+            case A::CycleMode: case A::RollRandomMode: case A::TogglePartyPlaylist: case A::CycleMatchWins: case A::CycleAutoStart: case A::CycleRoundBreak: case A::CycleChaosMutator:
             case A::ToggleChaosVote:
                 return kHostPage * 10;
             case A::PlaylistShare:
@@ -912,6 +914,8 @@ private:
             case A::CycleMode: return "Changes everyone to the next mode in the list.";
             case A::RollRandomMode: return "Picks a party mode at random.";
             case A::TogglePartyPlaylist: return "Plays one party mode after another by itself.";
+            case A::CycleAutoStart: return "The host starts the round, or it starts by itself once this many players are here.";
+            case A::CycleRoundBreak: return "The time before the next round starts by itself, or the host starts each one.";
             case A::CycleMatchWins: return "How many rounds win the match. Off keeps going round after round.";
             case A::CycleChaosMutator: return "A set of silly rules for everyone. /chaos stacks two of them.";
             case A::ToggleChaosVote: return "After each round, everyone picks the next one's silly rules.";
@@ -1190,6 +1194,14 @@ private:
         }
         if (is_host && mode == GameMode::BossRush) items.push_back({MenuActionId::BossTimes, "Best Boss Rush Times", ""});
         if (is_host) {
+            if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
+                items.push_back({MenuActionId::CycleAutoStart, "Start a Round",
+                                 gm.rules().auto_start_players ? std::to_string(gm.rules().auto_start_players) + " PLAYERS" : std::string("HOST STARTS")});
+            }
+            if (mode != GameMode::Coop && mode != GameMode::FreeRoam && mode != GameMode::BossRush) {
+                items.push_back({MenuActionId::CycleRoundBreak, "Break Between Rounds",
+                                 gm.rules().round_break_sec ? std::to_string(gm.rules().round_break_sec) + " S" : std::string("HOST STARTS")});
+            }
             items.push_back({MenuActionId::CycleMatchWins, "Win the Match", gm.rules().match_wins ? "FIRST TO " + std::to_string(gm.rules().match_wins) : std::string("OFF")});
             for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
                 const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(i)];
@@ -1329,6 +1341,20 @@ private:
                 for (std::size_t i = 0; i < modes.size(); ++i) {
                     if (modes[i].name == now) mode_picker_selected_ = static_cast<int>(i);
                 }
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::CycleAutoStart: {
+                const int now = gm.rules().auto_start_players;
+                const int next = now == 0 ? 2 : now < 4 ? now + 1 : now < 8 ? now + 2 : now < 16 ? now + 4 : 0;
+                gm.handle_chat_command(net, &adapter, "/autostart " + (next ? std::to_string(std::min(next, 16)) : std::string("off")));
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::CycleRoundBreak: {
+                const int now = gm.rules().round_break_sec;
+                const int next = now == 0 ? 15 : now < 60 ? now + 15 : now < 120 ? now + 30 : 0;
+                gm.handle_chat_command(net, &adapter, "/roundbreak " + (next ? std::to_string(std::min(next, 120)) : std::string("off")));
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }
@@ -2136,7 +2162,7 @@ private:
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart", "/tagstart",
+            "/mode ", "/modeset ", "/firstto ", "/autostart ", "/roundbreak ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/brainstart", "/scavengerstart", "/dodgestart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ", "/markspot",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",

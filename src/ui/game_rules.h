@@ -74,6 +74,8 @@ inline CoopConfig rules_in_use(const CoopNetworkManager& net, const GameModeMana
     cfg.seeker_start_map = host.rules.seeker_start_map;
     cfg.tag_shield_sec = static_cast<int>(host.rules.tag_shield_sec);
     cfg.score_goal = static_cast<int>(host.rules.score_goal);
+    cfg.auto_start_players = host.rules.auto_start_players;
+    cfg.round_break_sec = host.rules.round_break_sec;
     for (std::size_t i = 0; i < host.settings.size(); ++i) {
         cfg.mode_settings[GameModeManager::mode_settings()[i].key] = host.settings[i];
     }

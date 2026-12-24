@@ -23,8 +23,6 @@ inline bool uses_relay(const CoopConfig& cfg) { return !cfg.relay_host.empty() &
 
 template <typename Runtime>
 void apply_session_config(Runtime& s, const CoopConfig& cfg) {
-    s.configured_gamemode = cfg.gamemode;
-    s.gamemode_auto_started = false;
     s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
     s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers, cfg.unlock_all_items);
@@ -51,6 +49,8 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     rules.seeker_start_map = cfg.seeker_start_map;
     rules.tag_shield_sec = static_cast<float>(cfg.tag_shield_sec);
     rules.score_goal = cfg.score_goal;
+    rules.auto_start_players = cfg.auto_start_players;
+    rules.round_break_sec = cfg.round_break_sec;
     s.gamemode.configure_rules(rules);
 
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);

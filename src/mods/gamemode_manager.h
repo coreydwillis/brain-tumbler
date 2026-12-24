@@ -128,6 +128,8 @@ struct GameModeRules {
     float tag_shield_sec = 3.0f;           // Psychic Tag tag-back immunity shield (1..10s)
     std::int64_t score_goal = 200;         // Target score for Figment Hunt / King of the Mind
     int match_wins = 0;                    // First to this many round wins takes the match (0 = off)
+    int auto_start_players = 0;            // Rounds start by themselves with this many players (0 = the host starts them)
+    int round_break_sec = 30;              // Time between rounds (0 = the host starts each round)
 };
 
 // Host-authoritative gamemode engine built directly on gGlobalSyncTable & gPlayerSyncTable
@@ -466,6 +468,12 @@ private:
     void send_to_start_line(CoopNetworkManager& net, std::uint8_t player, EngineAdapter* adapter);
     bool hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void scan_lava_height(EngineAdapter* adapter);
+    void begin_lava_start(CoopNetworkManager& net, EngineAdapter* adapter);
+    bool hold_lava_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void try_lava_start(CoopNetworkManager& net, EngineAdapter* adapter);
+    void tick_auto_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    int break_seconds(const CoopNetworkManager& net) const;   // 0 when the host starts the next round
+    void track_knockouts(const CoopNetworkManager& net);
     void learn_lava_height(const CoopNetworkManager& net, float dt_seconds, const std::string& level);
     // The map, with the rules that change how high players can jump
     static std::string lava_height_key(const CoopNetworkManager& net, const std::string& level);
@@ -579,8 +587,22 @@ private:
     float lava_round_duration_sec_ = 120.0f;
     float lava_base_y_ = 0.0f;
     float lava_y_ = 55.0f;
-    float lava_ground_y_ = 0.0f;   // where the first round on this map started
-    std::string lava_ground_level_;
+    // Where a round starts: the lowest place that turned out to be safe to stand on
+    struct LavaTry {
+        Vec3 at{};
+        float drop = 25.0f;   // how far above it to put the player who tries it
+    };
+    std::vector<LavaTry> lava_tries_;
+    std::size_t lava_try_ = 0;
+    float lava_try_sec_ = 0.0f;
+    float lava_try_y_ = 0.0f;
+    float lava_try_still_sec_ = 0.0f;
+    bool lava_scouting_ = false;
+    Vec3 lava_from_{};
+    std::vector<Vec3> lava_low_items_;                // collectibles low on the map, lowest first
+    std::map<std::string, Vec3> lava_start_;          // by level
+    std::map<std::string, Vec3> lava_low_stood_;      // the lowest place anyone has stood, by level
+    std::map<std::string, std::vector<Vec3>> lava_bad_;
     float lava_item_y_ = 0.0f;     // the highest collectible near the arena, or 0 if not known
     bool lava_item_known_ = false;
     std::map<std::string, float> lava_stood_y_;   // the highest place anyone has stood, by lava_height_key
@@ -693,6 +715,10 @@ private:
     std::uint32_t late_join_handled_mask_ = 0;
     std::array<std::string, kMaxPlayers> round_roster_names_{};
     bool playlist_enabled_ = false;
+    float auto_start_sec_ = -1.0f;    // until a round starts by itself, or below 0
+    bool auto_start_held_ = false;    // the host stopped the last round, or starts each one
+    std::array<bool, kMaxPlayers> had_health_{};
+    std::array<bool, kMaxPlayers> knocked_down_{};   // dying, or waiting to come back
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;
     std::set<std::string> playlist_skipped_;   // mode ids
