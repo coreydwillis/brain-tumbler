@@ -44,8 +44,8 @@ The Windows files aren't signed yet, and each version is a new file that browser
 - To check the file, run `Get-FileHash` on it in PowerShell and compare the result with the SHA-256 listed next to it on that page. If they differ, delete the file.
 - A match means it's the file we published. It doesn't prove that the file is safe.
 - To check that this project built the file, see [Check Where a File Came From](code-signing.md#check-where-a-file-came-from).
-- If the warning only says that the file is unknown or rarely downloaded, that's because it isn't signed. In SmartScreen, choose **More info**, then **Run anyway**.
-- If it says malware, scan the file with your antivirus before you run it. This can be a false alarm, and [we'd like to hear about it](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).
+- If the warning only says that the file is unknown or rarely downloaded, not enough people have downloaded it yet, and it isn't signed. If you trust it, choose **More info** in SmartScreen, then **Run anyway**.
+- If it says malware, scan the file with your antivirus, and only run it if the scan finds nothing. Either way, please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose), because it may be a false alarm.
 - If your antivirus names a specific threat, don't run the file. [Open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) with the name.
 
 ## Windows Antivirus Blocking `dinput8.dll`
