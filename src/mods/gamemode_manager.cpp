@@ -175,7 +175,7 @@ void GameModeManager::set_setting(CoopNetworkManager& net, SettingId id, float v
 
 const std::array<BossRushStage, GameModeManager::kBossRushStageCount>& GameModeManager::boss_rush_stages() {
     static const std::array<BossRushStage, kBossRushStageCount> kStages = {{
-        {"LLLL", "Linda the Lungfish"},
+        {"LLLL", "Linda the Lungfish", "LOMA"},   // she stays in the lair until someone enters her mind
         {"NIBA", "Brain Tank"},
         {"LOCB", "Kochamara"},
         {"MMDM", "Den Mother"},
@@ -5856,10 +5856,26 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
 
     // Any player in the arena counts: the host may be on a dedicated server or still loading.
     bool team_there = false;
+    bool moved_on = false;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (mode_player(net, i) && net.session().network_players()[i].level_code == want_lvl) team_there = true;
+        if (!mode_player(net, i)) continue;
+        const std::string& at = net.session().network_players()[i].level_code;
+        if (at == want_lvl) team_there = true;
+        if (!at.empty() && at == boss.next_level) moved_on = true;
     }
-    if (!team_there) {
+    const auto count_down = [&] {
+        boss_rush_advance_delay_sec_ -= dt_seconds;
+        if (boss_rush_advance_delay_sec_ <= 0.0f) advance_boss_rush_stage(net, adapter, false);
+    };
+    const auto announce = [&] {
+        boss_rush_advance_delay_sec_ = 4.5f;
+        const bool last = boss_rush_single_stage_ || boss_rush_stage_ + 1 >= static_cast<int>(boss_rush_order_.size());
+        net.send_chat("BOSS DEFEATED! (" + std::string(boss.boss_title) + ")" + (last ? "" : " Advancing to next arena in 5s..."));
+    };
+    if (boss_rush_boss_seen_ && moved_on) {
+        if (boss_rush_advance_delay_sec_ <= 0.0f) announce();
+        else count_down();
+    } else if (!team_there) {
         boss_rush_boss_seen_ = false;
         boss_rush_advance_delay_sec_ = 0.0f;
         boss_rush_gone_sec_ = 0.0f;
@@ -5876,14 +5892,9 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
         if (boss_rush_last_hp_ > 20 && boss_rush_gone_sec_ < 12.0f) return;
         // Boss was alive in this stage and is now defeated! Wait 4.5s for victory celebration then auto-advance.
         if (boss_rush_advance_delay_sec_ <= 0.0f) {
-            boss_rush_advance_delay_sec_ = 4.5f;
-            const bool last = boss_rush_single_stage_ || boss_rush_stage_ + 1 >= static_cast<int>(boss_rush_order_.size());
-            net.send_chat("BOSS DEFEATED! (" + std::string(boss.boss_title) + ")" + (last ? "" : " Advancing to next arena in 5s..."));
+            announce();
         } else {
-            boss_rush_advance_delay_sec_ -= dt_seconds;
-            if (boss_rush_advance_delay_sec_ <= 0.0f) {
-                advance_boss_rush_stage(net, adapter, false);
-            }
+            count_down();
         }
     }
 }

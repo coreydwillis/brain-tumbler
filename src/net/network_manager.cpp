@@ -918,12 +918,18 @@ void CoopNetworkManager::set_shared_healing(bool enabled, EngineAdapter* adapter
                               : "Shared Co-op Healing is now OFF.");
 }
 
+bool CoopNetworkManager::scenes_play() const {
+    const auto mode = session_.global_sync_table().get("gamemode");
+    return keep_cutscenes_ || (mode && std::holds_alternative<std::string>(*mode) && std::get<std::string>(*mode) == "boss_rush");
+}
+
 void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) return;
     keep_cutscenes_ = keep;
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     if (adapter) {
-        adapter->set_cutscenes_enabled(keep_cutscenes_);
+        scenes_sent_ = scenes_play();
+        adapter->set_cutscenes_enabled(scenes_sent_);
     }
     send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
 }
@@ -1205,7 +1211,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_shared_healing(false);
     adapter.set_unlock_all_items(false);
     adapter.set_unlock_cu_doors(false);
-    keep_cutscenes_ = true;
+    keep_cutscenes_ = scenes_sent_ = true;
     adapter.set_cutscenes_enabled(true);
     if (!sound_cue.empty()) {
         adapter.play_sound_cue(sound_cue);
@@ -1546,7 +1552,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     const bool lua_ready = adapter.is_lua_ready();
     if (!status_announced_ && lua_ready) {
         status_announced_ = true;
-        adapter.set_cutscenes_enabled(keep_cutscenes_);
+        scenes_sent_ = scenes_play();
+        adapter.set_cutscenes_enabled(scenes_sent_);
         if (role_ == NetworkRole::Host) {
             adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
@@ -1558,13 +1565,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     if (role_ == NetworkRole::Client && connected_) {
         if (auto kc = session_.global_sync_table().get("keep_cutscenes");
             kc && std::holds_alternative<bool>(*kc)) {
-            const bool host_keep = std::get<bool>(*kc);
-            if (host_keep != keep_cutscenes_) {
-                keep_cutscenes_ = host_keep;
-                if (lua_ready) {
-                    adapter.set_cutscenes_enabled(keep_cutscenes_);
-                }
-            }
+            keep_cutscenes_ = std::get<bool>(*kc);
         }
         if (auto up = session_.global_sync_table().get("unlock_all_powers");
             up && std::holds_alternative<bool>(*up)) {
@@ -1583,6 +1584,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 }
             }
         }
+    }
+    if (lua_ready && scenes_play() != scenes_sent_) { // the mode or the rule changed
+        scenes_sent_ = scenes_play();
+        adapter.set_cutscenes_enabled(scenes_sent_);
     }
     if (unlock_all_powers_ && (saved_.unlocked_powers & kPsiAll) != kPsiAll) {
         saved_.unlocked_powers |= kPsiAll;
@@ -1840,7 +1845,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         local_character_applied_ = false;
         local_state_valid_for_level_ = false;
         if (lua_ready) {
-            adapter.set_cutscenes_enabled(keep_cutscenes_);
+            scenes_sent_ = scenes_play();
+            adapter.set_cutscenes_enabled(scenes_sent_);
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
         if (dedicated_server()) {
