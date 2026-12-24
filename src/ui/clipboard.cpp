@@ -23,7 +23,7 @@ constexpr std::size_t kMaxRead = 512;
 constexpr const char* kCopy = "exec /usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbcopy";
 constexpr const char* kPaste = "exec /usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbpaste 2>/dev/null";
 #else
-// Without LD_PRELOAD, so the tools don't load PsyCoopDX too. When none works, the text is still read, so
+// Without LD_PRELOAD, so the tools don't load multiplayer too. When none works, the text is still read, so
 // writing it can't fail halfway.
 // These run on the game's thread. wl-copy, xclip and xsel go to the background once they have the text,
 // and the time limit is for one that hangs, such as when the display doesn't answer.

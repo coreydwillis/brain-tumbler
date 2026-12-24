@@ -39,7 +39,7 @@ struct Game final : EngineAdapter {
 };
 
 struct Room {
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     std::array<CoopNetworkManager, 4> net;
     std::array<Game, 4> game;
     std::array<GameModeManager, 4> modes;

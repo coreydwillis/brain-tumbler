@@ -143,7 +143,7 @@ bool LanDiscovery::open_listener(std::uint16_t discovery_port) {
 
 std::string LanDiscovery::serialize_beacon(const DiscoveredLobby& info) {
     std::ostringstream oss;
-    oss << "PSYCOOP1|"
+    oss << "BRAINTUMBLER1|"
         << info.game_port << "|"
         << static_cast<unsigned>(info.player_count) << "|"
         << static_cast<unsigned>(info.max_players) << "|"
@@ -159,7 +159,7 @@ std::string LanDiscovery::serialize_beacon(const DiscoveredLobby& info) {
 bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& sender_ip, DiscoveredLobby& out) {
     std::istringstream iss(payload);
     std::string magic, port_s, count_s, max_s, mode, level, name, has_pw_s, server_name, version_s;
-    if (!std::getline(iss, magic, '|') || magic != "PSYCOOP1") return false;
+    if (!std::getline(iss, magic, '|') || magic != "BRAINTUMBLER1") return false;
     if (!std::getline(iss, port_s, '|')) return false;
     if (!std::getline(iss, count_s, '|')) return false;
     if (!std::getline(iss, max_s, '|')) return false;

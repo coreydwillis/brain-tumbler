@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
     public static class MiniJson
     {

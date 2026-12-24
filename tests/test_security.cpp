@@ -75,7 +75,7 @@ void send_str(UdpTransport& tx, const Endpoint& to, const std::string& s) {
     tx.send_to(to, std::vector<std::uint8_t>(s.begin(), s.end()));
 }
 
-std::string recv_str(UdpTransport& rx, PsyCoopRelayServer& srv) {
+std::string recv_str(UdpTransport& rx, RelayServer& srv) {
     ReceivedDatagram d;
     for (int i = 0; i < 20; ++i) {
         srv.poll_once();
@@ -93,7 +93,7 @@ std::string register_msg(const std::string& code, const std::string& fields) {
 }
 
 // Asks for the rooms, answers the challenge and returns the first reply
-std::string list_rooms(UdpTransport& tx, const Endpoint& to, PsyCoopRelayServer& srv) {
+std::string list_rooms(UdpTransport& tx, const Endpoint& to, RelayServer& srv) {
     const std::string request = "PSYRELAY1|LIST3|psychonauts";
     const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
     send_str(tx, to, request);
@@ -231,7 +231,7 @@ int main() {
 
     // 4. Relay server: room hijack protection & room code validation
     {
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         PSY_CHECK(relay.start(0));
         const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
 
@@ -356,7 +356,7 @@ int main() {
         // Non-.bik assets must NEVER be blocked
         PSY_CHECK(!should_skip_bink_video("WorkResource/Textures/UI/DFStartupLogo.tga", true, true, false));
         PSY_CHECK(!should_skip_bink_video("WorkResource/Levels/CAMA.ppf", true, true, false));
-        PSY_CHECK(!should_skip_bink_video("psycoopdx.ini", true, true, false));
+        PSY_CHECK(!should_skip_bink_video("brain-tumbler.ini", true, true, false));
         // Opening logos MUST be skipped when skip_intro=true in BOTH Open-World AND Story Co-op
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, false));
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, true));
@@ -454,7 +454,7 @@ int main() {
 
     // 9. Relay Server Browser: public vs unlisted privacy, non-leak of passwords, per-IP rate limit, external word filter
     {
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         PSY_CHECK(relay.blocklist_size() > 0);
         relay.load_blocklist_text("# synthetic test blocklist\ngriefword\nspam phrase\n");
         PSY_CHECK(relay.blocklist_size() == 2);
@@ -534,7 +534,7 @@ int main() {
         PSY_CHECK(std::fabs(host_ad.last_puppet_pos.x) <= 500000.0f);
 
         // Relay oversized control drop and frame flood rate limit
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         relay.set_relay_rate_limit(5);
         PSY_CHECK(relay.start(0));
         const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
@@ -568,11 +568,11 @@ int main() {
 
         // LanDiscovery::parse_beacon must reject negative, overflowing, and non-digit ports/counts
         DiscoveredLobby parsed_beacon{};
-        PSY_CHECK(LanDiscovery::parse_beacon("PSYCOOP1|27777|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(LanDiscovery::parse_beacon("BRAINTUMBLER1|27777|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
         PSY_CHECK(parsed_beacon.game_port == 27777);
-        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|-1|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
-        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|65537|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
-        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|27777abc|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(!LanDiscovery::parse_beacon("BRAINTUMBLER1|-1|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(!LanDiscovery::parse_beacon("BRAINTUMBLER1|65537|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(!LanDiscovery::parse_beacon("BRAINTUMBLER1|27777abc|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
 
         // WorldRegistry::resolve_level_code must reject ambiguous prefixes & typos while accepting valid aliases/codes
         PSY_CHECK(WorldRegistry::resolve_level_code("milkman") == std::optional<std::string>("MMI1"));
@@ -794,7 +794,7 @@ int main() {
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/CAIO.bik", true, true, false, true));
 
         // Co-op Save Store round-trip + Host resume & save_coop_progress()
-        const std::filesystem::path save_tmp = std::filesystem::temp_directory_path() / "psycoopdx_test_saves_v0947";
+        const std::filesystem::path save_tmp = std::filesystem::temp_directory_path() / "brain_tumbler_test_saves_v0947";
         std::error_code ec;
         std::filesystem::remove_all(save_tmp, ec);
         {
@@ -1976,10 +1976,10 @@ int main() {
         PSY_CHECK(LanDiscovery::parse_beacon(wire, "192.168.1.10", parsed));
         PSY_CHECK(parsed.has_password);
         PSY_CHECK(parsed.server_name == "Whispering Fortress" && parsed.version == kProtocolVersion);
-        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|27777|1|16|coop|CAMA|Host|0|Camp|x", "192.168.1.10", parsed));
+        PSY_CHECK(!LanDiscovery::parse_beacon("BRAINTUMBLER1|27777|1|16|coop|CAMA|Host|0|Camp|x", "192.168.1.10", parsed));
         // Backward compatibility with legacy 7-field beacons
         DiscoveredLobby legacy{};
-        PSY_CHECK(LanDiscovery::parse_beacon("PSYCOOP1|27777|1|16|coop|CAMA|OldHost", "192.168.1.11", legacy));
+        PSY_CHECK(LanDiscovery::parse_beacon("BRAINTUMBLER1|27777|1|16|coop|CAMA|OldHost", "192.168.1.11", legacy));
         PSY_CHECK(!legacy.has_password && legacy.version == 1);
 
         // Verify Emote Wheel UI + In-Game Masked Password Retry + Varied Per-Map KotM Spawns
@@ -3142,7 +3142,7 @@ int main() {
         PSY_CHECK(!hgm.is_party_playlist_enabled());
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")).empty());
 
-        // 27. v0.9.65 HUD Preferences (/radar, /compacthud & psycoopdx.ini parsing) (#67)
+        // 27. v0.9.65 HUD Preferences (/radar, /compacthud & brain-tumbler.ini parsing) (#67)
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/mode coop"));
         had.level = "CAMA";
         cad.level = "CAMA";
@@ -3229,7 +3229,7 @@ int main() {
 
         // 29. v0.9.67 Deep Bug-Audit Regressions
         {
-            // (a) start_host() must preserve configured player_scale_pct from psycoopdx.ini
+            // (a) start_host() must preserve configured player_scale_pct from brain-tumbler.ini
             CoopNetworkManager scale_host;
             scale_host.configure_player_scale(160);
             PSY_CHECK(scale_host.start_host(0, "ScaleHost"));
@@ -3564,7 +3564,7 @@ int main() {
 
     // Issue #94: PsyNet 2 auth lockout must key on peer link.id, not attacker-supplied client_nonce
     {
-        PsyCoopRelayServer relay;
+        RelayServer relay;
         PSY_CHECK(relay.start(0));
         const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
 

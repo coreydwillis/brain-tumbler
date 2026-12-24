@@ -26,7 +26,7 @@ int main() {
     const std::string tmp_ini = "test_win32_offsets_tmp.ini";
     {
         std::ofstream out(tmp_ini);
-        out << "[psycoopdx]\nmode = host\n\n"
+        out << "[multiplayer]\nmode = host\n\n"
             << "[win32_offsets]\n"
             << "script_vm_singleton = 0x008A1234\n"
             << "lua_state_member_offset = 0x218\n"

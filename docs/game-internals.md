@@ -35,13 +35,13 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
   - `characters/boyd.plb` - `MMI1`, `ASGR`; idle `anims/boyd/idle1.jan`
 - **Critical `EPlayerEntity::SetupMesh` constraint:**
   - `LoadNewPlayerMesh(path)` calls `EPlayerEntity::SetupMesh`, which unconditionally looks up `hatRoot_1`, `headJEnd_1`, `PackRootJ_1`, and `spineJC_1` and calls `pHatSkel->Constrain(...)` without a null check. Calling `LoadNewPlayerMesh` on an NPC mesh crashes with a null dereference.
-  - `psycoopdx` instead spawns a physics-disabled visual avatar (`Global.OtherEntities.Mover`, fallback `Global.Props.Geometry`), ignores collisions with `Global.player`, loads the NPC `.plb`, and hides Raz via `SetEntityVisible(Global.player, 0)`. If the NPC `.plb` is not packed in the current level, `psycoopdx` falls back to `characters/dartnew.plb` tinted with `SetEntityColor(ent, r, g, b)`.
+  - Brain Tumbler instead spawns a physics-disabled visual avatar (`Global.OtherEntities.Mover`, fallback `Global.Props.Geometry`), ignores collisions with `Global.player`, loads the NPC `.plb`, and hides Raz via `SetEntityVisible(Global.player, 0)`. If the NPC `.plb` is not packed in the current level, Brain Tumbler falls back to `characters/dartnew.plb` tinted with `SetEntityColor(ent, r, g, b)`.
 
 ---
 
-## 3. Verified Lua C-API Functions Used by `psycoopdx`
+## 3. Verified Lua C-API Functions Used by Brain Tumbler
 
-| Function | Verified Signature | Purpose in `psycoopdx` |
+| Function | Verified Signature | Purpose in Brain Tumbler |
 |---|---|---|
 | `SpawnScript` | `(className, instanceName)` | Spawns `Global.OtherEntities.Mover` / `Global.Props.Geometry` puppets & avatars (`common.lpf`) |
 | `KillScript` | `(entity)` | Removes puppets and avatars on disconnect or level change |
@@ -68,7 +68,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 |---|---|---|---|
 | **Linux (32-bit x86)** | GOG/Steam ELF (`ET_EXEC`) | `LD_PRELOAD` intercepting `SDL_GL_SwapBuffers` | `EScriptVM::m_spScriptVM` (`0x086b17ac`) + `GetGlobalState` (`0x082e212c`) |
 | **macOS (64-bit x86_64)** | GOG `Psychonauts.app` (Mach-O PIE) | `DYLD_INSERT_LIBRARIES` swizzling `-[NSOpenGLContext flushBuffer]` + `CFRunLoopTimer` | `dlsym` + ASLR slide fallback (`EScriptVM::m_spScriptVM` `0x1006c0210` & `GameApp` `0x1006bf068`) |
-| **Windows (32-bit x86)** | Steam `Psychonauts.exe` (`sha1 21e9b89c...`) & GOG/shifted builds | Drop-in `dinput8.dll` proxy (D3D9 `Present` hook) + Win32 layered HUD overlay | Multi-strategy PE auto-detector (`detect_win32_offsets_in_image`: ASLR-rebased Steam RVAs + GOG/shifted `lua_gettop`..`lua_dostring` signature & string-xref scanner + `bRequirePreload` scan) or `[win32_offsets]` in `psycoopdx.ini` |
+| **Windows (32-bit x86)** | Steam `Psychonauts.exe` (`sha1 21e9b89c...`) & GOG/shifted builds | Drop-in `dinput8.dll` proxy (D3D9 `Present` hook) + Win32 layered HUD overlay | Multi-strategy PE auto-detector (`detect_win32_offsets_in_image`: ASLR-rebased Steam RVAs + GOG/shifted `lua_gettop`..`lua_dostring` signature & string-xref scanner + `bRequirePreload` scan) or `[win32_offsets]` in `brain-tumbler.ini` |
 | **Phase 2 Native (64-bit)** | [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) (WIP) | Direct in-process C/C++ hook table (`DecompEngineAdapter` in `src/adapter/decomp_engine_adapter.h`) | Zero injection; calls `DecompEngineHooks` directly into the source port's embedded Lua 4.0 VM |
 
 ---

@@ -1,5 +1,5 @@
 -- name: Character Select
--- description: Built-in playable character selector for psycoopdx (inspired by sm64coopdx Character Select)
+-- description: Built-in playable character selector for multiplayer (inspired by sm64coopdx Character Select)
 
 local BUILTIN_CHARACTERS = {
     { id = 0, name = "Razputin Aquato", short = "raz" },

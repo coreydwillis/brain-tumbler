@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
     enum Ink { Primary, Secondary, Tertiary, Disabled, Accent, Good, Warn, Bad, OnHero }
 
@@ -34,7 +34,7 @@ namespace PsyCoopDX
         {
             try
             {
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\PsyCoopDX"))
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\BrainTumblerMultiplayer"))
                     Forced = (key == null ? "" : key.GetValue("Appearance", "") as string) ?? "";
             }
             catch (Exception) { }
@@ -46,7 +46,7 @@ namespace PsyCoopDX
             Forced = value == "system" ? "" : value;
             try
             {
-                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\PsyCoopDX"))
+                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\BrainTumblerMultiplayer"))
                     if (key != null) key.SetValue("Appearance", Forced);
             }
             catch (Exception) { }

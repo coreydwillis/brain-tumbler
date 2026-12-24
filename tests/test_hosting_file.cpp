@@ -130,9 +130,9 @@ void test_dedicated_server() {
     std::ofstream(dir / "server.ini") << "[server]\nname = Mine\nhosting = setup.json\nroom_code = CAMP-1234\npassword = pw\n[rules]\ngravity_pct = 75\n";
     const auto setup = [&](const std::string& text) { std::ofstream(dir / "setup.json") << text; };
 #ifdef _WIN32
-    _wputenv_s(L"PSYCOOP_SERVER_FILE", (dir / "server.ini").wstring().c_str());
+    _wputenv_s(L"BRAIN_TUMBLER_SERVER_FILE", (dir / "server.ini").wstring().c_str());
 #else
-    setenv("PSYCOOP_SERVER_FILE", (dir / "server.ini").string().c_str(), 1);
+    setenv("BRAIN_TUMBLER_SERVER_FILE", (dir / "server.ini").string().c_str(), 1);
 #endif
     setup(kHead + "\"game_mode\": \"freeze_tag\", \"rules\": {\"hide_time_sec\": 45}}");
     CoopConfig cfg = load_game_config("none.ini");
@@ -144,9 +144,9 @@ void test_dedicated_server() {
     setup("oops");
     PSY_CHECK(!load_game_config("none.ini").hosting_error.empty()); // start_session won't host then
 #ifdef _WIN32
-    _wputenv_s(L"PSYCOOP_SERVER_FILE", L"");
+    _wputenv_s(L"BRAIN_TUMBLER_SERVER_FILE", L"");
 #else
-    unsetenv("PSYCOOP_SERVER_FILE");
+    unsetenv("BRAIN_TUMBLER_SERVER_FILE");
 #endif
     std::filesystem::remove_all(dir);
 }

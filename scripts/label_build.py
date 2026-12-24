@@ -18,12 +18,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "psychonauts-launcher"
+APP = "brain-tumbler"
 # The first version in each file is the current one
 FILES = {
     f"{APP}/platforms/shared/product.json": r'"version": "([^"]+)"',
-    f"{APP}/psychonauts_launcher/__init__.py": r'(?m)^VERSION = "([^"]+)"',
-    f"{APP}/packaging/io.github.coreydwillis.PsychonautsLauncher.metainfo.xml": r'<release version="([^"]+)"',
+    f"{APP}/brain_tumbler/__init__.py": r'(?m)^VERSION = "([^"]+)"',
+    f"{APP}/packaging/io.github.coreydwillis.brain-tumbler.metainfo.xml": r'<release version="([^"]+)"',
 }
 
 

@@ -1,14 +1,14 @@
-# Lua 5.4 Modding API (`psycoopdx`)
+# Lua 5.4 Modding API (Brain Tumbler)
 
-`psycoopdx` embeds a **sandboxed Lua 5.4.7** runtime inside `psycoopdx_core` (compiled with hidden symbol visibility so it never conflicts with *Psychonauts*' legacy Lua 4.0 engine). Community mods follow the `sm64coopdx` pattern and work identically across **Linux, macOS, and Windows**.
+Brain Tumbler embeds a **sandboxed Lua 5.4.7** runtime inside `brain_tumbler_core` (compiled with hidden symbol visibility so it never conflicts with *Psychonauts*' legacy Lua 4.0 engine). Community mods follow the `sm64coopdx` pattern and work identically across **Linux, macOS, and Windows**.
 
 ## Installing Community Mods
 
-Drop any `<mod-name>/main.lua` folder or standalone `<mod-name>.lua` file into your platform's mods directory (or override the path via `PSYCOOP_MODS_DIR`):
+Drop any `<mod-name>/main.lua` folder or standalone `<mod-name>.lua` file into your platform's mods directory (or override the path via `BRAIN_TUMBLER_MODS_DIR`):
 
-- **Linux:** `~/.local/share/psycoopdx/mods/`
-- **macOS:** `~/Library/Application Support/PsyCoopDX/mods/`
-- **Windows:** `<Psychonauts folder>\psycoopdx_mods\`
+- **Linux:** `~/.local/share/brain-tumbler-multiplayer/mods/`
+- **macOS:** `~/Library/Application Support/BrainTumblerMultiplayer/mods/`
+- **Windows:** `<Psychonauts folder>\brain_tumbler_mods\`
 
 In-game, press **`F3`** (or **`⌥3`** / **`/`**) and type:
 - `/mods` - List all loaded Lua 5.4 mods and custom slash commands

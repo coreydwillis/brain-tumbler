@@ -29,16 +29,16 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
 - **Save in the game's own pause menu** is for single player. It doesn't save the co-op story.
-- **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.psycoop` until you erase that slot again. To get it back, rename it to `slot1.psycoop`.
+- **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.save` until you erase that slot again. To get it back, rename it to `slot1.save`.
 - A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it.
 
 In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the story played last, or starts your first one. Hosting from Brain Tumbler uses this setting too.
 
 | System | Saves folder |
 | :--- | :--- |
-| Windows | `%LOCALAPPDATA%\psycoopdx\saves` |
-| macOS | `~/Library/Application Support/PsyCoopDX/saves` |
-| Linux | `~/.local/share/psycoopdx/saves` |
+| Windows | `%LOCALAPPDATA%\brain-tumbler-multiplayer\saves` |
+| macOS | `~/Library/Application Support/BrainTumblerMultiplayer/saves` |
+| Linux | `~/.local/share/brain-tumbler-multiplayer/saves` |
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -107,7 +107,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **Teams:** with **Red and Blue Teams** (`br_teams`), the round is over when one side has nobody left. If time runs out, the side with more players left wins, then the one with more points.
 
 ### 12. Free-Roam Hangout (`freeroam` / `hangout`)
-- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and a peaceful world: enemies don't attack, harmless animals can't be hurt, and dangerous animals leave you alone. If you host with different settings in **Rules** or `psycoopdx.ini`, yours are used. Switching to another mode puts the normal rules back.
+- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and a peaceful world: enemies don't attack, harmless animals can't be hurt, and dangerous animals leave you alone. If you host with different settings in **Rules** or `brain-tumbler.ini`, yours are used. Switching to another mode puts the normal rules back.
 - Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ### 13. Capture the Brain (`capture_brain` / `brain`)

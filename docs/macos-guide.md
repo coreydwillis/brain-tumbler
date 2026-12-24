@@ -2,7 +2,7 @@
 
 ## Native macOS Support (Recommended, No Wine Required)
 
-GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) Macs. Because the executable is unstripped, `psycoopdx` injects via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` without Wine or CrossOver.
+GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) Macs. Because the executable is unstripped, Brain Tumbler injects via `DYLD_INSERT_LIBRARIES` with `libbraintumbler.dylib` without Wine or CrossOver.
 
 ### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
@@ -20,22 +20,22 @@ On macOS, use **Option (`⌥`) + number** instead of F-keys:
 - `Escape`: Native game menu (stays live without pausing multiplayer)
 - `⌥⌫`: Leave the game (press twice, `F12`)
 
-### Optional CLI Launch (`psycoopdx-macos-x86_64.tar.gz`)
+### Optional CLI Launch (`brain-tumbler-multiplayer-macos-x86_64.tar.gz`)
 If you prefer launching from Terminal:
 ```bash
-xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
+xattr -dr com.apple.quarantine ./brain-tumbler-multiplayer-macos-x86_64
 ./launch_macos_gog.sh --host --name Raz
 ./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
 ```
 
-> **Tip:** You can also place a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
+> **Tip:** You can also place a `brain-tumbler.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
 
 ---
 
 ## Alternative: Windows Copy via Whisky / CrossOver / Wine
 
 If you only have the Windows copy of *Psychonauts*, you can still play on macOS by running `Brain_Tumbler_<version>_Windows_Setup.exe` inside your Wine/CrossOver bottle, or by copying `dinput8.dll` from the `multiplayer` folder of an install:
-1. Place `dinput8.dll` and `psycoopdx.ini` next to `Psychonauts.exe` in your bottle.
+1. Place `dinput8.dll` and `brain-tumbler.ini` next to `Psychonauts.exe` in your bottle.
 2. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 
 ### Firewall & Online Crossplay

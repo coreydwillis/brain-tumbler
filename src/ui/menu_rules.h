@@ -20,7 +20,7 @@ namespace psycoop {
 
 struct MenuRule {
     const char* label;
-    const char* key;               // the psycoopdx.ini key, also used in in-game-menu.ini
+    const char* key;               // the brain-tumbler.ini key, also used in in-game-menu.ini
     bool CoopConfig::*flag = nullptr;
     int CoopConfig::*number = nullptr;
     std::string CoopConfig::*text = nullptr;

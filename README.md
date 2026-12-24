@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="psychonauts-launcher/packaging/io.github.coreydwillis.PsychonautsLauncher.svg" alt="Brain Tumbler logo" width="128" height="128">
+  <img src="brain-tumbler/packaging/io.github.coreydwillis.brain-tumbler.svg" alt="Brain Tumbler logo" width="128" height="128">
 </p>
 
 <h1 align="center">Brain Tumbler</h1>
@@ -39,7 +39,7 @@ Brain Tumbler sets up the original game for modern computers and adds online mul
 - **Looks better.** See further, with sharper textures, a wider view, and anti-aliasing.
 - **Plays your way.** Fix bugs in the original game, calm the wild animals, or turn on cheats.
 
-[More about single player](psychonauts-launcher/README.md)
+[More about single player](brain-tumbler/README.md)
 
 ### Multiplayer
 
@@ -74,9 +74,9 @@ Download the right file for your computer from the **[Releases page](https://git
   ```bash
   sudo apt install ./Brain_Tumbler_<version>_Linux_amd64.deb
   ```
-- **Arch Linux:** Download **`psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst`** and run:
+- **Arch Linux:** Download **`brain-tumbler-<version>-1-x86_64.pkg.tar.zst`** and run:
   ```bash
-  sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
+  sudo pacman -U brain-tumbler-<version>-1-x86_64.pkg.tar.zst
   ```
 - **Steam Deck, Bazzite, and other Flatpak desktops:** Use the [Linux install page](https://coreydwillis.github.io/brain-tumbler/linux.html). Your app store, such as Bazaar, then updates it with your other apps.
 
@@ -100,7 +100,7 @@ Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main 
 
 You can also set up and start your room in Brain Tumbler with **Host a Game**, and save the settings as a file. See [Hosting Setups](docs/hosting-setups.md).
 
-A friend's `psycoop://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
+A friend's `braintumbler://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
 
 Want to run your own community PsyNet 2 server? See [psynet-server](https://github.com/coreydwillis/psynet-server) and [how to use your own server](docs/psynet-2.md).
 
@@ -134,7 +134,7 @@ Want the full list of chat commands, modes, and characters? See [Game Modes & Ch
 Yes, it's free. No, it doesn't include the game. It works with the copy you already own, and it contains no copyrighted game files.
 
 **Will it mess up my game?**
-Brain Tumbler doesn't replace or edit any of the game's own files. On Windows, multiplayer puts one extra file (`dinput8.dll`) in your game folder so it can load itself. **Multiplayer** sets `PSYCOOP_MULTIPLAYER=1` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Press **Multiplayer** once to replace an older copy of the file.
+Brain Tumbler doesn't replace or edit any of the game's own files. On Windows, multiplayer puts one extra file (`dinput8.dll`) in your game folder so it can load itself. **Multiplayer** sets `BRAIN_TUMBLER_MULTIPLAYER=1` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Press **Multiplayer** once to replace an older copy of the file.
 
 **Windows Defender or my antivirus flagged a file.**
 This is a common false alarm. Antivirus tools are often suspicious of the `dinput8.dll` loading trick that Brain Tumbler (and many other game mods) use. See [Troubleshooting](docs/troubleshooting.md) for how to allow it.

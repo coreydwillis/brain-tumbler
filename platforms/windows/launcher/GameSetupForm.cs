@@ -6,9 +6,9 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
-    // Which copy of Psychonauts should PsyCoopDX use? Opens when the game isn't found, when there are
+    // Which copy of Psychonauts should multiplayer use? Opens when the game isn't found, when there are
     // several copies and none was chosen yet, and with --choose-game. The Linux and macOS windows
     // (setup_window.py and GameSetup.swift) have the same layout and words.
     class GameSetupForm : Form

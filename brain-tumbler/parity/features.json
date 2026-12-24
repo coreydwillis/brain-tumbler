@@ -1,0 +1,676 @@
+{
+  "features": {
+    "display settings": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Display\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Fullscreen"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Gamma Correction"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "displayTabSections"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Fullscreen"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Gamma"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildDisplayPage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Fullscreen"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Gamma Correction"
+        ]
+      ]
+    },
+    "graphics settings": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Enhanced Graphics"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Draw Distance"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Camera Field of View"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Enhanced Graphics"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Camera FOV"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enhanced Graphics\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Draw Distance"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Camera FOV"
+        ]
+      ]
+    },
+    "camera settings": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Camera Behavior"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Mouse Look Sensitivity"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Camera Behavior & Feel"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Mouse Sensitivity"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildControlsPage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Mouse Sensitivity"
+        ]
+      ]
+    },
+    "input bindings": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Keyboard &amp; Mouse Bindings"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Controller / Gamepad Bindings"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Keyboard & Mouse Bindings"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Controller / Gamepad Bindings"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Keyboard & Mouse Bindings"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Controller / Gamepad Bindings"
+        ]
+      ]
+    },
+    "profile sync": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Sync Profiles"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Save Profiles"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Sync Profiles"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "SyncProfiles"
+        ]
+      ]
+    },
+    "launch and updates": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "_on_play"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "check-updates"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "_on_test_versions_changed"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "home_update_btn"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "checkUpdates"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "setTestVersions"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "ProminentPlayButton"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerHome.swift",
+          "updateNotice"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "LaunchGame"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "CheckUpdatesAsync"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "SetTestVersions"
+        ],
+        [
+          "platforms/windows/launcher/BrainTumblerHomePanel.cs",
+          "SetUpdate"
+        ]
+      ]
+    },
+    "multiplayer": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Host or join a game with friends"
+        ],
+        [
+          "brain_tumbler/core/multiplayer.py",
+          "def find_multiplayer"
+        ],
+        [
+          "brain_tumbler/core/multiplayer.py",
+          "def launch("
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerHome.swift",
+          "Multiplayer"
+        ],
+        [
+          "platforms/macos/Sources/Multiplayer.swift",
+          "static func findApp("
+        ],
+        [
+          "platforms/macos/Sources/Multiplayer.swift",
+          "static func launch("
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/BrainTumblerHomePanel.cs",
+          "Multiplayer"
+        ],
+        [
+          "platforms/windows/launcher/Multiplayer.cs",
+          "internal static string FindExe("
+        ],
+        [
+          "platforms/windows/launcher/Multiplayer.cs",
+          "public static void Launch("
+        ]
+      ]
+    },
+    "gameplay options": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Friendly Animals at Camp"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Protect Harmless Animals"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Damage Taken"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Regenerate Health"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Unlimited Lives"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Unlimited PSI Blast and Confusion"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Unlock All Abilities"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Unlock All Items"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Enemies Attack\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"One-Hit KO\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Enemy Health\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Enemy Speed\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Gravity\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Player Speed\""
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Player Size\""
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Friendly Animals at Camp"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Protect Harmless Animals"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Damage Taken"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Regenerate Health"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Unlimited Lives"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Unlimited PSI Blast and Confusion"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Unlock All Abilities"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Unlock All Items"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Enemies Attack\""
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"One-Hit KO\""
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Enemy Health\""
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Enemy Speed\""
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Gravity\""
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Player Speed\""
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Player Size\""
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Friendly Animals at Camp"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Protect Harmless Animals"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Damage Taken"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Regenerate Health"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlimited Lives"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlimited PSI Blast and Confusion"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlock All Abilities"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Unlock All Items"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enemies Attack\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"One-Hit KO\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enemy Health\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Enemy Speed\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Gravity\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Player Speed\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Player Size\""
+        ]
+      ]
+    },
+    "game fixes": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Original Game Bugs"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Fix Known Bugs"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Fix Known Bugs"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Raz Speaks His Own Lines"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Boyd's Missing Replies"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Fred's Missing Comments"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Butcher's Leftover Flames"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Original Game Bugs"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Fix Known Bugs"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Fix Known Bugs"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Raz Speaks His Own Lines"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Boyd's Missing Replies"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Fred's Missing Comments"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Butcher's Leftover Flames"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Original Game Bugs"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Fix Known Bugs"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Fix Known Bugs"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Raz Speaks His Own Lines"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Boyd's Missing Replies"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Fred's Missing Comments"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Butcher's Leftover Flames"
+        ]
+      ]
+    },
+    "reset settings": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Reset to Recommended"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "Reset to Game Defaults"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Reset to Recommended"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Reset to Game Defaults"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Reset to Recommended"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Reset to Game Defaults"
+        ]
+      ]
+    },
+    "hosting setup": {
+      "linux": [
+        [
+          "brain_tumbler/ui/hosting_page.py",
+          "Start Hosting"
+        ],
+        [
+          "brain_tumbler/ui/hosting_page.py",
+          "def import_file"
+        ],
+        [
+          "brain_tumbler/ui/hosting_page.py",
+          "def _export"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "\"Hosting\""
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/HostingTab.swift",
+          "Start Hosting"
+        ],
+        [
+          "platforms/macos/Sources/HostingTab.swift",
+          "func importSetup"
+        ],
+        [
+          "platforms/macos/Sources/HostingTab.swift",
+          "func exportSetup"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "\"Hosting\""
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.Hosting.cs",
+          "Start Hosting"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.Hosting.cs",
+          "void ImportHosting"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.Hosting.cs",
+          "void ExportHosting"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"Hosting\""
+        ]
+      ]
+    },
+    "online player count": {
+      "linux": [
+        [
+          "brain_tumbler/core/online.py",
+          "players online"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
+          "home_online"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/OnlinePlayers.swift",
+          "players online"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "refreshOnlinePlayers"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/OnlinePlayers.cs",
+          "players online"
+        ],
+        [
+          "platforms/windows/launcher/BrainTumblerHomePanel.cs",
+          "SetOnlinePlayers"
+        ]
+      ]
+    }
+  }
+}

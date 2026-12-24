@@ -19,7 +19,7 @@ constexpr size_t idSize = 16;
 constexpr size_t overhead = hydro_secretbox_HEADERBYTES + 8;
 
 bool relay_only() {
-    const char* value = std::getenv("PSYCOOP_RELAY_ONLY");
+    const char* value = std::getenv("BRAIN_TUMBLER_RELAY_ONLY");
     return value && std::strcmp(value, "1") == 0;
 }
 
@@ -54,9 +54,9 @@ struct Link {
             cfg.stun_server_port = 3478;
         }
         juice_turn_server_t turn{};
-        turn.host = std::getenv("PSYCOOP_TURN_HOST");
-        turn.username = std::getenv("PSYCOOP_TURN_USER");
-        turn.password = std::getenv("PSYCOOP_TURN_PASSWORD");
+        turn.host = std::getenv("BRAIN_TUMBLER_TURN_HOST");
+        turn.username = std::getenv("BRAIN_TUMBLER_TURN_USER");
+        turn.password = std::getenv("BRAIN_TUMBLER_TURN_PASSWORD");
         turn.port = 3478;
         if (turn.host && turn.username && turn.password) {
             cfg.turn_servers = &turn;

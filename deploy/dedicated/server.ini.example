@@ -1,5 +1,5 @@
-; psycoopdx-server settings. Copy to ~/.config/psycoopdx/server.ini and run:
-;   psycoopdx-server --config ~/.config/psycoopdx/server.ini
+; brain-tumbler-server settings. Copy to ~/.config/brain-tumbler-multiplayer/server.ini and run:
+;   brain-tumbler-server --config ~/.config/brain-tumbler-multiplayer/server.ini
 
 [server]
 ; Psychonauts folder with the native Linux build (GOG or Steam)
@@ -31,7 +31,7 @@ restart = yes
 ; hosting = my-setup.json
 
 [rules]
-; Any host setting from the launcher, by its psycoopdx.ini name, for example:
+; Any host setting from the launcher, by its brain-tumbler.ini name, for example:
 ; friendly_fire = true
 ; round_time_sec = 240
 ; enemies_attack = false

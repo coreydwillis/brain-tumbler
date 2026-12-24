@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "launcher"))
-from psycoopdx_launcher.core import LauncherConfig, write_ini
+from brain_tumbler_multiplayer.core import LauncherConfig, write_ini
 
 
 class LaunchSettingsTests(unittest.TestCase):
@@ -16,13 +16,13 @@ class LaunchSettingsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             ini = configparser.ConfigParser(interpolation=None)
             ini.read(write_ini(Path(directory), LauncherConfig()), encoding="utf-8")
-            keys = set(ini["psycoopdx"])
+            keys = set(ini["multiplayer"])
         self.assertNotIn("password", keys)
 
-        windows = (ROOT / "platforms/windows/launcher/PsyCoopCore.cs").read_text(encoding="utf-8")
+        windows = (ROOT / "platforms/windows/launcher/MultiplayerCore.cs").read_text(encoding="utf-8")
         writer = windows.split("var iniLines = new[]", 1)[1].split("};", 1)[0]
         self.assertEqual(keys, set(re.findall(r'"([a-z_]+) = "', writer)))
-        self.assertIn('psi.EnvironmentVariables["PSYCOOP_MULTIPLAYER"] = "1"', windows)
+        self.assertIn('psi.EnvironmentVariables["BRAIN_TUMBLER_MULTIPLAYER"] = "1"', windows)
 
         aliases = {
             "character": "CHAR", "public_listing": "PUBLIC",
@@ -31,8 +31,8 @@ class LaunchSettingsTests(unittest.TestCase):
             "round_time_sec": "ROUND_TIME", "caught_join_seekers": "CAUGHT_SEEKERS",
             "seeker_start_map": "SEEKER_MAP",
         }
-        swift = (ROOT / "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift").read_text(encoding="utf-8")
+        swift = (ROOT / "platforms/macos/Sources/LauncherCore/MultiplayerCore.swift").read_text(encoding="utf-8")
         for key in sorted(keys):
             with self.subTest(key=key):
                 variable = aliases.get(key, key.upper())
-                self.assertIn(f'env["PSYCOOP_{variable}"] =', swift)
+                self.assertIn(f'env["BRAIN_TUMBLER_{variable}"] =', swift)

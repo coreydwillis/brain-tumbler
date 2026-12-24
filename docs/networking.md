@@ -19,7 +19,7 @@ Joining, leaving and kicking don't use the channel, because it doesn't exist yet
 
 If the host leaves or its game stops responding, another player becomes the host and the others join them. The room keeps its code, name, password and rules, and players keep their wins. A round that was running starts again once everyone's back. If the host crashed, moving can take up to a minute, because the last room has to time out first.
 
-The host can turn this off with **New Host When You Leave** in the Host page's Rules or the in-game menu, or `host_migration = false` in `psycoopdx.ini`. Then the game ends for everyone when they leave.
+The host can turn this off with **New Host When You Leave** in the Host page's Rules or the in-game menu, or `host_migration = false` in `brain-tumbler.ini`. Then the game ends for everyone when they leave.
 
 How it works:
 

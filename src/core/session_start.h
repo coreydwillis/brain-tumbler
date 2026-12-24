@@ -85,13 +85,13 @@ void take_discord_join(Runtime& s, Log&& log) {
     s.overlay.set_discord(&s.discord);
     s.brain_menu.set_discord(&s.discord);
     if (const auto link = s.discord.take_link_change()) {
-        log(std::string("[psycoopdx] Discord: ") + (*link == DiscordLink::Connected ? "connected"
+        log(std::string("[multiplayer] Discord: ") + (*link == DiscordLink::Connected ? "connected"
                                                     : *link == DiscordLink::Waiting ? "looking for the Discord app" : "off"));
     }
     const auto invite = s.discord.take_join_invite();
     if (!invite) return;
     if (s.brain_menu.enabled()) s.brain_menu.request_join(*invite);
-    else s.adapter.show_hud_message("[psycoopdx] To join from Discord, start the game with Brain Tumbler.");
+    else s.adapter.show_hud_message("[multiplayer] To join from Discord, start the game with Brain Tumbler.");
 }
 
 // `log` writes a line to the log
@@ -101,7 +101,7 @@ void load_session_mods(Runtime& s, const std::filesystem::path& mods_dir, Log&& 
     s.mods.initialize();
     const std::size_t loaded = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
     if (loaded > 0) {
-        log("[psycoopdx] Loaded " + std::to_string(loaded) + " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
+        log("[multiplayer] Loaded " + std::to_string(loaded) + " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
     }
     s.brain_menu.set_mod_modes(s.gamemode.custom_mode_infos());
 }
@@ -113,14 +113,14 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
     if (cfg.mode == "host") {
         if (!cfg.hosting_error.empty()) {
             // Starting anyway could open a room without the password the file sets
-            tell("[psycoopdx] Not hosting: " + cfg.hosting_error);
+            tell("[multiplayer] Not hosting: " + cfg.hosting_error);
             return false;
         }
-        if (!cfg.hosting_note.empty()) tell("[psycoopdx] " + cfg.hosting_note);
+        if (!cfg.hosting_note.empty()) tell("[multiplayer] " + cfg.hosting_note);
         // Without a room this turns the relay off again
         s.net.configure_relay(uses_relay(cfg) ? cfg.relay_host : std::string(), cfg.relay_port, cfg.room_code);
         if (!s.net.start_host(cfg.port, cfg.player_name)) {
-            log("[psycoopdx] ERROR: Failed to host on UDP port " + std::to_string(cfg.port));
+            log("[multiplayer] ERROR: Failed to host on UDP port " + std::to_string(cfg.port));
             return false;
         }
         if (!s.gamemode.set_mode_by_id(s.net, cfg.gamemode)) s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
@@ -145,24 +145,24 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         if (s.net.peaceful_aggressive_animals() != cfg.peaceful_aggressive_animals) {
             s.net.set_peaceful_aggressive_animals(cfg.peaceful_aggressive_animals);
         }
-        log(std::string("[psycoopdx] Host settings: skip_intro=") + (cfg.skip_intro ? "1" : "0") +
+        log(std::string("[multiplayer] Host settings: skip_intro=") + (cfg.skip_intro ? "1" : "0") +
             ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") + ", start_level=" + cfg.start_level);
         if (uses_relay(cfg)) {
-            log("[psycoopdx] Online, through PsyNet at " + cfg.relay_host + ":" + std::to_string(cfg.relay_port) +
+            log("[multiplayer] Online, through PsyNet at " + cfg.relay_host + ":" + std::to_string(cfg.relay_port) +
                 (cfg.public_listing ? " (in the public list)" : " (invite only)"));
         } else {
             std::string targets;
             for (const auto& ip : LanDiscovery::get_interface_broadcast_addresses()) targets += " " + ip;
-            log("[psycoopdx] Local network only, announced to" + targets);
+            log("[multiplayer] Local network only, announced to" + targets);
         }
-        tell("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
+        tell("[multiplayer] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
         if (cfg.dedicated_host) {
             if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {
                 s.gamemode.set_party_playlist(s.net, &s.adapter, true, false);
             }
             tell(cfg.dedicated_server
-                     ? "[psycoopdx] Dedicated server active: the host is not a player (auto-rotating modes + /vote enabled)"
-                     : "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)");
+                     ? "[multiplayer] Dedicated server active: the host is not a player (auto-rotating modes + /vote enabled)"
+                     : "[multiplayer] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)");
         }
         return true;
     }
@@ -173,11 +173,11 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
             ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
             : s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
         if (!started) {
-            log("[psycoopdx] ERROR: Failed to start joining (address not found, or no UDP socket)");
+            log("[multiplayer] ERROR: Failed to start joining (address not found, or no UDP socket)");
             return false;
         }
-        tell(relay ? "[psycoopdx] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port)
-                   : "[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
+        tell(relay ? "[multiplayer] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port)
+                   : "[multiplayer] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
         return true;
     }
     return false;

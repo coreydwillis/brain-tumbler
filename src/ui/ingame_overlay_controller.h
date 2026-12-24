@@ -165,10 +165,10 @@ public:
         panel_focused_ = keys.focused;
         if (const auto r = discord_ ? discord_->take_invite_result() : std::nullopt) {
             adapter.show_hud_message(
-                *r == DiscordInviteResult::Opened ? "[psycoopdx] Discord is ready. Switch to it to pick who to invite."
+                *r == DiscordInviteResult::Opened ? "[multiplayer] Discord is ready. Switch to it to pick who to invite."
                 : *r == DiscordInviteResult::Hidden
-                    ? "[psycoopdx] Discord is hiding your game. Set your status to Online, and turn on sharing in Settings, Activity Privacy."
-                    : "[psycoopdx] Discord couldn't open invites. Copy the invite instead.");
+                    ? "[multiplayer] Discord is hiding your game. Set your status to Online, and turn on sharing in Settings, Activity Privacy."
+                    : "[multiplayer] Discord couldn't open invites. Copy the invite instead.");
         }
         const bool was_open = is_chat_open() || is_menu_open();
         hints_.update(keys);
@@ -356,8 +356,8 @@ public:
                         net.drop_world_portal(chosen->code, adapter);
                     } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host && !net.locked_map().empty()) {
                         adapter.play_sound_cue("MenuCancel");
-                        adapter.show_hud_message(net.story_waiting() ? "[psycoopdx] Everyone is waiting here for the story to start."
-                                                                     : "[psycoopdx] This round stays on its map. Stop the round first.");
+                        adapter.show_hud_message(net.story_waiting() ? "[multiplayer] Everyone is waiting here for the story to start."
+                                                                     : "[multiplayer] This round stays on its map. Stop the round first.");
                     } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host) {
                         net.broadcast_warp(chosen->code, &adapter);
                         adapter.play_sound_cue("CensorPortalSwoosh");
@@ -1564,7 +1564,7 @@ private:
             case MenuActionId::InviteDiscord:
                 if (discord_ && discord_->invites_on() && discord_->link() == DiscordLink::Connected) {
                     discord_->open_invite_window();
-                    adapter.show_hud_message("[psycoopdx] Opening Discord's invite window...");
+                    adapter.show_hud_message("[multiplayer] Opening Discord's invite window...");
                     adapter.play_sound_cue("MenuPopup");
                 } else {
                     adapter.play_sound_cue("AlertDefault"); // the line above the list says why
@@ -1811,7 +1811,7 @@ private:
     // `shown` goes on screen, and so into the log, when copying didn't work
     void copy_text(const std::string& text, const std::string& done, const std::string& shown, EngineAdapter& adapter) {
         const bool ok = !text.empty() && write_clipboard_(text);
-        adapter.show_hud_message("[psycoopdx] " + (ok ? done : "Couldn't use the clipboard. Send this instead: " + shown));
+        adapter.show_hud_message("[multiplayer] " + (ok ? done : "Couldn't use the clipboard. Send this instead: " + shown));
         adapter.play_sound_cue(ok ? "MenuSelect" : "AlertDefault");
     }
 
@@ -1838,15 +1838,15 @@ private:
                     const std::string dir_note = (mods && !mods->mods_directory().empty())
                                                      ? (" (folder: " + mods->mods_directory().string() + ")")
                                                      : "";
-                    adapter.show_hud_message("[psycoopdx] No Lua 5.4 mods loaded" + dir_note);
+                    adapter.show_hud_message("[multiplayer] No Lua 5.4 mods loaded" + dir_note);
                 } else {
-                    std::string list = "[psycoopdx] Lua Mods:";
+                    std::string list = "[multiplayer] Lua Mods:";
                     for (const auto& m : mods->loaded_mods()) {
                         list += " " + m.name + (m.loaded ? "" : "[ERR]");
                     }
                     adapter.show_hud_message(list);
                     if (!mods->registered_commands().empty()) {
-                        std::string clist = "[psycoopdx] Mod Commands:";
+                        std::string clist = "[multiplayer] Mod Commands:";
                         for (const auto& c : mods->registered_commands()) {
                             clist += " /" + c.command;
                         }
@@ -1857,17 +1857,17 @@ private:
             } else if (low_cmd == "/reloadmods") {
                 if (mods) {
                     const std::size_t n = mods->reload_mods(&net, &adapter);
-                    adapter.show_hud_message("[psycoopdx] Reloaded " + std::to_string(n) + " Lua 5.4 mod(s).");
+                    adapter.show_hud_message("[multiplayer] Reloaded " + std::to_string(n) + " Lua 5.4 mod(s).");
                     adapter.play_sound_cue("MenuPopup");
                 } else {
-                    adapter.show_hud_message("[psycoopdx] Lua mod host unavailable.");
+                    adapter.show_hud_message("[multiplayer] Lua mod host unavailable.");
                     adapter.play_sound_cue("Negative_no_beep");
                 }
             } else if (gm.handle_chat_command(net, &adapter, text) ||
                        (mods && mods->dispatch_chat_command(net, adapter, text))) {
                 adapter.play_sound_cue("MenuPopup");
             } else {
-                adapter.show_hud_message("[psycoopdx] Unknown command. Type /help or /mods for commands.");
+                adapter.show_hud_message("[multiplayer] Unknown command. Type /help or /mods for commands.");
                 adapter.play_sound_cue("Negative_no_beep");
             }
         } else {

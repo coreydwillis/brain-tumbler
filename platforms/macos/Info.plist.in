@@ -7,14 +7,14 @@
   <key>CFBundleIdentifier</key><string>@APPID@</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>
-  <key>CFBundleExecutable</key><string>PsyCoopDX</string>
+  <key>CFBundleExecutable</key><string>BrainTumblerMultiplayer</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSLocalNetworkUsageDescription</key><string>psycoopdx discovers multiplayer lobbies on your local network and syncs player positions across players' computers.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Brain Tumbler discovers multiplayer lobbies on your local network and syncs player positions across players' computers.</string>
   <key>NSHumanReadableCopyright</key><string>Copyright 2026 Brain Tumbler contributors. MIT License.</string>
   <key>CFBundleURLTypes</key>
   <array>
@@ -22,7 +22,7 @@
       <key>CFBundleURLName</key><string>@APPID@.invite</string>
       <key>CFBundleURLSchemes</key>
       <array>
-        <string>psycoop</string>
+        <string>braintumbler</string>
       </array>
     </dict>
   </array>

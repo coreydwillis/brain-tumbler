@@ -354,7 +354,7 @@ private:
         if (pid == GetCurrentProcessId() && IsWindowVisible(hwnd)) {
             char cls[64] = {};
             GetClassNameA(hwnd, cls, sizeof(cls));
-            if (std::string(cls) != "PsyCoopDXHudOverlay") {
+            if (std::string(cls) != "BrainTumblerMultiplayerHudOverlay") {
                 RECT rc{};
                 if (GetClientRect(hwnd, &rc) && (rc.right - rc.left) >= 320 && (rc.bottom - rc.top) >= 200) {
                     *out = hwnd;
@@ -408,12 +408,12 @@ private:
         WNDCLASSA wc{};
         wc.lpfnWndProc = &Win32HudOverlay::wnd_proc;
         wc.hInstance = hinst;
-        wc.lpszClassName = "PsyCoopDXHudOverlay";
+        wc.lpszClassName = "BrainTumblerMultiplayerHudOverlay";
         RegisterClassA(&wc);
 
         overlay_hwnd_ = CreateWindowExA(
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            "PsyCoopDXHudOverlay",
+            "BrainTumblerMultiplayerHudOverlay",
             "",
             WS_POPUP,
             14, 14, width_, height_,

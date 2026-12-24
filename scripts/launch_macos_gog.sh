@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Launches the native 64-bit GOG macOS Psychonauts.app with libpsycoopdx.dylib injected.
+# Launches the native 64-bit GOG macOS Psychonauts.app with libbraintumbler.dylib injected.
 # Works natively on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) - no Wine needed!
 #
 # Examples:
@@ -11,7 +11,7 @@ set -euo pipefail
 
 APP_PATH="/Applications/Psychonauts.app"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DYLIB_PATH="$SCRIPT_DIR/libpsycoopdx.dylib"
+DYLIB_PATH="$SCRIPT_DIR/libbraintumbler.dylib"
 
 MODE=""
 JOIN_TARGET=""
@@ -68,16 +68,16 @@ PY
     PORT="${PARSED##* }"
 fi
 
-[[ -n "$MODE" ]] && export PSYCOOP_MODE="$MODE"
-[[ -n "$HOST_IP" ]] && export PSYCOOP_HOST="$HOST_IP"
-[[ -n "$PORT" ]] && export PSYCOOP_PORT="$PORT"
-[[ -n "$NAME" ]] && export PSYCOOP_NAME="$NAME"
-[[ -n "$CHAR" ]] && export PSYCOOP_CHAR="$CHAR"
-[[ -n "$GAMEMODE" ]] && export PSYCOOP_GAMEMODE="$GAMEMODE"
+[[ -n "$MODE" ]] && export BRAIN_TUMBLER_MODE="$MODE"
+[[ -n "$HOST_IP" ]] && export BRAIN_TUMBLER_HOST="$HOST_IP"
+[[ -n "$PORT" ]] && export BRAIN_TUMBLER_PORT="$PORT"
+[[ -n "$NAME" ]] && export BRAIN_TUMBLER_NAME="$NAME"
+[[ -n "$CHAR" ]] && export BRAIN_TUMBLER_CHAR="$CHAR"
+[[ -n "$GAMEMODE" ]] && export BRAIN_TUMBLER_GAMEMODE="$GAMEMODE"
 
 # The game loads its package and WorkResource relative to Contents.
 cd -- "$APP_PATH/Contents"
 BIN="$PWD/MacOS/Psychonauts"
-echo "[psycoopdx] Launching native macOS Psychonauts ($BIN) with libpsycoopdx.dylib..."
+echo "[multiplayer] Launching native macOS Psychonauts ($BIN) with libbraintumbler.dylib..."
 export DYLD_INSERT_LIBRARIES="$DYLIB_PATH"
 exec "$BIN"

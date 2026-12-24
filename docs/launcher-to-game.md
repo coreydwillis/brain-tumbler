@@ -2,7 +2,7 @@
 
 Multiplayer no longer has a launcher window. Opening it starts Psychonauts on its own multiplayer menu (see [In-Game Menu](in-game-menu.md)). This page lists every option the Windows, Linux and macOS launchers had, and where each one is now.
 
-Items marked **Not in the game yet** keep their code in the shared launcher logic (`platforms/windows/launcher/PsyCoopCore.cs`, `launcher/psycoopdx_launcher/core.py` and `network_helpers.py`, `platforms/macos/Sources/LauncherCore`) or in the game's own code, so the game can use it later. Each has an Issue.
+Items marked **Not in the game yet** keep their code in the shared launcher logic (`platforms/windows/launcher/MultiplayerCore.cs`, `launcher/brain_tumbler_multiplayer/core.py` and `network_helpers.py`, `platforms/macos/Sources/LauncherCore`) or in the game's own code, so the game can use it later. Each has an Issue.
 
 ## Starting the Game
 
@@ -16,8 +16,8 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Update check and install | Brain Tumbler checks and installs updates, and they include multiplayer |
 | Discord Join (friend presses Join while the game is closed) | The starter reads the invite from Discord and the game joins it from the menu |
 | Discord Join, or opening an invite, while the game is already running | The game leaves what it was in and joins from the menu. See [Discord Invites](discord.md) |
-| Opening a `psycoop://` link or `--join` | The game joins it from the menu |
-| Open Logs Folder, Open Network Log | Brain Tumbler: Menu > Open Multiplayer Logs. The log is `psycoopdx.log` in the game folder on Windows, `~/.local/share/psycoopdx` on Linux and `~/Library/Logs` on macOS |
+| Opening a `braintumbler://` link or `--join` | The game joins it from the menu |
+| Open Logs Folder, Open Network Log | Brain Tumbler: Menu > Open Multiplayer Logs. The log is `brain-tumbler.log` in the game folder on Windows, `~/.local/share/brain-tumbler-multiplayer` on Linux and `~/Library/Logs` on macOS |
 | Appearance (light or dark window) | Not needed without a window |
 
 ## Host
@@ -29,7 +29,7 @@ Brain Tumbler's [Hosting tab](hosting-setups.md) has these too. In the game, eve
 | Game Mode | Host > Mode |
 | Starting World (and its category) | Host > Start In |
 | Story Co-op (keep cutscenes) | Host > Story Cutscenes |
-| Online (PsyNet) or LAN / Direct IP | Host > Who Can Join. The starter carries the old choice into the first start (`play_online`, `PSYCOOP_PLAY_ONLINE`) |
+| Online (PsyNet) or LAN / Direct IP | Host > Who Can Join. The starter carries the old choice into the first start (`play_online`, `BRAIN_TUMBLER_PLAY_ONLINE`) |
 | List Publicly in Online Browser | Host > Who Can Join: Anyone Online |
 | Lobby Name | Host > Room Name |
 | Lobby Password | Host > Password |
@@ -68,6 +68,6 @@ Brain Tumbler's [Hosting tab](hosting-setups.md) has these too. In the game, eve
 | Discord status and Join buttons | Options |
 | Custom PsyNet Server, Recent Relays | Options > PsyNet Server, with the last five. One saved in the old launcher isn't used |
 | Test relay latency | Options > PsyNet Server shows each one's ping |
-| Start Local Relay | Not needed for LAN games. `psycoop_relay` runs one by hand |
+| Start Local Relay | Not needed for LAN games. `brain_tumbler_relay` runs one by hand |
 | Open Lua Mods Folder | Brain Tumbler: Menu > Open Multiplayer Mods Folder. `/mods` and `/reloadmods` in a game |
 | Guide page | Help, on every main panel and in the F2 menu |

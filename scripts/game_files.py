@@ -348,7 +348,7 @@ def write_reference(game, out):
          f"All {len(functions)} functions registered by the Windows GOG game. Arguments in `[]` are optional. Types come from the "
          "checks in the game's code: `value` means the type wasn't clear, and `(...)` means no argument check was found. "
          "Results list what a function can return. Being listed doesn't mean it has been tried: "
-         "[Game Internals](../game-internals.md) lists the ones psycoopdx relies on.",
+         "[Game Internals](../game-internals.md) lists the ones multiplayer relies on.",
          ["```text", *(signature(n, i) for n, i in sorted(functions.items(), key=lambda x: x[0].lower())), "```"])
 
     classes = {}
@@ -380,7 +380,7 @@ def write_reference(game, out):
             lines.append(f"\n## `{folder}/`\n")
             lines += [f"- {where}: {', '.join(leaves)}" for where, leaves in sorted(by_level.items())]
         save(file, title, f"What each level's `{ending}` pack contains. A file that isn't in the current level's pack, "
-             "or marked `always`, can't be loaded there unless psycoopdx has put it on disk first."
+             "or marked `always`, can't be loaded there unless multiplayer has put it on disk first."
              + (" A path can also be listed because a script in the pack mentions it, so check for `LoadMesh` returning nil." if ending == ".ppf" else ""), lines)
 
     package = game.package()

@@ -119,9 +119,9 @@ The launcher windows made portraits for their character picker from the player's
 
 | System | File | Cache folder |
 | :--- | :--- | :--- |
-| Linux | `launcher/psycoopdx_launcher/portraits.py` | `~/.cache/psycoopdx/portraits` |
-| Windows | Removed (was `platforms/windows/launcher/PortraitExtractor.cs`) | `%LOCALAPPDATA%\PsyCoopDX\portraits` |
-| macOS | `platforms/macos/Sources/LauncherCore/Portraits.swift` | `~/Library/Caches/psycoopdx/portraits` |
+| Linux | `launcher/brain_tumbler_multiplayer/portraits.py` | `~/.cache/brain-tumbler-multiplayer/portraits` |
+| Windows | Removed (was `platforms/windows/launcher/PortraitExtractor.cs`) | `%LOCALAPPDATA%\BrainTumblerMultiplayer\portraits` |
+| macOS | `platforms/macos/Sources/LauncherCore/Portraits.swift` | `~/Library/Caches/BrainTumblerMultiplayer/portraits` |
 
 A character's source decides how its portrait is made:
 
@@ -161,7 +161,7 @@ When a character has no fitting animation, `src/mods/character_asset_cache.h` ca
 - `kRetargets` converts another character's animation to this skeleton.
 - `kMerges` completes an animation that covers only part of the body, such as a nod, with the character's idle animation.
 
-Raise the number in the `.psycoopdx_cache_v19` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
+Raise the number in the `.brain_tumbler_cache_v19` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
 
 ## Sounds and Voice Lines
 

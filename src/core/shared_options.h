@@ -14,7 +14,7 @@ namespace psycoop {
 
 struct SharedOption {
     const char* label;
-    const char* key;     // the psycoopdx.ini key, also used to sync it
+    const char* key;     // the brain-tumbler.ini key, also used to sync it
     const char* tweak;   // the name in tweaks.lua
     const char* command; // the chat command
     const char* help;

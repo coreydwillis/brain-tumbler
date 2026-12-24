@@ -275,7 +275,7 @@ std::string build_discord_join_secret(const std::string& relay_host, std::uint16
                                       const std::string& room_code, const std::string& fingerprint,
                                       const std::string& password) {
     if (relay_port == 0 || !valid_hostname(relay_host) || !valid_room_code(room_code)) return {};
-    std::string secret = "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
+    std::string secret = "braintumbler://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
     // The part after # lets the friend's game check it reached this host and not a stand-in
     if (!fingerprint.empty() || !password.empty()) secret += "#" + fingerprint;
     if (!password.empty()) secret += "." + encode_invite_password(password);
@@ -291,12 +291,12 @@ std::string build_discord_party_id() {
     std::string seed;
     for (int i = 0; i < 8; ++i) seed += std::to_string(rd()) + ":";
     seed += std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    return "psy-" + sha256_hex("psycoopdx-discord-party:" + seed).substr(0, 32);
+    return "psy-" + sha256_hex("brain-tumbler-multiplayer-discord-party:" + seed).substr(0, 32);
 }
 
 std::string discord_room_party_id(const std::string& room, const std::string& host_fingerprint) {
     // The fingerprint is far too long to guess, so this doesn't give the room code away
-    return "psy-" + sha256_hex("psycoopdx-discord-room:" + host_fingerprint + ":" + room).substr(0, 32);
+    return "psy-" + sha256_hex("brain-tumbler-multiplayer-discord-room:" + host_fingerprint + ":" + room).substr(0, 32);
 }
 
 std::string build_discord_handshake_json(const std::string& app_id) {
@@ -368,7 +368,7 @@ std::string json_string_value(const std::string& json, const std::string& key) {
 std::string discord_join_invite_from_event(const std::string& json) {
     if (json_string_value(json, "cmd") != "DISPATCH" || json_string_value(json, "evt") != "ACTIVITY_JOIN") return {};
     const std::string secret = json_string_value(json, "secret");
-    if (secret.size() > kMaxDiscordSecretBytes || secret.rfind("psycoop://", 0) != 0) return {};
+    if (secret.size() > kMaxDiscordSecretBytes || secret.rfind("braintumbler://", 0) != 0) return {};
     return secret;
 }
 
@@ -647,7 +647,7 @@ void DiscordPresence::worker_loop(const std::string& app_id) {
                 break;
             } else if (op == DiscordOpcode::Frame && !ready && json.find("\"READY\"") != std::string::npos) {
                 ready = true;
-                // Without this, Discord starts PsyCoopDX again instead of telling the running game
+                // Without this, Discord starts multiplayer again instead of telling the running game
                 sock.write_all(encode_discord_frame(DiscordOpcode::Frame, build_discord_subscribe_join_json("join")));
             } else if (op == DiscordOpcode::Frame && ready) {
                 if (std::string invite = discord_join_invite_from_event(json); !invite.empty()) {

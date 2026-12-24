@@ -1,9 +1,9 @@
-// Clean-room runtime character portrait extractor for psycoopdx on macOS.
+// Clean-room runtime character portrait extractor for multiplayer on macOS.
 // Reads official in-game character sayline head textures (textures/ui/sayline heads/*.dds)
 // from the user's own locally installed Psychonauts.app WorkResource/PCLevelPackFiles/*.ppf
-// archives and caches decoded PNGs in ~/Library/Caches/psycoopdx/portraits/.
+// archives and caches decoded PNGs in ~/Library/Caches/BrainTumblerMultiplayer/portraits/.
 //
-// No copyrighted game assets are shipped or stored in the psycoopdx repository.
+// No copyrighted game assets are shipped or stored in the multiplayer repository.
 
 import Foundation
 import CoreGraphics
@@ -16,10 +16,10 @@ public enum CharacterPortraitExtractor {
     public static var defaultCacheDirectory: URL {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches", isDirectory: true)
-        return base.appendingPathComponent("psycoopdx/portraits", isDirectory: true)
+        return base.appendingPathComponent("BrainTumblerMultiplayer/portraits", isDirectory: true)
     }
 
-    // Mapping from psycoopdx character id -> (preferred .ppf filenames, sayline .dds basename)
+    // Mapping from multiplayer character id -> (preferred .ppf filenames, sayline .dds basename)
     public static let sources: [String: (ppfs: [String], dds: String)] = [
         "raz":          (["ASCO.ppf", "CAMA.ppf"], "raz.dds"),
         "lili":         (["ASLB.ppf", "CAMA.ppf"], "lili.dds"),
@@ -211,7 +211,7 @@ public enum CharacterPortraitExtractor {
         // bundle layout (Steam, GOG, Humble, MacLevelPackFiles, Resources/Data, etc.) is found.
         var scanRoots: [URL] = [gameAppURL]
         if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            let cloneApp = support.appendingPathComponent("psycoopdx/Psychonauts.app", isDirectory: true)
+            let cloneApp = support.appendingPathComponent("BrainTumblerMultiplayer/Psychonauts.app", isDirectory: true)
             if fm.fileExists(atPath: cloneApp.path) && cloneApp.standardizedFileURL != gameAppURL.standardizedFileURL {
                 scanRoots.append(cloneApp)
             }
@@ -275,7 +275,7 @@ public enum CharacterPortraitExtractor {
         let fm = FileManager.default
         let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
         try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
-        let logURL = logsDir.appendingPathComponent("psycoopdx-launcher.log")
+        let logURL = logsDir.appendingPathComponent("brain-tumbler-multiplayer.log")
         let entry = "\(ISO8601DateFormatter().string(from: Date())) [portraits] \(line)\n"
         if let data = entry.data(using: .utf8) {
             if fm.fileExists(atPath: logURL.path), let handle = try? FileHandle(forWritingTo: logURL) {

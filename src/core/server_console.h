@@ -1,6 +1,6 @@
 #pragma once
 
-// Console for a dedicated server. psycoopdx-server drops each line an admin types into a spool
+// Console for a dedicated server. brain-tumbler-server drops each line an admin types into a spool
 // folder; the game picks the files up twice a second and runs them as if the host had typed them
 // in chat (so /kick, /mode, /playlist and the rest work with no one at the keyboard). Plain text
 // goes out as a chat message from the server. Every few seconds the game writes status.json there,

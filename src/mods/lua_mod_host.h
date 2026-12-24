@@ -1,6 +1,6 @@
 #pragma once
 
-// Sandboxed embedded Lua 5.4 Mod API runtime for psycoopdx (Roadmap #3).
+// Sandboxed embedded Lua 5.4 Mod API runtime for multiplayer (Roadmap #3).
 // Exposes sm64coopdx-inspired globals (gGlobalSyncTable, gPlayerSyncTable,
 // gNetworkPlayers, HOOK_*, hook_event, hook_chat_command, network_is_server,
 // psy_chat_local, psy_chat_broadcast, psy_play_sound, psy_warp_level,

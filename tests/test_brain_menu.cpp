@@ -245,14 +245,14 @@ void test_join_text() {
     PSY_CHECK(t && t->room_code.empty() && t->port == 28000);
     t = at("psy-c0a8-0114-6c81");
     PSY_CHECK(t && t->host == "192.168.1.20" && t->port == 27777);
-    t = at("psycoop://play.example.com:4000/CAMP-482/");
+    t = at("braintumbler://play.example.com:4000/CAMP-482/");
     PSY_CHECK(t && t->room_code == "CAMP-482" && t->host == "play.example.com" && t->port == 4000);
-    t = at("Join my PsyCoopDX room. Paste this in Join Game: PSYCOOP://relay.example.com/my-room#ABCD-EFGH-JKMN-PQRS");
+    t = at("Join my Brain Tumbler room. Paste this in Join Game: BRAINTUMBLER://relay.example.com/my-room#ABCD-EFGH-JKMN-PQRS");
     PSY_CHECK(t && t->room_code == "my-room" && t->port == 27779 && t->fingerprint == "ABCDEFGHJKMNPQRS");
     for (const char* bad : {"", "   ", "1234", "a", "bad room", "1.2.3.4:0", "1.2.3.4:99999", "1.2.3.4:x", "PSY-12",
                             "PSY-c0a8-0114-0000", "@host", "CAMP-482@", "CAMP-482@host#short", "host/path.com", "a|b.com",
-                            "psycoop://", "psycoop://host.com", "psycoop://host.com/", "psycoop://host.com/1234",
-                            "psycoop://bad host/CAMP-482"}) {
+                            "braintumbler://", "braintumbler://host.com", "braintumbler://host.com/", "braintumbler://host.com/1234",
+                            "braintumbler://bad host/CAMP-482"}) {
         PSY_CHECK(!at(bad));
     }
     PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
@@ -263,7 +263,7 @@ void test_join_text() {
 void test_invite_with_password() {
     const std::string fp = "ABCDEFGHJKMNPQRS";
     const std::string pw = "." + encode_invite_password("camp #1");
-    for (const std::string& text : {"psycoop://psynet.example.com:4000/CAMP-482#" + fp + pw, "CAMP-482@psynet.example.com:4000#" + fp + pw}) {
+    for (const std::string& text : {"braintumbler://psynet.example.com:4000/CAMP-482#" + fp + pw, "CAMP-482@psynet.example.com:4000#" + fp + pw}) {
         const auto t = parse_join_target(text, "", 0);
         PSY_CHECK(t && t->room_code == "CAMP-482" && t->port == 4000 && t->fingerprint == fp && t->password == "camp #1");
     }
@@ -277,7 +277,7 @@ void test_invite_with_password() {
 
     // The invite's password is used to join, and the player isn't asked
     Player p(base_config(27971));
-    p.menu.request_join("psycoop://127.0.0.1:9/CAMP-482#" + fp + pw);
+    p.menu.request_join("braintumbler://127.0.0.1:9/CAMP-482#" + fp + pw);
     p.frames(3);
     PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.started[0].lobby_password == "camp #1");
 }
@@ -801,7 +801,7 @@ void test_hangout_rules_at_start() {
         PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
     }
 
-    // Stepping past Free-Roam keeps the host's own rules, and rules set in psycoopdx.ini stay set in it
+    // Stepping past Free-Roam keeps the host's own rules, and rules set in brain-tumbler.ini stay set in it
     for (const bool from_ini : {false, true}) {
         CoopConfig own = base_config(27967);
         own.gamemode = "coop";
@@ -998,7 +998,7 @@ void test_save_slots() {
         PSY_CHECK(has_story("slot1") && has_story("slot2"));
         press_x(p);
         PSY_CHECK(!has_story("slot1") && has_story("slot2") && p.list.items[0] == "Slot 1: Empty" &&
-                  std::filesystem::exists(dir / "slot1-erased.psycoop"));
+                  std::filesystem::exists(dir / "slot1-erased.save"));
         p.press(&OverlayKeySnapshot::escape);
         PSY_CHECK(p.list.title == "HOST A GAME" && p.list.selected_index == 0);
         p.press(&OverlayKeySnapshot::enter);
@@ -1075,7 +1075,7 @@ void test_hosting_setup() {
     write(given, head + "\"who_can_join\": \"network\"}");
     const std::string settings = (dir / "menu.ini").string();
     cfg.hosting_file = given;
-    setenv("PSYCOOP_HOST_PASSWORD", "CANARY-7731", 1);
+    setenv("BRAIN_TUMBLER_HOST_PASSWORD", "CANARY-7731", 1);
     {
         Player p(cfg, 1, settings, "", saved);
         p.frames(3);
@@ -1090,7 +1090,7 @@ void test_hosting_setup() {
             p.press(&OverlayKeySnapshot::down);
         }
     }
-    unsetenv("PSYCOOP_HOST_PASSWORD");
+    unsetenv("BRAIN_TUMBLER_HOST_PASSWORD");
     for (const std::string& path : {saved, settings}) {
         std::ifstream in(path);
         const std::string text((std::istreambuf_iterator<char>(in)), {});
@@ -1126,7 +1126,7 @@ void test_join_from_invite() {
     CoopConfig cfg = base_config(27966);
     cfg.relay_host = "127.0.0.1";
     cfg.relay_port = 27779;
-    cfg.join_invite = "psycoop://127.0.0.1:27966/CAMP-482";
+    cfg.join_invite = "braintumbler://127.0.0.1:27966/CAMP-482";
     Player p(cfg);
     p.frames(5);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "client" && p.started[0].room_code == "CAMP-482" &&
@@ -1142,7 +1142,7 @@ void test_join_from_invite() {
     q.frames(5);
     PSY_CHECK(q.started.empty());
     PSY_CHECK(std::find(q.game.hud.begin(), q.game.hud.end(),
-                        "[psycoopdx] Couldn't read the invite Brain Tumbler was opened with.") != q.game.hud.end());
+                        "[multiplayer] Couldn't read the invite Brain Tumbler was opened with.") != q.game.hud.end());
 }
 
 void test_join_while_running() {
@@ -1150,7 +1150,7 @@ void test_join_while_running() {
         return std::any_of(p.game.hud.begin(), p.game.hud.end(),
                            [&](const std::string& s) { return s.find(text) != std::string::npos; });
     };
-    const std::string invite = "psycoop://127.0.0.1:27967/CAMP-482";
+    const std::string invite = "braintumbler://127.0.0.1:27967/CAMP-482";
 
     // On the brain, with a panel open: it closes and the join starts
     Player p(base_config(27968));
@@ -1163,7 +1163,7 @@ void test_join_while_running() {
     p.menu.request_join(invite);
     p.frames(2);
     PSY_CHECK(p.started.size() == 1 && said(p, "already in that room"));
-    p.menu.request_join("psycoop://127.0.0.1:27967/CAMP-483");
+    p.menu.request_join("braintumbler://127.0.0.1:27967/CAMP-483");
     p.frames(2);
     PSY_CHECK(p.started.size() == 2 && p.started[1].room_code == "CAMP-483");
     p.menu.request_join("nonsense!");
@@ -1211,7 +1211,7 @@ void test_join_while_running() {
     host.menu.request_join(invite, true);
     host.frames(2);
     PSY_CHECK(host.net.role() == NetworkRole::Host);
-    const std::string other = "psycoop://127.0.0.1:27967/CAMP-484";
+    const std::string other = "braintumbler://127.0.0.1:27967/CAMP-484";
     host.menu.request_join(other, true);
     for (int i = 0; i < 200; ++i) { // Discord's own message can be 12 seconds behind
         host.frame();
@@ -1253,7 +1253,7 @@ void test_join_while_running() {
     late.frames(3);
     PSY_CHECK(late.started.size() == 1 && late.started[0].room_code == "CAMP-482");
     // A starter asking whether a game is running gets its answer, and nothing else happens
-    leave("psycoop://menu\n");
+    leave("braintumbler://menu\n");
     late.frames(20);
     PSY_CHECK(!std::filesystem::exists(file) && late.started.size() == 1 && !said(late, "Couldn't read"));
     Player r(base_config(27972));
@@ -1323,7 +1323,7 @@ void test_mode_settings() {
 }
 
 void test_private_ip_from_launcher() {
-    set_relay_only(true); // the launcher passed PSYCOOP_RELAY_ONLY=1
+    set_relay_only(true); // the launcher passed BRAIN_TUMBLER_RELAY_ONLY=1
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_private.ini").string();
     {
         FILE* f = std::fopen(file.c_str(), "w");
@@ -1335,7 +1335,7 @@ void test_private_ip_from_launcher() {
     for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.items[5] == "Keep My IP Private" && p.list.shortcuts[5] == "ON");
-    PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
+    PSY_CHECK(std::string(std::getenv("BRAIN_TUMBLER_RELAY_ONLY")) == "1");
     set_relay_only(false);
     std::remove(file.c_str());
 }
@@ -1392,7 +1392,7 @@ void test_options_and_help() {
         for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[5] == "Keep My IP Private");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
+        PSY_CHECK(std::string(std::getenv("BRAIN_TUMBLER_RELAY_ONLY")) == "1");
 
         p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[6] == "Other Players in This Menu" && p.list.shortcuts[6] == "ON");
@@ -1493,7 +1493,7 @@ void test_menu_state() {
 }
 
 void test_players_in_the_menu() {
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     relay.set_control_rate_limit(100000);
     PSY_CHECK(relay.start(0));
     CoopConfig cfg = base_config(27957);
@@ -1584,7 +1584,7 @@ void test_players_in_the_menu() {
 }
 
 void test_join_browser() {
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     relay.set_control_rate_limit(100000);
     PSY_CHECK(relay.start(0));
     CoopConfig cfg = base_config(27956);
@@ -1759,7 +1759,7 @@ void test_mod_modes() {
 }
 
 void test_saved_rooms() {
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     PSY_CHECK(relay.start(0));
     CoopConfig cfg = base_config(27966);
     cfg.relay_host = "127.0.0.1";
@@ -1903,7 +1903,7 @@ void test_room_label() {
 }
 
 void test_online_filter() {
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     PSY_CHECK(relay.start(0));
     CoopConfig cfg = base_config(27964);
     cfg.relay_host = "127.0.0.1";
@@ -2130,7 +2130,7 @@ void test_host_and_join() {
     PSY_CHECK(second.net.role() == NetworkRole::Disconnected && second.game.warped.empty());
     PSY_CHECK(game_modes_reset == 1); // the game modes drop that session's rounds and votes
     PSY_CHECK(std::find(second.game.hud.begin(), second.game.hud.end(),
-                        "[psycoopdx] Left the multiplayer game at the Main Menu") != second.game.hud.end());
+                        "[multiplayer] Left the multiplayer game at the Main Menu") != second.game.hud.end());
     PSY_CHECK(host.net.role() == NetworkRole::Host);
     second.frames(200); // nothing loads the session again
     PSY_CHECK(second.game.warped.empty() && second.net.role() == NetworkRole::Disconnected);
@@ -2162,7 +2162,7 @@ void test_host_and_join() {
     host.frames(4);
     PSY_CHECK(host.net.role() == NetworkRole::Disconnected);
     PSY_CHECK(std::find(host.game.hud.begin(), host.game.hud.end(),
-                        "[psycoopdx] Closed your multiplayer game at the Main Menu") != host.game.hud.end());
+                        "[multiplayer] Closed your multiplayer game at the Main Menu") != host.game.hud.end());
     host.frames(200);
     PSY_CHECK(host.game.warped.empty());
     host.open_advanced();
@@ -2240,7 +2240,7 @@ void test_ui_scale() {
 #ifdef __linux__
 // Copying runs on the game's thread, so a clipboard tool that hangs must not stop the game
 void test_copy_time_limit() {
-    const auto dir = std::filesystem::temp_directory_path() / "psycoopdx-clipboard-test";
+    const auto dir = std::filesystem::temp_directory_path() / "brain-tumbler-multiplayer-clipboard-test";
     std::filesystem::create_directories(dir);
     const auto tool = dir / "wl-copy";
     const auto write_tool = [&](const std::string& body) {
@@ -2279,9 +2279,9 @@ int main() {
     const std::string saves = (std::filesystem::temp_directory_path() / "psycoop_brain_menu_saves").string();
     std::filesystem::remove_all(saves);
 #ifdef _WIN32
-    _putenv_s("PSYCOOP_SAVES_DIR", saves.c_str());
+    _putenv_s("BRAIN_TUMBLER_SAVES_DIR", saves.c_str());
 #else
-    setenv("PSYCOOP_SAVES_DIR", saves.c_str(), 1);
+    setenv("BRAIN_TUMBLER_SAVES_DIR", saves.c_str(), 1);
 #endif
 #ifdef __linux__
     test_copy_time_limit();

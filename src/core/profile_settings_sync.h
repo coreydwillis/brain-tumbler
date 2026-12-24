@@ -1,7 +1,7 @@
 #pragma once
 
 // Cross-platform reader & Lua bridge for Psychonauts user Profile *.ini settings
-// and inherited Psychonauts Launcher modernization overrides.
+// and inherited Brain Tumbler modernization overrides.
 // Ensures mouse camera inversion (InvertCamVert / InvertCamHoriz / InvertFPCam),
 // MouseSensitivity, JoystickDeadzone, SmartCamera, and EnableRumble are respected
 // in multiplayer even when auto-warping directly past the STMU profile select menu.
@@ -167,8 +167,8 @@ inline LoadedProfileSettings load_user_profile_settings(const std::filesystem::p
         parse_profile_ini_file(newest_ini, out);
     }
 
-    // Apply explicit Psychonauts Launcher modernization overrides from environment
-    if (const char* uninv = std::getenv("PSYCOOP_UNINVERT_CAMERA"); uninv && uninv[0] != '\0') {
+    // Apply explicit Brain Tumbler modernization overrides from environment
+    if (const char* uninv = std::getenv("BRAIN_TUMBLER_UNINVERT_CAMERA"); uninv && uninv[0] != '\0') {
         if (parse_profile_bool_str(uninv, false)) {
             out.invert_cam_vert = true;
             out.invert_cam_horiz = true;
@@ -176,7 +176,7 @@ inline LoadedProfileSettings load_user_profile_settings(const std::filesystem::p
             out.has_launcher_override = true;
         }
     }
-    if (const char* dsc = std::getenv("PSYCOOP_DISABLE_SMART_CAMERA"); dsc && dsc[0] != '\0') {
+    if (const char* dsc = std::getenv("BRAIN_TUMBLER_DISABLE_SMART_CAMERA"); dsc && dsc[0] != '\0') {
         if (parse_profile_bool_str(dsc, false)) {
             out.smart_camera = false;
             out.has_launcher_override = true;

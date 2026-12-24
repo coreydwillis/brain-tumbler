@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Compile the Linux starter and run its tests
         run: |
-          python3 -m compileall -q launcher/psycoopdx_launcher
+          python3 -m compileall -q launcher/brain_tumbler_multiplayer
           python3 -m unittest discover -s tests -v
 
   linux-packaging:
@@ -50,7 +50,7 @@ jobs:
           apt-get install -y python3 appstream desktop-file-utils
       - name: Validate desktop integration
         run: |
-          appstreamcli validate --no-net psychonauts-launcher/packaging/*.metainfo.xml
-          desktop-file-validate psychonauts-launcher/packaging/*.desktop
+          appstreamcli validate --no-net brain-tumbler/packaging/*.metainfo.xml
+          desktop-file-validate brain-tumbler/packaging/*.desktop
       - name: The starter's command line works
-        run: cd launcher && python3 -m psycoopdx_launcher --help
+        run: cd launcher && python3 -m brain_tumbler_multiplayer --help

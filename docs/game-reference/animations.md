@@ -1,6 +1,6 @@
 # Animations
 
-What each level's `.apf` pack contains. A file that isn't in the current level's pack, or marked `always`, can't be loaded there unless psycoopdx has put it on disk first.
+What each level's `.apf` pack contains. A file that isn't in the current level's pack, or marked `always`, can't be loaded there unless multiplayer has put it on disk first.
 
 Built by `python scripts/game_files.py reference` from an installed game. Names only, no game content.
 

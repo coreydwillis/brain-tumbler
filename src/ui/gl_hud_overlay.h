@@ -1235,7 +1235,7 @@ public:
             first_render_recorded_ = true;
             const unsigned err = glGetError_ ? glGetError_() : 0;
             first_render_diag_ =
-                "[psycoopdx] GlHudOverlay active (viewport=" + std::to_string(vp[2]) + "x" +
+                "[multiplayer] GlHudOverlay active (viewport=" + std::to_string(vp[2]) + "x" +
                 std::to_string(vp[3]) + ", prev_glsl=" + std::to_string(prev_prog) +
                 ", arb_vp=" + (prev_arb_vp ? "1" : "0") +
                 ", arb_fp=" + (prev_arb_fp ? "1" : "0") +

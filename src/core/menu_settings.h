@@ -2,7 +2,7 @@
 
 // What the in-game menu remembers between launches: the player's name and character, the last
 // Host choices and the Options. Kept in a small file of its own in the player's settings folder, so it works when
-// the game folder can't be written and doesn't touch the launcher's psycoopdx.ini.
+// the game folder can't be written and doesn't touch the launcher's brain-tumbler.ini.
 // See "Saved Choices" in docs/in-game-menu.md.
 
 #include "core/config.h"
@@ -18,7 +18,7 @@
 
 namespace psycoop {
 
-// The choices the menu saves. Everything else still comes from psycoopdx.ini or the launcher.
+// The choices the menu saves. Everything else still comes from brain-tumbler.ini or the launcher.
 struct MenuChoices {
     std::string player_name;
     std::string character;
@@ -37,7 +37,7 @@ struct MenuChoices {
     std::vector<std::string> favorite_rooms;
     std::vector<std::string> recent_servers;
     std::vector<std::string> recent_characters;
-    // Host rules, as psycoopdx.ini keys and values. BrainMenu checks each one when reading.
+    // Host rules, as brain-tumbler.ini keys and values. BrainMenu checks each one when reading.
     std::vector<std::pair<std::string, std::string>> rules;
 };
 
@@ -48,12 +48,12 @@ inline std::string menu_settings_dir() {
     namespace fs = std::filesystem;
     fs::path dir;
 #if defined(_WIN32)
-    if (const char* appdata = std::getenv("APPDATA")) dir = fs::path(appdata) / "PsyCoopDX";
+    if (const char* appdata = std::getenv("APPDATA")) dir = fs::path(appdata) / "BrainTumblerMultiplayer";
 #elif defined(__APPLE__)
-    if (const char* home = std::getenv("HOME")) dir = fs::path(home) / "Library" / "Application Support" / "PsyCoopDX";
+    if (const char* home = std::getenv("HOME")) dir = fs::path(home) / "Library" / "Application Support" / "BrainTumblerMultiplayer";
 #else
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) dir = fs::path(xdg) / "psycoopdx";
-    else if (const char* home = std::getenv("HOME")) dir = fs::path(home) / ".config" / "psycoopdx";
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) dir = fs::path(xdg) / "brain-tumbler-multiplayer";
+    else if (const char* home = std::getenv("HOME")) dir = fs::path(home) / ".config" / "brain-tumbler-multiplayer";
 #endif
     return dir.empty() ? std::string() : dir.string();
 }
@@ -162,7 +162,7 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
     {
         std::ofstream out(tmp, std::ios::trunc);
         if (!out.is_open()) return false;
-        out << "# Written by the PsyCoopDX in-game menu\n"
+        out << "# Written by the multiplayer in-game menu\n"
             << "name = " << clean_menu_text(c.player_name, 32) << "\n"
             << "character = " << clean_menu_text(c.character, 48) << "\n"
             << "gamemode = " << clean_menu_text(c.gamemode, 48) << "\n"
@@ -227,9 +227,9 @@ inline bool parse_menu_host_port(const std::string& text, std::string& host, std
 // PsyNet reads this when it connects, so setting it here covers sessions started from the menu
 inline void set_relay_only(bool on) {
 #if defined(_WIN32)
-    _putenv_s("PSYCOOP_RELAY_ONLY", on ? "1" : "0");
+    _putenv_s("BRAIN_TUMBLER_RELAY_ONLY", on ? "1" : "0");
 #else
-    setenv("PSYCOOP_RELAY_ONLY", on ? "1" : "0", 1);
+    setenv("BRAIN_TUMBLER_RELAY_ONLY", on ? "1" : "0", 1);
 #endif
 }
 

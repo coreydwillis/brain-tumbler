@@ -13,4 +13,4 @@ Instead, please report them privately using **GitHub Security Advisories** (`Sec
 Include:
 - Affected version (such as `v1.7.0`) and OS (Linux / macOS / Windows)
 - Steps to reproduce or a minimal packet/config sample
-- Any relevant logs (`psycoopdx.log`, `psycoopdx-launcher.log`, `game.log`)
+- Any relevant logs (`brain-tumbler.log`, `brain-tumbler-multiplayer.log`, `game.log`)

@@ -5,7 +5,7 @@ import XCTest
 final class RecompEngineTests: XCTestCase {
     private func makeTempDir() throws -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("psycoopdx-recomp-test-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("brain-tumbler-multiplayer-recomp-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url

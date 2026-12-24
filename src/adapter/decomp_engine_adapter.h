@@ -15,7 +15,7 @@
 namespace psycoop {
 
 // Phase 2 native integration hook table for DrDecki/psychonauts-decomp (#6).
-// Allows linking psycoopdx_core directly into a native 64-bit Linux, Apple Silicon macOS,
+// Allows linking brain_tumbler_core directly into a native 64-bit Linux, Apple Silicon macOS,
 // or 64-bit Windows build of Psychonauts with zero runtime injection (no LD_PRELOAD,
 // DYLD_INSERT_LIBRARIES, or dinput8.dll proxy).
 struct DecompEngineHooks {

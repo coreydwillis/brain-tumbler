@@ -1,6 +1,6 @@
 # Multiplayer Architecture & Mechanics
 
-`psycoopdx` adapts the core multiplayer model of `sm64coopdx` to *Psychonauts* (2005).
+Brain Tumbler adapts the core multiplayer model of `sm64coopdx` to *Psychonauts* (2005).
 
 ## Independent Levels
 Players are **not** tethered to the same map:
@@ -23,7 +23,7 @@ Even when players split up across different Mental Worlds, `SavedProgression` de
 - Collected Camper Brains (19) & Scavenger Hunt Items (16)
 
 ## Sync Tables & Late Joiners
-`psycoopdx` provides `gGlobalSyncTable` (lobby-wide key-value state) and `gPlayerSyncTable[i]` (per-player key-value state), modeled directly on `sm64coopdx`:
+Brain Tumbler provides `gGlobalSyncTable` (lobby-wide key-value state) and `gPlayerSyncTable[i]` (per-player key-value state), modeled directly on `sm64coopdx`:
 - Changes replicate automatically with revision-based conflict resolution.
 - Late-joining clients automatically receive a full snapshot of both tables upon handshake.
 - Dropped peers are detected via 1 Hz `KeepAlive` messages and removed after 5 seconds.

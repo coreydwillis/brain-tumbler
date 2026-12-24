@@ -21,16 +21,16 @@ Run the multiplayer starter inside Brain Tumbler with `--server`.
 Windows, in PowerShell or a shortcut:
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\Brain Tumbler\multiplayer\PsyCoopDX.exe" --server
+& "$env:LOCALAPPDATA\Programs\Brain Tumbler\multiplayer\BrainTumblerMultiplayer.exe" --server
 ```
 
 macOS, in Terminal:
 
 ```sh
-"/Applications/Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --server
+"/Applications/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents/MacOS/BrainTumblerMultiplayer" --server
 ```
 
-The first start writes a `server.ini` with normal settings and starts the server with them. Change it and start the server again to use your own. It's in `%APPDATA%\PsyCoopDX` on Windows and `~/Library/Application Support/PsyCoopDX` on macOS. To keep it somewhere else, put its path after `--server`.
+The first start writes a `server.ini` with normal settings and starts the server with them. Change it and start the server again to use your own. It's in `%APPDATA%\BrainTumblerMultiplayer` on Windows and `~/Library/Application Support/BrainTumblerMultiplayer` on macOS. To keep it somewhere else, put its path after `--server`.
 
 - It uses the game folder you chose in Brain Tumbler. Set `game_dir` in `server.ini`, or add `--game-dir`, to use another. On macOS it needs the macOS version of the game.
 - The game opens in a window, because Psychonauts can't run without one there. The room shows in the online list, and `/invite` in the game's chat copies an invite.
@@ -40,29 +40,29 @@ The first start writes a `server.ini` with normal settings and starts the server
 
 The settings are the ones [below](#settings), except `headless`. The room code it makes is kept in `server-room-code.txt`, next to `server.ini`.
 
-On a desktop Linux PC, use `psycoopdx-server` as described next.
+On a desktop Linux PC, use `brain-tumbler-server` as described next.
 
 ## On a Linux server, with no monitor
 
-`psycoopdx-server` comes with the Linux packages. It needs the native Linux build of Psychonauts (GOG or Steam) and, on a machine without a display, `Xvfb` (Debian/Ubuntu: `sudo apt install xvfb`).
+`brain-tumbler-server` comes with the Linux packages. It needs the native Linux build of Psychonauts (GOG or Steam) and, on a machine without a display, `Xvfb` (Debian/Ubuntu: `sudo apt install xvfb`).
 
 ```sh
-mkdir -p ~/.config/psycoopdx
-cp deploy/dedicated/server.ini.example ~/.config/psycoopdx/server.ini   # from the psycoopdx source
-psycoopdx-server --config ~/.config/psycoopdx/server.ini
+mkdir -p ~/.config/brain-tumbler-multiplayer
+cp deploy/dedicated/server.ini.example ~/.config/brain-tumbler-multiplayer/server.ini   # from the brain-tumbler-multiplayer source
+brain-tumbler-server --config ~/.config/brain-tumbler-multiplayer/server.ini
 ```
 
 It prints the invite to share, then who joins and leaves. It starts the game on a virtual screen with sound off, restarts it if it crashes, and stops it cleanly on Ctrl+C or `systemctl stop`.
 
 At the prompt, or from another terminal:
 
-- `psycoopdx-server --send "/mode hide_and_seek"` runs a host command.
-- `psycoopdx-server --send "Server restarts in 5 minutes"` sends a chat message from the server.
-- `psycoopdx-server --status` shows who's playing, and an invite that also checks your friends reached this server. That invite stops working when the server restarts. The one printed at startup keeps working.
+- `brain-tumbler-server --send "/mode hide_and_seek"` runs a host command.
+- `brain-tumbler-server --send "Server restarts in 5 minutes"` sends a chat message from the server.
+- `brain-tumbler-server --status` shows who's playing, and an invite that also checks your friends reached this server. That invite stops working when the server restarts. The one printed at startup keeps working.
 
 Every host command from the [Host Admin Guide](server-admin-guide.md) works this way. Only the Linux user that runs the server can send commands; they go through a folder in that user's data directory.
 
-To run it in the background and start it at boot, use the systemd user service in `deploy/dedicated/psycoopdx-server.service` (instructions are at the top of the file).
+To run it in the background and start it at boot, use the systemd user service in `deploy/dedicated/brain-tumbler-server.service` (instructions are at the top of the file).
 
 ### Settings
 
@@ -72,7 +72,7 @@ All settings go in `server.ini` (see `deploy/dedicated/server.ini.example`). The
 - `directory`: the PsyNet server to list on. Empty means LAN / direct IP only.
 - `room_code`: leave empty, and the server makes a hard-to-guess code once and keeps it, so your invite never changes.
 - `hosting`: a [hosting setup](#use-a-hosting-setup) to use.
-- `[rules]`: any host setting by its `psycoopdx.ini` name, such as `friendly_fire = true` or `round_time_sec = 240`.
+- `[rules]`: any host setting by its `brain-tumbler.ini` name, such as `friendly_fire = true` or `round_time_sec = 240`.
 
 Nobody on the server can press start, so rounds start by themselves with 2 players, and there are 30 seconds between them. `auto_start_players` and `round_break_sec` under `[rules]` change that.
 
@@ -87,4 +87,4 @@ Choose the room and rules on Brain Tumbler's **Hosting** tab, export them, and n
 hosting = my-setup.json
 ```
 
-The path starts from `server.ini`'s folder. Where both have a setting, the hosting setup wins. On Linux, `psycoopdx-server --hosting my-setup.json` works without a `server.ini`, and the other command-line flags override the setup. See [Hosting Setups](hosting-setups.md) for the file.
+The path starts from `server.ini`'s folder. Where both have a setting, the hosting setup wins. On Linux, `brain-tumbler-server --hosting my-setup.json` works without a `server.ini`, and the other command-line flags override the setup. See [Hosting Setups](hosting-setups.md) for the file.

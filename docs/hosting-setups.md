@@ -46,11 +46,11 @@ The game and the Hosting tab remember the same last setup, so a change in one sh
 | `password` | Up to 64 bytes. Only in files that were exported with it |
 | `invites_include_password` | `true` or `false` |
 | `port` | 1024 to 65535 |
-| `rules` | Any rule by its `psycoopdx.ini` name |
+| `rules` | Any rule by its `brain-tumbler.ini` name |
 
 `coop_save_slot` is `slot1`, `slot2`, `slot3`, `none` to not save, or empty for the story played last.
 
-[hosting-options.json](../psychonauts-launcher/psychonauts_launcher/core/hosting-options.json) lists every mode, world and rule, with its normal value and limits.
+[hosting-options.json](../brain-tumbler/brain_tumbler/core/hosting-options.json) lists every mode, world and rule, with its normal value and limits.
 
 ## Start With a File
 
@@ -58,8 +58,8 @@ The multiplayer starter hosts with a setup when you give it `--host`:
 
 | System | Command |
 | :--- | :--- |
-| Windows | `& "$env:LOCALAPPDATA\Programs\Brain Tumbler\multiplayer\PsyCoopDX.exe" --host setup.json` |
-| macOS | `"/Applications/Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app/Contents/MacOS/PsyCoopDX" --host setup.json` |
-| Linux | `psycoopdx-launcher --host setup.json` |
+| Windows | `& "$env:LOCALAPPDATA\Programs\Brain Tumbler\multiplayer\BrainTumblerMultiplayer.exe" --host setup.json` |
+| macOS | `"/Applications/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents/MacOS/BrainTumblerMultiplayer" --host setup.json` |
+| Linux | `brain-tumbler-multiplayer --host setup.json` |
 
 A [dedicated server](dedicated-server.md#use-a-hosting-setup) can use one too.

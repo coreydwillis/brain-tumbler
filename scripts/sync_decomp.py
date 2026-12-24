@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 Checks each psychonauts-decomp repo in upstream/decomp.lock.json for new commits,
-filters changes relevant to psycoopdx (engine structs, Lua VM glue, entity/animation/level systems),
+filters changes relevant to multiplayer (engine structs, Lua VM glue, entity/animation/level systems),
 and generates a categorized Markdown report for review.
 
 Note: This script only inspects metadata/commit summaries and file paths from
-GitHub's API; it never copies GPLv3 source code into psycoopdx.
+GitHub's API; it never copies GPLv3 source code into multiplayer.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ COMPARE_FILE_LIMIT = 300  # GitHub leaves out changed files past this many
 def github_get(url: str) -> Any:
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "psycoopdx-decomp-watcher",
+        "User-Agent": "brain-tumbler-multiplayer-decomp-watcher",
     }
     token = os.environ.get("GITHUB_TOKEN")
     if token:

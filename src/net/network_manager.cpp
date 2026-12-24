@@ -110,7 +110,7 @@ void announce_progression_milestones(const SavedProgression& before,
                                      EngineAdapter& adapter) {
     if (after.psi_rank > before.psi_rank && before.psi_rank >= 1) {
         adapter.play_sound_cue("RankUpPsi");
-        adapter.show_hud_message("[psycoopdx] " + who + " reached PSI Rank " +
+        adapter.show_hud_message("[multiplayer] " + who + " reached PSI Rank " +
                                  std::to_string(after.psi_rank) + "!");
     }
     const std::uint32_t newly_unlocked = after.unlocked_powers & ~before.unlocked_powers;
@@ -129,7 +129,7 @@ void announce_progression_milestones(const SavedProgression& before,
         for (const auto& p : kPowers) {
             if ((newly_unlocked & p.flag) != 0) {
                 adapter.play_sound_cue("Find_PSI");
-                adapter.show_hud_message("[psycoopdx] " + who + " unlocked " + p.name + "!");
+                adapter.show_hud_message("[multiplayer] " + who + " unlocked " + p.name + "!");
             }
         }
     }
@@ -290,13 +290,13 @@ void CoopNetworkManager::set_unlock_all_powers(bool enabled, EngineAdapter* adap
         if (adapter) {
             adapter->apply_saved_progression(saved_);
             adapter->play_sound_cue("RankUpPsi");
-            adapter->show_hud_message("[psycoopdx] Server Rule: All 8 PSI Powers unlocked for everyone!");
+            adapter->show_hud_message("[multiplayer] Server Rule: All 8 PSI Powers unlocked for everyone!");
         }
         send_chat("All 8 PSI Powers are now UNLOCKED for everyone in the server!");
     } else {
         if (adapter) {
             adapter->play_sound_cue("MenuPopup");
-            adapter->show_hud_message("[psycoopdx] Server Rule: PSI Powers switched back to progression mode.");
+            adapter->show_hud_message("[multiplayer] Server Rule: PSI Powers switched back to progression mode.");
         }
         send_chat("Server Rule: PSI Powers switched back to normal progression mode.");
     }
@@ -322,8 +322,8 @@ void CoopNetworkManager::set_unlock_all_items(bool enabled, EngineAdapter* adapt
         adapter->play_sound_cue(unlock_all_items_ ? "Find_PSI" : "MenuPopup");
         adapter->show_hud_message(
             unlock_all_items_
-                ? "[psycoopdx] Server Rule: All Key Items & Collective Unconscious doors unlocked!"
-                : "[psycoopdx] Server Rule: Key Items switched back to progression mode.");
+                ? "[multiplayer] Server Rule: All Key Items & Collective Unconscious doors unlocked!"
+                : "[multiplayer] Server Rule: Key Items switched back to progression mode.");
     }
     send_chat(unlock_all_items_
                   ? "All Key Items (Brainer, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Bacon) are now UNLOCKED for everyone!"
@@ -346,8 +346,8 @@ void CoopNetworkManager::set_player_collision(bool enabled, EngineAdapter* adapt
         adapter->set_player_collision(player_collision_);
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message(player_collision_
-                                      ? "[psycoopdx] Player Collision: ON (players bump & block each other)"
-                                      : "[psycoopdx] Player Collision: OFF (players pass through each other)");
+                                      ? "[multiplayer] Player Collision: ON (players bump & block each other)"
+                                      : "[multiplayer] Player Collision: OFF (players pass through each other)");
     }
     send_chat(player_collision_ ? "Player-to-Player Collision is now ON!"
                                 : "Player-to-Player Collision is now OFF.");
@@ -369,8 +369,8 @@ void CoopNetworkManager::set_friendly_fire(bool enabled, EngineAdapter* adapter)
         adapter->set_friendly_fire(friendly_fire_);
         adapter->play_sound_cue(friendly_fire_ ? "AlertDefault" : "MenuPopup");
         adapter->show_hud_message(friendly_fire_
-                                      ? "[psycoopdx] Friendly Fire (PvP): ON (melee & PSI powers hurt teammates!)"
-                                      : "[psycoopdx] Friendly Fire (PvP): OFF (teammates cannot damage each other)");
+                                      ? "[multiplayer] Friendly Fire (PvP): ON (melee & PSI powers hurt teammates!)"
+                                      : "[multiplayer] Friendly Fire (PvP): OFF (teammates cannot damage each other)");
     }
     send_chat(friendly_fire_ ? "Friendly Fire (PvP) is now ON! Watch out for punches and PSI Blasts!"
                              : "Friendly Fire (PvP) is now OFF.");
@@ -420,7 +420,7 @@ void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, in
     if (adapter) {
         adapter->set_enemy_difficulty(enemy_damage_pct_, enemy_health_pct_, enemy_speed_pct_);
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -461,7 +461,7 @@ void CoopNetworkManager::set_physics_modifiers(int gravity_pct, int player_speed
     if (adapter) {
         adapter->set_physics_modifiers(gravity_pct_, player_speed_pct_);
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -490,7 +490,7 @@ void CoopNetworkManager::set_player_scale_pct(int scale_pct, EngineAdapter* adap
     if (adapter) {
         adapter->set_player_scale(player_scale_pct_);
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -514,7 +514,7 @@ void CoopNetworkManager::set_one_hit_ko(bool enabled, EngineAdapter* adapter) {
     if (adapter) {
         adapter->set_one_hit_ko(one_hit_ko_);
         adapter->play_sound_cue(one_hit_ko_ ? "AlertDefault" : "MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -537,7 +537,7 @@ void CoopNetworkManager::set_enemies_attack(bool enabled, EngineAdapter* adapter
     if (adapter) {
         adapter->set_enemies_attack(enemies_attack_);
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -560,7 +560,7 @@ void CoopNetworkManager::set_attack_passive_animals(bool enabled, EngineAdapter*
     if (adapter) {
         adapter->set_wildlife_rules(attack_passive_animals_, peaceful_aggressive_animals_);
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -583,7 +583,7 @@ void CoopNetworkManager::set_peaceful_aggressive_animals(bool enabled, EngineAda
     if (adapter) {
         adapter->set_wildlife_rules(attack_passive_animals_, peaceful_aggressive_animals_);
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -606,7 +606,7 @@ void CoopNetworkManager::set_shared_option(std::size_t index, bool enabled, Engi
     if (adapter) {
         adapter->set_shared_tweaks(shared_tweak_list());
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] " + summary);
+        adapter->show_hud_message("[multiplayer] " + summary);
     }
     send_chat(summary);
 }
@@ -653,8 +653,8 @@ void CoopNetworkManager::set_host_migration(bool enabled, EngineAdapter* adapter
     choose_next_host();
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message(host_migration_ ? "[psycoopdx] If you leave, another player becomes the host."
-                                                  : "[psycoopdx] If you leave, the game ends for everyone.");
+        adapter->show_hud_message(host_migration_ ? "[multiplayer] If you leave, another player becomes the host."
+                                                  : "[multiplayer] If you leave, the game ends for everyone.");
     }
 }
 
@@ -669,8 +669,8 @@ void CoopNetworkManager::set_rules_popup(bool enabled, EngineAdapter* adapter) {
     session_.global_sync_table().set("rulesPopup", rules_popup_);
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message(rules_popup_ ? "[psycoopdx] Players see the rules when they join or the rules change."
-                                               : "[psycoopdx] The rules pop-up is off. Players can still read them with /rules.");
+        adapter->show_hud_message(rules_popup_ ? "[multiplayer] Players see the rules when they join or the rules change."
+                                               : "[multiplayer] The rules pop-up is off. Players can still read them with /rules.");
     }
 }
 
@@ -772,7 +772,7 @@ bool CoopNetworkManager::move_to_next_host(EngineAdapter& adapter) {
     handshake_retry_accum_ = 0.0f;
     relay_notfound_warned_ = true;   // the room is gone for a moment, which isn't worth a message
     new_client_nonce();
-    adapter.show_hud_message("[psycoopdx] The host left. Joining " + name + ", who's hosting now...");
+    adapter.show_hud_message("[multiplayer] The host left. Joining " + name + ", who's hosting now...");
     if (relay_enabled_) {
         relay_host_pin_ = key;
         relay_peer_resolved_ = false;
@@ -899,7 +899,7 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     takeover_wait_sec_ = 0.0f;
     next_host_accum_ = 1.0f;
 
-    adapter.show_hud_message("[psycoopdx] The host left, so you're hosting now. The others are joining you.");
+    adapter.show_hud_message("[multiplayer] The host left, so you're hosting now. The others are joining you.");
     if (relay_enabled_) {
         ice_active_ = false;
         relay_registered_ = false;
@@ -930,8 +930,8 @@ void CoopNetworkManager::set_coop_revive(bool enabled, EngineAdapter* adapter) {
         adapter->set_coop_revive(coop_revive_);
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message(coop_revive_
-                                      ? "[psycoopdx] Co-op Psychic Revive: ON (teammates can rescue downed players)"
-                                      : "[psycoopdx] Co-op Psychic Revive: OFF (standard respawn on KO)");
+                                      ? "[multiplayer] Co-op Psychic Revive: ON (teammates can rescue downed players)"
+                                      : "[multiplayer] Co-op Psychic Revive: OFF (standard respawn on KO)");
     }
     send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Walk near downed teammates to rescue them."
                            : "Co-op Psychic Revive is now OFF.");
@@ -953,8 +953,8 @@ void CoopNetworkManager::set_shared_healing(bool enabled, EngineAdapter* adapter
         adapter->set_shared_healing(shared_healing_);
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message(shared_healing_
-                                      ? "[psycoopdx] Shared Co-op Healing: ON (health pickups share +1 HP with nearby teammates)"
-                                      : "[psycoopdx] Shared Co-op Healing: OFF");
+                                      ? "[multiplayer] Shared Co-op Healing: ON (health pickups share +1 HP with nearby teammates)"
+                                      : "[multiplayer] Shared Co-op Healing: OFF");
     }
     send_chat(shared_healing_ ? "Shared Co-op Healing is now ON!"
                               : "Shared Co-op Healing is now OFF.");
@@ -987,8 +987,8 @@ void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapte
         adapter->set_hub_portal_enabled(hub_warp_portal_);
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message(hub_warp_portal_
-                                      ? "[psycoopdx] Hub Psychic Warp Portal ENABLED in Main Campgrounds."
-                                      : "[psycoopdx] Hub Psychic Warp Portal DISABLED.");
+                                      ? "[multiplayer] Hub Psychic Warp Portal ENABLED in Main Campgrounds."
+                                      : "[multiplayer] Hub Psychic Warp Portal DISABLED.");
     }
     send_chat(hub_warp_portal_
                   ? "Host enabled the Hub Psychic Warp Portal in Main Campgrounds!"
@@ -1024,8 +1024,8 @@ void CoopNetworkManager::set_free_roam_override(bool enabled, EngineAdapter* ada
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message(free_roam_override_
-                                      ? "[psycoopdx] Co-op Free-Roam Override ON: All 48 levels & Hub Warp Portal unlocked!"
-                                      : "[psycoopdx] Co-op Gated Mode ON: Areas unlock through normal campaign progression.");
+                                      ? "[multiplayer] Co-op Free-Roam Override ON: All 48 levels & Hub Warp Portal unlocked!"
+                                      : "[multiplayer] Co-op Gated Mode ON: Areas unlock through normal campaign progression.");
     }
     send_chat(free_roam_override_
                   ? "Host unlocked Co-op Free-Roam Override (All 48 levels & Hub Warp Portal enabled)!"
@@ -1077,7 +1077,7 @@ bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent)
     const auto say = [&](bool good, const std::string& message) {
         if (!adapter) return;
         adapter->play_sound_cue(good ? "MenuPopup" : "Negative_no_beep");
-        adapter->show_hud_message("[psycoopdx] " + message);
+        adapter->show_hud_message("[multiplayer] " + message);
     };
     if (role_ != NetworkRole::Host) {
         say(false, "Only the host can save the story.");
@@ -1123,7 +1123,7 @@ void CoopNetworkManager::tell_story_save(StorySave result, EngineAdapter& adapte
 #else
     const std::string how = "F2, Save the Story";
 #endif
-    const auto say = [&](const std::string& message) { adapter.show_hud_message("[psycoopdx] " + message); };
+    const auto say = [&](const std::string& message) { adapter.show_hud_message("[multiplayer] " + message); };
     const std::string slot = CoopSaveStore::slot_name(coop_save_slot_);
     const bool again = result == told_story_save_;
     if (result == StorySave::Saved) {
@@ -1349,7 +1349,7 @@ void CoopNetworkManager::leave_multiplayer(EngineAdapter& adapter) {
         return;
     }
     cleanup_to_main_menu(adapter,
-                         "[psycoopdx] Left multiplayer session - returning to Main Menu",
+                         "[multiplayer] Left multiplayer session - returning to Main Menu",
                          "JournalDown");
 }
 
@@ -1358,8 +1358,8 @@ void CoopNetworkManager::leave_at_main_menu(EngineAdapter& adapter) {
         return;
     }
     cleanup_to_main_menu(adapter,
-                         role_ == NetworkRole::Host ? "[psycoopdx] Closed your multiplayer game at the Main Menu"
-                                                    : "[psycoopdx] Left the multiplayer game at the Main Menu",
+                         role_ == NetworkRole::Host ? "[multiplayer] Closed your multiplayer game at the Main Menu"
+                                                    : "[multiplayer] Left the multiplayer game at the Main Menu",
                          "JournalDown", false);
 }
 
@@ -1404,7 +1404,7 @@ bool CoopNetworkManager::submit_retry_password(const std::string& password, Engi
     password_hash_ = hash_lobby_password(password);
     skip_intro_ = retry_skip_intro_;
     const std::string name = retry_display_name_.empty() ? (local_name_.empty() ? "Player" : local_name_) : retry_display_name_;
-    adapter.show_hud_message("[psycoopdx] Submitting server password and reconnecting...");
+    adapter.show_hud_message("[multiplayer] Submitting server password and reconnecting...");
     if (retry_via_relay_ && !retry_relay_host_.empty() && !retry_room_code_.empty()) {
         return start_client_via_relay(retry_relay_host_, retry_relay_port_, retry_room_code_, name);
     }
@@ -1620,7 +1620,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (role_ == NetworkRole::Client && !relay_peer_resolved_ && !following_host_ && psynet_.pin_mismatch()) {
             last_disconnect_reason_ = "The room's host key doesn't match the invite";
             cleanup_to_main_menu(adapter,
-                                 "[psycoopdx] This room's host doesn't match your invite, so it may not be the game "
+                                 "[multiplayer] This room's host doesn't match your invite, so it may not be the game "
                                  "you were invited to. Not joining.",
                                  "AlertDefault");
             return;
@@ -1630,13 +1630,13 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             relay_peer_resolved_ = true;
             send_handshake_hello();
             adapter.show_hud_message(psynet_.host_verified()
-                ? "[psycoopdx] PsyNet 2 encrypted relay connected (host verified)"
-                : "[psycoopdx] PsyNet 2 encrypted relay connected (host not verified: a full invite with # checks it)");
+                ? "[multiplayer] PsyNet 2 encrypted relay connected (host verified)"
+                : "[multiplayer] PsyNet 2 encrypted relay connected (host not verified: a full invite with # checks it)");
         }
         if (ice_active_ != psynet_.using_ice()) {
             ice_active_ = !ice_active_;
-            adapter.show_hud_message(ice_active_ ? "[psycoopdx] PsyNet 2 ICE connected" :
-                                                   "[psycoopdx] PsyNet 2 using relay fallback");
+            adapter.show_hud_message(ice_active_ ? "[multiplayer] PsyNet 2 ICE connected" :
+                                                   "[multiplayer] PsyNet 2 using relay fallback");
         }
         while (psynet_.poll(dgram)) {
             handle_datagram(dgram,adapter);
@@ -1653,10 +1653,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         scenes_sent_ = scenes_play();
         adapter.set_cutscenes_enabled(scenes_sent_);
         if (role_ == NetworkRole::Host) {
-            adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
+            adapter.show_hud_message("[multiplayer] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
-            if (relay_enabled_) adapter.show_hud_message("[psycoopdx] Connecting to PsyNet 2 room " + relay_room_code_);
-            else adapter.show_hud_message("[psycoopdx] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
+            if (relay_enabled_) adapter.show_hud_message("[multiplayer] Connecting to PsyNet 2 room " + relay_room_code_);
+            else adapter.show_hud_message("[multiplayer] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
         }
     }
     // Keep Client's server rules (cutscenes & unlock_all_powers) synchronized with Host's GlobalSyncTable
@@ -1676,9 +1676,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                         adapter.apply_saved_progression(saved_);
                         adapter.play_sound_cue("RankUpPsi");
                     }
-                    adapter.show_hud_message("[psycoopdx] Server Rule: All 8 PSI Powers unlocked for everyone!");
+                    adapter.show_hud_message("[multiplayer] Server Rule: All 8 PSI Powers unlocked for everyone!");
                 } else {
-                    adapter.show_hud_message("[psycoopdx] Server Rule: PSI Powers set to normal progression.");
+                    adapter.show_hud_message("[multiplayer] Server Rule: PSI Powers set to normal progression.");
                 }
             }
         }
@@ -1773,7 +1773,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             client_joined_host_level_ = true;
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
-            adapter.show_hud_message("[psycoopdx] Joining " + host_name + " in " + host_lvl + "...");
+            adapter.show_hud_message("[multiplayer] Joining " + host_name + " in " + host_lvl + "...");
             stage_story(adapter);
             warp_and_track_level(adapter, host_lvl);
         }
@@ -1789,7 +1789,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             const float before = client_join_wait_sec_;
             client_join_wait_sec_ += dt;
             if (waiting_for_host_level_ && before < 4.0f && client_join_wait_sec_ >= 4.0f) {
-                adapter.show_hud_message("[psycoopdx] Waiting for " + host_name + " to start playing...");
+                adapter.show_hud_message("[multiplayer] Waiting for " + host_name + " to start playing...");
             }
         } else {
             std::string target_lvl = start_level_.empty() ? std::string("CAMA") : start_level_;
@@ -1809,7 +1809,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     start_level_ = target_lvl;
                     set_story_start(StoryStart::Waiting);
                     session_.player_sync_table(local_global_index_).set("ready", false);
-                    adapter.show_hud_message("[psycoopdx] Waiting in " + WorldRegistry::friendly_name(target_lvl) +
+                    adapter.show_hud_message("[multiplayer] Waiting in " + WorldRegistry::friendly_name(target_lvl) +
                                              ". The story starts when everyone is ready.");
                     warp_and_track_level(adapter, target_lvl);
                 }
@@ -1820,9 +1820,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     client_joined_host_level_ = true;
                 }
                 adapter.show_hud_message(loaded_from_save_
-                                             ? ("[psycoopdx] Continuing the story in " + CoopSaveStore::slot_name(coop_save_slot_) + ", from " +
+                                             ? ("[multiplayer] Continuing the story in " + CoopSaveStore::slot_name(coop_save_slot_) + ", from " +
                                                 WorldRegistry::friendly_name(target_lvl) + "...")
-                                             : ("[psycoopdx] Loading " + WorldRegistry::friendly_name(target_lvl) + "..."));
+                                             : ("[multiplayer] Loading " + WorldRegistry::friendly_name(target_lvl) + "..."));
                 stage_story(adapter);
                 warp_and_track_level(adapter, target_lvl);
             } else {
@@ -1843,7 +1843,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 if (move_to_next_host(adapter)) return;
                 last_disconnect_reason_ = "Host disconnected";
                 cleanup_to_main_menu(adapter,
-                                     "[psycoopdx] Host disconnected - returning to Main Menu",
+                                     "[multiplayer] Host disconnected - returning to Main Menu",
                                      "AlertDefault");
                 return;
             }
@@ -1852,7 +1852,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (initial_connect_elapsed_sec_ >= initial_connect_timeout_sec_) {
                 last_disconnect_reason_ = room_busy_ ? "Too many players on your internet connection are in this room"
                                                      : "Connection timed out (host unreachable)";
-                cleanup_to_main_menu(adapter, "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
+                cleanup_to_main_menu(adapter, "[multiplayer] " + last_disconnect_reason_ + " - returning to Main Menu",
                                      "AlertDefault");
                 return;
             }
@@ -1882,7 +1882,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (takeover_wait_sec_ >= kTakeoverRegisterSec) {
             // The last host is still there, so it was this player's connection that failed.
             last_disconnect_reason_ = "Lost connection to the host";
-            cleanup_to_main_menu(adapter, "[psycoopdx] Lost connection to the host - returning to Main Menu", "AlertDefault");
+            cleanup_to_main_menu(adapter, "[multiplayer] Lost connection to the host - returning to Main Menu", "AlertDefault");
             return;
         }
     }
@@ -1925,7 +1925,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             handshake_retry_accum_ = 0.0f;
             new_client_nonce();
             adapter.play_sound_cue("AlertDefault");
-            adapter.show_hud_message("[psycoopdx] Lost connection to host - reconnecting (returning to menu in " +
+            adapter.show_hud_message("[multiplayer] Lost connection to host - reconnecting (returning to menu in " +
                                      std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
             if (relay_enabled_) {
                 relay_peer_resolved_ = false;
@@ -2022,7 +2022,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 }
             }
             if (!present_mates.empty()) {
-                adapter.show_hud_message("[psycoopdx] Entered " + WorldRegistry::friendly_name(current_level) +
+                adapter.show_hud_message("[multiplayer] Entered " + WorldRegistry::friendly_name(current_level) +
                                          " (with " + present_mates + ")");
             }
         }
@@ -2323,7 +2323,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             }
             if (fallback != 0xFF) {
                 spectate_target_slot_ = fallback;
-                adapter.show_hud_message("[psycoopdx] Spectating " + players[fallback].display_name + ".");
+                adapter.show_hud_message("[multiplayer] Spectating " + players[fallback].display_name + ".");
             } else {
                 stop_spectate(&adapter, true);
             }
@@ -2378,7 +2378,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             dest.y += 25.0f;
             adapter.teleport_local_player(dest);
             adapter.play_sound_cue("CensorPortalSwoosh");
-            adapter.show_hud_message("[psycoopdx] Arrived beside " + tp.display_name + "!");
+            adapter.show_hud_message("[multiplayer] Arrived beside " + tp.display_name + "!");
             pending_arrival_target_ = 0xFF;
             pending_arrival_level_.clear();
         }
@@ -2487,7 +2487,7 @@ void CoopNetworkManager::set_local_character(CharacterId character, EngineAdapte
 bool CoopNetworkManager::try_switch_local_character(CharacterId character, EngineAdapter& adapter) {
     if (char_switch_cooldown_sec_ > 0.0f) {
         const int rem = std::max(1, static_cast<int>(char_switch_cooldown_sec_ + 0.9f));
-        adapter.show_hud_message("[psycoopdx] Character switch cooldown (" + std::to_string(rem) + "s)...");
+        adapter.show_hud_message("[multiplayer] Character switch cooldown (" + std::to_string(rem) + "s)...");
         return false;
     }
     char_switch_cooldown_sec_ = char_switch_cooldown_duration_sec_;
@@ -2497,7 +2497,7 @@ bool CoopNetworkManager::try_switch_local_character(CharacterId character, Engin
     // overlaps PlaySound/LoadSoundData streams or exhausts OpenAL's voice pool.
     pending_spawn_voice_cues_ = next.joined_spawn_cues();
     pending_spawn_voice_delay_sec_ = 0.25f;
-    adapter.show_hud_message("[psycoopdx] Character: " + next.display_name + " (F6 to cycle)");
+    adapter.show_hud_message("[multiplayer] Character: " + next.display_name + " (F6 to cycle)");
     return true;
 }
 
@@ -2596,7 +2596,7 @@ std::vector<std::string> CoopNetworkManager::round_maps() const {
 bool CoopNetworkManager::kept_in_waiting_room(EngineAdapter& adapter) const {
     if (!story_waiting()) return false;
     adapter.play_sound_cue("MenuCancel");
-    adapter.show_hud_message("[psycoopdx] Everyone is waiting here for the story to start.");
+    adapter.show_hud_message("[multiplayer] Everyone is waiting here for the story to start.");
     return true;
 }
 
@@ -2664,17 +2664,17 @@ std::uint8_t CoopNetworkManager::find_connected_player_by_name(const std::string
 
 bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Not connected to a lobby yet.");
+        adapter.show_hud_message("[multiplayer] Not connected to a lobby yet.");
         return false;
     }
     std::string blocked_mode;
     if (is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Teleporting is disabled during active " + blocked_mode + " rounds!");
+        adapter.show_hud_message("[multiplayer] Teleporting is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
     if (adapter.is_in_cutscene()) {
-        adapter.show_hud_message("[psycoopdx] Wait for this scene to end, or use /unstuck.");
+        adapter.show_hud_message("[multiplayer] Wait for this scene to end, or use /unstuck.");
         return false;
     }
     const auto& players = session_.network_players();
@@ -2685,7 +2685,7 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         }
     }
     if (candidates.empty()) {
-        adapter.show_hud_message("[psycoopdx] No teammates connected to teleport to.");
+        adapter.show_hud_message("[multiplayer] No teammates connected to teleport to.");
         return false;
     }
     // Cycle smoothly through connected teammates on repeated F7 presses
@@ -2704,7 +2704,7 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         pending_arrival_level_ = tp.level_code;
         pending_arrival_timeout_sec_ = 12.0f;
         adapter.play_sound_cue("CensorPortalSwoosh");
-        adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
+        adapter.show_hud_message("[multiplayer] Warping to " + tp.display_name + " in " + tp.level_code + "...");
         warp_and_track_level(adapter, tp.level_code);
         return true;
     }
@@ -2715,33 +2715,33 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         dest.y += 25.0f;
         adapter.teleport_local_player(dest);
         adapter.play_sound_cue("CensorPortalSwoosh");
-        adapter.show_hud_message("[psycoopdx] Teleported to " + tp.display_name + "!");
+        adapter.show_hud_message("[multiplayer] Teleported to " + tp.display_name + "!");
         return true;
     }
 
-    adapter.show_hud_message("[psycoopdx] Waiting for " + tp.display_name + "'s position...");
+    adapter.show_hud_message("[multiplayer] Waiting for " + tp.display_name + "'s position...");
     return false;
 }
 
 bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Not connected to a lobby yet.");
+        adapter.show_hud_message("[multiplayer] Not connected to a lobby yet.");
         return false;
     }
     std::string blocked_mode;
     if (is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Teleporting is disabled during active " + blocked_mode + " rounds!");
+        adapter.show_hud_message("[multiplayer] Teleporting is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
     if (adapter.is_in_cutscene()) {
-        adapter.show_hud_message("[psycoopdx] Wait for this scene to end, or use /unstuck.");
+        adapter.show_hud_message("[multiplayer] Wait for this scene to end, or use /unstuck.");
         return false;
     }
     const std::uint8_t target = find_connected_player_by_name(query, true);
     if (target == 0xFF) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Player not found: " + query + " (use /players)");
+        adapter.show_hud_message("[multiplayer] Player not found: " + query + " (use /players)");
         return false;
     }
     last_teleport_target_ = target;
@@ -2751,7 +2751,7 @@ bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdap
         pending_arrival_level_ = tp.level_code;
         pending_arrival_timeout_sec_ = 12.0f;
         adapter.play_sound_cue("CensorPortalSwoosh");
-        adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
+        adapter.show_hud_message("[multiplayer] Warping to " + tp.display_name + " in " + tp.level_code + "...");
         warp_and_track_level(adapter, tp.level_code);
         return true;
     }
@@ -2761,26 +2761,26 @@ bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdap
         dest.y += 25.0f;
         adapter.teleport_local_player(dest);
         adapter.play_sound_cue("CensorPortalSwoosh");
-        adapter.show_hud_message("[psycoopdx] Teleported to " + tp.display_name + "!");
+        adapter.show_hud_message("[multiplayer] Teleported to " + tp.display_name + "!");
         return true;
     }
-    adapter.show_hud_message("[psycoopdx] Waiting for " + tp.display_name + "'s position...");
+    adapter.show_hud_message("[multiplayer] Waiting for " + tp.display_name + "'s position...");
     return false;
 }
 
 bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAdapter& adapter) {
     if (role_ != NetworkRole::Host) {
-        adapter.show_hud_message("[psycoopdx] Only the Host can use /bring.");
+        adapter.show_hud_message("[multiplayer] Only the Host can use /bring.");
         return false;
     }
     if (last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
-        adapter.show_hud_message("[psycoopdx] Enter a world before summoning players.");
+        adapter.show_hud_message("[multiplayer] Enter a world before summoning players.");
         return false;
     }
     const std::uint8_t target = find_connected_player_by_name(query, true);
     if (target == 0xFF || target == 0) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Player not found: " + query + " (use /players)");
+        adapter.show_hud_message("[multiplayer] Player not found: " + query + " (use /players)");
         return false;
     }
     Vec3 dest = latest_states_[0].position;
@@ -2798,13 +2798,13 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
 
     const std::string& tname = session_.network_players()[target].display_name;
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Brought " + tname + " to " + WorldRegistry::short_label(last_local_level_) + "!");
+    adapter.show_hud_message("[multiplayer] Brought " + tname + " to " + WorldRegistry::short_label(last_local_level_) + "!");
     return true;
 }
 
 bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby before using /goto.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby before using /goto.");
         return false;
     }
     {
@@ -2817,7 +2817,7 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     const auto resolved = WorldRegistry::resolve_level_code(world_query);
     if (!resolved || !is_safe_level_name(*resolved)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Unknown world '" + world_query + "'. Type /worlds to list destinations.");
+        adapter.show_hud_message("[multiplayer] Unknown world '" + world_query + "'. Type /worlds to list destinations.");
         return false;
     }
     if (*resolved == "CAMA") {
@@ -2826,14 +2826,14 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     if (kept_in_waiting_room(adapter)) return false;
     if (is_coop_gated() && !hub_warp_portal_) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: unlock areas by playing, or enable Free-Roam Override (/freeroam on) or Hub Warp Portal (/portal).");
+        adapter.show_hud_message("[multiplayer] Co-op Gated Mode: unlock areas by playing, or enable Free-Roam Override (/freeroam on) or Hub Warp Portal (/portal).");
         return false;
     }
     std::string blocked_mode;
     const auto maps = round_maps();
     if (is_teleport_blocked_by_mode(&blocked_mode) && std::find(maps.begin(), maps.end(), WorldRegistry::base_code(*resolved)) == maps.end()) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
+        adapter.show_hud_message("[multiplayer] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
     pending_cu_entry_ = false;
@@ -2841,14 +2841,14 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Traveling to " + WorldRegistry::short_label(*resolved) + "...");
+    adapter.show_hud_message("[multiplayer] Traveling to " + WorldRegistry::short_label(*resolved) + "...");
     warp_and_track_level(adapter, *resolved);
     return true;
 }
 
 bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby before returning to the Main Hub.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby before returning to the Main Hub.");
         return false;
     }
     std::string blocked_mode;
@@ -2856,7 +2856,7 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
     if (!locked_map().empty() && is_teleport_blocked_by_mode(&blocked_mode) &&
         std::find(maps.begin(), maps.end(), "CAMA") == maps.end()) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] You can't leave the map during " + blocked_mode + " rounds!");
+        adapter.show_hud_message("[multiplayer] You can't leave the map during " + blocked_mode + " rounds!");
         return false;
     }
     pending_cu_entry_ = false;
@@ -2864,26 +2864,26 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Returning to Main Hub (Campgrounds)...");
+    adapter.show_hud_message("[multiplayer] Returning to Main Hub (Campgrounds)...");
     warp_and_track_level(adapter, "CAMA");
     return true;
 }
 
 bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby before entering the Collective Unconscious.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby before entering the Collective Unconscious.");
         return false;
     }
     if (kept_in_waiting_room(adapter)) return false;
     std::string blocked_mode;
     if (is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Collective Unconscious travel is disabled during active " + blocked_mode + " rounds.");
+        adapter.show_hud_message("[multiplayer] Collective Unconscious travel is disabled during active " + blocked_mode + " rounds.");
         return false;
     }
     if (is_coop_gated() && !unlock_all_items() && !hub_warp_portal_) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam (/freeroam on), Hub Warp Portal (/portal), or All Items (/allitems on) to jump directly to the Collective Unconscious.");
+        adapter.show_hud_message("[multiplayer] Co-op Gated Mode: enable Free-Roam (/freeroam on), Hub Warp Portal (/portal), or All Items (/allitems on) to jump directly to the Collective Unconscious.");
         return false;
     }
     stop_spectate(&adapter, false);
@@ -2900,7 +2900,7 @@ bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
     }
     adapter.set_unlock_cu_doors(true);
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Entering the Collective Unconscious (10 Mental World Doors)...");
+    adapter.show_hud_message("[multiplayer] Entering the Collective Unconscious (10 Mental World Doors)...");
     adapter.enter_collective_unconscious();
     return true;
 }
@@ -2985,13 +2985,13 @@ std::vector<WorldPortal> CoopNetworkManager::list_world_portals_in_level(const s
 
 bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby before opening a Psychic Portal.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby before opening a Psychic Portal.");
         return false;
     }
     if (kept_in_waiting_room(adapter)) return false;
     const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level.empty() || !is_safe_level_name(cur_level) || is_intro_or_menu_level(cur_level)) {
-        adapter.show_hud_message("[psycoopdx] Enter a playable map before dropping a Psychic Portal.");
+        adapter.show_hud_message("[multiplayer] Enter a playable map before dropping a Psychic Portal.");
         return false;
     }
 
@@ -3007,7 +3007,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
             dest_code = *resolved;
         } else {
             adapter.play_sound_cue("MenuCancel");
-            adapter.show_hud_message("[psycoopdx] Unknown portal destination '" + dest_query + "'. Type /worlds to list maps.");
+            adapter.show_hud_message("[multiplayer] Unknown portal destination '" + dest_query + "'. Type /worlds to list maps.");
             return false;
         }
     }
@@ -3016,13 +3016,13 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         std::string blocking_mode;
         if (is_teleport_blocked_by_mode(&blocking_mode)) {
             adapter.play_sound_cue("MenuCancel");
-            adapter.show_hud_message("[psycoopdx] Destination portals are disabled during active " + blocking_mode + " rounds" +
+            adapter.show_hud_message("[multiplayer] Destination portals are disabled during active " + blocking_mode + " rounds" +
                                      (locked_map().empty() ? " (Town Portal to Hub still works!)." : "."));
             return false;
         }
         if (is_coop_gated() && !hub_warp_portal_ && !(dest_code == "CU" && unlock_all_items())) {
             adapter.play_sound_cue("MenuCancel");
-            adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: drop a Town Portal to Main Hub (/townportal) or enable /portal or /freeroam on for any-map portals.");
+            adapter.show_hud_message("[multiplayer] Co-op Gated Mode: drop a Town Portal to Main Hub (/townportal) or enable /portal or /freeroam on for any-map portals.");
             return false;
         }
     }
@@ -3061,7 +3061,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         w.write_vec3(drop_pos);
         w.finalize_header();
         send_packet_to_host(w.bytes());
-        adapter.show_hud_message("[psycoopdx] Opening Psychic Portal -> " + friendly + "...");
+        adapter.show_hud_message("[multiplayer] Opening Psychic Portal -> " + friendly + "...");
     }
     return true;
 }
@@ -3072,7 +3072,7 @@ bool CoopNetworkManager::close_local_world_portal(EngineAdapter* adapter) {
         session_.global_sync_table().set("portal_" + std::to_string(local_global_index_), std::string(""));
         if (adapter) {
             adapter->play_sound_cue("MenuCancel");
-            adapter->show_hud_message("[psycoopdx] Closed your Psychic Portal.");
+            adapter->show_hud_message("[multiplayer] Closed your Psychic Portal.");
         }
     } else {
         PacketWriter w;
@@ -3085,7 +3085,7 @@ bool CoopNetworkManager::close_local_world_portal(EngineAdapter* adapter) {
         send_packet_to_host(w.bytes());
         if (adapter) {
             adapter->play_sound_cue("MenuCancel");
-            adapter->show_hud_message("[psycoopdx] Closing your Psychic Portal...");
+            adapter->show_hud_message("[multiplayer] Closing your Psychic Portal...");
         }
     }
     return true;
@@ -3093,18 +3093,18 @@ bool CoopNetworkManager::close_local_world_portal(EngineAdapter* adapter) {
 
 bool CoopNetworkManager::drop_team_checkpoint(EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby before placing a Team Checkpoint.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby before placing a Team Checkpoint.");
         return false;
     }
     std::string blocked_mode;
     if (is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Team Checkpoints are disabled during active " + blocked_mode + " rounds.");
+        adapter.show_hud_message("[multiplayer] Team Checkpoints are disabled during active " + blocked_mode + " rounds.");
         return false;
     }
     const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level.empty() || !is_safe_level_name(cur_level) || is_intro_or_menu_level(cur_level)) {
-        adapter.show_hud_message("[psycoopdx] Enter a playable map before placing a Team Checkpoint.");
+        adapter.show_hud_message("[multiplayer] Enter a playable map before placing a Team Checkpoint.");
         return false;
     }
     const PlayerState me = adapter.read_local_player_state();
@@ -3130,32 +3130,32 @@ bool CoopNetworkManager::drop_team_checkpoint(EngineAdapter& adapter) {
         w.write_vec3(me.position);
         w.finalize_header();
         send_packet_to_host(w.bytes());
-        adapter.show_hud_message("[psycoopdx] Placing Team Checkpoint in " + WorldRegistry::short_label(cur_level) + "...");
+        adapter.show_hud_message("[multiplayer] Placing Team Checkpoint in " + WorldRegistry::short_label(cur_level) + "...");
     }
     return true;
 }
 
 bool CoopNetworkManager::warp_to_team_checkpoint(EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby first.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby first.");
         return false;
     }
     std::string blocked_mode;
     if (is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Checkpoint warp is disabled during active " + blocked_mode + " rounds.");
+        adapter.show_hud_message("[multiplayer] Checkpoint warp is disabled during active " + blocked_mode + " rounds.");
         return false;
     }
     const auto cp = active_team_checkpoint();
     if (!cp) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] No Team Checkpoint set yet! Drop one with /checkpoint (or F2).");
+        adapter.show_hud_message("[multiplayer] No Team Checkpoint set yet! Drop one with /checkpoint (or F2).");
         return false;
     }
     const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level != cp->level_code) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Team Checkpoint is in " + WorldRegistry::short_label(cp->level_code) +
+        adapter.show_hud_message("[multiplayer] Team Checkpoint is in " + WorldRegistry::short_label(cp->level_code) +
                                  " (enter that map first or warp there).");
         return false;
     }
@@ -3163,7 +3163,7 @@ bool CoopNetworkManager::warp_to_team_checkpoint(EngineAdapter& adapter) {
     dest.y += 20.0f;
     adapter.teleport_local_player(dest);
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Warped to " + cp->owner_name + "'s Team Checkpoint!");
+    adapter.show_hud_message("[multiplayer] Warped to " + cp->owner_name + "'s Team Checkpoint!");
     return true;
 }
 
@@ -3176,7 +3176,7 @@ bool CoopNetworkManager::clear_team_checkpoint(EngineAdapter* adapter) {
         if (adapter) {
             adapter->clear_team_checkpoint();
             adapter->play_sound_cue("MenuCancel");
-            adapter->show_hud_message("[psycoopdx] Cleared the active Team Checkpoint.");
+            adapter->show_hud_message("[multiplayer] Cleared the active Team Checkpoint.");
         }
         send_chat("Team Checkpoint cleared.");
     } else {
@@ -3190,7 +3190,7 @@ bool CoopNetworkManager::clear_team_checkpoint(EngineAdapter* adapter) {
         send_packet_to_host(w.bytes());
         if (adapter) {
             adapter->play_sound_cue("MenuCancel");
-            adapter->show_hud_message("[psycoopdx] Clearing Team Checkpoint...");
+            adapter->show_hud_message("[multiplayer] Clearing Team Checkpoint...");
         }
     }
     return true;
@@ -3223,7 +3223,7 @@ std::optional<TeamCheckpoint> CoopNetworkManager::active_team_checkpoint() const
 bool CoopNetworkManager::enter_world_portal(std::uint8_t owner_slot, EngineAdapter& adapter) {
     const auto portal = active_world_portal(owner_slot);
     if (!portal) {
-        adapter.show_hud_message("[psycoopdx] That Psychic Portal has closed.");
+        adapter.show_hud_message("[multiplayer] That Psychic Portal has closed.");
         return false;
     }
     const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
@@ -3233,7 +3233,7 @@ bool CoopNetworkManager::enter_world_portal(std::uint8_t owner_slot, EngineAdapt
     const std::string friendly = (portal->dest_level == "CU")
                                      ? std::string("Collective Unconscious (Mental Doors)")
                                      : WorldRegistry::friendly_name(portal->dest_level);
-    adapter.show_hud_message("[psycoopdx] Stepping through " + portal->owner_name + "'s Portal -> " + friendly + "!");
+    adapter.show_hud_message("[multiplayer] Stepping through " + portal->owner_name + "'s Portal -> " + friendly + "!");
     if (portal->dest_level == "CAMA") {
         return return_to_main_hub(adapter);
     }
@@ -3245,13 +3245,13 @@ bool CoopNetworkManager::enter_world_portal(std::uint8_t owner_slot, EngineAdapt
 
 bool CoopNetworkManager::unstuck_local_player(EngineAdapter& adapter) {
     if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
-        adapter.show_hud_message("[psycoopdx] Enter a playable world before using /unstuck.");
+        adapter.show_hud_message("[multiplayer] Enter a playable world before using /unstuck.");
         return false;
     }
     if (unstuck_cooldown_sec_ > 0.0f) {
         const int rem = std::max(1, static_cast<int>(unstuck_cooldown_sec_ + 0.9f));
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] /unstuck cooldown (" + std::to_string(rem) + "s)...");
+        adapter.show_hud_message("[multiplayer] /unstuck cooldown (" + std::to_string(rem) + "s)...");
         return false;
     }
     unstuck_cooldown_sec_ = unstuck_cooldown_duration_sec_;
@@ -3285,8 +3285,8 @@ bool CoopNetworkManager::unstuck_local_player(EngineAdapter& adapter) {
     adapter.teleport_local_player(dest);
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message(nudged_to_teammate
-                                 ? "[psycoopdx] Unstuck! Repositioned beside a nearby teammate."
-                                 : "[psycoopdx] Unstuck! Nudged upward to clear geometry.");
+                                 ? "[multiplayer] Unstuck! Repositioned beside a nearby teammate."
+                                 : "[multiplayer] Unstuck! Nudged upward to clear geometry.");
     return true;
 }
 
@@ -3295,13 +3295,13 @@ bool CoopNetworkManager::kick_player(const std::string& query,
                                      EngineAdapter& adapter,
                                      bool ban) {
     if (role_ != NetworkRole::Host) {
-        adapter.show_hud_message("[psycoopdx] Only the Host can kick or ban players.");
+        adapter.show_hud_message("[multiplayer] Only the Host can kick or ban players.");
         return false;
     }
     const std::uint8_t target = find_connected_player_by_name(query, true);
     if (target == 0xFF || target == 0) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Player not found: " + query + " (use /players)");
+        adapter.show_hud_message("[multiplayer] Player not found: " + query + " (use /players)");
         return false;
     }
     const std::string tname = session_.network_players()[target].display_name;
@@ -3338,36 +3338,36 @@ bool CoopNetworkManager::kick_player(const std::string& query,
     send_chat(tname + " was " + verb + " by Host (" + final_reason + ").");
     // Online players have no lasting identity, so a ban there only knows their name
     if (ban && relay_enabled_) {
-        adapter.show_hud_message("[psycoopdx] Online bans go by name. Use /lock on to stop new joins.");
+        adapter.show_hud_message("[multiplayer] Online bans go by name. Use /lock on to stop new joins.");
     }
     return true;
 }
 
 std::size_t CoopNetworkManager::clear_bans(EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can manage bans.");
+        if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can manage bans.");
         return 0;
     }
     const std::size_t n = banned_peers_.size();
     banned_peers_.clear();
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[psycoopdx] Cleared " + std::to_string(n) + " session ban(s).");
+        adapter->show_hud_message("[multiplayer] Cleared " + std::to_string(n) + " session ban(s).");
     }
     return n;
 }
 
 void CoopNetworkManager::set_lobby_locked(bool locked, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can lock or unlock the lobby.");
+        if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can lock or unlock the lobby.");
         return;
     }
     lobby_locked_ = locked;
     session_.global_sync_table().set("lobby_locked", lobby_locked_);
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message(lobby_locked_ ? "[psycoopdx] Lobby LOCKED (new players cannot join)."
-                                                : "[psycoopdx] Lobby UNLOCKED (new players can join).");
+        adapter->show_hud_message(lobby_locked_ ? "[multiplayer] Lobby LOCKED (new players cannot join)."
+                                                : "[multiplayer] Lobby UNLOCKED (new players can join).");
     }
     send_chat(lobby_locked_ ? "Lobby is now LOCKED by Host." : "Lobby is now UNLOCKED by Host.");
 }
@@ -3485,13 +3485,13 @@ void CoopNetworkManager::begin_story(EngineAdapter& adapter) {
     flush_dirty_sync_tables();
     flush_channels(adapter, 0.0f);
     if (global_flag(session_, "storyMovie", false)) {
-        adapter.show_hud_message("[psycoopdx] Playing Psychonauts opening story cutscene...");
+        adapter.show_hud_message("[multiplayer] Playing Psychonauts opening story cutscene...");
         adapter.allow_story_movie();
         playing_movie_ = true;
         adapter.play_story_intro_video();
         playing_movie_ = false;
     }
-    adapter.show_hud_message("[psycoopdx] Loading " + WorldRegistry::friendly_name(start_level_) + "...");
+    adapter.show_hud_message("[multiplayer] Loading " + WorldRegistry::friendly_name(start_level_) + "...");
     warp_to_story(adapter);
 }
 
@@ -3510,20 +3510,20 @@ bool CoopNetworkManager::local_ready() const {
 
 bool CoopNetworkManager::toggle_local_ready(EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Connect to a lobby before marking ready.");
+        adapter.show_hud_message("[multiplayer] Connect to a lobby before marking ready.");
         return false;
     }
     const bool next = !local_ready();
     session_.player_sync_table(local_global_index_).set("ready", next);
     adapter.play_sound_cue(next ? "MenuPopup" : "MenuCancel");
-    adapter.show_hud_message(next ? "[psycoopdx] You are READY! (/ready to cancel)"
-                                  : "[psycoopdx] Ready status cleared.");
+    adapter.show_hud_message(next ? "[multiplayer] You are READY! (/ready to cancel)"
+                                  : "[multiplayer] Ready status cleared.");
     return next;
 }
 
 bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
     if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
-        adapter.show_hud_message("[psycoopdx] Join a world before dropping a psychic ping (F5).");
+        adapter.show_hud_message("[multiplayer] Join a world before dropping a psychic ping (F5).");
         return false;
     }
     const PlayerState st = adapter.read_local_player_state();
@@ -3554,7 +3554,7 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
     adapter.execute_game_lua(lua_buf);
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
     adapter.play_random_sound_cue(cdef.sfx_ping.empty() ? "Find_PSI" : cdef.sfx_ping);
-    adapter.show_hud_message("[psycoopdx] Dropped psychic ping beacon! (F5)");
+    adapter.show_hud_message("[multiplayer] Dropped psychic ping beacon! (F5)");
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PlayerPing, local_global_index_, 0});
@@ -3634,7 +3634,7 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
                 coop_rally_cooldown_sec_ = 5.0f;
                 adapter.play_sound_cue("RankUpPsi");
                 adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
-                adapter.show_hud_message("[psycoopdx] Psychic Rally! Encouraged nearby teammates (+2 Mental Health)!");
+                adapter.show_hud_message("[multiplayer] Psychic Rally! Encouraged nearby teammates (+2 Mental Health)!");
             }
         }
     }
@@ -3686,7 +3686,7 @@ void CoopNetworkManager::set_photo_mode(bool enabled, EngineAdapter* adapter) {
         adapter->set_photo_mode(enabled);
         adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
         if (!enabled) {
-            adapter->show_hud_message("[psycoopdx] Photo Mode OFF - HUD restored.");
+            adapter->show_hud_message("[multiplayer] Photo Mode OFF - HUD restored.");
         }
     }
 }
@@ -3696,8 +3696,8 @@ void CoopNetworkManager::set_show_radar(bool enabled, EngineAdapter* adapter) {
     if (adapter) {
         adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
         adapter->show_hud_message(enabled
-                                      ? "[psycoopdx] Psychic Compass Radar: ON (/radar off to hide)."
-                                      : "[psycoopdx] Psychic Compass Radar: OFF (/radar on to restore).");
+                                      ? "[multiplayer] Psychic Compass Radar: ON (/radar off to hide)."
+                                      : "[multiplayer] Psychic Compass Radar: OFF (/radar on to restore).");
     }
 }
 
@@ -3706,8 +3706,8 @@ void CoopNetworkManager::set_compact_hud(bool enabled, EngineAdapter* adapter) {
     if (adapter) {
         adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
         adapter->show_hud_message(enabled
-                                      ? "[psycoopdx] HUD Layout: COMPACT (bottom hotkey bar hidden; /compacthud off for Standard)."
-                                      : "[psycoopdx] HUD Layout: STANDARD (full status bar and hotkey strip).");
+                                      ? "[multiplayer] HUD Layout: COMPACT (bottom hotkey bar hidden; /compacthud off for Standard)."
+                                      : "[multiplayer] HUD Layout: STANDARD (full status bar and hotkey strip).");
     }
 }
 
@@ -3757,7 +3757,7 @@ void CoopNetworkManager::stop_spectate(EngineAdapter* adapter, bool restore_posi
             adapter->teleport_local_player(spectate_saved_pos_);
         }
         adapter->play_sound_cue("MenuCancel");
-        adapter->show_hud_message("[psycoopdx] Exited Spectate Mode.");
+        adapter->show_hud_message("[multiplayer] Exited Spectate Mode.");
     }
     spectate_saved_level_.clear();
 }
@@ -3775,7 +3775,7 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
     std::string blocked_mode;
     if (!is_spectate_allowed_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Spectate is disabled for active players during " + blocked_mode + " rounds.");
+        adapter.show_hud_message("[multiplayer] Spectate is disabled for active players during " + blocked_mode + " rounds.");
         return false;
     }
     const auto& players = session_.network_players();
@@ -3791,7 +3791,7 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
             stop_spectate(&adapter, true);
             return true;
         }
-        adapter.show_hud_message("[psycoopdx] No teammates in your current level to spectate.");
+        adapter.show_hud_message("[multiplayer] No teammates in your current level to spectate.");
         return false;
     }
     std::uint8_t chosen = 0xFF;
@@ -3800,7 +3800,7 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
         if (by_name < kMaxPlayers && players[by_name].level_code == last_local_level_ && has_player_state(by_name)) {
             chosen = by_name;
         } else {
-            adapter.show_hud_message("[psycoopdx] Player '" + target_query + "' is not in your current level.");
+            adapter.show_hud_message("[multiplayer] Player '" + target_query + "' is not in your current level.");
             return false;
         }
     } else if (spectate_target_slot_ != 0xFF) {
@@ -3829,14 +3829,14 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
     spectate_target_slot_ = chosen;
     adapter.set_local_controls_paused(true);
     adapter.play_sound_cue("Clairvoyance");
-    adapter.show_hud_message("[psycoopdx] Spectating " + players[chosen].display_name +
+    adapter.show_hud_message("[multiplayer] Spectating " + players[chosen].display_name +
                              " (/spectate next to switch, /spectate off to return).");
     return true;
 }
 
 bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
     if (role_ != NetworkRole::Host) {
-        adapter.show_hud_message("[psycoopdx] Only the Host can summon everyone (use F7 to warp to Host).");
+        adapter.show_hud_message("[multiplayer] Only the Host can summon everyone (use F7 to warp to Host).");
         return false;
     }
     if (last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
@@ -3848,7 +3848,7 @@ bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
     w.finalize_header();
     broadcast_from_host(w.bytes());
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Summoning all players to " + last_local_level_ + "!");
+    adapter.show_hud_message("[multiplayer] Summoning all players to " + last_local_level_ + "!");
     return true;
 }
 
@@ -3943,18 +3943,18 @@ bool CoopNetworkManager::send_whisper(const std::string& target_query,
                                       const std::string& raw_text,
                                       EngineAdapter& adapter) {
     if (!connected_) {
-        adapter.show_hud_message("[psycoopdx] Not connected to a lobby.");
+        adapter.show_hud_message("[multiplayer] Not connected to a lobby.");
         return false;
     }
     const std::uint8_t target = find_connected_player_by_name(target_query, true);
     if (target == 0xFF) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Whisper target not found: " + target_query + " (use /players)");
+        adapter.show_hud_message("[multiplayer] Whisper target not found: " + target_query + " (use /players)");
         return false;
     }
     const std::string text = sanitize_printable_text(raw_text, 256);
     if (text.empty()) {
-        adapter.show_hud_message("[psycoopdx] Usage: /w <player> <message>");
+        adapter.show_hud_message("[multiplayer] Usage: /w <player> <message>");
         return false;
     }
     const std::string& tname = session_.network_players()[target].display_name;
@@ -4481,8 +4481,8 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     session_.recompute_area_hosts();
     adapter.play_sound_cue("JournalDown");
     adapter.show_hud_message(was_in_my_map
-                                 ? ("[psycoopdx] " + departing_name + " left your map (disconnected).")
-                                 : ("[psycoopdx] " + departing_name + " disconnected."));
+                                 ? ("[multiplayer] " + departing_name + " left your map (disconnected).")
+                                 : ("[multiplayer] " + departing_name + " disconnected."));
 
     if (notify_others && role_ == NetworkRole::Host) {
         PacketWriter w;
@@ -4675,7 +4675,7 @@ void CoopNetworkManager::tick_relay_room(EngineAdapter& adapter, float dt_second
             relay_unanswered_sec_ += std::max(0.0f, dt_seconds);
             if (relay_unanswered_sec_ >= kRelayAnswerSec) {
                 relay_unanswered_sec_ = -1.0f;
-                adapter.show_hud_message("[psycoopdx] PsyNet at " + relay_host_name_ + ":" +
+                adapter.show_hud_message("[multiplayer] PsyNet at " + relay_host_name_ + ":" +
                                          std::to_string(relay_endpoint_.port) +
                                          " isn't answering, so nobody can join online. Check PsyNet Server in Options.");
             }
@@ -4852,7 +4852,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
         if (!relay_registered_) {
             relay_registered_ = true;
-            adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2] +
+            adapter.show_hud_message("[multiplayer] PsyNet online room ready: " + parts[2] +
 #ifdef __APPLE__
                                      ". Press OPT+2 to invite friends.");
 #else
@@ -4864,38 +4864,38 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
             const std::string room = relay_room_code_;
             last_disconnect_reason_ = "PsyNet room not found: " + room;
             cleanup_to_main_menu(adapter,
-                                 "[psycoopdx] PsyNet room not found: " + room + " - returning to Main Menu",
+                                 "[multiplayer] PsyNet room not found: " + room + " - returning to Main Menu",
                                  "AlertDefault");
             return;
         }
         if (!relay_notfound_warned_) {
             relay_notfound_warned_ = true;
-            adapter.show_hud_message("[psycoopdx] Waiting for PsyNet room " + relay_room_code_ + " to return...");
+            adapter.show_hud_message("[multiplayer] Waiting for PsyNet room " + relay_room_code_ + " to return...");
         }
     } else if (cmd == "ROOM_BUSY" && role_ == NetworkRole::Client && !connected_) {
         // A place opens a few seconds after one of them leaves, so keep asking
         if (!room_busy_) {
-            adapter.show_hud_message("[psycoopdx] This room is full for your internet connection. Waiting for a place...");
+            adapter.show_hud_message("[multiplayer] This room is full for your internet connection. Waiting for a place...");
         }
         room_busy_ = true;
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         relay_registered_ = false;   // the code is someone else's now, so nothing may invite to it
         if (took_over_ && takeover_wait_sec_ < kTakeoverRegisterSec) return;   // the last host's room hasn't expired yet
-        adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
+        adapter.show_hud_message("[multiplayer] PsyNet room code already in use: " + relay_room_code_);
     } else if (cmd == "INVALID_ROOM") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
-        adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that PsyCoopDX is current.");
+        adapter.show_hud_message("[multiplayer] The relay rejected the room settings. Check that multiplayer is current.");
     } else if (cmd == "UNSUPPORTED_GAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
-        adapter.show_hud_message("[psycoopdx] This PsyNet server doesn't host Psychonauts rooms.");
+        adapter.show_hud_message("[multiplayer] This PsyNet server doesn't host Psychonauts rooms.");
     } else if (cmd == "INVALID_NAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
-        adapter.show_hud_message("[psycoopdx] Invalid lobby or player name. Check length and unsupported characters.");
+        adapter.show_hud_message("[multiplayer] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
-        adapter.show_hud_message("[psycoopdx] PsyNet rejected room or player name (blocked word).");
+        adapter.show_hud_message("[multiplayer] PsyNet rejected room or player name (blocked word).");
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
-        adapter.show_hud_message("[psycoopdx] PsyNet relay busy (" + cmd + ") - try again shortly.");
+        adapter.show_hud_message("[multiplayer] PsyNet relay busy (" + cmd + ") - try again shortly.");
     }
 }
 
@@ -5033,7 +5033,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (reason.empty() && move_to_next_host(adapter)) return;
                 last_disconnect_reason_ = reason.empty() ? "Host ended the multiplayer session" : reason;
                 cleanup_to_main_menu(adapter,
-                                     "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
+                                     "[multiplayer] " + last_disconnect_reason_ + " - returning to Main Menu",
                                      "AlertDefault");
                 return;
             }
@@ -5041,7 +5041,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 // Host kicked or banned this client -> clean return to Main Menu with reason!
                 last_disconnect_reason_ = reason.empty() ? "Removed from lobby by Host" : reason;
                 cleanup_to_main_menu(adapter,
-                                     "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
+                                     "[multiplayer] " + last_disconnect_reason_ + " - returning to Main Menu",
                                      "AlertDefault");
                 return;
             }
@@ -5071,7 +5071,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const bool is_pw_reject = (low.find("password") != std::string::npos) &&
                                       (low.find("too many") == std::string::npos);
             const bool saved_skip_intro = skip_intro_;
-            cleanup_to_main_menu(adapter, "[psycoopdx] Join rejected: " + msg, "AlertDefault");
+            cleanup_to_main_menu(adapter, "[multiplayer] Join rejected: " + msg, "AlertDefault");
             if (is_pw_reject) {
                 password_prompt_needed_ = true;
                 password_prompt_reason_ = msg;
@@ -5247,7 +5247,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             session_.recompute_area_hosts();
             if (is_new_join) {
                 adapter.play_sound_cue("PopUpWindow");
-                adapter.show_hud_message("[psycoopdx] " + players[assigned].display_name + " joined the game!");
+                adapter.show_hud_message("[multiplayer] " + players[assigned].display_name + " joined the game!");
             }
 
             for (std::uint8_t target = 1; target < kMaxPlayers; ++target) {
@@ -5344,7 +5344,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 bye.finalize_header();
                 for (int rep = 0; rep < 3; ++rep) send_now_to_host(bye.bytes());
                 last_disconnect_reason_ = version_mismatch(kProtocolVersion, host_version);
-                cleanup_to_main_menu(adapter, "[psycoopdx] Can't join: " + last_disconnect_reason_, "AlertDefault");
+                cleanup_to_main_menu(adapter, "[multiplayer] Can't join: " + last_disconnect_reason_, "AlertDefault");
                 return;
             }
             if (!was_connected) {
@@ -5410,7 +5410,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     if (i == local_global_index_) continue;
                     if (players[i].connected && !prev_connected[i]) {
                         adapter.play_sound_cue("PopUpWindow");
-                        adapter.show_hud_message("[psycoopdx] " + players[i].display_name + " joined the game!");
+                        adapter.show_hud_message("[multiplayer] " + players[i].display_name + " joined the game!");
                     } else if (!players[i].connected && prev_connected[i] && spawned_puppets_[i]) {
                         adapter.despawn_remote_puppet(i);
                         spawned_puppets_[i] = false;
@@ -5427,7 +5427,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (!was_connected) {
                 adapter.play_sound_cue("PopUpWindow");
-                adapter.show_hud_message("[psycoopdx] Connected to lobby! (" + std::to_string(count) + " players)");
+                adapter.show_hud_message("[multiplayer] Connected to lobby! (" + std::to_string(count) + " players)");
             }
             break;
         }
@@ -5452,18 +5452,18 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 const bool has_local_map = !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_);
                 if (has_local_map && level == last_local_level_) {
                     adapter.play_sound_cue("PopUpWindow");
-                    adapter.show_hud_message("[psycoopdx] " + pname + " joined your map (" +
+                    adapter.show_hud_message("[multiplayer] " + pname + " joined your map (" +
                                              WorldRegistry::friendly_name(level) + ")!");
                 } else if (has_local_map && prev_level == last_local_level_) {
                     adapter.play_sound_cue("MenuLetterToggle");
                     if (!level.empty() && !is_intro_or_menu_level(level)) {
-                        adapter.show_hud_message("[psycoopdx] " + pname + " left your map -> " +
+                        adapter.show_hud_message("[multiplayer] " + pname + " left your map -> " +
                                                  WorldRegistry::friendly_name(level));
                     } else {
-                        adapter.show_hud_message("[psycoopdx] " + pname + " left your map.");
+                        adapter.show_hud_message("[multiplayer] " + pname + " left your map.");
                     }
                 } else if (!level.empty() && !is_intro_or_menu_level(level)) {
-                    adapter.show_hud_message("[psycoopdx] " + pname + " entered " +
+                    adapter.show_hud_message("[multiplayer] " + pname + " entered " +
                                              WorldRegistry::friendly_name(level));
                 }
             }
@@ -5503,7 +5503,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (changed && hdr.sender_global_index != local_global_index_) {
                 const auto& cdef = CharacterRegistry::find_by_id(character);
                 adapter.play_puppet_voice(hdr.sender_global_index, cdef.joined_spawn_cues());
-                adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
+                adapter.show_hud_message("[multiplayer] " + players[hdr.sender_global_index].display_name +
                                          " switched to " + cdef.display_name);
             }
             if (role_ == NetworkRole::Host) {
@@ -5530,7 +5530,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     players[hdr.sender_global_index].level_code == last_local_level_) {
                     low_hp_alert_cooldown_[hdr.sender_global_index] = 20.0f;
                     adapter.play_sound_cue("AlertDefault");
-                    adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
+                    adapter.show_hud_message("[multiplayer] " + players[hdr.sender_global_index].display_name +
                                              " is low on mental health (" + std::to_string(state.health) + " HP)! (F7 to teleport)");
                 }
             }
@@ -5678,26 +5678,26 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.kind == WorldEventKind::ReviveAction && ev.key == "DOWN") {
                     const std::string dn = players[hdr.sender_global_index].display_name;
                     adapter.play_sound_cue("AlertDefault");
-                    adapter.show_hud_message("[psycoopdx] " + dn + " is DOWNED! Walk close to revive them!");
+                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Walk close to revive them!");
                 } else if (ev.kind == WorldEventKind::ReviveAction && ev.key == "UP") {
                     const std::string rn = players[hdr.sender_global_index].display_name;
-                    adapter.show_hud_message("[psycoopdx] " + rn + " performed a Psychic Revive!");
+                    adapter.show_hud_message("[multiplayer] " + rn + " performed a Psychic Revive!");
                 }
                 adapter.apply_remote_world_event(ev);
             }
             if (hdr.sender_global_index != local_global_index_) {
                 if (ev.kind == WorldEventKind::GoalActivate) {
                     adapter.play_sound_cue("GoalAppear");
-                    adapter.show_hud_message("[psycoopdx] Objective: " + ev.key);
+                    adapter.show_hud_message("[multiplayer] Objective: " + ev.key);
                 } else if (ev.kind == WorldEventKind::GoalDeactivate) {
                     adapter.play_sound_cue("GoalScratch");
-                    adapter.show_hud_message("[psycoopdx] Completed: " + ev.key);
+                    adapter.show_hud_message("[multiplayer] Completed: " + ev.key);
                 } else if (ev.kind == WorldEventKind::EntityMessage && ev.scope == last_local_level_) {
                     adapter.play_sound_cue("Find_PSI");
-                    adapter.show_hud_message("[psycoopdx] World: " + ev.key + " -> " + ev.value);
+                    adapter.show_hud_message("[multiplayer] World: " + ev.key + " -> " + ev.value);
                 } else if (ev.kind == WorldEventKind::InventoryItem) {
                     adapter.play_sound_cue("ItemPickUp");
-                    adapter.show_hud_message("[psycoopdx] Shared item: " + ev.key);
+                    adapter.show_hud_message("[multiplayer] Shared item: " + ev.key);
                 }
             }
             if (role_ == NetworkRole::Host) {
@@ -5783,7 +5783,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     std::string active_mode_label;
                     if (is_teleport_blocked_by_mode(&active_mode_label)) {
                         pending_mid_round_notice_ = false;
-                        adapter.show_hud_message("[psycoopdx] Mid-round join (" + active_mode_label +
+                        adapter.show_hud_message("[multiplayer] Mid-round join (" + active_mode_label +
                                                  "): follow the top-right HUD & radar objectives!");
                     }
                 }
@@ -5878,7 +5878,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                         coop_rally_cooldown_sec_ = 5.0f;
                         adapter.play_sound_cue("RankUpPsi");
                         adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
-                        adapter.show_hud_message("[psycoopdx] " + sender_name +
+                        adapter.show_hud_message("[multiplayer] " + sender_name +
                                                  "'s Psychic Rally restored +2 Mental Health!");
                     }
                 }
@@ -5931,8 +5931,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.play_sound_cue("CensorPortalSwoosh");
             if (has_pos && level == last_local_level_) {
                 adapter.teleport_local_player(dest);
-                adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[psycoopdx] Moved to your starting place!"
-                                                                       : "[psycoopdx] Summoned beside Host!");
+                adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[multiplayer] Moved to your starting place!"
+                                                                       : "[multiplayer] Summoned beside Host!");
             } else {
                 pending_cu_entry_ = false;
                 pending_cu_attempts_ = 0;
@@ -5991,7 +5991,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 adapter.execute_game_lua(lua_buf);
                 const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
                 adapter.play_random_sound_cue(sender_cdef.sfx_ping.empty() ? "Find_PSI" : sender_cdef.sfx_ping);
-                adapter.show_hud_message("[psycoopdx] " + ping.sender_name + " pinged a location! (Check radar)");
+                adapter.show_hud_message("[multiplayer] " + ping.sender_name + " pinged a location! (Check radar)");
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_same_level_from_host(dgram.payload, level, hdr.sender_global_index);

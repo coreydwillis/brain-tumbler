@@ -26,14 +26,14 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "psychonauts-launcher/psychonauts_launcher"
+APP = "brain-tumbler/brain_tumbler"
 SITE = "https://coreydwillis.github.io/brain-tumbler"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 REMOTE = "brain-tumbler"
 
 sys.path.insert(0, str(ROOT / APP / ".."))
-from psychonauts_launcher import APP_ID, APP_NAME  # noqa: E402
-from psychonauts_launcher.core.updater import parse_semver_tuple  # noqa: E402
+from brain_tumbler import APP_ID, APP_NAME  # noqa: E402
+from brain_tumbler.core.updater import parse_semver_tuple  # noqa: E402
 
 
 def run(*args: str, **kwargs) -> str:

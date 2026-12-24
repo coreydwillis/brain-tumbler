@@ -4,9 +4,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
-    // PsyCoopDX.exe has no window of its own, except to ask where the game is (GameSetupForm). It
+    // BrainTumblerMultiplayer.exe has no window of its own, except to ask where the game is (GameSetupForm). It
     // starts Psychonauts on its multiplayer menu, where hosting, joining and every setting live
     // (docs/in-game-menu.md). docs/launcher-to-game.md lists where the old launcher's options went.
     static class LauncherProgram
@@ -50,10 +50,10 @@ namespace PsyCoopDX
                     return 1;
                 }
                 joinInvite = null;
-                Environment.SetEnvironmentVariable("PSYCOOP_HOST_FILE", Path.GetFullPath(hostFile)); // the game reads it
+                Environment.SetEnvironmentVariable("BRAIN_TUMBLER_HOST_FILE", Path.GetFullPath(hostFile)); // the game reads it
             }
 
-            // Discord starts PsyCoopDX through this link when a friend presses Join
+            // Discord starts multiplayer through this link when a friend presses Join
             DiscordJoin.RegisterLaunchHandler();
             Starter.RegisterInviteLinks();
             if (discordLaunch && joinInvite == null)
@@ -72,7 +72,7 @@ namespace PsyCoopDX
                 }
             }
 
-            // Holding Shift while opening PsyCoopDX asks again, like --choose-game
+            // Holding Shift while opening multiplayer asks again, like --choose-game
             if (joinInvite == null && !discordLaunch && GetAsyncKeyState(0x10) < 0) chooseGame = true;
             var chosen = Starter.GameDir(gameDir, chooseGame);
             if (chosen == null) return 1;

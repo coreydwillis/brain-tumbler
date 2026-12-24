@@ -32,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PRODUCT=psychonauts-launcher/platforms/shared/product.json
+          PRODUCT=brain-tumbler/platforms/shared/product.json
           VERSION=$(jq -r .version "$PRODUCT")
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::Couldn't read the version from $PRODUCT."
@@ -65,7 +65,7 @@ jobs:
               bad=1
             fi
           }
-          check psychonauts-launcher/psychonauts_launcher/__init__.py "$(sed -nE 's/^VERSION = "([^"]+)"/\1/p' psychonauts-launcher/psychonauts_launcher/__init__.py)"
+          check brain-tumbler/brain_tumbler/__init__.py "$(sed -nE 's/^VERSION = "([^"]+)"/\1/p' brain-tumbler/brain_tumbler/__init__.py)"
           [ "$bad" = 0 ] || exit 1
           # sort -V puts v2.0.0~beta.1 before v2.0.0, as it should be
           LATEST=$(git tag --list 'v[0-9]*' | sed 's/-/~/' | sort -V | tail -1 | sed 's/~/-/')

@@ -1,5 +1,5 @@
 -- name: Psychic Greeter & Camp Compass
--- description: Built-in psycoopdx Lua 5.4 mod adding /roll, /where (friendly world names), /gg, and round cheers
+-- description: Built-in multiplayer Lua 5.4 mod adding /roll, /where (friendly world names), /gg, and round cheers
 
 local seed_step = 0
 local last_winner = ""

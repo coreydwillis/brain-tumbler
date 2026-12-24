@@ -3,21 +3,21 @@
     "start straight into the game": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/starter.py",
+          "launcher/brain_tumbler_multiplayer/starter.py",
           "def start_game"
         ],
         [
-          "launcher/psycoopdx_launcher/__main__.py",
+          "launcher/brain_tumbler_multiplayer/__main__.py",
           "starter.start_game"
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/Starter.swift",
           "static func startGame"
         ],
         [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/App.swift",
           "Starter.startGame("
         ]
       ],
@@ -35,13 +35,13 @@
     "in-game menu": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/starter.py",
+          "launcher/brain_tumbler_multiplayer/starter.py",
           "LauncherConfig(mode=\"menu\")"
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/Starter.swift",
           "mode: \"menu\""
         ]
       ],
@@ -55,22 +55,22 @@
     "join links reach the game": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/starter.py",
+          "launcher/brain_tumbler_multiplayer/starter.py",
           "cfg.join ="
         ],
         [
-          "launcher/psycoopdx_launcher/core.py",
-          "PSYCOOP_JOIN="
+          "launcher/brain_tumbler_multiplayer/core.py",
+          "BRAIN_TUMBLER_JOIN="
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/Starter.swift",
           "cfg.joinInvite ="
         ],
         [
-          "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
-          "env[\"PSYCOOP_JOIN\"]"
+          "platforms/macos/Sources/LauncherCore/MultiplayerCore.swift",
+          "env[\"BRAIN_TUMBLER_JOIN\"]"
         ]
       ],
       "windows": [
@@ -79,7 +79,7 @@
           "JoinInvite = joinInvite"
         ],
         [
-          "platforms/windows/launcher/PsyCoopCore.cs",
+          "platforms/windows/launcher/MultiplayerCore.cs",
           "\"join = \""
         ]
       ]
@@ -87,21 +87,21 @@
     "Discord join": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/starter.py",
+          "launcher/brain_tumbler_multiplayer/starter.py",
           "def wait_for_discord_invite"
         ],
         [
-          "launcher/psycoopdx_launcher/__main__.py",
+          "launcher/brain_tumbler_multiplayer/__main__.py",
           "register_launch_handler()"
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/Starter.swift",
           "static func waitForDiscordInvite"
         ],
         [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/App.swift",
           "registerLaunchHandler()"
         ]
       ],
@@ -119,7 +119,7 @@
     "invite to the running game": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/__main__.py",
+          "launcher/brain_tumbler_multiplayer/__main__.py",
           "starter.give_to_running_game(join)"
         ],
         [
@@ -129,7 +129,7 @@
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/App.swift",
           "JoinRequest.give(invite"
         ],
         [
@@ -151,21 +151,21 @@
     "choose the game folder": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/setup_window.py",
+          "launcher/brain_tumbler_multiplayer/setup_window.py",
           "def choose_game("
         ],
         [
-          "launcher/psycoopdx_launcher/__main__.py",
+          "launcher/brain_tumbler_multiplayer/__main__.py",
           "setup_window.choose_game("
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/GameSetup.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/GameSetup.swift",
           "NSOpenPanel()"
         ],
         [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/App.swift",
           "GameSetup.choose("
         ]
       ],
@@ -183,33 +183,33 @@
     "PsyNet 2 online play": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/starter.py",
+          "launcher/brain_tumbler_multiplayer/starter.py",
           "def discover_directory"
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/Starter.swift",
           "static func discoverDirectory"
         ]
       ],
       "windows": [
         [
           "platforms/windows/launcher/Starter.cs",
-          "PsyCoopCore.DefaultDirectory()"
+          "MultiplayerCore.DefaultDirectory()"
         ]
       ]
     },
     "start errors": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/dialogs.py",
+          "launcher/brain_tumbler_multiplayer/dialogs.py",
           "def show_error"
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/App.swift",
           "Couldn't start Psychonauts"
         ]
       ],
@@ -223,20 +223,20 @@
     "host with a setup": {
       "linux": [
         [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "PSYCOOP_HOST_FILE"
+          "launcher/brain_tumbler_multiplayer/__main__.py",
+          "BRAIN_TUMBLER_HOST_FILE"
         ]
       ],
       "macos": [
         [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "platforms/macos/Sources/BrainTumblerMultiplayer/Starter.swift",
           "static func hostArgument"
         ]
       ],
       "windows": [
         [
           "platforms/windows/launcher/Program.cs",
-          "PSYCOOP_HOST_FILE"
+          "BRAIN_TUMBLER_HOST_FILE"
         ]
       ]
     }

@@ -1154,7 +1154,7 @@ void test_crown_knockout(Lobby& lobby) {
 
 // Going from the Hangout to the story can't write over a story that was never loaded
 void test_hangout_to_story() {
-    const auto dir = std::filesystem::temp_directory_path() / "psycoopdx_test_hangout_save";
+    const auto dir = std::filesystem::temp_directory_path() / "brain_tumbler_test_hangout_save";
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     CoopSaveData story{};
