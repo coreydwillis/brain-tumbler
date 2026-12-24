@@ -11,6 +11,7 @@ constexpr float kGuardRadius = 155.0f;    // to stop a thief
 constexpr float kBrainSafeSec = 2.0f;     // a thief's head start
 constexpr float kStoppedSafeSec = 3.0f;   // before it can be taken again after that
 constexpr float kBrainLiesSec = 15.0f;    // before a dropped brain goes back by itself
+constexpr float kOvertimeSec = 60.0f;     // after a tie
 constexpr float kDodgeSafeSec = 1.5f;     // one blast can't count twice
 
 std::string brain_key(int team, const char* what) { return "brain" + std::to_string(team) + what; }
@@ -111,6 +112,8 @@ void GameModeManager::force_friendly_fire(CoopNetworkManager& net, EngineAdapter
 // --- Capture the Brain ---
 
 void GameModeManager::clear_brains(CoopNetworkManager& net) {
+    brain_overtime_ = false;
+    net.session().global_sync_table().set("overtime", false);
     brains_.fill({});
     brain_placed_mask_ = 0;
     for (int team = 1; team <= 2; ++team) net.session().global_sync_table().set(brain_key(team, "Carrier"), std::int64_t{-1});
@@ -174,6 +177,8 @@ void GameModeManager::start_capture_brain(CoopNetworkManager& net, EngineAdapter
     begin_round(net, GameMode::CaptureBrain, level, brain_round_duration_sec_, goal);
     reset_hits(net);
     force_friendly_fire(net, adapter);   // teammates still can't hurt each other
+    brain_overtime_ = false;
+    net.session().global_sync_table().set("overtime", false);
     place_jars(net, adapter, level);
     gather_in_arena(net, adapter, arena_level, true);
     net.send_chat("Capture the Brain Round #" + std::to_string(round_number_) +
@@ -248,7 +253,7 @@ void GameModeManager::tick_capture_brain(CoopNetworkManager& net, float dt_secon
                 publish_team_scores(net);
                 net.send_chat(name + " captured the " + brain + "!  RED " + std::to_string(team_score(net, 1)) + " - " +
                               std::to_string(team_score(net, 2)) + " BLUE");
-                if (team_score(net, thieves) >= static_cast<std::int64_t>(settings_[BrainGoal])) timer_sec_ = 0.0f;
+                if (brain_overtime_ || team_score(net, thieves) >= static_cast<std::int64_t>(settings_[BrainGoal])) timer_sec_ = 0.0f;
             }
             continue;
         }
@@ -273,6 +278,14 @@ void GameModeManager::tick_capture_brain(CoopNetworkManager& net, float dt_secon
     }
 
     if (timer_sec_ > 0.0f) return;
+    if (!brain_overtime_ && team_score(net, 1) == team_score(net, 2)) {
+        brain_overtime_ = true;
+        timer_sec_ = kOvertimeSec;
+        run_clock(net, 0.0f);
+        net.session().global_sync_table().set("overtime", true);
+        net.send_chat("It's a tie! One more minute, and the next brain wins!");
+        return;
+    }
     std::int64_t best = 0;
     const std::string winner = find_top_scorer_and_award_win(net, best);
     for (int team = 1; team <= 2; ++team) send_brain_home(net, team);

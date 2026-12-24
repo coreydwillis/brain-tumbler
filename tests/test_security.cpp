@@ -2633,6 +2633,8 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
         gm.tick(hnet, 0.1f, &had);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Active);   // Runners get a head start
+        gm.tick(hnet, 8.1f, &had);
         PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("winner")) == "TAGGERS");
 

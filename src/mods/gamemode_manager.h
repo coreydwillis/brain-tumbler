@@ -448,9 +448,13 @@ private:
     std::uint8_t pick_replacement_seeker(const CoopNetworkManager& net) const;
     void gather_in_arena(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena, bool wait_for_anchor);
     std::string next_hunt_map(const CoopNetworkManager& net);
+    std::string first_hunt_map(const CoopNetworkManager& net);
     void fill_hunt_deck();
     void send_to_start_line(CoopNetworkManager& net, std::uint8_t player, EngineAdapter* adapter);
-    bool hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void begin_start_hold(CoopNetworkManager& net);
+    bool hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter, const std::string& arena);
+    void finish_race(CoopNetworkManager& net, std::uint8_t player);
+    void move_stuck_checkpoint(CoopNetworkManager& net, float dt_seconds);
     void scan_lava_height(EngineAdapter* adapter);
     void begin_lava_start(CoopNetworkManager& net, EngineAdapter* adapter);
     bool hold_lava_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -600,6 +604,8 @@ private:
     float freeze_rescue_radius_ = 240.0f;
     std::array<float, kMaxPlayers> freeze_grace_sec_{};
     static constexpr float kMinFreezeSec = 1.5f;
+    static constexpr float kFreezeHeadStartSec = 8.0f;
+    float freeze_head_start_sec_ = 0.0f;   // Taggers wait while Runners spread out
     std::array<float, kMaxPlayers> freeze_lock_sec_{};   // until a frozen runner can be thawed
     float potato_base_fuse_sec_ = 15.0f;
     float potato_fuse_sec_ = 15.0f;
@@ -627,6 +633,7 @@ private:
         float lying_sec = 0.0f;  // dropped away from its jar
     };
     std::array<Brain, 3> brains_{};   // by team, 1 and 2
+    bool brain_overtime_ = false;           // the next capture wins
     std::uint32_t brain_placed_mask_ = 0;   // who was moved to their own jar
     float brain_round_duration_sec_ = 180.0f;
     float dodge_round_duration_sec_ = 180.0f;
@@ -672,6 +679,13 @@ private:
     float race_go_sec_ = -1.0f;     // until GO, or below 0 while players load in
     float race_wait_sec_ = 0.0f;
     std::uint32_t race_lined_mask_ = 0;
+    bool race_start_known_ = false; // otherwise it's where the anchor player stands
+    std::uint8_t race_first_ = 0xFF;          // the winner, while the others finish
+    std::string race_first_name_;
+    int race_finished_ = 0;
+    std::int64_t race_lead_ = 0;              // the furthest anyone has got
+    float race_lead_sec_ = 0.0f;              // and how long ago
+    std::array<bool, kRaceCheckpointCount> race_cp_moved_{};
     int race_total_ = kRaceCheckpointCount;   // checkpoints in every lap together
     bool readycheck_active_ = false;
     std::int64_t readycheck_id_ = 0;

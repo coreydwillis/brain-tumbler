@@ -1020,6 +1020,10 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         } else if (rs == RoundState::Active) {
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) + " PTS";
             panel.role_banner = "FIGMENT +10 | CARD/VAULT/BAGGAGE +25";
+            if (read_sync_bool(gst, "raceHold")) {
+                panel.role_banner = "WAIT FOR GO";
+                panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
+            }
             const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
             panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
             panel.progress_label = "LEAD " + std::to_string(lead) + "/" + std::to_string(goal);
@@ -1115,6 +1119,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             if (read_sync_bool(gst, "raceHold")) {
                 panel.role_banner = "AT THE START LINE: WAIT FOR GO";
                 panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
+            } else if (const std::string first = read_sync_str(gst, "raceFirst"); !first.empty()) {
+                const std::int64_t place = read_sync_int(net.session().player_sync_table(me_idx), "racePlace");
+                panel.accent = ModeHudAccent::Gold;
+                panel.role_banner = place > 0 ? "YOU FINISHED IN PLACE " + std::to_string(place) + "!"
+                                              : first + " FINISHED FIRST! KEEP GOING FOR A PLACE";
             }
             panel.progress_fraction = (total_cp > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(my_cp) / static_cast<float>(total_cp))) : 0.0f;
             panel.progress_label = "CP " + std::to_string(my_cp) + "/" + std::to_string(total_cp);
@@ -1370,7 +1379,12 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                              "  |  FROZEN: " + std::to_string(frozen_cnt);
             panel.progress_fraction = std::clamp(static_cast<float>(timer) / 150.0f, 0.0f, 1.0f);
             panel.progress_label = "TIME " + format_mmss(timer);
-            if (me_seeker) {
+            const std::int64_t head_start = read_sync_int(gst, "headStart");
+            if (head_start > 0) {
+                panel.role_banner = me_seeker ? "YOU ARE A TAGGER! THE RUNNERS GET A HEAD START"
+                                              : "RUN! THE TAGGERS ARE LOOSE SOON";
+                panel.center_alert = (me_seeker ? "YOU CAN CHASE IN " : "RUN! TAGGERS IN ") + std::to_string(head_start) + "s";
+            } else if (me_seeker) {
                 panel.role_banner = "YOU ARE A TAGGER! FREEZE ALL RUNNERS (+25)!";
             } else if (me_caught) {
                 panel.role_banner = "YOU ARE FROZEN IN STASIS! WAIT FOR AN ALLY TO THAW YOU!";
@@ -1556,6 +1570,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                     left += (left.empty() ? "" : ", ") + std::string(GameModeManager::hunt_map_list()[static_cast<std::size_t>(map)].name);
                 }
                 const int here_left = here < 0 ? 0 : GameModeManager::kHuntItemsPerMap - found(me_idx, here);
+                if (read_sync_bool(gst, "raceHold")) panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
                 panel.role_banner = here_left > 0 ? std::to_string(here_left) + (here_left == 1 ? " ITEM" : " ITEMS") + " LEFT ON THIS MAP"
                                                   : "NEXT: " + (left.empty() ? std::string("DONE") : left);
             } else if (mode == GameMode::Dodgeball) {
@@ -1568,6 +1583,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 const std::int64_t own = read_sync_int(gst, "brain" + std::to_string(team) + "Carrier", -1);
                 const std::int64_t theirs = read_sync_int(gst, "brain" + std::to_string(3 - team) + "Carrier", -1);
                 panel.accent = team == 1 ? ModeHudAccent::Red : ModeHudAccent::Cyan;
+                if (read_sync_bool(gst, "overtime")) panel.subtitle += "  |  TIE: NEXT BRAIN WINS";
                 if (theirs == static_cast<std::int64_t>(me_idx)) {
                     panel.role_banner = "YOU HAVE THEIR BRAIN! RUN TO YOUR JAR";
                     panel.center_alert = panel.role_banner;
@@ -2415,12 +2431,13 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                ((mode == GameMode::HideAndSeek) &&
                                 (rs == RoundState::Hiding) &&
                                 me_seeker) ||
-                               ((mode == GameMode::MentalRace || mode == GameMode::FloorIsLava) &&
+                               ((mode == GameMode::MentalRace || mode == GameMode::FloorIsLava || mode == GameMode::FigmentHunt ||
+                                 mode == GameMode::ScavengerHunt) &&
                                 (rs == RoundState::Active) &&
                                 read_sync_bool(gst, "raceHold")) ||
                                ((mode == GameMode::FreezeTag) &&
                                 (rs == RoundState::Active) &&
-                                !me_seeker && me_caught);
+                                (me_seeker ? read_sync_int(gst, "headStart") > 0 : me_caught));
     if (should_freeze != fx.controls_paused) {
         // Don't let go during a cutscene. Try again each frame until it ends.
         if (should_freeze || !adapter.is_in_cutscene()) {
