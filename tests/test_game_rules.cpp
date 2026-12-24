@@ -293,6 +293,8 @@ void test_playlist_boss() {
     room.host.gm.set_party_playlist(room.host.net, &room.host.game, true, false);
     const auto lines = read();
     REQUIRE(lines[0] == "Beat the boss as a team." && lines[1].find("10 minutes") != std::string::npos);
+    room.host.gm.start_boss_rush(room.host.net, &room.host.game);   // a full run, started by hand
+    REQUIRE(read()[1].find("10 minutes") == std::string::npos);
 }
 
 void test_mod_mode() {

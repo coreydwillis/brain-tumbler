@@ -1552,7 +1552,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
                                       bool single_stage) {
     if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     const auto& stages = boss_rush_stages();
-    const int stage = std::clamp(start_stage, 0, kBossRushStageCount - 1);
+    int stage = std::clamp(start_stage, 0, kBossRushStageCount - 1);
 
     if (mode_ != GameMode::BossRush) {
         round_number_ = 0;
@@ -1561,7 +1561,10 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     pending_arena_reanchor_level_.clear();
     // From the start it's the bosses the host picked. One boss, or a later start, goes by the full list.
     boss_rush_order_ = picked_bosses();
-    if (single_stage || stage > 0) {
+    if (single_stage) {
+        boss_rush_order_ = {stage};
+        stage = 0;
+    } else if (stage > 0) {
         boss_rush_order_.resize(kBossRushStageCount);
         std::iota(boss_rush_order_.begin(), boss_rush_order_.end(), 0);
     } else if (static_cast<int>(settings_[BossCount]) < static_cast<int>(boss_rush_order_.size())) {

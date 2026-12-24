@@ -2024,6 +2024,7 @@ void test_playlist_flow() {
         gm.handle_chat_command(host, nullptr, "/playlist on");
         wait(gm, 12);
         REQUIRE(gm.round_in_progress(host) && lobby.text("gamemode") == "boss_rush");
+        REQUIRE(lobby.global("bossStage") == 1 && lobby.global("bossStageTotal") == 1);
         wait(gm, 580);
         REQUIRE(gm.round_in_progress(host));
         wait(gm, 20);
