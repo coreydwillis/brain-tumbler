@@ -493,6 +493,11 @@ static void resolve_engine_once() {
     if (psytweaks_enabled()) {
         resolve_lua(text_base, text_size);
     }
+    if (psytweaks_cut_level()) {
+        g_psy_saves_blocked = block_saves((uint8_t *)text_base, text_size);
+        write_diag_log(g_psy_saves_blocked ? "[psygraphics-win] saving is off for this level\n"
+                                           : "[psygraphics-win] the level was not started: saving can't be turned off\n", false);
+    }
 
     /* 5. Optional: Patch ECamera::UpdateChaseCamera to hold vertical pitch (PSY_CAM_NO_AUTO_LEVEL) */
     if (g_cam_no_auto_level) {
