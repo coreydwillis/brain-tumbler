@@ -125,7 +125,7 @@ The mouse picks the highlighted row, not the one under the pointer, because the 
 
 **Typing with a controller.** While you use a controller, everything that takes text shows a keyboard on screen: room codes, names, passwords and chat. The D-pad moves, A types the letter, X deletes, Y is a space and B goes back. **DONE** at the bottom right saves or sends. A real keyboard works at the same time. Chat and the emote wheel are in the quick menu, which opens when you press both sticks in. Do that next to a portal and the first row takes you through it.
 
-**Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front. On macOS, controller buttons still reach the game too, because the game reads them in a way Brain Tumbler can't hide.
+**Your input goes to the panel, not the game.** While one is open, Esc doesn't also open the pause menu, and Enter or a click doesn't act in the level. A key you were already holding still reaches the game until you let it go, and it doesn't move the panel's highlight. The key that closes a panel stays hidden until you let it go. The hiding stops by itself if the game stops drawing frames or another window is in front.
 
 **Alt-tabbing doesn't pause multiplayer.** On Windows, the game's "While you were away" box is turned off while you're in a session, so you come straight back to the game. Single player still shows it. Linux and macOS builds are unchanged.
 
@@ -155,7 +155,6 @@ The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an
 
 ## Not Built Yet
 
-- Hiding controller buttons from the game on macOS while a panel is open ([#139](https://github.com/coreydwillis/brain-tumbler/issues/139))
 - Starting a [dedicated server](dedicated-server.md) from the menu. The Host door always starts a room where you play, so a dedicated server starts with a command
 
 ## How It Works

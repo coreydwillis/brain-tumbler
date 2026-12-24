@@ -3,6 +3,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/sdl2_pads.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
 #include "core/session_start.h"
@@ -930,9 +931,28 @@ static bool is_macos_app_active() {
     return reinterpret_cast<IsActiveFn>(objc_msgSend)(app, sel_registerName("isActive")) != 0;
 }
 
+// Keeps controller presses from the game while a panel is open (sdl2_pads.h)
+static void hide_macos_pads_from_game() {
+    const auto* game = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(main_image_index()));
+    const auto in_segment = [game](const char* name, const void* p) {
+        unsigned long size = 0;
+        const std::uint8_t* start = getsegmentdata(game, name, &size);
+        const auto* at = static_cast<const std::uint8_t*>(p);
+        return start && at >= start && at + sizeof(void*) <= start + size;
+    };
+    const int count = Sdl2PadHider::get().install(
+        [](const char* name) { return find_main_macho_symbol((std::string("_") + name).c_str()); },
+        [&](void** entry) {
+            return reinterpret_cast<std::uintptr_t>(entry) % sizeof(void*) == 0 && in_segment("__DATA", entry) &&
+                   in_segment("__TEXT", *entry);
+        },
+        [] { return overlay_mouse().capturing(); });
+    write_log_line(count > 0 ? "[psycoopdx] Panels hide controller presses from the game (" + std::to_string(count) + " of 6)"
+                             : std::string("[psycoopdx] WARN: the game also gets controller presses made in panels"));
+}
+
 // Controllers, through the SDL 2 built into the game. Its own functions are found by name, and only
-// controllers SDL already sees are read. The game's reads can't be hidden here: SDL is inside the
-// game, so its calls don't go through anything we can replace.
+// controllers SDL already sees are read.
 static std::uint32_t read_macos_pads() {
     struct Sdl {
         std::uint32_t (*was_init)(std::uint32_t) = nullptr;
@@ -944,7 +964,7 @@ static std::uint32_t read_macos_pads() {
         std::int16_t (*axis)(void*, int) = nullptr;
         bool ready() const { return was_init && is_controller && open && close && attached && button && axis; }
     };
-    static const Sdl sdl = [] {
+    static Sdl sdl = [] {
         Sdl f;
         const auto find = [](auto& fn, const char* name) {
             fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(find_main_macho_symbol(name));
@@ -962,11 +982,22 @@ static std::uint32_t read_macos_pads() {
     constexpr std::uint32_t kSdlGameController = 0x2000;
     if (!sdl.ready() || (sdl.was_init(kSdlGameController) & kSdlGameController) == 0) return 0;
 
+    // SDL has started, so its functions are where they stay. The panels keep reading the real ones.
+    static const bool hiding = [] {
+        hide_macos_pads_from_game();
+        const Sdl2PadFunctions& real = Sdl2PadHider::get().real();
+        if (real.controller_button) sdl.button = real.controller_button;
+        if (real.controller_axis) sdl.axis = real.controller_axis;
+        return true;
+    }();
+    (void)hiding;
+
     static void* pad = nullptr;
     static auto next_look = std::chrono::steady_clock::time_point{};
     if (pad && !sdl.attached(pad)) {
         sdl.close(pad);
         pad = nullptr;
+        Sdl2PadHider::get().set_both_sticks(false);
     }
     const auto now = std::chrono::steady_clock::now();
     if (!pad && now >= next_look) {
@@ -982,7 +1013,9 @@ static std::uint32_t read_macos_pads() {
     for (const auto& [index, bit] : kButtons) {
         if (sdl.button(pad, index)) out |= bit;
     }
-    if (sdl.button(pad, 7) && sdl.button(pad, 8)) out |= kPadSticks; // SDL's left and right stick buttons
+    const bool both_sticks = sdl.button(pad, 7) && sdl.button(pad, 8); // SDL's left and right stick buttons
+    if (both_sticks) out |= kPadSticks;
+    Sdl2PadHider::get().set_both_sticks(both_sticks);
     return out;
 }
 

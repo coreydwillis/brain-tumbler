@@ -1,5 +1,6 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
+#include "adapter/sdl2_pads.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
@@ -11,6 +12,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <iostream>
 #include <thread>
@@ -588,6 +590,139 @@ static void test_hint_device() {
     PSY_CHECK(after(right_click) == line);
 }
 
+// macOS: SDL 2 inside the game. The bytes are how SDL's own Mac builds jump through its table.
+struct FakeSdl2 {
+    std::array<void*, 6> table{};
+    std::uint8_t code[6][16] = {};
+    std::vector<std::array<std::uint8_t, 56>> events;
+    std::array<bool, 32> buttons{};
+    std::int16_t axis = 0;
+    std::uint8_t hat = 0;
+    bool panel = false;
+
+    void write_jump(std::size_t i, bool load) {
+        static constexpr std::uint8_t kJump[] = {0x55, 0x48, 0x89, 0xE5, 0x5D, 0xFF, 0x25, 0, 0, 0, 0};
+        static constexpr std::uint8_t kLoad[] = {0x55, 0x48, 0x89, 0xE5, 0x48, 0x8B, 0x05, 0, 0, 0, 0, 0x5D, 0xFF, 0xE0};
+        if (load) std::memcpy(code[i], kLoad, sizeof(kLoad));
+        else std::memcpy(code[i], kJump, sizeof(kJump));
+        const auto offset = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(&table[i]) -
+                                                      reinterpret_cast<std::intptr_t>(code[i] + 11));
+        std::memcpy(code[i] + 7, &offset, sizeof(offset));
+    }
+};
+FakeSdl2 g_sdl;
+
+int fake_poll(void* event) {
+    if (g_sdl.events.empty()) return 0;
+    std::memcpy(event, g_sdl.events.front().data(), 56);
+    g_sdl.events.erase(g_sdl.events.begin());
+    return 1;
+}
+std::uint8_t fake_button(void*, int button) { return g_sdl.buttons[static_cast<std::size_t>(button)] ? 1 : 0; }
+std::int16_t fake_axis(void*, int) { return g_sdl.axis; }
+std::uint8_t fake_hat(void*, int) { return g_sdl.hat; }
+
+void test_sdl2_pads() {
+    static const char* const kNames[] = {"SDL_PollEvent", "SDL_GameControllerGetButton", "SDL_GameControllerGetAxis",
+                                         "SDL_JoystickGetButton", "SDL_JoystickGetAxis", "SDL_JoystickGetHat"};
+    void* const fakes[] = {reinterpret_cast<void*>(&fake_poll), reinterpret_cast<void*>(&fake_button),
+                           reinterpret_cast<void*>(&fake_axis), reinterpret_cast<void*>(&fake_button),
+                           reinterpret_cast<void*>(&fake_axis), reinterpret_cast<void*>(&fake_hat)};
+    for (std::size_t i = 0; i < 6; ++i) {
+        g_sdl.write_jump(i, i != 0);
+        g_sdl.table[i] = fakes[i];
+        PSY_CHECK(sdl2_table_entry(g_sdl.code[i]) == &g_sdl.table[i]);
+    }
+    const auto find = [](const char* name) -> void* {
+        for (std::size_t i = 0; i < 6; ++i) {
+            if (std::string(name) == kNames[i]) return g_sdl.code[i];
+        }
+        return nullptr;
+    };
+    const auto hiding = [] { return g_sdl.panel; };
+    const auto any = [](void**) { return true; };
+
+    // Code of any other shape, and entries that don't check out, are left alone
+    const std::uint8_t other[16] = {0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56};
+    PSY_CHECK(!sdl2_table_entry(other) && !sdl2_table_entry(nullptr));
+    auto& hider = Sdl2PadHider::get();
+    PSY_CHECK(hider.install([&](const char*) { return static_cast<const void*>(other); }, any, hiding) == 0);
+    PSY_CHECK(hider.install(find, [](void**) { return false; }, hiding) == 0);
+    PSY_CHECK(g_sdl.table[0] == fakes[0] && !hider.real().poll_event);
+
+    PSY_CHECK(hider.install(find, any, hiding) == 6 && hider.real().controller_button == &fake_button);
+    const auto poll = reinterpret_cast<int (*)(void*)>(g_sdl.table[0]);
+    const auto controller_button = reinterpret_cast<std::uint8_t (*)(void*, int)>(g_sdl.table[1]);
+    const auto controller_axis = reinterpret_cast<std::int16_t (*)(void*, int)>(g_sdl.table[2]);
+    const auto joystick_button = reinterpret_cast<std::uint8_t (*)(void*, int)>(g_sdl.table[3]);
+    const auto joystick_axis = reinterpret_cast<std::int16_t (*)(void*, int)>(g_sdl.table[4]);
+    const auto joystick_hat = reinterpret_cast<std::uint8_t (*)(void*, int)>(g_sdl.table[5]);
+    int controller = 0, joystick = 0;
+
+    // Without a panel the game gets everything
+    g_sdl.buttons[0] = true;
+    g_sdl.axis = 30000;
+    g_sdl.hat = 1;
+    PSY_CHECK(controller_button(&controller, 0) == 1 && controller_axis(&controller, 0) == 30000);
+    PSY_CHECK(joystick_button(&joystick, 0) == 1 && joystick_axis(&joystick, 0) == 30000 && joystick_hat(&joystick, 0) == 1);
+
+    // With one, a button from before keeps working, and a new one stays hidden until it's let go
+    g_sdl.panel = true;
+    g_sdl.buttons[1] = true;
+    g_sdl.hat = 4;
+    PSY_CHECK(controller_button(&controller, 0) == 1 && controller_button(&controller, 1) == 0);
+    PSY_CHECK(joystick_button(&joystick, 1) == 0 && joystick_hat(&joystick, 0) == 0);
+    PSY_CHECK(controller_axis(&controller, 0) == 0);
+    PSY_CHECK(hider.real().controller_button(&controller, 1) == 1); // the panel still sees it
+    g_sdl.panel = false;
+    PSY_CHECK(controller_button(&controller, 1) == 0 && joystick_button(&joystick, 1) == 0);
+    g_sdl.buttons[1] = false;
+    PSY_CHECK(controller_button(&controller, 1) == 0);
+    g_sdl.buttons[1] = true;
+    PSY_CHECK(controller_button(&controller, 1) == 1);
+
+    // Both sticks open the quick menu, so the second one is hidden before the menu is there
+    g_sdl.buttons[7] = true;
+    PSY_CHECK(controller_button(&controller, 7) == 1);
+    g_sdl.buttons[8] = true;
+    PSY_CHECK(controller_button(&controller, 8) == 0 && controller_button(&controller, 7) == 1);
+
+    // Events: type, then the button at 12, or the axis at 12 and its value at 16
+    const auto add = [](std::uint32_t type, std::uint8_t which, std::uint8_t state, std::int16_t value = 0) {
+        std::array<std::uint8_t, 56> e{};
+        std::memcpy(e.data(), &type, sizeof(type));
+        e[12] = which;
+        e[13] = state;
+        std::memcpy(e.data() + 16, &value, sizeof(value));
+        g_sdl.events.push_back(e);
+    };
+    const auto next_type = [&] {
+        std::uint32_t event[14] = {};
+        return poll(event) ? event[0] : 0u;
+    };
+    g_sdl.panel = true;
+    add(0x651, 0, 1);         // A pressed
+    add(0x603, 0, 1);         // the same press as a joystick button
+    add(0x602, 0, 4);         // D-pad down
+    add(0x650, 0, 0, 30000);  // stick pushed
+    add(0x650, 2, 0, -32768); // right stick all the way left, not a resting trigger
+    add(0x600, 0, 0, 30000);
+    add(0x650, 0, 0, 0);      // stick let go
+    add(0x600, 4, 0, -32768); // a trigger at rest
+    add(0x602, 0, 0);
+    add(0x652, 0, 0);         // A let go
+    add(0x300, 0, 1);         // a key, which isn't ours to hide
+    for (const std::uint32_t type : {0x650u, 0x600u, 0x602u, 0x652u, 0x300u, 0u}) PSY_CHECK(next_type() == type);
+    g_sdl.panel = false;
+    add(0x651, 0, 1);
+    PSY_CHECK(next_type() == 0x651u);
+    hider.set_both_sticks(true);
+    add(0x651, 8, 1);
+    add(0x651, 1, 1);
+    PSY_CHECK(next_type() == 0x651u && next_type() == 0u);
+    hider.set_both_sticks(false);
+}
+
 int main() {
     test_control_lock();
     test_lava_sheet();
@@ -605,5 +740,6 @@ int main() {
     test_menu_rows();
     test_hint_device();
     test_hat_filter();
+    test_sdl2_pads();
     std::cout << "test_overlay_mouse: ok\n";
 }
