@@ -18,6 +18,7 @@ extern "C" {
 #include <functional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace psycoop;
@@ -32,6 +33,9 @@ struct Game final : EngineAdapter {
     bool in_scene = false;
     PlayerState state{};
     int teleports = 0;
+    bool cutscenes = true, movie_allowed = false;
+    std::vector<std::string> collected;
+    std::vector<WorldEvent> events;
 
     bool initialize() override { return true; }
     void shutdown() override {}
@@ -43,7 +47,14 @@ struct Game final : EngineAdapter {
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void teleport_local_player(const Vec3&) override { ++teleports; }
-    bool execute_game_lua(const std::string&) override { return true; }
+    bool execute_game_lua(const std::string& code) override {
+        if (code == "__psycoop_fresh_story = 1" && level != "STMU") log.push_back("fresh");
+        return true;
+    }
+    void set_cutscenes_enabled(bool on) override { cutscenes = on; }
+    void allow_story_movie() override { movie_allowed = true; }
+    std::vector<std::string> drain_local_collected_entities() override { return std::exchange(collected, {}); }
+    std::vector<WorldEvent> drain_local_world_events() override { return std::exchange(events, {}); }
     bool is_lua_ready() const override { return true; }
     bool is_in_cutscene() const override { return in_scene; }
     void warp_to_level(const std::string& l) override { log.push_back("load " + l); level = l; }
@@ -63,12 +74,12 @@ struct Player {
     CoopNetworkManager net;
     Player() {
         net.set_lan_broadcast_enabled(false);
-        net.configure_world_entry(true, false, "CAMA");
+        net.configure_world_entry(true, true, "CAMA");
         game.state.health = 10;
     }
     ~Player() { net.stop(); }
     bool joins(Player& host, const char* name) {
-        net.configure_world_entry(true, false, "");
+        net.configure_world_entry(true, true, "");
         return net.start_client("127.0.0.1", host.net.local_port(), name);
     }
 };
@@ -96,7 +107,7 @@ void test_new_story() {
     }
     {
         Player host; // a world picked with every area open isn't the start of the story
-        host.net.configure_world_entry(true, false, "MMI1");
+        host.net.configure_world_entry(true, true, "MMI1");
         host.net.configure_coop_options(true, true, "");
         REQUIRE(host.net.start_host(0, "Raz"));
         run({&host}, 3);
@@ -156,7 +167,7 @@ void test_join_during_movie() {
     Player host, guest;
     REQUIRE(host.net.start_host(0, "Raz"));
     REQUIRE(guest.joins(host, "Lili"));
-    // Much longer than a player waits for a host that has gone
+    // The guest isn't kept waiting: it sees the movie too, and starts
     host.game.movie = [&] {
         REQUIRE(host.net.playing_movie());
         for (int i = 0; i < 900; ++i) {
@@ -164,14 +175,110 @@ void test_join_during_movie() {
             guest.net.tick(guest.game, 0.1f);
             if (i % 10 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        REQUIRE(guest.net.is_connected() && guest.net.waiting_for_host_level());
-        REQUIRE(guest.game.level == "STMU" && guest.game.log.empty());
+        REQUIRE(guest.net.is_connected());
+        REQUIRE((guest.game.log == Log{"movie", "load CAKC"}) && guest.game.movie_allowed);
     };
     run({&host}, 1);
     REQUIRE(!host.net.playing_movie());
     REQUIRE((host.game.log == Log{"movie", "load CAKC"}));
     run({&host, &guest}, 60);
-    REQUIRE((guest.game.log == Log{"load CAKC"}) && !guest.net.waiting_for_host_level());
+    REQUIRE((guest.game.log == Log{"movie", "load CAKC"}) && !guest.net.waiting_for_host_level());
+    // Once the host is in the story, a new player goes straight there
+    Player late;
+    REQUIRE(late.joins(host, "Boyd"));
+    run({&host, &guest, &late}, 60);
+    REQUIRE((late.game.log == Log{"load CAKC"}));
+}
+
+void test_waiting_room() {
+    Player host, guest;
+    host.net.configure_story_wait(true);
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 3);
+    REQUIRE((host.game.log == Log{"load CAMA"}) && host.net.story_waiting() && host.net.locked_map() == "CAMA");
+    REQUIRE(!host.game.cutscenes);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    REQUIRE((guest.game.log == Log{"load CAMA"}) && guest.net.story_waiting() && !guest.game.cutscenes);
+
+    // Nothing done here is part of the story
+    host.game.collected = {"Arrowhead1"};
+    guest.game.collected = {"Arrowhead2"};
+    guest.game.events = {{WorldEventKind::SavedVar, "CA", "bFordIntroPlayed", "1", true}};
+    run({&host, &guest}, 30);
+    REQUIRE(host.net.entity_store().list_for_level("CAMA").empty() && host.net.world_event_count() == 0);
+    REQUIRE(!host.net.save_coop_progress(&host.game));
+
+    // One ready player isn't enough, and changing your mind stops the countdown
+    REQUIRE(host.net.toggle_local_ready(host.game));
+    run({&host, &guest}, 200);
+    REQUIRE(host.net.story_waiting() && host.net.countdown_seconds_left() <= 0);
+    REQUIRE(guest.net.toggle_local_ready(guest.game));
+    run({&host, &guest}, 50);
+    REQUIRE(host.net.countdown_seconds_left() > 0 && guest.net.countdown_seconds_left() > 0);
+    REQUIRE(!guest.net.toggle_local_ready(guest.game));
+    run({&host, &guest}, 200);
+    REQUIRE(host.net.story_waiting() && host.net.countdown_seconds_left() == -1);
+    REQUIRE(guest.net.toggle_local_ready(guest.game));
+
+    // Everyone gets the movie at the same time, and nobody waits for the host's to end
+    bool guest_saw_it = false;
+    host.game.movie = [&] {
+        for (int i = 0; i < 100; ++i) {
+            host.net.tick_without_game(0.04f);
+            guest.net.tick(guest.game, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        guest_saw_it = guest.game.level == "CAKC";
+    };
+    run({&host, &guest}, 300);
+    const Log story{"load CAMA", "movie", "fresh", "load CAKC"};
+    REQUIRE(guest_saw_it && host.game.log == story && guest.game.log == story);
+    REQUIRE(!host.net.story_waiting() && !guest.net.story_waiting() && guest.net.locked_map().empty());
+    REQUIRE(host.game.cutscenes && guest.game.cutscenes);
+    REQUIRE(!host.net.local_ready() && !guest.net.local_ready());
+
+    // From here it counts
+    guest.game.collected = {"Arrowhead3"};
+    run({&host, &guest}, 30);
+    REQUIRE(host.net.entity_store().list_for_level("CAKC").size() == 1);
+}
+
+void test_start_without_everyone() {
+    Player host, guest;
+    host.net.configure_story_wait(true);
+    host.net.configure_coop_options(false, false, "", "");
+    REQUIRE(host.net.start_host(0, "Raz"));
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 80);
+    REQUIRE(!guest.net.start_story_now() && host.net.start_story_now());
+    run({&host, &guest}, 300);
+    const Log story{"load CAMA", "fresh", "load CAKC"}; // without the movie
+    REQUIRE(host.game.log == story && guest.game.log == story);
+
+    // Another mode ends the wait
+    Player other;
+    other.net.configure_story_wait(true);
+    REQUIRE(other.net.start_host(0, "Raz"));
+    run({&other}, 3);
+    other.net.set_gamemode("tag");
+    run({&other}, 3);
+    REQUIRE(!other.net.story_waiting() && !other.net.start_story_now());
+}
+
+void test_host_leaves_waiting_room() {
+    Player host, guest, third;
+    for (auto* p : {&host, &guest, &third}) p->net.configure_story_wait(true);
+    REQUIRE(host.net.start_host(0, "Raz"));
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 80);
+    run({&host, &guest}, 60);
+    host.net.stop();
+    run({&guest}, 60);
+    REQUIRE(guest.net.role() == NetworkRole::Host && guest.net.story_waiting());
+    REQUIRE(guest.net.toggle_local_ready(guest.game));
+    run({&guest}, 300);
+    REQUIRE((guest.game.log == Log{"load CAMA", "movie", "fresh", "load CAKC"}));
 }
 
 void test_scene_and_teleports() {
@@ -279,6 +386,14 @@ void test_scripts() {
         __psycoop_warp_to_level("CAJA") __psycoop_warp_to_level("CAJA")
         assert(done == "loadCAJA1 loadCAJA1 ", done) assert(saved.CA.lastSubLevel == nil)
     )");
+    run_lua(R"(
+        -- From the waiting room the story is a new game. Any other warp keeps what the group has done.
+        function GetCurrentLevelName() return "CAMA" end
+        saved.CA.bSeen = 1
+        __psycoop_warp_to_level("CAJA") assert(done == "loadCAJA1 ", done)
+        __psycoop_fresh_story = 1 __psycoop_warp_to_level("CAKC") assert(done == "loadCAJA1 loadCAKC? ", done)
+        saved.CA.bSeen = 1 __psycoop_warp_to_level("CAJA") assert(done == "loadCAJA1 loadCAKC? loadCAJA1 ", done)
+    )");
 }
 
 } // namespace
@@ -287,6 +402,9 @@ int main() {
     test_new_story();
     test_saved_story();
     test_join_during_movie();
+    test_waiting_room();
+    test_start_without_everyone();
+    test_host_leaves_waiting_room();
     test_scene_and_teleports();
     test_scripts();
     std::puts("test_coop_scenes passed");

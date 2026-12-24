@@ -42,6 +42,7 @@ struct CoopConfig {
     bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors
     bool hub_warp_portal = true;      // Spawn a direct-warp Psychic Portal in Whispering Rock Main Grounds
     bool show_story_intro = true;     // Co-op option: a new story starts with Psychonauts' opening movie (INTRO.bik)
+    bool wait_for_players = true;     // Co-op option: a new story waits in a room until everyone is ready, then starts for all
     bool free_roam_override = false;  // Co-op option: override gated progression & unlock all 48 levels + Hub Portal
     std::string coop_save_slot;       // Optional Co-op multiplayer save slot ("slot1", "slot2", "slot3")
     int hide_time_sec = 20;           // Customizable Hide & Seek / Infection countdown seconds
@@ -195,6 +196,7 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "unlimited_lives") cfg.unlimited_lives = parse_bool_str(val, cfg.unlimited_lives);
     else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
     else if (key == "fix_known_bugs") cfg.fix_known_bugs = parse_bool_str(val, cfg.fix_known_bugs);
+    else if (key == "wait_for_players") cfg.wait_for_players = parse_bool_str(val, cfg.wait_for_players);
     else if (key == "host_migration") cfg.host_migration = parse_bool_str(val, cfg.host_migration);
     else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
     else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
@@ -407,6 +409,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
     if (const char* v = std::getenv("PSYCOOP_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
     if (const char* v = std::getenv("PSYCOOP_FIX_KNOWN_BUGS")) cfg.fix_known_bugs = parse_bool_str(v, cfg.fix_known_bugs);
+    if (const char* v = std::getenv("PSYCOOP_WAIT_FOR_PLAYERS")) cfg.wait_for_players = parse_bool_str(v, cfg.wait_for_players);
     if (const char* v = std::getenv("PSYCOOP_HOST_MIGRATION")) cfg.host_migration = parse_bool_str(v, cfg.host_migration);
     if (const char* v = std::getenv("PSYCOOP_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
     if (const char* v = std::getenv("PSYCOOP_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);

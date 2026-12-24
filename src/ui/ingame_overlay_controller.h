@@ -353,7 +353,8 @@ public:
                         net.drop_world_portal(chosen->code, adapter);
                     } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host && !net.locked_map().empty()) {
                         adapter.play_sound_cue("MenuCancel");
-                        adapter.show_hud_message("[psycoopdx] This round stays on its map. Stop the round first.");
+                        adapter.show_hud_message(net.story_waiting() ? "[psycoopdx] Everyone is waiting here for the story to start."
+                                                                     : "[psycoopdx] This round stays on its map. Stop the round first.");
                     } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host) {
                         net.broadcast_warp(chosen->code, &adapter);
                         adapter.play_sound_cue("CensorPortalSwoosh");
@@ -1155,7 +1156,9 @@ private:
                                  cstr.empty() ? std::string("OFF") : cstr.substr(0, std::min<std::size_t>(24, cstr.find(" (")))});
                 items.push_back({MenuActionId::ToggleChaosVote, "Vote for Chaos Rules", gm.chaos_vote_enabled() ? "ON" : "OFF"});
             }
-            if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
+            if (net.story_waiting()) {
+                items.push_back({MenuActionId::StartRound, "Start the Story Now", kRoundKey});
+            } else if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
                 items.push_back({MenuActionId::StartRound, mode == GameMode::BossRush ? "Start Boss Rush" : "Start Round", kRoundKey});
                 const RoundState rs = gm.round_state(net);
                 if (mode == GameMode::BossRush && rs == RoundState::Active) {

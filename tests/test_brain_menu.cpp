@@ -2032,6 +2032,7 @@ void test_online_filter() {
 // Joining while the host is still in the menu, or in the opening movie: wait on the brain, where Esc works
 void test_join_before_host_plays() {
     Player host(base_config(27957));
+    host.net.configure_story_wait(true);
     host.open_advanced();
     host.press(&OverlayKeySnapshot::enter);
     CoopConfig cfg = base_config(27957);
@@ -2061,12 +2062,12 @@ void test_join_before_host_plays() {
     }
     Player guest(cfg);
     join(guest);
-    host.game.level = "CAKC";
+    host.game.level = "CAMA";
     both(guest, 30);
     PSY_CHECK(guest.game.get("Global.levelScript.state_name") == "JumpToDoor" && guest.game.warped.empty());
     guest.game.run("finish_jump()");
     both(guest, 30);
-    PSY_CHECK(guest.game.warped == "CAKC");
+    PSY_CHECK(guest.game.warped == "CAMA");
 }
 
 void test_host_and_join() {

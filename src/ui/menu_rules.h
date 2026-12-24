@@ -81,6 +81,7 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Unlock All Key Items", "unlock_all_items", &CoopConfig::unlock_all_items, nullptr, nullptr, {}, kStory},
         {"Unlock All 48 Areas", "free_roam_override", &CoopConfig::free_roam_override, nullptr, nullptr, {}, kStory},
         {"Opening Story Movie", "show_story_intro", &CoopConfig::show_story_intro, nullptr, nullptr, {}, kStory},
+        {"Wait for Everyone", "wait_for_players", &CoopConfig::wait_for_players, nullptr, nullptr, {}, kStory},
 
         {"Round Length", "round_time_sec", nullptr, &CoopConfig::round_time_sec, nullptr, kTimes, kTimed},
         {"Hiding Countdown", "hide_time_sec", nullptr, &CoopConfig::hide_time_sec, nullptr,
@@ -183,6 +184,7 @@ inline std::string rule_help(const MenuRule& r) {
         {"unlock_all_items", "Everyone has the key items and tools from the start."},
         {"free_roam_override", "Opens every world, and lets you pick where the story starts."},
         {"show_story_intro", "Plays the game's opening movie when a new story starts."},
+        {"wait_for_players", "A new story waits at camp until everyone is ready, then starts for all. When off, it starts at once."},
         {"round_time_sec", "How long a round lasts."},
         {"hide_time_sec", "How long hiders get before the seekers can move."},
         {"initial_seekers", "How many players start on the other side."},

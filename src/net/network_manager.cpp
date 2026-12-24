@@ -183,6 +183,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     loaded_from_save_ = false;
     story_save_ours_ = false;
     story_intro_played_ = false;
+    set_story_start(StoryStart::None);
+    session_.global_sync_table().set("storyLevel", std::string());
 
     if (is_coop) {
         // Co-op Campaign respects natural Psychonauts area gating unless Free-Roam Override is enabled!
@@ -840,6 +842,8 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     loaded_from_save_ = false;
     story_save_ours_ = false;
     story_intro_played_ = true;
+    story_countdown_ = false;
+    story_start_now_ = false;
     for (auto& channel : channels_) channel.reset();
     for (auto& queue : legacy_pending_) queue.clear();
     legacy_overflow_.fill(false);
@@ -923,7 +927,7 @@ void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
     keep_cutscenes_ = keep;
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     if (adapter) {
-        adapter->set_cutscenes_enabled(keep_cutscenes_);
+        adapter->set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
     }
     send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
 }
@@ -997,6 +1001,10 @@ bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent)
         if (adapter && !silent) {
             adapter->show_hud_message("[psycoopdx] Co-op saves are only available in Co-op Campaign mode.");
         }
+        return false;
+    }
+    if (story_waiting() || !story_pending_level_.empty()) {
+        if (adapter && !silent) adapter->show_hud_message("[psycoopdx] There's nothing to save until the story starts.");
         return false;
     }
     if (coop_save_slot_.empty()) {
@@ -1425,6 +1433,13 @@ void CoopNetworkManager::stop() {
     last_played_level_.clear();
     waiting_for_host_level_ = false;
     story_wait_sec_ = 0.0f;
+    story_was_waiting_ = false;
+    story_begun_ = false;
+    story_countdown_ = false;
+    story_start_now_ = false;
+    story_pending_level_.clear();
+    story_pending_sec_ = 0.0f;
+    cutscenes_held_ = false;
     elapsed_sec_ = 0.0;
     char_switch_cooldown_sec_ = 0.0f;
     coop_rally_cooldown_sec_ = 0.0f;
@@ -1546,7 +1561,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     const bool lua_ready = adapter.is_lua_ready();
     if (!status_announced_ && lua_ready) {
         status_announced_ = true;
-        adapter.set_cutscenes_enabled(keep_cutscenes_);
+        adapter.set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
         if (role_ == NetworkRole::Host) {
             adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
@@ -1562,7 +1577,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (host_keep != keep_cutscenes_) {
                 keep_cutscenes_ = host_keep;
                 if (lua_ready) {
-                    adapter.set_cutscenes_enabled(keep_cutscenes_);
+                    adapter.set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
                 }
             }
         }
@@ -1591,6 +1606,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
+    if (lua_ready) tick_story_wait(adapter, current_level, dt);
 
     // 1c. Skip main menu and drop straight into the shared world.
     // Wait until Psychonauts actually finishes StartUp() and loads the menu level (e.g. STMU)
@@ -1627,6 +1643,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             }
         }
     }
+    // While the host watches the opening movie, the story is already open to join
+    const bool story_open = role_ == NetworkRole::Client && connected_ && !story_begun_ &&
+                            story_start() == StoryStart::Starting && !story_level().empty();
+    if (story_open) host_lvl = story_level();
     const bool host_has_gameplay_level = !host_lvl.empty() && !is_intro_or_menu_level(host_lvl);
     waiting_for_host_level_ = role_ == NetworkRole::Client && connected_ && !client_joined_host_level_ &&
                               !host_has_gameplay_level && !server_is_dedicated();
@@ -1642,15 +1662,21 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             story_here = story_wait_sec_ >= 30.0f;
         }
     }
-    const auto stage_story = [&] {
-        std::vector<WorldEvent> story;
-        for (const auto& dkey : world_event_order_) {
-            const auto it = world_events_.find(dkey);
-            if (it != world_events_.end() && it->second.kind == WorldEventKind::SavedVar) story.push_back(it->second);
+    if (role_ == NetworkRole::Client && connected_ && !story_begun_) {
+        const StoryStart start = story_start();
+        if (start == StoryStart::Waiting) story_was_waiting_ = true;
+        const bool left_behind = start == StoryStart::Started && story_was_waiting_ && client_joined_host_level_;
+        if (story_open || (left_behind && !story_level().empty())) {
+            if (skip_intro_ && !world_entry_held_ && story_here && lua_ready && !current_level.empty()) {
+                client_joined_host_level_ = true;
+                intro_warp_sent_ = true;
+                begin_story(adapter);
+            }
+        } else if (start == StoryStart::Started) {
+            story_begun_ = true;   // joined later, so without the movie
         }
-        adapter.stage_story(story);
-    };
-    if (role_ == NetworkRole::Client && host_has_gameplay_level) {
+    }
+    if (role_ == NetworkRole::Client && host_has_gameplay_level && !(story_open && !story_begun_)) {
         start_level_ = host_lvl;
         if (current_level == host_lvl) {
             client_joined_host_level_ = true;
@@ -1659,12 +1685,12 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
             adapter.show_hud_message("[psycoopdx] Joining " + host_name + " in " + host_lvl + "...");
-            stage_story();
+            stage_story(adapter);
             warp_and_track_level(adapter, host_lvl);
         }
     }
 
-    if (skip_intro_ && !world_entry_held_ && story_here && lua_ready && is_intro_or_menu_level(current_level)) {
+    if (skip_intro_ && !world_entry_held_ && story_here && lua_ready && story_pending_level_.empty() && is_intro_or_menu_level(current_level)) {
         // Going ahead alone would start another copy of the story, so wait as long as the host is in the menu.
         // A dedicated server may never name a level.
         const bool waiting_for_host_level = waiting_for_host_level_ ||
@@ -1677,29 +1703,40 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 adapter.show_hud_message("[psycoopdx] Waiting for " + host_name + " to start playing...");
             }
         } else {
-            const std::string target_lvl = start_level_.empty() ? std::string("CAMA") : start_level_;
-            if (!intro_warp_sent_) {
+            std::string target_lvl = start_level_.empty() ? std::string("CAMA") : start_level_;
+            const bool new_story = role_ == NetworkRole::Host && (gamemode_.empty() || gamemode_ == "coop") &&
+                                   !dedicated_server_ && !story_intro_played_ && !loaded_from_save_;
+            if (!intro_warp_sent_ && new_story) {
+                intro_warp_sent_ = true;
+                intro_retry_accum_ = 0.0f;
+                auto& g = session_.global_sync_table();
+                g.set("storyLevel", target_lvl);
+                g.set("storyMovie", show_story_intro_ && target_lvl == kStoryStartLevel);
+                if (!wait_for_players_) {
+                    begin_story(adapter);
+                } else {
+                    // Another level than the story's, so that starting it is always a level change
+                    target_lvl = target_lvl == "CAMA" ? kStoryStartLevel : "CAMA";
+                    start_level_ = target_lvl;
+                    set_story_start(StoryStart::Waiting);
+                    session_.player_sync_table(local_global_index_).set("ready", false);
+                    adapter.set_cutscenes_enabled(false);
+                    cutscenes_held_ = true;
+                    adapter.show_hud_message("[psycoopdx] Waiting in " + WorldRegistry::friendly_name(target_lvl) +
+                                             ". The story starts when everyone is ready.");
+                    warp_and_track_level(adapter, target_lvl);
+                }
+            } else if (!intro_warp_sent_) {
                 intro_warp_sent_ = true;
                 intro_retry_accum_ = 0.0f;
                 if (role_ == NetworkRole::Client && host_has_gameplay_level) {
                     client_joined_host_level_ = true;
                 }
-                const bool is_coop_new = (role_ == NetworkRole::Host) &&
-                                         (gamemode_.empty() || gamemode_ == "coop") &&
-                                         !dedicated_server_ && target_lvl == kStoryStartLevel &&
-                                         show_story_intro_ && !story_intro_played_ && !loaded_from_save_;
-                if (is_coop_new) {
-                    story_intro_played_ = true;
-                    adapter.show_hud_message("[psycoopdx] Playing Psychonauts opening story cutscene...");
-                    playing_movie_ = true;
-                    adapter.play_story_intro_video();
-                    playing_movie_ = false;
-                }
                 adapter.show_hud_message(loaded_from_save_
                                              ? ("[psycoopdx] Resuming Co-op Save (" + coop_save_slot_ + ") in " +
                                                 WorldRegistry::friendly_name(target_lvl) + "...")
                                              : ("[psycoopdx] Loading " + WorldRegistry::friendly_name(target_lvl) + "..."));
-                stage_story();
+                stage_story(adapter);
                 warp_and_track_level(adapter, target_lvl);
             } else {
                 intro_retry_accum_ += dt_seconds;
@@ -1840,7 +1877,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         local_character_applied_ = false;
         local_state_valid_for_level_ = false;
         if (lua_ready) {
-            adapter.set_cutscenes_enabled(keep_cutscenes_);
+            adapter.set_cutscenes_enabled(keep_cutscenes_ && !story_waiting());
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
         if (dedicated_server()) {
@@ -1907,11 +1944,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         // A dedicated server's own idle character must never collect, open or trigger anything
         // for the players, so its local events are drained and dropped.
         const bool own_events_count = !dedicated_server();
+        // The waiting room isn't part of the story, so nothing done there is kept
+        const bool before_story = story_waiting() || !story_pending_level_.empty();
         for (const auto& name : adapter.drain_local_collected_entities()) {
-            if (own_events_count) publish_collected_entity(last_local_level_, name);
+            if (own_events_count && !before_story) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            if (own_events_count) publish_world_event(ev);
+            const bool passing = ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
+                                 ev.kind == WorldEventKind::ReviveAction;
+            if (own_events_count && (passing || !before_story)) publish_world_event(ev);
         }
     }
 
@@ -1964,7 +2005,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
     // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
-    if (lua_ready && !dedicated_server() && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+    if (lua_ready && !dedicated_server() && !story_waiting() && story_pending_level_.empty() &&
+        !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         progression_poll_accum_ += dt_seconds;
         if (progression_poll_accum_ >= 0.5f) {
             progression_poll_accum_ = 0.0f;
@@ -2470,6 +2512,9 @@ std::string CoopNetworkManager::locked_map() const {
         const auto v = gst.get(key);
         return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
     };
+    if (story_waiting()) {   // the players' own exits are closed, as in a round
+        return story_level() == "CAMA" ? std::string(kStoryStartLevel) : std::string("CAMA");
+    }
     // A mod's game mode may need more than one map
     if (!connected_ || !is_teleport_blocked_by_mode() || text("gamemode").rfind("mod_", 0) == 0) return {};
     if (const auto maps = round_maps(); !maps.empty()) {   // the one the player is on now
@@ -3230,6 +3275,143 @@ void CoopNetworkManager::set_lobby_locked(bool locked, EngineAdapter* adapter) {
                                                 : "[psycoopdx] Lobby UNLOCKED (new players can join).");
     }
     send_chat(lobby_locked_ ? "Lobby is now LOCKED by Host." : "Lobby is now UNLOCKED by Host.");
+}
+
+CoopNetworkManager::StoryStart CoopNetworkManager::story_start() const {
+    const auto v = session_.global_sync_table().get("storyStart");
+    const std::int64_t n = v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+    return n >= 1 && n <= 3 ? static_cast<StoryStart>(n) : StoryStart::None;
+}
+
+void CoopNetworkManager::set_story_start(StoryStart value) {
+    session_.global_sync_table().set("storyStart", static_cast<std::int64_t>(value));
+}
+
+// Where the story starts, or empty when the host hasn't said
+std::string CoopNetworkManager::story_level() const {
+    const auto v = session_.global_sync_table().get("storyLevel");
+    const std::string level = v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+    return is_safe_level_name(level) && !is_intro_or_menu_level(level) ? level : std::string();
+}
+
+bool CoopNetworkManager::story_waiting() const {
+    return connected_ && story_start() == StoryStart::Waiting;
+}
+
+bool CoopNetworkManager::start_story_now(EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host || !story_waiting()) return false;
+    story_start_now_ = true;
+    if (adapter) adapter->play_sound_cue("GoalAppear");
+    return true;
+}
+
+void CoopNetworkManager::stage_story(EngineAdapter& adapter) {
+    std::vector<WorldEvent> story;
+    for (const auto& dkey : world_event_order_) {
+        const auto it = world_events_.find(dkey);
+        if (it != world_events_.end() && it->second.kind == WorldEventKind::SavedVar) story.push_back(it->second);
+    }
+    adapter.stage_story(story);
+}
+
+void CoopNetworkManager::tick_story_wait(EngineAdapter& adapter, const std::string& current_level, float dt) {
+    // A load that the game ignored is asked for again. Ticks stop while one is running.
+    if (!story_pending_level_.empty()) {
+        if (current_level == story_pending_level_) {
+            story_pending_level_.clear();
+        } else {
+            story_pending_sec_ += dt;
+            const float wait = is_intro_or_menu_level(current_level) ? 3.0f : 10.0f;
+            if (story_pending_sec_ >= wait && !current_level.empty()) warp_to_story(adapter);
+        }
+    }
+    const bool hold = story_waiting();
+    if (hold != cutscenes_held_) {
+        cutscenes_held_ = hold;
+        adapter.set_cutscenes_enabled(keep_cutscenes_ && !hold);
+    }
+    if (role_ != NetworkRole::Host) return;
+    if (story_start() == StoryStart::Starting) {
+        // The last host may have left as the story started, before this player followed
+        if (!story_begun_ && !current_level.empty()) begin_story(adapter);
+        else if (story_begun_ && story_pending_level_.empty()) set_story_start(StoryStart::Started);
+    }
+    if (!hold) return;
+
+    const auto stop_countdown = [&] {
+        story_countdown_ = false;
+        countdown_active_ = false;
+        countdown_remaining_sec_ = 0.0f;
+        last_published_countdown_ = -1;
+        session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(-1));
+    };
+    if (!gamemode_.empty() && gamemode_ != "coop") {   // the host picked another mode instead
+        if (story_countdown_) stop_countdown();
+        story_start_now_ = false;
+        set_story_start(StoryStart::None);
+        return;
+    }
+    if (current_level.empty() || is_intro_or_menu_level(current_level)) return;
+
+    bool everyone = true;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const auto& p = session_.network_players()[i];
+        if (!p.connected) continue;
+        const auto ready = session_.player_sync_table(i).get("ready");
+        const bool here = i == local_global_index_ || (!p.level_code.empty() && !is_intro_or_menu_level(p.level_code));
+        if (!here || !ready || !std::holds_alternative<bool>(*ready) || !std::get<bool>(*ready)) everyone = false;
+    }
+    if (!everyone && !story_start_now_) {
+        if (story_countdown_) {
+            stop_countdown();
+            send_chat("Waiting again, because not everyone is ready.");
+        }
+        return;
+    }
+    if (!story_countdown_) {
+        story_countdown_ = true;
+        start_countdown(5, &adapter);
+        return;
+    }
+    if (countdown_active_ && countdown_remaining_sec_ > 0.0f) return;
+    stop_countdown();
+    story_start_now_ = false;
+    begin_story(adapter);
+}
+
+// Plays the opening movie, if the host wants it, and loads the first level as a new game.
+void CoopNetworkManager::begin_story(EngineAdapter& adapter) {
+    story_begun_ = true;
+    if (role_ == NetworkRole::Host) {
+        story_intro_played_ = true;
+        set_story_start(StoryStart::Starting);
+    }
+    stop_spectate(&adapter, false);
+    session_.player_sync_table(local_global_index_).set("ready", false);
+    start_level_ = story_level();
+    last_played_level_.clear();
+    story_pending_level_ = start_level_;
+    // The others start on this, and only frames that keep the connection alive run during the movie
+    flush_dirty_sync_tables();
+    flush_channels(adapter, 0.0f);
+    if (global_flag(session_, "storyMovie", false)) {
+        adapter.show_hud_message("[psycoopdx] Playing Psychonauts opening story cutscene...");
+        adapter.allow_story_movie();
+        playing_movie_ = true;
+        adapter.play_story_intro_video();
+        playing_movie_ = false;
+    }
+    cutscenes_held_ = false;
+    adapter.set_cutscenes_enabled(keep_cutscenes_);
+    adapter.show_hud_message("[psycoopdx] Loading " + WorldRegistry::friendly_name(start_level_) + "...");
+    warp_to_story(adapter);
+}
+
+void CoopNetworkManager::warp_to_story(EngineAdapter& adapter) {
+    story_pending_sec_ = 0.0f;
+    stage_story(adapter);
+    adapter.execute_game_lua("__psycoop_fresh_story = 1");
+    warp_and_track_level(adapter, story_pending_level_);
 }
 
 bool CoopNetworkManager::local_ready() const {

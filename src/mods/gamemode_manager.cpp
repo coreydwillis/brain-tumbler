@@ -603,7 +603,8 @@ void GameModeManager::keep_players_on_map(CoopNetworkManager& net, float dt_seco
         off_map_sec_[i] = 0.0f;
         on_map_mask_ &= ~bit;
         net.warp_player_to_level(i, arena, adapter);
-        net.send_chat(players[i].display_name + " was brought back to the round.");
+        net.send_chat(players[i].display_name + (net.story_waiting() ? " was brought back to wait for the story."
+                                                                     : " was brought back to the round."));
     }
 }
 
@@ -1806,6 +1807,7 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
 
 bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return false;
+    if (net.story_waiting()) return net.start_story_now(adapter);
     if (round_state(net) == RoundState::Ended) close_chaos_vote(net, adapter);
     const std::string lvl = anchor_level(net);
     const GameMode active = current_mode(net);
@@ -2865,7 +2867,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (!net.locked_map().empty()) {
             if (adapter) {
                 adapter->play_sound_cue("MenuCancel");
-                adapter->show_hud_message("[psycoopdx] This round stays on its map. Use /stopround first.");
+                adapter->show_hud_message(net.story_waiting()
+                                              ? "[psycoopdx] Everyone is waiting here for the story to start."
+                                              : "[psycoopdx] This round stays on its map. Use /stopround first.");
             }
             return true;
         }

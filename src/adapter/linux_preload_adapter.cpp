@@ -615,6 +615,8 @@ public:
         do_string(L, cmd.c_str());
     }
 
+    void allow_story_movie() override { g_show_story_intro.store(true, std::memory_order_relaxed); }
+
     void set_cutscenes_enabled(bool enabled) override {
         keep_cutscenes_ = enabled;
         g_keep_cutscenes.store(enabled, std::memory_order_relaxed);

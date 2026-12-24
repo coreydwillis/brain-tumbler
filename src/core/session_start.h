@@ -41,6 +41,7 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.net.configure_host_migration(cfg.host_migration);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
+    s.net.configure_story_wait(cfg.wait_for_players);
 
     GameModeRules rules{};
     rules.hide_time_sec = static_cast<float>(cfg.hide_time_sec);
