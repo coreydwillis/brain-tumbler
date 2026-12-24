@@ -161,23 +161,6 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         else if (rs == RoundState::Active) mode_suffix = " | H&S:SEEK" + t;
         else if (rs == RoundState::Ended) mode_suffix = " | H&S:OVER";
         else mode_suffix = " | H&S:WAIT";
-    } else if (mode == "tag") {
-        const RoundState rs = gm.round_state(net);
-        std::string it_name = "?";
-        const auto& players = net.session().network_players();
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (players[i].connected && read_sync_bool(net.session().player_sync_table(i), "isSeeker")) {
-                it_name = players[i].display_name;
-                break;
-            }
-        }
-        if (rs == RoundState::Active) {
-            mode_suffix = " | TAG " + format_mmss(read_sync_int(gst, "timer")) + " IT:" + it_name;
-        } else if (rs == RoundState::Ended) {
-            mode_suffix = " | TAG:OVER";
-        } else {
-            mode_suffix = " | TAG:WAIT";
-        }
     } else if (mode == "figment_hunt" || mode == "hunt") {
         const RoundState rs = gm.round_state(net);
         if (rs == RoundState::Active) {
@@ -208,15 +191,6 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | RACE:WAIT";
         }
-    } else if (mode == "infection" || mode == "censor_infection" || mode == "infect") {
-        const RoundState rs = gm.round_state(net);
-        if (rs == RoundState::Active) {
-            mode_suffix = " | INFECT " + format_mmss(read_sync_int(gst, "timer"));
-        } else if (rs == RoundState::Ended) {
-            mode_suffix = " | INFECT:OVER";
-        } else {
-            mode_suffix = " | INFECT:WAIT";
-        }
     } else if (mode == "boss_rush" || mode == "bossrush" || mode == "boss") {
         const RoundState rs = gm.round_state(net);
         const std::int64_t bstage = read_sync_int(gst, "bossStage", 0);
@@ -234,7 +208,7 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         const std::string holder = read_sync_str(gst, "crownHolder");
         if (rs == RoundState::Active) {
             mode_suffix = " | CROWN " + format_mmss(read_sync_int(gst, "timer")) +
-                          (holder.empty() ? " [FREE]" : (" [" + holder + "]"));
+                          (holder.empty() ? " [FREE]" : (" [" + holder + " " + std::to_string(read_sync_int(gst, "crownValue", 25)) + "PT]"));
         } else if (rs == RoundState::Ended) {
             mode_suffix = " | CROWN:OVER";
         } else {
@@ -269,23 +243,11 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | BOMB:WAIT";
         }
-    } else if (mode == "capture_brain" || mode == "scavenger_hunt" || mode == "dodgeball") {
+    } else if (mode == "capture_brain" || mode == "scavenger_hunt") {
         const RoundState rs = gm.round_state(net);
-        const std::string tag = mode == "capture_brain" ? "BRAIN" : mode == "dodgeball" ? "DODGE" : "HUNT";
+        const std::string tag = mode == "capture_brain" ? "BRAIN" : "HUNT";
         mode_suffix = " | " + tag + (rs == RoundState::Active ? " " + format_mmss(read_sync_int(gst, "timer"))
                                      : rs == RoundState::Ended ? ":OVER" : ":WAIT");
-    } else if (mode == "bounty_hunt" || mode == "bountyhunt" || mode == "bounty") {
-        const RoundState rs = gm.round_state(net);
-        const std::string target = read_sync_str(gst, "bountyTarget");
-        const std::int64_t bval = read_sync_int(gst, "bountyValue", 50);
-        if (rs == RoundState::Active) {
-            mode_suffix = " | BOUNTY " + format_mmss(read_sync_int(gst, "timer")) +
-                          (target.empty() ? "" : (" [" + target + " " + std::to_string(bval) + "PT]"));
-        } else if (rs == RoundState::Ended) {
-            mode_suffix = " | BOUNTY:OVER";
-        } else {
-            mode_suffix = " | BOUNTY:WAIT";
-        }
     } else if (mode == "battle_royale" || mode == "battleroyale" || mode == "br" || mode == "royale") {
         const RoundState rs = gm.round_state(net);
         const std::int64_t alive = read_sync_int(gst, "brAliveCount", 0);
@@ -421,9 +383,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
                 panel.progress_label = std::string(red >= blue ? "RED " : "BLUE ") + std::to_string(std::max(red, blue)) + "/" + std::to_string(goal);
             }
         }
-        if (mode == GameMode::BountyHunt) {
-            panel.hotkey_strip = "[RMB/E/Q] POWERS  [LMB] ATTACK  |  " + panel.hotkey_strip;
-        } else if (mode == GameMode::BattleRoyale) {
+        if (mode == GameMode::BattleRoyale) {
             panel.hotkey_strip = (rs == RoundState::Hiding)
                 ? ("[WASD] STEER SKY-DROP  [RMB/E/Q] BLAST/LEV/SHIELD  |  " + panel.hotkey_strip)
                 : ("[RMB/E/Q] BLAST/LEV/SHIELD  [LMB] FIGHT  |  " + panel.hotkey_strip);
@@ -434,10 +394,10 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             panel.hotkey_strip = is_s
                 ? ("[RMB] CLAIRVOYANCE  [E] LEVITATE  [TOUCH] CATCH  |  " + panel.hotkey_strip)
                 : ("[RMB] INVISIBILITY  [E] LEVITATE  [Q] CONFUSE  |  " + panel.hotkey_strip);
-        } else if (mode == GameMode::Tag || mode == GameMode::FreezeTag || mode == GameMode::HotPotato || mode == GameMode::Infection || mode == GameMode::PsychicCrown) {
+        } else if (mode == GameMode::PsychicCrown) {
+            panel.hotkey_strip = "[LMB] ATTACK  [TOUCH] TAKE THE CROWN  |  " + panel.hotkey_strip;
+        } else if (mode == GameMode::FreezeTag || mode == GameMode::HotPotato) {
             panel.hotkey_strip = "[RMB/E/Q] MODE POWERS  [TOUCH] TAG/PASS  |  " + panel.hotkey_strip;
-        } else if (mode == GameMode::Dodgeball) {
-            panel.hotkey_strip = "[RMB] BLAST  [LMB] PUNCH  [E] LEVITATE  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::MentalRace || mode == GameMode::KingOfTheMind || mode == GameMode::FigmentHunt ||
                    mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt) {
             panel.hotkey_strip = "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  " + panel.hotkey_strip;
@@ -544,9 +504,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         const bool p_caught = read_sync_bool(net.session().player_sync_table(i), "isCaught");
         RadarBlip blip{};
         project_point(ps.position, blip.rel_x, blip.rel_y, blip.dist_meters);
-        blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
-                          mode == GameMode::Infection || mode == GameMode::FreezeTag ||
-                          mode == GameMode::HotPotato || mode == GameMode::BountyHunt) && p_seeker;
+        blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) && p_seeker;
         if (blip.is_seeker) {
             blip.r = 1.0f; blip.g = 0.22f; blip.b = 0.22f;
         } else if (mode == GameMode::FreezeTag && p_caught) {
@@ -560,8 +518,6 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         }
         if (mode == GameMode::HotPotato && p_seeker) {
             blip.label = "BOMB:" + players[i].display_name;
-        } else if (mode == GameMode::BountyHunt && p_seeker) {
-            blip.label = "WANTED:" + players[i].display_name;
         } else if (mode == GameMode::FreezeTag && p_caught) {
             blip.label = "THAW:" + players[i].display_name;
         } else {
@@ -920,7 +876,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         } else if (rs == RoundState::Hiding) {
             panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
             panel.subtitle = "HIDING: " + format_mmss(timer) + "  |  HIDERS: " + std::to_string(hiders_left);
-            panel.role_banner = me_seeker ? "ROLE: SEEKER (FROZEN)" : "ROLE: HIDER (RUN & HIDE!)";
+            panel.role_banner = me_seeker ? (read_sync_bool(gst, "seekerCensors") ? "ROLE: CENSOR (FROZEN)" : "ROLE: SEEKER (FROZEN)") : "ROLE: HIDER (RUN & HIDE!)";
             panel.center_alert = me_seeker
                                      ? ("SEEKER FROZEN! HIDERS SCATTERING (" + std::to_string(timer) + "s)")
                                      : ("HIDE NOW! SEEKER RELEASED IN " + std::to_string(timer) + "s");
@@ -930,11 +886,14 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
             panel.subtitle = "SEEK: " + format_mmss(timer) + "  |  HIDERS LEFT: " + std::to_string(hiders_left);
             panel.role_banner = me_seeker
-                                    ? "ROLE: SEEKER - FIND HIDERS (+100)"
+                                    ? (read_sync_bool(gst, "seekerCensors") ? "ROLE: CENSOR - FIND HIDERS (+100)" : "ROLE: SEEKER - FIND HIDERS (+100)")
                                     : (me_caught ? out_banner("CAUGHT! FLY AROUND AS A FIGMENT, OR /spectate")
                                                  : std::string("ROLE: HIDER - SURVIVE (+250)"));
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
             panel.progress_label = "SEEK " + format_mmss(timer);
+            if (hiders_left == 1 && rows.size() >= 3 && !me_caught) {
+                panel.center_alert = me_seeker ? "ONE HIDER LEFT!" : "YOU'RE THE LAST HIDER! HOLD OUT!";
+            }
         } else {
             panel.accent = ModeHudAccent::Gold;
             panel.subtitle = "ROUND OVER  |  NEXT IN " + std::to_string(timer) + "s";
@@ -949,58 +908,6 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                                std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
             line += r.seeker ? " [SEEK]" : (r_caught ? " [CAUGHT]" : " [HIDE]");
-            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
-            panel.scoreboard_lines.push_back(line);
-        }
-        populate_teammate_radar(panel, net, gm);
-        return panel;
-    }
-
-    if (mode == GameMode::Tag) {
-        panel.title = "PSYCHIC TAG" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
-        std::string it_name = "?";
-        for (const auto& r : rows) {
-            if (r.seeker) {
-                it_name = r.name;
-                break;
-            }
-        }
-        const std::int64_t cd = read_sync_int(gst, "tagCooldown");
-        if (rs == RoundState::Waiting) {
-            panel.accent = ModeHudAccent::Cyan;
-            panel.subtitle = "WAITING FOR 2+ PLAYERS";
-            panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? kStartRoundHint
-                                    : "WAIT FOR HOST TO START";
-        } else if (rs == RoundState::Active) {
-            panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
-            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  IT: " + it_name;
-            if (cd > 0) {
-                panel.subtitle += "  (SHIELD " + std::to_string(cd) + "s)";
-            }
-            panel.role_banner = me_seeker
-                                    ? "YOU ARE IT! TAG SOMEONE (+25)"
-                                    : "SAFE! SURVIVE (+10 PTS / 2s)";
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 120.0f));
-            panel.progress_label = "TIME " + format_mmss(timer);
-            if (me_seeker) {
-                panel.center_alert = (cd > 0)
-                                         ? ("YOU ARE IT! SHIELD EXPIRES IN " + std::to_string(cd) + "s")
-                                         : "YOU ARE IT! CHASE & TAG SOMEONE!";
-            }
-        } else {
-            panel.accent = ModeHudAccent::Gold;
-            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
-            panel.role_banner = "WINNER: " + (winner.empty() ? "DONE" : winner);
-            panel.center_alert = "TAG WINNER: " + (winner.empty() ? "DONE" : winner) +
-                                 " (" + std::to_string(timer) + "s)";
-        }
-        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
-        for (std::size_t k = 0; k < limit; ++k) {
-            const auto& r = rows[k];
-            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
-                               std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
-            if (r.seeker) line += " [IT]";
             if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
@@ -1054,7 +961,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         panel.title = "KING OF THE MIND" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
         if (rs == RoundState::Waiting) {
             panel.accent = ModeHudAccent::Gold;
-            panel.subtitle = "HOLD THE GOLDEN BEACON (+10/s)";
+            panel.subtitle = "HOLD THE GOLDEN BEACON ALONE (+10/s)  |  HITS SHOVE";
             panel.role_banner = (net.role() == NetworkRole::Host)
                                     ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
@@ -1069,8 +976,8 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
             panel.progress_label = "KING " + std::to_string(lead) + "/" + std::to_string(goal);
             if (contested) {
-                panel.role_banner = "ZONE CONTESTED! (+5 PTS/s EACH)";
-                panel.center_alert = "BEACON CONTESTED! PUSH RIVALS OUT!";
+                panel.role_banner = "NOBODY SCORES WHILE IT'S SHARED";
+                panel.center_alert = "BEACON CONTESTED! HIT THEM TO SHOVE THEM OUT!";
             } else if (!holder.empty()) {
                 panel.role_banner = "KING IN ZONE: " + holder + " (+10 PTS/s)";
             } else {
@@ -1214,11 +1121,12 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         const std::string holder = read_sync_str(gst, "crownHolder");
         const std::int64_t holder_idx = read_sync_int(gst, "crownHolderIdx", -1);
         const std::int64_t cd = read_sync_int(gst, "crownCooldown", 0);
+        const std::string worth = std::to_string(read_sync_int(gst, "crownValue", 25));
         const bool i_hold = (holder_idx == static_cast<std::int64_t>(me_idx));
         panel.title = "PSYCHIC CROWN" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
         if (rs == RoundState::Waiting) {
             panel.accent = ModeHudAccent::Gold;
-            panel.subtitle = "HOLD THE GOLDEN CROWN (+10/s)  |  TAG TO STEAL (+25)";
+            panel.subtitle = "HOLD THE GOLDEN CROWN (+5/s)  |  TOUCH OR KNOCK OUT TO TAKE IT";
             panel.role_banner = (net.role() == NetworkRole::Host)
                                     ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
@@ -1226,7 +1134,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = i_hold ? ModeHudAccent::Gold
                                   : (holder_idx >= 0 ? ModeHudAccent::Cyan : ModeHudAccent::Gold);
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  HOLDER: " +
-                             (holder.empty() ? "UNCLAIMED" : holder);
+                             (holder.empty() ? "UNCLAIMED" : holder + "  |  WORTH " + worth);
             if (cd > 0 && holder_idx >= 0) {
                 panel.subtitle += " (SHIELD " + std::to_string(cd) + "s)";
             }
@@ -1234,7 +1142,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
             panel.progress_label = "CROWN " + std::to_string(lead) + "/" + std::to_string(goal);
             if (i_hold) {
-                panel.role_banner = "YOU HOLD THE CROWN! EVADE RIVALS (+10 PTS/s)";
+                panel.role_banner = "YOU HOLD THE CROWN! GET AWAY (+5 PTS/s)";
                 panel.center_alert = (cd > 0)
                                          ? ("CROWN CLAIMED! STEAL SHIELD " + std::to_string(cd) + "s")
                                          : "YOU HOLD THE GOLDEN CROWN! KEEP RUNNING!";
@@ -1258,7 +1166,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                     dist_tag = " (" + std::to_string(dist_m) + "m)";
                 }
                 if (!holder.empty()) {
-                    panel.role_banner = "CHASE & TAG " + holder + dist_tag + " TO STEAL (+25)!";
+                    panel.role_banner = "TOUCH OR KNOCK OUT " + holder + dist_tag + " (+" + worth + ")!";
                 } else {
                     panel.role_banner = "RACE TO THE GOLDEN CROWN" + dist_tag + "!";
                     panel.center_alert = "PSYCHIC CROWN UNCLAIMED! GRAB IT FIRST!";
@@ -1473,55 +1381,6 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         return panel;
     }
 
-    if (mode == GameMode::BountyHunt) {
-        const std::int64_t goal = read_sync_int(gst, "scoreGoal", 250);
-        const std::int64_t bval = read_sync_int(gst, "bountyValue", 50);
-        const std::int64_t shield = read_sync_int(gst, "bountyShield", 0);
-        const std::string target = read_sync_str(gst, "bountyTarget");
-        panel.title = "PSYCHIC BOUNTY HUNT" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
-        if (rs == RoundState::Waiting) {
-            panel.accent = ModeHudAccent::Red;
-            panel.subtitle = "HUNT MOST WANTED FOR ESCALATING BOUNTIES (50-150 PTS)";
-            panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? kStartRoundHint
-                                    : "WAIT FOR HOST TO START";
-        } else if (rs == RoundState::Active) {
-            panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Gold;
-            panel.subtitle = "TIME " + format_mmss(timer) + "  |  BOUNTY: " + std::to_string(bval) +
-                             " PTS  |  GOAL: " + std::to_string(goal);
-            const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
-            panel.progress_fraction = (goal > 0) ? std::clamp(static_cast<float>(lead) / static_cast<float>(goal), 0.0f, 1.0f) : 0.0f;
-            panel.progress_label = "LEAD " + std::to_string(lead) + "/" + std::to_string(goal);
-            if (me_seeker) {
-                panel.role_banner = (shield > 0)
-                                        ? ("YOU ARE MOST WANTED! SHIELD: " + std::to_string(shield) + "s (+5/5s)")
-                                        : ("YOU ARE MOST WANTED (" + std::to_string(bval) + " PTS)! EVADE HUNTERS (+5/5s)!");
-                panel.center_alert = "MOST WANTED! YOUR BOUNTY IS " + std::to_string(bval) + " PTS - SURVIVE!";
-            } else {
-                panel.role_banner = "HUNT " + (target.empty() ? std::string("MOST WANTED") : target) +
-                                    " ON RED RADAR FOR +" + std::to_string(bval) + " PTS!";
-            }
-        } else {
-            panel.accent = ModeHudAccent::Gold;
-            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
-            panel.role_banner = "TOP HUNTER: " + (winner.empty() ? "DONE" : winner);
-            panel.center_alert = "BOUNTY HUNT WINNER: " + (winner.empty() ? "DONE" : winner) +
-                                 " (" + std::to_string(timer) + "s)";
-        }
-        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
-        for (std::size_t k = 0; k < limit; ++k) {
-            const auto& r = rows[k];
-            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
-                               std::to_string(r.score) + "/" + std::to_string(goal) +
-                               "PTS " + std::to_string(r.wins) + "W";
-            if (r.seeker) line += " [WANTED]";
-            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
-            panel.scoreboard_lines.push_back(line);
-        }
-        populate_teammate_radar(panel, net, gm);
-        return panel;
-    }
-
     if (mode == GameMode::FreeRoam) {
         panel.title = "FREE-ROAM HANGOUT";
         panel.accent = ModeHudAccent::Cyan;
@@ -1539,11 +1398,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         return panel;
     }
 
-    if (mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt || mode == GameMode::Dodgeball) {
+    if (mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt) {
         const auto& mine = net.session().player_sync_table(me_idx);
         const std::int64_t goal = read_sync_int(gst, "scoreGoal");
         const std::string start_hint = net.role() == NetworkRole::Host ? kStartRoundHint : "WAIT FOR HOST TO START";
-        const char* name = mode == GameMode::CaptureBrain ? "CAPTURE THE BRAIN" : mode == GameMode::Dodgeball ? "PSI-BALL DODGEBALL" : "SCAVENGER HUNT";
+        const char* name = mode == GameMode::CaptureBrain ? "CAPTURE THE BRAIN" : "SCAVENGER HUNT";
         const auto found = [&](std::uint8_t player, int map) {
             const std::int64_t mask = read_sync_int(net.session().player_sync_table(player), "huntMask");
             int n = 0;
@@ -1554,7 +1413,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         panel.accent = ModeHudAccent::Gold;
         if (rs == RoundState::Waiting) {
             panel.subtitle = mode == GameMode::CaptureBrain ? "STEAL THEIR BRAIN AND BRING IT TO YOUR JAR"
-                           : mode == GameMode::Dodgeball ? "HIT THE OTHERS AND DON'T GET HIT" : "FIND EVERY ITEM AROUND CAMP FIRST";
+                                                           : "FIND EVERY ITEM AROUND CAMP FIRST";
             panel.role_banner = start_hint;
         } else if (rs == RoundState::Active) {
             panel.subtitle = "TIME: " + format_mmss(timer);
@@ -1573,11 +1432,6 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 if (read_sync_bool(gst, "raceHold")) panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
                 panel.role_banner = here_left > 0 ? std::to_string(here_left) + (here_left == 1 ? " ITEM" : " ITEMS") + " LEFT ON THIS MAP"
                                                   : "NEXT: " + (left.empty() ? std::string("DONE") : left);
-            } else if (mode == GameMode::Dodgeball) {
-                const std::int64_t lives = read_sync_int(mine, "dodgeLives");
-                panel.accent = me_caught ? ModeHudAccent::Red : ModeHudAccent::Cyan;
-                panel.role_banner = me_caught ? out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate")
-                                              : std::to_string(lives) + (lives == 1 ? " HIT LEFT. DON'T GET HIT!" : " HITS LEFT");
             } else {
                 const int team = GameModeManager::team_of(net, me_idx);
                 const std::int64_t own = read_sync_int(gst, "brain" + std::to_string(team) + "Carrier", -1);
@@ -1605,15 +1459,10 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
         for (std::size_t k = 0; k < limit; ++k) {
             const auto& r = rows[k];
-            const auto& pst = net.session().player_sync_table(r.idx);
             std::string line = std::to_string(k + 1) + ". " + r.name + "  ";
             if (mode == GameMode::ScavengerHunt) line += std::to_string(r.score) + "/" + std::to_string(goal);
-            else if (mode == GameMode::CaptureBrain) line += std::to_string(r.score) + (r.score == 1 ? " BRAIN" : " BRAINS");
-            else line += std::to_string(r.score) + "PTS";
+            else line += std::to_string(r.score) + (r.score == 1 ? " BRAIN" : " BRAINS");
             line += "  " + std::to_string(r.wins) + "W";
-            if (mode == GameMode::Dodgeball && rs == RoundState::Active) {
-                line += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [" + std::to_string(read_sync_int(pst, "dodgeLives")) + " LEFT]";
-            }
             if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
@@ -1623,6 +1472,8 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
 
     if (mode == GameMode::BattleRoyale) {
         const std::int64_t alive = read_sync_int(gst, "brAliveCount", static_cast<std::int64_t>(rows.size()));
+        const std::int64_t hits = read_sync_int(gst, "brHits");   // 0 plays with health
+        const bool teams = GameModeManager::teams_on(net);
         const double zrad = read_sync_double(gst, "brZoneRadius", 2800.0);
         const double zx = read_sync_double(gst, "brZoneX", 0.0);
         const double zz = read_sync_double(gst, "brZoneZ", 0.0);
@@ -1653,7 +1504,15 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             }
             const int rad_m = std::max(1, static_cast<int>(zrad / 100.0));
             panel.accent = me_caught ? ModeHudAccent::Red : (outside_storm ? ModeHudAccent::Red : ModeHudAccent::Gold);
-            panel.subtitle = "ALIVE: " + std::to_string(alive) + "  |  ZONE: " + std::to_string(rad_m) +
+            std::string standing = "ALIVE: " + std::to_string(alive);
+            if (teams) {
+                std::array<int, 3> left{};
+                for (const auto& r : rows) {
+                    if (!read_sync_bool(net.session().player_sync_table(r.idx), "isCaught")) ++left[static_cast<std::size_t>(GameModeManager::team_of(net, r.idx))];
+                }
+                standing = "ALIVE: RED " + std::to_string(left[1]) + ", BLUE " + std::to_string(left[2]);
+            }
+            panel.subtitle = standing + "  |  ZONE: " + std::to_string(rad_m) +
                              "m  |  TIME " + format_mmss(timer);
             const double zstart = read_sync_double(gst, "brZoneStart", 2800.0);
             const double zend = read_sync_double(gst, "brZoneEnd", 260.0);
@@ -1664,6 +1523,9 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             } else if (outside_storm) {
                 panel.role_banner = "OUTSIDE STORM (" + std::to_string(dist_m) + "m)! RUN TO GOLDEN BEACON!";
                 panel.center_alert = "WARNING: PSYCHIC STORM! GET INSIDE THE SAFE ZONE!";
+            } else if (hits > 0) {
+                const std::int64_t left = read_sync_int(net.session().player_sync_table(me_idx), "hitsLeft", hits);
+                panel.role_banner = std::to_string(left) + (left == 1 ? " HIT LEFT. DON'T GET HIT!" : " HITS LEFT") + "  [LMB/RMB] BATTLE RIVALS!";
             } else {
                 panel.role_banner = "IN SAFE ZONE (" + std::to_string(dist_m) + "m) - [LMB/RMB] BATTLE RIVALS!";
             }
@@ -1680,7 +1542,10 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             const bool r_out = read_sync_bool(net.session().player_sync_table(r.idx), "isCaught");
             std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                                std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
-            line += r_out ? " [OUT]" : " [ALIVE]";
+            line += r_out ? " [OUT]"
+                  : hits > 0 && rs == RoundState::Active
+                      ? " [" + std::to_string(read_sync_int(net.session().player_sync_table(r.idx), "hitsLeft", hits)) + " LEFT]"
+                      : " [ALIVE]";
             if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
@@ -1722,54 +1587,6 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         return panel;
     }
 
-    // Censor Infection
-    panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
-    int survivors_left = 0;
-    for (const auto& r : rows) {
-        if (!r.seeker && !read_sync_bool(net.session().player_sync_table(r.idx), "isCaught")) ++survivors_left;
-    }
-    const std::int64_t cd = read_sync_int(gst, "tagCooldown");
-    if (rs == RoundState::Waiting) {
-        panel.accent = ModeHudAccent::Red;
-        panel.subtitle = "WAITING FOR 2+ PLAYERS";
-        panel.role_banner = (net.role() == NetworkRole::Host)
-                                ? kStartRoundHint
-                                : "WAIT FOR HOST TO START";
-    } else if (rs == RoundState::Active) {
-        panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
-        panel.subtitle = "TIME: " + format_mmss(timer) + "  |  SURVIVORS: " + std::to_string(survivors_left);
-        if (cd > 0) {
-            panel.subtitle += " (SHIELD " + std::to_string(cd) + "s)";
-        }
-        panel.role_banner = me_seeker
-                                ? "ROLE: CENSOR - INFECT SURVIVORS (+100)"
-                                : me_caught ? out_banner("OUT UNTIL THE NEXT ROUND") : "ROLE: SURVIVOR - EVADE CENSORS (+15/3s)";
-        panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 90.0f));
-        panel.progress_label = "SURVIVE " + format_mmss(timer);
-        if (survivors_left == 1 && rows.size() >= 3 && !me_caught) {
-            panel.center_alert = me_seeker ? "ONE SURVIVOR LEFT! HUNT THEM DOWN!"
-                                           : "YOU ARE THE LAST SURVIVOR! HOLD OUT!";
-        } else if (me_seeker && cd > 0) {
-            panel.center_alert = "ALPHA CENSOR! INFECTION ARMED IN " + std::to_string(cd) + "s";
-        }
-    } else {
-        panel.accent = ModeHudAccent::Gold;
-        panel.subtitle = "OUTBREAK OVER  |  NEXT IN " + std::to_string(timer) + "s";
-        panel.role_banner = "WINNERS: " + (winner.empty() ? "DONE" : winner);
-        panel.center_alert = (winner.empty() ? "OUTBREAK OVER" : (winner + " WIN!")) +
-                             "  NEXT IN " + std::to_string(timer) + "s";
-    }
-    const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
-    for (std::size_t k = 0; k < limit; ++k) {
-        const auto& r = rows[k];
-        std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
-                           std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
-        line += r.seeker ? " [CENSOR]"
-                         : read_sync_bool(net.session().player_sync_table(r.idx), "isCaught") ? " [NEXT ROUND]" : " [ALIVE]";
-        if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
-        panel.scoreboard_lines.push_back(line);
-    }
-    populate_teammate_radar(panel, net, gm);
     return panel;
 }
 
@@ -1856,11 +1673,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         if (p.is_server_host) row += " [HOST]";
         else if (p.is_area_host) row += " [AREA]";
         if (read_sync_bool(pst, "ready")) row += " [RDY]";
-        if (read_sync_bool(pst, "isSeeker")) {
-            if (mode == GameMode::Tag) row += " [IT]";
-            else if (mode == GameMode::Infection) row += " [CENSOR]";
-            else if (mode == GameMode::HideAndSeek) row += " [SEEKER]";
-        }
+        if (mode == GameMode::HideAndSeek && read_sync_bool(pst, "isSeeker")) row += " [SEEKER]";
         if (mode == GameMode::MentalRace) {
             const std::int64_t cp = read_sync_int(pst, "checkpoint");
             const std::int64_t total_cp = read_sync_int(net.session().global_sync_table(), "raceCount",
@@ -1880,9 +1693,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         } else if (mode == GameMode::HotPotato) {
             if (read_sync_bool(pst, "isSeeker")) row += " [BOMB]";
             else row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
-        } else if (mode == GameMode::BountyHunt) {
-            if (read_sync_bool(pst, "isSeeker")) row += " [WANTED]";
-        } else if (mode == GameMode::BattleRoyale || mode == GameMode::Dodgeball) {
+        } else if (mode == GameMode::BattleRoyale) {
             row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
         } else if (mode == GameMode::Coop || mode == GameMode::BossRush) {
             if (read_sync_bool(pst, "isDowned")) row += " [DOWNED!]";
@@ -2217,6 +2028,7 @@ struct GameModeFxState {
     std::array<int, kMaxPlayers> ghost_sent{};   // 0 playing, 1 out, 2 out and hidden from this player
     int last_elim_rule = 0;
     int last_no_talk = 0;
+    int last_push_only = 0;
     std::int64_t ended_round = -1;
     std::chrono::steady_clock::time_point ended_since{};
     std::int64_t cheered_round = -1;
@@ -2289,6 +2101,14 @@ inline void tick_round_ghosts(CoopNetworkManager& net, EngineAdapter& adapter, G
         fx.last_elim_rule = rule;
         adapter.execute_game_lua("__psycoop_elim_rule = " + std::to_string(rule));
     }
+    // Hits that only push: always in King of the Mind, and in Battle Royale when it counts hits
+    const int push_only = rs == RoundState::Active && (mode == GameMode::KingOfTheMind ||
+                                                       (mode == GameMode::BattleRoyale &&
+                                                        read_sync_int(net.session().global_sync_table(), "brHits") > 0)) ? 1 : 0;
+    if (push_only != fx.last_push_only || (resend && push_only != 0)) {
+        fx.last_push_only = push_only;
+        adapter.execute_game_lua("__psycoop_push_only = " + std::to_string(push_only));
+    }
     // Conversations take over the camera and controls, so there are none in the built-in competitive modes
     const int no_talk = rounds && mode != GameMode::Custom ? 1 : 0;
     if (no_talk != fx.last_no_talk || (resend && no_talk != 0)) {
@@ -2317,7 +2137,7 @@ inline void tick_round_ghosts(CoopNetworkManager& net, EngineAdapter& adapter, G
 }
 
 // Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
-// 3D Thought Bubble objective beacons for King of the Mind & Mental Race, Infection Censor morph,
+// 3D Thought Bubble objective beacons for King of the Mind & Mental Race, Censor look,
 // and triggers native Psychonauts CommonFX.icb sound effects on BOTH Host and Clients.
 inline void tick_gamemode_effects(CoopNetworkManager& net,
                                   const GameModeManager& gm,
@@ -2394,12 +2214,13 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.br_last_storm_tick = -1;
         fx.br_last_storm_total = 0;
         fx.br_storm_round = -1;
-        if (fx.ghost_sent != std::array<int, kMaxPlayers>{} || fx.last_elim_rule != 0) {
-            adapter.execute_game_lua("if __psycoop_set_ghost then __psycoop_set_ghost(0) end __psycoop_elim_rule = 0 __psycoop_no_talk = 0");
+        if (fx.ghost_sent != std::array<int, kMaxPlayers>{} || fx.last_elim_rule != 0 || fx.last_no_talk != 0 ||
+            fx.last_push_only != 0) {
+            adapter.execute_game_lua("if __psycoop_set_ghost then __psycoop_set_ghost(0) end __psycoop_elim_rule = 0 __psycoop_no_talk = 0 __psycoop_push_only = 0");
         }
         fx.ghost_sent.fill(0);
         fx.out_since.fill({});
-        fx.last_elim_rule = fx.last_no_talk = 0;
+        fx.last_elim_rule = fx.last_no_talk = fx.last_push_only = 0;
         fx.ended_round = fx.cheered_round = -1;
         fx.cheer_step = 0;
         fx.initialized = false;
@@ -2646,10 +2467,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         }
     }
 
-    // 1b. Infection Censor morph: transform infected local player into Censor, restore when round ends/mode changes
-    const bool should_censor = (mode == GameMode::Infection) &&
-                               (rs == RoundState::Active) &&
-                               me_seeker;
+    // 1b. Seekers can look like Censors in Hide & Seek, until the round ends
+    const bool should_censor = net.effective_character_for_player(me_idx) == CharacterId::Censor &&
+                               net.local_character() != CharacterId::Censor;
     if (should_censor != fx.censor_morph_active) {
         fx.censor_morph_active = should_censor;
         adapter.set_local_character(should_censor ? CharacterId::Censor : net.local_character());
@@ -2890,13 +2710,11 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     // 1f. Players who are out, and the winner
     tick_round_ghosts(net, adapter, fx, mode, rs, round_num, fx.resync_tick_counter == 0);
 
-    // 2. Apply/clear psychic aura on remote puppets for Seeker / IT / Censor / Psychic Crown holder
+    // 2. Apply/clear psychic aura on remote puppets for Seekers, Taggers, and whoever has the bomb, the crown or a brain
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
-        const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
-                                 mode == GameMode::Infection || mode == GameMode::FreezeTag ||
-                                 mode == GameMode::HotPotato || mode == GameMode::BountyHunt) &&
+        const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i)) ||
@@ -2989,8 +2807,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             const std::string winner = read_sync_str(gst, "winner");
             const bool won = (wins > fx.last_local_wins) ||
                              (mode == GameMode::BossRush && winner.rfind("TEAM", 0) == 0) ||
-                             ((winner == "HIDERS" || winner == "SURVIVORS" || winner == "RUNNERS") && !me_seeker && !me_caught) ||
-                             ((winner == "SEEKERS" || winner == "CENSORS" || winner == "TAGGERS") && me_seeker);
+                             ((winner == "HIDERS" || winner == "RUNNERS") && !me_seeker && !me_caught) ||
+                             ((winner == "SEEKERS" || winner == "TAGGERS") && me_seeker);
             adapter.play_sound_cue(won ? "YouWin" : "Negative_no_beep");
         }
         const std::int64_t bcleared = read_sync_int(gst, "bossesCleared", 0);
@@ -3001,9 +2819,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
 
         // Role / tag / checkpoint / score SFX
         if (!fx.last_local_seeker && me_seeker && rs == RoundState::Active) {
-            adapter.play_sound_cue(mode == GameMode::Infection ? "censor_no4" : "AlertDefault");
+            adapter.play_sound_cue(fx.censor_morph_active ? "censor_no4" : "AlertDefault");
         } else if (tags > fx.last_local_tags) {
-            adapter.play_sound_cue("PsiBlast"); // Tagged/infected another player!
+            adapter.play_sound_cue("PsiBlast"); // Caught or tagged another player!
         } else if (mode == GameMode::MentalRace && checkpoint > fx.last_local_checkpoint) {
             adapter.play_sound_cue("PsiCard"); // Cleared race checkpoint!
         } else if (score > fx.last_local_score) {
@@ -6525,6 +6343,8 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
     if __psycoop_hit_by == nil then __psycoop_hit_by = "-" end
     if __psycoop_hit_count == nil then __psycoop_hit_count = 0 end
 
+    if __psycoop_push_only == nil then __psycoop_push_only = 0 end
+
     function __psycoop_check_friendly_fire(id, px, py, pz, ry, animName)
         if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
         if (__psycoop_ghost_state or 0) ~= 0 or __psycoop_elim_rule == 2 then return end
@@ -6532,9 +6352,9 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if (__psycoop_ff_iframes or 0) > 0 then return end
         if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
         if strfind and strfind(__psycoop_teammates or ",", "," .. id .. ",", 1, 1) then return end
-        -- In Floor Is Lava a hit only pushes. The lava does the rest.
-        local push_only = __psycoop_lava_y and 1 or 0
-        if push_only == 1 and strfind and strfind(__psycoop_lava_out or ",", "," .. id .. ",", 1, 1) then return end
+        -- In some modes a hit only pushes. In Floor Is Lava, the lava does the rest.
+        local push_only = (__psycoop_lava_y or __psycoop_push_only == 1) and 1 or 0
+        if __psycoop_lava_y and strfind and strfind(__psycoop_lava_out or ",", "," .. id .. ",", 1, 1) then return end
         local aseq = __psycoop_anim_seq_tag(animName)
         if aseq ~= "" and __psycoop_ff_last_seq[id] == aseq then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end

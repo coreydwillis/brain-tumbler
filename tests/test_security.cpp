@@ -2311,7 +2311,7 @@ int main() {
         const float cy = static_cast<float>(std::get<double>(*gst.get("crownY")));
         const float cz = static_cast<float>(std::get<double>(*gst.get("crownZ")));
 
-        // Host walks onto the unclaimed crown -> claims it & earns +10 pts/s
+        // Host walks onto the unclaimed crown -> claims it & earns +5 pts/s
         had.state.position = Vec3{cx, cy, cz};
         hnet.tick(had, 0.04f);
         gm.tick(hnet, 0.10f, &had);
@@ -2319,7 +2319,7 @@ int main() {
         PSY_CHECK(std::get<std::string>(*gst.get("crownHolder")) == "CrownHost");
         gm.tick(hnet, 1.10f, &had);
         const std::int64_t host_pts = std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score"));
-        PSY_CHECK(host_pts >= 10);
+        PSY_CHECK(host_pts == 5);
 
         // Sync state to Client and verify Psychic Crown HUD & golden CROWN radar blip
         for (int i = 0; i < 12; ++i) {
@@ -2331,14 +2331,14 @@ int main() {
         PSY_CHECK(host_crown_hud.title.find("PSYCHIC CROWN") != std::string::npos);
         PSY_CHECK(host_crown_hud.role_banner.find("YOU HOLD THE CROWN") != std::string::npos);
         const ModeHudPanel cli_crown_hud = build_mode_hud_panel(cnet, gm);
-        PSY_CHECK(cli_crown_hud.role_banner.find("m) TO STEAL") != std::string::npos);
+        PSY_CHECK(cli_crown_hud.role_banner.find("m) (+25)") != std::string::npos);
         bool saw_crown_blip = false;
         for (const auto& bl : cli_crown_hud.radar_blips) {
             if (bl.label == "CROWN") saw_crown_blip = true;
         }
         PSY_CHECK(saw_crown_blip);
 
-        // Wait out 2.5s steal shield, then Client tags Host -> steals crown (+25 pts) and wins at 40 pts!
+        // Wait out 2.5s steal shield, then Client tags Host -> steals crown (+25 pts) and reaches 45 pts first!
         gm.tick(hnet, 2.6f, &had);
         cad.state.position = Vec3{cx + 20.0f, cy, cz};
         for (int i = 0; i < 10; ++i) {
@@ -2350,7 +2350,9 @@ int main() {
         PSY_CHECK(std::get<std::int64_t>(*gst.get("crownHolderIdx")) == 1);
         const std::int64_t cli_pts = std::get<std::int64_t>(*hnet.session().player_sync_table(1).get("score"));
         PSY_CHECK(cli_pts >= 25);
-        gm.tick(hnet, 2.1f, &had);
+        had.state.position = Vec3{cx + 5000.0f, cy, cz};   // so the host doesn't take it back
+        for (int i = 0; i < 20; ++i) hnet.tick(had, 0.04f);
+        gm.tick(hnet, 4.1f, &had);
         PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
         PSY_CHECK(std::get<std::string>(*gst.get("winner")) == "CrownGuest");
 
@@ -2831,7 +2833,7 @@ int main() {
         hnet.stop();
     }
 
-    // 24z. Mode rules reach Bounty Hunt, mode/rule votes wait for the round to end,
+    // 24z. Mode rules reach Psychic Crown, mode/rule votes wait for the round to end,
     //      /chaos off restores the host's own settings, and mid-round joiners sit out.
     {
         class RulesAdapter final : public EngineAdapter {
@@ -2874,24 +2876,24 @@ int main() {
         PSY_CHECK(cnet.is_connected());
         auto& g = hnet.session().global_sync_table();
 
-        // The host's round length and score goal now apply to Bounty Hunt.
+        // The host's round length and score goal now apply to Psychic Crown.
         GameModeRules rules;
         rules.round_time_sec = 240.0f;
         rules.score_goal = 400;
         hgm.configure_rules(rules);
-        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/bountystart"));
-        PSY_CHECK(hgm.current_mode(hnet) == GameMode::BountyHunt);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/crownstart"));
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::PsychicCrown);
         PSY_CHECK(std::get<std::int64_t>(*g.get("scoreGoal")) == 400);
         PSY_CHECK(std::get<std::int64_t>(*g.get("timer")) == 240);
 
         // A mode vote can't start while the round runs.
-        cnet.session().player_sync_table(cnet.local_global_index()).set("voteReq", std::string("mode:tag:7"));
+        cnet.session().player_sync_table(cnet.local_global_index()).set("voteReq", std::string("mode:hot_potato:7"));
         pump(10, false);
         {
             auto va = g.get("voteActive");
             PSY_CHECK(!va || !std::holds_alternative<bool>(*va) || !std::get<bool>(*va));
         }
-        PSY_CHECK(hgm.current_mode(hnet) == GameMode::BountyHunt);
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::PsychicCrown);
         PSY_CHECK(hgm.round_in_progress(hnet));
         // Nor can a mutator flip PvP mid-round.
         PSY_CHECK(hnet.friendly_fire());
@@ -2906,7 +2908,7 @@ int main() {
         PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/vote rule collision"));
         pump(12, false);
         PSY_CHECK(std::get<bool>(*g.get("voteActive")) == true);
-        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/bountystart"));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/crownstart"));
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/yes"));
         pump(12, false);
         PSY_CHECK(std::get<bool>(*g.get("voteActive")) == false);
@@ -3114,6 +3116,7 @@ int main() {
             cnet.tick(cad, 0.04f);
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist skip hunt"));   // it would leave camp
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist chaos"));
         PSY_CHECK(hgm.is_party_playlist_enabled() && hgm.is_party_playlist_chaos());
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")) == "CHAOS");

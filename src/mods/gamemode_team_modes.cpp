@@ -1,4 +1,4 @@
-// Capture the Brain and Psi-Ball Dodgeball, and the round handling the newer modes share.
+// Capture the Brain, and the round handling the newer modes share.
 #include "mods/gamemode_helpers.h"
 #include "mods/world_registry.h"
 
@@ -12,7 +12,6 @@ constexpr float kBrainSafeSec = 2.0f;     // a thief's head start
 constexpr float kStoppedSafeSec = 3.0f;   // before it can be taken again after that
 constexpr float kBrainLiesSec = 15.0f;    // before a dropped brain goes back by itself
 constexpr float kOvertimeSec = 60.0f;     // after a tie
-constexpr float kDodgeSafeSec = 1.5f;     // one blast can't count twice
 
 std::string brain_key(int team, const char* what) { return "brain" + std::to_string(team) + what; }
 
@@ -49,7 +48,7 @@ void GameModeManager::begin_round(CoopNetworkManager& net, GameMode mode, const 
 
 void GameModeManager::end_round(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& winner,
                                 const std::string& chat) {
-    restore_bounty_friendly_fire(net, adapter);
+    restore_friendly_fire(net, adapter);
     auto& g = net.session().global_sync_table();
     g.set("winner", winner);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
@@ -79,7 +78,6 @@ bool GameModeManager::between_rounds(CoopNetworkManager& net, float dt_seconds, 
     }
     const std::string level = play_level(net);
     if (mode_ == GameMode::CaptureBrain) start_capture_brain(net, adapter, level, brain_round_duration_sec_);
-    else if (mode_ == GameMode::Dodgeball) start_dodgeball(net, adapter, level, dodge_round_duration_sec_);
     else start_scavenger_hunt(net, adapter);
     return true;
 }
@@ -88,7 +86,7 @@ bool GameModeManager::too_few_players(CoopNetworkManager& net, EngineAdapter* ad
     int here = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) here += mode_player(net, i) ? 1 : 0;
     if (here >= 2) return false;
-    restore_bounty_friendly_fire(net, adapter);
+    restore_friendly_fire(net, adapter);
     clear_brains(net);
     clear_hunt(net);
     auto& g = net.session().global_sync_table();
@@ -102,9 +100,9 @@ bool GameModeManager::too_few_players(CoopNetworkManager& net, EngineAdapter* ad
 }
 
 void GameModeManager::force_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter) {
-    if (!bounty_ff_override_active_) {
-        bounty_saved_ff_ = net.friendly_fire();
-        bounty_ff_override_active_ = true;
+    if (!ff_override_active_) {
+        saved_ff_ = net.friendly_fire();
+        ff_override_active_ = true;
     }
     net.set_friendly_fire(true, adapter);
 }
@@ -291,91 +289,6 @@ void GameModeManager::tick_capture_brain(CoopNetworkManager& net, float dt_secon
     for (int team = 1; team <= 2; ++team) send_brain_home(net, team);
     end_round(net, adapter, winner, "Capture the Brain over! Winner: " + winner + " (" + std::to_string(best) +
               (best == 1 ? " brain)!" : " brains)!"));
-}
-
-// --- Psi-Ball Dodgeball ---
-
-void GameModeManager::start_dodgeball(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level,
-                                      float round_seconds) {
-    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
-    dodge_round_duration_sec_ = std::clamp(round_seconds, 30.0f, 600.0f);
-    const std::string level = arena_level.empty() ? anchor_level(net) : arena_level;
-    begin_round(net, GameMode::Dodgeball, level, dodge_round_duration_sec_, 0);
-    dodge_safe_sec_.fill(3.0f);
-    reset_hits(net);
-    force_friendly_fire(net, adapter);
-    const auto lives = static_cast<std::int64_t>(settings_[DodgeLives]);
-    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (mode_player(net, i)) net.session().player_sync_table(i).set("dodgeLives", lives);
-    }
-    capture_round_roster(net);
-    gather_in_arena(net, adapter, arena_level, false);
-    net.send_chat("Psi-Ball Dodgeball Round #" + std::to_string(round_number_) + "! Hit the others with PSI Blasts and punches. " +
-                  std::to_string(lives) + (lives == 1 ? " hit" : " hits") + " and you're out!");
-}
-
-void GameModeManager::tick_dodgeball(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
-    (void)net.drain_collected_records();
-    if (between_rounds(net, dt_seconds, adapter) || round_state(net) != RoundState::Active) return;
-    if (too_few_players(net, adapter)) return;
-    run_clock(net, dt_seconds);
-
-    const auto& players = net.session().network_players();
-    const auto before = br_hit_by_;
-    track_hits(net, dt_seconds);
-    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        dodge_safe_sec_[i] = std::max(0.0f, dodge_safe_sec_[i] - dt_seconds);
-        if (!mode_player(net, i) || is_player_caught(net, i)) continue;
-        auto& pst = net.session().player_sync_table(i);
-        // Someone let in during the round, because too few of the others were left
-        if (read_player_int(net, i, "dodgeLives") <= 0) pst.set("dodgeLives", std::int64_t{1});
-        const std::uint8_t by = br_attacker_[i];
-        if (before[i] == br_hit_by_[i] || by >= kMaxPlayers || dodge_safe_sec_[i] > 0.0f || same_team(net, i, by)) continue;
-        dodge_safe_sec_[i] = kDodgeSafeSec;
-        const std::int64_t left = read_player_int(net, i, "dodgeLives") - 1;
-        pst.set("dodgeLives", left);
-        add_player_int(net, by, "score", 10);
-        add_player_int(net, by, "tags", 1);
-        if (left <= 0) pst.set("isCaught", true);
-        net.send_chat(players[by].display_name + " hit " + players[i].display_name +
-                      (left <= 0 ? ". " + players[i].display_name + " is OUT!"
-                                 : " (" + std::to_string(left) + " left)"));
-    }
-
-    // Whoever has hits left. The most of them wins when time runs out.
-    const bool teams = teams_on(net);
-    std::array<std::int64_t, 3> team_left{};
-    std::vector<std::uint8_t> in;
-    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (!mode_player(net, i) || is_player_caught(net, i)) continue;
-        in.push_back(i);
-        team_left[static_cast<std::size_t>(team_of(net, i))] += read_player_int(net, i, "dodgeLives");
-    }
-    const bool decided = teams ? team_left[1] == 0 || team_left[2] == 0 : in.size() <= 1;
-    if (!decided && timer_sec_ > 0.0f) return;
-
-    std::string winner;
-    if (teams) {
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            const int team = mode_player(net, i) ? team_of(net, i) : 0;
-            if (team != 0 && team_left[static_cast<std::size_t>(team)] > 0 &&
-                team_left[static_cast<std::size_t>(team)] >= team_left[static_cast<std::size_t>(3 - team)]) {
-                add_player_int(net, i, "wins", 1);
-            }
-        }
-        winner = team_left[1] + team_left[2] == 0 ? "NO ONE" : team_left[1] == team_left[2] ? "TIE: RED & BLUE"
-               : std::string(team_name(team_left[1] > team_left[2] ? 1 : 2)) + " TEAM";
-    } else {
-        std::int64_t most = 0;
-        for (const std::uint8_t i : in) most = std::max(most, read_player_int(net, i, "dodgeLives"));
-        for (const std::uint8_t i : in) {
-            if (read_player_int(net, i, "dodgeLives") < most) continue;
-            add_player_int(net, i, "wins", 1);
-            winner += (winner.empty() ? "" : " & ") + players[i].display_name;
-        }
-        if (winner.empty()) winner = "NO ONE";
-    }
-    end_round(net, adapter, winner, "Psi-Ball Dodgeball over! Winner: " + winner + "!");
 }
 
 } // namespace psycoop

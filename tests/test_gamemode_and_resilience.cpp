@@ -300,48 +300,6 @@ int main() {
     }
     assert(host_saw_hs_banner);
 
-    // --- Test Psychic Tag: timed survival scoring (+10/2s), tag escape (+25), 3s shield, winner ---
-    gm.start_tag(host, &host_ad, "CASA", 5.0f);
-    host_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
-    c1_ad.local_state.position = Vec3{500.0f, 0.0f, 0.0f};
-    c2_ad.local_state.position = Vec3{600.0f, 0.0f, 0.0f};
-    for (int i = 0; i < 12; ++i) {
-        host.tick(host_ad, 0.2f);
-        gm.tick(host, 0.2f); // 2.4s elapsed -> non-IT players earn +10 survival pts!
-        c1.tick(c1_ad, 0.2f);
-        c2.tick(c2_ad, 0.2f);
-        tick_gamemode_effects(host, gm, host_ad, host_fx);
-        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
-        std::this_thread::sleep_for(std::chrono::milliseconds(3));
-    }
-    assert(std::get<std::int64_t>(*host.session().player_sync_table(c1.local_global_index()).get("score")) >= 10);
-    // Host (IT) tags Client 1 -> Host gets +25 escape bonus, Client 1 becomes IT, 3s shield activates!
-    c1_ad.local_state.position = Vec3{10.0f, 0.0f, 0.0f};
-    for (int i = 0; i < 6; ++i) {
-        host.tick(host_ad, 0.05f);
-        gm.tick(host, 0.05f);
-        c1.tick(c1_ad, 0.05f);
-        c2.tick(c2_ad, 0.05f);
-        tick_gamemode_effects(host, gm, host_ad, host_fx);
-        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
-        std::this_thread::sleep_for(std::chrono::milliseconds(3));
-    }
-    assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("score")) == 25);
-    assert(std::get<bool>(*host.session().player_sync_table(c1.local_global_index()).get("isSeeker")));
-    assert(std::get<std::int64_t>(*host.session().global_sync_table().get("tagCooldown")) > 0);
-    // The new role reaches Client 1 over the network, so wait for it on slow machines.
-    for (int i = 0; i < 400 && build_mode_hud_panel(c1, gm).accent != ModeHudAccent::Red; ++i) {
-        host.tick(host_ad, 0.005f);
-        c1.tick(c1_ad, 0.005f);
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    {
-        const ModeHudPanel tag_panel = build_mode_hud_panel(c1, gm);
-        assert(tag_panel.title.find("PSYCHIC TAG") != std::string::npos);
-        assert(tag_panel.accent == ModeHudAccent::Red); // Client 1 is IT!
-        assert(tag_panel.center_alert.find("YOU ARE IT") != std::string::npos);
-    }
-
     // --- Test Figment Hunt: collectible point race (+10 Figment, +15 First Find, +25 Rare -> 50 goal win) ---
     gm.start_figment_hunt(host, &host_ad, "CASA", 60.0f, 50);
     gm.tick(host, 20.1f);   // everyone waits for the rest to load in
@@ -741,7 +699,7 @@ int main() {
             assert(std::fabs(snapped.position.x - 5000.0f) < 0.1f);
         }
 
-        // --- Test 3 New Competitive Modes (King of the Mind, Mental Race, Censor Infection) + Co-op Features ---
+        // --- Test 3 New Competitive Modes (King of the Mind, Mental Race) and Censor Seekers + Co-op Features ---
         {
             MockAdapter mhost_ad;
             MockAdapter mcli_ad;
@@ -799,7 +757,7 @@ int main() {
             }
             assert(saw_remote_emote_lua);
 
-            // 2. King of the Mind: beacon radar blip, contested (+5/s), solo (+10/s), score-goal victory
+            // 2. King of the Mind: beacon radar blip, contested (nobody scores), solo (+10/s), score-goal victory
             GameModeManager mgm;
             mgm.set_random_roles(false);
             mgm.start_king_of_the_mind(mhost, &mhost_ad, "CAMA", 60.0f, 30);
@@ -819,12 +777,12 @@ int main() {
                 }
                 assert(saw_koth_blip);
             }
-            // Both players stand inside zone 0 (0,0,0) -> contested (+5 pts each per sec)
+            // Both players stand inside zone 0 (0,0,0) -> contested, so nobody scores
             mgm.tick(mhost, 1.1f);
             pump_both(5);
             assert(read_sync_bool(mcli.session().global_sync_table(), "kothContested"));
-            assert(read_sync_int(mcli.session().player_sync_table(0), "score") == 5);
-            assert(read_sync_int(mcli.session().player_sync_table(1), "score") == 5);
+            assert(read_sync_int(mcli.session().player_sync_table(0), "score") == 0);
+            assert(read_sync_int(mcli.session().player_sync_table(1), "score") == 0);
             // Client leaves zone -> Host scores +10/s solo until reaching goal (30 pts)
             mcli_ad.local_state.position = Vec3{900.0f, 0.0f, 0.0f};
             pump_both(4);
@@ -878,36 +836,33 @@ int main() {
             assert(read_sync_int(mcli.session().player_sync_table(1), "checkpoint") == 5);
             assert(read_sync_int(mcli.session().player_sync_table(1), "score") == 225);
 
-            // 4. Censor Infection: Alpha Censor morph, proximity infection, Censors win, restore character
-            mcli.set_local_character(CharacterId::Lili, &mcli_ad);
+            // 4. Hide & Seek with Seekers who look like Censors, who get their own look back at the end
+            mhost.set_local_character(CharacterId::Lili, &mhost_ad);
             mhost_ad.local_state.position = Vec3{10.0f, 0.0f, 10.0f};
-            mcli_ad.local_state.position = Vec3{50.0f, 0.0f, 10.0f};
+            mcli_ad.local_state.position = Vec3{900.0f, 0.0f, 10.0f};
             pump_both(4);
-            mgm.start_infection(mhost, &mhost_ad, "CAMA", 90.0f);
-            pump_both(6);
-            assert(mgm.current_mode(mcli) == GameMode::Infection);
-            assert(mgm.round_state(mcli) == RoundState::Active);
+            mgm.set_random_roles(false);
             GameModeFxState fx_host{};
-            GameModeFxState fx_cli{};
-            tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host);
-            tick_gamemode_effects(mcli, mgm, mcli_ad, fx_cli);
-            const bool host_alpha = read_sync_bool(mhost.session().player_sync_table(0), "isSeeker");
-            const bool cli_alpha = read_sync_bool(mcli.session().player_sync_table(1), "isSeeker");
-            assert(host_alpha != cli_alpha); // Exactly 1 Alpha Censor
-            if (cli_alpha) {
-                assert(mcli_ad.local_char == CharacterId::Censor);
-            } else {
-                assert(mhost_ad.local_char == CharacterId::Censor);
+            for (const bool censors : {false, true}) {
+                mgm.set_setting(mhost, GameModeManager::HideCensors, censors ? 1.0f : 0.0f);
+                mgm.set_mode(mhost, GameMode::HideAndSeek);   // so the host seeks each time
+                mgm.start_hide_and_seek(mhost, &mhost_ad, "CAMA", 5.0f, 60.0f);
+                assert(read_sync_bool(mhost.session().player_sync_table(0), "isSeeker"));
+                tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host);
+                assert(mhost.effective_character_for_player(0) == CharacterId::Lili);   // not while they wait
+                mgm.tick(mhost, 5.1f);
+                assert(mgm.round_state(mhost) == RoundState::Active);
+                pump_both(6);
+                tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host);
+                const CharacterId look = censors ? CharacterId::Censor : CharacterId::Lili;
+                assert(mhost.effective_character_for_player(0) == look && mcli.effective_character_for_player(0) == look);
+                assert(mhost.effective_character_for_player(1) != CharacterId::Censor);
+                assert(!censors || mhost_ad.local_char == CharacterId::Censor);
             }
-            // Wait out 2s grace shield -> Alpha Censor infects Survivor -> Censors win!
-            mgm.tick(mhost, 2.2f);
-            mgm.tick(mhost, 0.1f);
-            pump_both(6);
-            assert(mgm.round_state(mcli) == RoundState::Ended);
-            assert(read_sync_str(mcli.session().global_sync_table(), "winner") == "CENSORS");
-            // Round end restores infected player's chosen character!
-            tick_gamemode_effects(mcli, mgm, mcli_ad, fx_cli);
-            assert(mcli_ad.local_char == CharacterId::Lili);
+            mgm.stop_round(mhost, &mhost_ad);
+            pump_both(4);
+            tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host);
+            assert(mhost_ad.local_char == CharacterId::Lili);
 
             // 5. Interactive In-Game Chat Box, Slash Console (F3 / '/'), Autocomplete & Quick-Action Menu (F2)
             {
@@ -1072,13 +1027,13 @@ int main() {
                         press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
                     }
                     assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("First Fuse") != std::string::npos);
-                    mgm.set_mode(mhost, GameMode::Tag);
+                    mgm.set_mode(mhost, GameMode::FreezeTag);
                     press_and_release([](OverlayKeySnapshot&) {});
                     const auto items = menu_st.items;
                     const int at = ov.selected_menu_index();
                     press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                     assert(ov.is_menu_open() && menu_st.items == items && ov.selected_menu_index() == at);
-                    assert(mgm.current_mode(mhost) == GameMode::Tag);
+                    assert(mgm.current_mode(mhost) == GameMode::FreezeTag);
                     mgm.set_mode(mhost, GameMode::HotPotato);
                     press_and_release([](OverlayKeySnapshot&) {});
                 }
@@ -1126,15 +1081,18 @@ int main() {
                     assert(ft_panel.progress_label.find("TIME ") == 0);
                 }
 
-                // Verify v0.9.69 features: Psychic Bounty Hunt (13th mode), Psychic Merit Badges & Smart Lobby Ready-Check
+                // Psychic Crown, Psychic Merit Badges & Smart Lobby Ready-Check
                 {
                     mgm.stop_round(mhost, &mhost_ad);
                     mhost.set_friendly_fire(false, &mhost_ad);
                     assert(!mhost.friendly_fire());
 
                     // 1. Smart Lobby Ready-Check: Host starts -> HUD shows Ready-Check -> Guest marks Ready -> auto-starts!
-                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/mode bounty_hunt"));
-                    assert(mgm.current_mode(mhost) == GameMode::BountyHunt);
+                    GameModeRules long_round = mgm.rules();
+                    long_round.score_goal = 500;
+                    mgm.configure_rules(long_round);
+                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/mode crown"));
+                    assert(mgm.current_mode(mhost) == GameMode::PsychicCrown);
                     assert(mgm.handle_chat_command(mhost, &mhost_ad, "/readycheck 15"));
                     assert(mgm.is_ready_check_active());
                     mgm.tick(mhost, 0.1f, &mhost_ad);
@@ -1142,13 +1100,13 @@ int main() {
                         const ModeHudPanel rc_panel = build_mode_hud_panel(mhost, mgm);
                         assert(rc_panel.center_alert.find("READY CHECK") != std::string::npos);
                     }
-                    // Simulate Guest confirming Ready on host's player_sync_table -> auto-launches Bounty Hunt + countdown!
+                    // Simulate Guest confirming Ready on host's player_sync_table -> auto-launches Psychic Crown + countdown!
                     mhost.session().player_sync_table(1).set("ready", true);
                     mgm.tick(mhost, 0.1f, &mhost_ad);
                     assert(!mgm.is_ready_check_active());
                     assert(mgm.round_state(mhost) == RoundState::Active);
                     assert(mhost.countdown_seconds_left() >= 2);
-                    assert(mhost.friendly_fire()); // Auto-PvP enabled for Bounty Hunt!
+                    assert(mhost.friendly_fire()); // The mode turns PvP on for the round
 
                     // Drain countdown while keeping peer heartbeats fresh & moving players apart
                     mhost_ad.level_code = "CAMA";
@@ -1163,39 +1121,47 @@ int main() {
                         std::this_thread::sleep_for(std::chrono::milliseconds(3));
                     }
 
-                    // 2. Psychic Bounty Hunt: verify escalation (50 -> 110+ PTS), survival points, Untouchable merit,
-                    //    takedown claim, BountyHunter merit, HUD panel, and FF restoration on stop_round
-                    const std::uint8_t initial_target =
-                        static_cast<std::uint8_t>(read_sync_int(mhost.session().global_sync_table(), "bountyTargetIdx", 0));
-                    const std::uint8_t hunter = (initial_target == 0) ? 1 : 0;
-                    for (int s = 0; s < 40; ++s) {
+                    // 2. The crown is worth more the longer it's held, and touching the holder takes it.
+                    const auto& mg = mhost.session().global_sync_table();
+                    const auto settle = [&] {
+                        for (int k = 0; k < 10; ++k) {
+                            mhost.tick(mhost_ad, 0.05f);
+                            mcli.tick(mcli_ad, 0.05f);
+                            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                        }
+                    };
+                    assert(read_sync_int(mg, "crownHolderIdx", 0) == -1);
+                    mhost_ad.local_state.position = Vec3{static_cast<float>(read_sync_double(mg, "crownX")),
+                                                         static_cast<float>(read_sync_double(mg, "crownY")),
+                                                         static_cast<float>(read_sync_double(mg, "crownZ"))};
+                    mcli_ad.local_state.position = mhost_ad.local_state.position;
+                    mcli_ad.local_state.position.x += 5000.0f;
+                    settle();
+                    mgm.tick(mhost, 0.1f, &mhost_ad);
+                    assert(read_sync_int(mg, "crownHolderIdx", -1) == 0 && read_sync_int(mg, "crownValue") == 25);
+                    for (int t = 0; t < 36; ++t) {
                         mhost.tick(mhost_ad, 0.05f);
                         mcli.tick(mcli_ad, 0.05f);
                         mgm.tick(mhost, 1.0f, &mhost_ad);
                     }
-                    assert(read_sync_int(mhost.session().global_sync_table(), "bountyValue", 0) >= 100);
-                    assert(GameModeManager::has_player_merit(mhost, initial_target, MeritId::Untouchable));
-                    {
-                        const ModeHudPanel bh_panel = build_mode_hud_panel(mhost, mgm);
-                        assert(bh_panel.title.find("PSYCHIC BOUNTY HUNT") != std::string::npos);
-                        assert(bh_panel.subtitle.find("BOUNTY:") != std::string::npos);
-                        const std::string st_line = build_coop_status_line(mhost, mgm);
-                        assert(st_line.find("BOUNTY") != std::string::npos);
-                    }
+                    assert(read_sync_int(mg, "crownValue") == 70);
+                    assert(read_sync_int(mhost.session().player_sync_table(0), "score") == 5 * 36);
+                    assert(GameModeManager::has_player_merit(mhost, 0, MeritId::Untouchable));
+                    assert(build_mode_hud_panel(mhost, mgm).subtitle.find("WORTH 70") != std::string::npos);
+                    assert(build_coop_status_line(mhost, mgm).find("70PT") != std::string::npos);
+                    mgm.set_setting(mhost, GameModeManager::CrownStep, 50.0f);
+                    mgm.tick(mhost, 0.1f, &mhost_ad);
+                    assert(read_sync_int(mg, "crownValue") == 150);   // and no more than that
+                    mcli_ad.local_state.position = mhost_ad.local_state.position;
+                    settle();
+                    mgm.tick(mhost, 0.1f, &mhost_ad);
+                    assert(read_sync_int(mg, "crownHolderIdx", -1) == 1 && read_sync_int(mg, "crownValue") == 25);
+                    assert(read_sync_int(mhost.session().player_sync_table(1), "score") == 150);
+                    assert(GameModeManager::has_player_merit(mhost, 1, MeritId::FirstCatch));
+                    assert(GameModeManager::has_player_merit(mhost, 1, MeritId::CrownThief));
+                    assert(!GameModeManager::has_player_merit(mhost, 0, MeritId::CrownThief));
 
-                    // Move Hunter into takedown range -> claims 100+ PT bounty + FirstCatch & BountyHunter merits!
-                    mcli_ad.local_state.position = Vec3{20.0f, 0.0f, 0.0f};
-                    for (int s = 0; s < 10; ++s) {
-                        mhost.tick(mhost_ad, 0.05f);
-                        mcli.tick(mcli_ad, 0.05f);
-                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                    }
-                    mgm.tick(mhost, 0.2f, &mhost_ad);
-                    assert(GameModeManager::has_player_merit(mhost, hunter, MeritId::FirstCatch));
-                    assert(GameModeManager::has_player_merit(mhost, hunter, MeritId::BountyHunter));
-                    assert(read_sync_int(mhost.session().global_sync_table(), "bountyTargetIdx", -1) == static_cast<std::int64_t>(hunter));
-
-                    // Stopping Bounty Hunt cleanly restores Friendly Fire to false
+                    // Stopping the round puts Friendly Fire back
                     mgm.stop_round(mhost, &mhost_ad);
                     assert(!mhost.friendly_fire());
 

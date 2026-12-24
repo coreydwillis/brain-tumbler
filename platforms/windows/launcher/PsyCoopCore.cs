@@ -69,7 +69,6 @@ namespace PsyCoopDX
         public bool CaughtJoinSeekers = true;
         public int InitialSeekers = 1;
         public string SeekerStartMap = "CAMA";
-        public int TagShieldSec = 3;
         public int ScoreGoal = 200;
     }
 
@@ -770,7 +769,7 @@ namespace PsyCoopDX
 
         // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
         const string PsyNetGame = "psychonauts";
-        const string ProtocolVersion = "2";
+        const string ProtocolVersion = "3";
 
         static RelayQueryResult UnsupportedGame(Tuple<string, int> server)
         {
@@ -1199,7 +1198,6 @@ namespace PsyCoopDX
                 "caught_join_seekers = " + (opts.CaughtJoinSeekers ? "true" : "false"),
                 "initial_seekers = " + Clamp(opts.InitialSeekers, 1, 3),
                 "seeker_start_map = " + SanitizeIniValue(opts.SeekerStartMap, 16),
-                "tag_shield_sec = " + Clamp(opts.TagShieldSec, 1, 10),
                 "score_goal = " + Clamp(opts.ScoreGoal, 50, 1000),
             };
             // The game treats these as the player's choice when they're written, and otherwise uses the
