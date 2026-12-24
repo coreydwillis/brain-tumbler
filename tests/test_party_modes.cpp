@@ -1509,9 +1509,11 @@ void test_race_places(Lobby& lobby) {
     lobby.run();
     for (int i = 0; i < 12; ++i) gm.tick(host, 1.0f, &lobby.game[0]);
     lobby.run();
-    for (int cp = 0; cp < 5; ++cp) clear(3, cp);
+    for (int cp = 0; cp < 4; ++cp) clear(3, cp);
+    gm.tick(host, static_cast<float>(lobby.global("timer")) - 5.0f, &lobby.game[0]);   // almost out of time
+    clear(3, 4);
+    REQUIRE(lobby.text("raceFirst") == "Player3" && lobby.global("timer") >= 19);   // the others still get 20 seconds
     clear(2, 0);
-    REQUIRE(lobby.text("raceFirst") == "Player3");
     lobby.net[3].stop();
     lobby.run(20);
     gm.tick(host, 0.1f, &lobby.game[0]);

@@ -5542,7 +5542,7 @@ void GameModeManager::finish_race(CoopNetworkManager& net, std::uint8_t player) 
         race_first_name_ = name;
         net.session().global_sync_table().set("raceFirst", name);
         award_merit(net, player, MeritId::AstralSprinter);
-        timer_sec_ = std::min(timer_sec_, kFinishSec);
+        timer_sec_ = kFinishSec;   // also when the round was almost over
     }
     int racing = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
