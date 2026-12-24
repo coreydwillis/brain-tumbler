@@ -38,7 +38,7 @@ inline const std::vector<HelpPage>& help_pages() {
               {"Leave a game any time to come back to the brain.", "", ""}}},
             {"Saving a Co-op Story", "SAVING",
              {{"Host a Game, Play Co-op lists three save slots.", "", "Pick one with a story to go on with it, or an empty one to start."},
-              {"The story saves by itself while you play.", "", "In each new area, when the group finds something, and when the host leaves."},
+              {"The story saves by itself while you play.", "", "In each new area, every minute, and when the host leaves."},
               {"To save it any time, pick Save the Story.", k[0], "It's on the first tab of the quick menu. The host can also type /save."},
               {"It's saved on the host's computer.", "", "The same host has to open it again. Everyone who joins gets its progress."},
               {"A saved story goes on from its last area.", "", "Everyone starts where that area starts, not at the exact spot."},

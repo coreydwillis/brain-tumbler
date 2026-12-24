@@ -23,7 +23,7 @@ All of the sandbox and competitive modes below automatically unlock all 8 PSI po
 
 There are three save slots, on the host's computer. **Host a Game > Play Co-op** shows what's in each one: the last area, the PSI rank and when it was saved. Pick one with a story to go on with it, or an empty one to start a new story. **Play Without Saving** starts a story that isn't kept.
 
-- **It saves by itself** when the host enters an area, when the group finds something new, and when the host leaves. A message says so in each new area, and also says if the story isn't being saved.
+- **It saves by itself** when the host enters an area, every minute, and when the host leaves. A message says so in each new area, and also says if the story isn't being saved.
 - **To save it any time,** the host opens the quick menu with `F2` (`⌥2` on macOS) and picks **Save the Story**, or types `/save`. The row shows the slot, or **NOT SAVED**. Picking it for a story with no slot puts it in the first empty one.
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.

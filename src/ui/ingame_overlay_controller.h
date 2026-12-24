@@ -809,7 +809,7 @@ private:
             case A::SaveCoopProgress: {
                 if (!net.story_has_slot()) return "This story isn't being saved. Pick this to keep it in an empty slot.";
                 const std::string when = CoopSaveStore::ago(net.story_saved_at(), CoopSaveStore::now_epoch());
-                return (when.empty() ? std::string() : "Saved " + when + ". ") + "It also saves by itself in each new area, and when you leave.";
+                return (when.empty() ? std::string() : "Saved " + when + ". ") + "It also saves by itself every minute, and when you leave.";
             }
             case A::Unstuck: return "Moves you to a safe spot when you're stuck.";
             case A::OpenHelp: return "How to play, the hotkeys, chat commands and what each mode is.";

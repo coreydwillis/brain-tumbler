@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -278,7 +279,6 @@ public:
             if (line.empty()) continue;
 
             if (line.size() > 2 && line[0] == 'C' && line[1] == '|') {
-                ++found;
                 if (data.collected_entities.size() >= kMaxCollected) continue;
                 const std::size_t sep = line.find('|', 2);
                 if (sep == std::string::npos) continue;
@@ -286,11 +286,11 @@ public:
                 const std::string ent = sanitize_field(line.substr(sep + 1), 96);
                 if (!lvl.empty() && !ent.empty()) {
                     data.collected_entities.emplace_back(lvl, ent);
+                    ++found;
                 }
                 continue;
             }
             if (line.size() > 2 && line[0] == 'E' && line[1] == '|') {
-                ++found;
                 if (data.world_events.size() >= kMaxWorldEvents) continue;
                 const std::size_t p1 = line.find('|', 2);
                 if (p1 == std::string::npos) continue;
@@ -311,6 +311,7 @@ public:
                 ev.value = sanitize_field(line.substr(p4 + 1), 96);
                 if (!ev.key.empty()) {
                     data.world_events.push_back(std::move(ev));
+                    ++found;
                 }
                 continue;
             }
@@ -327,9 +328,9 @@ public:
                 if (!lvl.empty()) data.last_level = lvl;
                 has_level = !lvl.empty();
             } else if (key == "collected_count") {
-                expected += std::strtoul(val.c_str(), nullptr, 10);
+                if (!add_count(val, kMaxCollected, expected)) return false;
             } else if (key == "event_count") {
-                expected += std::strtoul(val.c_str(), nullptr, 10);
+                if (!add_count(val, kMaxWorldEvents, expected)) return false;
                 whole_header = true;
             } else if (key == "psi_rank") {
                 data.progression.psi_rank = static_cast<std::uint16_t>(std::strtoul(val.c_str(), nullptr, 10));
@@ -359,6 +360,15 @@ public:
     }
 
 private:
+    static bool add_count(const std::string& text, std::size_t most, std::size_t& total) {
+        std::size_t n = 0;
+        const char* end = text.data() + text.size();
+        const auto read = std::from_chars(text.data(), end, n);
+        if (read.ec != std::errc{} || read.ptr != end || n > most) return false;
+        total += n;
+        return true;
+    }
+
     static std::string sanitize_token(const std::string& in, std::size_t max_len) {
         std::string out;
         out.reserve(std::min(in.size(), max_len));

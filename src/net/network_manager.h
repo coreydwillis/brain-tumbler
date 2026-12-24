@@ -487,6 +487,8 @@ private:
     StorySave last_story_save_ = StorySave::NotStarted;
     StorySave told_story_save_ = StorySave::NotStarted;
     std::int64_t story_saved_at_ = 0;
+    static constexpr float kStoryAutosaveSec = 60.0f;
+    float story_unsaved_sec_ = 0.0f;
     std::filesystem::path coop_saves_dir_;
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;

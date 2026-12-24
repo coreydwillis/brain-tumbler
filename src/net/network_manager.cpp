@@ -1020,6 +1020,7 @@ CoopNetworkManager::StorySave CoopNetworkManager::write_story(bool asked) {
     if (!CoopSaveStore::save(dir, data)) return StorySave::Failed;
     story_save_ours_ = true;
     story_saved_at_ = data.saved_at_epoch;
+    story_unsaved_sec_ = 0.0f;
     return StorySave::Saved;
 }
 
@@ -2005,6 +2006,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         latest_states_[local_global_index_] = local_state;
         local_state_valid_for_level_ = true;
         send_local_snapshot(local_state);
+    }
+
+    // A minute after the last save, save again: what the group picks up or does in an area counts too
+    story_unsaved_sec_ += dt;
+    if (story_unsaved_sec_ >= kStoryAutosaveSec) {
+        story_unsaved_sec_ = 0.0f;
+        if (role_ == NetworkRole::Host && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+            save_coop_progress(nullptr, true);
+        }
     }
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads

@@ -822,9 +822,13 @@ int main() {
             {
                 std::ifstream whole(CoopSaveStore::slot_path(save_tmp, "slot1"), std::ios::binary);
                 std::string text((std::istreambuf_iterator<char>(whole)), {});
+                std::string odd = text;
+                odd.replace(odd.find("event_count=1"), 13, "event_count=x");
                 text.resize(text.rfind("E|"));
-                std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot2"), std::ios::binary) << text;
-                PSY_CHECK(!CoopSaveStore::load(save_tmp, "slot2", in));
+                for (const std::string& damaged : {odd, text + "E|0|CA|\n", text}) {
+                    std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot2"), std::ios::binary) << damaged;
+                    PSY_CHECK(!CoopSaveStore::load(save_tmp, "slot2", in));
+                }
                 PSY_CHECK(CoopSaveStore::stories(save_tmp)[1].state == CoopStory::State::Unreadable);
             }
 
