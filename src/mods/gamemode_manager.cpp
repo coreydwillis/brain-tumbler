@@ -1427,6 +1427,12 @@ void GameModeManager::send_to_start_line(CoopNetworkManager& net, std::uint8_t p
     race_lined_mask_ |= 1u << player;
 }
 
+// Modes where everyone waits at the start line. They count down themselves, once everyone has loaded.
+bool GameModeManager::has_shared_start(GameMode mode) {
+    return mode == GameMode::MentalRace || mode == GameMode::FloorIsLava || mode == GameMode::FigmentHunt ||
+           mode == GameMode::ScavengerHunt;
+}
+
 void GameModeManager::begin_start_hold(CoopNetworkManager& net) {
     race_hold_ = true;
     race_start_known_ = false;
@@ -3967,7 +3973,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
                 all_ready_announced_ = true;
                 const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
                 net.send_chat(rounds ? "All players are READY! Starting the round." : "All players are READY!");
-                if (rounds && start_active_mode_round(net, adapter) && mode_ != GameMode::MentalRace && mode_ != GameMode::FloorIsLava) {
+                if (rounds && start_active_mode_round(net, adapter) && !has_shared_start(mode_)) {
                     net.start_countdown(3, adapter);
                 }
             }
@@ -4012,7 +4018,7 @@ void GameModeManager::tick_auto_start(CoopNetworkManager& net, float dt_seconds,
     if (auto_start_sec_ > 0.0f) return;
     auto_start_sec_ = -1.0f;
     auto_start_held_ = true;   // a mode that couldn't start isn't tried over and over
-    if (start_active_mode_round(net, adapter) && mode_ != GameMode::MentalRace && mode_ != GameMode::FloorIsLava) {
+    if (start_active_mode_round(net, adapter) && !has_shared_start(mode_)) {
         net.start_countdown(3, adapter);
     }
 }
@@ -7558,7 +7564,7 @@ void GameModeManager::tick_ready_check(CoopNetworkManager& net, float dt_seconds
         if (active_mode != GameMode::Coop && active_mode != GameMode::FreeRoam && connected_cnt >= 2 &&
             (rs == RoundState::Waiting || rs == RoundState::Ended)) {
             start_active_mode_round(net, adapter);
-            if (active_mode == GameMode::MentalRace) return;   // it counts down once everyone is at the start line
+            if (has_shared_start(active_mode)) return;   // it counts down once everyone is at the start line
         }
         net.start_countdown(3, adapter);
         return;

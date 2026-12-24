@@ -443,6 +443,7 @@ private:
     std::string first_hunt_map(const CoopNetworkManager& net);
     void fill_hunt_deck();
     void send_to_start_line(CoopNetworkManager& net, std::uint8_t player, EngineAdapter* adapter);
+    static bool has_shared_start(GameMode mode);
     void begin_start_hold(CoopNetworkManager& net);
     bool hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter, const std::string& arena);
     void finish_race(CoopNetworkManager& net, std::uint8_t player);

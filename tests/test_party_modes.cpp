@@ -1991,6 +1991,34 @@ void test_starts_and_breaks(Lobby& lobby) {
     lobby.spread_out();
 }
 
+// Modes with a shared start count down once, when everyone has loaded, however the round was started
+void test_one_countdown() {
+    Lobby lobby;
+    auto& host = lobby.net[0];
+    for (const char* mode : {"scavenger", "hunt", "race", "lava"}) {
+        for (const int way : {0, 1, 2}) {
+            GameModeManager gm;
+            gm.handle_chat_command(host, nullptr, std::string("/mode ") + mode);
+            host.session().global_sync_table().set("countdownSec", std::int64_t{-1});
+            lobby.game[3].level = "MMI1";   // still loading
+            lobby.run(12);
+            if (way == 1) gm.handle_chat_command(host, nullptr, "/readycheck 15");
+            if (way == 2) {
+                gm.handle_chat_command(host, nullptr, "/autostart 4");
+                for (int i = 0; i < 11 && gm.round_state(host) != RoundState::Active; ++i) gm.tick(host, 1.0f, nullptr);
+            } else {
+                for (std::uint8_t i = 0; i < 4; ++i) host.session().player_sync_table(i).set("ready", true);
+                gm.tick(host, 0.1f, nullptr);
+            }
+            REQUIRE(gm.round_state(host) == RoundState::Active);
+            REQUIRE(host.countdown_seconds_left() < 0);
+            gm.stop_round(host, nullptr);
+            lobby.game[3].level = "CAMA";
+            lobby.run(12);
+        }
+    }
+}
+
 // Floor Is Lava starts everyone together at the lowest place that turns out to have a floor
 void test_lava_start(Lobby& lobby) {
     auto& host = lobby.net[0];
@@ -2196,6 +2224,7 @@ int main() {
     test_knockout_credit(lobby);
     test_leaving_the_arena(lobby);
     test_starts_and_breaks(lobby);
+    test_one_countdown();
     test_lava_start(lobby);
     test_knocked_down(lobby);
     test_ghosts_and_winner(lobby);
