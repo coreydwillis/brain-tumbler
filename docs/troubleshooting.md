@@ -22,8 +22,14 @@
   - **Windows:** Allow *Psychonauts* through Windows Defender Firewall for Private networks.
 - If LAN broadcast is blocked on your router, copy the Host's **Invite Code** (`PSY-...`) or IP address and enter it in **Join by Code**.
 
-## Windows SmartScreen or Antivirus Blocking `dinput8.dll`
-- When running `Brain_Tumbler_<version>_Windows_Setup.exe` for the first time, click **More info -> Run anyway** if SmartScreen prompts.
+## Your Browser or Windows Warns About the Download
+The Windows files aren't signed yet, and each version is a new file that browsers and Windows haven't seen before. Some of them warn about it, or call it malware.
+- Download only from the [releases page](https://github.com/coreydwillis/brain-tumbler/releases).
+- To check the file, run `Get-FileHash` on it in PowerShell and compare the result with the SHA-256 listed next to it on that page. If they differ, delete the file.
+- If they match, you can keep the download. If SmartScreen appears when you run it, choose **More info**, then **Run anyway**.
+- If your antivirus names a specific threat, don't run the file. [Open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) with the name.
+
+## Windows Antivirus Blocking `dinput8.dll`
 - If Windows Defender quarantines `dinput8.dll` (a common false positive for DLL proxies), add your *Psychonauts* folder to Windows Security exclusions and choose **Multiplayer** in Brain Tumbler again to put `dinput8.dll` back.
 - If *Psychonauts* is installed inside a read-only `Program Files (x86)` folder and you see a permissions error about `psycoopdx.ini`, run **Brain Tumbler** as administrator or move the game to a user-writable folder.
 
