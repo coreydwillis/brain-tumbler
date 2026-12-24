@@ -68,7 +68,7 @@ From left to right:
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, and target score |
   | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Psychic Crown, Figment Hunt, Mental Race, Boss Rush, Hide & Seek, Capture the Brain, Scavenger Hunt | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse, the laps or which bosses to fight |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
-  | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), [new host when you leave](networking.md#when-the-host-leaves) (on by default), always-on host |
+  | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, fix known bugs (on by default), [new host when you leave](networking.md#when-the-host-leaves) (on by default), [rules pop-up](#reading-the-rules) (on by default), always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. The games come first, right after the switch between online and local, and everything else is below them. Up from the top row goes to the bottom of the list. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players, the name or the lowest ping first. A room's ping, like **80 ms**, is your ping to the PsyNet server plus its host's. It's missing for hosts on an older version, and on servers older than psynet-server 2.3. Rooms on another version come last, and picking one says who has to update. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and lines with some space around them separate the groups of rows. A list too long for the screen scrolls and shows only the lines.
@@ -91,15 +91,32 @@ During a game, `F2` (`⌥2` on macOS) opens a menu with tabs. Left and Right cha
 
 | Tab | What's in it |
 | :--- | :--- |
-| Play | Votes, chaos picks and duels waiting for you, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, help, leaving |
+| Play | Votes, chaos picks and duels waiting for you, **Read the Rules**, **Invite Friends**, starting and stopping rounds, choosing or voting for a mode, chat, emotes, going to or watching a teammate, saving the story, help, leaving |
 | Invite | **Invite on Discord**, **Copy Invite**, **Copy Room Code**, whether invites include the password, and locking the room (host) |
 | Character | Choose a character, next character, your merits and title |
 | Travel | Camp, the Collective Unconscious, portals and the group's checkpoint |
 | View | Leaderboard, last round's results, photo mode, compass radar, compact HUD |
-| Match (host) | Match length, party playlist and how often each mode comes up in it, chaos rules and voting for them, the current mode's own settings, bringing everyone to you, ready checks |
+| Match (host) | Match length, party playlist and how often each mode comes up in it, chaos rules and voting for them, the current mode's own settings, bringing everyone to you, ready checks, **Show Everyone the Rules** and the **Rules Pop-Up** |
 | Rules (host) | World, player and enemy rules |
 
 **Invite on Discord** opens Discord's own window for picking friends and channels. See [Discord Invites](discord.md). On Linux, copying needs `wl-copy`, `xclip` or `xsel`. Without one, the menu shows the invite so you can type it.
+
+## Reading the Rules
+
+**Read the Rules** on the Play tab, or `/rules` in chat, shows any player what the host has set:
+
+| Tab | What's in it |
+| :--- | :--- |
+| How to Play | How the mode works and is won, then the chaos rules, voting for them, the party playlist and the match length |
+| Changed | Only what isn't at its normal value |
+| This Mode | The round length, target score and the mode's own settings |
+| Everyone | Player, enemy, speed, cheat and fix rules |
+
+It follows the host, so a change shows up while it's open.
+
+The **rules pop-up** is a small card with the same rules in short. It's shown for 15 seconds when a player joins, when the mode changes, and when a round starts with different rules than last time, such as after a chaos vote. You can keep playing while it's up, and opening any menu closes it. In Co-op Campaign and the Hangout it only shows up if the host changed something.
+
+The host turns it on or off with **Rules Pop-Up** on the Match tab, in the Rules list before hosting, with `/rules popup on` or `off`, or with `rules_popup` in `psycoopdx.ini` (`PSYCOOP_RULES_POPUP`). **Show Everyone the Rules**, or `/rules show`, shows it once even when it's off.
 
 ## UI Size
 
@@ -168,6 +185,7 @@ The starter starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MODE
 | Panels, input, joining and hosting, the character on the brain | `src/ui/brain_menu.h` |
 | Turning and fading the character on show | `__psycoop_brain_menu_turn` and `__psycoop_brain_menu_fade` in `kSharedLuaHelperChunkMenu` |
 | The Rules list | `src/ui/menu_rules.h` |
+| Read the Rules and the rules pop-up | `src/ui/game_rules.h` |
 | Saved choices | `src/core/menu_settings.h` |
 | Starting a session | `src/core/session_start.h` |
 | Test, with a stand-in for the menu level | `tests/test_brain_menu.cpp` |

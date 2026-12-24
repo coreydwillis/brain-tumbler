@@ -75,6 +75,7 @@ struct CoopConfig {
     bool peaceful_aggressive_animals_set = false;
     bool coop_revive = true;          // Co-op Psychic Revive: downed stasis & teammate rescue instead of instant KO
     bool host_migration = true;       // When the host leaves, another player becomes the host
+    bool rules_popup = true;          // Players see a short pop-up with the rules when they join, or when the mode or rules change
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
@@ -199,6 +200,7 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
     else if (key == "fix_known_bugs") cfg.fix_known_bugs = parse_bool_str(val, cfg.fix_known_bugs);
     else if (key == "host_migration") cfg.host_migration = parse_bool_str(val, cfg.host_migration);
+    else if (key == "rules_popup") cfg.rules_popup = parse_bool_str(val, cfg.rules_popup);
     else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
     else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
     else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
@@ -412,6 +414,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
     if (const char* v = std::getenv("PSYCOOP_FIX_KNOWN_BUGS")) cfg.fix_known_bugs = parse_bool_str(v, cfg.fix_known_bugs);
     if (const char* v = std::getenv("PSYCOOP_HOST_MIGRATION")) cfg.host_migration = parse_bool_str(v, cfg.host_migration);
+    if (const char* v = std::getenv("PSYCOOP_RULES_POPUP")) cfg.rules_popup = parse_bool_str(v, cfg.rules_popup);
     if (const char* v = std::getenv("PSYCOOP_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
     if (const char* v = std::getenv("PSYCOOP_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);
 

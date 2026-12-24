@@ -847,12 +847,12 @@ public:
         // 5. Centered Interactive Quick-Action Menu Modal (F2 / OPT+2)
         if (quick_menu.open && !quick_menu.items.empty()) {
             const bool has_sub = !quick_menu.subtitle.empty();
-            std::size_t qchars = std::max<std::size_t>(42, quick_menu.title.size() + 4);
+            std::size_t qchars = std::max<std::size_t>(quick_menu.notice ? 30 : 42, quick_menu.title.size() + (quick_menu.notice ? 1 : 4));
             qchars = std::max(qchars, quick_menu.subtitle.size() + 2);
             const std::size_t footer_extra = (quick_menu.items.size() > 16) ? 12u : 0u;
             qchars = std::max(qchars, quick_menu.footer_hint.size() + footer_extra);
             for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
-                std::size_t row_len = quick_menu.items[idx].size() + 14; // "> 1. " + state pill room
+                std::size_t row_len = quick_menu.items[idx].size() + (quick_menu.notice ? 1 : 14); // "> 1. " + state pill room
                 if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
                     row_len += quick_menu.shortcuts[idx].size() + 5;
                 }
@@ -866,7 +866,7 @@ public:
             float qw = std::min(vw - 28.0f,
                                 static_cast<float>(qchars) * qcw + qpad * 2.2f);
             // Docked menus keep to the left 42% of the screen, so the middle stays clear
-            if (quick_menu.dock_left) qw = std::min(qw, vw * 0.42f);
+            if (quick_menu.dock_left && !quick_menu.notice) qw = std::min(qw, vw * 0.42f);
             const float spx = std::max(1.5f, qpx * 0.78f);
             const float tabs_h = quick_menu.tabs.empty() ? 0.0f : 8.5f * spx + 8.0f;
             const float header_h = qlh + tabs_h + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;

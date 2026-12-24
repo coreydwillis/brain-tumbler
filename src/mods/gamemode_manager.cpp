@@ -3415,6 +3415,24 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/rules") {
+        // The rules screen itself is src/ui/game_rules.h. This prints a summary where there's no menu.
+        std::string what, on;
+        iss >> what >> on;
+        what = to_lower_ascii(what);
+        if (what == "show" || what == "popup") {
+            if (net.role() != NetworkRole::Host) {
+                if (adapter) {
+                    adapter->show_hud_message(what == "show" ? "[psycoopdx] Only the Host can show everyone the rules."
+                                                             : "[psycoopdx] Only the Host can turn the rules pop-up on or off.");
+                }
+            } else if (what == "show") {
+                net.show_rules_to_everyone();
+            } else {
+                on = to_lower_ascii(on);
+                net.set_rules_popup(on == "on" || on == "1" || (on != "off" && on != "0" && !net.rules_popup()), adapter);
+            }
+            return true;
+        }
         if (adapter) {
             const std::string mname = mode_label(net);
 
@@ -4313,6 +4331,35 @@ void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
     net.session().global_sync_table().set("hostRules", out.str());
 }
 
+bool GameModeManager::read_host_rules(const CoopNetworkManager& net, HostRules& out, ChaosRestorePoint& base) {
+    const auto v = net.session().global_sync_table().get("hostRules");
+    if (!v || !std::holds_alternative<std::string>(*v)) return false;
+    std::istringstream in(std::get<std::string>(*v));
+    GameModeRules& r = out.rules;
+    if (!(in >> r.hide_time_sec >> r.round_time_sec >> r.caught_join_seekers >> r.initial_seekers >> r.seeker_start_map >>
+          r.score_goal >> r.match_wins >> base.gravity_pct >> base.speed_pct >> base.scale_pct >>
+          base.collision >> base.friendly_fire >> base.one_hit_ko)) return false;
+    if (!WorldRegistry::resolve_level_code(r.seeker_start_map)) r.seeker_start_map = "CAMA";
+    for (std::size_t i = 0; i < out.settings.size(); ++i) {
+        float value = 0.0f;
+        if (!(in >> value)) break;
+        out.settings[i] = std::clamp(value, mode_settings()[i].min, mode_settings()[i].max);
+    }
+    int auto_start = 0, round_break = 0;
+    if (in >> auto_start >> round_break) {
+        r.auto_start_players = auto_start;
+        r.round_break_sec = round_break;
+    }
+    return true;
+}
+
+GameModeManager::HostRules GameModeManager::host_rules(const CoopNetworkManager& net) const {
+    if (net.role() == NetworkRole::Host) return {rules_, settings_};
+    HostRules out;
+    ChaosRestorePoint base{};
+    return read_host_rules(net, out, base) ? out : HostRules{};
+}
+
 void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter) {
     auto& g = net.session().global_sync_table();
     const bool playing = round_state(net) != RoundState::Waiting;
@@ -4323,20 +4370,13 @@ void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter)
     const std::string id = text("gamemode");
 
     reset_session();
-    GameModeRules rules = rules_;
+    HostRules host{rules_, settings_};
     ChaosRestorePoint base{};
-    std::istringstream in(text("hostRules"));
-    if (in >> rules.hide_time_sec >> rules.round_time_sec >> rules.caught_join_seekers >> rules.initial_seekers >>
-        rules.seeker_start_map >> rules.score_goal >> rules.match_wins >> base.gravity_pct >>
-        base.speed_pct >> base.scale_pct >> base.collision >> base.friendly_fire >> base.one_hit_ko) {
-        if (!WorldRegistry::resolve_level_code(rules.seeker_start_map)) rules.seeker_start_map = "CAMA";
-        configure_rules(rules);
+    if (read_host_rules(net, host, base)) {
+        configure_rules(host.rules);
         for (int i = 0; i < kSettingCount; ++i) {
-            float value = 0.0f;
-            if (!(in >> value)) break;
-            set_setting(net, static_cast<SettingId>(i), value);
+            set_setting(net, static_cast<SettingId>(i), host.settings[static_cast<std::size_t>(i)]);
         }
-        if (in >> rules.auto_start_players >> rules.round_break_sec) configure_rules(rules);
         if (net.gravity_pct() != base.gravity_pct || net.player_speed_pct() != base.speed_pct) {
             net.set_physics_modifiers(base.gravity_pct, base.speed_pct, adapter);
         }
