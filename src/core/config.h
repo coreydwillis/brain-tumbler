@@ -37,7 +37,6 @@ struct CoopConfig {
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
     bool play_online = false;         // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
-    bool update_checked = false;      // the starter checked for updates on this launch
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
     bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors
     bool hub_warp_portal = true;      // Spawn a direct-warp Psychic Portal in Whispering Rock Main Grounds
@@ -382,7 +381,6 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_DISCORD_APP_ID")) cfg.discord_app_id = v;
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_PLAY_ONLINE")) cfg.play_online = parse_bool_str(v, cfg.play_online);
-    if (const char* v = std::getenv("PSYCOOP_UPDATE_CHECKED")) cfg.update_checked = parse_bool_str(v, cfg.update_checked);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
     if (const char* v = std::getenv("PSYCOOP_HUB_PORTAL")) cfg.hub_warp_portal = parse_bool_str(v, cfg.hub_warp_portal);

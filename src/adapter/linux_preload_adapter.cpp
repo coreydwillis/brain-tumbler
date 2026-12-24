@@ -1031,7 +1031,6 @@ static void init_from_config() {
     }
     s.brain_menu.set_settings_file(menu_settings_path());
     s.brain_menu.set_hosting_file(hosting_path());
-    s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
     s.brain_menu.set_join_request_file(join_request_path());
     s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
     s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });
@@ -1190,7 +1189,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     }
     // The game's journal and pause menu fill the screen, so the HUD makes way for them.
     if (native_menu_open && s.hotkeys.leave_confirm_sec <= 0.0f) panel = psycoop::ModeHudPanel{};
-    psycoop::g_hud().set_status_line(native_menu_open ? std::string() : psycoop::build_coop_status_line(s.net, s.gamemode) + s.brain_menu.status_note());
+    psycoop::g_hud().set_status_line(native_menu_open ? std::string() : psycoop::build_coop_status_line(s.net, s.gamemode));
     psycoop::g_hud().set_mode_panel(panel);
     psycoop::g_hud().set_roster_lines(psycoop::build_coop_roster_lines(s.net, s.gamemode), show_roster);
     psycoop::g_hud().set_chat_overlay(chat_state);

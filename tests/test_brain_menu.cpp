@@ -163,14 +163,12 @@ struct Player {
     QuickMenuOverlayState list;
     std::vector<CoopConfig> started;
 
-    explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "", const std::string& status = "",
-                    const std::string& directory = "", bool checked_updates = true, const std::string& hosting = "") {
+    explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "",
+                    const std::string& directory = "", const std::string& hosting = "") {
         cfg.mode = "menu";
-        cfg.update_checked = checked_updates;
         game.run("new_level(" + std::to_string(saved_game) + ")");
         menu.set_clipboard_reader([] { return std::string(); });
         menu.set_settings_file(settings);
-        menu.set_update_status_file(status);
         menu.set_hosting_file(hosting);
         menu.set_default_directory(directory);
         menu.configure(cfg, [this](const CoopConfig& c) {
@@ -1042,7 +1040,7 @@ void test_hosting_setup() {
     write(given, head + "\"game_mode\": \"hot_potato\", \"start_level\": \"CASA\", \"who_can_join\": \"network\", "
                         "\"password\": \"pw\", \"rules\": {\"gravity_pct\": 60, \"nonsense\": 1}}");
     {
-        Player p(cfg, 1, "", "", "", true, saved);
+        Player p(cfg, 1, "", "", saved);
         p.frames(3);
         PSY_CHECK(p.started.size() == 1 && p.net.role() == NetworkRole::Host);
         PSY_CHECK(p.started[0].mode == "host" && p.started[0].gamemode == "hot_potato" && p.started[0].start_level == "CASA" &&
@@ -1053,14 +1051,14 @@ void test_hosting_setup() {
     // One that can't be read hosts nothing and says so
     write(given, "{\"game_mode\": \"hot_potato\"}");
     {
-        Player p(cfg, 1, "", "", "", true, saved);
+        Player p(cfg, 1, "", "", saved);
         p.frames(3);
         PSY_CHECK(p.started.empty() && !p.menu.is_open() && !p.game.hud.empty());
     }
     // The menu's own choices are kept in the same file, without the password, and win over the older one
     cfg.hosting_file.clear();
     {
-        Player p(cfg, 1, "", "", "", true, saved);
+        Player p(cfg, 1, "", "", saved);
         p.open_advanced();
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
@@ -1069,7 +1067,7 @@ void test_hosting_setup() {
         std::ifstream in(saved);
         const std::string text((std::istreambuf_iterator<char>(in)), {});
         PSY_CHECK(text.find("\"game_mode\": \"hide_and_seek\"") != std::string::npos && text.find("\"password\"") == std::string::npos);
-        Player p(cfg, 1, "", "", "", true, saved);
+        Player p(cfg, 1, "", "", saved);
         PSY_CHECK(p.menu.choices().gamemode == "hide_and_seek" && p.started.empty());
     }
     // The launcher's password is used to host, and changing settings afterwards doesn't save it
@@ -1079,7 +1077,7 @@ void test_hosting_setup() {
     cfg.hosting_file = given;
     setenv("PSYCOOP_HOST_PASSWORD", "CANARY-7731", 1);
     {
-        Player p(cfg, 1, settings, "", "", true, saved);
+        Player p(cfg, 1, settings, "", saved);
         p.frames(3);
         PSY_CHECK(p.started.size() == 1 && p.started[0].lobby_password == "CANARY-7731");
         p.net.stop();
@@ -1359,23 +1357,17 @@ void test_story_world() {
 void test_options_and_help() {
     const auto tmp = std::filesystem::temp_directory_path();
     const std::string file = (tmp / "psycoop_test_options.ini").string();
-    const std::string status = (tmp / "psycoop_test_status.ini").string();
     std::remove(file.c_str());
-    {
-        FILE* f = std::fopen(status.c_str(), "w");
-        std::fputs("current = v1.8.0\nlatest = v1.9.0\nstate = available\n", f);
-        std::fclose(f);
-    }
     CoopConfig cfg = base_config(27960);
     {
         // No PsyNet server from the launcher: the built-in one is used
-        Player p(cfg, 1, file, status, "127.0.0.1:9");
+        Player p(cfg, 1, file, "127.0.0.1:9");
         PSY_CHECK(p.menu.choices().relay_host == "127.0.0.1" && p.menu.choices().relay_port == 9);
         p.open_door(kPlayerDoor);
-        PSY_CHECK(p.list.shortcuts[2] == "UPDATE");
+        PSY_CHECK(p.list.shortcuts[2].empty());
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "OPTIONS" && p.list.subtitle.find("v1.9.0 is out. Press U") != std::string::npos);
+        PSY_CHECK(p.list.title == "OPTIONS" && p.list.subtitle.rfind("Brain Tumbler v", 0) == 0);
         PSY_CHECK(p.list.items[0] == "Psychic Compass Radar" && p.list.shortcuts[0] == "ON");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[0] == "OFF" && !p.menu.choices().show_radar);
@@ -1446,12 +1438,7 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS" && p.menu.choices().relay_host == "psynet.example.com");
 
-        p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[9] == "Install v1.9.0 Next Start" && p.list.shortcuts[9] == "OFF" && p.list.items.size() == 11);
-        p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.shortcuts[9] == "ON" && p.list.subtitle == "v1.9.0 installs the next time you start Brain Tumbler.");
-        MenuChoices asked;
-        PSY_CHECK(load_menu_choices(file, asked) && !asked.auto_update && asked.install_update == "v1.9.0");
+        PSY_CHECK(p.list.items.size() == 10);
 
         // Back to Profile, on the Options row; then Help
         p.press(&OverlayKeySnapshot::escape);
@@ -1470,118 +1457,19 @@ void test_options_and_help() {
     }
     {
         // All of it is there next time
-        Player p(cfg, 1, file, status, "127.0.0.1:9");
+        Player p(cfg, 1, file, "127.0.0.1:9");
         const CoopConfig& c = p.menu.choices();
         PSY_CHECK(!c.show_radar && c.port == 28000 && c.relay_host == "psynet.example.com" && c.relay_port == 4000);
         PSY_CHECK(c.ui_scale == 150 && p.menu.ui_scale() == 150);
         MenuChoices saved;
-        PSY_CHECK(load_menu_choices(file, saved) && !saved.auto_update && saved.install_update.empty() && saved.relay_only);
+        PSY_CHECK(load_menu_choices(file, saved) && saved.relay_only);
         // Hosting and joining use the player's server and port
         p.open_advanced();
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].port == 28000 && !p.started[0].show_radar);
     }
-    {
-        // A Linux package updates through the package manager: say so, and offer no install
-        FILE* f = std::fopen(status.c_str(), "w");
-        std::fputs("current = v1.8.0\nlatest = v1.9.0\nstate = available\nmessage = Update with your package manager.\n", f);
-        std::fclose(f);
-        Player p(cfg, 1, file, status);
-        p.open_door(kPlayerDoor);
-        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
-        p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.subtitle == "v1.9.0 is out. Update with your package manager.");
-        PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
-                               [](const std::string& s) { return s.rfind("Install", 0) == 0; }));
-    }
-    {
-        // A finished update is mentioned once
-        FILE* f = std::fopen(status.c_str(), "w");
-        std::fputs("current = v1.9.0\nstate = installed\n", f);
-        std::fclose(f);
-        Player p(cfg, 1, file, status);
-        p.open_door(kPlayerDoor);
-        PSY_CHECK(p.list.shortcuts[2].empty());
-    }
     set_relay_only(false);
     std::remove(file.c_str());
-    std::remove(status.c_str());
-}
-
-// Updates wait for the player: U on the brain asks for one, and U again takes it back
-void test_update_key() {
-    const auto tmp = std::filesystem::temp_directory_path();
-    const std::string file = (tmp / "psycoop_test_update_key.ini").string();
-    const std::string status = (tmp / "psycoop_test_update_key_status.ini").string();
-    const auto write = [](const std::string& path, const char* text) {
-        FILE* f = std::fopen(path.c_str(), "w");
-        std::fputs(text, f);
-        std::fclose(f);
-    };
-    const auto asked = [&] {
-        MenuChoices c;
-        PSY_CHECK(load_menu_choices(file, c));
-        return c.install_update;
-    };
-    const CoopConfig cfg = base_config(27966);
-    write(file, "name = Raz\nauto_update = 1\n"); // from a version that updated by itself
-    write(status, "current = v1.8.0\nlatest = v1.9.0\nstate = available\n");
-    {
-        Player p(cfg, 1, file, status);
-        MenuChoices c;
-        PSY_CHECK(load_menu_choices(file, c) && !c.auto_update && c.install_update.empty());
-        GameModeManager gm;
-        PSY_CHECK(build_coop_status_line(p.net, gm) == "BRAIN TUMBLER v" BRAIN_TUMBLER_VERSION " | STANDBY");
-        PSY_CHECK(p.menu.status_note() == " | v1.9.0 IS OUT, PRESS U TO INSTALL");
-        const auto press_u = [&] {
-            OverlayKeySnapshot k;
-            k.letters['u' - 'a'] = true;
-            p.frame(k);
-            p.frame(k); // held down: still one press
-            p.frame();
-        };
-        press_u();
-        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note() == " | v1.9.0 INSTALLS NEXT START, U CANCELS");
-        press_u();
-        PSY_CHECK(asked().empty());
-        // Not while a panel is open
-        p.open_door(kPlayerDoor);
-        PSY_CHECK(p.menu.status_note().empty());
-        press_u();
-        PSY_CHECK(asked().empty());
-        p.press(&OverlayKeySnapshot::escape);
-        p.frames(3);
-        press_u();
-        PSY_CHECK(asked() == "v1.9.0");
-    }
-    {
-        // An invite or explicit game folder skips update checks. Old status still describes the
-        // available update, but must not consume the request before the next plain launch.
-        Player p(cfg, 1, file, status, "", false);
-        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note() == " | v1.9.0 INSTALLS NEXT START, U CANCELS");
-    }
-    {
-        // Couldn't check this time: the player's choice stays
-        write(status, "current = v1.8.0\nstate = failed\nmessage = Couldn't check for updates.\n");
-        Player p(cfg, 1, file, status);
-        PSY_CHECK(asked() == "v1.9.0" && p.menu.status_note().empty());
-    }
-    {
-        // It couldn't be installed: say so, and let the player try again
-        write(status, "current = v1.8.0\nlatest = v1.9.0\nstate = failed\nmessage = Couldn't install v1.9.0.\n");
-        Player p(cfg, 1, file, status);
-        PSY_CHECK(asked().empty() && p.menu.status_note() == " | v1.9.0 IS OUT, PRESS U TO INSTALL");
-        PSY_CHECK(!p.game.hud.empty() && p.game.hud[0].find("Press U on the brain to try again") != std::string::npos);
-    }
-    {
-        // Installed: forgotten, so going back to an older version doesn't update it again
-        write(file, "name = Raz\ninstall_update = v1.9.0\n");
-        write(status, "current = v1.9.0\nstate = installed\n");
-        Player p(cfg, 1, file, status);
-        PSY_CHECK(asked().empty() && p.menu.status_note().empty());
-    }
-    std::remove(file.c_str());
-    std::remove(status.c_str());
 }
 
 void test_menu_state() {
@@ -2419,7 +2307,6 @@ int main() {
     test_mode_settings();
     test_no_dedicated_from_menu();
     test_options_and_help();
-    test_update_key();
     test_ui_scale();
     test_menu_state();
     test_players_in_the_menu();

@@ -2,18 +2,14 @@ import AppKit
 import Foundation
 import LauncherCore
 
-/// What the app does when it's opened: install a verified update if the player wants it, then start
-/// the game on its own multiplayer menu (docs/in-game-menu.md). There is no launcher window;
-/// docs/launcher-to-game.md lists where its options went.
+/// What the app does when it's opened: start the game on its own multiplayer menu
+/// (docs/in-game-menu.md). There is no launcher window; docs/launcher-to-game.md lists where its
+/// options went. Brain Tumbler's own updates include multiplayer, so nothing here looks for one.
 enum Starter {
     /// The folder the game keeps in-game-menu.ini in (src/core/menu_settings.h)
     static var settingsDir: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/PsyCoopDX", isDirectory: true)
-    }
-
-    static var currentTag: String {
-        "v" + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0")
     }
 
     static let defaultPsyNetDirectory = "2.31.227.157:27779"
@@ -121,30 +117,6 @@ enum Starter {
         return box.value
     }
 
-    static func readIni(_ url: URL) -> [String: String] {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
-        var out: [String: String] = [:]
-        for raw in text.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, !line.hasPrefix("#"), let eq = line.firstIndex(of: "=") else { continue }
-            out[line[..<eq].trimmingCharacters(in: .whitespaces)] = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-        }
-        return out
-    }
-
-    static func clean(_ text: String) -> String {
-        String(text.unicodeScalars.filter { $0.value >= 32 && $0 != "=" && $0 != "#" }.prefix(120).map(Character.init))
-            .trimmingCharacters(in: .whitespaces)
-    }
-
-    /// The game shows what happened with updates from this file
-    static func writeStatus(current: String, latest: String, state: String, message: String = "") {
-        let text = "# Written by PsyCoopDX when it starts the game\n" +
-            "current = \(clean(current))\nlatest = \(clean(latest))\nstate = \(clean(state))\nmessage = \(clean(message))\n"
-        try? FileManager.default.createDirectory(at: settingsDir, withIntermediateDirectories: true)
-        try? text.write(to: settingsDir.appendingPathComponent("update-status.ini"), atomically: true, encoding: .utf8)
-    }
-
     final class Box<T>: @unchecked Sendable {
         var value: T?
     }
@@ -165,63 +137,10 @@ enum Starter {
         return box.value
     }
 
-    /// Whether this copy is the one inside Brain Tumbler.app
-    static var isPartOfBrainTumbler: Bool {
-        Bundle.main.bundleURL.deletingLastPathComponent().path.hasSuffix(".app/Contents/Helpers")
-    }
-
-    /// The in-game menu would otherwise offer an update that an older, separate PsyCoopDX found
-    static func forgetUpdateStatus() {
-        try? FileManager.default.removeItem(at: settingsDir.appendingPathComponent("update-status.ini"))
-    }
-
-    /// Checks for an update, and installs it only when the player asked for that version in the
-    /// game. True when the updated app has been started, so this copy should exit.
-    static func updateIfWanted() -> Bool {
-        let current = currentTag
-        let before = readIni(settingsDir.appendingPathComponent("update-status.ini"))
-        let previous = before["current"] ?? ""
-        let justUpdated = !previous.isEmpty && Updates.isOutdated(current: previous, latest: current)
-        let choices = readIni(settingsDir.appendingPathComponent("in-game-menu.ini"))
-        let asked = choices["install_update"] ?? ""
-
-        guard let checked = wait(10, { try await Updates.check(currentTag: current) }) else {
-            writeStatus(current: current, latest: "", state: "failed", message: "Couldn't reach GitHub to check for updates.")
-            return false
-        }
-        guard case .success(let found) = checked else {
-            writeStatus(current: current, latest: "", state: justUpdated ? "installed" : "failed",
-                        message: justUpdated ? "" : "Couldn't check for updates.")
-            return false
-        }
-        guard let update = found else {
-            writeStatus(current: current, latest: "", state: justUpdated ? "installed" : "up_to_date")
-            return false
-        }
-        guard asked == update.tag else {
-            writeStatus(current: current, latest: update.tag, state: "available")
-            return false
-        }
-        writeStatus(current: current, latest: update.tag, state: "installing")
-        switch wait(600, { try await Updates.downloadAndInstallDMG(update, terminateWhenDone: false) }) {
-        case .success(true)?:
-            return true
-        case .success(false)?:
-            writeStatus(current: current, latest: update.tag, state: "available",
-                        message: "Move Brain Tumbler to Applications to update it automatically.")
-        case .failure(let error)?:
-            writeStatus(current: current, latest: update.tag, state: "failed",
-                        message: "Couldn't install \(update.tag): \(error.localizedDescription)")
-        case nil:
-            writeStatus(current: current, latest: update.tag, state: "failed", message: "The update took too long.")
-        }
-        return false
-    }
-
     /// Starts the game on its menu with the settings the old launcher saved, so its players keep
     /// their name and character. `join` is an invite or psycoop:// link the game joins once
     /// the menu loads. Returns the running game process, or why it couldn't start.
-    static func startGame(appURL: URL, join: String?, host: URL?, checkedUpdates: Bool) -> Result<Process, Error> {
+    static func startGame(appURL: URL, join: String?, host: URL?) -> Result<Process, Error> {
         let d = UserDefaults.standard
         let name = (d.string(forKey: "psycoop.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(d.string(forKey: "psycoop.hostPort") ?? "") ?? 27777
@@ -252,7 +171,6 @@ enum Starter {
             showRadar: (d.object(forKey: "psycoop.showRadar") as? Bool) ?? true,
             compactHud: d.bool(forKey: "psycoop.compactHud")
         )
-        cfg.checkedUpdates = checkedUpdates
         cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
         cfg.publicListing = (d.object(forKey: "psycoop.publicListing") as? Bool) ?? true
         cfg.playOnline = true // the game menu's own choice wins once it has saved one

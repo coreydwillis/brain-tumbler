@@ -148,7 +148,6 @@ public struct CoopLaunchConfig: Sendable {
     public var hostFingerprint = ""
     /// Menu mode only: an invite or psycoop:// link the game joins once its menu loads
     public var joinInvite = ""
-    public var checkedUpdates = false
     /// server.ini for a dedicated server, which the game reads over everything else
     public var serverFile = ""
     /// A hosting setup the game starts hosting with. Empty for none
@@ -1438,7 +1437,6 @@ public enum GameLauncher {
         }
         // "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
         env["PSYCOOP_MODE"] = ["host", "client", "menu"].contains(config.mode) ? config.mode : "standby"
-        env["PSYCOOP_UPDATE_CHECKED"] = config.checkedUpdates ? "1" : "0"
         env["PSYCOOP_HOST"] = cleanEnv(config.hostIP, maxLen: 64)
         env["PSYCOOP_PORT"] = String(config.port)
         let cleanPlayerName = cleanEnv(config.playerName, maxLen: 32)

@@ -1,8 +1,8 @@
 """What PsyCoopDX does when it's opened. There's no launcher window.
 
-It installs a verified update if the player wants it, then starts the game on its own multiplayer
-menu (docs/in-game-menu.md). Multiplayer settings live in the game; docs/launcher-to-game.md lists
-where the old launcher's options went.
+It starts the game on its own multiplayer menu (docs/in-game-menu.md). Multiplayer settings live in
+the game; docs/launcher-to-game.md lists where the old launcher's options went. Brain Tumbler's own
+updates include multiplayer, so nothing here looks for one.
 """
 from __future__ import annotations
 
@@ -13,25 +13,16 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import TAG_VERSION
 from .core import (
     LauncherConfig,
     find_game_copies,
     game_copy,
-    is_flatpak,
     launch_psychonauts,
     load_launcher_prefs,
     psychonauts_launcher_game_dir,
     save_launcher_prefs,
 )
 from .network_helpers import parse_host_port
-from .updater import (
-    check_for_update,
-    download_and_install_flatpak_update,
-    has_flatpak_host_spawn,
-    parse_semver_tuple,
-    relaunch_after_update,
-)
 
 DEFAULT_PSYNET_DIRECTORY = "2.31.227.157:27779"
 
@@ -40,90 +31,6 @@ def settings_dir() -> Path:
     """The folder the game keeps in-game-menu.ini in (src/core/menu_settings.h)."""
     xdg = os.environ.get("XDG_CONFIG_HOME", "")
     return Path(xdg) / "psycoopdx" if xdg else Path.home() / ".config" / "psycoopdx"
-
-
-def read_ini(path: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    try:
-        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, val = line.split("=", 1)
-            out[key.strip()] = val.strip()
-    except OSError:
-        pass
-    return out
-
-
-def _clean(text: str) -> str:
-    return "".join(ch for ch in (text or "") if ch >= " " and ch not in "=#")[:120].strip()
-
-
-def write_status(current: str, latest: str, state: str, message: str = "") -> None:
-    """The game shows what happened with updates from this file."""
-    try:
-        folder = settings_dir()
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "update-status.ini").write_text(
-            "# Written by PsyCoopDX when it starts the game\n"
-            f"current = {_clean(current)}\nlatest = {_clean(latest)}\n"
-            f"state = {_clean(state)}\nmessage = {_clean(message)}\n",
-            encoding="utf-8",
-        )
-    except OSError:
-        pass
-
-
-def is_part_of_brain_tumbler() -> bool:
-    """Whether this copy was installed with Brain Tumbler, in the folder beside it."""
-    return (Path(__file__).resolve().parents[2] / "psychonauts-launcher" / "psychonauts_launcher").is_dir()
-
-
-def forget_update_status() -> None:
-    """The in-game menu would otherwise offer an update that an older, separate PsyCoopDX found."""
-    try:
-        (settings_dir() / "update-status.ini").unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-def update_if_wanted() -> bool:
-    """Checks for an update, and installs it only when the player asked for that version in the
-    game. True when a new copy has been started, so this one should exit."""
-    current = TAG_VERSION
-    before = read_ini(settings_dir() / "update-status.ini")
-    previous = before.get("current", "")
-    just_updated = bool(previous) and parse_semver_tuple(previous) < parse_semver_tuple(current)
-    choices = read_ini(settings_dir() / "in-game-menu.ini")
-    asked = choices.get("install_update", "")
-
-    try:
-        upd = check_for_update(current_tag=current)
-    except Exception:  # noqa: BLE001 - any failure only means no update this time
-        write_status(current, "", "installed" if just_updated else "failed",
-                     "" if just_updated else "Couldn't check for updates.")
-        return False
-    if upd is None:
-        write_status(current, "", "installed" if just_updated else "up_to_date")
-        return False
-    can_install = is_flatpak() and bool(upd.asset_url) and has_flatpak_host_spawn()
-    if not can_install:
-        write_status(current, upd.tag, "available", "Update with your package manager, or from the Releases page.")
-        return False
-    if asked != upd.tag:
-        write_status(current, upd.tag, "available")
-        return False
-    try:
-        write_status(current, upd.tag, "installing")
-        result = download_and_install_flatpak_update(upd)
-    except Exception as exc:  # noqa: BLE001
-        write_status(current, upd.tag, "failed", f"Couldn't install {upd.tag}: {exc}")
-        return False
-    if result.startswith("MANUAL_INSTALL|"):
-        write_status(current, upd.tag, "available", "Downloaded. Finish the update in your software center.")
-        return False
-    return relaunch_after_update()
 
 
 def discover_directory() -> str:
