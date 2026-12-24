@@ -891,7 +891,7 @@ public enum NetworkUtils {
 
     // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
     public static let psyNetGame = "psychonauts"
-    public static let protocolVersion = 3
+    public static let protocolVersion = 4
 
     public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
         guard isValidHost(relayHost), relayPort > 0 else {
