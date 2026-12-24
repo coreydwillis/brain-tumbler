@@ -316,6 +316,7 @@ namespace BrainTumbler
             AddPage("Fixes", Theme.GlyphSettings, "fixes", BuildFixesPage());
             AddPage("Launch", Theme.GlyphPlay, "launch", BuildLaunchPage());
             AddPage("Hosting", Theme.GlyphPeople, "hosting", BuildHostingPage());
+            AddPage("Cut Content", Theme.GlyphFolder, "cut-content", BuildCutContentPage());
         }
 
         void BuildBottomBar()
@@ -365,6 +366,7 @@ namespace BrainTumbler
                 navItems[i].Selected = (i == idx);
             }
             if (idx == HostingPageIndex) ReloadHosting();
+            if (idx == CutContentPageIndex) ReloadCutLevels();
         }
 
         Surface NewPage()
@@ -1504,6 +1506,12 @@ namespace BrainTumbler
                 ShowPage(5); // Launch, where the game folder is
                 return;
             }
+            StartGame(multiplayerMode, () => multiplayerMode ? PlayMultiplayer(host) : LaunchGame());
+        }
+
+        // Shows on the front page that the game is starting. `start` returns false if it already said why it can't.
+        void StartGame(bool multiplayerMode, Func<bool> start)
+        {
             if (gameWatch.Enabled) return;
             gamePlaying = gameSeen = false;
             gameMultiplayer = multiplayerMode;
@@ -1511,7 +1519,7 @@ namespace BrainTumbler
             if (!GameRunning())
             {
                 homePanel.SetGameState(multiplayerMode, "Starting...", multiplayerMode ? "Opening the multiplayer menu..." : "Starting Psychonauts...", true);
-                if (!(multiplayerMode ? PlayMultiplayer(host) : LaunchGame()))
+                if (!start())
                 {
                     homePanel.ClearGameState();
                     return;
@@ -1549,6 +1557,7 @@ namespace BrainTumbler
             {
                 gameSeen = true;
                 gameLastSeen = now;
+                if (window && (now - gameStarted).TotalSeconds > 20) ForgetCutLevel();
                 if (!gamePlaying && (window || (now - gameStarted).TotalSeconds > 20))
                 {
                     gamePlaying = true;
@@ -1560,6 +1569,7 @@ namespace BrainTumbler
             double wait = gamePlaying ? 2 : gameSeen ? 8 : gameMultiplayer ? 60 : 20;
             if ((now - gameLastSeen).TotalSeconds < wait) return;
             gameWatch.Stop();
+            ForgetCutLevel();
             homePanel.ClearGameState();
             if (!gamePlaying)
                 MessageDialog.Show(this, ProductInfo.Name, gameSeen
@@ -1567,13 +1577,14 @@ namespace BrainTumbler
                     : "Psychonauts didn't start. Check the game folder under Choose Game, then try again.", Severity.Warning);
         }
 
-        bool LaunchGame()
+        // Starts single player, in a leftover level if there's one
+        bool LaunchGame(string cutLevel = "")
         {
             try
             {
                 DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
                 Collect(out s, out f, out c, out eg, out g);
-                LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
+                LauncherCore.LaunchGame(s, f, c, eg, g, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), cutLevel);
                 statusLabel.Text = "Psychonauts launched.";
                 return true;
             }
@@ -1769,6 +1780,7 @@ namespace BrainTumbler
                 SaveImmediate();
             }
             if (hostingSave.Enabled) SaveHosting();
+            ForgetCutLevel();
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
             onlineTimer.Dispose();

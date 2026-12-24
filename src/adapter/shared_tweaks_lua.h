@@ -603,7 +603,7 @@ if not name or not PsyCoopTweakSavesBlocked or PsyCoopTweakCutLoading then
 return
 end
 name = strupper(name)
-if not Global.levelScript or strupper(GetCurrentLevelName() or "") == name then
+if not Global.levelScript or strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4) then
 return
 end
 PsyCoopTweakCutLoading = 1

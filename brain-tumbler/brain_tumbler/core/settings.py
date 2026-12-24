@@ -436,6 +436,7 @@ def launch_psychonauts(
     controls: ControlSettings | None = None,
     enhanced_graphics: EnhancedGraphicsSettings | None = None,
     gameplay: GameplaySettings | None = None,
+    cut_level: str = "",
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
     os_name = current_os()
@@ -453,6 +454,8 @@ def launch_psychonauts(
         gameplay if gameplay is not None else load_gameplay_settings(cfg),
         active_fixes,
     )
+    if cut_level:
+        tweaks = f"cut_level_{cut_level},{tweaks}".rstrip(",")
 
     # Apply universal profile .ini modernization fixes & control bindings before launching
     apply_profile_fixes(
@@ -596,6 +599,8 @@ def launch_psychonauts(
             fix_wayland_textinput=using_wayland,
             tweaks=tweaks,
         )
+        if cut_level and not gfx_env:
+            raise RuntimeError("the graphics library is missing, so the level can't start")
         if gfx_env:
             if enable_gs and "--" in raw_cmd:
                 # Apply LD_PRELOAD only to the 32-bit game command after gamescope's "--"

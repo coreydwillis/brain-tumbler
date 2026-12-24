@@ -598,7 +598,7 @@ static const char PSY_TWEAKS_LUA[] =
     "return\n"
     "end\n"
     "name = strupper(name)\n"
-    "if not Global.levelScript or strupper(GetCurrentLevelName() or \"\") == name then\n"
+    "if not Global.levelScript or strupper(GetCurrentLevelName() or \"\") == strsub(name, 1, 4) then\n"
     "return\n"
     "end\n"
     "PsyLauncherCutLoading = 1\n"

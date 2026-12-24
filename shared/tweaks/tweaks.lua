@@ -691,7 +691,8 @@ function PsyLauncherCutLevel()
     return
   end
   name = strupper(name)
-  if not Global.levelScript or strupper(GetCurrentLevelName() or "") == name then
+  -- The game only gives the first four letters of a level's name.
+  if not Global.levelScript or strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4) then
     return
   end
   PsyLauncherCutLoading = 1

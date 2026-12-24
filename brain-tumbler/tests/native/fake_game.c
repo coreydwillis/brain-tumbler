@@ -1,5 +1,6 @@
 /* Stands in for Psychonauts, so the installed app can be tested without the game.
-   Writes its arguments, settings and loaded libraries to fake-game.txt in the working folder. */
+   Writes its arguments, settings and loaded libraries to fake-game.txt in the working folder,
+   and whether it could write a save. */
 #include <stdio.h>
 #include <string.h>
 
@@ -60,6 +61,20 @@ static void write_libraries(FILE *out)
 #endif
 }
 
+static void try_to_save(FILE *out)
+{
+    const char *path = "SavedGame0";
+    FILE *save = fopen(path, "w");
+    if (save) {
+        fputs("save", save);
+        fclose(save);
+    }
+    save = fopen(path, "r");
+    fprintf(out, save ? "save written\n" : "save kept out\n");
+    if (save) fclose(save);
+    remove(path);
+}
+
 int main(int argc, char **argv)
 {
     FILE *out = fopen("fake-game.tmp", "w");
@@ -72,6 +87,7 @@ int main(int argc, char **argv)
     if (getcwd(folder, sizeof folder)) fprintf(out, "folder %s\n", folder);
 #endif
     write_libraries(out);
+    try_to_save(out);
     /* Give a library that breaks the game after loading time to do it. */
 #ifdef _WIN32
     Sleep(4000);
