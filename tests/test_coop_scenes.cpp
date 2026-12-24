@@ -281,6 +281,20 @@ void test_host_leaves_waiting_room() {
     REQUIRE(guest.net.toggle_local_ready(guest.game));
     run({&guest}, 300);
     REQUIRE((guest.game.log == Log{"load CAMA", "movie", "fresh", "load CAKC"}));
+    {
+        Player first, second; // the countdown ends with the host who started it
+        for (auto* p : {&first, &second}) p->net.configure_story_wait(true);
+        REQUIRE(first.net.start_host(0, "Raz"));
+        REQUIRE(second.joins(first, "Lili"));
+        run({&first, &second}, 140);
+        first.net.start_story_now(&first.game);
+        run({&first, &second}, 20);
+        REQUIRE(second.net.countdown_seconds_left() > 0);
+        first.net.stop();
+        run({&second}, 120);
+        REQUIRE(second.net.role() == NetworkRole::Host && second.net.story_waiting());
+        REQUIRE(second.net.countdown_seconds_left() <= 0);
+    }
 }
 
 void test_scene_and_teleports() {

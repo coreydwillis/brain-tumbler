@@ -855,6 +855,8 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     collect_budget_.fill({});
     flood_budget_.fill({});
     countdown_active_ = false;
+    last_published_countdown_ = -1;
+    session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(-1));
     session_.recompute_area_hosts();
     took_over_ = true;
     ++takeovers_;
