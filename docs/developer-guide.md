@@ -48,7 +48,7 @@ The opening movie plays inside step 1 and draws its own frames. Those only run `
 | Settings | `src/core/config.h`, and every launcher |
 | Hosting rules, worlds and modes | `src/ui/menu_rules.h`, then [the list for the launcher](#hosting-options) |
 | Hosting setup files | `src/ui/hosting_file.h`, and `Hosting` in each launcher |
-| Psychonauts Launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
+| The launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 
@@ -200,7 +200,7 @@ The tests above use their own server. Before a release, run the [PsyNet workflow
 
 ## Cheats, Tweaks and Fixes
 
-[Psychonauts Launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
+[The launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
 
