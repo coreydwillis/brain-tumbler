@@ -54,6 +54,8 @@ nav:
         url: "/TERMS.html"
       - name: "Privacy Policy"
         url: "/PRIVACY.html"
+      - name: "Code Signing Policy"
+        url: "/docs/code-signing.html"
   - heading: "Related Projects"
     links:
       - name: "Psychonauts Launcher (older app)"

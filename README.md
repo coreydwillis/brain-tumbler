@@ -160,6 +160,7 @@ Yes. Brain Tumbler supports Lua scripts, much like sm64coopdx. See the [Modding 
 - **[Host Admin Guide](docs/server-admin-guide.md)** covers in-game host commands, player voting, and Always-On Host Mode.
 - **[How Brain Tumbler Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
 - **[Troubleshooting](docs/troubleshooting.md)** covers common problems and how to report a bug.
+- **[Code Signing Policy](docs/code-signing.md)** covers how releases are built, and how to check a download.
 
 ## Contributing
 

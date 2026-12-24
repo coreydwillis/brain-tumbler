@@ -52,6 +52,8 @@ Brain Tumbler replaces two older apps, Psychonauts Launcher and PsyCoopDX. Versi
   </a>
 </div>
 
+The [Code Signing Policy](docs/code-signing.md) says how releases are built, and how to check a download.
+
 ## Start a Game
 
 1. Open Brain Tumbler and click **Multiplayer**. It starts *Psychonauts* on its main menu, the brain with doors. Set your name and character at the middle door, **Profile & Options**.

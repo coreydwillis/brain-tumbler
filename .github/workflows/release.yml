@@ -152,6 +152,8 @@ jobs:
     permissions:
       contents: write
       actions: write  # build the website again
+      id-token: write  # sign the attestation
+      attestations: write
     steps:
       - uses: actions/checkout@v7
 
@@ -159,6 +161,12 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      # Lets anyone check that a file was built here. See docs/code-signing.md
+      - name: Attest where the files were built
+        uses: actions/attest@v4
+        with:
+          subject-path: artifacts/*
 
       - name: Create or update GitHub Release
         env:
