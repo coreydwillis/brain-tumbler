@@ -65,6 +65,11 @@ inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<std::string> kTimed = {"hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
                                                     "mental_race", "infection", "keep_away", "floor_is_lava",
                                                     "freeze_tag", "bounty_hunt", "battle_royale", "capture_brain", "dodgeball"};
+    static const std::vector<std::string> kRounds = [] {
+        std::vector<std::string> out = kTimed;
+        for (const char* id : {"hot_potato", "scavenger_hunt"}) out.push_back(id);
+        return out;
+    }();
     // Every world, as the launchers' Seeker Starting Map list offers
     static const std::vector<std::pair<std::string, std::string>> kWorlds = [] {
         std::vector<std::pair<std::string, std::string>> out;
@@ -83,6 +88,11 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Opening Story Movie", "show_story_intro", &CoopConfig::show_story_intro, nullptr, nullptr, {}, kStory},
 
         {"Round Length", "round_time_sec", nullptr, &CoopConfig::round_time_sec, nullptr, kTimes, kTimed},
+        {"Start a Round", "auto_start_players", nullptr, &CoopConfig::auto_start_players, nullptr,
+         {{"0", "Host Starts"}, {"2", "2 Players"}, {"3", "3 Players"}, {"4", "4 Players"}, {"6", "6 Players"},
+          {"8", "8 Players"}, {"12", "12 Players"}, {"16", "16 Players"}}, kRounds},
+        {"Break Between Rounds", "round_break_sec", nullptr, &CoopConfig::round_break_sec, nullptr,
+         {{"0", "Host Starts"}, {"15", "15 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}, {"90", "90 s"}, {"120", "2:00"}}, kRounds},
         {"Hiding Countdown", "hide_time_sec", nullptr, &CoopConfig::hide_time_sec, nullptr,
          {{"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}}, {"hide_and_seek"}},
         {"Starting Seekers", "initial_seekers", nullptr, &CoopConfig::initial_seekers, nullptr,
@@ -184,6 +194,8 @@ inline std::string rule_help(const MenuRule& r) {
         {"free_roam_override", "Opens every world, and lets you pick where the story starts."},
         {"show_story_intro", "Plays the game's opening movie when a new story starts."},
         {"round_time_sec", "How long a round lasts."},
+        {"auto_start_players", "The host starts the round, or it starts by itself once this many are here."},
+        {"round_break_sec", "Time before the next round starts by itself, or the host starts each one."},
         {"hide_time_sec", "How long hiders get before the seekers can move."},
         {"initial_seekers", "How many players start on the other side."},
         {"seeker_start_map", "Where seekers wait while everyone hides."},
