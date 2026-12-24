@@ -16,11 +16,13 @@ from psychonauts_launcher.core.updater import (
     _safe_extract_zip,
     can_self_install,
     check_for_update,
+    describe_update,
     is_trusted_github_url,
     is_version_outdated,
     parse_latest_release,
     parse_semver_tuple,
     safe_asset_filename,
+    wants_test_versions,
 )
 
 
@@ -131,6 +133,27 @@ class TestUpdater(unittest.TestCase):
             self.assertEqual(found.tag, "v2.0.0-rc.2")
             self.assertIsNone(check_for_update("v1.9.9"))
             self.assertIsNone(check_for_update("v2.0.0"))
+
+    def test_player_can_choose_test_versions(self) -> None:
+        # Until they choose, it depends on the version they run
+        self.assertFalse(wants_test_versions({}, "2.0.0"))
+        self.assertTrue(wants_test_versions({}, "2.0.0-rc.1"))
+        self.assertTrue(wants_test_versions({"test_versions": True}, "2.0.0"))
+        self.assertFalse(wants_test_versions({"test_versions": False}, "2.0.0-rc.1"))
+
+        listed = json.dumps([
+            {"tag_name": "v2.0.2", "prerelease": True, "assets": []},
+            {"tag_name": "v2.0.1", "prerelease": False, "assets": []},
+        ]).encode()
+        with mock.patch("psychonauts_launcher.core.updater._trusted_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value.read.return_value = listed
+            test = check_for_update("v2.0.0", include_prereleases=True)
+            official = check_for_update("v2.0.0", include_prereleases=False)
+            assert test is not None and official is not None
+            self.assertEqual(describe_update(test), "Brain Tumbler v2.0.2 (test version) is available")
+            self.assertEqual(describe_update(official), "Brain Tumbler v2.0.1 is available")
+            # Turning it off never goes back to an older version
+            self.assertIsNone(check_for_update("v2.0.2", include_prereleases=False))
 
     def test_safe_extract_zip_limits_unpacked_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

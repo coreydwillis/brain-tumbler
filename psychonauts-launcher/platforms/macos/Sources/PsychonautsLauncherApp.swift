@@ -507,6 +507,9 @@ struct ReleaseUpdate: Equatable {
     let assetName: String
     let assetURL: String
     let sha256: String
+    let prerelease: Bool
+
+    var label: String { prerelease ? "\(tag) (test version)" : tag }
 
     var hasInstaller: Bool {
         !assetURL.isEmpty && assetName.lowercased().hasSuffix(".dmg")
@@ -1580,9 +1583,15 @@ enum MacLauncherCore {
         return (major, minor, patch, rank, Int(digits) ?? 0)
     }
 
-    static func checkForUpdate() async throws -> ReleaseUpdate? {
-        // Someone running a test version is offered newer test versions too
-        try await findRelease(repo: repo, name: "Brain Tumbler", newerThan: "v\(currentVersion)", prereleases: currentVersion.contains("-"), assetPrefix: "Brain_Tumbler_")
+    /// The player's choice in the menu. Until they make one, only test versions are offered test versions.
+    /// It isn't in config.json, because saving the settings rewrites that file.
+    static var testVersions: Bool {
+        get { UserDefaults.standard.object(forKey: "testVersions") as? Bool ?? currentVersion.contains("-") }
+        set { UserDefaults.standard.set(newValue, forKey: "testVersions") }
+    }
+
+    static func checkForUpdate(testVersions: Bool) async throws -> ReleaseUpdate? {
+        try await findRelease(repo: repo, name: "Brain Tumbler", newerThan: "v\(currentVersion)", prereleases: testVersions, assetPrefix: "Brain_Tumbler_")
     }
 
     /// The newest release of a repository after `newerThan`, with its disk image, or nil
@@ -1635,7 +1644,8 @@ enum MacLauncherCore {
                 htmlURL: htmlURL,
                 assetName: assetName,
                 assetURL: assetURL,
-                sha256: sha256
+                sha256: sha256,
+                prerelease: (rel["prerelease"] as? Bool) == true
             )
         }
         return bestUpdate
@@ -1919,6 +1929,7 @@ struct ContentView: View {
     @State private var toastMessage: String? = nil
     @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: ReleaseUpdate?
+    @State private var testVersions = MacLauncherCore.testVersions
     @State private var updateError: String?
     @State private var gameState: HomeGameState?
     @State private var gameWatchTimer: Timer?
@@ -2226,6 +2237,8 @@ struct ContentView: View {
             .buttonStyle(.bordered)
             Menu("Menu") {
                 Button("Check for Updates") { checkUpdates(manual: true) }
+                Toggle("Get Test Versions", isOn: Binding(get: { testVersions }, set: { setTestVersions($0) }))
+                    .disabled(isUpdating)
                 Button("Reset to Recommended") { askReset = .recommended }
                 Button("Reset to Game Defaults") { askReset = .gameDefaults }
                 Button("Open Settings Folder") {
@@ -2352,7 +2365,7 @@ struct ContentView: View {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.title3)
                             .foregroundStyle(Color.accentColor)
-                        Text("Brain Tumbler \(upd.tag) is available.")
+                        Text("Brain Tumbler \(upd.label) is available.")
                             .font(.subheadline.weight(.medium))
                         Spacer()
                         if upd.canSelfInstall {
@@ -3507,13 +3520,24 @@ struct ContentView: View {
         }
     }
 
+    private func setTestVersions(_ on: Bool) {
+        guard !isUpdating else { return }
+        testVersions = on
+        MacLauncherCore.testVersions = on
+        availableUpdate = nil
+        updateError = nil
+        checkUpdates(manual: true)
+    }
+
     private func checkUpdates(manual: Bool) {
         guard !isUpdating else { return }
+        let tests = testVersions
         Task.detached {
             do {
-                let info = try await MacLauncherCore.checkForUpdate()
+                let info = try await MacLauncherCore.checkForUpdate(testVersions: tests)
                 await MainActor.run {
-                    guard !isUpdating else { return }
+                    // An answer from before Get Test Versions was switched, or before an update started, is out of date
+                    guard !isUpdating, tests == testVersions else { return }
                     availableUpdate = info
                     updateError = nil
                     if info == nil && manual {
@@ -3522,7 +3546,10 @@ struct ContentView: View {
                 }
             } catch {
                 if manual {
-                    await MainActor.run { showToast("Update check failed: \(error.localizedDescription)") }
+                    await MainActor.run {
+                        guard !isUpdating, tests == testVersions else { return }
+                        showToast("Update check failed: \(error.localizedDescription)")
+                    }
                 }
             }
         }
