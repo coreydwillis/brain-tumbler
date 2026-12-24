@@ -39,7 +39,7 @@ namespace PsychonautsLauncher
         readonly List<string> pageNames = new List<string>();
         readonly InkLabel statusLabel = Theme.Label("", Theme.Body, Ink.Secondary);
         readonly Timer saveDebounce = new Timer { Interval = 160 };
-        readonly Timer onlineTimer = new Timer { Interval = OnlinePlayers.RefreshSeconds * 1000 };
+        readonly Timer onlineTimer = new Timer { Interval = OnlinePlayers.RefreshSeconds(null) * 1000 };
         readonly System.Diagnostics.Stopwatch onlineChecked = new System.Diagnostics.Stopwatch();
         bool onlineChecking;
 
@@ -1472,7 +1472,12 @@ namespace PsychonautsLauncher
             Task.Factory.StartNew(() => OnlinePlayers.Count(OnlinePlayers.FindServer())).ContinueWith(t =>
             {
                 var players = t.IsFaulted ? null : t.Result;
-                OnUi(() => { onlineChecking = false; homePanel.SetOnlinePlayers(players); });
+                OnUi(() =>
+                {
+                    onlineChecking = false;
+                    homePanel.SetOnlinePlayers(players);
+                    onlineTimer.Interval = OnlinePlayers.RefreshSeconds(players) * 1000;
+                });
             });
         }
 

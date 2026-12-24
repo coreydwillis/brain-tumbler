@@ -6,7 +6,6 @@ enum OnlinePlayers {
     static let defaultServer = "2.31.227.157:27779"
     static let serverURL = URL(string: "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt")!
     static let request = "PSYRELAY1|LIST3|psychonauts"
-    static let refreshSeconds = 30.0
     static let attempts = 3
     static let attemptSeconds = 1.2
 
@@ -89,6 +88,9 @@ enum OnlinePlayers {
     private static func matches(_ text: String, _ pattern: String) -> Bool {
         text.range(of: "\\A(?:\(pattern))\\z", options: .regularExpression) != nil
     }
+
+    /// How long to wait before asking again: less while nobody is online, so the first player shows up soon
+    static func refreshSeconds(_ players: Int?) -> UInt64 { players == 0 ? 10 : 30 }
 
     static func label(_ players: Int) -> String {
         switch players {

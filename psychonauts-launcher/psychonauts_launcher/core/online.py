@@ -15,7 +15,6 @@ import urllib.request
 DEFAULT_SERVER = "2.31.227.157:27779"
 SERVER_URL = "https://raw.githubusercontent.com/coreydwillis/brain-tumbler/main/deploy/psynet.txt"
 REQUEST = "PSYRELAY1|LIST3|psychonauts"
-REFRESH_SECONDS = 30
 ATTEMPTS = 3
 ATTEMPT_SECONDS = 1.2
 
@@ -83,6 +82,11 @@ def _ask(server: tuple[str, int]) -> int | None:
             if expected is not None and len(rooms) >= expected:
                 return sum(rooms.values())
     return None
+
+
+def refresh_seconds(players: int | None) -> int:
+    """How long to wait before asking again: less while nobody is online, so the first player shows up soon."""
+    return 10 if players == 0 else 30
 
 
 def label(players: int) -> str:
