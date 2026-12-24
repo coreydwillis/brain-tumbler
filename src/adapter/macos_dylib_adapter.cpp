@@ -3,6 +3,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/sdl2_pads.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
 #include "core/session_start.h"
@@ -930,9 +931,29 @@ static bool is_macos_app_active() {
     return reinterpret_cast<IsActiveFn>(objc_msgSend)(app, sel_registerName("isActive")) != 0;
 }
 
+// Keeps controller presses from the game while a panel is open (sdl2_pads.h)
+static void hide_macos_pads_from_game() {
+    const auto* game = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(main_image_index()));
+    const auto in_segment = [game](const char* name, const void* p) {
+        unsigned long size = 0;
+        const std::uint8_t* start = getsegmentdata(game, name, &size);
+        const auto* at = static_cast<const std::uint8_t*>(p);
+        return start && at >= start && at + sizeof(void*) <= start + size;
+    };
+    const int count = Sdl2PadHider::get().install(
+        [](const char* name) { return find_main_macho_symbol((std::string("_") + name).c_str()); },
+        [&](void** entry) {
+            return reinterpret_cast<std::uintptr_t>(entry) % sizeof(void*) == 0 && in_segment("__DATA", entry) &&
+                   in_segment("__TEXT", *entry);
+        },
+        [] { return overlay_mouse().capturing(); });
+    write_log_line(count == 6 ? std::string("[psycoopdx] Panels hide controller presses from the game")
+                              : "[psycoopdx] WARN: the game can also get controller presses made in panels (" +
+                                    std::to_string(count) + " of 6 ways hidden)");
+}
+
 // Controllers, through the SDL 2 built into the game. Its own functions are found by name, and only
-// controllers SDL already sees are read. The game's reads can't be hidden here: SDL is inside the
-// game, so its calls don't go through anything we can replace.
+// controllers SDL already sees are read.
 static std::uint32_t read_macos_pads() {
     struct Sdl {
         std::uint32_t (*was_init)(std::uint32_t) = nullptr;
@@ -944,7 +965,7 @@ static std::uint32_t read_macos_pads() {
         std::int16_t (*axis)(void*, int) = nullptr;
         bool ready() const { return was_init && is_controller && open && close && attached && button && axis; }
     };
-    static const Sdl sdl = [] {
+    static Sdl sdl = [] {
         Sdl f;
         const auto find = [](auto& fn, const char* name) {
             fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(find_main_macho_symbol(name));
@@ -961,6 +982,16 @@ static std::uint32_t read_macos_pads() {
     }();
     constexpr std::uint32_t kSdlGameController = 0x2000;
     if (!sdl.ready() || (sdl.was_init(kSdlGameController) & kSdlGameController) == 0) return 0;
+
+    // SDL has started, so its functions are where they stay. The panels keep reading the real ones.
+    static const bool hiding = [] {
+        hide_macos_pads_from_game();
+        const Sdl2PadFunctions& real = Sdl2PadHider::get().real();
+        if (real.controller_button) sdl.button = real.controller_button;
+        if (real.controller_axis) sdl.axis = real.controller_axis;
+        return true;
+    }();
+    (void)hiding;
 
     static void* pad = nullptr;
     static auto next_look = std::chrono::steady_clock::time_point{};
@@ -1107,7 +1138,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             }
             // The game's journal and pause menu fill the screen, so the HUD makes way for them.
             if (game_menu && s.hotkeys.leave_confirm_sec <= 0.0f) panel = ModeHudPanel{};
-            g_hud().set_status_line(game_menu ? std::string() : build_coop_status_line(s.net, s.gamemode) + s.brain_menu.status_note());
+            g_hud().set_status_line(game_menu ? std::string() : build_coop_status_line(s.net, s.gamemode));
             g_hud().set_mode_panel(panel);
             g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
             g_hud().set_chat_overlay(chat_state);
@@ -1274,7 +1305,6 @@ static void psycoop_macos_on_load() {
     }
     s.brain_menu.set_settings_file(menu_settings_path());
     s.brain_menu.set_hosting_file(hosting_path());
-    s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
     s.brain_menu.set_join_request_file(join_request_path());
     s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
     s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });

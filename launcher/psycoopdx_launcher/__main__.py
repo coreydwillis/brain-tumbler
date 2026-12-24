@@ -62,16 +62,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         starter.remember_game_dir(game_dir)
 
-    # An update restarts PsyCoopDX without these arguments, so a start that joins a room or names a
-    # folder skips it this time. The next plain start installs it.
-    # Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
-    bundled = starter.is_part_of_brain_tumbler()
-    if bundled:
-        starter.forget_update_status()
-    check_updates = not bundled and not join and not discord_launch and not args.game_dir and not args.host
-    if check_updates and starter.update_if_wanted():
-        return 0
-    os.environ["PSYCOOP_UPDATE_CHECKED"] = "1" if check_updates else "0"
     error = starter.start_game(game_dir, join)
     if error is None:
         return 0

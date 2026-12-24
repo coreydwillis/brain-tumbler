@@ -7,9 +7,8 @@ using System.Windows.Forms;
 namespace PsyCoopDX
 {
     // PsyCoopDX.exe has no window of its own, except to ask where the game is (GameSetupForm). It
-    // installs an update if the player wants one, then starts Psychonauts on its multiplayer menu,
-    // where hosting, joining and every setting live (docs/in-game-menu.md). docs/launcher-to-game.md
-    // lists where the old launcher's options went.
+    // starts Psychonauts on its multiplayer menu, where hosting, joining and every setting live
+    // (docs/in-game-menu.md). docs/launcher-to-game.md lists where the old launcher's options went.
     static class LauncherProgram
     {
         [STAThread]
@@ -78,13 +77,6 @@ namespace PsyCoopDX
             var chosen = Starter.GameDir(gameDir, chooseGame);
             if (chosen == null) return 1;
 
-            // An update restarts PsyCoopDX without these arguments, so a start that joins a room or names
-            // a folder skips it this time. The next plain start installs it.
-            // Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
-            if (Starter.IsPartOfBrainTumbler()) Starter.ForgetUpdateStatus();
-            bool checkUpdates = !Starter.IsPartOfBrainTumbler() && joinInvite == null && hostFile == null && !discordLaunch && string.IsNullOrEmpty(gameDir);
-            if (checkUpdates && Starter.UpdateIfWanted()) return 0;
-            Environment.SetEnvironmentVariable("PSYCOOP_UPDATE_CHECKED", checkUpdates ? "1" : "0");
             var error = Starter.StartGame(chosen, joinInvite);
             if (error == null) return 0;
             MessageDialog.Show(null, ProductInfo.Name, "Couldn't start Psychonauts: " + error, Severity.Error);
