@@ -2593,16 +2593,23 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 upd = check_for_update(include_prereleases=tests)
             except Exception as exc:
                 if manual:
-                    err_msg = f"Update check failed: {exc}"
-                    GLib.idle_add(lambda m=err_msg: (self.toast_overlay.add_toast(Adw.Toast.new(m)), False)[1])
+                    GLib.idle_add(self._on_update_check_failed, str(exc), tests)
                 return
             GLib.idle_add(self._on_update_check_result, upd, manual, tests)
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _update_check_is_stale(self, tests: bool) -> bool:
+        """An answer from before Get Test Versions was switched, or before an update started, is out of date."""
+        return self._updating or tests != wants_test_versions(self.cfg)
+
+    def _on_update_check_failed(self, err: str, tests: bool) -> bool:
+        if not self._update_check_is_stale(tests):
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Update check failed: {err}"))
+        return False
+
     def _on_update_check_result(self, upd: ReleaseUpdate | None, manual: bool, tests: bool) -> bool:
-        # An answer from before Get Test Versions was switched, or before an update started, is out of date
-        if self._updating or tests != wants_test_versions(self.cfg):
+        if self._update_check_is_stale(tests):
             return False
         self._pending_update = upd
         if upd is None:

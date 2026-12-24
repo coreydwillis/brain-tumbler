@@ -3546,7 +3546,10 @@ struct ContentView: View {
                 }
             } catch {
                 if manual {
-                    await MainActor.run { showToast("Update check failed: \(error.localizedDescription)") }
+                    await MainActor.run {
+                        guard !isUpdating, tests == testVersions else { return }
+                        showToast("Update check failed: \(error.localizedDescription)")
+                    }
                 }
             }
         }
