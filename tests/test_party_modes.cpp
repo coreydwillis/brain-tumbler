@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <string>
 #include <thread>
@@ -37,6 +38,7 @@ struct Game final : EngineAdapter {
     int emotes = 0;
     bool ready = true;
     PlayerState state{};
+    std::function<float(const Vec3&)> ground;   // how high the floor is there
 
     bool initialize() override { return true; }
     void shutdown() override {}
@@ -47,7 +49,10 @@ struct Game final : EngineAdapter {
     void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
-    void teleport_local_player(const Vec3& p) override { state.position = p; }
+    void teleport_local_player(const Vec3& p) override {
+        state.position = p;
+        if (ground) state.position.y = ground(p);
+    }
     void warp_to_level(const std::string& l) override { level = l; }
     std::string read_koth_map_spots() const override { return spots; }
     std::string read_highest_collectible() const override { return highest; }
@@ -97,6 +102,20 @@ struct Lobby {
             place(i, 5000.0f * static_cast<float>(i));
         }
         run();
+    }
+    // A round of Floor Is Lava, up to GO. Everyone waits there for the starting place and the countdown.
+    void lava_go(GameModeManager& gm) {
+        for (int t = 0; t < 400 && flag_of("raceHold"); ++t) {
+            run(1);
+            gm.tick(net[0], 0.1f, &game[0]);
+        }
+        REQUIRE(!flag_of("raceHold") && gm.round_state(net[0]) == RoundState::Active);
+        run(20);
+    }
+    void start_lava(GameModeManager& gm, float seconds) {
+        for (auto& g : game) if (!g.ground) g.ground = [](const Vec3&) { return 0.0f; };
+        gm.start_floor_is_lava(net[0], &game[0], "", seconds);
+        lava_go(gm);
     }
     void place(std::size_t i, float x, float z = 0.0f) { game[i].state.position = Vec3{x, 0.0f, z}; }
 
@@ -225,7 +244,7 @@ void test_race_course(Lobby& lobby) {
     // The next round, which starts by itself, uses the map too.
     gm.tick(host, 61.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Ended);
-    gm.tick(host, 11.0f, &lobby.game[0]);
+    gm.tick(host, 31.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Active && lobby.global("roundNumber") == 2);
     check();
     gm.tick(host, 0.1f, &lobby.game[0]);
@@ -271,7 +290,7 @@ void test_battle_royale(Lobby& lobby) {
     gm.tick(host, 40.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Ended);
     REQUIRE(lobby.text("winner") == "Player2");
-    gm.tick(host, 9.0f, &lobby.game[0]);
+    gm.tick(host, 31.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Hiding);   // and the next round starts
     gm.stop_round(host, nullptr);
     lobby.spread_out();
@@ -691,7 +710,7 @@ void test_chasing_modes(Lobby& lobby) {
         // The next round stays where the players are, and brings the host back
         gm.tick(host, 300.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Ended);
-        gm.tick(host, 11.0f, &lobby.game[0]);
+        gm.tick(host, 31.0f, &lobby.game[0]);
         lobby.run();
         REQUIRE(gm.round_state(host) == RoundState::Active && lobby.text("arenaLevel") == "CAMA");
         REQUIRE(lobby.game[0].level == "CAMA");
@@ -741,7 +760,7 @@ void test_lava_surface() {
         return std::string(buf);
     };
     for (std::size_t i = 0; i < 2; ++i) REQUIRE(draw(i).empty());
-    gm.start_floor_is_lava(host, &lobby.game[0], "", 300.0f);
+    lobby.start_lava(gm, 300.0f);
     lobby.run();
     for (std::size_t i = 0; i < 2; ++i) {
         REQUIRE(draw(i).find(at(0)) != std::string::npos);
@@ -782,7 +801,7 @@ void test_lava_climb() {
     {   // Up to 1.5 m under the highest collectible, in even steps, with time left at the top
         GameModeManager gm;
         lobby.game[0].highest = "2150";
-        gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+        lobby.start_lava(gm, 180.0f);
         REQUIRE(host.friendly_fire());
         stand({1990, 1990, 1990, 1990});
         const float first = wave(gm);
@@ -801,7 +820,7 @@ void test_lava_climb() {
         // A place reached in low gravity, or in the last session, doesn't count
         const auto next_step = [&] {
             stand({0, 0, 0, 0});
-            gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+            lobby.start_lava(gm, 180.0f);
             stand({1990, 1990, 1990, 1990});
             const float rise = wave(gm) - 55.0f;
             gm.stop_round(host, nullptr);
@@ -818,7 +837,7 @@ void test_lava_climb() {
         GameModeManager gm;
         lobby.game[0].highest.clear();
         gm.set_setting(host, GameModeManager::LavaRise, 65.0f);
-        gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+        lobby.start_lava(gm, 180.0f);
         const float before = lobby.coordinate("lavaY");
         stand({9000, 9000, 9000, 9000});
         REQUIRE(std::fabs(wave(gm) - before - 65.0f) < 0.01f);
@@ -829,7 +848,7 @@ void test_lava_climb() {
         stand({0, 0, 0, 0});
         lobby.spread_out();
         lobby.place(2, 5300.0f);   // in reach of Player1
-        gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+        lobby.start_lava(gm, 180.0f);
         stand({500, 500, 500, 500});
         gm.tick(host, 6.1f, &lobby.game[0]);
         lobby.game[1].state.anim_name = "anims/raz_melee_punch.jan#1";
@@ -858,7 +877,7 @@ void test_locked_map() {
         return lobby.game[i].locked;
     };
     REQUIRE(host.locked_map().empty() && lock(1).empty());
-    gm.start_floor_is_lava(host, &lobby.game[0], "", 300.0f);
+    lobby.start_lava(gm, 300.0f);
     lobby.run();
     REQUIRE(lock(0) == "__psycoop_locked_map = 'CAMA'" && lock(1) == lock(0));
     REQUIRE(!lobby.net[1].return_to_main_hub(lobby.game[1]) && !lobby.net[1].goto_world("milkman", lobby.game[1]));
@@ -918,16 +937,17 @@ void test_round_starts(Lobby& lobby) {
     auto& host = lobby.net[0];
     {   // Lava: everyone finishes up high, and the next round still starts from the ground
         GameModeManager gm;
-        gm.start_floor_is_lava(host, &lobby.game[0], "", 30.0f);
+        lobby.start_lava(gm, 30.0f);
         const float ground = lobby.coordinate("lavaY");
         for (auto& g : lobby.game) g.state.position.y = 900.0f;
         lobby.run();
         gm.tick(host, 31.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Ended);
-        gm.tick(host, 11.0f, &lobby.game[0]);
+        gm.tick(host, 31.0f, &lobby.game[0]);
+        lobby.lava_go(gm);
         REQUIRE(gm.round_state(host) == RoundState::Active && lobby.coordinate("lavaY") == ground);
         // Two players still loading are still in it
-        gm.start_floor_is_lava(host, &lobby.game[0], "", 300.0f);
+        lobby.start_lava(gm, 300.0f);
         lobby.game[2].level = lobby.game[3].level = "MMI1";
         lobby.game[1].state.position.y = -100.0f;
         lobby.run(20);   // the host smooths positions, so let the drop finish
@@ -959,7 +979,7 @@ void test_hunt_maps(Lobby& lobby) {
         gm.tick(host, 1.0f);   // everyone has arrived
         gm.tick(host, 61.0f);
         REQUIRE(gm.round_state(host) == RoundState::Ended);
-        gm.tick(host, 11.0f, &lobby.game[0]);
+        gm.tick(host, 31.0f, &lobby.game[0]);
         lobby.run();
         REQUIRE(gm.round_state(host) == RoundState::Active);
         for (std::size_t i = 0; i < 4; ++i) {
@@ -1001,7 +1021,7 @@ void test_hunt_deck() {
         gm.tick(host, 31.0f);   // stops waiting for the guest, who never leaves the camp
         gm.tick(host, 61.0f);
         REQUIRE(gm.round_state(host) == RoundState::Ended);
-        gm.tick(host, 11.0f, &game);
+        gm.tick(host, 31.0f, &game);
         host.tick(game, 0.04f);
         REQUIRE(gm.round_state(host) == RoundState::Active);
         seen.insert(game.level);
@@ -1726,7 +1746,139 @@ void test_laps_and_late_joiners(Lobby& lobby) {
     lobby.spread_out();
 }
 
-// Players who are out die, become ghosts, and come back 3 seconds before the next round.
+// Rounds wait for the host, or for as many players as the host picked. The break between them is the host's choice.
+void test_starts_and_breaks(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    lobby.spread_out();
+    const auto wait = [&](GameModeManager& gm, int seconds) { for (int t = 0; t < seconds; ++t) gm.tick(host, 1.0f, &lobby.game[0]); };
+    const auto say = [&](GameModeManager& gm, const char* command) { REQUIRE(gm.handle_chat_command(host, &lobby.game[0], command)); };
+    const auto state = [&](GameModeManager& gm) { return gm.round_state(host); };
+    {
+        GameModeManager gm;
+        gm.set_mode(host, GameMode::Tag);
+        wait(gm, 60);
+        REQUIRE(state(gm) == RoundState::Waiting);   // four players are here, and it's still up to the host
+        say(gm, "/autostart 5");
+        wait(gm, 60);
+        REQUIRE(state(gm) == RoundState::Waiting);
+        say(gm, "/autostart 4");
+        wait(gm, 9);
+        REQUIRE(state(gm) == RoundState::Waiting);   // ten seconds for the last one to look around
+        lobby.game[3].level = "STMU";
+        lobby.run();
+        wait(gm, 5);
+        REQUIRE(state(gm) == RoundState::Waiting);   // someone in the menu isn't here yet
+        lobby.spread_out();
+        wait(gm, 12);
+        REQUIRE(state(gm) == RoundState::Active);
+        gm.stop_round(host, &lobby.game[0]);
+        wait(gm, 60);
+        REQUIRE(state(gm) == RoundState::Waiting);   // the host stopped it, so it stays stopped
+        say(gm, "/autostart off");
+        REQUIRE(gm.rules().auto_start_players == 0);
+        say(gm, "/roundbreak 5");
+        say(gm, "/autostart 17");
+        REQUIRE(gm.rules().round_break_sec == 30 && gm.rules().auto_start_players == 0);
+
+        // Between rounds
+        gm.start_tag(host, &lobby.game[0], "", 30.0f);
+        gm.tick(host, 31.0f, &lobby.game[0]);
+        REQUIRE(state(gm) == RoundState::Ended && lobby.global("timer") == 30 && lobby.global("ghostsBack") == 23);
+        wait(gm, 29);
+        REQUIRE(state(gm) == RoundState::Ended);
+        wait(gm, 1);
+        REQUIRE(state(gm) == RoundState::Active);
+        say(gm, "/roundbreak off");
+        gm.tick(host, 31.0f, &lobby.game[0]);
+        REQUIRE(state(gm) == RoundState::Ended && lobby.global("timer") == 10 && lobby.flag_of("hostStarts"));
+        REQUIRE(build_mode_hud_panel(host, gm).subtitle.find("THE HOST STARTS THE NEXT") != std::string::npos);
+        wait(gm, 60);
+        REQUIRE(state(gm) == RoundState::Waiting);
+        gm.start_tag(host, &lobby.game[0], "", 30.0f);
+        gm.tick(host, 31.0f, &lobby.game[0]);
+        for (std::uint8_t i = 0; i < 4; ++i) host.session().player_sync_table(i).set("ready", true);
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(state(gm) == RoundState::Active);    // everyone's ready
+        gm.stop_round(host, nullptr);
+    }
+    lobby.spread_out();
+}
+
+// Floor Is Lava starts everyone together at the lowest place that turns out to have a floor
+void test_lava_start(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    lobby.spread_out();
+    for (std::size_t i = 0; i < 4; ++i) {
+        auto& g = lobby.game[i];
+        g.state.position.y = 1000.0f + 100.0f * static_cast<float>(i);
+        // A pit at x 2000, and lower ground at x 3000
+        g.ground = [](const Vec3& p) { return std::fabs(p.x - 2000.0f) < 200.0f ? -9000.0f : std::fabs(p.x - 3000.0f) < 200.0f ? 200.0f : 1000.0f; };
+    }
+    lobby.run(20);
+    lobby.game[0].highest = "2500;2000,300,0;3000,360,0;4000,900,0";
+    GameModeManager gm;
+    lobby.start_lava(gm, 60.0f);
+    REQUIRE(std::fabs(lobby.coordinate("lavaY") - 255.0f) < 1.0f);
+    for (auto& g : lobby.game) {
+        REQUIRE(std::hypot(g.state.position.x - 3000.0f, g.state.position.z) < 120.0f && g.state.position.y == 200.0f);
+    }
+    REQUIRE(lobby.global("timer") == 60);   // the clock starts at GO
+    // The next round starts there again, from wherever everyone is
+    for (std::size_t i = 0; i < 4; ++i) lobby.game[i].state.position = Vec3{0.0f, 2200.0f, 0.0f};
+    lobby.run(20);
+    gm.tick(host, 61.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Ended);
+    gm.tick(host, 31.0f, &lobby.game[0]);
+    lobby.lava_go(gm);
+    REQUIRE(std::fabs(lobby.coordinate("lavaY") - 255.0f) < 1.0f && std::fabs(lobby.game[2].state.position.x - 3000.0f) < 120.0f);
+    gm.stop_round(host, nullptr);
+
+    // With no floor anywhere, everyone starts beside the host
+    GameModeManager lost;
+    for (auto& g : lobby.game) g.ground = [](const Vec3& p) { return std::fabs(p.x) < 200.0f ? 700.0f : -9000.0f; };
+    lobby.spread_out();
+    lobby.game[0].highest = "2500;2000,300,0;3000,360,0";
+    lobby.start_lava(lost, 60.0f);
+    REQUIRE(std::fabs(lobby.game[3].state.position.x) < 120.0f && lobby.game[3].state.position.y == 700.0f);
+    lost.stop_round(host, nullptr);
+    for (auto& g : lobby.game) { g.ground = nullptr; g.highest.clear(); }
+    lobby.spread_out();
+}
+
+// Someone who ran out of health can't tag, hold a beacon or keep the crown until they're back
+void test_knocked_down(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.set_random_roles(false);
+    lobby.spread_out();
+    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.tick(host, 0.1f);
+    lobby.place(1, 50.0f);
+    lobby.game[0].state.health = 0;
+    lobby.run(20);
+    for (int t = 0; t < 30; ++t) gm.tick(host, 0.1f);
+    REQUIRE(lobby.flag(0, "isSeeker"));
+    std::array<GameModeFxState, 4> fx;
+    const auto told = [&](std::size_t i, const std::string& what) {
+        lobby.game[i].ghosts.clear();
+        tick_gamemode_effects(lobby.net[i], gm, lobby.game[i], fx[i]);
+        for (const auto& g : lobby.game[i].ghosts) if (g.find(what) != std::string::npos) return true;
+        return false;
+    };
+    REQUIRE(!told(1, "set_puppet_ghost(0") && lobby.game[1].elim_rule == "__psycoop_elim_rule = 3");
+    for (auto& t : fx[1].out_since) if (t != std::chrono::steady_clock::time_point{}) t -= std::chrono::milliseconds(2100);
+    REQUIRE(told(1, "set_puppet_ghost(0, 1)"));   // the others see a figment too
+    lobby.game[0].state.health = 10;
+    lobby.run(20);
+    REQUIRE(told(1, "set_puppet_ghost(0, 0)"));
+    gm.tick(host, 0.1f);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.flag(1, "isSeeker"));
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+// Players who are out die, become ghosts, and come back 7 seconds after the round.
 void test_ghosts_and_winner(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
@@ -1793,10 +1945,10 @@ void test_ghosts_and_winner(Lobby& lobby) {
     REQUIRE(lobby.game[0].emotes == 2);
     effects();
     REQUIRE(lobby.game[0].emotes == 2 && lobby.game[1].emotes == 0);
-    while (lobby.global("timer") > 4) gm.tick(host, 0.5f);
+    while (lobby.global("timer") > 24) gm.tick(host, 0.5f);
     effects();
     REQUIRE(!sent(1, "set_ghost(0)"));
-    while (lobby.global("timer") > 3) gm.tick(host, 0.5f);
+    while (lobby.global("timer") > 23) gm.tick(host, 0.5f);
     effects();
     REQUIRE(gm.round_state(host) == RoundState::Ended);
     REQUIRE(sent(1, "set_ghost(0)") && sent(2, "set_ghost(0)") && sent(0, "set_puppet_ghost(1, 0)"));
@@ -1806,7 +1958,7 @@ void test_ghosts_and_winner(Lobby& lobby) {
     lobby.run();
     while (gm.round_state(host) == RoundState::Ended) gm.tick(host, 0.5f);
     effects();
-    REQUIRE(lobby.text("winnerSlots").empty() && lobby.game[0].elim_rule == "__psycoop_elim_rule = 0");
+    REQUIRE(lobby.text("winnerSlots").empty() && lobby.game[0].elim_rule == "__psycoop_elim_rule = 3");
     REQUIRE(!sent(1, "set_ghost(1"));
 
     // Stopping the round, or being frozen in Freeze Tag, isn't being out
@@ -1856,6 +2008,9 @@ int main() {
     test_battle_royale(lobby);
     test_knockout_credit(lobby);
     test_leaving_the_arena(lobby);
+    test_starts_and_breaks(lobby);
+    test_lava_start(lobby);
+    test_knocked_down(lobby);
     test_ghosts_and_winner(lobby);
     test_boss_without_host(lobby);
     test_party_deck(lobby);
