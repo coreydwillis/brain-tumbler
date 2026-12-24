@@ -18,23 +18,19 @@ namespace psycoop {
 enum class GameMode : std::uint8_t {
     Coop = 0,
     HideAndSeek = 1,
-    Tag = 2,
-    FigmentHunt = 3,
-    KingOfTheMind = 4,
-    MentalRace = 5,
-    Infection = 6,
-    BossRush = 7,
-    PsychicCrown = 8,
-    FloorIsLava = 9,
-    FreezeTag = 10,
-    HotPotato = 11,
-    BountyHunt = 12,
-    BattleRoyale = 13,
-    FreeRoam = 14,
-    CaptureBrain = 15,
-    ScavengerHunt = 16,
-    Dodgeball = 17,
-    Custom = 18,   // last; registered by a mod; the synced mode name is "mod_<id>"
+    FigmentHunt = 2,
+    KingOfTheMind = 3,
+    MentalRace = 4,
+    BossRush = 5,
+    PsychicCrown = 6,
+    FloorIsLava = 7,
+    FreezeTag = 8,
+    HotPotato = 9,
+    BattleRoyale = 10,
+    FreeRoam = 11,
+    CaptureBrain = 12,
+    ScavengerHunt = 13,
+    Custom = 14,   // last; registered by a mod; the synced mode name is "mod_<id>"
 };
 
 struct GameModeInfo {
@@ -89,7 +85,7 @@ struct ModePowerLoadout {
 
 enum class MeritId : std::uint8_t {
     FirstCatch = 0,
-    BountyHunter = 1,
+    CrownThief = 1,
     Untouchable = 2,
     MindDuelist = 3,
     MindCollector = 4,
@@ -126,7 +122,6 @@ struct GameModeRules {
     bool caught_join_seekers = true;       // Hide & Seek: caught Hiders become Seekers over time
     int initial_seekers = 1;               // Starting Seekers / Alpha Censors (1..3)
     std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
-    float tag_shield_sec = 3.0f;           // Psychic Tag tag-back immunity shield (1..10s)
     std::int64_t score_goal = 200;         // Target score for Figment Hunt / King of the Mind
     int match_wins = 0;                    // First to this many round wins takes the match (0 = off)
     int auto_start_players = 0;            // Rounds start by themselves with this many players (0 = the host starts them)
@@ -134,8 +129,7 @@ struct GameModeRules {
 };
 
 // Host-authoritative gamemode engine built directly on gGlobalSyncTable & gPlayerSyncTable
-// supporting Co-op, Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race,
-// Censor Infection, and Co-op Boss Rush Gauntlet.
+// for every built-in mode.
 class GameModeManager {
 public:
     static constexpr int kRaceCheckpointCount = 5;
@@ -145,9 +139,9 @@ public:
     static constexpr std::size_t kMaxCustomModes = 16;
 
     enum SettingId : int { PotatoFuse, PotatoShrink, KothMove, LavaRise, LavaRest, LavaTime,
-                           ZoneStart, ZoneEnd, BountyStep, HuntMaps, PotatoPass, RaceLaps, InfectLate,
+                           ZoneStart, ZoneEnd, CrownStep, HuntMaps, PotatoPass, RaceLaps,
                            BossCount, BossLives, BossPick, KothTeams = BossPick + kBossRushStageCount,
-                           CrownTeams, BountyTeams, BrainGoal, ScavItems, DodgeLives, DodgeTeams,
+                           CrownTeams, BrainGoal, ScavItems, RoyaleHits, RoyaleTeams, HideCensors,
                            HideSight, RaceAir, kSettingCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
@@ -213,10 +207,6 @@ public:
                              const std::string& arena_level = "CAMA",
                              float hide_seconds = 20.0f,
                              float round_seconds = 180.0f);
-    void start_tag(CoopNetworkManager& net,
-                   EngineAdapter* adapter,
-                   const std::string& arena_level = "",
-                   float round_seconds = 120.0f);
     void start_figment_hunt(CoopNetworkManager& net,
                             EngineAdapter* adapter,
                             const std::string& arena_level = "",
@@ -231,10 +221,6 @@ public:
                            EngineAdapter* adapter,
                            const std::string& arena_level = "",
                            float round_seconds = 120.0f);
-    void start_infection(CoopNetworkManager& net,
-                         EngineAdapter* adapter,
-                         const std::string& arena_level = "",
-                         float round_seconds = 90.0f);
     void start_boss_rush(CoopNetworkManager& net,
                          EngineAdapter* adapter,
                          int start_stage = 0, bool single_stage = false);
@@ -258,11 +244,6 @@ public:
                           EngineAdapter* adapter,
                           const std::string& arena_level = "",
                           float fuse_seconds = 15.0f);
-    void start_bounty_hunt(CoopNetworkManager& net,
-                           EngineAdapter* adapter,
-                           const std::string& arena_level = "",
-                           float round_seconds = 150.0f,
-                           std::int64_t score_goal = 250);
     void start_battle_royale(CoopNetworkManager& net,
                              EngineAdapter* adapter,
                              const std::string& arena_level = "",
@@ -272,9 +253,6 @@ public:
                              float round_seconds = 240.0f);
     // Items on every map around camp. Everyone finds their own, and the first with all of them wins.
     void start_scavenger_hunt(CoopNetworkManager& net, EngineAdapter* adapter);
-    // Get hit too often and you're out
-    void start_dodgeball(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level = "",
-                         float round_seconds = 180.0f);
 
     struct HuntMap { const char* code; const char* name; };
     static constexpr int kHuntMapCount = 8;
@@ -345,7 +323,7 @@ public:
     GameMode cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void reset_scores(CoopNetworkManager& net);
 
-    // Processes chat commands like "/char sasha", "/hidestart", "/tagstart", "/huntstart", "/kothstart", "/racestart", "/infectstart", "/scores"
+    // Processes chat commands like "/char sasha", "/hidestart", "/huntstart", "/kothstart", "/racestart", "/scores"
     // Returns true if the message was handled as a command.
     bool handle_chat_command(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& text);
 
@@ -355,7 +333,6 @@ public:
     void set_tag_radius(float radius) { tag_radius_ = radius; }
     void set_koth_radius(float radius) { koth_radius_ = radius; }
     void set_race_radius(float radius) { race_radius_ = radius; }
-    void set_infection_radius(float radius) { infection_radius_ = radius; }
     // Off: the first round always starts with the lowest player slot (for tests).
     void set_random_roles(bool on) { random_roles_ = on; }
     RoundState round_state(const CoopNetworkManager& net) const;
@@ -408,22 +385,18 @@ private:
     void remember_wins(const CoopNetworkManager& net);
     std::string build_highlights(const CoopNetworkManager& net) const;
     void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_tag(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_mental_race(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void build_race_course(CoopNetworkManager& net, EngineAdapter* adapter);
-    void tick_infection(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_capture_brain(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_scavenger_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_dodgeball(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     // What the newer modes' rounds have in common
     void begin_round(CoopNetworkManager& net, GameMode mode, const std::string& level, float seconds, std::int64_t goal);
     void end_round(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& winner, const std::string& chat);
@@ -452,7 +425,9 @@ private:
     void save_boss_time(CoopNetworkManager& net, std::int64_t sec);
     std::string boss_run_key() const;
     int race_checkpoint_total() const { return kRaceCheckpointCount * static_cast<int>(settings_[RaceLaps]); }
-    void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
+    // Hands the crown over, or drops it where it is with 0xFF
+    void give_crown(CoopNetworkManager& net, std::uint8_t player);
+    void restore_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
     void clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter);
     void apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
                            const std::string& kind, const std::string& target);
@@ -532,19 +507,14 @@ private:
     float timer_sec_ = 0.0f;
     float round_duration_sec_ = 180.0f;
     float hide_duration_sec_ = 20.0f;
-    float tag_round_duration_sec_ = 120.0f;
     float hunt_round_duration_sec_ = 180.0f;
     std::int64_t hunt_score_goal_ = 200;
     float koth_round_duration_sec_ = 120.0f;
     std::int64_t koth_score_goal_ = 150;
     float race_round_duration_sec_ = 120.0f;
-    float infection_round_duration_sec_ = 90.0f;
     float tag_radius_ = 120.0f;
     float koth_radius_ = 280.0f;
     float race_radius_ = 260.0f;
-    float infection_radius_ = 220.0f;
-    float tag_cooldown_sec_ = 0.0f;
-    float survival_tick_accum_ = 0.0f;
     float koth_rotate_sec_ = 30.0f;
     float koth_score_accum_ = 0.0f;
     std::int64_t last_published_timer_ = -1;
@@ -557,7 +527,7 @@ private:
     std::uint8_t koth_leader_index_ = 0xFF;
     int koth_zone_index_ = 0;
     bool first_find_awarded_ = false;
-    bool last_survivor_announced_ = false;
+    bool last_hider_announced_ = false;
     bool all_ready_announced_ = false;
     int boss_rush_stage_ = 0;   // a place in boss_rush_order_
     std::vector<int> boss_rush_order_;
@@ -584,6 +554,8 @@ private:
     float crown_score_accum_ = 0.0f;
     float crown_pos_sync_accum_ = 0.0f;
     std::uint8_t crown_holder_idx_ = 0xFF;
+    float crown_hold_sec_ = 0.0f;      // how long this player has had it
+    std::int64_t crown_value_ = 25;    // what taking it is worth now
     Vec3 crown_pos_{};
     float lava_round_duration_sec_ = 120.0f;
     float lava_base_y_ = 0.0f;
@@ -625,17 +597,8 @@ private:
     int potato_wave_ = 1;
     std::uint8_t potato_holder_idx_ = 0xFF;
     std::int64_t last_published_potato_fuse_ = -1;
-    float bounty_round_duration_sec_ = 150.0f;
-    std::int64_t bounty_score_goal_ = 250;
-    std::uint8_t bounty_target_idx_ = 0xFF;
-    std::int64_t bounty_value_ = 50;
-    float bounty_escalate_accum_ = 0.0f;
-    float bounty_survive_accum_ = 0.0f;
-    float bounty_shield_sec_ = 0.0f;
-    float bounty_takedown_radius_ = 155.0f;
-    bool bounty_saved_ff_ = false;
-    bool bounty_ff_override_active_ = false;
-    std::array<float, kMaxPlayers> bounty_streak_sec_{};
+    bool saved_ff_ = false;            // the host's own PvP setting, while a round changes it
+    bool ff_override_active_ = false;
     struct Brain {
         Vec3 jar{}, at{};
         std::uint8_t carrier = 0xFF;
@@ -646,8 +609,7 @@ private:
     std::array<Brain, 3> brains_{};   // by team, 1 and 2
     std::uint32_t brain_placed_mask_ = 0;   // who was moved to their own jar
     float brain_round_duration_sec_ = 180.0f;
-    float dodge_round_duration_sec_ = 180.0f;
-    std::array<float, kMaxPlayers> dodge_safe_sec_{};
+    std::array<float, kMaxPlayers> br_hit_safe_sec_{};     // one blast can't count twice
     float hunt_elapsed_sec_ = 0.0f;
     float sight_wait_sec_ = 0.0f;
     float sight_busy_sec_ = 0.0f;
@@ -710,8 +672,8 @@ private:
     std::string held_vote_kind_;
     std::string held_vote_target_;
     ChaosRestorePoint chaos_restore_{};
-    // Players connected when a round of Floor Is Lava, Hot Potato, Battle Royale, Infection or
-    // Hide & Seek started. Anyone who joins during it sits it out, or joins the Censors or Seekers.
+    // Players connected when a round of Floor Is Lava, Hot Potato, Battle Royale or Hide & Seek
+    // started. Anyone who joins during it sits it out, or joins the Seekers.
     std::uint32_t round_roster_mask_ = 0;
     std::uint32_t late_join_handled_mask_ = 0;
     std::array<std::string, kMaxPlayers> round_roster_names_{};

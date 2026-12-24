@@ -286,7 +286,6 @@ enum Starter {
         number("hideTimeSec") { cfg.hideTimeSec = $0 }
         number("roundTimeSec") { cfg.roundTimeSec = $0 }
         number("initialSeekers") { cfg.initialSeekers = $0 }
-        number("tagShieldSec") { cfg.tagShieldSec = $0 }
         number("scoreGoal") { cfg.scoreGoal = $0 }
         number("enemyDamagePct") { cfg.enemyDamagePct = $0 }
         number("enemyHealthPct") { cfg.enemyHealthPct = $0 }

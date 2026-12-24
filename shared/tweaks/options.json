@@ -19,7 +19,7 @@
   ],
   "multiplayer_only": [
     {"multiplayer": ["friendly_fire", "player_collision", "coop_revive", "shared_healing"], "why": "Needs other players."},
-    {"multiplayer": ["round_time_sec", "hide_time_sec", "initial_seekers", "seeker_start_map", "caught_join_seekers", "tag_shield_sec", "score_goal", "king_of_the_mind", "auto_start_players", "round_break_sec"], "why": "Belongs to a game mode."},
+    {"multiplayer": ["round_time_sec", "hide_time_sec", "initial_seekers", "seeker_start_map", "caught_join_seekers", "score_goal", "king_of_the_mind", "auto_start_players", "round_break_sec"], "why": "Belongs to a game mode."},
     {"multiplayer": ["coop_save_slot", "show_story_intro", "wait_for_players", "dedicated_host", "host_migration", "rules_popup"], "why": "Sets up the room."},
     {"multiplayer": ["free_roam_override"], "why": "Marks every mind as finished in the co-op save. In single player that would change the player's own save."}
   ]

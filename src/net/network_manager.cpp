@@ -1146,10 +1146,11 @@ CharacterId CoopNetworkManager::effective_character_for_player(std::uint8_t glob
     if (mv && std::holds_alternative<std::string>(*mv) &&
         rv && std::holds_alternative<std::int64_t>(*rv)) {
         const std::string& m = std::get<std::string>(*mv);
-        if ((m == "infection" || m == "censor_infection" || m == "infect") &&
-            std::get<std::int64_t>(*rv) == 2) {
+        if (m == "hide_and_seek" && std::get<std::int64_t>(*rv) == 2) {
+            const auto cv = gst.get("seekerCensors");
             auto sv = session_.player_sync_table(global_index).get("isSeeker");
-            if (sv && std::holds_alternative<bool>(*sv) && std::get<bool>(*sv)) {
+            if (cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv) &&
+                sv && std::holds_alternative<bool>(*sv) && std::get<bool>(*sv)) {
                 return CharacterId::Censor;
             }
         }
@@ -2535,14 +2536,6 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Hide & Seek";
         return true;
     }
-    if (mode == "tag") {
-        if (out_mode_label) *out_mode_label = "Psychic Tag";
-        return true;
-    }
-    if (mode == "infection" || mode == "censor_infection" || mode == "infect") {
-        if (out_mode_label) *out_mode_label = "Censor Infection";
-        return true;
-    }
     if (mode == "koth" || mode == "king_of_the_mind" || mode == "king") {
         if (out_mode_label) *out_mode_label = "King of the Mind";
         return true;
@@ -2567,10 +2560,6 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Psychic Hot Potato";
         return true;
     }
-    if (mode == "bounty_hunt" || mode == "bountyhunt" || mode == "bounty") {
-        if (out_mode_label) *out_mode_label = "Psychic Bounty Hunt";
-        return true;
-    }
     if (mode == "battle_royale" || mode == "battleroyale" || mode == "br" || mode == "royale") {
         if (out_mode_label) *out_mode_label = "Psychic Battle Royale";
         return true;
@@ -2579,9 +2568,9 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Figment Hunt";
         return true;
     }
-    if (mode == "capture_brain" || mode == "scavenger_hunt" || mode == "dodgeball") {
+    if (mode == "capture_brain" || mode == "scavenger_hunt") {
         if (out_mode_label) {
-            *out_mode_label = mode == "capture_brain" ? "Capture the Brain" : mode == "dodgeball" ? "Psi-Ball Dodgeball" : "Scavenger Hunt";
+            *out_mode_label = mode == "capture_brain" ? "Capture the Brain" : "Scavenger Hunt";
         }
         return true;
     }
@@ -5754,7 +5743,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "team" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
-                    change.key == "joinedLate" || change.key == "brStormHits" || change.key == "dodgeLives" ||
+                    change.key == "joinedLate" || change.key == "brStormHits" || change.key == "hitsLeft" ||
                     change.key == "huntMask") {
                     return;
                 }

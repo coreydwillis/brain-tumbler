@@ -62,9 +62,9 @@ inline std::vector<MenuRule> mode_setting_rules() {
 inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<std::string> kStory = {"coop"};
     static const std::vector<std::string> kTeam = {"coop", "boss_rush"};
-    static const std::vector<std::string> kTimed = {"hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
-                                                    "mental_race", "infection", "keep_away", "floor_is_lava",
-                                                    "freeze_tag", "bounty_hunt", "battle_royale", "capture_brain", "dodgeball"};
+    static const std::vector<std::string> kTimed = {"hide_and_seek", "figment_hunt", "king_of_the_mind",
+                                                    "mental_race", "keep_away", "floor_is_lava",
+                                                    "freeze_tag", "battle_royale", "capture_brain"};
     static const std::vector<std::string> kRounds = [] {
         std::vector<std::string> out = kTimed;
         for (const char* id : {"hot_potato", "scavenger_hunt"}) out.push_back(id);
@@ -95,18 +95,16 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Break Between Rounds", "round_break_sec", nullptr, &CoopConfig::round_break_sec, nullptr,
          {{"0", "Host Starts"}, {"15", "15 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}, {"90", "90 s"}, {"120", "2:00"}}, kRounds},
         {"Hiding Countdown", "hide_time_sec", nullptr, &CoopConfig::hide_time_sec, nullptr,
-         {{"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}}, {"hide_and_seek"}},
+         {{"5", "5 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}}, {"hide_and_seek"}},
         {"Starting Seekers", "initial_seekers", nullptr, &CoopConfig::initial_seekers, nullptr,
-         {{"1", "1"}, {"2", "2"}, {"3", "3"}}, {"hide_and_seek", "infection", "freeze_tag"}},
+         {{"1", "1"}, {"2", "2"}, {"3", "3"}}, {"hide_and_seek", "freeze_tag"}},
         {"Seeker Start Map", "seeker_start_map", nullptr, nullptr, &CoopConfig::seeker_start_map, kWorlds,
          {"hide_and_seek"}},
         {"Caught Hiders Become Seekers", "caught_join_seekers", &CoopConfig::caught_join_seekers, nullptr, nullptr, {},
          {"hide_and_seek"}},
-        {"Tag-Back Shield", "tag_shield_sec", nullptr, &CoopConfig::tag_shield_sec, nullptr,
-         {{"1", "1 s"}, {"3", "3 s"}, {"5", "5 s"}, {"8", "8 s"}}, {"tag"}},
         {"Target Score", "score_goal", nullptr, &CoopConfig::score_goal, nullptr,
          {{"100", "100"}, {"150", "150"}, {"200", "200"}, {"300", "300"}},
-         {"figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"}},
+         {"figment_hunt", "king_of_the_mind", "keep_away"}},
 
         {"Psychic Revive", "coop_revive", &CoopConfig::coop_revive, nullptr, nullptr, {}, kTeam},
         {"Shared Healing", "shared_healing", &CoopConfig::shared_healing, nullptr, nullptr, {}, kTeam},
@@ -203,7 +201,6 @@ inline std::string rule_help(const MenuRule& r) {
         {"initial_seekers", "How many players start on the other side."},
         {"seeker_start_map", "Where seekers wait while everyone hides."},
         {"caught_join_seekers", "Hiders who are caught help look for the rest."},
-        {"tag_shield_sec", "How long a player who was just IT can't be tagged back."},
         {"score_goal", "The points that win a round."},
         {"coop_revive", "Players who go down wait for a teammate instead of dying at once."},
         {"shared_healing", "A health pickup also heals teammates in the same world."},

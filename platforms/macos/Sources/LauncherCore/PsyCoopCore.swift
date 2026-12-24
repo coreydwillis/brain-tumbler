@@ -169,7 +169,6 @@ public struct CoopLaunchConfig: Sendable {
     public var caughtJoinSeekers: Bool
     public var initialSeekers: Int
     public var seekerStartMap: String
-    public var tagShieldSec: Int
     public var scoreGoal: Int
     public var playerCollision: Bool
     public var friendlyFire: Bool
@@ -202,7 +201,7 @@ public struct CoopLaunchConfig: Sendable {
                 unlockAllPowers: Bool = false, unlockAllItems: Bool = false, hubWarpPortal: Bool = true,
                 showStoryIntro: Bool = true, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
                 hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
-                initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
+                initialSeekers: Int = 1, seekerStartMap: String = "CAMA",
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
                 gravityPct: Int = 100, playerSpeedPct: Int = 100,
@@ -237,7 +236,6 @@ public struct CoopLaunchConfig: Sendable {
         self.caughtJoinSeekers = caughtJoinSeekers
         self.initialSeekers = initialSeekers
         self.seekerStartMap = seekerStartMap
-        self.tagShieldSec = tagShieldSec
         self.scoreGoal = scoreGoal
         self.playerCollision = playerCollision
         self.friendlyFire = friendlyFire
@@ -381,13 +379,7 @@ public enum PsyCoopCatalog {
             id: "hide_and_seek",
             displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)",
             badge: "HIDE & SEEK",
-            summary: "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders."
-        ),
-        .init(
-            id: "tag",
-            displayName: "Psychic Tag (Chase & Survival Points)",
-            badge: "PSYCHIC TAG",
-            summary: "Chase with a tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts)."
+            summary: "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders. Seekers can look like Censors."
         ),
         .init(
             id: "figment_hunt",
@@ -399,19 +391,13 @@ public enum PsyCoopCatalog {
             id: "king_of_the_mind",
             displayName: "King of the Mind (Hold Rotating Psychic Beacon)",
             badge: "KING OF THE MIND",
-            summary: "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). The zone shifts every 30s."
+            summary: "Hold the golden beacon on your own (+10 pts/s), and hit rivals to shove them out. Nobody scores while it's shared, and it moves every 30s."
         ),
         .init(
             id: "mental_race",
             displayName: "Mental Race (5-Checkpoint Circuit Race)",
             badge: "MENTAL RACE",
             summary: "Follow your personal cyan 3D & radar beacons through a 5-checkpoint circuit (+25 pts each, +100 pt finish bonus)."
-        ),
-        .init(
-            id: "infection",
-            displayName: "Censor Infection (Survive the Growing Censor Swarm)",
-            badge: "CENSOR INFECTION",
-            summary: "The Alpha Censor hunts and converts Survivors. Survivors earn +15 pts every 3s and +250 pts if they outlast the round."
         ),
         .init(
             id: "boss_rush",
@@ -421,9 +407,9 @@ public enum PsyCoopCatalog {
         ),
         .init(
             id: "keep_away",
-            displayName: "Psychic Crown (Golden Relic Keep-Away)",
+            displayName: "Psychic Crown (Everyone Chases the Crown)",
             badge: "PSYCHIC CROWN",
-            summary: "Grab the golden relic spawned in the arena and keep it away from rivals (+10 pts/s). Tag the crown holder after their 2.5s shield to steal (+25 pts); first to target score wins!"
+            summary: "Hold the golden crown (+5 pts/s). Touch the holder or knock them out to take it, for 25 pts and more the longer they've had it. First to the target score wins!"
         ),
         .init(
             id: "floor_is_lava",
@@ -444,16 +430,10 @@ public enum PsyCoopCatalog {
             summary: "Pass the ticking Psychic Bomb before its shrinking fuse detonates (+20 pts/pass)! Detonation eliminates the holder; last standing wins (+150 pts)!"
         ),
         .init(
-            id: "bounty_hunt",
-            displayName: "Psychic Bounty Hunt (Most Wanted PvP)",
-            badge: "BOUNTY HUNT",
-            summary: "Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; survive as Most Wanted (+5 pts/5s) or claim bounties - first to target score wins!"
-        ),
-        .init(
             id: "battle_royale",
             displayName: "Psychic Battle Royale (Sky-Drop Survival)",
             badge: "BATTLE ROYALE",
-            summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)!"
+            summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)! Red and blue teams, or a set number of hits, are options."
         ),
         .init(
             id: "capture_brain",
@@ -467,25 +447,18 @@ public enum PsyCoopCatalog {
             badge: "SCAVENGER HUNT",
             summary: "Everyone gets the same list of 16 items across eight maps around camp and Asylum Grounds. Finding one doesn't take it from anyone else, and the first with all of them wins."
         ),
-        .init(
-            id: "dodgeball",
-            displayName: "Psi-Ball Dodgeball (Three Hits and You're Out)",
-            badge: "DODGEBALL",
-            summary: "Hit the others with PSI Blasts and punches. Three hits and you're out, and the last team standing wins."
-        ),
     ]
 
     public static let timedModes: Set<String> = [
-        "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
-        "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
-        "bounty_hunt", "battle_royale", "capture_brain", "dodgeball",
+        "hide_and_seek", "figment_hunt", "king_of_the_mind",
+        "mental_race", "keep_away", "floor_is_lava", "freeze_tag",
+        "battle_royale", "capture_brain",
     ]
-    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"]
+    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away"]
 
     // The game clamps these modes' round length and score goal to its own limits.
     static func roundLimits(_ mode: String) -> (Int, Int) {
         switch mode {
-        case "bounty_hunt": return (45, 360)
         case "battle_royale": return (60, 360)
         case "capture_brain": return (60, 600)
         default: return (30, 600)
@@ -495,15 +468,13 @@ public enum PsyCoopCatalog {
     static func scoreLimits(_ mode: String) -> (Int, Int) {
         switch mode {
         case "figment_hunt": return (50, 1000)
-        case "bounty_hunt": return (100, 1000)
         default: return (50, 500)
         }
     }
 
-    public static func modeRulesPreview(_ mode: String, round: Int, score: Int, hiding: Int, shield: Int) -> String {
+    public static func modeRulesPreview(_ mode: String, round: Int, score: Int, hiding: Int) -> String {
         var details: [String] = []
         if mode == "hide_and_seek" { details.append("\(min(120, max(5, hiding)))s to hide") }
-        if mode == "tag" { details.append("\(min(10, max(1, shield)))s tag-back shield") }
         if timedModes.contains(mode) {
             let (low, high) = roundLimits(mode)
             let seconds = min(high, max(low, round))
@@ -1502,7 +1473,6 @@ public enum GameLauncher {
         env["PSYCOOP_CAUGHT_SEEKERS"] = config.caughtJoinSeekers ? "1" : "0"
         env["PSYCOOP_INITIAL_SEEKERS"] = String(max(1, min(3, config.initialSeekers)))
         env["PSYCOOP_SEEKER_MAP"] = cleanEnv(config.seekerStartMap.isEmpty ? "CAMA" : config.seekerStartMap, maxLen: 16)
-        env["PSYCOOP_TAG_SHIELD"] = String(max(1, min(10, config.tagShieldSec)))
         env["PSYCOOP_SCORE_GOAL"] = String(max(50, min(1000, config.scoreGoal)))
         env["PSYCOOP_PLAYER_COLLISION"] = config.playerCollision ? "1" : "0"
         env["PSYCOOP_FRIENDLY_FIRE"] = config.friendlyFire ? "1" : "0"

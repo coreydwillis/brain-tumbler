@@ -9,9 +9,9 @@ name = Whispering Rock 24/7
 host_name = Server
 ; Optional lobby password
 password =
-; Starting mode: coop, freeroam, hide_and_seek, tag, figment_hunt, king_of_the_mind, mental_race,
-; infection, boss_rush, floor_is_lava, freeze_tag, hot_potato, bounty_hunt, battle_royale,
-; capture_brain, scavenger_hunt, dodgeball
+; Starting mode: coop, freeroam, hide_and_seek, figment_hunt, king_of_the_mind, mental_race,
+; boss_rush, keep_away, floor_is_lava, freeze_tag, hot_potato, battle_royale, capture_brain,
+; scavenger_hunt
 ; Party modes rotate between rounds by themselves; send /playlist off (or on, or chaos) to change that.
 gamemode = freeroam
 ; Show in the public online list
