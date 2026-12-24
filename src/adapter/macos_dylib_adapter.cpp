@@ -947,8 +947,9 @@ static void hide_macos_pads_from_game() {
                    in_segment("__TEXT", *entry);
         },
         [] { return overlay_mouse().capturing(); });
-    write_log_line(count > 0 ? "[psycoopdx] Panels hide controller presses from the game (" + std::to_string(count) + " of 6)"
-                             : std::string("[psycoopdx] WARN: the game also gets controller presses made in panels"));
+    write_log_line(count == 6 ? std::string("[psycoopdx] Panels hide controller presses from the game")
+                              : "[psycoopdx] WARN: the game can also get controller presses made in panels (" +
+                                    std::to_string(count) + " of 6 ways hidden)");
 }
 
 // Controllers, through the SDL 2 built into the game. Its own functions are found by name, and only
@@ -997,7 +998,6 @@ static std::uint32_t read_macos_pads() {
     if (pad && !sdl.attached(pad)) {
         sdl.close(pad);
         pad = nullptr;
-        Sdl2PadHider::get().set_both_sticks(false);
     }
     const auto now = std::chrono::steady_clock::now();
     if (!pad && now >= next_look) {
@@ -1013,9 +1013,7 @@ static std::uint32_t read_macos_pads() {
     for (const auto& [index, bit] : kButtons) {
         if (sdl.button(pad, index)) out |= bit;
     }
-    const bool both_sticks = sdl.button(pad, 7) && sdl.button(pad, 8); // SDL's left and right stick buttons
-    if (both_sticks) out |= kPadSticks;
-    Sdl2PadHider::get().set_both_sticks(both_sticks);
+    if (sdl.button(pad, 7) && sdl.button(pad, 8)) out |= kPadSticks; // SDL's left and right stick buttons
     return out;
 }
 

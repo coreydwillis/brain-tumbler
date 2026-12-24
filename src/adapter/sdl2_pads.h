@@ -41,13 +41,29 @@ inline void** sdl2_table_entry(const void* function) {
     return reinterpret_cast<void**>(reinterpret_cast<std::uintptr_t>(code) + kNext + static_cast<std::intptr_t>(offset));
 }
 
-// One SDL 2 event. Returns whether to hide it. Letting go always gets through. `both_sticks` hides
-// the press that completes the quick menu's shortcut, before the menu is open.
-inline bool filter_sdl2_pad_event(bool hide, const std::uint8_t* event, bool both_sticks = false) {
+// Follows the stick buttons in the events, to find the press that completes the quick menu's
+// shortcut. The game gets that event before the menu can open.
+struct StickPresses {
+    std::array<std::uint8_t, 4> controller{};
+    unsigned held = 0;
+
+    // Returns whether both are in after a press
+    bool completes(std::uint32_t type, const std::uint8_t* event) {
+        if ((type != 0x651 && type != 0x652) || (event[12] != 7 && event[12] != 8)) return false;
+        if (std::memcmp(controller.data(), event + 8, controller.size()) != 0) held = 0;
+        std::memcpy(controller.data(), event + 8, controller.size());
+        const unsigned bit = event[12] == 7 ? 1u : 2u;
+        held = type == 0x651 ? held | bit : held & ~bit;
+        return type == 0x651 && held == 3u;
+    }
+};
+
+// One SDL 2 event. Returns whether to hide it. Letting go always gets through.
+inline bool filter_sdl2_pad_event(bool hide, const std::uint8_t* event, StickPresses& sticks) {
     std::uint32_t type = 0;
     std::memcpy(&type, event, sizeof(type));
     // After the type come a time and the controller, 4 bytes each, then the axis, hat or button
-    if (type == 0x651 && both_sticks && (event[12] == 7 || event[12] == 8)) return true;
+    if (sticks.completes(type, event)) return true;
     if (!hide) return false;
     std::int16_t value = 0;
     std::memcpy(&value, event + 16, sizeof(value));
@@ -99,9 +115,6 @@ public:
     // What the controller really holds, for the panels. Null for a function that wasn't replaced.
     const Sdl2PadFunctions& real() const { return real_; }
 
-    // Whether both sticks are pressed in on the controller the panels read
-    void set_both_sticks(bool in) { both_sticks_ = in; }
-
     static Sdl2PadHider& get() {
         static Sdl2PadHider hider;
         return hider;
@@ -132,7 +145,7 @@ private:
         auto& self = get();
         int found = self.real_.poll_event(event);
         while (found && event &&
-               filter_sdl2_pad_event(hiding(), static_cast<const std::uint8_t*>(event), self.both_sticks_)) {
+               filter_sdl2_pad_event(hiding(), static_cast<const std::uint8_t*>(event), self.sticks_)) {
             found = self.real_.poll_event(event);
         }
         return found;
@@ -170,7 +183,7 @@ private:
 
     Sdl2PadFunctions real_;
     bool (*hiding_)() = nullptr;
-    bool both_sticks_ = false;
+    StickPresses sticks_;
     std::array<Pad, 8> pads_{};
     std::size_t next_ = 0;
 };

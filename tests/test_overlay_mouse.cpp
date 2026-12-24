@@ -716,11 +716,22 @@ void test_sdl2_pads() {
     g_sdl.panel = false;
     add(0x651, 0, 1);
     PSY_CHECK(next_type() == 0x651u);
-    hider.set_both_sticks(true);
+    // The second stick's press is hidden the moment it comes, and works again after either is let go
+    const auto next_button = [&] {
+        std::uint8_t event[56] = {};
+        return poll(event) ? static_cast<int>(event[12]) : -1;
+    };
+    add(0x651, 7, 1);
     add(0x651, 8, 1);
     add(0x651, 1, 1);
-    PSY_CHECK(next_type() == 0x651u && next_type() == 0u);
-    hider.set_both_sticks(false);
+    for (const int button : {7, 1, -1}) PSY_CHECK(next_button() == button);
+    add(0x652, 7, 0);
+    add(0x652, 8, 0);
+    add(0x651, 8, 1);
+    for (const int button : {7, 8, 8, -1}) PSY_CHECK(next_button() == button);
+    add(0x651, 7, 1);
+    g_sdl.events.back()[8] = 1; // on another controller
+    PSY_CHECK(next_button() == 7);
 }
 
 int main() {
