@@ -11,6 +11,9 @@
 - If you are connecting to a self-hosted PsyNet 2 server instead of the community directory, check **PsyNet Server** in the game's Options and verify the server address (`hostname:27779`). You can also test reachability with [`check_psynet.py`](https://github.com/coreydwillis/psynet-server/blob/main/scripts/check_psynet.py).
 - If direct connections fail behind a strict router, turn on **Keep My IP Private** in the game's Options. It's on by default, and sends online games through the PsyNet server.
 
+## "Too Many Players on Your Internet Connection Are in This Room"
+PsyNet lets 8 players from one internet connection join a room (4 on servers older than 2.3.1, where the game only says the connection timed out). When someone leaves, their place opens after a few seconds. If you're all in the same building, play on the local network instead: the Host picks **My Network Only** under **Who Can Join**.
+
 ## Local Games Don't Appear in "Join a Game"
 - At the left door, **Join a Game**, choose **Local Servers**.
 - Make sure both machines are on the same local network/subnet (not isolated guest Wi-Fi).

@@ -1249,6 +1249,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
+    room_busy_ = false;
     if (!psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_)) {
         stop();
         return false;
@@ -1391,6 +1392,7 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
+    room_busy_ = false;
 
     send_handshake_hello();
     return true;
@@ -1465,6 +1467,7 @@ void CoopNetworkManager::stop() {
     pending_mid_round_notice_ = false;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
+    room_busy_ = false;
     peer_chat_window_start_sec_.fill(0.0);
     peer_chat_window_count_.fill(0);
     peer_ping_window_start_sec_.fill(0.0);
@@ -1847,9 +1850,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         } else {
             initial_connect_elapsed_sec_ += dt;
             if (initial_connect_elapsed_sec_ >= initial_connect_timeout_sec_) {
-                last_disconnect_reason_ = "Connection timed out (host unreachable)";
-                cleanup_to_main_menu(adapter,
-                                     "[psycoopdx] Connection timed out - host unreachable",
+                last_disconnect_reason_ = room_busy_ ? "Too many players on your internet connection are in this room"
+                                                     : "Connection timed out (host unreachable)";
+                cleanup_to_main_menu(adapter, "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
                                      "AlertDefault");
                 return;
             }
@@ -4869,6 +4872,12 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
             relay_notfound_warned_ = true;
             adapter.show_hud_message("[psycoopdx] Waiting for PsyNet room " + relay_room_code_ + " to return...");
         }
+    } else if (cmd == "ROOM_BUSY" && role_ == NetworkRole::Client && !connected_) {
+        // A place opens a few seconds after one of them leaves, so keep asking
+        if (!room_busy_) {
+            adapter.show_hud_message("[psycoopdx] This room is full for your internet connection. Waiting for a place...");
+        }
+        room_busy_ = true;
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         relay_registered_ = false;   // the code is someone else's now, so nothing may invite to it
         if (took_over_ && takeover_wait_sec_ < kTakeoverRegisterSec) return;   // the last host's room hasn't expired yet
@@ -5371,6 +5380,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             host_reconnecting_ = false;
             following_host_ = false;
             relay_notfound_warned_ = false;
+            room_busy_ = false;
             host_reconnect_elapsed_sec_ = 0.0f;
             last_disconnect_reason_.clear();
             peer_last_heard_sec_[0] = elapsed_sec_;

@@ -1275,6 +1275,47 @@ int main() {
                 assert(nf_cli.last_disconnect_reason().find("PsyNet room not found") != std::string::npos);
             }
 
+            // PsyNet lets a limited number of players from one address into a room. The next one waits
+            // for a place, joins when somebody has left, and is told why when nobody does.
+            {
+                CoopNetworkManager busy_host, waits;
+                MockAdapter busy_host_ad, waits_ad;
+                busy_host.set_lan_broadcast_enabled(false);
+                busy_host.configure_relay("127.0.0.1", relay.local_port(), "BUSY-1");
+                assert(busy_host.start_host(0, "Host"));
+                const auto run = [&](CoopNetworkManager& guest, MockAdapter& ad, int ticks, float dt, auto done) {
+                    for (int i = 0; i < ticks && !done(); ++i) {
+                        relay.poll_once();
+                        busy_host.tick(busy_host_ad, 0.02f);
+                        guest.tick(ad, dt);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    }
+                };
+                run(waits, waits_ad, 50, 0.02f, [] { return false; });   // the room opens
+                UdpTransport others;
+                assert(others.bind(0));
+                const auto fill = [&] {
+                    for (std::size_t i = 0; i < PsyCoopRelayServer::kMaxRoutesPerIpPerRoom; ++i) {
+                        const std::string open = std::string("PSY2Q\x06") + "BUSY-1" + std::string(16, static_cast<char>('a' + i));
+                        others.send_to(Endpoint{"127.0.0.1", relay.local_port()}, {open.begin(), open.end()});
+                        relay.poll_once();
+                    }
+                };
+                fill();
+                assert(waits.start_client_via_relay("127.0.0.1", relay.local_port(), "BUSY-1", "Fifth"));
+                run(waits, waits_ad, 200, 0.5f, [&] { return waits.role() == NetworkRole::Disconnected; });
+                assert(waits.role() == NetworkRole::Disconnected);
+                assert(waits.last_disconnect_reason().find("your internet connection") != std::string::npos);
+
+                relay.set_route_quiet_time(std::chrono::milliseconds(300));
+                fill();
+                assert(waits.start_client_via_relay("127.0.0.1", relay.local_port(), "BUSY-1", "Fifth"));
+                run(waits, waits_ad, 2000, 0.02f, [&] { return waits.is_connected(); });
+                assert(waits.is_connected());
+                waits.stop();
+                busy_host.stop();
+            }
+
             // 5. v0.9.720: Initial client connect timeout cleanly disconnects unreachable host
             {
                 CoopNetworkManager to_cli;
