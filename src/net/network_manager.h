@@ -342,6 +342,8 @@ public:
     bool shared_healing() const;
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
+    // Boss Rush always plays the levels' own scenes, because they bring in the bosses and start the fights
+    bool scenes_play() const;
     bool photo_mode() const { return photo_mode_; }
     void set_photo_mode(bool enabled, EngineAdapter* adapter = nullptr);
     bool show_radar() const { return show_radar_; }
@@ -448,6 +450,7 @@ private:
     float story_wait_sec_ = 0.0f;
     std::string last_played_level_;      // the last level that wasn't a menu
     bool keep_cutscenes_ = true;
+    bool scenes_sent_ = true;            // what the game was last told
     bool unlock_all_powers_ = false;
     bool unlock_all_items_ = false;
     bool player_collision_ = false;
