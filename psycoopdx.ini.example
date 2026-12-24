@@ -17,9 +17,9 @@ name = Raz
 ; Starting playable character (all 100 supported: raz, lili, dogen, sasha, milla, ford, oleander, boyd, bobby, censor, loboto, etc.)
 character = raz
 
-; Default gamemode (host only, all 18 supported): freeroam | coop | hide_and_seek | tag | figment_hunt |
-;   king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag |
-;   hot_potato | bounty_hunt | battle_royale | capture_brain | scavenger_hunt | dodgeball
+; Default gamemode (host only, all 14 supported): freeroam | coop | hide_and_seek | figment_hunt |
+;   king_of_the_mind | mental_race | boss_rush | keep_away | floor_is_lava | freeze_tag |
+;   hot_potato | battle_royale | capture_brain | scavenger_hunt
 gamemode = freeroam
 
 ; A setting of one mode, as /modeset has it, with modeset_ in front (host only). docs/multiplayer-modes.md lists them

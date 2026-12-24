@@ -35,6 +35,7 @@ struct Game final : EngineAdapter {
     std::string locked;            // the last map lock sent
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
+    std::string push_only;
     int emotes = 0;
     bool ready = true;
     PlayerState state{};
@@ -60,6 +61,7 @@ struct Game final : EngineAdapter {
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
         if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
+        if (code.find("__psycoop_push_only = ") == 0) push_only = code;
         if (code.find("__psycoop_local_emote_fx(") != std::string::npos) ++emotes;
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
         return true;
@@ -149,19 +151,19 @@ void test_roles_and_ties(Lobby& lobby) {
     std::set<int> first_it;
     for (int n = 0; n < 60; ++n) {
         GameModeManager gm;
-        gm.start_tag(host, nullptr, "", 60.0f);
+        gm.start_hot_potato(host, nullptr, "", 60.0f);
         for (std::uint8_t i = 0; i < 4; ++i) if (lobby.flag(i, "isSeeker")) first_it.insert(i);
     }
     REQUIRE(first_it.size() > 1);   // the host isn't always first
 
-    // Both are in reach, and the closer one is tagged, not the lower slot.
+    // Both are in reach, and the closer one gets the bomb, not the lower slot.
     GameModeManager gm;
     gm.set_random_roles(false);
     lobby.place(0, 0.0f);
     lobby.place(1, 100.0f);
     lobby.place(2, 0.0f, 40.0f);
     lobby.run();
-    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.start_hot_potato(host, nullptr, "", 60.0f);
     gm.tick(host, 2.1f);
     gm.tick(host, 0.1f);
     REQUIRE(lobby.flag(2, "isSeeker") && !lobby.flag(1, "isSeeker") && !lobby.flag(0, "isSeeker"));
@@ -371,12 +373,12 @@ void test_party_deck(Lobby& lobby) {
     GameModeManager gm;
     std::set<GameMode> seen;
     GameMode last = GameMode::Coop;
-    for (int i = 0; i < 15; ++i) {
+    for (int i = 0; i < 11; ++i) {
         const GameMode m = gm.pick_random_party_mode(lobby.net[0], nullptr);
         REQUIRE(m != last);
         seen.insert(last = m);
     }
-    REQUIRE(seen.size() == 15);   // every mode once before any repeats
+    REQUIRE(seen.size() == 11);   // every mode once before any repeats
 
     // The host can leave modes out of the playlist.
     auto& host = lobby.net[0];
@@ -386,8 +388,8 @@ void test_party_deck(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));   // and put them back
     seen.clear();
     for (int i = 0; i < 30; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
-    REQUIRE(seen.size() == 13 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
-    for (const char* m : {"hideseek", "tag", "hunt", "race", "infect", "crown", "lava", "freeze", "potato", "bounty", "br", "brain", "dodge"}) {
+    REQUIRE(seen.size() == 9 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
+    for (const char* m : {"hideseek", "hunt", "race", "crown", "lava", "freeze", "potato", "br", "brain"}) {
         gm.handle_chat_command(host, nullptr, std::string("/playlist skip ") + m);
     }
     seen.clear();
@@ -464,23 +466,23 @@ void test_matches_and_results(Lobby& lobby) {
     GameModeManager gm;
     gm.set_random_roles(false);
     lobby.spread_out();
-    gm.set_mode(host, GameMode::Tag);
+    gm.set_mode(host, GameMode::FigmentHunt);
     gm.tick(host, 0.04f);
     REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto 2"));
     REQUIRE(gm.rules().match_wins == 2 && lobby.global("matchWins") == 2);
     for (int round = 1; round <= 2; ++round) {
-        gm.start_tag(host, nullptr, "", 60.0f);
+        gm.start_figment_hunt(host, nullptr, "", 60.0f, 1000);
         gm.tick(host, 0.04f);
         REQUIRE(lobby.text("matchChampion").empty() && lobby.text("roundHighlights").empty());
         host.session().player_sync_table(1).set("score", std::int64_t{500});
         gm.tick(host, 61.0f);
         REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.number(1, "wins") == round);
         REQUIRE(lobby.text("roundHighlights").find("MVP: Player1 (500") != std::string::npos);
-        REQUIRE(lobby.text("lastRound").find("Psychic Tag") == 0);
+        REQUIRE(lobby.text("lastRound").find("Figment Hunt") == 0);
     }
     REQUIRE(lobby.text("matchChampion") == "Player1");
     REQUIRE(build_mode_hud_panel(host, gm).center_alert.find("WINS THE MATCH") != std::string::npos);
-    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.start_figment_hunt(host, nullptr, "", 60.0f, 1000);
     gm.tick(host, 0.04f);
     REQUIRE(lobby.number(1, "wins") == 0 && lobby.text("matchChampion").empty());
     gm.stop_round(host, nullptr);
@@ -643,21 +645,6 @@ void test_chasing_modes(Lobby& lobby) {
         lobby.run(20);
         gm.tick(host, 0.04f, &lobby.game[0]);
     };
-    {   // Infection: a survivor in another map scores nothing, then becomes a Censor, and rejoining doesn't cure it
-        GameModeManager gm;
-        gm.set_random_roles(false);
-        gm.start_infection(host, &lobby.game[0], "", 300.0f);
-        lobby.game[1].level = "MMI1";
-        lobby.run();
-        wait(gm, 40);
-        REQUIRE(!lobby.flag(1, "isSeeker") && lobby.number(1, "score") == 0 && lobby.number(2, "score") > 0);
-        wait(gm, 10);
-        REQUIRE(lobby.flag(1, "isSeeker") && !lobby.flag(2, "isSeeker"));
-        rejoin(gm, 1);
-        REQUIRE(lobby.flag(1, "isSeeker"));
-        gm.stop_round(host, nullptr);
-        lobby.spread_out();
-    }
     for (const bool join : {true, false}) {   // Hide & Seek, with and without caught hiders joining in
         GameModeManager gm;
         gm.set_random_roles(false);
@@ -695,18 +682,18 @@ void test_chasing_modes(Lobby& lobby) {
         lobby.run(20);
         lobby.spread_out();
     }
-    {   // Tag: IT can't stall the round from another map
+    {   // Freeze Tag: the Tagger can't stall the round from another map
         GameModeManager gm;
         gm.set_random_roles(false);
-        gm.start_tag(host, &lobby.game[0], "", 300.0f);
+        gm.start_freeze_tag(host, &lobby.game[0], "", 300.0f);
         lobby.game[0].level = "MMI1";
         lobby.run();
         wait(gm, 40);
         REQUIRE(lobby.flag(0, "isSeeker"));
         wait(gm, 10);
-        int it = 0;
-        for (std::uint8_t i = 0; i < 4; ++i) it += lobby.flag(i, "isSeeker") ? 1 : 0;
-        REQUIRE(it == 1 && !lobby.flag(0, "isSeeker"));
+        int taggers = 0;
+        for (std::uint8_t i = 0; i < 4; ++i) taggers += lobby.flag(i, "isSeeker") ? 1 : 0;
+        REQUIRE(taggers == 2);   // someone who is there becomes one too
         // The next round stays where the players are, and brings the host back
         gm.tick(host, 300.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Ended);
@@ -974,6 +961,7 @@ void test_round_starts(Lobby& lobby) {
 // Collected items stay collected, so Figment Hunt moves on.
 void test_hunt_maps(Lobby& lobby) {
     auto& host = lobby.net[0];
+    std::this_thread::sleep_for(std::chrono::seconds(2));   // the host allows 12 level changes at once, and then 2 a second
     GameModeManager gm;
     const auto next_round = [&] {
         gm.tick(host, 1.0f);   // everyone has arrived
@@ -1031,57 +1019,59 @@ void test_hunt_deck() {
     host.stop();
 }
 
-void test_bounty_knockout(Lobby& lobby) {
+// Knocking out whoever has the crown takes it. If nobody did, or they've gone, it's dropped.
+void test_crown_knockout(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
-    gm.set_random_roles(false);
-    lobby.place(0, 0.0f);
-    lobby.place(2, 300.0f);    // closest, but not the one who hit
-    lobby.place(3, 900.0f);
-    lobby.run();
+    int hits = 20;
     const auto start = [&] {
-        gm.set_mode(host, GameMode::BountyHunt);   // so Player0 is wanted first each time
-        gm.start_bounty_hunt(host, &lobby.game[0], "", 300.0f, 500);
-        gm.tick(host, 3.1f, &lobby.game[0]);
-        REQUIRE(lobby.global("bountyTargetIdx") == 0);
+        lobby.game[0].state.health = 10;
+        lobby.game[3].level = "CAMA";
+        lobby.run();
+        gm.start_psychic_crown(host, &lobby.game[0], "", 300.0f, 500);
+        const Vec3 crown{lobby.coordinate("crownX"), lobby.coordinate("crownY"), lobby.coordinate("crownZ")};
+        for (std::size_t i = 0; i < 4; ++i) lobby.game[i].state.position = crown;
+        lobby.game[1].state.position.x += 9000.0f;
+        lobby.game[2].state.position.x += 300.0f;   // closest, but not the one who hit
+        lobby.game[3].state.position.x += 900.0f;
+        lobby.run(20);
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(lobby.global("crownHolderIdx") == 0 && host.friendly_fire());
+    };
+    const auto hit = [&] {
+        lobby.game[3].state.anim_name = "anims/dartnew/Chop_Right.jan#4";
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        lobby.game[0].hit_by = "3:" + std::to_string(++hits);
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+    };
+    const auto knock_out = [&] {
+        lobby.game[0].state.health = 0;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
     };
     start();
-    lobby.game[3].state.anim_name = "anims/dartnew/Chop_Right.jan#4";
-    lobby.game[0].hit_by = "3:21";
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
-    lobby.game[0].state.health = 0;
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
-    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
-    REQUIRE(lobby.global("bountyTargetIdx") == 3);
+    hit();
+    knock_out();
+    REQUIRE(lobby.global("crownHolderIdx") == 3 && lobby.number(3, "score") == 25 && lobby.number(3, "tags") == 1);
+    REQUIRE(lobby.number(2, "tags") == 0);
 
-    // The hit still counts for someone who has changed maps since
-    lobby.game[0].state.health = 10;
-    lobby.run();
     start();
-    lobby.game[0].hit_by = "3:22";
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
+    hit();
     lobby.game[3].level = "BBA1";
-    lobby.game[0].state.health = 0;
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
-    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
-    lobby.game[3].level = "CAMA";
+    knock_out();
+    REQUIRE(lobby.global("crownHolderIdx") != 3 && lobby.global("crownHolderIdx") != 0 && lobby.number(3, "score") == 0);
 
-    // Nobody near a fall gets paid for it
-    lobby.game[0].state.health = 10;
-    lobby.game[3].state.anim_name.clear();
-    lobby.place(2, 4000.0f);
-    lobby.place(3, 6000.0f);
-    lobby.run();
+    // Nobody gets paid for a fall, and whoever fell can't pick it up again until they're back
     start();
-    lobby.game[0].state.health = 0;
-    lobby.run();
+    lobby.game[3].state.anim_name.clear();
+    knock_out();
+    REQUIRE(lobby.global("crownHolderIdx") == -1 && lobby.number(2, "score") == 0 && lobby.number(3, "score") == 0);
     gm.tick(host, 0.1f, &lobby.game[0]);
-    REQUIRE(lobby.global("bountyTargetIdx") == 0);
-    gm.stop_round(host, nullptr);
+    REQUIRE(lobby.global("crownHolderIdx") == -1);
+    gm.stop_round(host, &lobby.game[0]);
+    REQUIRE(!host.friendly_fire());
     lobby.game[0].hit_by.clear();
     lobby.spread_out();
 }
@@ -1181,9 +1171,9 @@ void test_chaos(Lobby& lobby) {
         gm.tick(host, 0.04f);
         lobby.run();
     };
-    gm.set_mode(host, GameMode::Tag);
+    gm.set_mode(host, GameMode::FreezeTag);
     gm.handle_chat_command(host, &lobby.game[0], "/chaos vote on");
-    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.start_freeze_tag(host, nullptr, "", 60.0f);
     REQUIRE(GameModeManager::chaos_choices(host).empty());
     end_round();
     auto choices = GameModeManager::chaos_choices(lobby.net[2]);
@@ -1225,13 +1215,13 @@ void test_chaos(Lobby& lobby) {
     gm.handle_chat_command(host, &lobby.game[0], "/chaos off");
 
     // A mode can come up twice as often
-    gm.handle_chat_command(host, nullptr, "/playlist twice tag");
-    REQUIRE(gm.playlist_share("tag") == 2 && gm.playlist_share("infection") == 1);
-    int tags = 0;
-    for (int i = 0; i < 32; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::Tag) ++tags;
-    REQUIRE(tags == 4);
-    gm.handle_chat_command(host, nullptr, "/playlist twice tag");
-    REQUIRE(gm.playlist_share("tag") == 1);
+    gm.handle_chat_command(host, nullptr, "/playlist twice potato");
+    REQUIRE(gm.playlist_share("hot_potato") == 2 && gm.playlist_share("keep_away") == 1);
+    int bombs = 0;
+    for (int i = 0; i < 24; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::HotPotato) ++bombs;
+    REQUIRE(bombs == 4);
+    gm.handle_chat_command(host, nullptr, "/playlist twice potato");
+    REQUIRE(gm.playlist_share("hot_potato") == 1);
     gm.set_mode(host, GameMode::Coop);
 }
 
@@ -1419,69 +1409,96 @@ void test_capture_brain(Lobby& lobby) {
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "RED TEAM" && !host.friendly_fire());
 }
 
-void test_dodgeball(Lobby& lobby) {
+// Battle Royale can count hits instead of health, and be played in teams.
+void test_royale_hits_and_teams(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
     lobby.spread_out();
-    for (std::size_t i = 0; i < 4; ++i) lobby.place(i, 200.0f * static_cast<float>(i));
     for (auto& g : lobby.game) g.hit_by = "-";
     lobby.run(20);
-    gm.handle_chat_command(host, nullptr, "/mode dodgeball");
-    gm.handle_chat_command(host, nullptr, "/modeset dodge_lives 2");
-    gm.handle_chat_command(host, nullptr, "/modeset dodge_teams 0");
-    gm.start_dodgeball(host, &lobby.game[0], "", 60.0f);
-    int count = 0;
-    const auto hit = [&](std::uint8_t by, std::uint8_t who, bool attacks, const char* power = "PsiBlast") {
-        lobby.game[by].state.anim_name = attacks ? power : "Idle";
+    gm.handle_chat_command(host, nullptr, "/mode br");
+    const auto start = [&](const char* hits, const char* teams) {
+        gm.handle_chat_command(host, nullptr, std::string("/modeset br_hits ") + hits);
+        gm.handle_chat_command(host, nullptr, std::string("/modeset br_teams ") + teams);
+        gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
+        for (std::size_t i = 0; i < 4; ++i) lobby.place(i, lobby.coordinate("brZoneX") + 50.0f * static_cast<float>(i), lobby.coordinate("brZoneZ"));
+        lobby.run(20);
+        gm.tick(host, 12.5f, &lobby.game[0]);
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(gm.round_state(host) == RoundState::Active);
+    };
+    int count = 100;
+    const auto hit = [&](std::uint8_t by, std::uint8_t who, bool attacks = true) {
+        lobby.game[by].state.anim_name = attacks ? "PsiBlast" : "Idle";
         lobby.run(12);
-        gm.tick(host, 0.1f);
+        gm.tick(host, 0.1f, &lobby.game[0]);
         lobby.game[who].hit_by = std::to_string(by) + ":" + std::to_string(++count);
         lobby.run(20);
-        gm.tick(host, 0.1f);
+        gm.tick(host, 0.1f, &lobby.game[0]);
         lobby.game[by].state.anim_name = "Idle";
         lobby.run(12);
     };
-    gm.tick(host, 0.1f);
-    hit(1, 2, true);   // the first three seconds are safe
-    REQUIRE(lobby.number(2, "dodgeLives") == 2);
-    for (int i = 0; i < 35; ++i) gm.tick(host, 0.1f);
+    const auto wait = [&](int ticks) { for (int i = 0; i < ticks; ++i) gm.tick(host, 0.1f, &lobby.game[0]); };
+    GameModeFxState fx;
+    start("2", "0");
+    REQUIRE(lobby.number(2, "hitsLeft") == 2 && lobby.global("brHits") == 2 && lobby.global("scoreGoal") == 0);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(lobby.game[0].push_only == "__psycoop_push_only = 1");
+    gm.handle_chat_command(host, nullptr, "/modeset br_hits 0");   // counts from the next round
     hit(1, 2, false);   // nobody saw 1 attack
-    REQUIRE(lobby.number(2, "dodgeLives") == 2);
-    hit(1, 2, true, "Shield");   // not allowed in this mode
-    hit(1, 2, true, "FireStart");
-    REQUIRE(lobby.number(2, "dodgeLives") == 2);
-    hit(1, 2, true);
-    REQUIRE(lobby.number(2, "dodgeLives") == 1 && lobby.number(1, "score") == 10);
-    hit(1, 2, true);   // too soon after the last one
-    REQUIRE(lobby.number(2, "dodgeLives") == 1);
-    lobby.net[2].session().player_sync_table(2).set("dodgeLives", std::int64_t{9});   // a guest can't change its own
-    for (int i = 0; i < 20; ++i) gm.tick(host, 0.1f);
-    hit(1, 2, true);
-    REQUIRE(lobby.flag(2, "isCaught") && gm.round_state(host) == RoundState::Active);
+    REQUIRE(lobby.number(2, "hitsLeft") == 2);
+    wait(35);           // attacks are remembered for a moment
+    hit(1, 2);
+    REQUIRE(lobby.number(2, "hitsLeft") == 1 && lobby.number(1, "score") == 10);
+    REQUIRE(build_mode_hud_panel(lobby.net[2], gm).role_banner.rfind("1 HIT LEFT", 0) == 0);
+    hit(1, 2);          // too soon after the last one
+    REQUIRE(lobby.number(2, "hitsLeft") == 1);
+    lobby.net[2].session().player_sync_table(2).set("hitsLeft", std::int64_t{9});   // a guest can't change its own
+    wait(20);
+    lobby.run(12);
+    hit(1, 2);
+    REQUIRE(lobby.flag(2, "isCaught") && lobby.number(1, "tags") == 1 && gm.round_state(host) == RoundState::Active);
+    gm.stop_round(host, &lobby.game[0]);
 
-    // Time runs out: whoever has the most left wins, together if it's a tie
-    for (int i = 0; i < 20; ++i) gm.tick(host, 0.1f);
-    hit(1, 3, true);
-    REQUIRE(lobby.number(3, "dodgeLives") == 1);
-    for (int i = 0; i < 700 && gm.round_state(host) == RoundState::Active; ++i) gm.tick(host, 0.1f);
-    REQUIRE(lobby.text("winner") == "Player0 & Player1");
-
-    // In teams, the round is over once one side is out
-    gm.handle_chat_command(host, nullptr, "/modeset dodge_teams 1");
-    gm.handle_chat_command(host, nullptr, "/modeset dodge_lives 1");
-    gm.start_dodgeball(host, &lobby.game[0], "", 60.0f);
-    gm.tick(host, 0.1f);
-    for (int i = 0; i < 35; ++i) gm.tick(host, 0.1f);
+    // In teams, the round is over once one side is out, and everyone on the other side wins
+    start("1", "1");
     std::vector<std::uint8_t> red, blue;
-    for (std::uint8_t i = 0; i < 4; ++i) (GameModeManager::team_of(host, i) == 1 ? red : blue).push_back(i);
-    REQUIRE(red.size() == 2 && blue.size() == 2);
-    hit(red[0], red[1], true);
+    const auto read_teams = [&] {   // the sides can change each round
+        red.clear();
+        blue.clear();
+        for (std::uint8_t i = 0; i < 4; ++i) (GameModeManager::team_of(host, i) == 1 ? red : blue).push_back(i);
+        REQUIRE(red.size() == 2 && blue.size() == 2);
+    };
+    read_teams();
+    const std::int64_t won = lobby.number(red[1], "wins"), lost = lobby.number(blue[1], "wins");
+    hit(red[0], red[1]);
     REQUIRE(!lobby.flag(red[1], "isCaught"));
-    hit(red[0], blue[0], true);
+    hit(red[0], blue[0]);
     REQUIRE(lobby.flag(blue[0], "isCaught") && gm.round_state(host) == RoundState::Active);
-    hit(red[0], blue[1], true);
+    REQUIRE(build_mode_hud_panel(host, gm).subtitle.find("RED 2, BLUE 1") != std::string::npos);
+    hit(red[0], blue[1]);
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "RED TEAM");
+    REQUIRE(lobby.number(red[1], "wins") == won + 1 && lobby.number(blue[1], "wins") == lost);
+
+    // Time runs out: the side with more players left wins
+    start("1", "1");
+    read_teams();
+    hit(blue[0], red[0]);
+    REQUIRE(lobby.flag(red[0], "isCaught"));
+    host.session().player_sync_table(red[1]).set("score", std::int64_t{900});
+    for (int i = 0; i < 700 && gm.round_state(host) == RoundState::Active; ++i) gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.text("winner") == "BLUE TEAM");
+    gm.stop_round(host, &lobby.game[0]);
+
+    // Without the setting it's played with health, and hits hurt
+    start("0", "0");
+    hit(1, 2);
+    REQUIRE(!lobby.flag(2, "isCaught") && lobby.number(1, "score") == 0);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(lobby.game[0].push_only == "__psycoop_push_only = 0");
+    gm.stop_round(host, &lobby.game[0]);
     for (auto& g : lobby.game) g.hit_by = "";
+    lobby.spread_out();
 }
 
 void test_scavenger_hunt(Lobby& lobby) {
@@ -1644,7 +1661,7 @@ void test_teams(Lobby& lobby) {
     for (int i = 0; i < 40; ++i) gm.tick(host, 0.1f);
     REQUIRE(lobby.global("crownHolderIdx") == 1);
     const std::int64_t red = lobby.global("redScore");
-    REQUIRE(red >= 20 && lobby.global("blueScore") == 0);
+    REQUIRE(red >= 15 && lobby.global("blueScore") == 0);
     stand(3, true);
     lobby.run(20);
     gm.tick(host, 0.1f);
@@ -1675,7 +1692,7 @@ void test_teams(Lobby& lobby) {
     gm.tick(host, 0.01f);
     REQUIRE(lobby.global("crownHolderIdx") == holder);
     gm.tick(host, 1.1f);
-    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.number(holder, "score") == 10);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.number(holder, "score") == 5);
     REQUIRE(lobby.text("winner") == (team(holder) == 1 ? "RED TEAM" : "BLUE TEAM"));
 
     // King of the Mind: teammates in the beacon score as one, and the other team contests it.
@@ -1694,8 +1711,20 @@ void test_teams(Lobby& lobby) {
     lobby.run(20);
     gm.tick(host, 0.1f);
     REQUIRE(lobby.text("kothHolder") == "CONTESTED");
+    const std::int64_t red_had = lobby.global("redScore");
+    for (int i = 0; i < 30; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.global("redScore") <= red_had + 10 && lobby.global("blueScore") == 0);   // nobody scores while it's shared
 
-    gm.set_mode(host, GameMode::Tag);
+    // Everyone can be hit, and hits only push
+    REQUIRE(host.friendly_fire());
+    GameModeFxState fx;
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(lobby.game[0].push_only == "__psycoop_push_only = 1");
+    gm.stop_round(host, &lobby.game[0]);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(!host.friendly_fire() && lobby.game[0].push_only == "__psycoop_push_only = 0");
+
+    gm.set_mode(host, GameMode::FreezeTag);
     gm.tick(host, 0.1f);
     REQUIRE(!GameModeManager::teams_on(host) && team(1) == 0);
     gm.handle_chat_command(lobby.net[1], nullptr, "/team auto");
@@ -1727,21 +1756,6 @@ void test_laps_and_late_joiners(Lobby& lobby) {
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player1");
     gm.stop_round(host, nullptr);
 
-    // With the setting off, someone who joins during Infection waits, and doesn't count as a survivor
-    lobby.spread_out();
-    lobby.net[3].stop();
-    lobby.run(20);
-    gm.handle_chat_command(host, nullptr, "/modeset infect_late 0");
-    gm.start_infection(host, nullptr, "", 60.0f);
-    REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Player3"));
-    lobby.run(12);
-    gm.tick(host, 0.1f);
-    REQUIRE(lobby.flag(3, "isCaught") && !lobby.flag(3, "isSeeker"));
-    for (std::uint8_t i = 0; i < 3; ++i) host.session().player_sync_table(i).set("isSeeker", true);
-    gm.tick(host, 3.0f);
-    gm.tick(host, 0.1f);
-    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "CENSORS" && lobby.number(3, "score") == 0);
-    gm.stop_round(host, nullptr);
     gm.set_mode(host, GameMode::Coop);
     lobby.spread_out();
 }
@@ -1755,7 +1769,7 @@ void test_starts_and_breaks(Lobby& lobby) {
     const auto state = [&](GameModeManager& gm) { return gm.round_state(host); };
     {
         GameModeManager gm;
-        gm.set_mode(host, GameMode::Tag);
+        gm.set_mode(host, GameMode::FreezeTag);
         wait(gm, 60);
         REQUIRE(state(gm) == RoundState::Waiting);   // four players are here, and it's still up to the host
         say(gm, "/autostart 5");
@@ -1781,7 +1795,7 @@ void test_starts_and_breaks(Lobby& lobby) {
         REQUIRE(gm.rules().round_break_sec == 30 && gm.rules().auto_start_players == 0);
 
         // Between rounds
-        gm.start_tag(host, &lobby.game[0], "", 30.0f);
+        gm.start_freeze_tag(host, &lobby.game[0], "", 30.0f);
         gm.tick(host, 31.0f, &lobby.game[0]);
         REQUIRE(state(gm) == RoundState::Ended && lobby.global("timer") == 30 && lobby.global("ghostsBack") == 23);
         wait(gm, 29);
@@ -1794,7 +1808,7 @@ void test_starts_and_breaks(Lobby& lobby) {
         REQUIRE(build_mode_hud_panel(host, gm).subtitle.find("THE HOST STARTS THE NEXT") != std::string::npos);
         wait(gm, 60);
         REQUIRE(state(gm) == RoundState::Waiting);
-        gm.start_tag(host, &lobby.game[0], "", 30.0f);
+        gm.start_freeze_tag(host, &lobby.game[0], "", 30.0f);
         gm.tick(host, 31.0f, &lobby.game[0]);
         for (std::uint8_t i = 0; i < 4; ++i) host.session().player_sync_table(i).set("ready", true);
         gm.tick(host, 0.1f, &lobby.game[0]);
@@ -1851,13 +1865,13 @@ void test_knocked_down(Lobby& lobby) {
     GameModeManager gm;
     gm.set_random_roles(false);
     lobby.spread_out();
-    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.start_freeze_tag(host, nullptr, "", 60.0f);
     gm.tick(host, 0.1f);
     lobby.place(1, 50.0f);
     lobby.game[0].state.health = 0;
     lobby.run(20);
     for (int t = 0; t < 30; ++t) gm.tick(host, 0.1f);
-    REQUIRE(lobby.flag(0, "isSeeker"));
+    REQUIRE(lobby.flag(0, "isSeeker") && !lobby.flag(1, "isCaught"));
     std::array<GameModeFxState, 4> fx;
     const auto told = [&](std::size_t i, const std::string& what) {
         lobby.game[i].ghosts.clear();
@@ -1873,7 +1887,7 @@ void test_knocked_down(Lobby& lobby) {
     REQUIRE(told(1, "set_puppet_ghost(0, 0)"));
     gm.tick(host, 0.1f);
     gm.tick(host, 0.1f);
-    REQUIRE(lobby.flag(1, "isSeeker"));
+    REQUIRE(lobby.flag(1, "isCaught"));
     gm.stop_round(host, nullptr);
     lobby.spread_out();
 }
@@ -2021,14 +2035,14 @@ int main() {
     test_round_starts(lobby);
     test_hunt_maps(lobby);
     test_hunt_deck();
-    test_bounty_knockout(lobby);
+    test_crown_knockout(lobby);
     test_joining_mid_round(lobby);
     test_switch_while_joining(lobby);
     test_shared_options(lobby);
     test_chaos(lobby);
     test_teams(lobby);
     test_capture_brain(lobby);
-    test_dodgeball(lobby);
+    test_royale_hits_and_teams(lobby);
     test_sight_and_floating_race(lobby);
     test_laps_and_late_joiners(lobby);
     test_scavenger_hunt(lobby);

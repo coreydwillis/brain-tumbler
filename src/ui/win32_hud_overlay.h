@@ -458,7 +458,6 @@ private:
             return RGB(224, 144, 255);
         }
         if (low.find("low on mental health") != std::string::npos ||
-            low.find("infected") != std::string::npos ||
             low.find("disconnected") != std::string::npos ||
             low.find("host ended") != std::string::npos ||
             low.find("connection lost") != std::string::npos ||
@@ -480,8 +479,6 @@ private:
         if (low.find("win") != std::string::npos ||
             low.find("champion") != std::string::npos ||
             low.find("victory royale") != std::string::npos ||
-            low.find("bounty claimed") != std::string::npos ||
-            low.find("bounty escalation") != std::string::npos ||
             low.find("touchdown!") != std::string::npos ||
             low.find("podium:") != std::string::npos ||
             low.find("all 8 psi powers") != std::string::npos ||

@@ -113,8 +113,8 @@ void test_bad_files(const char* mistakes) {
 
     PSY_CHECK(read_hosting(kHead + "\"room_name\": \" ab c\\u00e9\\ud83d\\ude00\"}", cfg).skipped.empty());
     PSY_CHECK(cfg.server_name == "ab c\xC3\xA9\xF0\x9F\x98\x80");
-    PSY_CHECK(read_hosting(kHead + "\"game_mode\": \"coop\", \"rules\": {\"gravity_pct\": 50}, \"game_mode\": \"tag\", \"rules\": {}}", cfg).skipped.empty());
-    PSY_CHECK(cfg.gamemode == "tag" && cfg.gravity_pct == 100);
+    PSY_CHECK(read_hosting(kHead + "\"game_mode\": \"coop\", \"rules\": {\"gravity_pct\": 50}, \"game_mode\": \"freeze_tag\", \"rules\": {}}", cfg).skipped.empty());
+    PSY_CHECK(cfg.gamemode == "freeze_tag" && cfg.gravity_pct == 100);
     const std::vector<std::string> bad_names{"a\\nb", "a = b", std::string(49, 'a')};
     for (const std::string& name : bad_names) {
         const HostingResult bad = read_hosting(kHead + "\"room_name\": \"" + name + "\"}", cfg);
@@ -134,9 +134,9 @@ void test_dedicated_server() {
 #else
     setenv("PSYCOOP_SERVER_FILE", (dir / "server.ini").string().c_str(), 1);
 #endif
-    setup(kHead + "\"game_mode\": \"tag\", \"rules\": {\"tag_shield_sec\": 5}}");
+    setup(kHead + "\"game_mode\": \"freeze_tag\", \"rules\": {\"hide_time_sec\": 45}}");
     CoopConfig cfg = load_game_config("none.ini");
-    PSY_CHECK(cfg.hosting_error.empty() && cfg.dedicated_server && cfg.gamemode == "tag" && cfg.tag_shield_sec == 5);
+    PSY_CHECK(cfg.hosting_error.empty() && cfg.dedicated_server && cfg.gamemode == "freeze_tag" && cfg.hide_time_sec == 45);
     PSY_CHECK(cfg.server_name == "Mine" && cfg.room_code == "CAMP-1234" && cfg.lobby_password == "pw" && !cfg.relay_host.empty());
     setup(kHead + "\"who_can_join\": \"network\", \"room_name\": \"Theirs\"}");
     cfg = load_game_config("none.ini");

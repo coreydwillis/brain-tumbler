@@ -46,7 +46,6 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     rules.caught_join_seekers = cfg.caught_join_seekers;
     rules.initial_seekers = cfg.initial_seekers;
     rules.seeker_start_map = cfg.seeker_start_map;
-    rules.tag_shield_sec = static_cast<float>(cfg.tag_shield_sec);
     rules.score_goal = cfg.score_goal;
     rules.auto_start_players = cfg.auto_start_players;
     rules.round_break_sec = cfg.round_break_sec;
