@@ -124,7 +124,7 @@ inline CoopConfig normal_rules(const CoopConfig& in_use) {
     normal.gamemode = in_use.gamemode;
     reset_rules(normal, in_use.gamemode);
     // These modes turn friendly fire on for each round and put it back after
-    for (const char* id : {"floor_is_lava", "battle_royale", "capture_brain", "king_of_the_mind"}) {
+    for (const char* id : {"floor_is_lava", "battle_royale", "capture_brain", "king_of_the_mind", "keep_away"}) {
         if (in_use.gamemode == id) normal.friendly_fire = in_use.friendly_fire;
     }
     return normal;

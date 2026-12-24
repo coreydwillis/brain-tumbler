@@ -222,6 +222,20 @@ void test_guest_reads_the_rules() {
     REQUIRE(!room.guest.menu.open);
 }
 
+// Friendly fire that a mode turns on for its rounds isn't something the host changed
+void test_round_friendly_fire() {
+    for (const char* mode : {"lava", "br", "brain", "koth", "crown"}) {
+        Room room;
+        REQUIRE(room.host.gm.handle_chat_command(room.host.net, &room.host.game, std::string("/mode ") + mode));
+        REQUIRE(room.host.gm.start_active_mode_round(room.host.net, &room.host.game));
+        room.run(0.5f);
+        for (int i = 0; i < 15 && !room.guest.net.friendly_fire(); ++i) room.run(1.0f); // Battle Royale waits for the sky drop
+        REQUIRE(room.guest.net.friendly_fire());
+        const CoopConfig cfg = rules_in_use(room.guest.net, room.guest.gm);
+        REQUIRE(normal_rules(cfg).friendly_fire);
+    }
+}
+
 void test_host_choices() {
     Room room;
     room.host.net.set_rules_popup(false, &room.host.game);
@@ -295,6 +309,7 @@ void test_mod_mode() {
 int main() {
     test_text();
     test_guest_reads_the_rules();
+    test_round_friendly_fire();
     test_host_choices();
     test_mod_mode();
     std::puts("game rules: all passed");
