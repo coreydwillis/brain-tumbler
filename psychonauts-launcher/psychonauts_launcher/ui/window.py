@@ -76,9 +76,11 @@ from ..core.updater import (  # noqa: E402
     ReleaseUpdate,
     can_self_install,
     check_for_update,
+    describe_update,
     install_update,
     is_flatpak,
     relaunch_after_update,
+    wants_test_versions,
 )
 from .hosting_page import HostingPage  # noqa: E402
 from .rows import make_combo_row as _make_combo_row  # noqa: E402
@@ -224,6 +226,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         menu = Gio.Menu()
         menu.append("Check for Updates", "win.check-updates")
+        menu.append("Get Test Versions", "win.test-versions")
         menu.append("Reset to Recommended", "win.defaults")
         menu.append("Reset to Game Defaults", "win.game-defaults")
         menu.append("Open Settings Folder", "win.open-config")
@@ -1698,6 +1701,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", cb)
             self.add_action(act)
+        tests = Gio.SimpleAction.new_stateful(
+            "test-versions", None, GLib.Variant.new_boolean(wants_test_versions(self.cfg))
+        )
+        tests.connect("change-state", self._on_test_versions_changed)
+        self.add_action(tests)
 
     def _refresh_binding_rows(self) -> None:
         kb_preset = self.controls.detect_keyboard_preset()
@@ -2565,30 +2573,44 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self._profile_watch_source = GLib.timeout_add_seconds(3, _tick)
 
+    def _on_test_versions_changed(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
+        if self._updating:
+            return
+        action.set_state(value)
+        self.cfg["test_versions"] = value.get_boolean()
+        save_launcher_config(self.cfg)
+        self._pending_update = None
+        self._hide_update()
+        self._check_updates_async(manual=True)
+
     def _check_updates_async(self, *, manual: bool) -> None:
         if self._updating:
             return
+        tests = wants_test_versions(self.cfg)
 
         def worker() -> None:
             try:
-                upd = check_for_update()
+                upd = check_for_update(include_prereleases=tests)
             except Exception as exc:
                 if manual:
                     err_msg = f"Update check failed: {exc}"
                     GLib.idle_add(lambda m=err_msg: (self.toast_overlay.add_toast(Adw.Toast.new(m)), False)[1])
                 return
-            GLib.idle_add(self._on_update_check_result, upd, manual)
+            GLib.idle_add(self._on_update_check_result, upd, manual, tests)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_update_check_result(self, upd: ReleaseUpdate | None, manual: bool) -> bool:
+    def _on_update_check_result(self, upd: ReleaseUpdate | None, manual: bool, tests: bool) -> bool:
+        # An answer from before Get Test Versions was switched, or before an update started, is out of date
+        if self._updating or tests != wants_test_versions(self.cfg):
+            return False
         self._pending_update = upd
         if upd is None:
             self._hide_update()
             if manual:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"{APP_NAME} {VERSION} is up to date."))
             return False
-        self._show_update(f"{APP_NAME} {upd.tag} is available", "Update Now" if can_self_install(upd) else "View Release")
+        self._show_update(describe_update(upd), "Update Now" if can_self_install(upd) else "View Release")
         return False
 
     def _show_update(self, message: str, button: str | None = None) -> bool:

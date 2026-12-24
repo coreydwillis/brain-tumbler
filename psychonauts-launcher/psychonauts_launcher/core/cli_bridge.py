@@ -36,7 +36,7 @@ from .settings import (
     save_launcher_config,
     sync_fixes_from_controls,
 )
-from .updater import ReleaseUpdate, can_self_install, check_for_update, install_update
+from .updater import ReleaseUpdate, can_self_install, check_for_update, install_update, wants_test_versions
 
 
 def _emit(ok: bool, data: Any = None, error: str = "") -> int:
@@ -196,7 +196,7 @@ def _cmd_play(_args: argparse.Namespace) -> Any:
 
 
 def _cmd_check_update(_args: argparse.Namespace) -> Any:
-    upd = check_for_update()
+    upd = check_for_update(include_prereleases=wants_test_versions(load_launcher_config()))
     if upd is None:
         return {"available": False}
     data = upd.to_dict()
