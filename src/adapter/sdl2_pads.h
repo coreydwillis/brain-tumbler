@@ -29,13 +29,15 @@ inline void** sdl2_table_entry(const void* function) {
     // push rbp; mov rbp, rsp; mov rax, [rip + offset]; pop rbp; jmp rax
     static constexpr std::uint8_t kLoad[] = {0x55, 0x48, 0x89, 0xE5, 0x48, 0x8B, 0x05};
     static constexpr std::uint8_t kLoadEnd[] = {0x5D, 0xFF, 0xE0};
-    constexpr std::size_t kNext = sizeof(kJump) + 4; // the offset counts from after itself in both
-    if (std::memcmp(code, kJump, sizeof(kJump)) != 0 &&
-        (std::memcmp(code, kLoad, sizeof(kLoad)) != 0 || std::memcmp(code + kNext, kLoadEnd, sizeof(kLoadEnd)) != 0)) {
+    constexpr std::size_t kOffsetAt = 7;           // bytes, where the offset is in both
+    constexpr std::size_t kNext = kOffsetAt + 4;   // and it counts from after itself
+    static_assert(sizeof(kJump) == kOffsetAt && sizeof(kLoad) == kOffsetAt);
+    if (std::memcmp(code, kJump, kOffsetAt) != 0 &&
+        (std::memcmp(code, kLoad, kOffsetAt) != 0 || std::memcmp(code + kNext, kLoadEnd, sizeof(kLoadEnd)) != 0)) {
         return nullptr;
     }
     std::int32_t offset = 0;
-    std::memcpy(&offset, code + sizeof(kJump), sizeof(offset));
+    std::memcpy(&offset, code + kOffsetAt, sizeof(offset));
     return reinterpret_cast<void**>(reinterpret_cast<std::uintptr_t>(code) + kNext + static_cast<std::intptr_t>(offset));
 }
 
