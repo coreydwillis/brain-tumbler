@@ -94,12 +94,29 @@ jobs:
           Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Brain_Tumbler_2.0.0_Windows_Setup.exe" -OutFile $old
           $p1 = Start-Process $old -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p1.ExitCode -ne 0) { throw "Installing 2.0.0 failed (exit $($p1.ExitCode))" }
+          # An update removes a file the last version installed and this one doesn't have. It keeps the player's own, and anything behind a link
+          $dropped = Join-Path $testDir "multiplayer\dropped.txt"
+          $mine = Join-Path $testDir "multiplayer\mine.txt"
+          "x" | Set-Content $dropped, $mine
+          Add-Content (Join-Path $testDir ".installed-files.txt") "multiplayer\dropped.txt", "multiplayer\linked\outside.txt"
+          $outside = Join-Path $env:RUNNER_TEMP "outside"
+          $linked = Join-Path $testDir "multiplayer\linked"
+          New-Item -ItemType Directory $outside, (Join-Path $outside "empty") | Out-Null
+          "x" | Set-Content (Join-Path $outside "outside.txt")
+          New-Item -ItemType Junction -Path $linked -Target $outside | Out-Null
           $before = (Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
           foreach ($req in "BrainTumbler.exe", "BrainTumbler_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll", "multiplayer\PsyCoopDX.exe", "multiplayer\dinput8.dll", "multiplayer\psycoop_relay.exe") {
             if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
           }
+          if (Test-Path $dropped) { throw "The update left an old file behind" }
+          if (-not (Test-Path $mine)) { throw "The update removed a file it didn't install" }
+          foreach ($kept in "outside.txt", "empty") {
+            if (-not (Test-Path (Join-Path $outside $kept))) { throw "The update followed a link and removed $kept" }
+          }
+          Remove-Item $mine
+          (Get-Item $linked).Delete()
           $link = "HKCU:\Software\Classes\psycoop\shell\open\command"
           if ((Get-ItemProperty $link).'(default)' -ne "`"$testDir\multiplayer\PsyCoopDX.exe`" --join `"%1`"") { throw "Invite links don't open the installed multiplayer" }
           $navigation = Start-Process (Join-Path $testDir "BrainTumbler.exe") -ArgumentList "--navigation-test" -Wait -PassThru
@@ -117,7 +134,8 @@ jobs:
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "BrainTumbler.exe")) { throw "Executable left behind after uninstall" }
-          if (Test-Path (Join-Path $testDir "multiplayer")) { throw "Multiplayer files left behind after uninstall" }
+          $left = Join-Path $testDir "multiplayer"
+          if (Test-Path $left) { throw "Multiplayer files left behind after uninstall: $((Get-ChildItem $left -Recurse -Force).FullName -join ', ')" }
           if (Test-Path $link) { throw "Invite link left behind after uninstall" }
       - name: Upload Brain Tumbler Windows Setup
         uses: actions/upload-artifact@v7
