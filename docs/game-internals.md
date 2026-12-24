@@ -79,7 +79,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 - It stops the player character. It doesn't stop the game reading the mouse and keyboard.
 - **Windows** reads input with DirectInput 8. The mouse is buffered (`GetDeviceData`, 20-byte events, at most six a frame) and the keyboard is a 256-byte state (`GetDeviceState`).
 - **Linux** uses SDL 1.2. Brain Tumbler intercepts `SDL_PollEvent` and `SDL_GetRelativeMouseState`. Which of them the game uses for the camera hasn't been confirmed in the game.
-- **macOS** input passes through the application's `nextEventMatchingMask`.
+- **macOS** keyboard and mouse input passes through the application's `nextEventMatchingMask`. Controllers go through the SDL 2 built into the game. Each public SDL 2 function jumps through SDL's own table of pointers, so Brain Tumbler changes the entries for reading controllers (`src/adapter/sdl2_pads.h`). Which of them the game uses hasn't been confirmed in the game.
 
 ### Windows Addresses
 

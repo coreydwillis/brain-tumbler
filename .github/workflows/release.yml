@@ -146,8 +146,6 @@ jobs:
   publish-release:
     needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
-    # Keep PSYCOOP_SIGNING_KEY as a secret of this environment, with required reviewers and only
-    # v* tags allowed to deploy, so no other workflow or branch can read it (docs/release-signing.md).
     environment: release
     steps:
       - uses: actions/checkout@v7
@@ -156,36 +154,6 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Sign the release file list
-        env:
-          PSYCOOP_SIGNING_KEY: ${{ secrets.PSYCOOP_SIGNING_KEY }}
-          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
-        run: |
-          if [ -z "$PSYCOOP_SIGNING_KEY" ]; then
-            if ! LAUNCHER_KEY=$(python scripts/sign_release.py --launcher-key); then
-              echo "::error::Couldn't read the launchers' signing public keys."
-              exit 1
-            fi
-            if [ -n "$LAUNCHER_KEY" ]; then
-              echo "::error::The launchers carry a signing key but PSYCOOP_SIGNING_KEY isn't set, so they would refuse this release."
-              exit 1
-            fi
-            echo "::warning::PSYCOOP_SIGNING_KEY isn't set, so this release has no signed SHA256SUMS."
-            exit 0
-          fi
-          # Sign only files built from the commit the tag points to.
-          TAG_SHA=$(git ls-remote origin "refs/tags/$TAG_NAME^{}" | cut -f1)
-          [ -n "$TAG_SHA" ] || TAG_SHA=$(git ls-remote origin "refs/tags/$TAG_NAME" | cut -f1)
-          if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
-            echo "::error::$TAG_NAME points to ${TAG_SHA:-nothing}, but this run built $GITHUB_SHA. Run the release from the tag itself."
-            exit 1
-          fi
-          python scripts/sign_release.py artifacts "$TAG_NAME"
 
       - name: Create or update GitHub Release
         env:

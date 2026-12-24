@@ -3,9 +3,8 @@ import Foundation
 import LauncherCore
 
 /// PsyCoopDX on macOS has no window of its own, except to ask where the game is (GameSetup). It
-/// installs an update if the player wants one, then starts Psychonauts on its multiplayer menu, where
-/// hosting, joining and every setting live (docs/in-game-menu.md). docs/launcher-to-game.md lists where
-/// the old launcher's options went.
+/// starts Psychonauts on its multiplayer menu, where hosting, joining and every setting live
+/// (docs/in-game-menu.md). docs/launcher-to-game.md lists where the old launcher's options went.
 
 /// macOS hands a psycoop:// or Discord link that opened the app over as an Apple event
 final class LinkCatcher: NSObject {
@@ -75,18 +74,10 @@ enum PsyCoopDXMain {
         let optionHeld = join == nil && !discordLaunch && NSEvent.modifierFlags.contains(.option)
         guard let selection = gameSelection(chosen: chosenGame, ask: optionHeld || args.contains("--choose-game")) else { exit(1) }
 
-        // An update reopens PsyCoopDX without the link, so a start that joins a room (or came from
-        // Discord, even if its invite never arrived) or names a game skips it this time. The next plain start
-        // installs it.
-        // Inside Brain Tumbler, Brain Tumbler's own updates include multiplayer.
-        let bundled = Starter.isPartOfBrainTumbler
-        if bundled { Starter.forgetUpdateStatus() }
-        let checkUpdates = !bundled && join == nil && host == nil && !discordLaunch && chosenGame == nil
-        if checkUpdates && Starter.updateIfWanted() { exit(0) }
         let launched: Result<Process, Error> = {
             switch selection.engine {
             case .native:
-                return Starter.startGame(appURL: selection.url, join: join, host: host, checkedUpdates: checkUpdates)
+                return Starter.startGame(appURL: selection.url, join: join, host: host)
             case .recomp where host != nil:
                 return .failure(NSError(domain: "PsyCoopDX", code: 1, userInfo: [NSLocalizedDescriptionKey:
                     "Hosting needs the macOS version of the game. Choose it in Brain Tumbler."]))

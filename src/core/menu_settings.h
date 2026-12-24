@@ -32,10 +32,6 @@ struct MenuChoices {
     std::string psynet_server;  // host:port of the PsyNet directory. Empty uses the launcher's or the default.
     bool relay_only = false;    // keep the player's IP private: connect through PsyNet only
     int menu_players = 2;       // others on the brain: 0 off, 1 see them without being seen, 2 on
-    // Versions up to 1.9.0 installed every update by themselves unless this was off. It's always
-    // saved off now, so going back to one of them doesn't bring the newest version back.
-    bool auto_update = false;
-    std::string install_update; // a release tag the player asked to install on the next start
     // Newest first. A room is "CODE@server:port Name", and a character is its short name.
     std::vector<std::string> recent_rooms;
     std::vector<std::string> favorite_rooms;
@@ -148,8 +144,6 @@ inline bool load_menu_choices(const std::string& path, MenuChoices& out) {
         else if (key == "psynet_server") out.psynet_server = clean_menu_text(val, 80);
         else if (key == "relay_only") out.relay_only = parse_bool_str(val, out.relay_only);
         else if (key == "menu_players" && val.size() == 1 && val[0] >= '0' && val[0] <= '2') out.menu_players = val[0] - '0';
-        else if (key == "auto_update") out.auto_update = parse_bool_str(val, out.auto_update);
-        else if (key == "install_update") out.install_update = clean_menu_text(val, 32);
         else if (key == "recent_room") add_menu_line(out.recent_rooms, val, kMaxRecentRooms);
         else if (key == "favorite_room") add_menu_line(out.favorite_rooms, val, kMaxFavoriteRooms);
         else if (key == "recent_server") add_menu_line(out.recent_servers, val, kMaxRecentServers);
@@ -179,9 +173,7 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
             << "public_listing = " << (c.public_listing ? "1" : "0") << "\n"
             << "psynet_server = " << clean_menu_text(c.psynet_server, 80) << "\n"
             << "relay_only = " << (c.relay_only ? "1" : "0") << "\n"
-            << "menu_players = " << c.menu_players << "\n"
-            << "auto_update = " << (c.auto_update ? "1" : "0") << "\n"
-            << "install_update = " << clean_menu_text(c.install_update, 32) << "\n";
+            << "menu_players = " << c.menu_players << "\n";
         const auto list = [&](const char* key, const std::vector<std::string>& lines) {
             for (const auto& line : lines) out << key << " = " << clean_menu_text(line, 160) << "\n";
         };
@@ -205,33 +197,6 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
         return false;
     }
     return true;
-}
-
-// What the starter (the launcher program, run without its window) found when it last checked for
-// updates. It writes update-status.ini next to in-game-menu.ini before starting the game.
-struct UpdateStatus {
-    std::string current; // the version that's running, such as v1.8.0
-    std::string latest;  // the newest release, when it's newer than current
-    std::string state;   // up_to_date, available, installed, failed, or empty when it never checked
-    std::string message; // one line for the player
-};
-
-inline UpdateStatus load_update_status(const std::string& path) {
-    UpdateStatus out;
-    if (path.empty()) return out;
-    std::ifstream in(path);
-    std::string line;
-    while (std::getline(in, line)) {
-        const std::size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        const std::string key = trim_copy(line.substr(0, eq));
-        const std::string val = clean_menu_text(line.substr(eq + 1), 120);
-        if (key == "current") out.current = val.substr(0, 32);
-        else if (key == "latest") out.latest = val.substr(0, 32);
-        else if (key == "state") out.state = val.substr(0, 16);
-        else if (key == "message") out.message = val;
-    }
-    return out;
 }
 
 // Splits "host:port", using `fallback_port` when there's no port. False for anything else.

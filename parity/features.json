@@ -52,26 +52,6 @@
         ]
       ]
     },
-    "updates": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/starter.py",
-          "def update_if_wanted"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
-          "static func updateIfWanted"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/Starter.cs",
-          "public static bool UpdateIfWanted"
-        ]
-      ]
-    },
     "join links reach the game": {
       "linux": [
         [
