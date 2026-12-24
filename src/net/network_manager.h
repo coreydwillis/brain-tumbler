@@ -162,6 +162,8 @@ public:
     bool is_teleport_blocked_by_mode(std::string* out_mode_label = nullptr) const;
     // The map a round keeps its players on, or empty when they can go anywhere.
     std::string locked_map() const;
+    // Says so and returns true if the player can't leave because the story hasn't started
+    bool kept_in_waiting_room(EngineAdapter& adapter) const;
     // Every map a round is played on, when there's more than one (Scavenger Hunt). By day, without _NIGHT.
     std::vector<std::string> round_maps() const;
     std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;

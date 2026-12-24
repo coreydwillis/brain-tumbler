@@ -287,6 +287,12 @@ void test_host_leaves_waiting_room() {
         REQUIRE(first.net.start_host(0, "Raz"));
         REQUIRE(second.joins(first, "Lili"));
         run({&first, &second}, 140);
+        first.net.set_hub_warp_portal(true, &first.game); // opens every world, but not from the waiting room
+        run({&first, &second}, 20);
+        for (auto* p : {&first, &second}) {
+            REQUIRE(!p->net.goto_world("MMI1", p->game) && !p->net.enter_collective_unconscious(p->game));
+            REQUIRE(!p->net.drop_world_portal("MMI1", p->game) && p->game.level == "CAMA");
+        }
         first.net.start_story_now(&first.game);
         run({&first, &second}, 20);
         REQUIRE(second.net.countdown_seconds_left() > 0);

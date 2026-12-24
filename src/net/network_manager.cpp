@@ -2508,6 +2508,14 @@ std::vector<std::string> CoopNetworkManager::round_maps() const {
     return out;
 }
 
+// Portals and /goto don't use the game's own exits, so locked_map() alone doesn't stop them
+bool CoopNetworkManager::kept_in_waiting_room(EngineAdapter& adapter) const {
+    if (!story_waiting()) return false;
+    adapter.play_sound_cue("MenuCancel");
+    adapter.show_hud_message("[psycoopdx] Everyone is waiting here for the story to start.");
+    return true;
+}
+
 std::string CoopNetworkManager::locked_map() const {
     const auto& gst = session_.global_sync_table();
     const auto text = [&](const char* key) {
@@ -2731,6 +2739,7 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     if (*resolved == "CAMA") {
         return return_to_main_hub(adapter);
     }
+    if (kept_in_waiting_room(adapter)) return false;
     if (is_coop_gated() && !hub_warp_portal_) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: unlock areas by playing, or enable Free-Roam Override (/freeroam on) or Hub Warp Portal (/portal).");
@@ -2781,6 +2790,7 @@ bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before entering the Collective Unconscious.");
         return false;
     }
+    if (kept_in_waiting_room(adapter)) return false;
     std::string blocked_mode;
     if (is_teleport_blocked_by_mode(&blocked_mode)) {
         adapter.play_sound_cue("MenuCancel");
@@ -2894,6 +2904,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before opening a Psychic Portal.");
         return false;
     }
+    if (kept_in_waiting_room(adapter)) return false;
     const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level.empty() || !is_safe_level_name(cur_level) || is_intro_or_menu_level(cur_level)) {
         adapter.show_hud_message("[psycoopdx] Enter a playable map before dropping a Psychic Portal.");
