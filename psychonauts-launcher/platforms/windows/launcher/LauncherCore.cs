@@ -201,6 +201,8 @@ namespace PsychonautsLauncher
         public string AssetName = "";
         public string Sha256 = "";
         public long Size = 0;
+        public bool Prerelease = false;
+        public string Label { get { return Tag + (Prerelease ? " (test version)" : ""); } }
         public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Sha256 ?? "", "^[0-9a-f]{64}$"); } }
     }
 
@@ -1560,10 +1562,33 @@ namespace PsychonautsLauncher
             return Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ParseSemver(a), ParseSemver(b));
         }
 
-        public static ReleaseUpdateInfo CheckForUpdate()
+        // The player's choice in the menu. Until they make one, only test versions are offered test versions.
+        // It's kept beside Appearance, because saving the settings rewrites config.json.
+        public static bool TestVersions
         {
-            // Someone running a test version is offered newer test versions too
-            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, ProductInfo.Version.Contains("-"), "Brain_Tumbler_");
+            get
+            {
+                try
+                {
+                    using (var key = Registry.CurrentUser.OpenSubKey(@"Software\PsychonautsLauncher"))
+                    {
+                        var choice = key == null ? null : key.GetValue("TestVersions") as int?;
+                        if (choice.HasValue) return choice.Value != 0;
+                    }
+                }
+                catch (Exception) { }
+                return ProductInfo.Version.Contains("-");
+            }
+            set
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\PsychonautsLauncher"))
+                    key.SetValue("TestVersions", value ? 1 : 0, RegistryValueKind.DWord);
+            }
+        }
+
+        public static ReleaseUpdateInfo CheckForUpdate(bool testVersions)
+        {
+            return FindRelease(ProductInfo.RepoSlug, "v" + ProductInfo.Version, testVersions, "Brain_Tumbler_");
         }
 
         // The newest release of a repository after `newerThan`, with its Windows installer, or null
@@ -1601,7 +1626,7 @@ namespace PsychonautsLauncher
                 var names = MiniJson.List(rel, "assets").OfType<IDictionary<string, object>>().Select(a => MiniJson.Str(a, "name", "") ?? "").ToList();
                 if (names.Count > 0 && !names.Any(n => n.StartsWith(assetPrefix, StringComparison.OrdinalIgnoreCase))) continue;
 
-                var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
+                var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl, Prerelease = MiniJson.Bool(rel, "prerelease") };
                 foreach (var aObj in MiniJson.List(rel, "assets"))
                 {
                     var a = aObj as IDictionary<string, object>;

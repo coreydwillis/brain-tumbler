@@ -191,6 +191,9 @@ namespace PsychonautsLauncher
             menu.Items.Add(appearance);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Check for Updates", null, (o, e) => CheckUpdatesAsync(true));
+            var tests = new ToolStripMenuItem("Get Test Versions") { Checked = LauncherCore.TestVersions, Enabled = !updating };
+            tests.Click += (o, e) => SetTestVersions(!tests.Checked);
+            menu.Items.Add(tests);
             menu.Items.Add("Reset to Recommended", null, (o, e) => ConfirmReset("Reset to Recommended", ApplyRecommendedDefaults));
             menu.Items.Add("Reset to Game Defaults", null, (o, e) => ConfirmReset("Reset to Game Defaults", ApplyGameDefaults));
             menu.Items.Add("Open Settings Folder", null, (o, e) =>
@@ -1608,17 +1611,35 @@ namespace PsychonautsLauncher
             catch (InvalidOperationException) { }
         }
 
+        void SetTestVersions(bool on)
+        {
+            if (updating) return;
+            try { LauncherCore.TestVersions = on; }
+            catch (Exception ex)
+            {
+                MessageDialog.Show(this, ProductInfo.Name, "Your choice couldn't be saved. " + ex.Message, Severity.Error);
+                return;
+            }
+            pendingUpdate = null;
+            SetUpdateBarVisible(false);
+            homePanel.HideUpdate();
+            CheckUpdatesAsync(true);
+        }
+
         void CheckUpdatesAsync(bool manual)
         {
             if (updating) return;
+            bool tests = LauncherCore.TestVersions;
             if (manual) statusLabel.Text = "Checking for updates...";
-            Task.Factory.StartNew(() => LauncherCore.CheckForUpdate()).ContinueWith(t =>
+            Task.Factory.StartNew(() => LauncherCore.CheckForUpdate(tests)).ContinueWith(t =>
             {
                 try
                 {
                     if (IsDisposed || !IsHandleCreated) return;
                     BeginInvoke(new Action(() =>
                     {
+                        // An answer from before Get Test Versions was switched, or before an update started, is out of date
+                        if (updating || tests != LauncherCore.TestVersions) return;
                         if (t.IsFaulted)
                         {
                             if (manual) statusLabel.Text = "Update check failed.";
@@ -1628,12 +1649,12 @@ namespace PsychonautsLauncher
                         if (upd != null)
                         {
                             pendingUpdate = upd;
-                            ShowUpdate(ProductInfo.Name + " " + upd.Tag + " is available.", upd.CanSelfInstall ? "Update Now" : "View Release", true);
+                            ShowUpdate(ProductInfo.Name + " " + upd.Label + " is available.", upd.CanSelfInstall ? "Update Now" : "View Release", true);
                             SetUpdateBarVisible(true);
                             if (manual)
                             {
                                 var ans = MessageDialog.Choose(this, ProductInfo.Name,
-                                    ProductInfo.Name + " " + upd.Tag + " is available (current: v" + ProductInfo.Version + ").",
+                                    ProductInfo.Name + " " + upd.Label + " is available. You have v" + ProductInfo.Version + ".",
                                     Severity.Info, upd.CanSelfInstall ? "Install Update" : "Open Releases", upd.CanSelfInstall ? "View Release" : null);
                                 if (ans == DialogResult.OK)
                                     InstallUpdate();

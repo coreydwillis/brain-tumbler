@@ -230,7 +230,7 @@ struct BrainTumblerHomeView: View {
                 .font(.title2)
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
-                Text(isUpdating ? "Downloading Brain Tumbler \(upd.tag)…" : "Brain Tumbler \(upd.tag) is available")
+                Text(isUpdating ? "Downloading Brain Tumbler \(upd.tag)…" : "Brain Tumbler \(upd.label) is available")
                     .font(.system(size: 14.5, weight: .semibold))
                 if let updateError, !isUpdating {
                     Text("The update wasn't installed. \(updateError)")

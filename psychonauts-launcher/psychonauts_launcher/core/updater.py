@@ -199,17 +199,25 @@ def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatp
     return False
 
 
+def wants_test_versions(cfg: dict[str, Any], current: str = VERSION) -> bool:
+    """The player's choice in the menu. Until they make one, only test versions are offered test versions."""
+    choice = cfg.get("test_versions")
+    return choice if isinstance(choice, bool) else "-" in current
+
+
+def describe_update(update: ReleaseUpdate) -> str:
+    kind = " (test version)" if update.prerelease else ""
+    return f"{APP_NAME} {update.tag}{kind} is available"
+
+
 def check_for_update(
     current_tag: str = f"v{VERSION}",
     *,
     include_prereleases: bool | None = None,
 ) -> ReleaseUpdate | None:
-    """Queries GitHub Releases for a newer version of Brain Tumbler.
-
-    Someone running a test version is offered newer test versions too.
-    """
+    """Queries GitHub Releases for a newer version of Brain Tumbler."""
     if include_prereleases is None:
-        include_prereleases = "-" in current_tag
+        include_prereleases = wants_test_versions({}, current_tag)
     req = urllib.request.Request(
         RELEASES_URL,
         headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},

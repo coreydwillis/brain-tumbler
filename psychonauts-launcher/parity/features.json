@@ -184,6 +184,10 @@
         ],
         [
           "psychonauts_launcher/ui/window.py",
+          "_on_test_versions_changed"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
           "home_update_btn"
         ]
       ],
@@ -191,6 +195,10 @@
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
           "checkUpdates"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "setTestVersions"
         ],
         [
           "platforms/macos/Sources/PsychonautsLauncherApp.swift",
@@ -209,6 +217,10 @@
         [
           "platforms/windows/launcher/LauncherForm.cs",
           "CheckUpdatesAsync"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "SetTestVersions"
         ],
         [
           "platforms/windows/launcher/BrainTumblerHomePanel.cs",
