@@ -747,6 +747,7 @@ void GameModeManager::reset_session() {
     round_roster_mask_ = 0;
     late_join_handled_mask_ = 0;
     playlist_enabled_ = false;
+    playlist_leaves_hangout_ = false;
     playlist_chaos_ = false;
     playlist_cursor_ = 0;
     vote_active_ = false;
@@ -859,6 +860,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         held_vote_target_.clear();
     }
     if (net.role() != NetworkRole::Host) return;
+    playlist_leaves_hangout_ = false;
     race_hold_ = false;
     net.session().global_sync_table().set("raceHold", false);   // the last round may have stopped at its start line
     cancel_active_duel(net, adapter);
@@ -1550,7 +1552,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
                                       bool single_stage) {
     if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     const auto& stages = boss_rush_stages();
-    const int stage = std::clamp(start_stage, 0, kBossRushStageCount - 1);
+    int stage = std::clamp(start_stage, 0, kBossRushStageCount - 1);
 
     if (mode_ != GameMode::BossRush) {
         round_number_ = 0;
@@ -1559,7 +1561,10 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     pending_arena_reanchor_level_.clear();
     // From the start it's the bosses the host picked. One boss, or a later start, goes by the full list.
     boss_rush_order_ = picked_bosses();
-    if (single_stage || stage > 0) {
+    if (single_stage) {
+        boss_rush_order_ = {stage};
+        stage = 0;
+    } else if (stage > 0) {
         boss_rush_order_.resize(kBossRushStageCount);
         std::iota(boss_rush_order_.begin(), boss_rush_order_.end(), 0);
     } else if (static_cast<int>(settings_[BossCount]) < static_cast<int>(boss_rush_order_.size())) {
@@ -1598,6 +1603,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     g.set("winner", std::string(""));
     g.set("bossStage", static_cast<std::int64_t>(stage + 1));
     g.set("bossStageTotal", static_cast<std::int64_t>(total));
+    g.set("bossFullRun", !single_stage);
     g.set("bossLives", static_cast<std::int64_t>(boss_rush_lives_ > 0 ? boss_rush_lives_ : -1));
     g.set("bossStageName", std::string(st.boss_title));
     g.set("bossStageLevel", std::string(st.level_code));
@@ -1720,7 +1726,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         return true;
     }
     if (active == GameMode::BossRush) {
-        start_boss_rush(net, adapter, 0);
+        // All seven bosses would stop the playlist for an hour
+        const auto bosses = picked_bosses();
+        if (playlist_enabled_) start_boss_rush(net, adapter, bosses[round_rng_() % bosses.size()], true);
+        else start_boss_rush(net, adapter, 0);
         return true;
     }
     if (active == GameMode::PsychicCrown) {
@@ -3999,7 +4008,7 @@ void GameModeManager::tick_auto_start(CoopNetworkManager& net, float dt_seconds,
     };
     const RoundState state = round_state(net);
     if (net.role() != NetworkRole::Host || need == 0 || state != RoundState::Waiting || mode_ == GameMode::Coop ||
-        mode_ == GameMode::FreeRoam || takeover_restart_sec_ > 0.0f || readycheck_active_ || !playable(anchor_level(net))) {
+        (mode_ == GameMode::FreeRoam && !playlist_leaves_hangout_) || takeover_restart_sec_ > 0.0f || readycheck_active_ || !playable(anchor_level(net))) {
         auto_start_sec_ = -1.0f;
         return;
     }
@@ -4022,6 +4031,10 @@ void GameModeManager::tick_auto_start(CoopNetworkManager& net, float dt_seconds,
     if (auto_start_sec_ > 0.0f) return;
     auto_start_sec_ = -1.0f;
     auto_start_held_ = true;   // a mode that couldn't start isn't tried over and over
+    if (mode_ == GameMode::FreeRoam) {
+        advance_playlist_mode(net, adapter, true);
+        return;
+    }
     if (start_active_mode_round(net, adapter) && !has_shared_start(mode_)) {
         net.start_countdown(3, adapter);
     }
@@ -4437,7 +4450,7 @@ void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter)
         if (net.friendly_fire() != base.friendly_fire) net.set_friendly_fire(base.friendly_fire, adapter);
         if (net.one_hit_ko() != base.one_hit_ko) net.set_one_hit_ko(base.one_hit_ko, adapter);
     }
-    for (const char* key : {"chaosMutator", "chaosVoteOptions", "roundHighlights"}) g.set(key, std::string());
+    for (const char* key : {"chaosMutator", "chaosVoteOptions", "roundHighlights", "playlistMode"}) g.set(key, std::string());
     g.set("chaosVote", false);
 
     mode_ = mode_from_name(id).value_or(GameMode::FreeRoam);   // so set_mode doesn't change the rules for a new mode
@@ -5504,6 +5517,8 @@ void GameModeManager::save_boss_time(CoopNetworkManager& net, std::int64_t sec) 
     }
 }
 
+namespace { constexpr float kPlaylistBossSec = 10.0f * 60.0f; }
+
 void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
     (void)net.drain_collected_records();
     const RoundState state = round_state(net);
@@ -5540,6 +5555,16 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
 
     const auto& boss = boss_rush_stages()[static_cast<std::size_t>(boss_rush_order_[static_cast<std::size_t>(boss_rush_stage_)])];
     const std::string want_lvl = boss.level_code;
+
+    // A boss nobody can beat, or one that never turns up, can't hold up the playlist
+    if (playlist_enabled_ && boss_rush_single_stage_) {
+        const float left = kPlaylistBossSec - boss_rush_stage_elapsed_sec_;
+        if (left <= 0.0f) {
+            finish_boss_rush(net, "NO ONE", "Time's up! " + std::string(boss.boss_title) + " wins this one.");
+            return;
+        }
+        if (left <= 60.0f && left + dt_seconds > 60.0f) net.send_chat("One minute left to beat " + std::string(boss.boss_title) + "!");
+    }
 
     // Observe active boss status from GlobalSyncTable on the target stage map
     std::string bname;
@@ -6946,6 +6971,9 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
                                          bool with_chaos) {
     if (net.role() != NetworkRole::Host) return;
     playlist_enabled_ = enabled;
+    const GameMode mode = current_mode(net);
+    playlist_leaves_hangout_ = enabled && mode == GameMode::FreeRoam;
+    if (playlist_leaves_hangout_) auto_start_held_ = false;
     playlist_chaos_ = enabled && with_chaos;
     auto& g = net.session().global_sync_table();
     if (!playlist_enabled_) {
@@ -6960,6 +6988,8 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
     net.send_chat(playlist_chaos_
                       ? "PARTY PLAYLIST: CHAOS ON! Auto-rotating party modes + fresh Chaos Mutators every round! (/nextmode to skip)"
                       : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)");
+    // Leaving the story is the host's call
+    if (mode == GameMode::Coop) net.send_chat("The playlist waits while you play Co-op. Use /nextmode to start it.");
 }
 
 std::vector<std::string> GameModeManager::playlist_modes() const {
@@ -7041,11 +7071,7 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
     } else if (!close_chaos_vote(net, adapter) && playlist_chaos_) {
         apply_chaos_mutator(net, adapter, -1);
     }
-    if (auto_start && next == GameMode::BossRush) {
-        // All seven bosses would stop the playlist for an hour.
-        const auto bosses = picked_bosses();
-        start_boss_rush(net, adapter, bosses[round_rng_() % bosses.size()], true);
-    } else if (auto_start) {
+    if (auto_start) {
         start_active_mode_round(net, adapter);
     } else if (adapter) {
         adapter->play_sound_cue("GoalAppear");

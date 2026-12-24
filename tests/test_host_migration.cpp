@@ -115,12 +115,13 @@ struct Room {
         net[0].session().player_sync_table(0).set("wins", std::int64_t{4});
         net[0].session().player_sync_table(1).set("wins", std::int64_t{2});
         net[0].session().player_sync_table(3).set("wins", std::int64_t{1});
+        modes[0].set_party_playlist(net[0], &game[0], true, false);
         REQUIRE(modes[0].start_active_mode_round(net[0], &game[0]));
         run(60);
         WAIT_FOR(*this, modes[1].round_state(net[1]) == RoundState::Active);
         // Players 1 to 3 have to know these before the host goes
         for (std::size_t i = 1; i < net.size(); ++i)
-            WAIT_FOR(*this, net[i].gravity_pct() == 75 && wins(i, "Player0") == 4 && wins(i, "Player1") == 2 && wins(i, "Player3") == 1);
+            WAIT_FOR(*this, net[i].gravity_pct() == 75 && text(i, "playlistMode") == "ON" && wins(i, "Player0") == 4 && wins(i, "Player1") == 2 && wins(i, "Player3") == 1);
     }
     void check_kept() {
         REQUIRE(net[1].local_global_index() == 0 && net[1].took_over());
@@ -129,6 +130,7 @@ struct Room {
         WAIT_FOR(*this, net[1].gravity_pct() == 75 && net[2].gravity_pct() == 75);
         REQUIRE(modes[1].rules().round_time_sec == 240.0f && modes[1].rules().hide_time_sec == 45.0f);
         REQUIRE(modes[1].setting(GameModeManager::RaceLaps) == 3);
+        REQUIRE(!modes[1].is_party_playlist_enabled() && text(1, "playlistMode").empty());   // it doesn't move, and the menu says so
         run(60);
         WAIT_FOR(*this, wins(2, "Player1") == 2 && wins(2, "Player3") == 1 && wins(2, "Player2") == 0);
         WAIT_FOR(*this, wins(2, "Player0") == -1);

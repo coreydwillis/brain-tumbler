@@ -194,7 +194,7 @@ A mod can add its own game modes. They appear in the mode lists with the built-i
 - **The next round:** it stays in the arena (Figment Hunt moves to a new map), even if the host has left, and brings back anyone who is somewhere else. King of the Mind, Mental Race, Figment Hunt, Psychic Crown and Floor Is Lava wait up to 30 seconds for the host to load before the clock starts.
 - **Who goes first:** the first seeker, tagger or bomb holder is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
-- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of the whole run. A mutator can't change during a round of a mode that turns PvP on, such as Battle Royale or King of the Mind. Those manage PvP themselves.
+- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of the whole run, and the team has 10 minutes to beat it. A mutator can't change during a round of a mode that turns PvP on, such as Battle Royale or King of the Mind. Those manage PvP themselves.
 - **Round length:** Battle Royale follows the host's round time (60 to 360 s after the sky drop).
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
@@ -401,7 +401,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/lastround` - Show the last round's results again
 - `/playlist skip <mode>` - Leave a mode out of the Party Playlist, or put it back (Host)
 - `/playlist twice <mode>` - Play a mode twice as often in the Party Playlist, or stop that (Host)
-- `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through the party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host)
+- `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through the party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host). From Free-Roam Hangout, the first mode starts 10 seconds after 2 players are there, or as many as `/autostart` is set to. In Co-op it waits for `/nextmode`, so it never cuts off the story
 - `/randommode` (alias `/shuffle`) - Pick a random non-repeating competitive party mode (Host)
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)

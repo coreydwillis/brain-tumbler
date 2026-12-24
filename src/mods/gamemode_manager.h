@@ -693,6 +693,7 @@ private:
     std::uint32_t late_join_handled_mask_ = 0;
     std::array<std::string, kMaxPlayers> round_roster_names_{};
     bool playlist_enabled_ = false;
+    bool playlist_leaves_hangout_ = false;   // turned on in Hangout, so it moves on once 2 players are there
     float auto_start_sec_ = -1.0f;    // until a round starts by itself, or below 0
     bool auto_start_held_ = false;    // the host stopped the last round, or starts each one
     std::array<bool, kMaxPlayers> had_health_{};
