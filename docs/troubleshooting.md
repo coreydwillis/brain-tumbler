@@ -42,8 +42,8 @@ PsyNet lets 8 players from one internet connection join a room (4 on servers old
 The Windows files aren't signed yet, and each version is a new file that browsers and Windows haven't seen before. Some of them warn about it, or call it malware.
 - Download only from the [releases page](https://github.com/coreydwillis/brain-tumbler/releases).
 - To check the file, run `Get-FileHash` on it in PowerShell and compare the result with the SHA-256 listed next to it on that page. If they differ, delete the file.
-- To check that this project built the file, see [Check Where a File Came From](code-signing.md#check-where-a-file-came-from).
 - A match means it's the file we published. It doesn't prove that the file is safe.
+- To check that this project built the file, see [Check Where a File Came From](code-signing.md#check-where-a-file-came-from).
 - If the warning only says that the file is unknown or rarely downloaded, that's because it isn't signed. In SmartScreen, choose **More info**, then **Run anyway**.
 - If it says malware, scan the file with your antivirus before you run it. This can be a false alarm, and [we'd like to hear about it](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).
 - If your antivirus names a specific threat, don't run the file. [Open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) with the name.
