@@ -1,0 +1,24 @@
+# systemd user service for a dedicated Brain Tumbler server.
+#   mkdir -p ~/.config/systemd/user ~/.config/brain-tumbler-multiplayer
+#   cp brain-tumbler-server.service ~/.config/systemd/user/
+#   cp server.ini.example ~/.config/brain-tumbler-multiplayer/server.ini   # then edit it
+#   systemctl --user enable --now brain-tumbler-server
+#   loginctl enable-linger "$USER"                         # keep it running after you log out
+# Send commands with: brain-tumbler-server --send "/mode lava"   Players: brain-tumbler-server --status
+# Logs: journalctl --user -u brain-tumbler-server -f
+
+[Unit]
+Description=Brain Tumbler dedicated server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/brain-tumbler-server --config %h/.config/brain-tumbler-multiplayer/server.ini
+Restart=on-failure
+RestartSec=10
+# brain-tumbler-server restarts the game itself; this only covers the tool
+NoNewPrivileges=yes
+PrivateTmp=no
+
+[Install]
+WantedBy=default.target

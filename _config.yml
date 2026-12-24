@@ -95,7 +95,7 @@ exclude:
   - tests/
   - include/
   - launcher/
-  - psychonauts-launcher/
+  - brain-tumbler/
   - shared/
   - platforms/
   - packaging/
@@ -108,4 +108,4 @@ exclude:
   - .github/
   - CMakeLists.txt
   - CLAUDE.md
-  - psycoopdx.ini.example
+  - brain-tumbler.ini.example

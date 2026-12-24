@@ -1,6 +1,6 @@
 # Working on Brain Tumbler Without the Game
 
-This is the map for changing Brain Tumbler when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check. Files, folders, commands and code still use the multiplayer mod's old name, `psycoopdx`.
+This is the map for changing Brain Tumbler when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check. Some names in the C++ and Lua code still start with `psycoop`, from the multiplayer mod's old name.
 
 Read [Game Internals](game-internals.md) for how the game behaves, and [File Formats](game-files.md) for how to look up game functions, scripts, animations and sounds.
 
@@ -49,17 +49,17 @@ The opening movie plays inside step 1 and draws its own frames. Those only run `
 | Hosting rules, worlds and modes | `src/ui/menu_rules.h`, then [the list for the launcher](#hosting-options) |
 | What players read about a mode's rules | `src/ui/game_rules.h`. Change its lines when you change how a mode plays |
 | Hosting setup files | `src/ui/hosting_file.h`, and `Hosting` in each launcher |
-| The launcher (single player settings, graphics and fixes) | `psychonauts-launcher/`, with its own [development guide](../psychonauts-launcher/docs/development.md) |
+| The launcher (single player settings, graphics and fixes) | `brain-tumbler/`, with its own [development guide](../brain-tumbler/docs/development.md) |
 
 The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 
 | System | Starter | Logic |
 | :--- | :--- | :--- |
-| Linux | `launcher/psycoopdx_launcher/__main__.py`, `starter.py`, `setup_window.py`, `dialogs.py` | `core.py`, `network_helpers.py` |
-| Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs`, `GameSetupForm.cs` | `PsyCoopCore.cs`, `GameFinder.cs` |
-| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift`, `Starter.swift`, `GameSetup.swift` | `Sources/LauncherCore/PsyCoopCore.swift`, `GameFinder.swift` |
+| Linux | `launcher/brain_tumbler_multiplayer/__main__.py`, `starter.py`, `setup_window.py`, `dialogs.py` | `core.py`, `network_helpers.py` |
+| Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs`, `GameSetupForm.cs` | `MultiplayerCore.cs`, `GameFinder.cs` |
+| macOS | `platforms/macos/Sources/BrainTumblerMultiplayer/App.swift`, `Starter.swift`, `GameSetup.swift` | `Sources/LauncherCore/MultiplayerCore.swift`, `GameFinder.swift` |
 
-`parity/features.json` lists where each starter feature is on each system, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows starter code must build as C# 7.3.
+`parity/features.json` lists where each starter feature is on each system, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `brain-tumbler.ini`. Linux and macOS pass them as `BRAIN_TUMBLER_*` environment variables. Windows starter code must build as C# 7.3.
 
 The **Online** list in the game's Join menu refreshes every 5 seconds (`kOnlineRefreshSec` in `src/ui/brain_menu.h`). Hosts send their room to the server every 5 seconds, so asking more often shows nothing new.
 
@@ -202,19 +202,19 @@ The tests above use their own server. Before a release, run the [PsyNet workflow
 
 ## Cheats, Tweaks and Fixes
 
-[The launcher](../psychonauts-launcher/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python psychonauts-launcher/scripts/embed_tweaks.py`.
+[The launcher](../brain-tumbler/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python brain-tumbler/scripts/embed_tweaks.py`.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
 
 ## Hosting Options
 
-The in-game menu's rules are the only list. The launcher's Hosting tab reads a copy, `psychonauts-launcher/psychonauts_launcher/core/hosting-options.json`. After changing a rule, a mode or a world, make it again:
+The in-game menu's rules are the only list. The launcher's Hosting tab reads a copy, `brain-tumbler/brain_tumbler/core/hosting-options.json`. After changing a rule, a mode or a world, make it again:
 
 ```sh
-./build/test_hosting_file --write psychonauts-launcher/psychonauts_launcher/core/hosting-options.json
+./build/test_hosting_file --write brain-tumbler/brain_tumbler/core/hosting-options.json
 ```
 
-`test_hosting_file` fails when it's out of date. The three launchers and the game each read setups themselves, and `psychonauts-launcher/tests/hosting-setup-mistakes.json` checks that they all leave out the same mistakes.
+`test_hosting_file` fails when it's out of date. The three launchers and the game each read setups themselves, and `brain-tumbler/tests/hosting-setup-mistakes.json` checks that they all leave out the same mistakes.
 
 ## Scripts
 
@@ -231,9 +231,9 @@ The in-game menu's rules are the only list. The launcher's Hosting tab reads a c
 
 ## Releases
 
-Set Brain Tumbler's version in `psychonauts-launcher/platforms/shared/product.json` and `psychonauts-launcher/psychonauts_launcher/__init__.py`, add it to the metainfo file (a finished version replaces its own test versions there), write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. It's offered only in apps where **Get Test Versions** is on. That starts on for versions with a label, like `-rc.1` or `-alpha.0`, and off for the rest. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
+Set Brain Tumbler's version in `brain-tumbler/platforms/shared/product.json` and `brain-tumbler/brain_tumbler/__init__.py`, add it to the metainfo file (a finished version replaces its own test versions there), write what's new in `.github/release-notes.md`, and merge that to main. `.github/workflows/tag-release.yml` then tags the merge commit `v<version>` and starts `.github/workflows/release.yml`, which builds every system's files and publishes them as a pre-release. It's offered only in apps where **Get Test Versions** is on. That starts on for versions with a label, like `-rc.1` or `-alpha.0`, and off for the rest. After testing it, edit the release on GitHub and untick **Set as a pre-release** to make it official. If the two files disagree, or the version is older than the newest release, the tag job fails and nothing is released. Pushes to main that keep an already released version do nothing.
 
-The version in `CMakeLists.txt` and `launcher/psycoopdx_launcher/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes. It doesn't decide who can play together: that's [`kProtocolVersion`](#packets).
+The version in `CMakeLists.txt` and `launcher/brain_tumbler_multiplayer/__init__.py` is the multiplayer part's own version. Raise it when multiplayer changes. It doesn't decide who can play together: that's [`kProtocolVersion`](#packets).
 
 Before publishing, the release workflow gives every file a GitHub attestation, which players can [check](code-signing.md). If that step fails, nothing is published.
 
@@ -245,7 +245,7 @@ The Launcher and CI Build workflows run `scripts/label_build.py` first. It adds 
 
 To label a build you make yourself, run `python scripts/label_build.py <number> <commit>` on a clean checkout, and don't commit what it changes.
 
-A new test Flatpak replaces the one that's installed. Before build numbers were added, test Flatpaks were on the `master` branch and stayed installed beside the release, which kept opening the old one. Remove one of those with `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//master`.
+A new test Flatpak replaces the one that's installed. Before build numbers were added, test Flatpaks were on the `master` branch and stayed installed beside the release, which kept opening the old one. Remove one of those with `flatpak uninstall io.github.coreydwillis.brain-tumbler//master`.
 
 ### Updates on Linux
 
@@ -260,7 +260,7 @@ The updates are signed with the `FLATPAK_GPG_KEY` repository secret, made once w
 
 Bazaar, `flatpak update` and **Update Now** all use this source. Flatpak doesn't let an app update itself to a version with more sandbox permissions, so after such a change players have to update in their app store. Say so in the release notes.
 
-`psychonauts-launcher/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. The Launcher workflow runs it.
+`brain-tumbler/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. The Launcher workflow runs it.
 
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 

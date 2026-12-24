@@ -24,10 +24,10 @@ final class DiscordJoinTests: XCTestCase {
     }
 
     func testOnlyValidInvitesPass() {
-        let good = "psycoop://psynet.example.com:27779/CAMP-482"
+        let good = "braintumbler://psynet.example.com:27779/CAMP-482"
         XCTAssertEqual(DiscordJoin.inviteFromEvent(dispatch("ACTIVITY_JOIN", good)), good)
         XCTAssertNil(DiscordJoin.inviteFromEvent(dispatch("ACTIVITY_JOIN", "https://evil.example.com/x")))
-        XCTAssertNil(DiscordJoin.inviteFromEvent(dispatch("ACTIVITY_JOIN", "psycoop://psynet.example.com:27779/1234")))
+        XCTAssertNil(DiscordJoin.inviteFromEvent(dispatch("ACTIVITY_JOIN", "braintumbler://psynet.example.com:27779/1234")))
         XCTAssertNil(DiscordJoin.inviteFromEvent(dispatch("ACTIVITY_SPECTATE", good)))
         XCTAssertNil(DiscordJoin.inviteFromEvent("not json"))
     }
@@ -38,7 +38,7 @@ final class DiscordJoinTests: XCTestCase {
         XCTAssertFalse(DiscordJoin.isValidAppId("12345678901234567x"))
         XCTAssertTrue(DiscordJoin.isDiscordLaunchArg("--discord-join"))
         XCTAssertTrue(DiscordJoin.isDiscordLaunchArg("discord-123456789012345678://"))
-        XCTAssertFalse(DiscordJoin.isDiscordLaunchArg("psycoop://psynet.example.com/CAMP-482"))
+        XCTAssertFalse(DiscordJoin.isDiscordLaunchArg("braintumbler://psynet.example.com/CAMP-482"))
         if DiscordJoin.appId.isEmpty {
             XCTAssertNil(DiscordJoin.start { _ in })
         }
@@ -54,13 +54,13 @@ final class DiscordJoinTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("join-request.txt")
-        XCTAssertFalse(JoinRequest.give("psycoop://a.example.com:1/CAMP-1", folder: folder, timeout: 0.3))
+        XCTAssertFalse(JoinRequest.give("braintumbler://a.example.com:1/CAMP-1", folder: folder, timeout: 0.3))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         let game = expectation(description: "the game takes it")
         DispatchQueue.global().async {
             for _ in 0..<100 {
                 if let text = try? String(contentsOf: file, encoding: .utf8) {
-                    XCTAssertEqual(text, "psycoop://a.example.com:1/CAMP-1\n")
+                    XCTAssertEqual(text, "braintumbler://a.example.com:1/CAMP-1\n")
                     try? FileManager.default.removeItem(at: file)
                     game.fulfill()
                     return
@@ -68,7 +68,7 @@ final class DiscordJoinTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.02)
             }
         }
-        XCTAssertTrue(JoinRequest.give(" psycoop://a.example.com:1/CAMP-1 ", folder: folder, timeout: 5))
+        XCTAssertTrue(JoinRequest.give(" braintumbler://a.example.com:1/CAMP-1 ", folder: folder, timeout: 5))
         wait(for: [game], timeout: 5)
     }
 }

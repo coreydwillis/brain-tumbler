@@ -1,6 +1,6 @@
 # Host a PsyNet 2 Server
 
-PsyNet 2 gives players room codes, a public lobby list and an encrypted fallback relay, with no port forwarding. `psycoopdx` uses a community server by default, set in [deploy/psynet.txt](../deploy/psynet.txt), so most players don't need their own.
+PsyNet 2 gives players room codes, a public lobby list and an encrypted fallback relay, with no port forwarding. Brain Tumbler uses a community server by default, set in [deploy/psynet.txt](../deploy/psynet.txt), so most players don't need their own.
 
 The server has its own repository, **[psynet-server](https://github.com/coreydwillis/psynet-server)**, because one server can list rooms for several games. Follow its [README](https://github.com/coreydwillis/psynet-server#set-up-a-server) to set one up. If yours runs from this repository's old `deploy/compose.yaml`, see [Move From Brain Tumbler's `deploy` Folder](https://github.com/coreydwillis/psynet-server/blob/main/docs/admin-guide.md#move-from-psycoopdxs-deploy-folder).
 
@@ -16,15 +16,15 @@ You can point Brain Tumbler at any PsyNet server, such as your own or a friend's
 
 For a hostname, create an A record for the server's IPv4 address. In Cloudflare, choose [DNS only](https://developers.cloudflare.com/dns/proxy-status/), because the free proxy can't forward game UDP.
 
-To change the default server without editing files, set `PSYCOOP_DIRECTORY=play.example.org:27779` before starting Brain Tumbler. A server set in the game's Options takes precedence over both this and [deploy/psynet.txt](../deploy/psynet.txt).
+To change the default server without editing files, set `BRAIN_TUMBLER_DIRECTORY=play.example.org:27779` before starting Brain Tumbler. A server set in the game's Options takes precedence over both this and [deploy/psynet.txt](../deploy/psynet.txt).
 
-You can also set the server in `psycoopdx.ini` with `relay_host`, `relay_port` and `room_code`, or with `PSYCOOP_RELAY_HOST`, `PSYCOOP_RELAY_PORT` and `PSYCOOP_ROOM_CODE`.
+You can also set the server in `brain-tumbler.ini` with `relay_host`, `relay_port` and `room_code`, or with `BRAIN_TUMBLER_RELAY_HOST`, `BRAIN_TUMBLER_RELAY_PORT` and `BRAIN_TUMBLER_ROOM_CODE`.
 
 ## How the Connection Works
 
 - Gameplay starts on a per-player encrypted relay route. After game admission, libjuice exchanges ICE descriptions and probes paths. Direct traffic uses the same authenticated packet format. If direct probes stop arriving, traffic returns to the relay. Networks blocking all UDP are unsupported.
 - Online gameplay uses libhydrogen Noise N and secretbox with per-direction keys and a replay window. The host uses one key for the whole session, and `/invite` in game shows an invite with that key's fingerprint after `#` (for example `CAMP-482@relay.example.com:27779#ABCD-EFGH-JKMN-PQRS`). A player who joins with that full invite only connects to the host whose key matches, so the relay or a changed server address can't stand in for the host, and the HUD says "host verified". Joining by room code alone, or from the public list, still trusts the relay to pass on the right key. Registration, room codes, lobby metadata, and endpoint addresses are visible to the operator. An unlisted room is hidden from the public browser, not access controlled; use a unique lobby password for private sessions.
 - The relay-only setting suppresses local ICE candidate sharing. Ordinary ICE may expose network addresses to accepted peers. **LAN / Direct IP** uses a separate transport. Version 1.0 clients cannot join PsyNet 2 rooms.
-- Optional standard TURN credentials can be passed to the game via `PSYCOOP_TURN_HOST`, `PSYCOOP_TURN_USER`, and `PSYCOOP_TURN_PASSWORD` (UDP 3478). Never commit secrets.
+- Optional standard TURN credentials can be passed to the game via `BRAIN_TUMBLER_TURN_HOST`, `BRAIN_TUMBLER_TURN_USER`, and `BRAIN_TUMBLER_TURN_PASSWORD` (UDP 3478). Never commit secrets.
 
-`psycoop_relay`, included with each release, is the same server without STUN, for running a local relay by hand. Run it with `--help` for its options.
+`brain_tumbler_relay`, included with each release, is the same server without STUN, for running a local relay by hand. Run it with `--help` for its options.

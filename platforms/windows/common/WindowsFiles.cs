@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 // Windows DLLs come from System32, never from the directory this binary runs from (e.g. Downloads).
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
     static class WindowsFiles
     {

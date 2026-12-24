@@ -8,8 +8,8 @@ The multiplayer part of Brain Tumbler is a starter with no window of its own, ap
 
 Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the Brain Tumbler version you're running, the same one the launcher shows. **Options** shows the multiplayer part's version too.
 
-- [Brain Tumbler](../psychonauts-launcher/README.md) starts it with `--game-dir`, or with the link `psycoop://menu` from its Flatpak. Both just open the menu.
-- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).
+- [Brain Tumbler](../brain-tumbler/README.md) starts it with `--game-dir`, or with the link `braintumbler://menu` from its Flatpak. Both just open the menu.
+- A `braintumbler://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).
 - If it doesn't know which Psychonauts to start, a setup window asks. See [Choosing Your Game](#choosing-your-game).
 - If the game still can't start, a message says why.
 
@@ -116,13 +116,13 @@ It follows the host, so a change shows up while it's open.
 
 The **rules pop-up** is a small card with the same rules in short. It's shown for 15 seconds when a player joins, when the mode changes, and when a round starts with different rules than last time, such as after a chaos vote. You can keep playing while it's up, and opening any menu closes it. In Co-op Campaign and the Hangout it only shows up if the host changed something.
 
-The host turns it on or off with **Rules Pop-Up** on the Match tab, in the Rules list before hosting, with `/rules popup on` or `off`, or with `rules_popup` in `psycoopdx.ini` (`PSYCOOP_RULES_POPUP`). **Show Everyone the Rules**, or `/rules show`, shows it once even when it's off.
+The host turns it on or off with **Rules Pop-Up** on the Match tab, in the Rules list before hosting, with `/rules popup on` or `off`, or with `rules_popup` in `brain-tumbler.ini` (`BRAIN_TUMBLER_RULES_POPUP`). **Show Everyone the Rules**, or `/rules show`, shows it once even when it's off.
 
 ## UI Size
 
 The menus and the HUD size themselves to the screen. They're laid out for 1280x720 and drawn bigger or smaller to match: 1.5 times at 1080p, 2 times at 1440p and 3 times at 4K, and smaller below 720p (down to three quarters). They never get so big that a menu stops fitting on the screen.
 
-**UI Scale** in Options changes that size: 50%, 75%, 90%, 100%, 110%, 125%, 150%, 175% or 200% of the automatic size. 100% (Auto) is the automatic size. Left and Right change it, and Enter steps it up. It applies straight away, on the brain and during play, and it's saved with the other Options. `ui_scale` in `psycoopdx.ini`, or `PSYCOOP_UI_SCALE`, sets it too.
+**UI Scale** in Options changes that size: 50%, 75%, 90%, 100%, 110%, 125%, 150%, 175% or 200% of the automatic size. 100% (Auto) is the automatic size. Left and Right change it, and Enter steps it up. It applies straight away, on the brain and during play, and it's saved with the other Options. `ui_scale` in `brain-tumbler.ini`, or `BRAIN_TUMBLER_UI_SCALE`, sets it too.
 
 ## Controls
 
@@ -155,9 +155,9 @@ The menu remembers your name, character, game mode, starting world, story cutsce
 
 | System | Folder |
 | :--- | :--- |
-| Windows | `%APPDATA%\PsyCoopDX` |
-| Linux | `$XDG_CONFIG_HOME/psycoopdx`, or `~/.config/psycoopdx` |
-| macOS | `~/Library/Application Support/PsyCoopDX` |
+| Windows | `%APPDATA%\BrainTumblerMultiplayer` |
+| Linux | `$XDG_CONFIG_HOME/brain-tumbler-multiplayer`, or `~/.config/brain-tumbler-multiplayer` |
+| macOS | `~/Library/Application Support/BrainTumblerMultiplayer` |
 
 These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again. Its PsyNet server and LAN choice don't carry over.
 
@@ -177,7 +177,7 @@ The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an
 
 ## How It Works
 
-The starter starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MODE=menu`). Nothing in the game's program is patched for this. It all goes through the menu level's script, `st.STMU` in level `STMU`.
+The starter starts the game with `mode = menu` in `brain-tumbler.ini` (`BRAIN_TUMBLER_MODE=menu`). Nothing in the game's program is patched for this. It all goes through the menu level's script, `st.STMU` in level `STMU`.
 
 | Part | File |
 | :--- | :--- |

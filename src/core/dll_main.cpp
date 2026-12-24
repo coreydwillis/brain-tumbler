@@ -82,24 +82,24 @@ std::string g_win_log_role = "standby";
 void init_win_log_files(const std::string& role) {
     g_win_log_role = (role == "host" || role == "client") ? role : "standby";
     {
-        std::ofstream clear_role(resolve_win_path(("psycoopdx-" + g_win_log_role + ".log").c_str()), std::ios::trunc);
+        std::ofstream clear_role(resolve_win_path(("brain-tumbler-" + g_win_log_role + ".log").c_str()), std::ios::trunc);
     }
-    std::ofstream combined(resolve_win_path("psycoopdx.log"), std::ios::app);
+    std::ofstream combined(resolve_win_path("brain-tumbler.log"), std::ios::app);
     if (combined.is_open()) {
-        combined << "\n--- psycoopdx session (" << g_win_log_role << ") ---\n";
+        combined << "\n--- multiplayer session (" << g_win_log_role << ") ---\n";
     }
 }
 
 void write_win_log(const std::string& msg) {
     OutputDebugStringA((msg + "\n").c_str());
     {
-        std::ofstream out(resolve_win_path(("psycoopdx-" + g_win_log_role + ".log").c_str()), std::ios::app);
+        std::ofstream out(resolve_win_path(("brain-tumbler-" + g_win_log_role + ".log").c_str()), std::ios::app);
         if (out.is_open()) {
             out << msg << "\n";
         }
     }
     {
-        std::ofstream out(resolve_win_path("psycoopdx.log"), std::ios::app);
+        std::ofstream out(resolve_win_path("brain-tumbler.log"), std::ios::app);
         if (out.is_open()) {
             out << "[" << g_win_log_role << "] " << msg << "\n";
         }
@@ -122,7 +122,7 @@ LONG WINAPI psycoop_unhandled_exception_filter(EXCEPTION_POINTERS* ep) {
         }
         std::ostringstream oss;
         oss << std::hex
-            << "[psycoopdx] CRASH exception=0x" << code
+            << "[multiplayer] CRASH exception=0x" << code
             << " addr=0x" << addr
             << " mod=" << mod_name
             << " offset=0x" << (mod_base ? (addr - mod_base) : 0);
@@ -248,7 +248,7 @@ HRESULT WINAPI hooked_d3d9_present(
             : S_OK;
     }
     if (!g_d3d9_present_seen.exchange(true, std::memory_order_acq_rel)) {
-        write_win_log("[psycoopdx] IDirect3DDevice9::Present active on main thread tid=" +
+        write_win_log("[multiplayer] IDirect3DDevice9::Present active on main thread tid=" +
                       std::to_string(cur_tid) + " (main-thread Lua ticking enabled)");
     }
     const HRESULT hr = g_real_d3d9_present
@@ -333,7 +333,7 @@ HRESULT WINAPI hooked_d3d9_create_device(
                                            behavior_flags, &borderless, returned_device);
             if (SUCCEEDED(hr)) {
                 used_borderless = true;
-                write_win_log("[psycoopdx] Converted exclusive fullscreen D3D9 device to borderless fullscreen for reliable HUD overlay");
+                write_win_log("[multiplayer] Converted exclusive fullscreen D3D9 device to borderless fullscreen for reliable HUD overlay");
             } else if (target_hwnd && IsWindow(target_hwnd)) {
                 SetWindowLongPtrA(target_hwnd, GWL_STYLE, prev_style);
                 SetWindowLongPtrA(target_hwnd, GWL_EXSTYLE, prev_exstyle);
@@ -475,7 +475,7 @@ void install_main_exe_iat_hooks() {
 void ensure_win_video_skip_hooks() {
     install_main_exe_iat_hooks();
     std::call_once(g_config_flags_once, []() {
-        const CoopConfig cfg = load_game_config(resolve_win_path("psycoopdx.ini"));
+        const CoopConfig cfg = load_game_config(resolve_win_path("brain-tumbler.ini"));
         const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
         g_mp_active.store(mp_active, std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -490,7 +490,7 @@ void ensure_win_video_skip_hooks() {
 class Win32Adapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        offsets_ = load_win32_offsets(resolve_win_path("psycoopdx.ini"));
+        offsets_ = load_win32_offsets(resolve_win_path("brain-tumbler.ini"));
         std::uint32_t pe_timestamp = 0;
         std::size_t pe_image_size = 0;
         std::uintptr_t pe_base = 0;
@@ -512,7 +512,7 @@ public:
         std::ostringstream log;
         log << std::hex;
         if (offsets_.is_complete()) {
-            log << "[psycoopdx] Win32Adapter initialized (build="
+            log << "[multiplayer] Win32Adapter initialized (build="
                 << (offsets_.detected_build.empty() ? "unknown" : offsets_.detected_build)
                 << ", base=0x" << pe_base
                 << ", size=0x" << pe_image_size
@@ -522,17 +522,17 @@ public:
                 << ", preload=0x" << offsets_.game_app_preload_flag_offset
                 << ", lua_dostring=0x" << offsets_.lua_dostring << ")";
         } else {
-            log << "[psycoopdx] Win32Adapter initialized (UDP netcode + 2D HUD active; unrecognized PE base=0x"
+            log << "[multiplayer] Win32Adapter initialized (UDP netcode + 2D HUD active; unrecognized PE base=0x"
                 << pe_base << ", size=0x" << pe_image_size << ", ts=0x" << pe_timestamp
-                << " - configure [win32_offsets] in psycoopdx.ini)";
+                << " - configure [win32_offsets] in brain-tumbler.ini)";
         }
-        write_win_log("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
+        write_win_log("[multiplayer] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" MULTIPLAYER_VERSION);
         write_win_log(log.str());
         return true;
     }
 
     void shutdown() override {
-        write_win_log("[psycoopdx] Win32Adapter shutting down");
+        write_win_log("[multiplayer] Win32Adapter shutting down");
     }
 
     bool is_lua_ready() const override {
@@ -540,7 +540,7 @@ public:
         static bool logged_ready = false;
         if (ready && !logged_ready) {
             logged_ready = true;
-            write_win_log("[psycoopdx] Lua VM is ready!");
+            write_win_log("[multiplayer] Lua VM is ready!");
         }
         return ready;
     }
@@ -554,7 +554,7 @@ public:
         static std::string last_logged_lvl;
         if (lvl != last_logged_lvl) {
             last_logged_lvl = lvl;
-            write_win_log("[psycoopdx] Observed level='" + lvl + "'");
+            write_win_log("[multiplayer] Observed level='" + lvl + "'");
         }
         return lvl;
     }
@@ -687,7 +687,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L || !is_valid_level_code(level_code)) return;
         ensure_helpers(L);
-        write_win_log("[psycoopdx] Warping to level " + level_code);
+        write_win_log("[multiplayer] Warping to level " + level_code);
         const std::string cmd = "__psycoop_warp_to_level('" + escape_lua_single_quoted_str(level_code, 16) + "')";
         do_string(L, cmd.c_str());
     }
@@ -915,7 +915,7 @@ private:
             for (const char* chunk : kSharedLuaHelperChunks) {
                 const int rc = do_string(L, chunk);
                 if (rc != 0) {
-                    write_win_log("[psycoopdx] Lua helper chunk " + std::to_string(idx) + " failed (rc=" + std::to_string(rc) + ")");
+                    write_win_log("[multiplayer] Lua helper chunk " + std::to_string(idx) + " failed (rc=" + std::to_string(rc) + ")");
                 }
                 ++idx;
             }
@@ -995,7 +995,7 @@ std::atomic<bool> g_win_runtime_ready{false};
 void ensure_win_runtime_initialized() {
     std::call_once(g_win_runtime_init_once, []() {
         g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
-        const CoopConfig cfg = load_game_config(resolve_win_path("psycoopdx.ini"));
+        const CoopConfig cfg = load_game_config(resolve_win_path("brain-tumbler.ini"));
         ensure_win_video_skip_hooks();
         g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -1008,14 +1008,14 @@ void ensure_win_runtime_initialized() {
             const auto wr = find_work_resource_dir(base_dir);
             const auto cstats = ensure_character_assets_cached(wr);
             if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
-                write_win_log("[psycoopdx] Cached cross-level characters from local packfiles: " +
+                write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
                               std::to_string(cstats.meshes_written) + " meshes, " +
                               std::to_string(cstats.textures_written) + " textures, " +
                               std::to_string(cstats.anims_written) + " anims");
             }
         }
 
-        write_win_log(std::string("[psycoopdx] Win32 IAT hooks: d3d9=") +
+        write_win_log(std::string("[multiplayer] Win32 IAT hooks: d3d9=") +
                       (g_d3d9_iat_hooked.load() ? "1" : "0") +
                       ", bink=" + (g_real_bink_open ? "1" : "0") +
                       ", file_attr=" + (g_real_get_file_attributes_a ? "1" : "0"));
@@ -1038,11 +1038,11 @@ void ensure_win_runtime_initialized() {
         if (is_session_mode(cfg) || is_menu_mode(cfg)) {
             std::filesystem::path mods_dir;
             char env_buf[1024] = {};
-            const DWORD env_n = GetEnvironmentVariableA("PSYCOOP_MODS_DIR", env_buf, sizeof(env_buf));
+            const DWORD env_n = GetEnvironmentVariableA("BRAIN_TUMBLER_MODS_DIR", env_buf, sizeof(env_buf));
             if (env_n > 0 && env_n < sizeof(env_buf)) {
                 mods_dir = env_buf;
             } else if (!s.game_dir.empty()) {
-                mods_dir = s.game_dir / "psycoopdx_mods";
+                mods_dir = s.game_dir / "brain_tumbler_mods";
             }
             load_session_mods(s, mods_dir, write_win_log);
         }
@@ -1062,9 +1062,9 @@ void ensure_win_runtime_initialized() {
         if (is_session_mode(cfg)) {
             start_session(s, cfg, write_win_log, tell);
         } else if (is_menu_mode(cfg)) {
-            tell("[psycoopdx] Walk to a door to host or join");
+            tell("[multiplayer] Walk to a door to host or join");
         } else {
-            tell("[psycoopdx] Standby mode (set mode = host, client or menu in psycoopdx.ini)");
+            tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
         }
         g_win_runtime_ready.store(true, std::memory_order_release);
         std::atexit([]() {
@@ -1088,8 +1088,8 @@ bool is_win_game_menu_open() {
         const auto* exe = reinterpret_cast<const std::uint8_t*>(GetModuleHandleA(nullptr));
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(exe + reinterpret_cast<const IMAGE_DOS_HEADER*>(exe)->e_lfanew);
         const auto found = find_win32_game_menu(exe, reinterpret_cast<std::uintptr_t>(exe), nt->OptionalHeader.SizeOfImage);
-        write_win_log(found ? "[psycoopdx] Found the game's pause menu state"
-                            : "[psycoopdx] WARN: the game's pause menu wasn't found; panels won't make way for it");
+        write_win_log(found ? "[multiplayer] Found the game's pause menu state"
+                            : "[multiplayer] WARN: the game's pause menu wasn't found; panels won't make way for it");
         return found;
     }();
     if (!at) return false;
@@ -1128,7 +1128,7 @@ void tick_win32_game_frame() {
             s.profile_settings = load_user_profile_settings(s.game_dir);
             if (s.profile_settings.should_apply()) {
                 s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
-                write_win_log("[psycoopdx] Applied user Psychonauts profile & launcher camera settings (invert_h=" +
+                write_win_log("[multiplayer] Applied user Psychonauts profile & launcher camera settings (invert_h=" +
                               std::string(s.profile_settings.invert_cam_horiz ? "1" : "0") +
                               ", invert_v=" + (s.profile_settings.invert_cam_vert ? "1" : "0") + ")");
             }
@@ -1317,7 +1317,7 @@ void set_win_mp_no_away_box(bool enable) {
                 if (off) s_jump = img + *off;
             }
         }
-        if (!s_jump) write_win_log("[psycoopdx] WARN: the game's away-pause box wasn't found; it still appears");
+        if (!s_jump) write_win_log("[multiplayer] WARN: the game's away-pause box wasn't found; it still appears");
     }
 
     if (!s_jump || s_patched == enable) return;
@@ -1435,7 +1435,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         // An installed proxy is shared with single-player and direct launches.
         char requested[2] = {};
         psycoop::multiplayer_requested =
-            GetEnvironmentVariableA("PSYCOOP_MULTIPLAYER", requested, sizeof(requested)) == 1 &&
+            GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", requested, sizeof(requested)) == 1 &&
             requested[0] == '1';
         if (psycoop::multiplayer_requested) {
             psycoop::install_main_exe_iat_hooks();
