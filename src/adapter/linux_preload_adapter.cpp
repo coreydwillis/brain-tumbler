@@ -376,26 +376,26 @@ std::string resolve_linux_ini_path() {
     const auto exe = resolve_linux_exe_path();
     std::error_code ec;
     if (!exe.empty()) {
-        const auto next_to_exe = exe.parent_path() / "psycoopdx.ini";
+        const auto next_to_exe = exe.parent_path() / "brain-tumbler.ini";
         if (std::filesystem::is_regular_file(next_to_exe, ec)) {
             return next_to_exe.string();
         }
     }
-    return "psycoopdx.ini";
+    return "brain-tumbler.ini";
 }
 
 void init_linux_log_files(const std::string& role) {
     g_log_role() = (role == "host" || role == "client") ? role : "standby";
     if (const char* home = std::getenv("HOME")) {
-        const std::string dir = std::string(home) + "/.local/share/psycoopdx/";
+        const std::string dir = std::string(home) + "/.local/share/brain-tumbler-multiplayer/";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         {
-            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::trunc);
+            std::ofstream clear_role(dir + "brain-tumbler-" + g_log_role() + ".log", std::ios::trunc);
         }
-        std::ofstream combined(dir + "psycoopdx.log", std::ios::app);
+        std::ofstream combined(dir + "brain-tumbler.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- psycoopdx session (" << g_log_role() << ") ---\n";
+            combined << "\n--- multiplayer session (" << g_log_role() << ") ---\n";
         }
     }
 }
@@ -403,17 +403,17 @@ void init_linux_log_files(const std::string& role) {
 void write_linux_log(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
     if (const char* home = std::getenv("HOME")) {
-        const std::string dir = std::string(home) + "/.local/share/psycoopdx/";
+        const std::string dir = std::string(home) + "/.local/share/brain-tumbler-multiplayer/";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         {
-            std::ofstream out(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::app);
+            std::ofstream out(dir + "brain-tumbler-" + g_log_role() + ".log", std::ios::app);
             if (out.is_open()) {
                 out << msg << "\n";
             }
         }
         {
-            std::ofstream out(dir + "psycoopdx.log", std::ios::app);
+            std::ofstream out(dir + "brain-tumbler.log", std::ios::app);
             if (out.is_open()) {
                 out << "[" << g_log_role() << "] " << msg << "\n";
             }
@@ -426,13 +426,13 @@ void write_linux_log(const std::string& msg) {
 class LinuxPreloadAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        write_linux_log("[psycoopdx] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" PSYCOOPDX_VERSION);
-        write_linux_log("[psycoopdx] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)");
+        write_linux_log("[multiplayer] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" MULTIPLAYER_VERSION);
+        write_linux_log("[multiplayer] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)");
         return true;
     }
 
     void shutdown() override {
-        write_linux_log("[psycoopdx] LinuxPreloadAdapter shutting down");
+        write_linux_log("[multiplayer] LinuxPreloadAdapter shutting down");
     }
 
     bool is_lua_ready() const override {
@@ -918,7 +918,7 @@ static void start_net_thread(LinuxRuntime& s) {
     try {
         s.net_thread = std::thread(run_net_without_frames, std::ref(s));
     } catch (const std::system_error&) {
-        write_linux_log("[psycoopdx] Couldn't start the network thread. A hosted game is only listed while the game draws.");
+        write_linux_log("[multiplayer] Couldn't start the network thread. A hosted game is only listed while the game draws.");
     }
     pthread_sigmask(SIG_SETMASK, &before, nullptr);
 }
@@ -948,7 +948,7 @@ static void sync_linux_user_profile(LinuxRuntime& s) {
         }
         s.profile_loaded = true;
         // Load existing Profile 1..3 .ini files (mouse sensitivity, camera invert, controller spin fix, keybinds)
-        // before psycoopdx warps past STMU's profile selector.
+        // before multiplayer warps past STMU's profile selector.
         reinterpret_cast<InitProfileFn>(syms.init_profile_info)(lsg, true);
         const auto exe = resolve_linux_exe_path();
         s.profile_settings = load_user_profile_settings(exe.empty() ? std::filesystem::path{} : exe.parent_path());
@@ -958,7 +958,7 @@ static void sync_linux_user_profile(LinuxRuntime& s) {
             *(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppSmartCamOff) =
                 s.profile_settings.smart_camera ? 1 : 0;
         }
-        write_linux_log("[psycoopdx] Loaded user Psychonauts profile & launcher settings (found_ini=" +
+        write_linux_log("[multiplayer] Loaded user Psychonauts profile & launcher settings (found_ini=" +
                         std::string(s.profile_settings.found_profile ? "1" : "0") +
                         ", override=" + (s.profile_settings.has_launcher_override ? "1" : "0") +
                         ", invert_h=" + (s.profile_settings.invert_cam_horiz ? "1" : "0") +
@@ -1006,7 +1006,7 @@ static void init_from_config() {
         const auto exe = resolve_linux_exe_path();
         const auto wr = find_work_resource_dir(exe.empty() ? std::filesystem::path{} : exe.parent_path());
         const auto cstats = ensure_character_assets_cached(wr);
-        write_linux_log("[psycoopdx] WorkResource='" + wr.string() +
+        write_linux_log("[multiplayer] WorkResource='" + wr.string() +
                         "' writable=" + (cstats.writable ? "1" : "0") +
                         " cached=" + (cstats.skipped_cached ? "1" : "0") +
                         " wrote=" + std::to_string(cstats.meshes_written) + "m/" +
@@ -1024,10 +1024,10 @@ static void init_from_config() {
     apply_session_config(s, cfg);
     if (is_session_mode(cfg) || is_menu_mode(cfg)) {
         std::filesystem::path mods_dir;
-        if (const char* env_mods = std::getenv("PSYCOOP_MODS_DIR"); env_mods && env_mods[0] != '\0') {
+        if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
             mods_dir = env_mods;
         } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
-            mods_dir = std::filesystem::path(home) / ".local/share/psycoopdx/mods";
+            mods_dir = std::filesystem::path(home) / ".local/share/brain-tumbler-multiplayer/mods";
         }
         load_session_mods(s, mods_dir, write_linux_log);
     }
@@ -1047,9 +1047,9 @@ static void init_from_config() {
     if (is_session_mode(cfg)) {
         start_session(s, cfg, write_linux_log, tell);
     } else if (is_menu_mode(cfg)) {
-        tell("[psycoopdx] Walk to a door to host or join");
+        tell("[multiplayer] Walk to a door to host or join");
     } else {
-        tell("[psycoopdx] Standby mode (set mode = host, client or menu in psycoopdx.ini)");
+        tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
     }
 }
 

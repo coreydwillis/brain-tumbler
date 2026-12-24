@@ -35,7 +35,7 @@ void send_str(UdpTransport& tx, const Endpoint& to, const std::string& s) {
     tx.send_to(to, std::vector<std::uint8_t>(s.begin(), s.end()));
 }
 
-std::string recv_str(UdpTransport& rx, PsyCoopRelayServer& srv) {
+std::string recv_str(UdpTransport& rx, RelayServer& srv) {
     ReceivedDatagram d;
     for (int i = 0; i < 30; ++i) {
         srv.poll_once();
@@ -53,7 +53,7 @@ std::string register_msg(const std::string& code, const std::string& fields) {
 }
 
 // Asks for the rooms, answers the challenge and returns the first reply
-std::string list_rooms(UdpTransport& tx, const Endpoint& to, PsyCoopRelayServer& srv) {
+std::string list_rooms(UdpTransport& tx, const Endpoint& to, RelayServer& srv) {
     const std::string request = "PSYRELAY1|LIST3|psychonauts";
     const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
     send_str(tx, to, request);
@@ -96,8 +96,8 @@ public:
 int main() {
     using namespace psycoop;
 
-    // 1. Test PsyCoopRelayServer: REGISTER3, LIST3, UNREGISTER, server_label
-    PsyCoopRelayServer relay;
+    // 1. Test RelayServer: REGISTER3, LIST3, UNREGISTER, server_label
+    RelayServer relay;
     relay.set_server_label("Camp Dedicated Relay");
     PSY_CHECK(relay.start(0));
     const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
@@ -162,9 +162,9 @@ int main() {
     PSY_CHECK(relay.active_room_count() == 0);
     relay.stop();
 
-    // 1b. Test per-IP control flood rate limiting on PsyCoopRelayServer
+    // 1b. Test per-IP control flood rate limiting on RelayServer
     {
-        PsyCoopRelayServer rl_relay;
+        RelayServer rl_relay;
         rl_relay.set_control_rate_limit(3);
         PSY_CHECK(rl_relay.start(0));
         const Endpoint rl_ep{"127.0.0.1", rl_relay.local_port()};
@@ -185,7 +185,7 @@ int main() {
 
     // 1c. Test IP banlist (ban_ip, unban_ip, load_ip_banlist_text) drops banned IPs while allowing others
     {
-        PsyCoopRelayServer ban_relay;
+        RelayServer ban_relay;
         PSY_CHECK(ban_relay.start(0));
         const Endpoint ban_ep{"127.0.0.1", ban_relay.local_port()};
         UdpTransport probe;
@@ -545,7 +545,7 @@ int main() {
         ExpansionAdapter ad;
         ExpansionAdapter first_ad;
         ExpansionAdapter late_ad;
-        PsyCoopRelayServer room_server;
+        RelayServer room_server;
         PSY_CHECK(room_server.start(0));
         CoopNetworkManager online;
         online.set_lan_broadcast_enabled(false);

@@ -466,9 +466,9 @@ inline bool write_hosting_file(const std::string& path, const CoopConfig& cfg) {
     return std::filesystem::exists(p, ec);
 }
 
-// psycoopdx.ini and the starter's settings, with the hosting setup of a dedicated server on top. In menu
+// brain-tumbler.ini and the starter's settings, with the hosting setup of a dedicated server on top. In menu
 // mode BrainMenu reads the setup itself.
-inline CoopConfig load_game_config(const std::string& ini_path = "psycoopdx.ini") {
+inline CoopConfig load_game_config(const std::string& ini_path = "brain-tumbler.ini") {
     CoopConfig cfg = load_coop_config(ini_path);
     if (cfg.mode != "host" || cfg.hosting_file.empty()) return cfg;
     cfg.play_online = !cfg.relay_host.empty(); // unless the setup says otherwise
@@ -487,7 +487,7 @@ inline CoopConfig load_game_config(const std::string& ini_path = "psycoopdx.ini"
 }
 
 // The list the launcher builds its Hosting tab from, so it never has a copy of its own:
-// psychonauts-launcher/psychonauts_launcher/core/hosting-options.json. Made by test_hosting_file --write.
+// brain-tumbler/brain_tumbler/core/hosting-options.json. Made by test_hosting_file --write.
 inline std::string write_hosting_options() {
     std::string out = "{\n  \"modes\": [";
     const auto item = [&](bool& first) {

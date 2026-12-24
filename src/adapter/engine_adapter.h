@@ -6,13 +6,13 @@
 
 namespace psycoop {
 
-// Messages carry a "[psycoopdx]" tag for the log. Players see them without it.
+// Messages carry a "[multiplayer]" tag for the log. Players see them without it.
 inline std::string without_log_tag(const std::string& message) {
-    static const std::string tag = "[psycoopdx] ";
+    static const std::string tag = "[multiplayer] ";
     return message.rfind(tag, 0) == 0 ? message.substr(tag.size()) : message;
 }
 
-// Decouples psycoopdx networking/sync/mods from how we talk to Psychonauts:
+// Decouples multiplayer networking/sync/mods from how we talk to Psychonauts:
 // - Phase 1 implementation: Runtime memory hooks + Lua 4.0 VM bridge on Psychonauts.exe
 // - Phase 2 implementation: Direct calls into native psychonauts-decomp build
 class EngineAdapter {

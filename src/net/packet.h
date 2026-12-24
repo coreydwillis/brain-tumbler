@@ -44,7 +44,7 @@ inline const char* version_mismatch(std::uint32_t joiner, std::uint32_t host) {
 }
 
 struct PacketHeader {
-    std::uint16_t magic = 0x5043; // 'PC' (psycoopdx)
+    std::uint16_t magic = 0x5043; // 'PC' (multiplayer)
     std::uint8_t format = kPacketFormat;
     PacketType type = PacketType::HandshakeHello;
     std::uint8_t sender_global_index = 0;

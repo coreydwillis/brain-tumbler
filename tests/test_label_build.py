@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "psychonauts-launcher"))
+sys.path.insert(0, str(ROOT / "brain-tumbler"))
 
-from psychonauts_launcher.core.updater import is_version_outdated  # noqa: E402
+from brain_tumbler.core.updater import is_version_outdated  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("label_build", ROOT / "scripts" / "label_build.py")
 label_build = importlib.util.module_from_spec(spec)
@@ -60,8 +60,8 @@ class TestLabelBuild(unittest.TestCase):
 
     def test_windows_and_mac_drop_the_label_too(self) -> None:
         # They read every digit after the dash, so the label would make a test version look newest
-        cs = (ROOT / "psychonauts-launcher/platforms/windows/launcher/LauncherCore.cs").read_text(encoding="utf-8")
-        swift = (ROOT / "psychonauts-launcher/platforms/macos/Sources/PsychonautsLauncherApp.swift").read_text(encoding="utf-8")
+        cs = (ROOT / "brain-tumbler/platforms/windows/launcher/LauncherCore.cs").read_text(encoding="utf-8")
+        swift = (ROOT / "brain-tumbler/platforms/macos/Sources/BrainTumblerApp.swift").read_text(encoding="utf-8")
         self.assertRegex(cs, re.escape("TrimStart('v', 'V').Split('+')[0]"))
         self.assertRegex(swift, re.escape('of: "^[vV]|\\\\+.*$"'))
 

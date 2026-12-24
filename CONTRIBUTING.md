@@ -7,7 +7,7 @@ Bug reports, mods and pull requests are welcome.
 Before submitting a pull request, make sure your changes follow both rules:
 
 1. **No copyrighted game files:** Never commit `Psychonauts.exe`, `.pkg`, `.ppf`, `.lpf`, `.lub`, `.plb`, `.jan`, `.isb`, `.bik`, `.dds`, or raw decompiled copies of Double Fine's original Lua scripts.
-2. **MIT clean-room compatibility:** [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) is licensed under GPLv3 (post-November 2026). Do not copy-paste GPLv3 source files into `psycoopdx`. Record factual findings (offsets, symbol names, Lua API signatures) and write clean MIT-licensed code in `src/adapter/`.
+2. **MIT clean-room compatibility:** [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) is licensed under GPLv3 (post-November 2026). Do not copy-paste GPLv3 source files into Brain Tumbler. Record factual findings (offsets, symbol names, Lua API signatures) and write clean MIT-licensed code in `src/adapter/`.
 
 ## Finding Your Way Around
 
@@ -33,7 +33,7 @@ cd platforms/macos && swift test
 
 ## Bug Reports & Logs
 
-When reporting an issue, attach the logs: `~/.local/share/psycoopdx/*.log` on Linux, `~/Library/Logs/psycoopdx*.log` on macOS, or `psycoopdx.log` in the game folder on Windows.
+When reporting an issue, attach the logs: `~/.local/share/brain-tumbler-multiplayer/*.log` on Linux, `~/Library/Logs/brain-tumbler-multiplayer*.log` on macOS, or `brain-tumbler.log` in the game folder on Windows.
 
 ## Pull Requests
 

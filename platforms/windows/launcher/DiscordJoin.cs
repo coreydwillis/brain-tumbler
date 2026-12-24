@@ -6,12 +6,12 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
     // Discord "Join" and "Invite to Join", like sm64coopdx. The game tells Discord which room it is
     // in; when a friend presses Join, Discord starts this launcher through the discord-<app id> link
     // registered below and hands over the room's invite on its local pipe. The invite goes through
-    // the normal invite parser, so a Discord join can do nothing a pasted psycoop:// link couldn't.
+    // the normal invite parser, so a Discord join can do nothing a pasted braintumbler:// link couldn't.
     // No Discord SDK is shipped; this is Discord's documented local RPC pipe.
     static class DiscordJoin
     {
@@ -76,7 +76,7 @@ namespace PsyCoopDX
         {
             if (JsonString(json, "cmd") != "DISPATCH" || JsonString(json, "evt") != "ACTIVITY_JOIN") return null;
             var secret = JsonString(json, "secret");
-            if (secret == null || PsyCoopCore.ParseOnlineInvite(secret) == null) return null;
+            if (secret == null || MultiplayerCore.ParseOnlineInvite(secret) == null) return null;
             return secret.Trim();
         }
 

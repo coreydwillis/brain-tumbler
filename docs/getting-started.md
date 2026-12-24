@@ -17,10 +17,10 @@ Download the installer for your platform from [Releases](https://github.com/core
   ```
 - **Arch Linux (`.pkg.tar.zst`):**
   ```bash
-  sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
+  sudo pacman -U brain-tumbler-<version>-1-x86_64.pkg.tar.zst
   ```
 - **Steam Deck, Bazzite, and other Flatpak desktops:** Use the [Linux install page](https://coreydwillis.github.io/brain-tumbler/linux.html).
-- **Standalone archive (`.tar.gz`):** Extract `psycoopdx-linux-x86.tar.gz`, copy `psycoopdx.ini.example` to `psycoopdx.ini` in your game directory, and run `./launch_linux_gog.sh`.
+- **Standalone archive (`.tar.gz`):** Extract `brain-tumbler-multiplayer-linux-x86.tar.gz`, copy `brain-tumbler.ini.example` to `brain-tumbler.ini` in your game directory, and run `./launch_linux_gog.sh`.
 
 Open **Brain Tumbler** from your application menu and choose **Multiplayer**.
 

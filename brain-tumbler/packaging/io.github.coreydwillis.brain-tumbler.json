@@ -1,0 +1,182 @@
+{
+  "app-id": "io.github.coreydwillis.brain-tumbler",
+  "branch": "stable",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "command": "brain-tumbler",
+  "finish-args": [
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--share=ipc",
+    "--share=network",
+    "--device=dri",
+    "--allow=multiarch",
+    "--env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu",
+    "--filesystem=xdg-download:ro",
+    "--filesystem=~/Games:create",
+    "--filesystem=~/GOG Games:rw",
+    "--filesystem=/run/media:rw",
+    "--filesystem=~/.local/share/Psychonauts:create",
+    "--filesystem=~/.local/share/brain-tumbler:create",
+    "--filesystem=~/.local/share/brain-tumbler-multiplayer:create",
+    "--filesystem=xdg-run/discord-ipc-0",
+    "--filesystem=xdg-run/discord-ipc-1",
+    "--filesystem=xdg-run/discord-ipc-2",
+    "--filesystem=xdg-run/discord-ipc-3",
+    "--filesystem=xdg-run/discord-ipc-4",
+    "--filesystem=xdg-run/discord-ipc-5",
+    "--filesystem=xdg-run/discord-ipc-6",
+    "--filesystem=xdg-run/discord-ipc-7",
+    "--filesystem=xdg-run/discord-ipc-8",
+    "--filesystem=xdg-run/discord-ipc-9",
+    "--filesystem=xdg-run/app/com.discordapp.Discord:create",
+    "--filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw",
+    "--filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro",
+    "--filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw",
+    "--filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro"
+  ],
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Compat.i386",
+    "org.freedesktop.Sdk.Extension.toolchain-i386"
+  ],
+  "add-extensions": {
+    "org.freedesktop.Platform.Compat.i386": {
+      "directory": "lib/i386-linux-gnu",
+      "version": "25.08"
+    },
+    "org.freedesktop.Platform.GL32": {
+      "directory": "lib/i386-linux-gnu/GL",
+      "version": "1.4",
+      "versions": "25.08;25.08-extra;1.4",
+      "subdirectories": true,
+      "no-autodownload": true,
+      "add-ld-path": "lib",
+      "download-if": "active-gl-driver",
+      "enable-if": "active-gl-driver",
+      "autoprune-unless-used": true,
+      "merge-dirs": "vulkan/icd.d;glvnd/egl_vendor.d;egl/egl_external_platform.d;OpenCL/vendors;lib/dri;lib/d3d;lib/gbm;vulkan/explicit_layer.d;vulkan/implicit_layer.d;vdpau"
+    }
+  },
+  "build-options": {
+    "prepend-path": "/usr/lib/sdk/toolchain-i386/bin",
+    "env": {
+      "CC": "i686-unknown-linux-gnu-gcc",
+      "CXX": "i686-unknown-linux-gnu-g++",
+      "PKG_CONFIG_LIBDIR": "/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig"
+    }
+  },
+  "modules": [
+    {
+      "name": "recomp-tools",
+      "buildsystem": "simple",
+      "build-commands": [
+        "mkdir python && unzip -q pefile.whl -d python && unzip -q capstone.whl -d python",
+        "sh packaging/recomp-tools.sh /app/lib/recomp-tools sdl innoextract 7zip python"
+      ],
+      "sources": [
+        {
+          "type": "file",
+          "path": "recomp-tools.sh",
+          "dest": "packaging"
+        },
+        {
+          "type": "dir",
+          "path": "recomp-tools",
+          "dest": "packaging/recomp-tools"
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz",
+          "sha256": "e9fff7467fb60f037e6708da18b25560649e4c63edc2a69bb871b960d9cbfbba",
+          "dest": "sdl"
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-linux.tar.xz",
+          "sha256": "008efe5011476ccc4aae17c3e22038b5a1bc5c7aad2b9d4d869537bf3874d21f",
+          "dest": "innoextract"
+        },
+        {
+          "type": "archive",
+          "strip-components": 0,
+          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz",
+          "sha256": "4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4",
+          "dest": "7zip"
+        },
+        {
+          "type": "file",
+          "url": "https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl",
+          "sha256": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f",
+          "dest-filename": "pefile.whl"
+        },
+        {
+          "type": "file",
+          "url": "https://files.pythonhosted.org/packages/d1/39/17747862222bb062e86b501f1f148d5ff589b77908b080d30f7f085cbfb7/capstone-5.0.9-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "sha256": "273fd8d747d2e35c88f91450be51a603ecfaafb00d96d9f315dcb8689c86193e",
+          "dest-filename": "capstone.whl"
+        }
+      ]
+    },
+    {
+      "name": "brain-tumbler",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cmake -S sdl12-compat -B build-sdl12-compat -DCMAKE_BUILD_TYPE=Release -DSDL2_INCLUDE_DIR=\"$PWD/SDL2/include\" -DSDL12TESTS=OFF -DSDL12DEVEL=OFF",
+        "cmake --build build-sdl12-compat --parallel",
+        "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON -DBRAIN_TUMBLER_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
+        "cmake --build build-linux32 --parallel",
+        "mkdir -p brain-tumbler/brain_tumbler/native",
+        "$CC -shared -fPIC -O2 -o brain-tumbler/brain_tumbler/native/libpsygraphics.so brain-tumbler/native/linux/psygraphics.c -ldl -lm",
+        "cp -R build-sdl12-compat brain-tumbler/",
+        "cd brain-tumbler && sh packaging/install-app.sh /app"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../.."
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/libsdl-org/SDL/releases/download/release-2.32.4/SDL2-2.32.4.tar.gz",
+          "sha256": "f15b478253e1ff6dac62257ded225ff4e7d0c5230204ac3450f1144ee806f934",
+          "dest": "SDL2"
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78.tar.gz",
+          "sha256": "bdc5277cf3a8ae18c7493a7d4d0867c53439a9e5a661133dcf1f2eb0b9ddca4d",
+          "dest": "sdl12-compat"
+        },
+        {
+          "type": "archive",
+          "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
+          "sha256": "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30",
+          "dest": "lua54"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/jedisct1/libhydrogen/tar.gz/05d569efd91bde52f722f29b5937df99c75d22bc",
+          "sha256": "ed7396161899b010cab7297051d9ca1d34f9b6def4855c01bc54d7ccc2bdd99b",
+          "dest": "hydrogen"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/paullouisageneau/libjuice/tar.gz/v1.7.6",
+          "sha256": "eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062",
+          "dest": "juice"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/v2.0.0",
+          "sha256": "c842e5f0adc60258e4ce14d7ffdbff782f76da7cf1cf0878c06c4f9982695a74",
+          "dest": "psynet-server"
+        }
+      ]
+    }
+  ]
+}

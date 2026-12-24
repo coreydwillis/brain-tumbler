@@ -30,7 +30,7 @@ If the Discord desktop app is running while you play, Brain Tumbler gives it you
 
 This goes to the Discord app on your computer, and Discord shows it under its own [Privacy Policy](https://discord.com/privacy). Brain Tumbler doesn't read your messages, friends or servers. It doesn't receive or store your Discord account details, and there's no Brain Tumbler bot.
 
-To turn it off, set `discord_presence = false` in `psycoopdx.ini`, or turn off activity sharing in Discord's **Activity Privacy** settings.
+To turn it off, set `discord_presence = false` in `brain-tumbler.ini`, or turn off activity sharing in Discord's **Activity Privacy** settings.
 
 ## GitHub
 

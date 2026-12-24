@@ -258,7 +258,7 @@ bool GameModeManager::award_merit(CoopNetworkManager& net,
     }
     if (adapter && player_idx == net.local_global_index()) {
         adapter->play_sound_cue("YouWin");
-        adapter->show_hud_message(std::string("[psycoopdx] MERIT UNLOCKED: [") + def.title + "] - " + def.description);
+        adapter->show_hud_message(std::string("[multiplayer] MERIT UNLOCKED: [") + def.title + "] - " + def.description);
     }
     if (net.role() == NetworkRole::Host) {
         net.send_chat("MERIT UNLOCKED: " + players[player_idx].display_name +
@@ -1056,7 +1056,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
 GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Only the Host can switch gamemodes (F11).");
+            adapter->show_hud_message("[multiplayer] Only the Host can switch gamemodes (F11).");
         }
         return current_mode(net);
     }
@@ -1766,11 +1766,11 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
 
 bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can stop the current round.");
+        if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can stop the current round.");
         return false;
     }
     if (current_mode(net) == GameMode::Coop || current_mode(net) == GameMode::FreeRoam) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] No competitive round is running in this mode.");
+        if (adapter) adapter->show_hud_message("[multiplayer] No competitive round is running in this mode.");
         return false;
     }
     auto_start_sec_ = -1.0f;
@@ -1851,7 +1851,7 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     if (adapter) {
         adapter->set_local_controls_paused(false);
         adapter->play_sound_cue("MenuCancel");
-        adapter->show_hud_message("[psycoopdx] Current round stopped - returned to Waiting.");
+        adapter->show_hud_message("[multiplayer] Current round stopped - returned to Waiting.");
     }
     net.send_chat("Host ended the current round.");
     return true;
@@ -1877,7 +1877,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             return true;
         }
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Unknown world '" + raw_arg + "'. Type /worlds to list destinations.");
+            adapter->show_hud_message("[multiplayer] Unknown world '" + raw_arg + "'. Type /worlds to list destinations.");
         }
         return false;
     };
@@ -1922,7 +1922,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 net.send_chat("Switched character to " + cdef->display_name + "!");
             }
         } else if (adapter) {
-            std::string list = "[psycoopdx] " + std::to_string(CharacterRegistry::builtins().size()) +
+            std::string list = "[multiplayer] " + std::to_string(CharacterRegistry::builtins().size()) +
                                " Characters (use F2 -> Browse Characters or /char random):";
             for (const auto& c : CharacterRegistry::builtins()) {
                 list += " " + c.short_name;
@@ -1934,7 +1934,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/hidestart") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Hide & Seek.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Hide & Seek.");
             return true;
         }
         std::string arena = "CAMA";
@@ -1947,7 +1947,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/huntstart") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Figment Hunt.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Figment Hunt.");
             return true;
         }
         std::string arena;
@@ -1960,7 +1960,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/kothstart") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start King of the Mind.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start King of the Mind.");
             return true;
         }
         std::string arena;
@@ -1973,7 +1973,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/racestart") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Mental Race.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Mental Race.");
             return true;
         }
         std::string arena;
@@ -1987,7 +1987,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/brainstart" || cmd == "/scavengerstart") {
         const GameMode mode = cmd == "/brainstart" ? GameMode::CaptureBrain : GameMode::ScavengerHunt;
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start " + builtin_modes()[static_cast<std::size_t>(mode)].name + ".");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start " + builtin_modes()[static_cast<std::size_t>(mode)].name + ".");
             return true;
         }
         std::string arena;
@@ -2000,7 +2000,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/bossstart" || cmd == "/bossrush") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Boss Rush.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Boss Rush.");
             return true;
         }
         int stage_1based = 1;
@@ -2014,18 +2014,18 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/nextboss") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can advance the Boss Rush stage.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can advance the Boss Rush stage.");
             return true;
         }
         if (!advance_boss_rush_stage(net, adapter, true) && adapter) {
-            adapter->show_hud_message("[psycoopdx] No active Boss Rush run. Use /bossstart or F10 in Boss Rush mode.");
+            adapter->show_hud_message("[multiplayer] No active Boss Rush run. Use /bossstart or F10 in Boss Rush mode.");
         }
         return true;
     }
 
     if (cmd == "/crownstart" || cmd == "/keepawaystart") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Crown.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Psychic Crown.");
             return true;
         }
         std::string arena;
@@ -2043,7 +2043,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else {
                 auto r = WorldRegistry::resolve_level_code(tok1);
                 if (!r) {
-                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    if (adapter) adapter->show_hud_message("[multiplayer] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
                     return true;
                 }
                 arena = *r;
@@ -2058,7 +2058,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/lavastart" || cmd == "/floorislava") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Floor Is Lava.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Floor Is Lava.");
             return true;
         }
         std::string arena;
@@ -2074,7 +2074,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else {
                 auto r = WorldRegistry::resolve_level_code(tok1);
                 if (!r) {
-                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    if (adapter) adapter->show_hud_message("[multiplayer] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
                     return true;
                 }
                 arena = *r;
@@ -2088,7 +2088,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/freezestart" || cmd == "/freezetag") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Freeze Tag.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Psychic Freeze Tag.");
             return true;
         }
         std::string arena;
@@ -2104,7 +2104,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else {
                 auto r = WorldRegistry::resolve_level_code(tok1);
                 if (!r) {
-                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    if (adapter) adapter->show_hud_message("[multiplayer] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
                     return true;
                 }
                 arena = *r;
@@ -2118,7 +2118,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/potatostart" || cmd == "/hotpotato" || cmd == "/bombstart") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Hot Potato.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Psychic Hot Potato.");
             return true;
         }
         std::string arena;
@@ -2134,7 +2134,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else {
                 auto r = WorldRegistry::resolve_level_code(tok1);
                 if (!r) {
-                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    if (adapter) adapter->show_hud_message("[multiplayer] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
                     return true;
                 }
                 arena = *r;
@@ -2148,7 +2148,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/battleroyale" || cmd == "/br" || cmd == "/brstart" || cmd == "/royale") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Battle Royale.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start Psychic Battle Royale.");
             return true;
         }
         std::string arena = anchor_level(net);
@@ -2164,7 +2164,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else {
                 auto r = WorldRegistry::resolve_level_code(tok1);
                 if (!r) {
-                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    if (adapter) adapter->show_hud_message("[multiplayer] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
                     return true;
                 }
                 arena = *r;
@@ -2178,7 +2178,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/hangout" || cmd == "/chill") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can switch to Free-Roam Hangout.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can switch to Free-Roam Hangout.");
             return true;
         }
         set_mode(net, GameMode::FreeRoam, adapter);
@@ -2205,7 +2205,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                                        static_cast<int>(kit.slot3),
                                        force_unlock);
             adapter->play_sound_cue("MenuPopup");
-            adapter->show_hud_message(std::string("[psycoopdx] ") + kit.role_label + " Loadout equipped: [1] " +
+            adapter->show_hud_message(std::string("[multiplayer] ") + kit.role_label + " Loadout equipped: [1] " +
                                       power_name(kit.primary) + " | [2] " + power_name(kit.slot2) +
                                       " | [3] " + power_name(kit.slot3));
         }
@@ -2214,7 +2214,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/chaos" || cmd == "/mutators" || cmd == "/mutator") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can trigger Chaos Mutators.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can trigger Chaos Mutators.");
             return true;
         }
         std::string arg;
@@ -2230,9 +2230,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         } else if (arg == "list") {
             std::string list;
             for (int i = 1; i <= kChaosCount; ++i) list += (i > 1 ? ", " : "") + std::to_string(i) + " " + chaos_name(i);
-            if (adapter) adapter->show_hud_message("[psycoopdx] /chaos <number>, or two to stack them: " + list);
+            if (adapter) adapter->show_hud_message("[multiplayer] /chaos <number>, or two to stack them: " + list);
         } else if (number(arg) && !more.empty() && !chaos_can_stack(number(arg), number(more))) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Those two don't go together. /chaos list shows them all.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Those two don't go together. /chaos list shows them all.");
         } else if (number(arg)) {
             apply_chaos_mutator(net, adapter, number(arg), number(more));
         } else {
@@ -2246,16 +2246,16 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         iss >> arg;
         const auto choices = chaos_choices(net);
         if (choices.empty()) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] There's nothing to pick right now.");
+            if (adapter) adapter->show_hud_message("[multiplayer] There's nothing to pick right now.");
         } else if (arg.size() != 1 || arg[0] < '0' || static_cast<std::size_t>(arg[0] - '0') >= choices.size()) {
             std::string list;
             for (std::size_t i = 0; i < choices.size(); ++i) list += (i ? ", " : "") + std::to_string(i) + " " + choices[i].name;
-            if (adapter) adapter->show_hud_message("[psycoopdx] /pick <number>: " + list);
+            if (adapter) adapter->show_hud_message("[multiplayer] /pick <number>: " + list);
         } else {
             pick_chaos_choice(net, arg[0] - '0');
             if (adapter) {
                 adapter->play_sound_cue("MenuPopup");
-                adapter->show_hud_message("[psycoopdx] You picked " + choices[static_cast<std::size_t>(arg[0] - '0')].name + ".");
+                adapter->show_hud_message("[multiplayer] You picked " + choices[static_cast<std::size_t>(arg[0] - '0')].name + ".");
             }
         }
         return true;
@@ -2263,7 +2263,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/bossbest") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] The best times are kept on the Host's computer. They can use /bossbest.");
+            if (adapter) adapter->show_hud_message("[multiplayer] The best times are kept on the Host's computer. They can use /bossbest.");
             return true;
         }
         std::string run;
@@ -2277,7 +2277,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/randommode" || cmd == "/shuffle") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can roll a Random Party Mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can roll a Random Party Mode.");
             return true;
         }
         pick_random_party_mode(net, adapter);
@@ -2286,7 +2286,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/playlist" || cmd == "/autorotate") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can configure Party Playlist auto-rotation.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can configure Party Playlist auto-rotation.");
             return true;
         }
         std::string arg;
@@ -2314,14 +2314,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             const std::string id = resolve_mode(net, name);
             set_playlist_share(net, adapter, name, playlist_share(id) == 2 ? 1 : 2);
         } else {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist [on|chaos|off], or /playlist skip|twice <mode>");
+            if (adapter) adapter->show_hud_message("[multiplayer] Usage: /playlist [on|chaos|off], or /playlist skip|twice <mode>");
         }
         return true;
     }
 
     if (cmd == "/nextmode" || cmd == "/skipmode") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can advance to the next party mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can advance to the next party mode.");
             return true;
         }
         const RoundState rs = round_state(net);
@@ -2332,12 +2332,12 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/vote") {
         auto va = net.session().global_sync_table().get("voteActive");
         if (va && std::holds_alternative<bool>(*va) && std::get<bool>(*va)) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] A lobby vote is already in progress. Use /yes or /no!");
+            if (adapter) adapter->show_hud_message("[multiplayer] A lobby vote is already in progress. Use /yes or /no!");
             return true;
         }
         std::string target;
         if (!(iss >> target)) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /vote <mode|world> or /vote rule <pvp|lowgrav|turbo|onehit|portal|freeroam|collision>");
+            if (adapter) adapter->show_hud_message("[multiplayer] Usage: /vote <mode|world> or /vote rule <pvp|lowgrav|turbo|onehit|portal|freeroam|collision>");
             return true;
         }
         std::string low = to_lower_ascii(target);
@@ -2346,7 +2346,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (low == "rule") {
             std::string rule_arg;
             if (!(iss >> rule_arg)) {
-                if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /vote rule <pvp|lowgrav|turbo|onehit|portal|freeroam|collision>");
+                if (adapter) adapter->show_hud_message("[multiplayer] Usage: /vote rule <pvp|lowgrav|turbo|onehit|portal|freeroam|collision>");
                 return true;
             }
             const std::string rlow = to_lower_ascii(rule_arg);
@@ -2358,7 +2358,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             else if (rlow == "freeroam" || rlow == "free_roam") norm = "freeroam";
             else if (rlow == "collision" || rlow == "bump") norm = "collision";
             else {
-                if (adapter) adapter->show_hud_message("[psycoopdx] Unknown rule '" + rule_arg + "'. Options: pvp, lowgrav, turbo, onehit, portal, freeroam, collision.");
+                if (adapter) adapter->show_hud_message("[multiplayer] Unknown rule '" + rule_arg + "'. Options: pvp, lowgrav, turbo, onehit, portal, freeroam, collision.");
                 return true;
             }
             kind = "rule";
@@ -2369,13 +2369,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             kind = "world";
             norm = *resolved;
         } else {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown vote target '" + target + "'. Try a mode (lava, potato, freeze), world (milkman, camp), or /vote rule <name>.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Unknown vote target '" + target + "'. Try a mode (lava, potato, freeze), world (milkman, camp), or /vote rule <name>.");
             return true;
         }
         ++local_vote_req_seq_;
         const std::string req = kind + ":" + norm + ":" + std::to_string(local_vote_req_seq_);
         net.session().player_sync_table(net.local_global_index()).set("voteReq", req);
-        if (adapter) adapter->show_hud_message("[psycoopdx] Submitted lobby vote: " + (kind == "rule" ? ("rule " + norm) : norm) + "...");
+        if (adapter) adapter->show_hud_message("[multiplayer] Submitted lobby vote: " + (kind == "rule" ? ("rule " + norm) : norm) + "...");
         return true;
     }
 
@@ -2383,7 +2383,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         auto va = net.session().global_sync_table().get("voteActive");
         const bool active = va && std::holds_alternative<bool>(*va) && std::get<bool>(*va);
         if (!active) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] No active lobby vote. Start one with /vote <mode_or_world>!");
+            if (adapter) adapter->show_hud_message("[multiplayer] No active lobby vote. Start one with /vote <mode_or_world>!");
             return true;
         }
         auto vid = net.session().global_sync_table().get("voteId");
@@ -2392,7 +2392,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         net.session().player_sync_table(net.local_global_index()).set("voteChoice", choice);
         if (adapter) {
             adapter->play_sound_cue(cmd == "/yes" ? "MenuPopup" : "MenuCancel");
-            adapter->show_hud_message(cmd == "/yes" ? "[psycoopdx] You voted YES!" : "[psycoopdx] You voted NO.");
+            adapter->show_hud_message(cmd == "/yes" ? "[multiplayer] You voted YES!" : "[multiplayer] You voted NO.");
         }
         return true;
     }
@@ -2400,24 +2400,24 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/duel") {
         std::string target_q;
         if (!(iss >> target_q)) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /duel <player> (1v1 Psychic Duel in the same level!)");
+            if (adapter) adapter->show_hud_message("[multiplayer] Usage: /duel <player> (1v1 Psychic Duel in the same level!)");
             return true;
         }
         const RoundState rs = round_state(net);
         if (net.is_teleport_blocked_by_mode() ||
             (current_mode(net) != GameMode::Coop && (rs == RoundState::Active || rs == RoundState::Hiding))) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Duels are disabled during active competitive rounds.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Duels are disabled during active competitive rounds.");
             return true;
         }
         const std::uint8_t me = net.local_global_index();
         const std::uint8_t tgt = net.find_connected_player_by_name(target_q, true);
         if (tgt >= kMaxPlayers || tgt == me) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Could not find another connected player matching '" + target_q + "'.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Could not find another connected player matching '" + target_q + "'.");
             return true;
         }
         const auto& nps = net.session().network_players();
         if (!nps[me].level_code.empty() && !nps[tgt].level_code.empty() && nps[me].level_code != nps[tgt].level_code) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] " + nps[tgt].display_name + " must be in the same level to duel!");
+            if (adapter) adapter->show_hud_message("[multiplayer] " + nps[tgt].display_name + " must be in the same level to duel!");
             return true;
         }
         ++local_duel_req_seq_;
@@ -2425,7 +2425,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         net.session().player_sync_table(me).set("duelReq", req);
         if (adapter) {
             adapter->play_sound_cue("MenuPopup");
-            adapter->show_hud_message("[psycoopdx] Challenged " + nps[tgt].display_name + " to a 1v1 Psychic Duel!");
+            adapter->show_hud_message("[multiplayer] Challenged " + nps[tgt].display_name + " to a 1v1 Psychic Duel!");
         }
         return true;
     }
@@ -2436,7 +2436,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         auto dp2 = net.session().global_sync_table().get("duelP2");
         const std::int64_t target_idx = (dp2 && std::holds_alternative<std::int64_t>(*dp2)) ? std::get<std::int64_t>(*dp2) : -1;
         if (state != 1 || target_idx != static_cast<std::int64_t>(net.local_global_index())) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] No pending Psychic Duel challenge for you right now.");
+            if (adapter) adapter->show_hud_message("[multiplayer] No pending Psychic Duel challenge for you right now.");
             return true;
         }
         auto did = net.session().global_sync_table().get("duelId");
@@ -2445,14 +2445,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         net.session().player_sync_table(net.local_global_index()).set("duelResp", resp);
         if (adapter) {
             adapter->play_sound_cue(cmd == "/accept" ? "GoalAppear" : "MenuCancel");
-            adapter->show_hud_message(cmd == "/accept" ? "[psycoopdx] Accepted Psychic Duel!" : "[psycoopdx] Declined Psychic Duel.");
+            adapter->show_hud_message(cmd == "/accept" ? "[multiplayer] Accepted Psychic Duel!" : "[multiplayer] Declined Psychic Duel.");
         }
         return true;
     }
 
     if (cmd == "/onehit" || cmd == "/hardcore") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle One-Hit KO mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle One-Hit KO mode.");
             return true;
         }
         std::string flag;
@@ -2467,7 +2467,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/peaceful" || cmd == "/enemiesattack" || cmd == "/noenemies" || cmd == "/pacifist") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Enemies Attack / Peaceful Mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Enemies Attack / Peaceful Mode.");
             return true;
         }
         const bool is_peaceful_alias = (cmd != "/enemiesattack");
@@ -2484,7 +2484,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/passiveanimals" || cmd == "/protectanimals" || cmd == "/safepassive") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Passive Animal Protection.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Passive Animal Protection.");
             return true;
         }
         const bool is_protect_alias = (cmd != "/passiveanimals");
@@ -2503,7 +2503,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         const auto& option = shared_options()[i];
         if (cmd != option.command) continue;
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message(std::string("[psycoopdx] Only the Host can change ") + option.label + ".");
+            if (adapter) adapter->show_hud_message(std::string("[multiplayer] Only the Host can change ") + option.label + ".");
             return true;
         }
         std::string flag;
@@ -2515,7 +2515,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/peacefulanimals" || cmd == "/safeanimals" || cmd == "/friendlywildlife") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Peaceful Aggressive Animals.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Peaceful Aggressive Animals.");
             return true;
         }
         std::string flag;
@@ -2550,7 +2550,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 summary += std::string(kPlaces[k]) + " " + rows[k].name + " (" +
                            std::to_string(rows[k].wins) + "W, " + std::to_string(rows[k].score) + "pts)";
             }
-            if (adapter) adapter->show_hud_message("[psycoopdx] " + summary);
+            if (adapter) adapter->show_hud_message("[multiplayer] " + summary);
             net.send_chat(summary);
         }
         return true;
@@ -2558,7 +2558,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/scale" || cmd == "/size") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Character Scale.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change Character Scale.");
             return true;
         }
         std::string arg;
@@ -2583,7 +2583,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             char* endp = nullptr;
             const long parsed = std::strtol(arg.c_str(), &endp, 10);
             if (!endp || *endp != '\0' || parsed < 50 || parsed > 175) {
-                if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /scale <tiny|small|normal|big|giant|50-175>");
+                if (adapter) adapter->show_hud_message("[multiplayer] Usage: /scale <tiny|small|normal|big|giant|50-175>");
                 return true;
             }
             pct = static_cast<int>(parsed);
@@ -2594,7 +2594,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/tiny") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Tiny Mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Tiny Mode.");
             return true;
         }
         net.set_player_scale_pct(net.player_scale_pct() <= 60 ? 100 : 55, adapter);
@@ -2603,7 +2603,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/giant" || cmd == "/bighead") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Giant Mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Giant Mode.");
             return true;
         }
         net.set_player_scale_pct(net.player_scale_pct() >= 150 ? 100 : 160, adapter);
@@ -2612,7 +2612,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/countdown" || cmd == "/cd") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a synced Psychic Countdown.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start a synced Psychic Countdown.");
             return true;
         }
         int sec = 3;
@@ -2621,7 +2621,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             char* endp = nullptr;
             const long parsed = std::strtol(arg.c_str(), &endp, 10);
             if (!endp || *endp != '\0' || parsed < 3 || parsed > 10) {
-                if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /countdown <3-10>");
+                if (adapter) adapter->show_hud_message("[multiplayer] Usage: /countdown <3-10>");
                 return true;
             }
             sec = static_cast<int>(parsed);
@@ -2677,15 +2677,15 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/warp") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can warp everyone (use /goto <world> for yourself).");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can warp everyone (use /goto <world> for yourself).");
             return true;
         }
         if (!net.locked_map().empty()) {
             if (adapter) {
                 adapter->play_sound_cue("MenuCancel");
                 adapter->show_hud_message(net.story_waiting()
-                                              ? "[psycoopdx] Everyone is waiting here for the story to start."
-                                              : "[psycoopdx] This round stays on its map. Use /stopround first.");
+                                              ? "[multiplayer] Everyone is waiting here for the story to start."
+                                              : "[multiplayer] This round stays on its map. Use /stopround first.");
             }
             return true;
         }
@@ -2695,17 +2695,17 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (net.is_coop_gated() && *resolved != "CAMA") {
                     if (adapter) {
                         adapter->play_sound_cue("MenuCancel");
-                        adapter->show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam Override (/freeroam on) to warp to locked areas.");
+                        adapter->show_hud_message("[multiplayer] Co-op Gated Mode: enable Free-Roam Override (/freeroam on) to warp to locked areas.");
                     }
                     return true;
                 }
                 net.broadcast_warp(*resolved, adapter);
                 net.send_chat("Host warping everyone to " + WorldRegistry::short_label(*resolved) + "!");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Unknown world '" + level + "'. Type /worlds to list destinations.");
+                adapter->show_hud_message("[multiplayer] Unknown world '" + level + "'. Type /worlds to list destinations.");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /warp <world> (e.g. camp, milkman, velvetopia, MMI1; see /worlds)");
+            adapter->show_hud_message("[multiplayer] Usage: /warp <world> (e.g. camp, milkman, velvetopia, MMI1; see /worlds)");
         }
         return true;
     }
@@ -2725,14 +2725,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             net.set_free_roam_override(enable, adapter);
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Only the Host can toggle Co-op Free-Roam Override.");
+            adapter->show_hud_message("[multiplayer] Only the Host can toggle Co-op Free-Roam Override.");
         }
         return true;
     }
 
     if (cmd == "/hidetime") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change hiding time.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change hiding time.");
             return true;
         }
         int sec = 0;
@@ -2741,7 +2741,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             hide_duration_sec_ = rules_.hide_time_sec;
             net.send_chat("Hide & Seek hiding time set to " + std::to_string(sec) + "s.");
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /hidetime <5..120> (current: " +
+            adapter->show_hud_message("[multiplayer] Usage: /hidetime <5..120> (current: " +
                                       std::to_string(static_cast<int>(rules_.hide_time_sec)) + "s)");
         }
         return true;
@@ -2749,7 +2749,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/roundtime") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change round length.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change round length.");
             return true;
         }
         int sec = 0;
@@ -2758,7 +2758,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             configure_rules(rules_);
             net.send_chat("Round length set to " + std::to_string(sec) + "s.");
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /roundtime <30..600> (current: " +
+            adapter->show_hud_message("[multiplayer] Usage: /roundtime <30..600> (current: " +
                                       std::to_string(static_cast<int>(rules_.round_time_sec)) + "s)");
         }
         return true;
@@ -2766,7 +2766,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/seekers") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change starting seeker count.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change starting seeker count.");
             return true;
         }
         int n = 0;
@@ -2774,7 +2774,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             rules_.initial_seekers = n;
             net.send_chat("Starting Seekers / Alpha Censors set to " + std::to_string(n) + ".");
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /seekers <1|2|3> (current: " +
+            adapter->show_hud_message("[multiplayer] Usage: /seekers <1|2|3> (current: " +
                                       std::to_string(rules_.initial_seekers) + ")");
         }
         return true;
@@ -2782,7 +2782,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/caughtjoin") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Caught Join Seekers.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Caught Join Seekers.");
             return true;
         }
         std::string flag;
@@ -2800,7 +2800,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/seekermap") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can set the Seeker Start Map.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can set the Seeker Start Map.");
             return true;
         }
         std::string world;
@@ -2810,10 +2810,10 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 net.session().global_sync_table().set("seekerStartMap", *resolved);
                 net.send_chat("Seeker Start Map set to " + WorldRegistry::short_label(*resolved) + ".");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Unknown world '" + world + "'.");
+                adapter->show_hud_message("[multiplayer] Unknown world '" + world + "'.");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Seeker Start Map: " +
+            adapter->show_hud_message("[multiplayer] Seeker Start Map: " +
                                       WorldRegistry::short_label(rules_.seeker_start_map) +
                                       " (use /seekermap <world>)");
         }
@@ -2833,7 +2833,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (iss >> world) {
                 net.goto_world(world, *adapter);
             } else {
-                adapter->show_hud_message("[psycoopdx] Usage: /goto <world> (e.g. camp, milkman, milla, velvetopia; see /worlds)");
+                adapter->show_hud_message("[multiplayer] Usage: /goto <world> (e.g. camp, milkman, milla, velvetopia; see /worlds)");
             }
         }
         return true;
@@ -2862,7 +2862,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/allitems") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Unlock All Items.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Unlock All Items.");
             return true;
         }
         std::string arg;
@@ -2878,7 +2878,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/collision") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Player Collision.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Player Collision.");
             return true;
         }
         std::string arg;
@@ -2894,7 +2894,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/friendlyfire" || cmd == "/ff") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Friendly Fire.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Friendly Fire.");
             return true;
         }
         std::string arg;
@@ -2913,7 +2913,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (!(iss >> preset)) {
             if (adapter) {
                 adapter->show_hud_message(
-                    "[psycoopdx] Enemy Difficulty: DMG " + std::to_string(net.enemy_damage_pct()) +
+                    "[multiplayer] Enemy Difficulty: DMG " + std::to_string(net.enemy_damage_pct()) +
                     "% | HP " + std::to_string(net.enemy_health_pct()) +
                     "% | SPD " + std::to_string(net.enemy_speed_pct()) +
                     "% (Presets: easy, normal, hard, nightmare, raid)");
@@ -2921,7 +2921,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             return true;
         }
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Enemy Difficulty.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change Enemy Difficulty.");
             return true;
         }
         for (char& c : preset) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -2936,21 +2936,21 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         } else if (preset == "raid" || preset == "boss") {
             net.set_enemy_difficulty(250, 400, 150, adapter);
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Unknown preset. Use: /difficulty <easy|normal|hard|nightmare|raid>");
+            adapter->show_hud_message("[multiplayer] Unknown preset. Use: /difficulty <easy|normal|hard|nightmare|raid>");
         }
         return true;
     }
 
     if (cmd == "/enemydmg" || cmd == "/enemyhp" || cmd == "/enemyspeed") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can adjust enemy difficulty multipliers.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can adjust enemy difficulty multipliers.");
             return true;
         }
         std::string arg;
         if (!(iss >> arg)) {
             if (adapter) {
                 adapter->show_hud_message(
-                    "[psycoopdx] Usage: /enemydmg <0-400> | /enemyhp <50-500> | /enemyspeed <50-250> (or 1.5x)");
+                    "[multiplayer] Usage: /enemydmg <0-400> | /enemyhp <50-500> | /enemyspeed <50-250> (or 1.5x)");
             }
             return true;
         }
@@ -2977,7 +2977,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         if (!valid_num) {
             if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Invalid multiplier '" + arg + "'. Example: /enemydmg 150 or /enemydmg 1.5x");
+                adapter->show_hud_message("[multiplayer] Invalid multiplier '" + arg + "'. Example: /enemydmg 150 or /enemydmg 1.5x");
             }
             return true;
         }
@@ -2993,7 +2993,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/revive") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Co-op Psychic Revive.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Co-op Psychic Revive.");
             return true;
         }
         std::string arg;
@@ -3011,13 +3011,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         std::string arg;
         if (!(iss >> arg)) {
             if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Gravity: " + std::to_string(net.gravity_pct()) +
+                adapter->show_hud_message("[multiplayer] Gravity: " + std::to_string(net.gravity_pct()) +
                                           "% (Usage: /gravity <25-200|moon|low|normal|heavy>)");
             }
             return true;
         }
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Server Gravity.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change Server Gravity.");
             return true;
         }
         for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -3034,7 +3034,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (!num.empty() && endp && *endp == '\0' && v > 0) pct = static_cast<int>(v);
         }
         if (pct < 0) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Invalid gravity value. Use 25-200, moon, low, normal, or heavy.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Invalid gravity value. Use 25-200, moon, low, normal, or heavy.");
             return true;
         }
         net.set_physics_modifiers(pct, net.player_speed_pct(), adapter);
@@ -3043,7 +3043,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/moon") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Moon Gravity.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Moon Gravity.");
             return true;
         }
         const int next_grav = (net.gravity_pct() == 50) ? 100 : 50;
@@ -3055,13 +3055,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         std::string arg;
         if (!(iss >> arg)) {
             if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Player Speed: " + std::to_string(net.player_speed_pct()) +
+                adapter->show_hud_message("[multiplayer] Player Speed: " + std::to_string(net.player_speed_pct()) +
                                           "% (Usage: /speed <50-250|slow|normal|fast|turbo|hyper>)");
             }
             return true;
         }
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Player Speed.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change Player Speed.");
             return true;
         }
         for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -3079,7 +3079,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (!num.empty() && endp && *endp == '\0' && v > 0) pct = static_cast<int>(v);
         }
         if (pct < 0) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Invalid speed value. Use 50-250, slow, normal, fast, turbo, or hyper.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Invalid speed value. Use 50-250, slow, normal, fast, turbo, or hyper.");
             return true;
         }
         net.set_physics_modifiers(net.gravity_pct(), pct, adapter);
@@ -3088,7 +3088,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/turbo") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Turbo Speed.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Turbo Speed.");
             return true;
         }
         const int next_spd = (net.player_speed_pct() == 150) ? 100 : 150;
@@ -3117,7 +3117,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/sharedheal" || cmd == "/sharedhealing") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Shared Co-op Healing.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can toggle Shared Co-op Healing.");
             return true;
         }
         std::string arg;
@@ -3135,12 +3135,12 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         std::string which;
         if (!(iss >> which)) {
             if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Emotes: /emote <wave|cheer|dance|laugh|taunt|help|follow|boss|gg>");
+                adapter->show_hud_message("[multiplayer] Emotes: /emote <wave|cheer|dance|laugh|taunt|help|follow|boss|gg>");
             }
             return true;
         }
         if (adapter && !net.send_tactical_emote(which, *adapter)) {
-            adapter->show_hud_message("[psycoopdx] Unknown emote. Try: wave, cheer, dance, laugh, taunt, help, follow, boss, gg");
+            adapter->show_hud_message("[multiplayer] Unknown emote. Try: wave, cheer, dance, laugh, taunt, help, follow, boss, gg");
         }
         return true;
     }
@@ -3201,7 +3201,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (net.active_world_portal(i).has_value()) ++active_portals;
             }
             const auto collected = net.entity_store().list_all_collected().size();
-            adapter->show_hud_message("[psycoopdx] Team Stats | Rank " + std::to_string(prog.psi_rank) +
+            adapter->show_hud_message("[multiplayer] Team Stats | Rank " + std::to_string(prog.psi_rank) +
                                       " | Arrowheads " + std::to_string(prog.arrowheads) +
                                       " | Powers " + std::to_string(power_count) + "/8" +
                                       " | Items " + std::to_string(collected) +
@@ -3221,14 +3221,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             net.set_hub_warp_portal(enable, adapter);
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Only the Host can toggle the Hub Warp Portal (walk into it in CAMA or press F2).");
+            adapter->show_hud_message("[multiplayer] Only the Host can toggle the Hub Warp Portal (walk into it in CAMA or press F2).");
         }
         return true;
     }
 
     if (cmd == "/worlds") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] 48 worlds ready! Use F2 -> Psychic Warp Portal, /hub (Main Campgrounds), or /goto <code|alias> (e.g. camp, cabins, beach, lodge, sasha, tumbler, milla, lungfish, milkman, theater, waterloo, velvetopia, asylum, loboto, meat).");
+            adapter->show_hud_message("[multiplayer] 48 worlds ready! Use F2 -> Psychic Warp Portal, /hub (Main Campgrounds), or /goto <code|alias> (e.g. camp, cabins, beach, lodge, sasha, tumbler, milla, lungfish, milkman, theater, waterloo, velvetopia, asylum, loboto, meat).");
         }
         return true;
     }
@@ -3242,21 +3242,21 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/mode") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change the gamemode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change the gamemode.");
             return true;
         }
         std::string m;
         if (iss >> m) {
             const std::string id = resolve_mode(net, m);
             if (id.empty()) {
-                if (adapter) adapter->show_hud_message("[psycoopdx] Modes: coop, freeroam, hideseek, hunt, koth, race, bossrush, crown, lava, freeze, potato, br, brain, scavenger. F2 lists them all.");
+                if (adapter) adapter->show_hud_message("[multiplayer] Modes: coop, freeroam, hideseek, hunt, koth, race, bossrush, crown, lava, freeze, potato, br, brain, scavenger. F2 lists them all.");
                 return true;
             }
             set_mode_by_id(net, id, adapter);
             const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
             net.send_chat("Mode switched to " + mode_label(net) + "!" + (rounds ? " It starts when everyone is ready, or when the Host presses F10." : ""));
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|freeroam|hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain|scavenger>");
+            adapter->show_hud_message("[multiplayer] Usage: /mode <coop|freeroam|hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain|scavenger>");
         }
         return true;
     }
@@ -3273,7 +3273,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             return std::string(defs[i].key) + "=" + num + defs[i].unit;
         };
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change mode settings.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change mode settings.");
             return true;
         }
         if (key == "reset") {
@@ -3290,14 +3290,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                     char range[96];
                     std::snprintf(range, sizeof(range), " (%g to %g, normally %g)", static_cast<double>(defs[i].min),
                                   static_cast<double>(defs[i].max), static_cast<double>(defs[i].standard));
-                    if (adapter) adapter->show_hud_message("[psycoopdx] " + describe(i) + range);
+                    if (adapter) adapter->show_hud_message("[multiplayer] " + describe(i) + range);
                     return true;
                 }
                 set_setting(net, static_cast<SettingId>(i), number);
                 net.send_chat(builtin_modes()[static_cast<std::size_t>(defs[i].mode)].name + ": " + describe(i));
                 return true;
             }
-            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown setting '" + key + "'. /modeset lists the ones for this mode.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Unknown setting '" + key + "'. /modeset lists the ones for this mode.");
             return true;
         }
         std::string list;
@@ -3305,8 +3305,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (defs[i].mode == mode) list += (list.empty() ? "" : ", ") + describe(i);
         }
         if (adapter) {
-            adapter->show_hud_message(list.empty() ? "[psycoopdx] This mode has no extra settings."
-                                                   : "[psycoopdx] /modeset <name> <value>: " + list);
+            adapter->show_hud_message(list.empty() ? "[multiplayer] This mode has no extra settings."
+                                                   : "[multiplayer] /modeset <name> <value>: " + list);
         }
         return true;
     }
@@ -3314,7 +3314,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/autostart" || cmd == "/roundbreak") {
         const bool start = cmd == "/autostart";
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change how rounds start.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change how rounds start.");
             return true;
         }
         std::string arg;
@@ -3326,7 +3326,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         const bool off = arg == "off" || arg == "0";
         if (!off && (value < low || value > high)) {
             if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Usage: " + cmd + " <" + std::to_string(low) + "-" + std::to_string(high) +
+                adapter->show_hud_message("[multiplayer] Usage: " + cmd + " <" + std::to_string(low) + "-" + std::to_string(high) +
                                           "|off>. With off, the host starts " + (start ? "the round." : "each round."));
             }
             return true;
@@ -3340,7 +3340,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/firstto" || cmd == "/match") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a match.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start a match.");
             return true;
         }
         std::string arg;
@@ -3348,7 +3348,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         arg = to_lower_ascii(arg);
         const int wins = std::atoi(arg.c_str());
         if (arg != "off" && arg != "0" && (wins < 2 || wins > 10)) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /firstto <2-10|off> (current: " +
+            if (adapter) adapter->show_hud_message("[multiplayer] Usage: /firstto <2-10|off> (current: " +
                                                    (rules_.match_wins ? std::to_string(rules_.match_wins) : std::string("off")) + ")");
             return true;
         }
@@ -3372,8 +3372,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/lastround") {
         const auto v = net.session().global_sync_table().get("lastRound");
         const bool have = v && std::holds_alternative<std::string>(*v) && !std::get<std::string>(*v).empty();
-        if (adapter) adapter->show_hud_message(have ? "[psycoopdx] " + std::get<std::string>(*v)
-                                                    : std::string("[psycoopdx] No round has finished yet."));
+        if (adapter) adapter->show_hud_message(have ? "[multiplayer] " + std::get<std::string>(*v)
+                                                    : std::string("[multiplayer] No round has finished yet."));
         return true;
     }
 
@@ -3392,7 +3392,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/resetscores") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can reset scores.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can reset scores.");
             return true;
         }
         reset_scores(net);
@@ -3415,7 +3415,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             net.set_keep_cutscenes(keep, adapter);
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Only the Host can toggle cutscenes.");
+            adapter->show_hud_message("[multiplayer] Only the Host can toggle cutscenes.");
         }
         return true;
     }
@@ -3431,22 +3431,22 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 const std::string invite = net.online_invite();
                 if (!invite.empty()) {
                     // The part after # lets friends check they reached this game and not a stand-in.
-                    adapter->show_hud_message("[psycoopdx] Invite: " + invite + " (" + std::to_string(count) +
+                    adapter->show_hud_message("[multiplayer] Invite: " + invite + " (" + std::to_string(count) +
                                               cap + " players)");
                 } else if (net.role() == NetworkRole::Host) {
                     // The code could still turn out to be someone else's room
-                    adapter->show_hud_message("[psycoopdx] Your room isn't online yet. Try /invite again in a moment.");
+                    adapter->show_hud_message("[multiplayer] Your room isn't online yet. Try /invite again in a moment.");
                 } else {
-                    adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
+                    adapter->show_hud_message("[multiplayer] Online Room Code: " + net.room_code() +
                                               " (UDP:" + std::to_string(net.local_port()) + ", " +
                                               std::to_string(count) + cap + " players)" +
                                               (net.relay_host_verified() ? ", host verified" : ""));
                 }
             } else if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Hosting LAN on UDP:" + std::to_string(net.local_port()) +
+                adapter->show_hud_message("[multiplayer] Hosting LAN on UDP:" + std::to_string(net.local_port()) +
                                           " (" + std::to_string(count) + cap + " players; visible on Join tab)");
             } else {
-                adapter->show_hud_message("[psycoopdx] Connected to session (" + std::to_string(count) + cap + " players)");
+                adapter->show_hud_message("[multiplayer] Connected to session (" + std::to_string(count) + cap + " players)");
             }
         }
         return true;
@@ -3470,7 +3470,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             net.set_unlock_all_powers(enable, adapter);
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Only the Host can toggle Unlock All PSI Powers.");
+            adapter->show_hud_message("[multiplayer] Only the Host can toggle Unlock All PSI Powers.");
         }
         return true;
     }
@@ -3483,8 +3483,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (what == "show" || what == "popup") {
             if (net.role() != NetworkRole::Host) {
                 if (adapter) {
-                    adapter->show_hud_message(what == "show" ? "[psycoopdx] Only the Host can show everyone the rules."
-                                                             : "[psycoopdx] Only the Host can turn the rules pop-up on or off.");
+                    adapter->show_hud_message(what == "show" ? "[multiplayer] Only the Host can show everyone the rules."
+                                                             : "[multiplayer] Only the Host can turn the rules pop-up on or off.");
                 }
             } else if (what == "show") {
                 net.show_rules_to_everyone();
@@ -3506,14 +3506,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (p.connected) ++count;
             }
             adapter->show_hud_message(
-                "[psycoopdx] Rules: " + mname +
+                "[multiplayer] Rules: " + mname +
                 " | Pwr=" + (net.unlock_all_powers() ? "All" : "Prog") +
                 " | Item=" + (net.unlock_all_items() ? "All" : "Prog") +
                 " | Coll=" + (net.player_collision() ? "ON" : "OFF") +
                 " | FF=" + (net.friendly_fire() ? "ON" : "OFF") +
                 " | 1Hit=" + (net.one_hit_ko() ? "ON" : "OFF"));
             adapter->show_hud_message(
-                "[psycoopdx] Mods: Grav=" + std::to_string(net.gravity_pct()) + "%" +
+                "[multiplayer] Mods: Grav=" + std::to_string(net.gravity_pct()) + "%" +
                 " | Spd=" + std::to_string(net.player_speed_pct()) + "%" +
                 " | Scale=" + std::to_string(net.player_scale_pct()) + "%" +
                 " | Enm=" + std::to_string(net.enemy_damage_pct()) + "/" +
@@ -3529,7 +3529,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/players" || cmd == "/who") {
         if (adapter) {
             const auto& players = net.session().network_players();
-            std::string summary = "[psycoopdx] Players:";
+            std::string summary = "[multiplayer] Players:";
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                 if (!mode_player(net, i)) continue;
                 const auto& p = players[i];
@@ -3566,7 +3566,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (iss >> target) {
                 net.bring_player_to_host(target, *adapter);
             } else {
-                adapter->show_hud_message("[psycoopdx] Usage: /bring <player>");
+                adapter->show_hud_message("[multiplayer] Usage: /bring <player>");
             }
         }
         return true;
@@ -3583,7 +3583,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 }
                 net.kick_player(target, reason, *adapter, cmd == "/ban");
             } else {
-                adapter->show_hud_message("[psycoopdx] Usage: " + cmd + " <player> [reason]");
+                adapter->show_hud_message("[multiplayer] Usage: " + cmd + " <player> [reason]");
             }
         }
         return true;
@@ -3613,13 +3613,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (side == "red" || side == "blue" || side == "auto") {
             pick_team(net, side == "red" ? 1 : side == "blue" ? 2 : 0);
             if (adapter) {
-                adapter->show_hud_message(side == "auto" ? "[psycoopdx] The host's game picks your team."
-                                                         : "[psycoopdx] You'll be " + side + " from the next round, if the teams stay even.");
+                adapter->show_hud_message(side == "auto" ? "[multiplayer] The host's game picks your team."
+                                                         : "[multiplayer] You'll be " + side + " from the next round, if the teams stay even.");
             }
         } else if (adapter) {
             adapter->show_hud_message(teams_on(net) && team_of(net, me) != 0
-                ? std::string("[psycoopdx] You're on the ") + team_name(team_of(net, me)) + " team. Change with /team red, blue or auto."
-                : std::string("[psycoopdx] This round has no teams. The host can turn them on for King of the Mind, "
+                ? std::string("[multiplayer] You're on the ") + team_name(team_of(net, me)) + " team. Change with /team red, blue or auto."
+                : std::string("[multiplayer] This round has no teams. The host can turn them on for King of the Mind, "
                               "Psychic Crown and Battle Royale. Pick a side with /team red, blue or auto."));
         }
         return true;
@@ -3634,7 +3634,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/readycheck" || cmd == "/rc") {
         if (net.role() != NetworkRole::Host) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a Lobby Ready-Check.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start a Lobby Ready-Check.");
             return true;
         }
         std::string arg;
@@ -3642,7 +3642,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         const std::string low = to_lower_ascii(arg);
         if (low == "cancel" || low == "stop" || low == "off") {
             if (!cancel_ready_check(net, adapter) && adapter) {
-                adapter->show_hud_message("[psycoopdx] No Lobby Ready-Check is currently active.");
+                adapter->show_hud_message("[multiplayer] No Lobby Ready-Check is currently active.");
             }
             return true;
         }
@@ -3673,13 +3673,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Psychic Merits (" + std::to_string(cnt) + "/" +
+            adapter->show_hud_message("[multiplayer] Psychic Merits (" + std::to_string(cnt) + "/" +
                                       std::to_string(kMeritCount) + ") | Title: " +
                                       (cur_title.empty() ? "None" : ("[" + cur_title + "]")) +
                                       " (/title <name|next|clear>)");
-            adapter->show_hud_message("[psycoopdx] Unlocked: " + (unlocked.empty() ? "None yet - play modes & use emotes!" : unlocked));
+            adapter->show_hud_message("[multiplayer] Unlocked: " + (unlocked.empty() ? "None yet - play modes & use emotes!" : unlocked));
             if (!locked.empty()) {
-                adapter->show_hud_message("[psycoopdx] Locked: " + locked);
+                adapter->show_hud_message("[multiplayer] Locked: " + locked);
             }
         }
         return true;
@@ -3696,7 +3696,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
         if (low == "clear" || low == "none" || low == "off") {
             pst.set("meritTitle", std::string(""));
-            if (adapter) adapter->show_hud_message("[psycoopdx] Cleared your Psychic Merit title.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Cleared your Psychic Merit title.");
             return true;
         }
         const std::int64_t mask = read_player_int(net, me, "meritMask");
@@ -3707,7 +3707,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (earned.empty()) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] No Psychic Merits unlocked yet! Type /merits to see goals.");
+            if (adapter) adapter->show_hud_message("[multiplayer] No Psychic Merits unlocked yet! Type /merits to see goals.");
             return true;
         }
         if (low.empty() || low == "next" || low == "cycle") {
@@ -3723,23 +3723,23 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             pst.set("meritTitle", std::string(earned[next_idx]->title));
             if (adapter) {
                 adapter->play_sound_cue("MenuPopup");
-                adapter->show_hud_message(std::string("[psycoopdx] Equipped title: [") + earned[next_idx]->title + "]");
+                adapter->show_hud_message(std::string("[multiplayer] Equipped title: [") + earned[next_idx]->title + "]");
             }
             return true;
         }
         const PsychicMeritDef* match = find_merit_by_slug(low);
         if (!match) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown merit '" + arg + "'. Type /merits to list titles.");
+            if (adapter) adapter->show_hud_message("[multiplayer] Unknown merit '" + arg + "'. Type /merits to list titles.");
             return true;
         }
         if (!has_player_merit(net, me, match->id)) {
-            if (adapter) adapter->show_hud_message(std::string("[psycoopdx] Merit [") + match->title + "] is still locked: " + match->description);
+            if (adapter) adapter->show_hud_message(std::string("[multiplayer] Merit [") + match->title + "] is still locked: " + match->description);
             return true;
         }
         pst.set("meritTitle", std::string(match->title));
         if (adapter) {
             adapter->play_sound_cue("MenuPopup");
-            adapter->show_hud_message(std::string("[psycoopdx] Equipped title: [") + match->title + "]");
+            adapter->show_hud_message(std::string("[multiplayer] Equipped title: [") + match->title + "]");
         }
         return true;
     }
@@ -3755,7 +3755,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 }
                 net.send_whisper(target, msg, *adapter);
             } else {
-                adapter->show_hud_message("[psycoopdx] Usage: /w <player> <message>");
+                adapter->show_hud_message("[multiplayer] Usage: /w <player> <message>");
             }
         }
         return true;
@@ -3763,9 +3763,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help" || cmd == "/?" || cmd == "/commands") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Player: /players | /w <p> <msg> | /char | /emote | /tp | /goto | /worlds | /unstuck | /cp | /ready | /vote | /duel | /scores | /lastround | /rules | /invite | /leave");
+            adapter->show_hud_message("[multiplayer] Player: /players | /w <p> <msg> | /char | /emote | /tp | /goto | /worlds | /unstuck | /cp | /ready | /vote | /duel | /scores | /lastround | /rules | /invite | /leave");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode | /modeset | /firstto | /warp | /bring | /br | /stopround | /peaceful | /difficulty | /gravity | /speed | /scale | /onehit | /chaos | /playlist | /readycheck | /kick | /ban | /lock");
+                adapter->show_hud_message("[multiplayer] Host: /mode | /modeset | /firstto | /warp | /bring | /br | /stopround | /peaceful | /difficulty | /gravity | /speed | /scale | /onehit | /chaos | /playlist | /readycheck | /kick | /ban | /lock");
             }
         }
         return true;
@@ -4613,7 +4613,7 @@ bool GameModeManager::start_custom_mode(CoopNetworkManager& net, EngineAdapter* 
     int count = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) if (mode_player(net, i)) ++count;
     if (count < mode->min_players) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] " + mode->name + " needs " + std::to_string(mode->min_players) + " players.");
+        if (adapter) adapter->show_hud_message("[multiplayer] " + mode->name + " needs " + std::to_string(mode->min_players) + " players.");
         return false;
     }
     mode_ = GameMode::Custom;
@@ -5421,7 +5421,7 @@ std::vector<Vec3> GameModeManager::map_spots(EngineAdapter* adapter, const std::
 
 void GameModeManager::mark_spot(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& what) {
     const auto tell = [&](const std::string& text) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] " + text);
+        if (adapter) adapter->show_hud_message("[multiplayer] " + text);
     };
     const std::uint8_t me = net.local_global_index();
     const std::string level = net.session().network_players()[me].level_code;
@@ -6770,7 +6770,7 @@ void GameModeManager::clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter
     if (last_chaos_mutator_ == 0 && !chaos_restore_valid_) {
         // Nothing to undo, so the host's settings stay as they are.
         net.session().global_sync_table().set("chaosMutator", std::string(""));
-        if (adapter) adapter->show_hud_message("[psycoopdx] No Chaos Mutator is on.");
+        if (adapter) adapter->show_hud_message("[multiplayer] No Chaos Mutator is on.");
         return;
     }
     // Put back what the host had before the first mutator, not hard-coded defaults.
@@ -6796,7 +6796,7 @@ void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter
     // Some modes turn PvP on for the round and restore it afterwards.
     // A mutator changing PvP mid-round would end the round with the wrong setting.
     if (round_in_progress(net) && ff_override_active_) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] Chaos mutators can change after this round ends.");
+        if (adapter) adapter->show_hud_message("[multiplayer] Chaos mutators can change after this round ends.");
         return;
     }
     if (chosen != 0 && last_chaos_mutator_ == 0 && !chaos_restore_valid_) {
@@ -6832,7 +6832,7 @@ void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter
     net.session().global_sync_table().set("chaosMutator", label);
     if (adapter) {
         adapter->play_sound_cue("GoalAppear");
-        adapter->show_hud_message("[psycoopdx] CHAOS MUTATOR: " + label);
+        adapter->show_hud_message("[multiplayer] CHAOS MUTATOR: " + label);
     }
     net.send_chat("CHAOS MUTATOR ACTIVE: " + label + " (/chaos off to reset)");
 }
@@ -7019,7 +7019,7 @@ void GameModeManager::set_playlist_share(CoopNetworkManager& net, EngineAdapter*
     const std::string id = resolve_mode(net, name);
     const auto modes = playlist_modes();
     if (id.empty() || std::find(modes.begin(), modes.end(), id) == modes.end()) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist skip or /playlist twice <hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain>, or a mod's mode with a time limit");
+        if (adapter) adapter->show_hud_message("[multiplayer] Usage: /playlist skip or /playlist twice <hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain>, or a mod's mode with a time limit");
         return;
     }
     // Mods' modes don't count: they can need more players than there are, or go away with their mod
@@ -7027,7 +7027,7 @@ void GameModeManager::set_playlist_share(CoopNetworkManager& net, EngineAdapter*
     const auto left = std::count_if(modes.begin(), modes.end(),
                                     [&](const std::string& m) { return !is_mod(m) && playlist_skipped_.count(m) == 0; });
     if (share <= 0 && !is_mod(id) && playlist_skipped_.count(id) == 0 && left <= 2) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two built-in modes.");
+        if (adapter) adapter->show_hud_message("[multiplayer] The playlist needs at least two built-in modes.");
         return;
     }
     std::string label = name;

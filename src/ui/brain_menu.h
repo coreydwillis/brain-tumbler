@@ -115,11 +115,11 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
     }
     if (text.empty()) return std::nullopt;
 
-    // A shared invite: "Join my PsyCoopDX room. Paste this in Join Game: psycoop://host:port/CODE"
-    static constexpr const char* kSharePrefix = "Join my PsyCoopDX room. Paste this in Join Game: ";
+    // A shared invite: "Join my Brain Tumbler room. Paste this in Join Game: braintumbler://host:port/CODE"
+    static constexpr const char* kSharePrefix = "Join my Brain Tumbler room. Paste this in Join Game: ";
     if (text.rfind(kSharePrefix, 0) == 0) text = trim_copy(text.substr(std::char_traits<char>::length(kSharePrefix)));
-    if (upper(text).rfind("PSYCOOP://", 0) == 0) {
-        std::string rest = text.substr(10);
+    if (upper(text).rfind("BRAINTUMBLER://", 0) == 0) {
+        std::string rest = text.substr(15);
         while (!rest.empty() && rest.back() == '/') rest.pop_back();
         const std::size_t slash = rest.find('/');
         if (slash == std::string::npos) return std::nullopt;
@@ -229,7 +229,7 @@ public:
     void set_clipboard_reader(std::function<std::string()> fn) { read_clipboard_ = std::move(fn); }
     // Where a second start leaves an invite for this game. Empty never looks.
     void set_join_request_file(std::string path) { join_request_file_ = std::move(path); }
-    // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
+    // The PsyNet server to use when brain-tumbler.ini and the launcher name none, as host:port
     void set_default_directory(std::string spec) { default_directory_ = std::move(spec); }
     // Called when quitting to the main menu leaves a session, before the network stops, so the game
     // modes can drop that session's rounds, votes and scores
@@ -255,7 +255,7 @@ public:
             launcher_relay_port_ = cfg_.relay_port;
             load_choices();
             use_hosting_setup();
-            // A psycoop:// link or invite the game was started with: join it once the menu loads
+            // A braintumbler:// link or invite the game was started with: join it once the menu loads
             pending_join_.reset();
             bad_invite_ = false;
             if (!cfg.join_invite.empty()) {
@@ -275,7 +275,7 @@ public:
     // One Join in Discord can arrive twice, straight from Discord and from a starter that Discord also
     // opened (`from_starter`), so the same invite from the other source is dropped once.
     void request_join(const std::string& invite, bool from_starter = false) {
-        if (invite == "psycoop://menu") return; // a starter asking whether a game is running
+        if (invite == "braintumbler://menu") return; // a starter asking whether a game is running
         if (invite == last_request_ && from_starter != last_from_starter_ && !echo_dropped_ && last_request_sec_ < kEchoSec) {
             echo_dropped_ = true;
             return;
@@ -381,8 +381,8 @@ public:
 
         if (!told_start_ && adapter.is_lua_ready()) {
             told_start_ = true;
-            if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite Brain Tumbler was opened with.");
-            if (!setup_note_.empty()) adapter.show_hud_message("[psycoopdx] " + setup_note_);
+            if (bad_invite_) adapter.show_hud_message("[multiplayer] Couldn't read the invite Brain Tumbler was opened with.");
+            if (!setup_note_.empty()) adapter.show_hud_message("[multiplayer] " + setup_note_);
         }
 
         // Leaving a session puts Raz back on the brain, so show the player's character again
@@ -1406,11 +1406,11 @@ private:
     std::string copied_invite() const {
         std::string text = trim_copy(read_clipboard_ ? read_clipboard_() : std::string());
         if (text.empty() || text.size() > 400) return {}; // the same limit as the starters
-        const bool invite = text.find("psycoop://") != std::string::npos || text.find('@') != std::string::npos ||
+        const bool invite = text.find("braintumbler://") != std::string::npos || text.find('@') != std::string::npos ||
                             text.rfind("PSY-", 0) == 0;
         const auto target = invite ? parse_join_target(text, cfg_.relay_host, cfg_.relay_port) : std::nullopt;
         if (!target || (text.find('@') != std::string::npos && text.find(':') == std::string::npos)) return {}; // an email address
-        const std::size_t link = text.find("psycoop://");
+        const std::size_t link = text.find("braintumbler://");
         return link == std::string::npos ? text : text.substr(link);
     }
 
@@ -1613,13 +1613,13 @@ private:
         const auto target = parse_join_target(*requested_, cfg_.relay_host, cfg_.relay_port);
         requested_.reset();
         if (!target) {
-            adapter.show_hud_message("[psycoopdx] Couldn't read that invite.");
+            adapter.show_hud_message("[multiplayer] Couldn't read that invite.");
             return;
         }
         const bool offline = net.role() == NetworkRole::Disconnected;
         if (!offline && !target->room_code.empty() && target->room_code == session_room_ && target->host == session_host_) {
-            adapter.show_hud_message(net.role() == NetworkRole::Host ? "[psycoopdx] That invite is for your own room."
-                                                                     : "[psycoopdx] You're already in that room.");
+            adapter.show_hud_message(net.role() == NetworkRole::Host ? "[multiplayer] That invite is for your own room."
+                                                                     : "[multiplayer] You're already in that room.");
             return;
         }
         if (net.role() == NetworkRole::Host) {
@@ -1629,7 +1629,7 @@ private:
             if (players > 1 && (join_again_sec_ <= 0.0f || join_again_room_ != room)) {
                 join_again_sec_ = kJoinAgainSec;
                 join_again_room_ = room;
-                adapter.show_hud_message("[psycoopdx] Joining closes your game for everyone in it. Press Join again to do it.");
+                adapter.show_hud_message("[multiplayer] Joining closes your game for everyone in it. Press Join again to do it.");
                 return;
             }
         }
@@ -1645,7 +1645,7 @@ private:
         } else {
             if (offline) adapter.warp_to_level("STMU");
             else net.leave_multiplayer(adapter); // loads the main menu
-            adapter.show_hud_message("[psycoopdx] Going to the main menu to join your friend's room.");
+            adapter.show_hud_message("[multiplayer] Going to the main menu to join your friend's room.");
         }
         pending_join_ = target; // joined from the brain
         replaces_password_ = true;
@@ -1770,7 +1770,7 @@ private:
             return;
         }
         // The launcher passes the password on its own, so it's never in a file
-        if (const char* password = std::getenv("PSYCOOP_HOST_PASSWORD"); password && *password) {
+        if (const char* password = std::getenv("BRAIN_TUMBLER_HOST_PASSWORD"); password && *password) {
             cfg_.lobby_password = std::string(password).substr(0, 64);
         }
         setup_note_ = result.note();
@@ -1779,7 +1779,7 @@ private:
 
     void load_saved_menu() {
         // The launcher's choice, until the menu has saved one
-        const char* private_ip = std::getenv("PSYCOOP_RELAY_ONLY");
+        const char* private_ip = std::getenv("BRAIN_TUMBLER_RELAY_ONLY");
         relay_only_ = private_ip && std::string(private_ip) == "1";
         MenuChoices c;
         c.relay_only = relay_only_;
@@ -2141,7 +2141,7 @@ private:
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
-            out_menu.subtitle = "Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" PSYCOOPDX_VERSION;
+            out_menu.subtitle = "Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" MULTIPLAYER_VERSION;
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;
             out_menu.subtitle = "How to play, hotkeys, chat commands and modes";

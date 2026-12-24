@@ -28,10 +28,10 @@ struct CoopConfig {
     bool keep_cutscenes = false;   // true = Story Co-op (keep cutscenes); false = Free-Roam Co-op
     std::string start_level = "CAMA"; // Default starting world (Whispering Rock Campground)
     std::string relay_host;           // Optional PsyNet open-source online relay hostname/IP
-    std::uint16_t relay_port = 27779; // Default PsyCoopRelayServer UDP port
+    std::uint16_t relay_port = 27779; // Default RelayServer UDP port
     std::string room_code;            // Online room code registered with/joined via PsyNet relay
     std::string host_fingerprint;     // Host key fingerprint from an invite (CODE@relay#FINGERPRINT)
-    std::string join_invite;          // menu mode only: an invite to join once the menu loads (a psycoop:// link, CODE@relay, ...)
+    std::string join_invite;          // menu mode only: an invite to join once the menu loads (a braintumbler:// link, CODE@relay, ...)
     std::string server_name;          // Optional public lobby display name in Online Server Browser
     bool invite_password = false;     // Host: invites carry the password, so invited friends skip typing it
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
@@ -85,7 +85,7 @@ struct CoopConfig {
     std::filesystem::path hosting_file; // A hosting setup to use (ui/hosting_file.h). In menu mode the menu hosts with it by itself
     std::string hosting_error;        // Why hosting_file couldn't be used. Hosting doesn't start then
     std::string hosting_note;         // What was left out of hosting_file
-    std::string server_console;       // Folder psycoopdx-server uses for console commands and status.json
+    std::string server_console;       // Folder brain-tumbler-server uses for console commands and status.json
     bool discord_presence = true;     // Show "Playing Brain Tumbler" in Discord (needs the Discord desktop app)
     bool discord_invites = true;      // Add Discord's Join / Invite to Join buttons for online rooms
     std::string discord_app_id;       // Overrides the built-in Discord application (digits only)
@@ -141,7 +141,7 @@ inline std::string trim_copy(const std::string& s) {
     return s.substr(start, end - start + 1);
 }
 
-// One "key = value" line of psycoopdx.ini
+// One "key = value" line of brain-tumbler.ini
 inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const std::string& val) {
     if (key == "mode") cfg.mode = val;
     else if (key == "host") cfg.host_ip = val;
@@ -221,7 +221,7 @@ inline std::string lower_copy(std::string s) {
 }
 
 // server.ini, for a dedicated server on Windows and macOS (docs/dedicated-server.md). On Linux
-// psycoopdx-server reads the same file itself and passes the game a finished psycoopdx.ini.
+// brain-tumbler-server reads the same file itself and passes the game a finished brain-tumbler.ini.
 inline constexpr const char* kNewServerFile =
     "; Settings for a dedicated server. Restart the server after a change.\n"
     "; What each one does: https://github.com/coreydwillis/brain-tumbler/blob/main/docs/dedicated-server.md\n"
@@ -244,7 +244,7 @@ inline constexpr const char* kNewServerFile =
     "; Start the game again if it crashes\n"
     "restart = yes\n"
     "\n[rules]\n"
-    "; Any host setting by its psycoopdx.ini name, such as:\n"
+    "; Any host setting by its brain-tumbler.ini name, such as:\n"
     "; friendly_fire = true\n"
     "; round_time_sec = 240\n";
 
@@ -331,8 +331,8 @@ inline void apply_server_file(CoopConfig& cfg, const std::filesystem::path& path
     cfg.room_code = room_code.empty() ? kept_server_room_code(path.parent_path() / "server-room-code.txt") : room_code;
 }
 
-// Loads psycoopdx.ini if present, then overlays PSYCOOP_* environment variables
-inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini") {
+// Loads brain-tumbler.ini if present, then overlays BRAIN_TUMBLER_* environment variables
+inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.ini") {
     CoopConfig cfg;
 
     std::ifstream in(ini_path);
@@ -352,80 +352,80 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
         }
     }
 
-    if (const char* v = std::getenv("PSYCOOP_MODE")) cfg.mode = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_MODE")) cfg.mode = v;
     if (cfg.mode == "join") cfg.mode = "client";
-    if (const char* v = std::getenv("PSYCOOP_HOST")) cfg.host_ip = v;
-    if (const char* v = std::getenv("PSYCOOP_PORT")) cfg.port = parse_port_str(v, cfg.port);
-    if (const char* v = std::getenv("PSYCOOP_NAME")) cfg.player_name = v;
-    if (const char* v = std::getenv("PSYCOOP_CHAR")) cfg.character = v;
-    if (const char* v = std::getenv("PSYCOOP_CHARACTER")) cfg.character = v;
-    if (const char* v = std::getenv("PSYCOOP_GAMEMODE")) cfg.gamemode = v;
-    if (const char* v = std::getenv("PSYCOOP_SKIP_INTRO")) cfg.skip_intro = parse_bool_str(v, cfg.skip_intro);
-    if (const char* v = std::getenv("PSYCOOP_KEEP_CUTSCENES")) cfg.keep_cutscenes = parse_bool_str(v, cfg.keep_cutscenes);
-    if (const char* v = std::getenv("PSYCOOP_START_LEVEL")) cfg.start_level = v;
-    if (const char* v = std::getenv("PSYCOOP_RELAY_HOST")) cfg.relay_host = v;
-    if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = parse_port_str(v, cfg.relay_port);
-    if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
-    if (const char* v = std::getenv("PSYCOOP_HOST_FINGERPRINT")) cfg.host_fingerprint = v;
-    if (const char* v = std::getenv("PSYCOOP_JOIN")) cfg.join_invite = v;
-    if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
-    if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
-    if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
-    if (const char* v = std::getenv("PSYCOOP_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
-    if (const char* v = std::getenv("PSYCOOP_UI_SCALE")) cfg.ui_scale = valid_ui_scale(std::atoi(v));
-    if (const char* v = std::getenv("PSYCOOP_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
-    if (const char* v = std::getenv("PSYCOOP_DEDICATED_SERVER")) cfg.dedicated_server = parse_bool_str(v, cfg.dedicated_server);
-    if (const char* v = std::getenv("PSYCOOP_SERVER_CONSOLE")) cfg.server_console = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_HOST")) cfg.host_ip = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PORT")) cfg.port = parse_port_str(v, cfg.port);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_NAME")) cfg.player_name = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_CHAR")) cfg.character = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_CHARACTER")) cfg.character = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_GAMEMODE")) cfg.gamemode = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SKIP_INTRO")) cfg.skip_intro = parse_bool_str(v, cfg.skip_intro);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_KEEP_CUTSCENES")) cfg.keep_cutscenes = parse_bool_str(v, cfg.keep_cutscenes);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_START_LEVEL")) cfg.start_level = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_RELAY_HOST")) cfg.relay_host = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_RELAY_PORT")) cfg.relay_port = parse_port_str(v, cfg.relay_port);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ROOM_CODE")) cfg.room_code = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_HOST_FINGERPRINT")) cfg.host_fingerprint = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_JOIN")) cfg.join_invite = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SERVER_NAME")) cfg.server_name = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PASSWORD")) cfg.lobby_password = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_UI_SCALE")) cfg.ui_scale = valid_ui_scale(std::atoi(v));
+    if (const char* v = std::getenv("BRAIN_TUMBLER_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_DEDICATED_SERVER")) cfg.dedicated_server = parse_bool_str(v, cfg.dedicated_server);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SERVER_CONSOLE")) cfg.server_console = v;
     if (cfg.mode != "host") cfg.dedicated_server = false;
     if (cfg.dedicated_server) cfg.dedicated_host = true;
-    if (const char* v = std::getenv("PSYCOOP_DISCORD_PRESENCE")) cfg.discord_presence = parse_bool_str(v, cfg.discord_presence);
-    if (const char* v = std::getenv("PSYCOOP_DISCORD_INVITES")) cfg.discord_invites = parse_bool_str(v, cfg.discord_invites);
-    if (const char* v = std::getenv("PSYCOOP_DISCORD_APP_ID")) cfg.discord_app_id = v;
-    if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
-    if (const char* v = std::getenv("PSYCOOP_PLAY_ONLINE")) cfg.play_online = parse_bool_str(v, cfg.play_online);
-    if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
-    if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
-    if (const char* v = std::getenv("PSYCOOP_HUB_PORTAL")) cfg.hub_warp_portal = parse_bool_str(v, cfg.hub_warp_portal);
-    if (const char* v = std::getenv("PSYCOOP_SHOW_STORY_INTRO")) cfg.show_story_intro = parse_bool_str(v, cfg.show_story_intro);
-    if (const char* v = std::getenv("PSYCOOP_FREE_ROAM")) cfg.free_roam_override = parse_bool_str(v, cfg.free_roam_override);
-    if (const char* v = std::getenv("PSYCOOP_SAVE_SLOT")) cfg.coop_save_slot = v;
-    if (const char* v = std::getenv("PSYCOOP_HIDE_TIME")) cfg.hide_time_sec = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_ROUND_TIME")) cfg.round_time_sec = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_AUTO_START_PLAYERS")) cfg.auto_start_players = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_ROUND_BREAK")) cfg.round_break_sec = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_CAUGHT_SEEKERS")) cfg.caught_join_seekers = parse_bool_str(v, cfg.caught_join_seekers);
-    if (const char* v = std::getenv("PSYCOOP_INITIAL_SEEKERS")) cfg.initial_seekers = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_SEEKER_MAP")) cfg.seeker_start_map = v;
-    if (const char* v = std::getenv("PSYCOOP_SCORE_GOAL")) cfg.score_goal = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_PLAYER_COLLISION")) cfg.player_collision = parse_bool_str(v, cfg.player_collision);
-    if (const char* v = std::getenv("PSYCOOP_FRIENDLY_FIRE")) cfg.friendly_fire = parse_bool_str(v, cfg.friendly_fire);
-    if (const char* v = std::getenv("PSYCOOP_ENEMY_DAMAGE_PCT")) cfg.enemy_damage_pct = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_ENEMY_HEALTH_PCT")) cfg.enemy_health_pct = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_ENEMY_SPEED_PCT")) cfg.enemy_speed_pct = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_GRAVITY_PCT")) cfg.gravity_pct = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_PLAYER_SPEED_PCT")) cfg.player_speed_pct = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_PLAYER_SCALE_PCT")) cfg.player_scale_pct = std::atoi(v);
-    if (const char* v = std::getenv("PSYCOOP_ONE_HIT_KO")) cfg.one_hit_ko = parse_bool_str(v, cfg.one_hit_ko);
-    if (const char* v = std::getenv("PSYCOOP_ENEMIES_ATTACK")) { cfg.enemies_attack = parse_bool_str(v, cfg.enemies_attack); cfg.enemies_attack_set = true; }
-    if (const char* v = std::getenv("PSYCOOP_ATTACK_PASSIVE_ANIMALS")) { cfg.attack_passive_animals = parse_bool_str(v, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
-    if (const char* v = std::getenv("PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS")) { cfg.peaceful_aggressive_animals = parse_bool_str(v, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
-    if (const char* v = std::getenv("PSYCOOP_REGENERATE_HEALTH")) cfg.regenerate_health = parse_bool_str(v, cfg.regenerate_health);
-    if (const char* v = std::getenv("PSYCOOP_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
-    if (const char* v = std::getenv("PSYCOOP_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
-    if (const char* v = std::getenv("PSYCOOP_FIX_KNOWN_BUGS")) cfg.fix_known_bugs = parse_bool_str(v, cfg.fix_known_bugs);
-    if (const char* v = std::getenv("PSYCOOP_WAIT_FOR_PLAYERS")) cfg.wait_for_players = parse_bool_str(v, cfg.wait_for_players);
-    if (const char* v = std::getenv("PSYCOOP_HOST_MIGRATION")) cfg.host_migration = parse_bool_str(v, cfg.host_migration);
-    if (const char* v = std::getenv("PSYCOOP_RULES_POPUP")) cfg.rules_popup = parse_bool_str(v, cfg.rules_popup);
-    if (const char* v = std::getenv("PSYCOOP_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
-    if (const char* v = std::getenv("PSYCOOP_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_DISCORD_PRESENCE")) cfg.discord_presence = parse_bool_str(v, cfg.discord_presence);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_DISCORD_INVITES")) cfg.discord_invites = parse_bool_str(v, cfg.discord_invites);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_DISCORD_APP_ID")) cfg.discord_app_id = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PLAY_ONLINE")) cfg.play_online = parse_bool_str(v, cfg.play_online);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_HUB_PORTAL")) cfg.hub_warp_portal = parse_bool_str(v, cfg.hub_warp_portal);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SHOW_STORY_INTRO")) cfg.show_story_intro = parse_bool_str(v, cfg.show_story_intro);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_FREE_ROAM")) cfg.free_roam_override = parse_bool_str(v, cfg.free_roam_override);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SAVE_SLOT")) cfg.coop_save_slot = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_HIDE_TIME")) cfg.hide_time_sec = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ROUND_TIME")) cfg.round_time_sec = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_AUTO_START_PLAYERS")) cfg.auto_start_players = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ROUND_BREAK")) cfg.round_break_sec = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_CAUGHT_SEEKERS")) cfg.caught_join_seekers = parse_bool_str(v, cfg.caught_join_seekers);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_INITIAL_SEEKERS")) cfg.initial_seekers = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SEEKER_MAP")) cfg.seeker_start_map = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SCORE_GOAL")) cfg.score_goal = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PLAYER_COLLISION")) cfg.player_collision = parse_bool_str(v, cfg.player_collision);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_FRIENDLY_FIRE")) cfg.friendly_fire = parse_bool_str(v, cfg.friendly_fire);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ENEMY_DAMAGE_PCT")) cfg.enemy_damage_pct = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ENEMY_HEALTH_PCT")) cfg.enemy_health_pct = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ENEMY_SPEED_PCT")) cfg.enemy_speed_pct = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_GRAVITY_PCT")) cfg.gravity_pct = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PLAYER_SPEED_PCT")) cfg.player_speed_pct = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PLAYER_SCALE_PCT")) cfg.player_scale_pct = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ONE_HIT_KO")) cfg.one_hit_ko = parse_bool_str(v, cfg.one_hit_ko);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ENEMIES_ATTACK")) { cfg.enemies_attack = parse_bool_str(v, cfg.enemies_attack); cfg.enemies_attack_set = true; }
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ATTACK_PASSIVE_ANIMALS")) { cfg.attack_passive_animals = parse_bool_str(v, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
+    if (const char* v = std::getenv("BRAIN_TUMBLER_PEACEFUL_AGGRESSIVE_ANIMALS")) { cfg.peaceful_aggressive_animals = parse_bool_str(v, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
+    if (const char* v = std::getenv("BRAIN_TUMBLER_REGENERATE_HEALTH")) cfg.regenerate_health = parse_bool_str(v, cfg.regenerate_health);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_FIX_KNOWN_BUGS")) cfg.fix_known_bugs = parse_bool_str(v, cfg.fix_known_bugs);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_WAIT_FOR_PLAYERS")) cfg.wait_for_players = parse_bool_str(v, cfg.wait_for_players);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_HOST_MIGRATION")) cfg.host_migration = parse_bool_str(v, cfg.host_migration);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_RULES_POPUP")) cfg.rules_popup = parse_bool_str(v, cfg.rules_popup);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);
 
     // After everything else, so what's in it wins
 #ifdef _WIN32
-    const wchar_t* hosting_file = _wgetenv(L"PSYCOOP_HOST_FILE");
-    const wchar_t* server_file = _wgetenv(L"PSYCOOP_SERVER_FILE"); // the folder can have any letters in it
+    const wchar_t* hosting_file = _wgetenv(L"BRAIN_TUMBLER_HOST_FILE");
+    const wchar_t* server_file = _wgetenv(L"BRAIN_TUMBLER_SERVER_FILE"); // the folder can have any letters in it
 #else
-    const char* hosting_file = std::getenv("PSYCOOP_HOST_FILE");
-    const char* server_file = std::getenv("PSYCOOP_SERVER_FILE");
+    const char* hosting_file = std::getenv("BRAIN_TUMBLER_HOST_FILE");
+    const char* server_file = std::getenv("BRAIN_TUMBLER_SERVER_FILE");
 #endif
     if (hosting_file && *hosting_file) cfg.hosting_file = std::filesystem::path(hosting_file);
     if (server_file && *server_file) apply_server_file(cfg, std::filesystem::path(server_file));

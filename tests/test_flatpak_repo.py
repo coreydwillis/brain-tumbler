@@ -24,7 +24,7 @@ class TestFlatpakRepo(unittest.TestCase):
         self.assertEqual(self.pick(release("2.1.0"), release("2.1.0-rc.1", test=True)), {"stable": "2.1.0", "beta": "2.1.0"})
 
     def test_drafts_and_other_apps_are_left_out(self) -> None:
-        other = release("9.0.0", name="PsyCoopDX_{}_Linux.flatpak")
+        other = release("9.0.0", name="BrainTumblerMultiplayer_{}_Linux.flatpak")
         self.assertEqual(self.pick(release("3.0.0", draft=True), other, release("2.0.4")), {"stable": "2.0.4", "beta": "2.0.4"})
 
 
