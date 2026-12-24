@@ -502,18 +502,18 @@ void test_online_choices() {
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
     p.open_advanced();
-    // Start, Mode, Story, Rules, Who Can Join, Room Name, Password, Help, Back. The story starts at camp, so
+    // Start, Mode, Save Slot, Story, Rules, Who Can Join, Room Name, Password, Help, Back. The story starts at camp, so
     // there's no world to pick. No room code: a local game.
-    PSY_CHECK(p.list.items.size() == 9 && p.list.items[3] == "Rules" && p.list.items[4] == "Who Can Join: My Network Only");
-    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.items.size() == 10 && p.list.items[4] == "Rules" && p.list.items[5] == "Who Can Join: My Network Only");
+    for (int i = 0; i < 5; ++i) p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.subtitle.find("Local only") == 0); // the top line explains the highlighted row
     p.press(&OverlayKeySnapshot::left);
-    PSY_CHECK(p.list.items[4] == "Who Can Join: Friends I Invite");
+    PSY_CHECK(p.list.items[5] == "Who Can Join: Friends I Invite");
     p.press(&OverlayKeySnapshot::right);
-    PSY_CHECK(p.list.items[4] == "Who Can Join: My Network Only");
+    PSY_CHECK(p.list.items[5] == "Who Can Join: My Network Only");
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 10 && p.list.items[7] == "Room Code: New Each Time" && p.list.items[4] == "Who Can Join: Anyone Online");
-    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.items.size() == 11 && p.list.items[8] == "Room Code: New Each Time" && p.list.items[5] == "Who Can Join: Anyone Online");
+    for (int i = 0; i < 5; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
 
@@ -523,7 +523,7 @@ void test_online_choices() {
     online.play_online = true;
     Player q(online);
     q.open_advanced();
-    PSY_CHECK(q.list.items[4] == "Who Can Join: Anyone Online");
+    PSY_CHECK(q.list.items[5] == "Who Can Join: Anyone Online");
 
     // Up to 2.0.0-rc.2, the old launcher's LAN choice was saved as the player's. Online wins once.
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_online.ini").string();
@@ -531,16 +531,16 @@ void test_online_choices() {
     {
         Player old(online, 1, file);
         old.open_advanced();
-        PSY_CHECK(old.list.items[4] == "Who Can Join: Anyone Online");
-        for (int i = 0; i < 4; ++i) old.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(old.list.items[5] == "Who Can Join: Anyone Online");
+        for (int i = 0; i < 5; ++i) old.press(&OverlayKeySnapshot::down);
         PSY_CHECK(old.list.subtitle.find("password") != std::string::npos);
         old.press(&OverlayKeySnapshot::left);
-        PSY_CHECK(old.list.items[4] == "Who Can Join: My Network Only");
+        PSY_CHECK(old.list.items[5] == "Who Can Join: My Network Only");
     }
     {
         Player chosen(online, 1, file);   // picked in this menu, so it's kept
         chosen.open_advanced();
-        PSY_CHECK(chosen.list.items[4] == "Who Can Join: My Network Only");
+        PSY_CHECK(chosen.list.items[5] == "Who Can Join: My Network Only");
     }
     std::remove(file.c_str());
 }
@@ -554,7 +554,8 @@ void test_host_settings() {
     {
         Player p(cfg, 1, file);
         p.open_advanced();
-        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Story Cutscenes");
+        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Save Slot: Latest (Slot 1, Empty)" &&
+                  p.list.items[3] == "Story Cutscenes");
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
@@ -883,6 +884,9 @@ void test_simple_hosting() {
                   p.list.items[1] == "Other Game Modes" && p.list.items[2] == "Advanced" &&
                   p.list.items[3] == "Who Can Join: Anyone Online" && p.list.items[4] == "Password" && p.list.shortcuts[4] == "SET");
         p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.empty() && p.list.title == "CHOOSE A SAVE SLOT");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1);
         const CoopConfig& c = p.started[0];
         PSY_CHECK(c.gamemode == "coop" && c.start_level == "CAKC" && c.show_story_intro && c.gravity_pct == 100 && !c.friendly_fire && c.enemies_attack);
@@ -931,6 +935,89 @@ void test_simple_hosting() {
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" && !p.started[0].enemies_attack &&
               p.started[0].round_time_sec == 240 && p.started[0].gravity_pct == 100 && p.started[0].start_level == "CASA");
+}
+
+// Play Co-op and Advanced show what's in each save slot
+void test_save_slots() {
+    const auto dir = CoopSaveStore::default_saves_dir();
+    std::filesystem::remove_all(dir);
+    const std::int64_t now = CoopSaveStore::now_epoch();
+    const auto save = [&](const char* slot, const char* level, int rank, std::int64_t at) {
+        CoopSaveData data;
+        data.slot_id = slot;
+        data.last_level = level;
+        data.progression.psi_rank = static_cast<std::uint16_t>(rank);
+        data.saved_at_epoch = at;
+        PSY_CHECK(CoopSaveStore::save(dir, data));
+    };
+    const auto has_story = [&](const char* slot) { return CoopSaveStore::exists(dir, slot); };
+    const auto press_x = [](Player& p) {
+        OverlayKeySnapshot k;
+        k.letters['x' - 'a'] = true;
+        p.frame(k);
+        p.frame();
+    };
+    const auto open_slots = [](Player& p) {
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "CHOOSE A SAVE SLOT" && p.list.items.size() == 5);
+    };
+    CoopConfig cfg = base_config(27974);
+    { // nothing saved yet: a new story goes in the first slot, and saves
+        Player p(cfg);
+        open_slots(p);
+        PSY_CHECK(p.list.items[0] == "Slot 1: Empty" && p.list.shortcuts[0] == "NEW STORY" && p.list.selected_index == 0);
+        press_x(p); // nothing to erase
+        PSY_CHECK(p.list.subtitle.find("Starts a new story") == 0);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].coop_save_slot == "slot1");
+    }
+    save("slot1", "CAKC", 3, now - 3 * 86400);
+    save("slot2", "MMI1", 18, now - 5 * 60);
+    std::ofstream(CoopSaveStore::slot_path(dir, "slot3")) << "from a newer version\n";
+    { // the one played last is picked first
+        Player p(cfg);
+        open_slots(p);
+        PSY_CHECK(p.list.items[0] == "Slot 1: Kids' Cabins, Rank 3" && p.list.shortcuts[0] == "3 DAYS AGO");
+        PSY_CHECK(p.list.items[1].find("Slot 2: ") == 0 && p.list.items[1].find(", Rank 18") != std::string::npos &&
+                  p.list.shortcuts[1] == "5 MIN AGO" && p.list.selected_index == 1);
+        PSY_CHECK(p.list.items[2] == "Slot 3: Can't Be Read" && p.list.items[3] == "Play Without Saving");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.empty() && p.list.subtitle.find("can't read") != std::string::npos);
+        // Erasing asks first, and moving away takes the question back
+        p.press(&OverlayKeySnapshot::up);
+        press_x(p);
+        PSY_CHECK(p.list.subtitle.find("Erase the story in Slot 2?") == 0 && has_story("slot2"));
+        p.press(&OverlayKeySnapshot::up);
+        press_x(p);
+        PSY_CHECK(has_story("slot1") && has_story("slot2"));
+        press_x(p);
+        PSY_CHECK(!has_story("slot1") && has_story("slot2") && p.list.items[0] == "Slot 1: Empty" &&
+                  std::filesystem::exists(dir / "slot1-erased.psycoop"));
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.selected_index == 0);
+        p.press(&OverlayKeySnapshot::enter);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].coop_save_slot == "none");
+    }
+    // Advanced sets the slot without starting, and doesn't repeat it in Rules
+    Player p(cfg);
+    p.open_advanced();
+    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
+    const auto row = [&] { return p.list.items[static_cast<std::size_t>(p.list.selected_index)]; };
+    PSY_CHECK(row().find("Save Slot: Latest (Slot 2, ") == 0);
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(row() == "Save Slot: Slot 1, Empty" && p.menu.choices().coop_save_slot == "slot1");
+    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::left);
+    PSY_CHECK(row() == "Save Slot: Don't Save");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "CHOOSE A SAVE SLOT" && p.list.selected_index == 3);
+    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.empty() && p.list.title == "HOST A GAME / ADVANCED" && row().find("Save Slot: Slot 2, ") == 0);
+    std::filesystem::remove_all(dir);
 }
 
 // The launcher's Hosting tab and --host start the game with a setup: it hosts with no stop at the menu
@@ -1362,12 +1449,13 @@ void test_options_and_help() {
         PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 2);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 5 && p.list.items[1] == "Hotkeys");
+        PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 6 && p.list.items[2] == "Hotkeys");
+        p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "HELP / Hotkeys" && p.list.items[2] == "Chat and commands");
         p.press(&OverlayKeySnapshot::escape);
-        PSY_CHECK(p.list.title == "HELP" && p.list.selected_index == 1);
+        PSY_CHECK(p.list.title == "HELP" && p.list.selected_index == 2);
         p.press(&OverlayKeySnapshot::escape);
         PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 3);
     }
@@ -1709,7 +1797,7 @@ void test_join_browser() {
     // Help comes back to this list
     PSY_CHECK(p.list.items[p.list.selected_index] == "Help");
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.title == "HELP" && p.list.items[3] == "What Each Mode Is");
+    PSY_CHECK(p.list.title == "HELP" && p.list.items[4] == "What Each Mode Is");
     p.press(&OverlayKeySnapshot::escape);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE" && p.list.items[p.list.selected_index] == "Help");
     while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
@@ -2289,6 +2377,14 @@ void test_copy_time_limit() {
 #endif
 
 int main() {
+    // Never the saves of whoever runs this
+    const std::string saves = (std::filesystem::temp_directory_path() / "psycoop_brain_menu_saves").string();
+    std::filesystem::remove_all(saves);
+#ifdef _WIN32
+    _putenv_s("PSYCOOP_SAVES_DIR", saves.c_str());
+#else
+    setenv("PSYCOOP_SAVES_DIR", saves.c_str(), 1);
+#endif
 #ifdef __linux__
     test_copy_time_limit();
 #endif
@@ -2301,6 +2397,7 @@ int main() {
     test_mode_and_world_pickers();
     test_story_world();
     test_simple_hosting();
+    test_save_slots();
     test_hosting_setup();
     test_boss_rush_start();
     test_hangout_is_the_default();

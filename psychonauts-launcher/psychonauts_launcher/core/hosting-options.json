@@ -70,7 +70,7 @@
     {"id": "BVWC", "name": "Velvetopia: El Cobra", "group": "Black Velvetopia"}
   ],
   "rules": [
-    {"key": "coop_save_slot", "label": "Save Slot", "group": "This Mode", "help": "Where the group's story progress is kept.", "type": "text", "normal": "", "choices": [["", "None"], ["slot1", "Slot 1"], ["slot2", "Slot 2"], ["slot3", "Slot 3"]], "modes": ["coop"]},
+    {"key": "coop_save_slot", "label": "Save Slot", "group": "This Mode", "help": "Where the story is saved. Latest Story goes on with the one you played last, or starts your first.", "type": "text", "normal": "", "choices": [["", "Latest Story"], ["slot1", "Slot 1"], ["slot2", "Slot 2"], ["slot3", "Slot 3"], ["none", "Don't Save"]], "modes": ["coop"]},
     {"key": "unlock_all_powers", "label": "Unlock All PSI Powers", "group": "This Mode", "help": "Everyone has every PSI power from the start.", "type": "switch", "normal": false, "modes": ["coop"]},
     {"key": "unlock_all_items", "label": "Unlock All Key Items", "group": "This Mode", "help": "Everyone has the key items and tools from the start.", "type": "switch", "normal": false, "modes": ["coop"]},
     {"key": "free_roam_override", "label": "Unlock All 48 Areas", "group": "This Mode", "help": "Opens every world, and lets you pick where the story starts.", "type": "switch", "normal": false, "modes": ["coop"]},

@@ -30,8 +30,19 @@ struct CoopSaveData {
     std::vector<WorldEvent> world_events;
 };
 
+// What a save slot has in it, for the menus
+struct CoopStory {
+    enum class State { Empty, Saved, Unreadable };
+    std::string slot;
+    State state = State::Empty;
+    std::string last_level;
+    int psi_rank = 0;
+    std::int64_t saved_at = 0;
+};
+
 class CoopSaveStore {
 public:
+    static constexpr const char* kSlots[] = {"slot1", "slot2", "slot3"};
     static constexpr const char* kHeader = "PSYCOOPSAVE1";
     static constexpr std::size_t kMaxCollected = 8192;
     static constexpr std::size_t kMaxWorldEvents = 2048;
@@ -53,7 +64,82 @@ public:
         return out;
     }
 
+    // "Slot 2" for "slot2"
+    static std::string slot_name(const std::string& slot) {
+        for (const char* known : kSlots) {
+            if (slot == known) return std::string("Slot ") + slot.back();
+        }
+        return slot;
+    }
+
+    static std::vector<CoopStory> stories(const std::filesystem::path& dir) {
+        std::vector<CoopStory> out;
+        for (const char* slot : kSlots) {
+            CoopStory story;
+            story.slot = slot;
+            CoopSaveData data;
+            if (load(dir, slot, data)) {
+                story.state = CoopStory::State::Saved;
+                story.last_level = data.last_level;
+                story.psi_rank = data.progression.psi_rank;
+                story.saved_at = data.saved_at_epoch;
+            } else if (exists(dir, slot)) {
+                story.state = CoopStory::State::Unreadable;
+            }
+            out.push_back(std::move(story));
+        }
+        return out;
+    }
+
+    // The first slot with nothing in it, or "" when there isn't one
+    static std::string empty_slot(const std::filesystem::path& dir) {
+        for (const char* slot : kSlots) {
+            if (!exists(dir, slot)) return slot;
+        }
+        return {};
+    }
+
+    // The slot of the story played last. With no story yet, the first empty slot.
+    static std::string latest_slot(const std::vector<CoopStory>& all) {
+        const CoopStory* best = nullptr;
+        for (const CoopStory& story : all) {
+            if (story.state == CoopStory::State::Saved && (!best || story.saved_at > best->saved_at)) best = &story;
+        }
+        for (const CoopStory& story : all) {
+            if (!best && story.state == CoopStory::State::Empty) best = &story;
+        }
+        return best ? best->slot : std::string();
+    }
+
+    // Empties a slot. What was in it is kept as slot1-erased.psycoop, until the slot is erased again.
+    static bool erase(const std::filesystem::path& dir, const std::string& raw_slot) {
+        const auto from = slot_path(dir, raw_slot);
+        if (from.empty()) return false;
+        const auto to = dir / (sanitize_slot_id(raw_slot) + "-erased.psycoop");
+        std::error_code ec;
+        std::filesystem::remove(to, ec);
+        ec.clear();
+        std::filesystem::rename(from, to, ec);
+        return !ec;
+    }
+
+    // "5 min ago". Empty when the time isn't known.
+    static std::string ago(std::int64_t saved_at, std::int64_t now) {
+        if (saved_at <= 0 || saved_at > now + 60) return {};
+        const std::int64_t min = (now - saved_at) / 60;
+        if (min < 1) return "just now";
+        if (min < 60) return std::to_string(min) + " min ago";
+        if (min < 24 * 60) return std::to_string(min / 60) + (min < 120 ? " hour ago" : " hours ago");
+        const std::int64_t days = min / (24 * 60);
+        return std::to_string(days) + (days == 1 ? " day ago" : " days ago");
+    }
+    static std::int64_t now_epoch() {
+        return static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+
     static std::filesystem::path default_saves_dir() {
+        if (const char* dir = std::getenv("PSYCOOP_SAVES_DIR"); dir && dir[0] != '\0') return std::filesystem::path(dir);
 #if defined(_WIN32)
         if (const char* appdata = std::getenv("LOCALAPPDATA"); appdata && appdata[0] != '\0') {
             return std::filesystem::path(appdata) / "psycoopdx" / "saves";

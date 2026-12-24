@@ -804,7 +804,11 @@ private:
             case A::WarpToTeammate: return "Takes you to a teammate, in their world too.";
             case A::ToggleSpectate: return "Watch a teammate play. Pick it again to stop.";
             case A::NextSpectateTarget: return "Watch the next player in this map.";
-            case A::SaveCoopProgress: return "Saves the group's story progress on this computer.";
+            case A::SaveCoopProgress: {
+                if (!net.story_has_slot()) return "This story isn't being saved. Pick this to keep it in an empty slot.";
+                const std::string when = CoopSaveStore::ago(net.story_saved_at(), CoopSaveStore::now_epoch());
+                return (when.empty() ? std::string() : "Saved " + when + ". ") + "It also saves by itself in each new area, and when you leave.";
+            }
             case A::Unstuck: return "Moves you to a safe spot when you're stuck.";
             case A::OpenHelp: return "How to play, the hotkeys, chat commands and what each mode is.";
             case A::LeaveMultiplayer:
@@ -1015,8 +1019,8 @@ private:
             items.push_back({MenuActionId::ReturnToHub, "Camp", ""});
         }
         if (is_host && mode == GameMode::Coop) {
-            const std::string slot_tag = net.coop_save_slot().empty() ? "slot1" : net.coop_save_slot();
-            items.push_back({MenuActionId::SaveCoopProgress, "Save Story Progress", slot_tag});
+            items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
+                             net.story_has_slot() ? CoopSaveStore::slot_name(net.coop_save_slot()) : std::string("NOT SAVED")});
         }
         items.push_back({MenuActionId::OpenChat, "Chat", kChatKey});
         items.push_back({MenuActionId::DropPing, "Mark This Spot", kPingKey});

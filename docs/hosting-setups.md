@@ -48,6 +48,8 @@ The game and the Hosting tab remember the same last setup, so a change in one sh
 | `port` | 1024 to 65535 |
 | `rules` | Any rule by its `psycoopdx.ini` name |
 
+`coop_save_slot` is `slot1`, `slot2`, `slot3`, `none` to not save, or empty for the story played last.
+
 [hosting-options.json](../psychonauts-launcher/psychonauts_launcher/core/hosting-options.json) lists every mode, world and rule, with its normal value and limits.
 
 ## Start With a File

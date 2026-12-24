@@ -2210,7 +2210,7 @@ int main() {
         pad_a.pad = kPadA;
         press(pad_a);
         press(k0);
-        PSY_CHECK(menu_st.title == "HELP" && menu_st.tabs.size() == 4 && overlay.hides_game_keys());
+        PSY_CHECK(menu_st.title == "HELP" && menu_st.tabs.size() == 5 && overlay.hides_game_keys());
         press(pad_b);
         press(k0);
         PSY_CHECK(menu_st.title.rfind("HOSTING", 0) == 0);

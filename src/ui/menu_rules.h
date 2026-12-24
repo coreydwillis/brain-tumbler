@@ -76,7 +76,7 @@ inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<MenuRule> kRules = [] {
     std::vector<MenuRule> rules = {
         {"Save Slot", "coop_save_slot", nullptr, nullptr, &CoopConfig::coop_save_slot,
-         {{"", "None"}, {"slot1", "Slot 1"}, {"slot2", "Slot 2"}, {"slot3", "Slot 3"}}, kStory},
+         {{"", "Latest Story"}, {"slot1", "Slot 1"}, {"slot2", "Slot 2"}, {"slot3", "Slot 3"}, {"none", "Don't Save"}}, kStory},
         {"Unlock All PSI Powers", "unlock_all_powers", &CoopConfig::unlock_all_powers, nullptr, nullptr, {}, kStory},
         {"Unlock All Key Items", "unlock_all_items", &CoopConfig::unlock_all_items, nullptr, nullptr, {}, kStory},
         {"Unlock All 48 Areas", "free_roam_override", &CoopConfig::free_roam_override, nullptr, nullptr, {}, kStory},
@@ -178,7 +178,7 @@ inline const char* rule_group(const MenuRule& r) {
 // One line about what a rule does. Empty when its name says it all.
 inline std::string rule_help(const MenuRule& r) {
     static const std::vector<std::pair<std::string, std::string>> kHelp = {
-        {"coop_save_slot", "Where the group's story progress is kept."},
+        {"coop_save_slot", "Where the story is saved. Latest Story goes on with the one you played last, or starts your first."},
         {"unlock_all_powers", "Everyone has every PSI power from the start."},
         {"unlock_all_items", "Everyone has the key items and tools from the start."},
         {"free_roam_override", "Opens every world, and lets you pick where the story starts."},

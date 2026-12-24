@@ -144,6 +144,7 @@ void test_saved_story() {
     REQUIRE(host.net.start_host(0, "Raz"));
     run({&host}, 3);
     REQUIRE((host.game.log == Log{"save bFordIntroPlayed", "load CAJA"}));
+    REQUIRE(host.net.story_has_slot() && host.net.story_saved_at() > 0); // it saved on arriving
     // Someone who joins has the story before the level loads too
     Player guest;
     REQUIRE(guest.joins(host, "Lili"));
