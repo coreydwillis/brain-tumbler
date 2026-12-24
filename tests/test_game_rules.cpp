@@ -122,6 +122,11 @@ void test_text() {
             }
         }
     }
+    // How a story starts isn't a rule to play by, and guests can't tell what the host picked
+    for (const auto& r : menu_rules()) {
+        const std::string key = r.key;
+        if (key == "show_story_intro" || key == "wait_for_players" || key == "coop_save_slot") REQUIRE(!is_player_rule(r));
+    }
     CoopConfig cfg;
     cfg.gamemode = "king_of_the_mind";
     cfg.score_goal = 300;
