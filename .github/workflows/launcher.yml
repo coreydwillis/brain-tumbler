@@ -94,11 +94,16 @@ jobs:
           Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v2.0.0/Brain_Tumbler_2.0.0_Windows_Setup.exe" -OutFile $old
           $p1 = Start-Process $old -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p1.ExitCode -ne 0) { throw "Installing 2.0.0 failed (exit $($p1.ExitCode))" }
-          # An update removes a file the last version installed and this one doesn't have, and keeps the player's own
+          # An update removes a file the last version installed and this one doesn't have. It keeps the player's own, and anything behind a link
           $dropped = Join-Path $testDir "multiplayer\dropped.txt"
           $mine = Join-Path $testDir "multiplayer\mine.txt"
           "x" | Set-Content $dropped, $mine
-          Add-Content (Join-Path $testDir ".installed-files.txt") "multiplayer\dropped.txt"
+          Add-Content (Join-Path $testDir ".installed-files.txt") "multiplayer\dropped.txt", "multiplayer\linked\outside.txt"
+          $outside = Join-Path $env:RUNNER_TEMP "outside"
+          $linked = Join-Path $testDir "multiplayer\linked"
+          New-Item -ItemType Directory $outside, (Join-Path $outside "empty") | Out-Null
+          "x" | Set-Content (Join-Path $outside "outside.txt")
+          New-Item -ItemType Junction -Path $linked -Target $outside | Out-Null
           $before = (Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
@@ -107,7 +112,11 @@ jobs:
           }
           if (Test-Path $dropped) { throw "The update left an old file behind" }
           if (-not (Test-Path $mine)) { throw "The update removed a file it didn't install" }
+          foreach ($kept in "outside.txt", "empty") {
+            if (-not (Test-Path (Join-Path $outside $kept))) { throw "The update followed a link and removed $kept" }
+          }
           Remove-Item $mine
+          (Get-Item $linked).Delete()
           $link = "HKCU:\Software\Classes\psycoop\shell\open\command"
           if ((Get-ItemProperty $link).'(default)' -ne "`"$testDir\multiplayer\PsyCoopDX.exe`" --join `"%1`"") { throw "Invite links don't open the installed multiplayer" }
           $navigation = Start-Process (Join-Path $testDir "BrainTumbler.exe") -ArgumentList "--navigation-test" -Wait -PassThru

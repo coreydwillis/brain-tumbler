@@ -222,8 +222,12 @@ namespace PsychonautsLauncher
                 return;
             try
             {
-                File.SetAttributes(target, FileAttributes.Normal);
-                File.Delete(target);
+                // Never follow a link out of the install folder
+                using (new FolderLock(Path.GetDirectoryName(target)))
+                {
+                    File.SetAttributes(target, FileAttributes.Normal);
+                    File.Delete(target);
+                }
                 log("  - " + rel);
             }
             catch (Exception ex)
@@ -238,6 +242,8 @@ namespace PsychonautsLauncher
                 return;
             foreach (var sub in Directory.GetDirectories(root))
             {
+                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0)
+                    continue; // a link, so what's in it isn't ours
                 RemoveEmptyDirs(sub);
                 if (!Directory.EnumerateFileSystemEntries(sub).Any())
                 {

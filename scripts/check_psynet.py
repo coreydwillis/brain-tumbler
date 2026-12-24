@@ -8,10 +8,11 @@ It also says whether the server can show other players in the menu and each room
 came together in psynet-server 2.3. Exits with 0 when the server answers and 1 when it doesn't.
 
 --room tries both for real, for tests: it waits for the ping of that open room, and puts two players
-named Check in the menu for a few seconds.
+whose names start with Check in the menu for a few seconds.
 """
 from __future__ import annotations
 
+import secrets
 import socket
 import sys
 import time
@@ -38,7 +39,7 @@ def room_ping(address: tuple[str, int], code: str) -> int | None:
 
 def menu_players_meet(address: tuple[str, int]) -> bool:
     """Puts two players in the menu, under a version no game has, and checks that each is shown the other."""
-    ask_menu = b"PSYRELAY1|MENU|psychonauts|65535|Check|raz"
+    names = [f"Check{secrets.token_hex(3)}" for _ in range(2)]
     seen = [False, False]
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as two:
         tokens = [b"", b""]
@@ -47,12 +48,12 @@ def menu_players_meet(address: tuple[str, int]) -> bool:
         for _ in range(12):
             for i, udp in enumerate((one, two)):
                 try:
-                    udp.sendto(ask_menu + tokens[i], address)
+                    udp.sendto(f"PSYRELAY1|MENU|psychonauts|65535|{names[i]}|raz".encode() + tokens[i], address)
                     tokens[i] = b""
                     reply = udp.recv(2048).decode("utf-8", "replace").split("|")
                     if reply[1] == "LIST_CHALLENGE":
                         tokens[i] = b"|" + reply[2].encode()
-                    elif reply[1] == "MENU" and "Check" in reply[2:]:
+                    elif reply[1] == "MENU" and names[1 - i] in reply[2:]:
                         seen[i] = True
                 except (OSError, IndexError):
                     pass
