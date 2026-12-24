@@ -125,7 +125,8 @@ def main() -> None:
     parser.add_argument("--site", default=SITE)
     parser.add_argument("--data", type=Path, help="write the versions here, for the website")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as keyring:
+        os.environ["GNUPGHOME"] = keyring  # Only the given key is in it, so no other key can sign
         versions: dict[str, str] = {}
         bundles = {k: v for k, v in (("stable", args.stable), ("beta", args.test)) if v}
         if args.releases:

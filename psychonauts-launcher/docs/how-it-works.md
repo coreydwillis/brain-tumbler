@@ -309,7 +309,7 @@ When it opens, Brain Tumbler checks this repository's releases on GitHub. If the
 
 Normally an update is offered once its release is marked official. To get new versions earlier, turn on **Menu > Get Test Versions** in Settings. The app then offers pre-releases too, marked **(test version)**, and installs them the same way. It's on from the start if the version you're running has a label like `2.0.0-rc.1`. Turning it off keeps the version you have until a newer official one is out. In the Flatpak, test versions are installed separately, next to the official one, so the menu opens the [page to install them from](https://coreydwillis.github.io/brain-tumbler/linux.html).
 
-Your choice is kept in `config.json` as `test_versions` on Linux, in the registry under `HKCU\Software\PsychonautsLauncher` on Windows, and in the app's preferences on Mac.
+Your choice is kept in `config.json` as `test_versions` on Linux (not in the Flatpak, where it's the version you installed), in the registry under `HKCU\Software\PsychonautsLauncher` on Windows, and in the app's preferences on Mac.
 
 Drafts are skipped. On Windows and Mac, downloads only come from GitHub's own hosts over HTTPS.
 
