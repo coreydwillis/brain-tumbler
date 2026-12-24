@@ -1599,7 +1599,7 @@ namespace PsychonautsLauncher
             string raw;
             using (var wc = new WebClient())
             {
-                wc.Headers[HttpRequestHeader.UserAgent] = "PsychonautsLauncher/" + ProductInfo.Version;
+                wc.Headers[HttpRequestHeader.UserAgent] = "BrainTumbler/" + ProductInfo.Version;
                 wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
                 wc.Encoding = Encoding.UTF8;
                 raw = wc.DownloadString("https://api.github.com/repos/" + repoSlug + "/releases?per_page=10");
@@ -1659,7 +1659,7 @@ namespace PsychonautsLauncher
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var wc = new WebClient())
             {
-                wc.Headers[HttpRequestHeader.UserAgent] = "PsychonautsLauncher/" + ProductInfo.Version;
+                wc.Headers[HttpRequestHeader.UserAgent] = "BrainTumbler/" + ProductInfo.Version;
                 wc.DownloadFile(upd.AssetUrl, setupPath);
             }
 

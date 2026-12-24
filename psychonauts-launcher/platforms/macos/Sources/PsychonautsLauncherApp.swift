@@ -1599,7 +1599,7 @@ enum MacLauncherCore {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10") else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
-        req.setValue("PsychonautsLauncher/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("BrainTumbler/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, _) = try await URLSession.shared.data(for: req)
         guard let releases = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
@@ -1679,7 +1679,7 @@ enum MacLauncherCore {
 
         var req = URLRequest(url: url)
         req.timeoutInterval = 60
-        req.setValue("PsychonautsLauncher/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("BrainTumbler/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw NSError(domain: "PsychonautsLauncher", code: 4, userInfo: [NSLocalizedDescriptionKey: "The download from GitHub failed. Try again later."])

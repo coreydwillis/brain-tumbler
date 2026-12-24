@@ -4,7 +4,8 @@
 python3 scripts/check_psynet.py [host[:port]]
 
 It lists the public rooms, which is what the game's Join menu does. It opens no room.
-Exits with 0 when the server answers and 1 when it doesn't.
+It also says whether the server can show other players in the menu and each room's ping, which
+came together in psynet-server 2.3. Exits with 0 when the server answers and 1 when it doesn't.
 """
 from __future__ import annotations
 
@@ -35,6 +36,20 @@ def ask(address: tuple[str, int], wait: float = 3.0) -> tuple[bool, str]:
             return False, f"no answer ({error or type(error).__name__})"
 
 
+def has_menu_players(address: tuple[str, int]) -> bool:
+    """Asks to see the menu's players and stops at the server's challenge, so nobody is shown there."""
+    for _ in range(3):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.settimeout(2)
+            try:
+                udp.sendto(b"PSYRELAY1|MENU|psychonauts|1|Check|", address)
+                if udp.recv(2048).startswith(b"PSYRELAY1|LIST_CHALLENGE|"):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
 def main() -> int:
     default = Path(sys.argv[0]).resolve().parents[1] / "deploy" / "psynet.txt"
     spec = sys.argv[1] if len(sys.argv) > 1 else default.read_text(encoding="utf-8").strip()
@@ -45,6 +60,9 @@ def main() -> int:
         good += ok
         print(f"{host}:{port or 27779}, try {attempt}: {text}", flush=True)
         time.sleep(1)
+    if good:
+        print("Other players in the menu and room pings: "
+              + ("yes" if has_menu_players((host, int(port or 27779))) else "no, they need psynet-server 2.3 or later"))
     return 0 if good else 1
 
 

@@ -15,7 +15,7 @@ Each section links to a more detailed reference if you want to go deeper still.
 - [Game Modes and the Mod API](#game-modes-and-the-mod-api)
 - [The In-Game Overlay](#the-in-game-overlay)
 - [Starters and Packaging](#starters-and-packaging)
-- [Working with Psychonauts Launcher and Nebula](#working-with-psychonauts-launcher-and-nebula)
+- [Working with the Launcher and Nebula](#working-with-the-launcher-and-nebula)
 - [The Long-Term Plan: Native Decomp Support](#the-long-term-plan-native-decomp-support)
 - [Source Code Map](#source-code-map)
 
@@ -178,9 +178,9 @@ The Linux Flatpak runs sandboxed without `org.freedesktop.Flatpak` access. Brain
 
 The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`psycoopdx.ini.example`](../psycoopdx.ini.example) shows the settings file. Platform-specific notes are in the [macOS Guide](macos-guide.md).
 
-## Working with Psychonauts Launcher and Nebula
+## Working with the Launcher and Nebula
 
-- **[Psychonauts Launcher](../psychonauts-launcher/README.md):** multiplayer reads the launcher's display, compatibility, and control fixes, so you only configure them once. The launcher also starts multiplayer: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
+- **[The launcher](../psychonauts-launcher/README.md):** multiplayer reads the launcher's display, compatibility, and control fixes, so you only configure them once. The launcher also starts multiplayer: it passes the game folder with `--game-dir`, or opens `psycoop://menu` from its Flatpak, which can open links but not start other apps.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog):** Nebula can install Brain Tumbler as a companion app for *Psychonauts*. See [Nebula GOG Integration](nebula-integration.md).
 
 ## The Long-Term Plan: Native Decomp Support

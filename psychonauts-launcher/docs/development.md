@@ -115,7 +115,7 @@ Requires the .NET Framework 4 C# compiler (or Roslyn) and MSVC x86 tools for the
 .\platforms\windows\build.ps1
 ```
 
-Outputs `platforms/windows/out/Brain_Tumbler_<version>_Windows_Setup.exe` plus a `.sha256` file. The Setup installs per-user to `%LOCALAPPDATA%\Programs\Psychonauts Launcher` and supports `/install`, `/uninstall`, `/silent`, `/dir=`, `/open`, `/nodesktop`, and `/nostartmenu`.
+Outputs `platforms/windows/out/Brain_Tumbler_<version>_Windows_Setup.exe` plus a `.sha256` file. The Setup installs per-user to `%LOCALAPPDATA%\Programs\Brain Tumbler` and supports `/install`, `/uninstall`, `/silent`, `/dir=`, `/open`, `/nodesktop`, and `/nostartmenu`.
 
 To check the controller proxy on its own:
 

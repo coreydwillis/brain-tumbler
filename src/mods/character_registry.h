@@ -85,6 +85,113 @@ public:
             return CharacterGroup::Minds;
         }
     }
+    // One line about a character, in our own words. Up to 52 letters fit beside the character on a small screen.
+    static const char* about(CharacterId id) {
+        using C = CharacterId;
+        switch (id) {
+        case C::Raz: return "Ran away from the circus to become a Psychonaut.";
+        case C::Lili: return "Talks to plants, and is bored with camp.";
+        case C::Dogen: return "Wears a foil hat so that nobody's head explodes.";
+        case C::SashaNein: return "Calm, careful and always running an experiment.";
+        case C::MillaVodello: return "Teaches levitation, and never misses a party.";
+        case C::FordCruller: return "Camp janitor, cook, admiral and ranger in one.";
+        case C::CoachOleander: return "Runs Basic Braining like a boot camp.";
+        case C::BoydCooper: return "Asylum guard, and sure that it's all connected.";
+        case C::StraitjacketRaz: return "Raz, dressed as an asylum patient.";
+        case C::BobbyZilch: return "Camp bully with the tallest hair around.";
+        case C::Censor: return "Stamps NO on thoughts that don't belong.";
+        case C::Sheegor: return "Dr. Loboto's helper, and Mr. Pokeylope's friend.";
+        case C::DrLoboto: return "A dentist who pulls brains instead of teeth.";
+        case C::GMan: return "A man in a trench coat, and a terrible actor.";
+        case C::Gloria: return "A stage star waiting for her next great role.";
+        case C::FredBonaparte: return "Lost a board game to a patient, again and again.";
+        case C::Chloe: return "Waits for a ride home, from another planet.";
+        case C::Benny: return "Bobby's sidekick, never far behind him.";
+        case C::Maloof: return "Small, and tired of being picked on.";
+        case C::Mikhail: return "Strong, quiet, and hunting the hairless bear.";
+        case C::Phoebe: return "Drummer who starts fires when she's angry.";
+        case C::Quentin: return "Laid-back musician in a band with Phoebe.";
+        case C::Vernon: return "Has a story to tell. A very long one.";
+        case C::Matador: return "Proud bullfighter of Black Velvetopia.";
+        case C::Napoleon: return "The emperor in Fred's head, and a sore winner.";
+        case C::VelvetopiaRaz: return "Raz, painted on black velvet.";
+        case C::NinjaFord: return "Ford in a ninja suit. You didn't see him.";
+        case C::ChefFord: return "Ford in the camp kitchen. Don't ask what's cooking.";
+        case C::YoungOleander: return "The Coach as a boy, from his own memories.";
+        case C::ElCobra: return "Masked wrestler who strikes like a snake.";
+        case C::Butcher: return "A giant with a cleaver, from the Meat Circus.";
+        case C::CasualFred: return "Fred on his day off. Never used in the game.";
+        case C::Crystal: return "Cheers with Clem, always with a smile.";
+        case C::Elton: return "Would rather be out on the lake with the fish.";
+        case C::Nils: return "Thinks he's a ladies' man. Nobody else does.";
+        case C::JT: return "A cowboy, a long way from the ranch.";
+        case C::Kitty: return "Popular, and happy to tell you so.";
+        case C::Franke: return "Kitty's best friend, and first to agree with her.";
+        case C::Clem: return "Cheers with Crystal, at full volume.";
+        case C::ScoutmasterFord: return "Ford in uniform, ready for the next hike.";
+        case C::AdmiralFord: return "Ford runs the boathouse, so he's an admiral.";
+        case C::ElTiger: return "Masked wrestler who pounces like a tiger.";
+        case C::ElDragon: return "Masked wrestler with a fiery temper.";
+        case C::ElEagle: return "Masked wrestler who attacks from above.";
+        case C::Edgar: return "Paints bullfights, all on black velvet.";
+        case C::Crispin: return "Keeps the asylum's elevator to himself.";
+        case C::Becky: return "Stagehand who keeps Gloria's show running.";
+        case C::Jasper: return "Theater critic who never liked a single play.";
+        case C::Phantom: return "Haunts the theater, and ruins every show.";
+        case C::DenMother: return "Leads the Rainbow Squirts, and guards a secret.";
+        case C::RainbowSquirt: return "Sells cookies. Definitely not a spy.";
+        case C::Kochamara: return "Hero who shouts the name of every attack.";
+        case C::KnifeThrower: return "Circus act with a very good aim.";
+        case C::EvilAugustus: return "Raz's father, the way Raz fears him.";
+        case C::DemonBunny: return "A bunny that stayed in the Meat Circus too long.";
+        case C::BurlyCensor: return "A Censor that works out.";
+        case C::BulldogPainter: return "One of Black Velvetopia's painting dogs.";
+        case C::HeartyKnight: return "A brave game piece from Waterloo.";
+        case C::Milka: return "Turns invisible, and sees more than she says.";
+        case C::Chops: return "J.T.'s best friend at camp.";
+        case C::Elka: return "Sees the future, mostly her own love life.";
+        case C::CampBear: return "Has psychic claws, and doesn't hug.";
+        case C::CampCougar: return "Starts fires by staring. Don't pet it.";
+        case C::ElOdio: return "The giant bull that charges through Velvetopia.";
+        case C::Linda: return "The lake monster, once you get to know her.";
+        case C::MegaCensor: return "The biggest Censor, for the biggest NO.";
+        case C::CampSquirrel: return "Small, quick and bad at sharing.";
+        case C::CampSalamander: return "Small, damp and quick to hide.";
+        case C::ColliePainter: return "A painting dog with a lot of hair to keep clean.";
+        case C::DalmatianPainter: return "A painting dog. The spots aren't paint.";
+        case C::StBernardPainter: return "A painting dog with a very warm coat.";
+        case C::Lampita: return "Flamenco dancer with an arena full of admirers.";
+        case C::BigCensor: return "A Censor with a longer reach.";
+        case C::BombCensor: return "A Censor that says NO by blowing up.";
+        case C::Pokeylope: return "A turtle, and the wisest one in the asylum.";
+        case C::Milkman: return "His milk is delicious.";
+        case C::PigtailDancer: return "Party guest in Milla's mind. Never sits down.";
+        case C::AfroDancer: return "Party guest in Milla's mind, with the best hair.";
+        case C::ConeDancer: return "Party guest who wore the hat for the occasion.";
+        case C::TopHatDancer: return "Party guest, dressed up for the dance floor.";
+        case C::LungfishZealot: return "True believer in Lungfishopolis.";
+        case C::LungfishOfficer: return "Police in a city that a giant keeps stepping on.";
+        case C::LungfishLady: return "Lives in Lungfishopolis, and runs from giants.";
+        case C::LungfishGent: return "Well-dressed citizen of Lungfishopolis.";
+        case C::Hellhound: return "A guard dog from a bad dream.";
+        case C::Thistle: return "All prickles. Handle with care.";
+        case C::HappyFlower: return "Always in bloom, always smiling.";
+        case C::HappyPuppy: return "Happy to see you. Happy to see everyone.";
+        case C::Harpy: return "Half bird, all bad temper.";
+        case C::HappyBird: return "Sings whether you asked or not.";
+        case C::BucketOfSnails: return "A bucket. The snails do the walking.";
+        case C::Carpenter: return "Game piece who builds for whoever asks nicely.";
+        case C::PeasantMilitia: return "Game piece who would rather be farming.";
+        case C::WaterlooSoldier: return "Game piece, always ready to march.";
+        case C::WalkingCannon: return "Game piece on legs. Stand to one side.";
+        case C::Nightmare: return "A bad memory that learned to walk.";
+        case C::AsylumRat: return "Bursts into a cloud that leaves you confused.";
+        case C::CircusRabbit: return "Hops around the Meat Circus as if all is well.";
+        case C::Seagull: return "Wants your lunch.";
+        case C::AsylumCrow: return "Watches the asylum, and complains about it.";
+        default: return "";
+        }
+    }
     // Every character by group, as positions in builtins()
     static const std::vector<std::size_t>& by_group() {
         static const std::vector<std::size_t> order = [] {

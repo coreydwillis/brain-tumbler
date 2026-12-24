@@ -1,4 +1,4 @@
-# Psychonauts Launcher Documentation
+# Brain Tumbler Launcher Documentation
 
 ## For Players
 
@@ -6,11 +6,11 @@
 
 ## Under the Hood
 
-- **[How Psychonauts Launcher Works](how-it-works.md):** settings files, controller support (Xbox, PlayStation, Nintendo Switch, `xinput1_3.dll`, button prompt packs), compatibility fixes, the graphics enhancer (including Windows engine-level parity), updates, and packaging.
+- **[How the Launcher Works](how-it-works.md):** settings files, controller support (Xbox, PlayStation, Nintendo Switch, `xinput1_3.dll`, button prompt packs), compatibility fixes, the graphics enhancer (including Windows engine-level parity), updates, and packaging.
 - **[Development](development.md):** repository layout, running from source, parity checks, tests, and building installers for Linux, macOS, and Windows.
 - **[Platform Parity](../parity/README.md):** how shared features are tracked and verified across Linux, macOS, and Windows.
 
 ## Related Projects
 
 - [Multiplayer](../../README.md): online multiplayer for *Psychonauts*, included with the launcher. See [Multiplayer and Nebula](how-it-works.md#multiplayer-and-nebula).
-- [Nebula](https://github.com/coreydwillis/nebula-gog): a GOG library app that installs and updates Psychonauts Launcher automatically.
+- [Nebula](https://github.com/coreydwillis/nebula-gog): a GOG library app that installs and updates Brain Tumbler.

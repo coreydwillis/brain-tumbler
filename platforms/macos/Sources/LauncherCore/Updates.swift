@@ -165,7 +165,7 @@ public enum Updates {
 
     public static func check(currentTag: String) async throws -> ReleaseUpdate? {
         var req = URLRequest(url: releasesURL, timeoutInterval: 15)
-        req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
+        req.setValue("BrainTumbler", forHTTPHeaderField: "User-Agent")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -194,7 +194,7 @@ public enum Updates {
         }
 
         var req = URLRequest(url: assetURL, timeoutInterval: 120)
-        req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
+        req.setValue("BrainTumbler", forHTTPHeaderField: "User-Agent")
         let (tmpFile, response) = try await URLSession.shared.download(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             try? FileManager.default.removeItem(at: tmpFile)
@@ -369,7 +369,7 @@ public enum Updates {
             throw NSError(domain: "psycoopdx", code: 5, userInfo: [NSLocalizedDescriptionKey: "Blocked untrusted update URL."])
         }
         var req = URLRequest(url: url, timeoutInterval: 30)
-        req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
+        req.setValue("BrainTumbler", forHTTPHeaderField: "User-Agent")
         let (bytes, response) = try await URLSession.shared.bytes(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw NSError(domain: "psycoopdx", code: http.statusCode,
