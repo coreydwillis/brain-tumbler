@@ -974,7 +974,7 @@ void test_save_slots() {
     }
     save("slot1", "CAKC", 3, now - 3 * 86400);
     save("slot2", "MMI1", 18, now - 5 * 60);
-    std::ofstream(CoopSaveStore::slot_path(dir, "slot3")) << "from a newer version\n";
+    std::ofstream(CoopSaveStore::slot_path(dir, "slot3")) << CoopSaveStore::kHeader << "\nslot=slot3\n"; // cut short
     { // the one played last is picked first
         Player p(cfg);
         open_slots(p);

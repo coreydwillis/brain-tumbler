@@ -266,6 +266,8 @@ public:
         CoopSaveData data{};
         data.slot_id = sanitize_slot_id(raw_slot);
 
+        bool has_level = false;
+        bool whole_header = false; // event_count is the last of the lines every save has
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -317,6 +319,9 @@ public:
             } else if (key == "last_level") {
                 const std::string lvl = sanitize_token(val, 16);
                 if (!lvl.empty()) data.last_level = lvl;
+                has_level = !lvl.empty();
+            } else if (key == "event_count") {
+                whole_header = true;
             } else if (key == "psi_rank") {
                 data.progression.psi_rank = static_cast<std::uint16_t>(std::strtoul(val.c_str(), nullptr, 10));
             } else if (key == "arrowheads") {
@@ -338,6 +343,8 @@ public:
             }
         }
 
+        // A damaged file isn't a story, so it's never saved over
+        if (!has_level || !whole_header) return false;
         out = std::move(data);
         return true;
     }
