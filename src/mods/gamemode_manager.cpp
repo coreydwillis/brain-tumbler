@@ -649,7 +649,7 @@ std::uint8_t GameModeManager::nearest_player(const CoopNetworkManager& net, cons
     float best_dist = radius;
     for (std::size_t k = 0; k < kMaxPlayers; ++k) {
         const auto i = static_cast<std::uint8_t>((k + static_cast<std::size_t>(round_number_)) % kMaxPlayers);
-        if (!mode_player(net, i) || !net.has_player_state(i) || !eligible(i)) continue;
+        if (!mode_player(net, i) || !net.has_player_state(i) || knocked_down_[i] || !eligible(i)) continue;
         const float d = distance_3d(net.latest_player_state(i).position, to);
         if (d < best_dist || (best == 0xFF && d <= radius)) {
             best = i;
@@ -666,6 +666,8 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
     rules_.initial_seekers = std::clamp(rules_.initial_seekers, 1, 3);
     rules_.tag_shield_sec = std::clamp(rules_.tag_shield_sec, 1.0f, 10.0f);
     rules_.score_goal = std::clamp<std::int64_t>(rules_.score_goal, 50, 1000);
+    rules_.auto_start_players = rules_.auto_start_players < 2 ? 0 : std::min(rules_.auto_start_players, static_cast<int>(kMaxPlayers));
+    rules_.round_break_sec = rules_.round_break_sec <= 0 ? 0 : std::clamp(rules_.round_break_sec, 10, 120);
     if (rules_.seeker_start_map.empty()) {
         rules_.seeker_start_map = "CAMA";
     }
@@ -704,6 +706,15 @@ void GameModeManager::reset_session() {
     left_.clear();
     party_deck_.clear();
     lava_stood_y_.clear();
+    lava_start_.clear();
+    lava_low_stood_.clear();
+    lava_bad_.clear();
+    lava_scouting_ = false;
+    race_hold_ = false;
+    auto_start_sec_ = -1.0f;
+    auto_start_held_ = false;
+    had_health_.fill(false);
+    knocked_down_.fill(false);
     hunt_deck_.clear();
     playlist_skipped_.clear();
     playlist_doubled_.clear();
@@ -870,6 +881,8 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     custom_end_pending_ = false;
     const GameMode prev_mode = mode_;
     mode_ = mode;
+    auto_start_sec_ = -1.0f;
+    auto_start_held_ = false;
     round_number_ = 0;
     timer_sec_ = 0.0f;
     tag_cooldown_sec_ = 0.0f;
@@ -1886,6 +1899,10 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
         if (adapter) adapter->show_hud_message("[psycoopdx] No competitive round is running in this mode.");
         return false;
     }
+    auto_start_sec_ = -1.0f;
+    auto_start_held_ = true;
+    race_hold_ = false;
+    lava_scouting_ = false;
     timer_sec_ = 0.0f;
     tag_cooldown_sec_ = 0.0f;
     survival_tick_accum_ = 0.0f;
@@ -3491,6 +3508,33 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/autostart" || cmd == "/roundbreak") {
+        const bool start = cmd == "/autostart";
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change how rounds start.");
+            return true;
+        }
+        std::string arg;
+        iss >> arg;
+        arg = to_lower_ascii(arg);
+        const int value = std::atoi(arg.c_str());
+        const int low = start ? 2 : 10;
+        const int high = start ? static_cast<int>(kMaxPlayers) : 120;
+        const bool off = arg == "off" || arg == "0";
+        if (!off && (value < low || value > high)) {
+            if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Usage: " + cmd + " <" + std::to_string(low) + "-" + std::to_string(high) +
+                                          "|off>. With off, the host starts " + (start ? "the round." : "each round."));
+            }
+            return true;
+        }
+        (start ? rules_.auto_start_players : rules_.round_break_sec) = off ? 0 : value;
+        if (start) auto_start_held_ = false;
+        net.send_chat(start ? (off ? std::string("The host starts the round.") : "Rounds start by themselves with " + std::to_string(value) + " players.")
+                            : (off ? std::string("The host starts each round.") : std::to_string(value) + " seconds between rounds."));
+        return true;
+    }
+
     if (cmd == "/firstto" || cmd == "/match") {
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a match.");
@@ -3990,11 +4034,9 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
             g.set("crownZ", static_cast<double>(crown_pos_.z));
         } else if (pending_arena_reanchor_mode_ == GameMode::FloorIsLava && mode_ == GameMode::FloorIsLava) {
             lava_base_y_ = anchor.y;
-            lava_ground_y_ = anchor.y;
-            lava_ground_level_ = pending_arena_reanchor_level_;
             lava_y_ = lava_base_y_ + 55.0f;
-            scan_lava_height(adapter);
             g.set("lavaY", static_cast<double>(lava_y_));
+            begin_lava_start(net, adapter);
         } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
             build_race_course(net, adapter);
         } else if (pending_arena_reanchor_mode_ == GameMode::BattleRoyale && mode_ == GameMode::BattleRoyale) {
@@ -4013,7 +4055,9 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
 
     if (custom_modes_changed_) publish_custom_modes(net);
     track_players(net);
+    track_knockouts(net);
     const RoundState prev_rs = last_observed_round_state_;
+    bool everyone_ready = false;
 
     // Between rounds, the next one starts as soon as everyone's ready
     if (round_state(net) == RoundState::Ended && timer_sec_ > dt_seconds && !readycheck_active_) {
@@ -4026,6 +4070,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         }
         if (here >= 2 && ready == here) {
             timer_sec_ = 0.0f;
+            everyone_ready = true;
             net.send_chat("Everyone's ready. Next round!");
         }
     }
@@ -4056,6 +4101,11 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_psychic_duel(net, dt_seconds, adapter);
         handle_round_changes(net, prev_rs);
         return;
+    }
+
+    if (round_state(net) == RoundState::Ended && !everyone_ready && timer_sec_ <= dt_seconds && mode_ != GameMode::BossRush &&
+        break_seconds(net) == 0) {
+        stop_round(net, adapter);   // the winner has celebrated, and the host starts the next one
     }
 
     tick_teams(net);
@@ -4127,11 +4177,70 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
                 all_ready_announced_ = true;
                 const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
                 net.send_chat(rounds ? "All players are READY! Starting the round." : "All players are READY!");
-                if (rounds && start_active_mode_round(net, adapter) && mode_ != GameMode::MentalRace) net.start_countdown(3, adapter);
+                if (rounds && start_active_mode_round(net, adapter) && mode_ != GameMode::MentalRace && mode_ != GameMode::FloorIsLava) {
+                    net.start_countdown(3, adapter);
+                }
             }
         } else {
             all_ready_announced_ = false;
         }
+    }
+    tick_auto_start(net, dt_seconds, adapter);
+}
+
+// Rounds wait for the host unless the host picked a number of players. A server that isn't a player has
+// nobody to press start, and a playlist runs by itself.
+void GameModeManager::tick_auto_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    int need = rules_.auto_start_players;
+    if (need == 0 && (net.dedicated_server() || playlist_enabled_)) need = 2;
+    const auto playable = [](const std::string& level) {
+        return !level.empty() && level != "STMU" && level != "MENU" && level != "INIT" && level != "BOOT" && level != "MAINMENU";
+    };
+    const RoundState state = round_state(net);
+    if (net.role() != NetworkRole::Host || need == 0 || state != RoundState::Waiting || mode_ == GameMode::Coop ||
+        mode_ == GameMode::FreeRoam || takeover_restart_sec_ > 0.0f || readycheck_active_ || !playable(anchor_level(net))) {
+        auto_start_sec_ = -1.0f;
+        return;
+    }
+    int here = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (mode_player(net, i) && playable(net.session().network_players()[i].level_code)) ++here;
+    }
+    if (here < need) {
+        auto_start_sec_ = -1.0f;
+        auto_start_held_ = false;
+        return;
+    }
+    if (auto_start_held_) return;
+    if (auto_start_sec_ < 0.0f) {
+        auto_start_sec_ = 10.0f;
+        net.send_chat(std::to_string(here) + " players are here. The round starts in 10 seconds.");
+        return;
+    }
+    auto_start_sec_ -= dt_seconds;
+    if (auto_start_sec_ > 0.0f) return;
+    auto_start_sec_ = -1.0f;
+    auto_start_held_ = true;   // a mode that couldn't start isn't tried over and over
+    if (start_active_mode_round(net, adapter) && mode_ != GameMode::MentalRace && mode_ != GameMode::FloorIsLava) {
+        net.start_countdown(3, adapter);
+    }
+}
+
+int GameModeManager::break_seconds(const CoopNetworkManager& net) const {
+    if (rules_.round_break_sec > 0) return rules_.round_break_sec;
+    return net.dedicated_server() || playlist_enabled_ ? 30 : 0;
+}
+
+// A player's game reports no health from when they run out of it until they're back
+void GameModeManager::track_knockouts(const CoopNetworkManager& net) {
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i) || !net.has_player_state(i)) {
+            had_health_[i] = knocked_down_[i] = false;
+            continue;
+        }
+        const bool none = net.latest_player_state(i).health == 0;
+        if (!none) had_health_[i] = true;
+        knocked_down_[i] = none && had_health_[i];
     }
 }
 
@@ -4182,6 +4291,15 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
     }
 
     if (now != RoundState::Ended || before == RoundState::Ended || mode_ == GameMode::Coop) return;
+    // The winner celebrates for 7 seconds, then everyone who was out comes back for the rest of the break
+    const bool vote = (chaos_vote_ || playlist_chaos_) && mode_ != GameMode::BossRush;
+    const int shortest = vote ? 15 : 10;   // long enough to read three choices
+    const int rest = mode_ == GameMode::BossRush ? shortest : std::max(shortest, break_seconds(net));
+    timer_sec_ = static_cast<float>(rest);
+    last_published_timer_ = rest;
+    g.set("timer", static_cast<std::int64_t>(rest));
+    g.set("ghostsBack", static_cast<std::int64_t>(rest - 7));
+    g.set("hostStarts", mode_ != GameMode::BossRush && break_seconds(net) == 0);
     std::string winners = ",";   // each winner's own game makes them celebrate
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (mode_player(net, i) && read_player_int(net, i, "wins") > wins_before_[i]) winners += std::to_string(i) + ",";
@@ -4199,7 +4317,7 @@ void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState b
     g.set("lastRound", mode_label(net) + ": " + (winner.empty() ? std::string("no winner") : winner + " won") + ". " + podium +
                        (highlights.empty() ? "" : " | " + highlights));
 
-    if ((chaos_vote_ || playlist_chaos_) && mode_ != GameMode::BossRush) open_chaos_vote(net);
+    if (vote) open_chaos_vote(net);
 
     if (rules_.match_wins <= 0) return;
     std::string champions;
@@ -4464,6 +4582,7 @@ void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
         << rules_.score_goal << ' ' << rules_.match_wins << ' ' << base.gravity_pct << ' ' << base.speed_pct << ' '
         << base.scale_pct << ' ' << base.collision << ' ' << base.friendly_fire << ' ' << base.one_hit_ko;
     for (const float value : settings_) out << ' ' << value;
+    out << ' ' << rules_.auto_start_players << ' ' << rules_.round_break_sec;
     net.session().global_sync_table().set("hostRules", out.str());
 }
 
@@ -4490,6 +4609,7 @@ void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter)
             if (!(in >> value)) break;
             set_setting(net, static_cast<SettingId>(i), value);
         }
+        if (in >> rules.auto_start_players >> rules.round_break_sec) configure_rules(rules);
         if (net.gravity_pct() != base.gravity_pct || net.player_speed_pct() != base.speed_pct) {
             net.set_physics_modifiers(base.gravity_pct, base.speed_pct, adapter);
         }
@@ -4896,7 +5016,7 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
     // Collect newly tagged victims before mutating isSeeker so a victim cannot chain-tag on the same tick
     std::vector<std::uint8_t> newly_tagged;
     for (std::uint8_t seeker = 0; seeker < kMaxPlayers; ++seeker) {
-        if (!mode_player(net, seeker) || !is_player_seeker(net, seeker)) continue;
+        if (!mode_player(net, seeker) || !is_player_seeker(net, seeker) || knocked_down_[seeker]) continue;
         if (players[seeker].level_code.empty() || !net.has_player_state(seeker)) continue;
         const PlayerState& seeker_state = net.latest_player_state(seeker);
 
@@ -5088,7 +5208,7 @@ void GameModeManager::tick_tag(CoopNetworkManager& net, float dt_seconds, Engine
     }
 
     for (std::uint8_t it_idx = 0; it_idx < kMaxPlayers; ++it_idx) {
-        if (!mode_player(net, it_idx) || !is_player_seeker(net, it_idx)) continue;
+        if (!mode_player(net, it_idx) || !is_player_seeker(net, it_idx) || knocked_down_[it_idx]) continue;
         if (players[it_idx].level_code.empty() || !net.has_player_state(it_idx)) continue;
         const PlayerState& it_state = net.latest_player_state(it_idx);
         const std::uint8_t target = nearest_player(net, it_state.position, tag_radius_, [&](std::uint8_t i) {
@@ -5266,7 +5386,7 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
     std::vector<std::uint8_t> inside;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i)) continue;
-        if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
+        if (knocked_down_[i] || (!host_lvl.empty() && players[i].level_code != host_lvl)) continue;
         if (inside_marker(net.latest_player_state(i).position, beacon, koth_radius_)) {
             inside.push_back(i);
         }
@@ -5560,7 +5680,7 @@ void GameModeManager::tick_infection(CoopNetworkManager& net, float dt_seconds, 
     // Collect newly infected survivors before mutating isSeeker so a victim cannot chain-infect on the same tick
     std::vector<std::uint8_t> newly_infected;
     for (std::uint8_t censor = 0; censor < kMaxPlayers; ++censor) {
-        if (!mode_player(net, censor) || !is_player_seeker(net, censor)) continue;
+        if (!mode_player(net, censor) || !is_player_seeker(net, censor) || knocked_down_[censor]) continue;
         if (players[censor].level_code.empty() || !net.has_player_state(censor)) continue;
         const PlayerState& cstate = net.latest_player_state(censor);
 
@@ -6008,7 +6128,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
 
     const std::string host_lvl = play_level(net);
     if (crown_holder_idx_ < kMaxPlayers) {
-        if (!mode_player(net, crown_holder_idx_) ||
+        if (!mode_player(net, crown_holder_idx_) || knocked_down_[crown_holder_idx_] ||
             (!host_lvl.empty() && players[crown_holder_idx_].level_code != host_lvl)) {
             crown_holder_idx_ = 0xFF;
             crown_score_accum_ = 0.0f;
@@ -6128,6 +6248,107 @@ void GameModeManager::scan_lava_height(EngineAdapter* adapter) {
     float y = 0.0f;
     lava_item_known_ = std::sscanf(text.c_str(), "%f", &y) == 1 && std::isfinite(y) && std::fabs(y) < 1.0e6f;
     lava_item_y_ = lava_item_known_ ? y : 0.0f;
+    lava_low_items_.clear();
+    std::istringstream list(text);
+    std::string token;
+    std::getline(list, token, ';');   // the highest one
+    while (lava_low_items_.size() < 5 && std::getline(list, token, ';')) {
+        Vec3 at{};
+        if (std::sscanf(token.c_str(), "%f,%f,%f", &at.x, &at.y, &at.z) == 3 && std::isfinite(at.x) && std::isfinite(at.y) &&
+            std::isfinite(at.z)) {
+            lava_low_items_.push_back(at);
+        }
+    }
+}
+
+// Finds the lowest place to start from. Nothing says where the ground is, so the anchor player tries the
+// lowest places first, while everyone waits, and the first one they can stand on is where all start.
+void GameModeManager::begin_lava_start(CoopNetworkManager& net, EngineAdapter* adapter) {
+    scan_lava_height(adapter);
+    if (!adapter) return;
+    const auto& players = net.session().network_players();
+    const std::string level = play_level(net);
+    lava_from_ = net.latest_player_state(net.anchor_slot()).position;
+    lava_tries_.clear();
+    const auto add = [&](const Vec3& at, float drop) {
+        for (const Vec3& bad : lava_bad_[level]) if (distance_3d(bad, at) < 100.0f) return;
+        lava_tries_.push_back({at, drop});
+    };
+    const auto lower = [](const auto& a, const auto& b) { return a.y < b.y; };
+    const std::vector<Vec3> marked = marked_spots(level);
+    const auto known = lava_start_.find(level);
+    const auto stood = lava_low_stood_.find(level);
+    if (!marked.empty()) {
+        add(*std::min_element(marked.begin(), marked.end(), lower), 25.0f);
+    } else {
+        if (stood != lava_low_stood_.end() && (known == lava_start_.end() || stood->second.y < known->second.y - 100.0f)) add(stood->second, 25.0f);
+        if (known != lava_start_.end()) {
+            add(known->second, 25.0f);
+        } else {
+            for (const Vec3& item : lava_low_items_) add(Vec3{item.x, item.y - 150.0f, item.z}, 160.0f);   // they float
+            std::vector<Vec3> here;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (mode_player(net, i) && net.has_player_state(i) && players[i].level_code == level) here.push_back(net.latest_player_state(i).position);
+            }
+            if (!here.empty()) add(*std::min_element(here.begin(), here.end(), lower), 25.0f);
+        }
+        std::stable_sort(lava_tries_.begin(), lava_tries_.end(), [](const LavaTry& a, const LavaTry& b) { return a.at.y < b.at.y; });
+    }
+    lava_try_ = 0;
+    lava_scouting_ = true;
+    race_hold_ = true;
+    race_go_sec_ = -1.0f;
+    race_wait_sec_ = 0.0f;
+    race_lined_mask_ = 0;
+    net.session().global_sync_table().set("raceHold", true);
+    try_lava_start(net, adapter);
+}
+
+void GameModeManager::try_lava_start(CoopNetworkManager& net, EngineAdapter* adapter) {
+    lava_try_sec_ = 0.0f;
+    lava_try_still_sec_ = 0.0f;
+    const bool any = lava_try_ < lava_tries_.size();
+    const LavaTry next = any ? lava_tries_[lava_try_] : LavaTry{lava_from_};
+    net.move_player_to(net.anchor_slot(), Vec3{next.at.x, next.at.y + next.drop, next.at.z}, adapter);
+}
+
+// Everyone waits until the starting place is found, then for 3, 2, 1, GO. True until the round is on.
+bool GameModeManager::hold_lava_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    if (lava_scouting_) {
+        const std::string level = play_level(net);
+        const Vec3 pos = net.latest_player_state(net.anchor_slot()).position;
+        Vec3 found = lava_from_;
+        if (lava_try_ < lava_tries_.size()) {
+            const Vec3 at = lava_tries_[lava_try_].at;
+            lava_try_sec_ += dt_seconds;
+            const bool beside = std::hypot(pos.x - at.x, pos.z - at.z) < 300.0f;
+            const bool fell = beside && pos.y < at.y - 600.0f;
+            const bool still = beside && !fell && pos.y < at.y + 400.0f && std::fabs(pos.y - lava_try_y_) < 5.0f;
+            lava_try_still_sec_ = still ? lava_try_still_sec_ + dt_seconds : 0.0f;
+            lava_try_y_ = pos.y;
+            if (lava_try_still_sec_ < 0.75f) {
+                if (!(fell && lava_try_sec_ > 0.5f) && lava_try_sec_ < 3.0f) return true;
+                lava_bad_[level].push_back(at);
+                ++lava_try_;
+                try_lava_start(net, adapter);
+                return true;
+            }
+            found = pos;
+        }
+        lava_scouting_ = false;
+        lava_start_[level] = found;
+        race_start_ = found;
+        lava_base_y_ = found.y;
+        lava_y_ = lava_base_y_ + 55.0f;
+        net.session().global_sync_table().set("lavaY", static_cast<double>(lava_y_));
+    }
+    if (!race_hold_) return false;
+    hold_race_start(net, dt_seconds, adapter);
+    if (!race_hold_) {
+        scan_lava_height(adapter);   // the climb is measured from where everyone is now
+        lava_still_sec_.fill(0.0f);
+    }
+    return true;
 }
 
 // Anyone who stands still somewhere has shown that players can get there.
@@ -6146,6 +6367,8 @@ void GameModeManager::learn_lava_height(const CoopNetworkManager& net, float dt_
         if (lava_still_sec_[i] < 0.75f) continue;
         const auto [it, added] = lava_stood_y_.try_emplace(lava_height_key(net, level), y);
         if (!added) it->second = std::max(it->second, y);
+        const auto [low, first] = lava_low_stood_.try_emplace(level, net.latest_player_state(i).position);
+        if (!first && y < low->second.y) low->second = net.latest_player_state(i).position;
     }
 }
 
@@ -6197,15 +6420,7 @@ void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
         }
     }
     lava_base_y_ = found_y ? min_y : 0.0f;
-    // Everyone ends a round up high. The next one still starts from the ground they first stood on.
-    if (round_number_ == 1 || lava_ground_level_ != target_lvl) {
-        lava_ground_level_ = target_lvl;
-        lava_ground_y_ = lava_base_y_;
-    } else {
-        lava_base_y_ = found_y ? std::min(min_y, lava_ground_y_) : lava_ground_y_;
-    }
     lava_y_ = lava_base_y_ + 55.0f;
-    scan_lava_height(adapter);
     lava_still_sec_.fill(0.0f);
     reset_hits(net);
     // Players can knock each other in. The host's own PvP setting comes back when the round ends.
@@ -6238,6 +6453,7 @@ void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
     capture_round_roster(net);
 
     gather_in_arena(net, adapter, arena_level, true);
+    if (pending_arena_reanchor_level_.empty()) begin_lava_start(net, adapter);
     net.send_chat("Floor Is Lava Round #" + std::to_string(round_number_) +
                   "! Climb to high ground! Wave 1 erupts in " + std::to_string(last_published_lava_phase_) + "s!");
 }
@@ -6272,6 +6488,7 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
     if (state != RoundState::Active) return;
     // Wait until Host arrives in warped arena before counting down Wave 1
     if (!pending_arena_reanchor_level_.empty()) return;
+    if (hold_lava_start(net, dt_seconds, adapter)) return;
 
     timer_sec_ -= dt_seconds;
     const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
@@ -6542,7 +6759,7 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds,
     const std::string host_lvl = play_level(net);
     // 1. Taggers freeze unfrozen Runners (respecting post-thaw grace shield)
     for (std::uint8_t t = 0; t < kMaxPlayers; ++t) {
-        if (!mode_player(net, t) || !is_player_seeker(net, t) || !net.has_player_state(t)) continue;
+        if (!mode_player(net, t) || !is_player_seeker(net, t) || !net.has_player_state(t) || knocked_down_[t]) continue;
         if (!host_lvl.empty() && players[t].level_code != host_lvl) continue;
         const Vec3& tpos = net.latest_player_state(t).position;
         for (std::uint8_t r = 0; r < kMaxPlayers; ++r) {
@@ -6567,7 +6784,7 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds,
 
     // 2. Unfrozen Runners thaw frozen teammates on contact!
     for (std::uint8_t rescuer = 0; rescuer < kMaxPlayers; ++rescuer) {
-        if (!mode_player(net, rescuer) || is_player_seeker(net, rescuer) || !net.has_player_state(rescuer)) continue;
+        if (!mode_player(net, rescuer) || is_player_seeker(net, rescuer) || !net.has_player_state(rescuer) || knocked_down_[rescuer]) continue;
         if (!host_lvl.empty() && players[rescuer].level_code != host_lvl) continue;
         auto rcv = net.session().player_sync_table(rescuer).get("isCaught");
         if (rcv && std::holds_alternative<bool>(*rcv) && std::get<bool>(*rcv)) continue;
@@ -7055,8 +7272,6 @@ void GameModeManager::open_chaos_vote(CoopNetworkManager& net) {
     auto& g = net.session().global_sync_table();
     g.set("chaosVoteId", chaos_vote_id_);
     g.set("chaosVoteOptions", list);
-    // Long enough to read three choices
-    if (timer_sec_ < 15.0f) timer_sec_ = 15.0f;
     net.send_chat("Pick the next round's chaos with /pick or the F2 menu: " + chat + ", 0 NORMAL RULES.");
 }
 

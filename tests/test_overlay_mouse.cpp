@@ -424,7 +424,14 @@ void test_lava_sheet() {
         Global = {player = {}}
         function GetPosition(e) return 5, e.at or 0, 5 end
         function ForEachEntityInRadius(x, y, z, r, cb) for _, t in ipairs(things) do cb(t) end end
-        __psycoop_scan_heights() assert(tonumber(__psycoop_highest_item) == 700)
+        __psycoop_scan_heights() assert(__psycoop_highest_item == "700;5,300,5")
+        -- and the lowest five, each a few metres from the others
+        things = {}
+        for i, y in ipairs({900, 200, 700, 210, 400, 800, 300, 600}) do things[i] = {Name = "Figment", at = y, x = i * 400} end
+        things[9] = {Name = "Figment", at = 150, x = 830}        -- beside the one at 200, and lower
+        function GetPosition(e) return e.x or 5, e.at or 0, 5 end
+        __psycoop_scan_heights()
+        assert(__psycoop_highest_item == "900;830,150,5;1600,210,5;2800,300,5;2000,400,5;3200,600,5", __psycoop_highest_item)
         things = {} __psycoop_scan_heights() assert(__psycoop_highest_item == "")
         broken = 1 __psycoop_set_lava(50, 0) ticks(50)
         assert(spawned == 13)                              -- stops trying if the model won't load
@@ -474,11 +481,11 @@ void test_ghost() {
         ticks(20) assert(__psycoop_ghost_state == 2 and raz.sz < 0.2 and raz.tint > 0)
         assert(raz.flags[1] == 0 and raz.flags[2] == 0 and fx["Global.Effects.FigmentFX"] == 1)
         local y = raz.y
-        stick = {0, 1} ticks(10) assert(raz.z > 300 and raz.y == y)     -- looking level
-        view = {0, 0.6, 0.8} ticks(10) assert(raz.y > y + 100)          -- looking up
-        view = {0, -0.8, 0.6} ticks(500) assert(raz.y == -1000 and raz.z <= 8001)
+        stick = {0, 1} ticks(20) assert(raz.z > 300 and raz.z < 460 and raz.y == y)     -- looking level
+        view = {0, 0.6, 0.8} ticks(20) assert(raz.y > y + 100)          -- looking up
+        view = {0, -0.8, 0.6} ticks(900) assert(raz.y == -1000 and raz.z <= 8001)
         __psycoop_lava_y = 300 ticks(1) assert(raz.y == 360)            -- above the lava
-        __psycoop_controls_held = 1 local z = raz.z stick = {0, -1} ticks(5) assert(raz.z == z)   -- chat is open
+        __psycoop_controls_held = 1 ticks(40) local z = raz.z stick = {0, -1} ticks(5) assert(raz.z == z)   -- chat is open
         __psycoop_set_ghost(1, 1) assert(__psycoop_ghost_state == 2)    -- being told again changes nothing
         __psycoop_set_ghost(0)
         assert(raz.x == 5 and raz.z == 6 and raz.stats.psiHealth == 12 and raz.sz == 1 and raz.tint == 0)
@@ -496,6 +503,26 @@ void test_ghost() {
         assert(__psycoop_ghost_state == 1 and raz.stats.psiHealth == 0)
         raz.stats.psiHealth = 12 ticks(1) assert(__psycoop_ghost_state == 2)
         __psycoop_set_ghost(0)
+        -- In modes that don't eliminate, running out of health only costs a few seconds, and nobody flies
+        __psycoop_elim_rule, __psycoop_controls_held, raz.x, raz.y, raz.z = 3, nil, 100, 0, 200
+        raz.stats.psiHealth = 3 paused = 0 stick = {0, 1} __psycoop_start_dying() assert(paused == 1)
+        ticks(61) assert(__psycoop_ghost_state == 2 and paused == 0 and raz.x == 100 and raz.z == 200)
+        ticks(88) assert(__psycoop_ghost_state == 2 and raz.z == 200)
+        ticks(3) assert(__psycoop_ghost_state == 0 and raz.x == 5 and raz.z == 6 and raz.stats.psiHealth == 12 and raz.sz == 1)
+        __psycoop_start_dying() ticks(10) __psycoop_elim_rule = 2 ticks(1)     -- the round ends first
+        assert(__psycoop_ghost_state == 0 and paused == 0 and raz.stats.psiHealth == 12)
+        -- The same speed on every computer, however often this runs
+        local function flown(calls)
+            local clock = 0
+            function GetGameTimeSecs() return clock end
+            __psycoop_set_ghost(1, 1) ticks(1)
+            for i = 1, calls * 2 do clock = clock + 1 / calls ticks(1) end
+            local z = raz.z __psycoop_set_ghost(0) GetGameTimeSecs = nil
+            return z - 6
+        end
+        __psycoop_lava_y, view = nil, {0, -0.25, 1}
+        local slow, fast = flown(30), flown(400)
+        assert(slow > 1100 and slow < 1400 and fast > 1100 and fast < 1400, slow .. " " .. fast)
         -- Other players
         local pup = {} __psycoop_puppets = {[3] = pup}
         __psycoop_puppet_last_x, __psycoop_puppet_last_y, __psycoop_puppet_last_z = {[3] = 1}, {[3] = 1}, {[3] = 1}
