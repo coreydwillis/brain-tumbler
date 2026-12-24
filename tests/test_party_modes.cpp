@@ -314,6 +314,7 @@ void test_boss_scenes() {
     REQUIRE(lobby.game[0].level == "LLLL" && lobby.game[0].scenes_at_warp); // told before the level loads
     lobby.run(12);
     REQUIRE(all(true));
+    for (const auto& g : lobby.game) REQUIRE(g.level == "LLLL" && g.scenes_at_warp);
     host.set_keep_cutscenes(false, &lobby.game[0]); // not even if the host turns them off
     lobby.run(12);
     REQUIRE(all(true));
@@ -335,6 +336,10 @@ void test_boss_scenes() {
         gm.tick(host, 4.6f);
         REQUIRE(lobby.global("bossStage") == 1);
         lobby.game[0].boss.clear();
+        lobby.run(12);
+        gm.tick(host, 0.1f);
+        gm.tick(host, 4.6f);
+        REQUIRE(lobby.global("bossStage") == 1); // the others are still in the lair
         for (auto& g : lobby.game) g.level = "LOMA";
         lobby.run(12);
         gm.tick(host, 0.1f);

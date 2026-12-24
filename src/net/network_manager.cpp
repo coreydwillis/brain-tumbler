@@ -3601,6 +3601,7 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     if (adapter) {
         warp_and_track_level(*adapter, level_code);
     }
+    flush_dirty_sync_tables(); // guests need the new mode before they load the level
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, local_global_index_, 0});
