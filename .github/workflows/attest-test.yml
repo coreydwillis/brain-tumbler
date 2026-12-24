@@ -1,0 +1,29 @@
+# Temporary: tries the attestation steps on a test file. Not for main.
+name: Try attestations
+on:
+  push:
+    branches: [claude/project-thread-t9zerg]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - run: |
+          mkdir artifacts
+          echo "Brain Tumbler attestation test, not a release" > "artifacts/a (test).txt"
+          echo "second test file" > artifacts/b.txt
+      - uses: actions/attest@v4
+        with:
+          subject-path: artifacts/*
+      - name: Check the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in artifacts/*; do gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"; done
+          echo changed >> artifacts/b.txt
+          ! gh attestation verify artifacts/b.txt --repo "$GITHUB_REPOSITORY"
