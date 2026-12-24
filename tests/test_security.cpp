@@ -2487,6 +2487,13 @@ int main() {
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/lavastart CAMA 120"));
         PSY_CHECK(gm.current_mode(hnet) == GameMode::FloorIsLava);
         PSY_CHECK(gm.round_state(hnet) == RoundState::Active);
+        PSY_CHECK(build_mode_hud_panel(hnet, gm).center_alert == "GET READY TO CLIMB");
+        for (int i = 0; i < 60; ++i) {   // the starting place, then 3, 2, 1, GO
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            gm.tick(hnet, 0.1f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
         const ModeHudPanel lava_warn_hud = build_mode_hud_panel(hnet, gm);
         PSY_CHECK(lava_warn_hud.title.find("FLOOR IS LAVA") != std::string::npos);
         PSY_CHECK(lava_warn_hud.role_banner.find("ALTITUDE:") != std::string::npos);
@@ -3097,7 +3104,7 @@ int main() {
         hgm.tick(hnet, 8.5f, &had);
         PSY_CHECK(hgm.round_state(hnet) == RoundState::Ended);
         const GameMode ended_mode = hgm.current_mode(hnet);
-        hgm.tick(hnet, 15.5f, &had);   // 15 s with a chaos vote on
+        hgm.tick(hnet, 30.5f, &had);
         PSY_CHECK(hgm.current_mode(hnet) != ended_mode);
         PSY_CHECK(hgm.current_mode(hnet) != GameMode::Coop);
         PSY_CHECK(!std::get<std::string>(*hnet.session().global_sync_table().get("chaosMutator")).empty());

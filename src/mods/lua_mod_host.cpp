@@ -173,7 +173,7 @@ int l_global_sync_newindex(lua_State* L) {
     // The game mode code owns these. A mod that ran its own round with them would cut a built-in
     // round short, so mods use register_mode instead.
     for (const char* owned : {"gamemode", "roundState", "roundNumber", "timer", "winner", "arenaLevel",
-                              "modeName", "customModes", "matchWins", "matchChampion", "winnerSlots"}) {
+                              "modeName", "customModes", "matchWins", "matchChampion", "winnerSlots", "ghostsBack", "hostStarts"}) {
         if (k == owned) {
             host->last_error_ = "[" + k + "] is read-only for mods. Use register_mode to add a game mode.";
             return 0;

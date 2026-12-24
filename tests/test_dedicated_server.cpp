@@ -244,12 +244,14 @@ int main() {
         auto v = host.session().player_sync_table(idx).get("isSeeker");
         return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
     };
-    // Configured party mode starts by itself once two players share a level (the server doesn't count)
+    // Nobody can press start on a server, so rounds start by themselves with two players (the server doesn't count)
     {
-        bool auto_started = false;
-        tick_host_gamemode_automation(host, gm, host_ad, "tag", auto_started);
-        assert(auto_started);
-        assert(gm.current_mode(host) == GameMode::Tag);
+        gm.set_mode(host, GameMode::Tag);
+        gm.tick(host, 0.1f, &host_ad);
+        gm.tick(host, 9.0f, &host_ad);
+        assert(gm.round_state(host) == RoundState::Waiting);
+        gm.tick(host, 1.1f, &host_ad);
+        assert(gm.current_mode(host) == GameMode::Tag && gm.round_state(host) == RoundState::Active);
         assert(!seeker(0));
     }
     for (int round = 0; round < 12; ++round) {

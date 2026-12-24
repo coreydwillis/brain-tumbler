@@ -274,6 +274,23 @@ void test_scripts() {
         scene.cutscenePlaying = 1 __psycoop_leave_scene() assert(scene.cutscenePlaying == 0) ticks(60) assert(paused == 0)
     )");
     run_lua(R"(
+        -- In competitive modes nobody can talk to characters, until the mode changes
+        local said, near = 0, {}
+        objects.Dogen.onActivate = function() said = said + 1 end
+        local own = objects.Dogen.onActivate
+        objects.Gate.onActivate = own
+        near = {objects.Dogen, objects.Gate}
+        Global.player = Global.player or {}
+        function GetPosition() return 0, 0, 0 end
+        function ForEachEntityInRadius(x, y, z, r, cb) for _, e in ipairs(near) do cb(e) end end
+        __psycoop_tick_talk() assert(objects.Dogen.onActivate == own)
+        __psycoop_no_talk = 1 __psycoop_tick_talk() __psycoop_tick_talk()
+        objects.Dogen:onActivate() assert(said == 0)
+        objects.Gate:onActivate() assert(said == 1)                      -- doors still work
+        __psycoop_no_talk = 0 __psycoop_tick_talk()
+        objects.Dogen:onActivate() assert(said == 2 and objects.Dogen.onActivate == own)
+    )");
+    run_lua(R"(
         -- The story is saved after the new game starts and before the level loads, also when it's tried again
         __psycoop_stage_story("CA", "bSeen", "1", 1) __psycoop_stage_story("CA", "lastSubLevel", "X", 0)
         __psycoop_warp_to_level("CAJA") __psycoop_warp_to_level("CAJA")

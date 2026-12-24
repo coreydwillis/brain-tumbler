@@ -612,7 +612,9 @@ void test_host_settings() {
         PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[0] == "Round Length" && p.list.shortcuts[0] == "3:00" && p.list.items[1] == "Hiding Countdown");
+        PSY_CHECK(p.list.items[0] == "Round Length" && p.list.shortcuts[0] == "3:00" && p.list.items[1] == "Start a Round" &&
+                  p.list.shortcuts[1] == "Host Starts" && p.list.items[2] == "Break Between Rounds" && p.list.shortcuts[2] == "30 s" &&
+                  p.list.items[3] == "Hiding Countdown");
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.list.shortcuts[0] == "4:00");
         p.press(&OverlayKeySnapshot::escape);
@@ -1206,19 +1208,22 @@ void test_mode_settings() {
         Player p(cfg, 1, file);
         open_rules(p);
         // Hot Potato's own two, and no other mode's
-        PSY_CHECK(p.list.items[0] == "First Fuse" && p.list.shortcuts[0] == "15s");
-        PSY_CHECK(p.list.items[1] == "Fuse Shrinks Each Wave By" && p.list.shortcuts[1] == "2.5s");
+        PSY_CHECK(p.list.items[0] == "Start a Round" && p.list.items[1] == "Break Between Rounds");
+        PSY_CHECK(p.list.items[2] == "First Fuse" && p.list.shortcuts[2] == "15s");
+        PSY_CHECK(p.list.items[3] == "Fuse Shrinks Each Wave By" && p.list.shortcuts[3] == "2.5s");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Beacon Moves Every") == p.list.items.end());
         p.press(&OverlayKeySnapshot::right);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
-        PSY_CHECK(p.list.shortcuts[0] == "16s" && p.list.shortcuts[1] == "3s");
+        PSY_CHECK(p.list.shortcuts[2] == "16s" && p.list.shortcuts[3] == "3s");
     }
     {
         // Kept for the next launch, and used when hosting
         Player p(cfg, 1, file);
         open_rules(p);
-        PSY_CHECK(p.list.shortcuts[0] == "16s" && p.list.shortcuts[1] == "3s");
+        PSY_CHECK(p.list.shortcuts[2] == "16s" && p.list.shortcuts[3] == "3s");
         p.press(&OverlayKeySnapshot::escape);
         while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::enter);

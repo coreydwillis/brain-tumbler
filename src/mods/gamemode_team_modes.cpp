@@ -205,7 +205,7 @@ void GameModeManager::tick_capture_brain(CoopNetworkManager& net, float dt_secon
 
     std::array<bool, kMaxPlayers> knocked_out{};
     for (std::uint8_t p = 0; p < kMaxPlayers; ++p) {
-        const bool downed = is_player_downed(net, p);
+        const bool downed = is_player_downed(net, p) || knocked_down_[p];
         knocked_out[p] = downed || net.down_count(p) != br_down_count_[p];
         br_down_count_[p] = net.down_count(p);
     }
