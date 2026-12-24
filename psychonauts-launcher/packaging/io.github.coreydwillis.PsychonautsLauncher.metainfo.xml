@@ -52,9 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.1.0-alpha.0" type="development" date="2026-12-23">
+    <release version="2.0.1" date="2026-12-24">
       <description>
-        <p>Test builds of the next version. Each one has its own build number.</p>
+        <p>Co-op starts at the first map, after the opening movie, and joining during a cutscene no longer leaves you stuck. The front page shows how many people are playing online, and the games come first in the join list.</p>
       </description>
     </release>
     <release version="2.0.0" date="2026-12-23">
