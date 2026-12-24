@@ -162,6 +162,8 @@ public:
     bool is_teleport_blocked_by_mode(std::string* out_mode_label = nullptr) const;
     // The map a round keeps its players on, or empty when they can go anywhere.
     std::string locked_map() const;
+    // Says so and returns true if the player can't leave because the story hasn't started
+    bool kept_in_waiting_room(EngineAdapter& adapter) const;
     // Every map a round is played on, when there's more than one (Scavenger Hunt). By day, without _NIGHT.
     std::vector<std::string> round_maps() const;
     std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;
@@ -237,6 +239,11 @@ public:
     bool waiting_for_host_level() const { return waiting_for_host_level_; }
     // The opening movie is playing inside tick(). Frames drawn meanwhile call tick_without_game.
     bool playing_movie() const { return playing_movie_; }
+    // A new co-op story can wait in a room until everyone is ready, then starts for all of them at once.
+    void configure_story_wait(bool enabled) { wait_for_players_ = enabled; }
+    bool story_waiting() const;
+    // Host: starts it without the players who aren't ready
+    bool start_story_now(EngineAdapter* adapter = nullptr);
     void configure_hub_portal(bool enabled) {
         hub_warp_portal_ = enabled;
     }
@@ -356,6 +363,7 @@ public:
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     // Boss Rush always plays the levels' own scenes, because they bring in the bosses and start the fights
+    // None play in the co-op waiting room.
     bool scenes_play() const;
     bool photo_mode() const { return photo_mode_; }
     void set_photo_mode(bool enabled, EngineAdapter* adapter = nullptr);
@@ -406,6 +414,15 @@ public:
 
 private:
     void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
+    // Where a new story is, shared by the host as "storyStart"
+    enum class StoryStart : std::int64_t { None = 0, Waiting = 1, Starting = 2, Started = 3 };
+    StoryStart story_start() const;
+    void set_story_start(StoryStart value);
+    std::string story_level() const;
+    void tick_story_wait(EngineAdapter& adapter, const std::string& current_level, float dt);
+    void begin_story(EngineAdapter& adapter);
+    void warp_to_story(EngineAdapter& adapter);
+    void stage_story(EngineAdapter& adapter);
     void cleanup_to_main_menu(EngineAdapter& adapter, const std::string& hud_message, const std::string& sound_cue,
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
@@ -462,6 +479,13 @@ private:
     bool world_entry_held_ = false;
     bool waiting_for_host_level_ = false;
     bool playing_movie_ = false;
+    bool wait_for_players_ = false;
+    bool story_was_waiting_ = false;     // this player has been in the waiting room
+    bool story_begun_ = false;           // this player has started the story, or joined after it started
+    bool story_countdown_ = false;
+    bool story_start_now_ = false;
+    std::string story_pending_level_;    // on the way there from the waiting room
+    float story_pending_sec_ = 0.0f;
     float story_wait_sec_ = 0.0f;
     std::string last_played_level_;      // the last level that wasn't a menu
     bool keep_cutscenes_ = true;

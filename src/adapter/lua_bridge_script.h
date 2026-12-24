@@ -405,6 +405,16 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     } else if (mode == GameMode::FreeRoam) {
         panel.hotkey_strip = "[RMB/E/Q] LEV/BLAST/TK  [B] EMOTE  /townportal  |  " + panel.hotkey_strip;
     }
+    const bool story_waiting = net.story_waiting();
+    int story_ready = 0, story_players = 0;
+    if (story_waiting) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            ++story_players;
+            if (read_sync_bool(net.session().player_sync_table(i), "ready")) ++story_ready;
+        }
+        panel.subtitle = "WAITING TO START  |  READY " + std::to_string(story_ready) + "/" + std::to_string(story_players);
+    }
     const int cd_sec_early = net.countdown_seconds_left();
     if (cd_sec_early > 0) {
         panel.accent = ModeHudAccent::Gold;
@@ -412,6 +422,17 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     } else if (cd_sec_early == 0) {
         panel.accent = ModeHudAccent::Lime;
         panel.center_alert = "GO!! GO!! GO!!";
+    } else if (story_waiting) {
+        const bool me_rdy = read_sync_bool(net.session().player_sync_table(me_idx), "ready");
+        const std::string count = std::to_string(story_ready) + "/" + std::to_string(story_players);
+        panel.accent = me_rdy ? ModeHudAccent::Lime : ModeHudAccent::Gold;
+#ifdef __APPLE__
+        const std::string how = "OPT+2";
+#else
+        const std::string how = "F2";
+#endif
+        panel.center_alert = me_rdy ? "YOU'RE READY (" + count + "). WAITING FOR THE OTHERS"
+                                    : "THE STORY STARTS WHEN EVERYONE IS READY (" + count + ") - Type /ready or open " + how;
     } else if (read_sync_bool(gst, "readyCheckActive") &&
                (panel.center_alert.empty() || rs == RoundState::Ended)) {
         const std::int64_t rcnt = read_sync_int(gst, "readyCheckReady", 0);
@@ -4306,9 +4327,11 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         local cur = ""
         if GetCurrentLevelName then cur = GetCurrentLevelName() or "" end
         -- Only call prepareNewGame when entering from Main Menu / boot so F7/F8 warps preserve campaign progress!
-        if Global.prepareNewGame and (cur == "" or cur == "STMU" or cur == "MENU" or cur == "INIT" or cur == "ST00" or cur == "ST01") then
+        -- A story that starts from the waiting room is new too.
+        if Global.prepareNewGame and (__psycoop_fresh_story == 1 or cur == "" or cur == "STMU" or cur == "MENU" or cur == "INIT" or cur == "ST00" or cur == "ST01") then
             Global:prepareNewGame()
         end
+        __psycoop_fresh_story = 0
         if not saved then saved = {} end
         if not saved.Global then saved.Global = {} end
         saved.Global.bLoadedFromMainMenu = 1

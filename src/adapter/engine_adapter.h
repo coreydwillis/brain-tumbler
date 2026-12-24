@@ -72,6 +72,8 @@ public:
                              ? "if __psycoop_set_hub_portal then __psycoop_set_hub_portal(1) end"
                              : "if __psycoop_set_hub_portal then __psycoop_set_hub_portal(0) end");
     }
+    // Lets the opening movie's file through, for players whose own settings would skip it
+    virtual void allow_story_movie() {}
     virtual void play_story_intro_video() {
         execute_game_lua("if __psycoop_play_story_intro then __psycoop_play_story_intro() end");
     }

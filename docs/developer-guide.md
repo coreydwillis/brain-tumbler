@@ -25,7 +25,7 @@ All three then do the same steps:
 
 The game can stop drawing, for example when its window is hidden. On macOS, timers keep running the steps. On Linux, a thread calls `net.tick_without_game` after 2 seconds without a frame, which keeps a hosted game listed and lets players join, without touching the game. Windows has neither.
 
-The opening movie plays inside step 1 and draws its own frames. Those only run `net.tick_without_game`, so players can join meanwhile.
+The opening movie plays inside step 1 and draws its own frames. Those only run `net.tick_without_game`, so players can join meanwhile. The host shares where a new story is as `storyStart` (waiting, starting or started), and each player plays the movie and loads the first level on their own when it says starting.
 
 **The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
 

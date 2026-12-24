@@ -81,10 +81,10 @@ inline CoopConfig rules_in_use(const CoopNetworkManager& net, const GameModeMana
     return cfg;
 }
 
-// Rules that say how the group plays. How the room is run, and where the host saves, isn't one.
+// Rules that say how the group plays. How the room is run, how a story starts, and where the host saves, aren't.
 inline bool is_player_rule(const MenuRule& r) {
     const std::string key = r.key;
-    return std::string(rule_group(r)) != "HOST" && key != "coop_save_slot" && key != "show_story_intro";
+    return std::string(rule_group(r)) != "HOST" && key != "coop_save_slot" && key != "show_story_intro" && key != "wait_for_players";
 }
 
 // "Shared Lives (0 Is Unlimited)" as "Shared Lives"
