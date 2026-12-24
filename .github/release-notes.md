@@ -48,6 +48,8 @@ If you have 2.0.0 or newer, open the app and update from the notice on the front
 | Ubuntu, Debian, Mint | `Brain_Tumbler_..._Linux_amd64.deb` |
 | Arch | `psychonauts-launcher-...-x86_64.pkg.tar.zst` |
 
+The Windows files aren't signed yet, so your browser or Windows may warn about them. [What to do about it](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html).
+
 The `psycoopdx-*.tar.gz` files are only for starting multiplayer from a terminal. Your settings and saves stay. The app shows 2.0.3, and the game shows Multiplayer v1.11.0 in **Options**.
 
 ## What was tested
