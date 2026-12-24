@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.2" date="2026-12-24">
+      <description>
+        <p>Get Test Versions, in the Settings menu, offers new versions in the app before they're official.</p>
+      </description>
+    </release>
     <release version="2.0.1" date="2026-12-24">
       <description>
         <p>Co-op starts at the first map, after the opening movie, and joining during a cutscene no longer leaves you stuck. The front page shows how many people are playing online, and the games come first in the join list.</p>

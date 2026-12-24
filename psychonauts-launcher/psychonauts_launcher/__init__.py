@@ -2,4 +2,4 @@
 
 APP_ID = "io.github.coreydwillis.PsychonautsLauncher"
 APP_NAME = "Brain Tumbler"
-VERSION = "2.0.1"
+VERSION = "2.0.2"
