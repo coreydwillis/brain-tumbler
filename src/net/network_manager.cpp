@@ -1669,7 +1669,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (start == StoryStart::Waiting) story_was_waiting_ = true;
         const bool left_behind = start == StoryStart::Started && story_was_waiting_ && client_joined_host_level_;
         if (story_open || (left_behind && !story_level().empty())) {
-            if (skip_intro_ && !world_entry_held_ && story_here && lua_ready && !current_level.empty()) {
+            // Without Skip Intro, only players who are already in the waiting room
+            if ((skip_intro_ || client_joined_host_level_) && !world_entry_held_ && story_here && lua_ready && !current_level.empty()) {
                 client_joined_host_level_ = true;
                 intro_warp_sent_ = true;
                 begin_story(adapter);

@@ -303,6 +303,21 @@ void test_host_leaves_waiting_room() {
     }
 }
 
+void test_without_skip_intro() {
+    Player host, guest; // the guest's game loads no level by itself, and walks in from New Game
+    host.net.configure_story_wait(true);
+    REQUIRE(host.net.start_host(0, "Raz"));
+    guest.net.configure_world_entry(false, true, "");
+    REQUIRE(guest.net.start_client("127.0.0.1", host.net.local_port(), "Lili"));
+    run({&host, &guest}, 60);
+    REQUIRE(guest.net.is_connected() && guest.game.log.empty());
+    guest.game.level = "CAMA";
+    run({&host, &guest}, 60);
+    host.net.start_story_now(&host.game);
+    run({&host, &guest}, 300);
+    REQUIRE((guest.game.log == Log{"movie", "fresh", "load CAKC"}));
+}
+
 void test_scene_and_teleports() {
     Player host, guest;
     REQUIRE(host.net.start_host(0, "Raz"));
@@ -444,6 +459,7 @@ int main() {
     test_waiting_room();
     test_start_without_everyone();
     test_host_leaves_waiting_room();
+    test_without_skip_intro();
     test_scene_and_teleports();
     test_scripts();
     std::puts("test_coop_scenes passed");
