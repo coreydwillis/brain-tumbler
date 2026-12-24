@@ -1938,7 +1938,6 @@ struct ContentView: View {
     @State private var onlineServer: String?
     @State private var onlineChecked = Date.distantPast
     @State private var isCheckingOnline = false
-    private let onlineTimer = Timer.publish(every: OnlinePlayers.refreshSeconds, on: .main, in: .common).autoconnect()
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
     @State private var profileWatchTimer: Timer? = nil
@@ -2108,9 +2107,13 @@ struct ContentView: View {
             refreshOnlinePlayers()
             hosting.reload()
         }
-        .onReceive(onlineTimer) { _ in
-            // Not while a game is in front
-            if NSApp.isActive { refreshOnlinePlayers() }
+        // Starts again when the wait changes
+        .task(id: OnlinePlayers.refreshSeconds(onlinePlayers)) {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: OnlinePlayers.refreshSeconds(onlinePlayers) * 1_000_000_000)
+                // Not while a game is in front
+                if !Task.isCancelled, NSApp.isActive { refreshOnlinePlayers() }
+            }
         }
         .onChange(of: screen) { _, _ in refreshOnlinePlayers() }
         .onDisappear {
