@@ -114,7 +114,7 @@ void GameModeManager::start_scavenger_hunt(CoopNetworkManager& net, EngineAdapte
         // Everyone starts at the campgrounds
         if (hunt_map_of(players[i].level_code) != hunt_map_of("CAMA")) net.warp_player_to_level(i, "CAMA", adapter);
     }
-    net.start_countdown(3, adapter);
+    begin_start_hold(net);   // so whoever is at camp already doesn't start before the rest
     net.send_chat("Scavenger Hunt #" + std::to_string(round_number_) + "! Find " + std::to_string(goal) +
                   " items, two on each map. Walk, or use /goto <map>. Someone else finding one doesn't take it from you.");
 }
@@ -126,6 +126,8 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
     auto& g = net.session().global_sync_table();
     const auto& players = net.session().network_players();
 
+    if (hold_race_start(net, dt_seconds, adapter, "CAMA")) return;
+
     // The clock counts up
     hunt_elapsed_sec_ += dt_seconds;
     const auto elapsed = static_cast<std::int64_t>(hunt_elapsed_sec_);
@@ -133,7 +135,6 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
         last_published_timer_ = elapsed;
         g.set("timer", elapsed);
     }
-    if (hunt_elapsed_sec_ < 3.0f) return;   // 3, 2, 1, GO
 
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i)) continue;

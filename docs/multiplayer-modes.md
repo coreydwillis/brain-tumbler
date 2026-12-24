@@ -49,7 +49,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 
 ### 3. Figment Hunt (`figment_hunt`)
 - Collectible point race (first to 200 pts or highest score when timer ends): **Figments +10**, **First Find +15**, **PSI Cards / Vaults / Baggage +25**.
-- Items stay collected, so each new round moves to another of the 17 maps with figments. All of them come up before any repeats. `/modeset hunt_maps 0` stays on the same map. The first round is played wherever the host starts it.
+- Items stay collected, so each new round moves to another of the 17 maps with figments. All of them come up before any repeats. `/modeset hunt_maps 0` stays on the same map. The first round is played where the host is, or on one of those maps if there are no figments there. `/huntstart <world>` always uses the map you name.
+- Everyone starts next to the host, after 3, 2, 1, GO.
 
 ### 4. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
@@ -60,7 +61,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 ### 5. Mental Race (`mental_race` / `race`)
 - Everyone is moved to a shared start line where the host stands and held there for a 3-2-1-GO countdown, which begins once all players have loaded (or after 20 seconds). The round clock starts at GO.
 - A 5-checkpoint course placed on real spots across the map, in the order that makes the shortest run. Maps without enough known spots get a loop around the players. Each player's next checkpoint is shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
-- Clearing each checkpoint awards **+25 pts** (`PsiCard` sound); first player to finish all 5 checkpoints wins with a **+100 pt** finish bonus.
+- Clearing each checkpoint awards **+25 pts** (`PsiCard` sound). The first player to finish wins and gets **+100 pts**. The others then have 20 seconds to finish for **+60** in second place, **+30** in third, and **+10** after that.
+- If nobody reaches the leader's next checkpoint for a minute, it moves to the start line.
 
 ### 6. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
@@ -88,6 +90,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 ### 9. Psychic Freeze Tag (`freeze_tag` / `freeze`)
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
 - **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**). A freeze lasts at least 1.5 seconds, so two Runners standing together can't undo it at once.
+- **Head start:** Taggers can't move for the first 8 seconds, and the round clock starts after that.
+- **Bigger groups get more Taggers:** at least one for every 5 players, even if the host's **Starting Seekers** is lower.
 - Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner is still free in the arena when the round timer expires.
 
 ### 10. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
@@ -108,12 +112,13 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 
 ### 13. Capture the Brain (`capture_brain` / `brain`)
 - Always red against blue. Each team has a brain in a jar, about 45 m apart when the map has room, and everyone starts next to their own.
-- Walk up to the other team's jar to take their brain, then carry it to your own jar. The first team to 3 wins (`brain_goal`), or the one with the most when time runs out.
+- Walk up to the other team's jar to take their brain, then carry it to your own jar. The first team to 3 wins (`brain_goal`), or the one with the most when time runs out. A tie goes on for one more minute, and the next brain wins.
 - Touch a thief to stop them, and the brain goes straight home. They get a 2-second head start first. A thief who's knocked out drops the brain. Their team can pick it up again, yours can send it home by touching it, and after 15 seconds it goes back by itself.
 - Friendly fire is on during the round, but teammates can't hurt each other. The radar and the markers in the world show where to go: the brain to take, your jar when you have it, and your own brain when it's gone.
 
 ### 14. Scavenger Hunt (`scavenger_hunt` / `scavenger`)
 - 16 items are spread over the Kids' Cabins, Campgrounds, Lodge, GPC & Wilderness, Reception, Boathouse, Sasha's Lab and Asylum Grounds, two on each. The first player to find them all wins. `scav_items` sets a shorter list.
+- Everyone starts together at the Campgrounds, after 3, 2, 1, GO.
 - Everyone finds their own. Taking an item leaves it there for the others.
 - You can move between those eight maps on foot, or with `/goto <map>` and the world list in the `F2` menu. The rest of the game is closed until the round ends.
 - The panel shows how many you have, your time, and which maps you haven't finished. The results show the winner's time. A hunt ends after 30 minutes if nobody finishes.

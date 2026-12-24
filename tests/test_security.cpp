@@ -2653,6 +2653,8 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
         gm.tick(hnet, 0.1f, &had);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Active);   // Runners get a head start
+        gm.tick(hnet, 8.1f, &had);
         PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("winner")) == "TAGGERS");
 
@@ -3114,6 +3116,7 @@ int main() {
             cnet.tick(cad, 0.04f);
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist skip hunt"));   // it would leave camp
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist chaos"));
         PSY_CHECK(hgm.is_party_playlist_enabled() && hgm.is_party_playlist_chaos());
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")) == "CHAOS");
