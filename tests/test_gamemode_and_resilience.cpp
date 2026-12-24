@@ -302,6 +302,14 @@ int main() {
 
     // --- Test Figment Hunt: collectible point race (+10 Figment, +15 First Find, +25 Rare -> 50 goal win) ---
     gm.start_figment_hunt(host, &host_ad, "CASA", 60.0f, 50);
+    gm.tick(host, 20.1f);   // everyone waits for the rest to load in
+    gm.tick(host, 3.1f);    // GO
+    for (int i = 0; i < 20; ++i) {   // until the countdown is off the screen
+        host.tick(host_ad, 0.25f);
+        c1.tick(c1_ad, 0.25f);
+        c2.tick(c2_ad, 0.25f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
     c1_ad.queued_collectibles.push_back("Figment_001"); // +10 + 15 First Find = 25
     c1_ad.queued_collectibles.push_back("PsiCard_002"); // +25 = 50 -> Champion!
     for (int i = 0; i < 12; ++i) {
@@ -820,6 +828,9 @@ int main() {
                 mgm.tick(mhost, 0.1f);
                 pump_both(4);
             }
+            assert(mgm.round_state(mcli) == RoundState::Active);   // the host has 20 seconds to finish too
+            mgm.tick(mhost, 20.1f);
+            pump_both(4);
             assert(mgm.round_state(mcli) == RoundState::Ended);
             assert(read_sync_str(mcli.session().global_sync_table(), "winner") == "ModeClient");
             assert(read_sync_int(mcli.session().player_sync_table(1), "checkpoint") == 5);

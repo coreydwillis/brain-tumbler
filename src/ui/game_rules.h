@@ -185,7 +185,8 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
             out.push_back("Every " + num("hide_sight") + " seconds, Seekers see where a random hider is.");
         }
     } else if (mode == "figment_hunt") {
-        out = {"Pick up figments and other collectibles for points.",
+        out = {"Everyone starts together after the countdown.",
+               "Pick up figments and other collectibles for points.",
                "Rarer things, like baggage and vaults, are worth more.", goal};
         if (set("hunt_maps") > 0.5f) out.push_back("Each new round moves to a random map.");
     } else if (mode == "king_of_the_mind") {
@@ -199,6 +200,7 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
         out = {"Everyone starts together after the countdown.",
                "Go through the checkpoints in order. Follow the radar.",
                laps == 1 ? std::string("First through the last checkpoint wins.") : "First to finish " + std::to_string(laps) + " laps wins.",
+               "Then the others have 20 seconds to finish for a place.",
                "After " + play_time(cfg.round_time_sec * laps) + ", the best score wins."};
         if (set("race_air") >= 1.0f) out.push_back("The checkpoints float. Levitation helps you reach them.");
     } else if (mode == "keep_away") {
@@ -216,6 +218,8 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
     } else if (mode == "freeze_tag") {
         out = {cfg.initial_seekers == 1 ? std::string("One Tagger freezes the others by touching them.")
                                         : std::to_string(cfg.initial_seekers) + " Taggers freeze the others by touching them.",
+               "With more than " + std::to_string(5 * std::max(1, cfg.initial_seekers)) + " players, there are more Taggers.",
+               "Taggers wait 8 seconds while the others run.",
                "Touch a frozen teammate to thaw them.",
                "Taggers win when everyone is frozen at once.",
                "The others win if someone is still free after " + time + "."};
@@ -242,9 +246,11 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "Take the other team's brain and carry it to your jar.",
                "Touch a thief to send your brain home.",
                (brains == 1 ? std::string("One brain wins") : "First to " + std::to_string(brains) + " brains wins") +
-                   (brains == 1 ? "." : ", or the most after " + time + ".")};
+                   (brains == 1 ? "." : ", or the most after " + time + "."),
+               "If it's a tie, the next brain wins."};
     } else if (mode == "scavenger_hunt") {
         out = {num("scav_items") + " items are spread over the maps around camp.",
+               "Everyone starts at the Campgrounds after the countdown.",
                "Everyone finds their own, so nobody can take yours.",
                "The panel shows which maps you haven't finished.",
                "First to find them all wins."};
