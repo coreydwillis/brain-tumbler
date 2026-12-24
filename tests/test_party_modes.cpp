@@ -30,6 +30,8 @@ struct Game final : EngineAdapter {
     std::string spots;
     std::string highest;
     std::string boss;
+    bool scenes = true;            // whether the game may play its scenes
+    bool scenes_at_warp = true;
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
     std::string locked;            // the last map lock sent
@@ -54,7 +56,8 @@ struct Game final : EngineAdapter {
         state.position = p;
         if (ground) state.position.y = ground(p);
     }
-    void warp_to_level(const std::string& l) override { level = l; }
+    void warp_to_level(const std::string& l) override { level = l; scenes_at_warp = scenes; }
+    void set_cutscenes_enabled(bool on) override { scenes = on; }
     std::string read_koth_map_spots() const override { return spots; }
     std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
@@ -314,6 +317,56 @@ void test_leaving_the_arena(Lobby& lobby) {
     gm.stop_round(host, nullptr);
     for (auto& g : lobby.game) g.state.position.y = 0.0f;
     lobby.spread_out();
+}
+
+// The levels' own scenes bring in the bosses, so Boss Rush plays them for everyone, and other modes don't.
+void test_boss_scenes() {
+    Lobby lobby; // its own, because the host limits how often guests can change level
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    const auto all = [&](bool on) {
+        return std::all_of(lobby.game.begin(), lobby.game.end(), [&](const Game& g) { return g.scenes == on; });
+    };
+    gm.set_mode(host, GameMode::Tag);
+    host.set_keep_cutscenes(false);
+    lobby.run(12);
+    REQUIRE(all(false));
+    gm.start_boss_rush(host, &lobby.game[0], 0);
+    REQUIRE(lobby.game[0].level == "LLLL" && lobby.game[0].scenes_at_warp); // told before the level loads
+    lobby.run(12);
+    REQUIRE(all(true));
+    for (const auto& g : lobby.game) REQUIRE(g.level == "LLLL" && g.scenes_at_warp);
+    host.set_keep_cutscenes(false, &lobby.game[0]); // not even if the host turns them off
+    lobby.run(12);
+    REQUIRE(all(true));
+    gm.stop_round(host, nullptr);
+    gm.set_mode(host, GameMode::Tag);
+    lobby.run(12);
+    REQUIRE(all(false));
+
+    // Entering Linda's mind after the fight counts, though she never disappears. Going there without a fight doesn't.
+    for (const bool fought : {false, true}) {
+        gm.start_boss_rush(host, nullptr, 0);
+        for (auto& g : lobby.game) g.level = "LLLL";
+        lobby.game[0].boss = fought ? "Lungfish|100|Player1" : "";
+        lobby.run(12);
+        gm.tick(host, 3.0f);
+        lobby.game[1].level = "LOMA"; // one player there doesn't end a fight that's still going
+        lobby.run(12);
+        gm.tick(host, 0.1f);
+        gm.tick(host, 4.6f);
+        REQUIRE(lobby.global("bossStage") == 1);
+        lobby.game[0].boss.clear();
+        lobby.run(12);
+        gm.tick(host, 0.1f);
+        gm.tick(host, 4.6f);
+        REQUIRE(lobby.global("bossStage") == 1); // the others are still in the lair
+        for (auto& g : lobby.game) g.level = "LOMA";
+        lobby.run(12);
+        gm.tick(host, 0.1f);
+        gm.tick(host, 4.6f);
+        REQUIRE(lobby.global("bossStage") == (fought ? 2 : 1) && lobby.global("bossesCleared") == (fought ? 1 : 0));
+    }
 }
 
 void test_boss_without_host(Lobby& lobby) {
@@ -2026,6 +2079,7 @@ int main() {
     test_lava_start(lobby);
     test_knocked_down(lobby);
     test_ghosts_and_winner(lobby);
+    test_boss_scenes();
     test_boss_without_host(lobby);
     test_party_deck(lobby);
     test_matches_and_results(lobby);

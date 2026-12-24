@@ -44,6 +44,8 @@ All of the sandbox and competitive modes below automatically unlock all 8 PSI po
 ### 6. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
+- Boss Rush always plays the scenes in the boss levels, even with **Story Cutscenes** off, because they bring in the bosses and start the fights. Each player can skip them with the game's own skip button.
+- Linda stays in her lair when she's beaten. Her stage is finished when the team has left the lair for her mind (`LOMA`).
 - Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. The host takes that player's word for it, because the boss only runs in their game. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires beating every boss in the run.
 - The host can choose the bosses, how many there are and shared lives in the [mode settings](#mode-settings). The five best times for each set of bosses are kept in `boss-rush-times.txt`, next to the co-op saves on the host's computer. `/bossbest` shows them.
 
@@ -379,7 +381,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
 - `/regen [on|off]` / `/lives [on|off]` / `/ammo [on|off]` - Regenerate Health, Unlimited Lives, and Unlimited PSI Blast and Confusion (Host)
-- `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in Psychonauts Launcher (Host)
+- `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in the launcher (Host)
 - `/peaceful [on|off]` / `/enemiesattack [on|off]` (aliases `/noenemies`, `/pacifist`) - Toggle whether enemies & bosses attack or damage players (auto-Peaceful in Free-Roam Hangout; Host)
 - `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings
 - `/scale <50-175|tiny|small|normal|big|giant>` / `/tiny` / `/giant` - Change server-wide character scale across all players (Host)

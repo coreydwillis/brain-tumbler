@@ -106,6 +106,7 @@ struct PsychicMeritDef {
 struct BossRushStage {
     const char* level_code;
     const char* boss_title;
+    const char* next_level = "";   // where beating the boss leads, if the game goes there by itself
 };
 
 enum class RoundState : std::int64_t {

@@ -2148,14 +2148,13 @@ private:
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | ESC BACK";
         } else {
             out_menu.title = "CHOOSE A CHARACTER";
+            out_menu.steady = true;
             out_menu.dock_left = true; // the turning 3D character stays in view to the right
             const auto& all = CharacterRegistry::builtins();
             const std::vector<std::size_t> list = character_rows();
-            const int recent = static_cast<int>(recent_character_rows());
             const int i = selected_;
             if (i >= 0 && static_cast<std::size_t>(i) < list.size()) {
-                out_menu.subtitle = "Showing " + all[list[static_cast<std::size_t>(i)]].display_name;
-                if (i >= recent) out_menu.subtitle += "  (" + std::to_string(i - recent + 1) + " of " + std::to_string(all.size()) + ")";
+                out_menu.subtitle = CharacterRegistry::about(all[list[static_cast<std::size_t>(i)]].id);
             } else {
                 out_menu.subtitle = "Playing " + playing;
             }
