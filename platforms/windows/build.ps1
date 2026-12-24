@@ -1,5 +1,5 @@
-# Builds dinput8.dll (MSVC x86 for 32-bit Psychonauts.exe), psycoop_relay.exe,
-# and PsyCoopDX.exe (the C# .NET Framework 4 starter) into platforms/windows/out/obj/stage.
+# Builds dinput8.dll (MSVC x86 for 32-bit Psychonauts.exe), brain_tumbler_relay.exe,
+# and BrainTumblerMultiplayer.exe (the C# .NET Framework 4 starter) into platforms/windows/out/obj/stage.
 # Brain Tumbler's build.ps1 puts that folder in its installer.
 param([string]$BuildDir = "")
 $ErrorActionPreference = "Stop"
@@ -7,8 +7,8 @@ Set-Location $PSScriptRoot
 
 $repoRoot = (Resolve-Path "..\..").Path
 $cmakeText = Get-Content (Join-Path $repoRoot "CMakeLists.txt") -Raw
-$verMatch = [regex]::Match($cmakeText, 'project\s*\(\s*psycoopdx\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)')
-if (-not $verMatch.Success) { throw "Could not parse psycoopdx VERSION from CMakeLists.txt" }
+$verMatch = [regex]::Match($cmakeText, 'project\s*\(\s*brain-tumbler-multiplayer\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)')
+if (-not $verMatch.Success) { throw "Could not parse brain-tumbler-multiplayer VERSION from CMakeLists.txt" }
 $version = $verMatch.Groups[1].Value
 $asmVer = "$version.0"
 
@@ -49,15 +49,15 @@ function Invoke-Checked([string]$what, [scriptblock]$cmd) {
     if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" }
 }
 
-# Build C++ x86 dinput8.dll and psycoop_relay.exe if not already provided via -BuildDir
+# Build C++ x86 dinput8.dll and brain_tumbler_relay.exe if not already provided via -BuildDir
 if (-not $BuildDir) {
     $BuildDir = Join-Path $repoRoot "build-win32"
 }
 $dllPath = Join-Path $BuildDir "Release\dinput8.dll"
-$relayPath = Join-Path $BuildDir "Release\psycoop_relay.exe"
+$relayPath = Join-Path $BuildDir "Release\brain_tumbler_relay.exe"
 if (-not (Test-Path $dllPath) -or -not (Test-Path $relayPath)) {
-    if (-not $cmake) { throw "CMake not found; required to build dinput8.dll and psycoop_relay.exe." }
-    Write-Host "== Configuring & building dinput8.dll and psycoop_relay.exe (x86 for Psychonauts.exe)"
+    if (-not $cmake) { throw "CMake not found; required to build dinput8.dll and brain_tumbler_relay.exe." }
+    Write-Host "== Configuring & building dinput8.dll and brain_tumbler_relay.exe (x86 for Psychonauts.exe)"
     Invoke-Checked "cmake configure" { & $cmake -S $repoRoot -B $BuildDir -A Win32 }
     Invoke-Checked "cmake build" { & $cmake --build $BuildDir --config Release }
     if ($ctest -and (Test-Path $ctest)) {
@@ -71,7 +71,7 @@ $refs = @(
     "Accessibility.dll", "Microsoft.CSharp.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll"
 ) | ForEach-Object { "/reference:$fw\$_" }
 
-$iconPath = Join-Path $repoRoot "packaging\psycoopdx.ico"
+$iconPath = Join-Path $repoRoot "packaging\brain-tumbler-multiplayer.ico"
 $cscBase = @(
     "/nologo", "/target:winexe", "/optimize+", "/warnaserror+", "/platform:anycpu",
     "/win32manifest:$PSScriptRoot\app.manifest", "/win32icon:$iconPath", "/utf8output"
@@ -88,7 +88,7 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$asmVer")]
 [assembly: AssemblyInformationalVersion("$version")]
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
     static partial class ProductInfo
     {
@@ -100,16 +100,16 @@ namespace PsyCoopDX
 $commonSrc = Get-ChildItem "$PSScriptRoot\common\*.cs" | ForEach-Object { $_.FullName }
 $launcherSrc = Get-ChildItem "$PSScriptRoot\launcher\*.cs" | ForEach-Object { $_.FullName }
 
-Write-Host "== Building PsyCoopDX.exe ($version)"
-$launcherExe = Join-Path $stageDir "PsyCoopDX.exe"
-Invoke-Checked "PsyCoopDX.exe" {
+Write-Host "== Building BrainTumblerMultiplayer.exe ($version)"
+$launcherExe = Join-Path $stageDir "BrainTumblerMultiplayer.exe"
+Invoke-Checked "BrainTumblerMultiplayer.exe" {
     & $csc @cscBase "/out:$launcherExe" $verCs @commonSrc @launcherSrc
 }
 
 # The rest of the multiplayer folder
 Copy-Item $dllPath $stageDir
 Copy-Item $relayPath $stageDir
-Copy-Item (Join-Path $repoRoot "psycoopdx.ini.example") $stageDir
+Copy-Item (Join-Path $repoRoot "brain-tumbler.ini.example") $stageDir
 Copy-Item (Join-Path $repoRoot "README.md") $stageDir
 Copy-Item (Join-Path $repoRoot "LICENSE") $stageDir
 Copy-Item (Join-Path $repoRoot "CREDITS.md") $stageDir

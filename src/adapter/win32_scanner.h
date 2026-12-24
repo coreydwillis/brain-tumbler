@@ -56,7 +56,7 @@ inline std::optional<std::size_t> find_byte_pattern(const std::uint8_t* data,
     return std::nullopt;
 }
 
-// Optional explicit Windows Psychonauts.exe virtual addresses from [win32_offsets] in psycoopdx.ini
+// Optional explicit Windows Psychonauts.exe virtual addresses from [win32_offsets] in brain-tumbler.ini
 // Allows immediate testing across Steam / GOG / Retail Windows builds.
 struct Win32LuaOffsets {
     std::uintptr_t script_vm_singleton = 0;
@@ -90,7 +90,7 @@ inline std::uintptr_t parse_hex_addr(const std::string& s) {
     return (end && *end == '\0') ? static_cast<std::uintptr_t>(val) : 0;
 }
 
-inline Win32LuaOffsets load_win32_offsets(const std::string& ini_path = "psycoopdx.ini") {
+inline Win32LuaOffsets load_win32_offsets(const std::string& ini_path = "brain-tumbler.ini") {
     Win32LuaOffsets out{};
     std::ifstream in(ini_path);
     if (!in.is_open()) return out;

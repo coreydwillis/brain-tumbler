@@ -3,9 +3,9 @@ name: Launcher
 on:
   push:
     branches: [main]
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
+    paths: ['brain-tumbler/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
   pull_request:
-    paths: ['psychonauts-launcher/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
+    paths: ['brain-tumbler/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ env:
 
 defaults:
   run:
-    working-directory: psychonauts-launcher
+    working-directory: brain-tumbler
 
 jobs:
   # A merge to main with exactly the files a pull request already passed with has
@@ -67,9 +67,9 @@ jobs:
         shell: pwsh
         run: |
           $setup = (Get-Item platforms/windows/out/Brain_Tumbler_*_Windows_Setup.exe).FullName
-          $testDir = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-install-test"
+          $testDir = Join-Path $env:RUNNER_TEMP "brain-tumbler-install-test"
           $assembly = [Reflection.Assembly]::LoadFrom($setup)
-          $resolve = $assembly.GetType("PsychonautsLauncher.Installer").GetMethod("ResolvePayloadPath", [Reflection.BindingFlags]"NonPublic,Static")
+          $resolve = $assembly.GetType("BrainTumbler.Installer").GetMethod("ResolvePayloadPath", [Reflection.BindingFlags]"NonPublic,Static")
           $expected = Join-Path $testDir "native\xinput1_3.dll"
           if ($resolve.Invoke($null, [object[]]@($testDir.PSObject.BaseObject, "native/xinput1_3.dll")) -ne $expected) {
             throw "Normal payload path did not resolve under the install directory"
@@ -82,8 +82,8 @@ jobs:
               if ($_.Exception.GetBaseException() -isnot [System.IO.InvalidDataException]) { throw }
             }
           }
-          $elsewhere = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-elsewhere"
-          $junction = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-junction"
+          $elsewhere = Join-Path $env:RUNNER_TEMP "brain-tumbler-elsewhere"
+          $junction = Join-Path $env:RUNNER_TEMP "brain-tumbler-junction"
           $null = New-Item -ItemType Directory -Force $elsewhere
           $null = New-Item -ItemType Junction -Path $junction -Target $elsewhere
           # The install folder itself does not exist yet, only the junction above it
@@ -107,7 +107,7 @@ jobs:
           $before = (Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
-          foreach ($req in "BrainTumbler.exe", "BrainTumbler_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll", "multiplayer\PsyCoopDX.exe", "multiplayer\dinput8.dll", "multiplayer\psycoop_relay.exe") {
+          foreach ($req in "BrainTumbler.exe", "BrainTumbler_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll", "multiplayer\BrainTumblerMultiplayer.exe", "multiplayer\dinput8.dll", "multiplayer\brain_tumbler_relay.exe") {
             if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
           }
           if (Test-Path $dropped) { throw "The update left an old file behind" }
@@ -117,8 +117,8 @@ jobs:
           }
           Remove-Item $mine
           (Get-Item $linked).Delete()
-          $link = "HKCU:\Software\Classes\psycoop\shell\open\command"
-          if ((Get-ItemProperty $link).'(default)' -ne "`"$testDir\multiplayer\PsyCoopDX.exe`" --join `"%1`"") { throw "Invite links don't open the installed multiplayer" }
+          $link = "HKCU:\Software\Classes\braintumbler\shell\open\command"
+          if ((Get-ItemProperty $link).'(default)' -ne "`"$testDir\multiplayer\BrainTumblerMultiplayer.exe`" --join `"%1`"") { throw "Invite links don't open the installed multiplayer" }
           $navigation = Start-Process (Join-Path $testDir "BrainTumbler.exe") -ArgumentList "--navigation-test" -Wait -PassThru
           if ($navigation.ExitCode -ne 0) { throw "Windows navigation test failed (exit $($navigation.ExitCode))" }
           if ((Get-Item (Join-Path $testDir "BrainTumbler.exe")).LastWriteTimeUtc -eq $before) { throw "The update didn't replace the app" }
@@ -141,7 +141,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-windows-setup-${{ env.BRAIN_TUMBLER_VERSION }}
-          path: psychonauts-launcher/platforms/windows/out/*_Windows_Setup.exe
+          path: brain-tumbler/platforms/windows/out/*_Windows_Setup.exe
           if-no-files-found: error
       - name: Upload native UI snapshots
         if: always()
@@ -183,23 +183,23 @@ jobs:
           "$RUNNER_TEMP/test_symbols"
       - name: Check that multiplayer is inside the app
         run: |
-          mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/PsyCoopDX.app/Contents"
-          test -x "$mod/MacOS/PsyCoopDX"
-          test -f "$mod/Resources/libpsycoopdx.dylib"
+          mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents"
+          test -x "$mod/MacOS/BrainTumblerMultiplayer"
+          test -f "$mod/Resources/libbraintumbler.dylib"
       - name: Start a stand-in game from the app
         run: bash scripts/test_start_macos.sh "platforms/macos/out/Brain Tumbler.app"
       - name: Read a hosting setup with mistakes in it
         run: |
-          app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"
+          app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/BrainTumbler"
           expected=$(python3 -c "import json; print(*sorted([*json.load(open('tests/hosting-setup-mistakes.json'))['expected_skipped'], 'expected_skipped']))")
           test "$("$app" --check-hosting tests/hosting-setup-mistakes.json)" = "$expected"
           test "$("$app" --check-hosting tests/hosting-setup-password.json)" = "password left out"
       - name: Take a picture of the front page and each tab
         env:
-          PSYCOOP_DIRECTORY: 127.0.0.1:27790
+          BRAIN_TUMBLER_DIRECTORY: 127.0.0.1:27790
         run: |
           python3 tests/fake_psynet.py 27790 3 2 &
-          app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/PsychonautsLauncher"
+          app="platforms/macos/out/Brain Tumbler.app/Contents/MacOS/BrainTumbler"
           for look in light dark; do
             /usr/bin/perl -e 'alarm 60; exec @ARGV' "$app" --snapshot "captures/$look" "--$look"
             for tab in home display graphics controls gameplay fixes launch hosting; do test -s "captures/$look/macos-$tab.png"; done
@@ -211,13 +211,13 @@ jobs:
         if: always()
         with:
           name: swiftui-ui
-          path: psychonauts-launcher/captures/
+          path: brain-tumbler/captures/
           if-no-files-found: warn
       - name: Upload Brain Tumbler macOS DMG
         uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-macos-dmg-${{ env.BRAIN_TUMBLER_VERSION }}
-          path: psychonauts-launcher/platforms/macos/out/*.dmg
+          path: brain-tumbler/platforms/macos/out/*.dmg
           if-no-files-found: error
 
   linux-sources:
@@ -228,7 +228,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Compile Python frontend sources
         run: |
-          python3 -m compileall -q psychonauts_launcher
+          python3 -m compileall -q brain_tumbler
           python3 -m unittest discover -s tests -v
       - name: Check that the game's functions can be found by name
         run: |
@@ -240,7 +240,7 @@ jobs:
           repository: coreydwillis/psychonauts-decomp
           ref: 32e4db98cce8e0b1e627da1dc5be036dd83377bb
           sparse-checkout: src/lua
-          path: psychonauts-launcher/decomp
+          path: brain-tumbler/decomp
       - name: Run the gameplay script in Lua 4.0
         run: ./scripts/test_tweaks.sh decomp/src/lua
 
@@ -268,7 +268,7 @@ jobs:
         if: always()
         with:
           name: gtk-ui
-          path: psychonauts-launcher/captures/
+          path: brain-tumbler/captures/
           if-no-files-found: warn
 
   flatpak-builder:
@@ -285,12 +285,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder ostree xdg-desktop-portal dbus-x11
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsychonautsLauncher.json
-          flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_${BRAIN_TUMBLER_VERSION}_Linux.flatpak" io.github.coreydwillis.PsychonautsLauncher stable
-          flatpak run --user io.github.coreydwillis.PsychonautsLauncher --help
-          flatpak run --user --command=psycoopdx-launcher io.github.coreydwillis.PsychonautsLauncher --help
-          flatpak run --user --command=python3 io.github.coreydwillis.PsychonautsLauncher - < scripts/test_recomp_tools.py
-          flatpak run --user --command=test io.github.coreydwillis.PsychonautsLauncher -f /app/share/psycoopdx/libpsycoopdx.so
+          flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.brain-tumbler.json
+          flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_${BRAIN_TUMBLER_VERSION}_Linux.flatpak" io.github.coreydwillis.brain-tumbler stable
+          flatpak run --user io.github.coreydwillis.brain-tumbler --help
+          flatpak run --user --command=brain-tumbler-multiplayer io.github.coreydwillis.brain-tumbler --help
+          flatpak run --user --command=python3 io.github.coreydwillis.brain-tumbler - < scripts/test_recomp_tools.py
+          flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler.so
       - name: Install, update and restart it from an update source
         run: dbus-run-session bash scripts/test_flatpak_repo.sh "$RUNNER_TEMP"/Brain_Tumbler_*_Linux.flatpak
       - name: Upload Brain Tumbler Linux Flatpak

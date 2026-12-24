@@ -68,9 +68,9 @@ public enum GameFinder {
         return copies.count == 1 ? copies[0].url : nil
     }
 
-    /// The folder or app chosen in Psychonauts Launcher
+    /// The folder or app chosen in Brain Tumbler
     public static func launcherDir() -> URL? {
-        let settings = PsychonautsLauncherBridge.load()
+        let settings = BrainTumblerBridge.load()
         guard settings.found, !settings.gameDir.isEmpty else { return nil }
         return URL(fileURLWithPath: (settings.gameDir as NSString).expandingTildeInPath)
     }

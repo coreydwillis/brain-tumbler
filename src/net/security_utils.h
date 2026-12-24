@@ -1,6 +1,6 @@
 #pragma once
 
-// Clean-room cryptographic/security utilities for psycoopdx:
+// Clean-room cryptographic/security utilities for multiplayer:
 // - SHA-256 (FIPS 180-4) for salted lobby password verification (zero plaintext over the wire)
 // - Constant-time byte/string comparison (prevents password timing side-channels)
 // - Input sanitizers for names, room codes, and server labels
@@ -112,7 +112,7 @@ inline std::string sha256_hex(const std::string& input) {
 
 // Domain-separated lobby password token (never sends plaintext passwords over UDP).
 // Empty password maps to empty token.
-inline std::string hash_lobby_password(const std::string& password, const std::string& domain_salt = "psycoopdx-v1") {
+inline std::string hash_lobby_password(const std::string& password, const std::string& domain_salt = "brain-tumbler-v1") {
     if (password.empty()) return {};
     // Iterative stretching (1024 rounds) slows offline dictionary attempts on captured UDP handshakes
     std::string state = domain_salt + ":" + password;

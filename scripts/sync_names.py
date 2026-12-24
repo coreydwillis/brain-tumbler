@@ -13,9 +13,9 @@ if not entries or len(entries) != len(set(entries)) or not all(
     sys.exit("Expected unique lowercase words or phrases")
 literal = json.dumps("\n".join(entries))
 for path in (
-    "launcher/psycoopdx_launcher/content_filter.py",
-    "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
-    "platforms/windows/launcher/PsyCoopCore.cs",
+    "launcher/brain_tumbler_multiplayer/content_filter.py",
+    "platforms/macos/Sources/LauncherCore/MultiplayerCore.swift",
+    "platforms/windows/launcher/MultiplayerCore.cs",
     "src/net/content_filter.h",
 ):
     file = root / path

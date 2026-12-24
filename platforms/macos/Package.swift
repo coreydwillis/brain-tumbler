@@ -1,16 +1,16 @@
 // swift-tools-version:5.9
-// psycoopdx native macOS launcher. Build the app with ./build.sh.
+// Multiplayer's macOS launcher. Build the app with ./build.sh.
 import PackageDescription
 
 let package = Package(
-    name: "PsyCoopDX",
+    name: "BrainTumblerMultiplayer",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "PsyCoopDX", targets: ["PsyCoopDX"]),
+        .executable(name: "BrainTumblerMultiplayer", targets: ["BrainTumblerMultiplayer"]),
     ],
     targets: [
         .target(name: "LauncherCore", path: "Sources/LauncherCore"),
-        .executableTarget(name: "PsyCoopDX", dependencies: ["LauncherCore"], path: "Sources/PsyCoopDX"),
+        .executableTarget(name: "BrainTumblerMultiplayer", dependencies: ["LauncherCore"], path: "Sources/BrainTumblerMultiplayer"),
         .testTarget(name: "LauncherCoreTests", dependencies: ["LauncherCore"], path: "Tests/LauncherCoreTests"),
     ]
 )

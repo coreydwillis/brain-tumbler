@@ -1,6 +1,6 @@
 # Models
 
-What each level's `.ppf` pack contains. A file that isn't in the current level's pack, or marked `always`, can't be loaded there unless psycoopdx has put it on disk first. A path can also be listed because a script in the pack mentions it, so check for `LoadMesh` returning nil.
+What each level's `.ppf` pack contains. A file that isn't in the current level's pack, or marked `always`, can't be loaded there unless multiplayer has put it on disk first. A path can also be listed because a script in the pack mentions it, so check for `LoadMesh` returning nil.
 
 Built by `python scripts/game_files.py reference` from an installed game. Names only, no game content.
 

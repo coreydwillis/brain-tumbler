@@ -20,4 +20,4 @@ labels: bug
 - **Role:** (Host / Client)
 
 ## Logs / Screenshots
-<!-- Paste terminal output or relevant lines from psycoopdx.ini. -->
+<!-- Paste terminal output or relevant lines from brain-tumbler.ini. -->

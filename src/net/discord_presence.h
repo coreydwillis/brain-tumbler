@@ -5,7 +5,7 @@
 // No Discord SDK is shipped or loaded. The game talks to the Discord desktop app through its
 // documented local pipe (discord-ipc-0..9) and sets an activity with a party and a join secret.
 // Friends then get Discord's own "Join" and "Invite to Join" buttons. The join secret is the
-// room's normal online invite (psycoop://host:port/ROOM), with the password only when the host asks for it, and the
+// room's normal online invite (braintumbler://host:port/ROOM), with the password only when the host asks for it, and the
 // launchers hand it to their usual invite parser when Discord delivers it.
 //
 // All socket work runs on one background thread, so a slow or missing Discord never stalls a frame.
@@ -26,7 +26,7 @@ class GameModeManager;
 
 // The Discord application that shows as "Playing Brain Tumbler". Corey creates it on
 // discord.com/developers; its Application ID is public, not a secret. Empty keeps Discord off
-// unless psycoopdx.ini sets discord_app_id. Keep in step with the three launchers
+// unless brain-tumbler.ini sets discord_app_id. Keep in step with the three launchers
 // (tests/test_launcher_security.py checks that they match).
 inline constexpr const char* kDefaultDiscordAppId = "1584431679290875946";
 
@@ -48,7 +48,7 @@ struct DiscordPresenceState {
     int party_size = 0;
     int party_max = 0;
     bool party_public = false;     // public parties let friends press Join on the profile
-    std::string join_secret;       // psycoop://host:port/ROOM (empty: no Join button)
+    std::string join_secret;       // braintumbler://host:port/ROOM (empty: no Join button)
     std::int64_t start_unix = 0;   // session start, for Discord's elapsed timer
 
     bool operator==(const DiscordPresenceState& o) const {
@@ -87,8 +87,8 @@ std::string build_discord_clear_activity_json(long pid, const std::string& nonce
 
 // Asks Discord to send ACTIVITY_JOIN when the player presses Join on a friend's game.
 std::string build_discord_subscribe_join_json(const std::string& nonce);
-// The room invite (psycoop://...) in an ACTIVITY_JOIN event. Empty for any other frame, or for a
-// secret that isn't a psycoop:// invite.
+// The room invite (braintumbler://...) in an ACTIVITY_JOIN event. Empty for any other frame, or for a
+// secret that isn't a braintumbler:// invite.
 std::string discord_join_invite_from_event(const std::string& json);
 
 // Frame: little-endian u32 opcode, u32 length, then JSON.

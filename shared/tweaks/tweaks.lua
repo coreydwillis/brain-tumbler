@@ -2,7 +2,7 @@
 -- Lua 4.0: no true/false, no '#', and locals of an outer function need '%'.
 -- Loading a level clears every Lua global, so both apps load this again, and call it about
 -- once a second. PsyLauncherTweaks is a list like ",one_hit_ko,gravity_50,".
--- Used by the launcher and by PsyCoopDX. Read README.md in this folder before changing it.
+-- Used by the launcher and by multiplayer. Read README.md in this folder before changing it.
 
 function PsyLauncherOn(name)
   return strfind(PsyLauncherTweaks or "", "," .. name .. ",", 1, 1)
@@ -389,7 +389,7 @@ function PsyLauncherEntity(a, b)
     -- rAlertTrigger is set at the end of their setup.
     if e.rAlertTrigger then
       local safe = PsyLauncherOn("peaceful_predators")
-      -- PsyCoopDX sends "calm_predators" when enemies don't attack, and calms the others itself.
+      -- Multiplayer sends "calm_predators" when enemies don't attack, and calms the others itself.
       PsyLauncherAnimalState(e, safe or PsyLauncherOn("peaceful_enemies") or PsyLauncherOn("calm_predators"), safe)
     end
     return
@@ -683,7 +683,7 @@ function PsyLauncherRun()
 end
 
 function PsyLauncherTick()
-  -- PsyCoopDX runs its own copy in multiplayer, with the host's rules.
+  -- Multiplayer runs its own copy in multiplayer, with the host's rules.
   if not __psycoop_helpers_loaded then
     PsyLauncherRun()
   end

@@ -34,5 +34,5 @@ Test versions are newer, but less tested. They're installed next to the official
   <a class="btn btn-secondary" href="{{ '/flatpak/brain-tumbler-test.flatpakref' | relative_url }}">Install Test Version {{ site.data.flatpak.beta }}</a>
 </div>
 
-The app menu opens the one you installed last. To go back, remove the test version in your app store, or run `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher//beta`.
+The app menu opens the one you installed last. To go back, remove the test version in your app store, or run `flatpak uninstall io.github.coreydwillis.brain-tumbler//beta`.
 {% endif %}

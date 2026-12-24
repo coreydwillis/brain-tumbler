@@ -7,9 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace PsyCoopDX
+namespace BrainTumblerMultiplayer
 {
-    // What PsyCoopDX.exe does: start the game on its own multiplayer menu. Multiplayer settings live in
+    // What BrainTumblerMultiplayer.exe does: start the game on its own multiplayer menu. Multiplayer settings live in
     // the game (docs/in-game-menu.md). There is no launcher window; docs/launcher-to-game.md lists where
     // each of its options went. Brain Tumbler's own updates include multiplayer, so nothing here looks
     // for one.
@@ -17,13 +17,13 @@ namespace PsyCoopDX
     {
         public static string SettingsDir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PsyCoopDX"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BrainTumblerMultiplayer"); }
         }
 
-        // psycoop://menu just opens the multiplayer menu
+        // braintumbler://menu just opens the multiplayer menu
         public static bool IsMenuLink(string link)
         {
-            return string.Equals((link ?? "").Trim().TrimEnd('/'), "psycoop://menu", StringComparison.OrdinalIgnoreCase);
+            return string.Equals((link ?? "").Trim().TrimEnd('/'), "braintumbler://menu", StringComparison.OrdinalIgnoreCase);
         }
 
         // Gives an invite to the game when it's already running, instead of starting a second copy. The
@@ -65,7 +65,7 @@ namespace PsyCoopDX
             return "Psychonauts is already running, but it didn't take the invite. Close the game, then open the invite again.";
         }
 
-        // The invite Discord hands over when a friend pressed Join and Discord started PsyCoopDX.
+        // The invite Discord hands over when a friend pressed Join and Discord started multiplayer.
         // Null if none arrives in time.
         public static string WaitForDiscordInvite(TimeSpan timeout)
         {
@@ -82,12 +82,12 @@ namespace PsyCoopDX
 
         public static void RegisterInviteLinks()
         {
-            // psycoop:// links open PsyCoopDX for this Windows user, as the desktop file does on Linux
+            // braintumbler:// links open multiplayer for this Windows user, as the desktop file does on Linux
             // and the app's URL type on macOS. The link only ever becomes a --join invite.
             try
             {
                 var exe = Application.ExecutablePath;
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\psycoop"))
+                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\braintumbler"))
                 {
                     k.SetValue("", "URL:Brain Tumbler invite");
                     k.SetValue("URL Protocol", "");
@@ -103,7 +103,7 @@ namespace PsyCoopDX
         // closed the setup window without choosing.
         public static string GameDir(string given, bool ask)
         {
-            var prefs = PsyCoopCore.LoadLauncherPrefs();
+            var prefs = MultiplayerCore.LoadLauncherPrefs();
             string saved;
             prefs.TryGetValue("game_dir", out saved);
             var dir = GameFinder.Known(given, saved);
@@ -111,18 +111,18 @@ namespace PsyCoopDX
             if (dir != null && !string.Equals(saved, dir, StringComparison.OrdinalIgnoreCase))
             {
                 prefs["game_dir"] = dir;
-                PsyCoopCore.SaveLauncherPrefs(prefs);
+                MultiplayerCore.SaveLauncherPrefs(prefs);
             }
             return dir;
         }
 
         // Starts the game on its own multiplayer menu with the settings the launcher saved, so a
         // player who used the old launcher keeps their name and character. `joinInvite`
-        // is a psycoop:// link or invite the game joins once the menu loads. Returns why it couldn't
+        // is a braintumbler:// link or invite the game joins once the menu loads. Returns why it couldn't
         // start, or null.
         public static string StartGame(string gameDir, string joinInvite)
         {
-            var prefs = PsyCoopCore.LoadLauncherPrefs();
+            var prefs = MultiplayerCore.LoadLauncherPrefs();
             Func<string, string> get = key => { string v; return prefs.TryGetValue(key, out v) ? (v ?? "").Trim() : ""; };
 
             // The old launcher's own server isn't used: a forgotten one hides everyone's games. The game
@@ -130,20 +130,20 @@ namespace PsyCoopDX
             var server = "";
             try
             {
-                var discover = Task.Run(() => PsyCoopCore.DefaultDirectory());
+                var discover = Task.Run(() => MultiplayerCore.DefaultDirectory());
                 if (discover.Wait(TimeSpan.FromSeconds(6))) server = (discover.Result ?? "").Trim();
             }
             catch (Exception) { }
-            var hp = PsyCoopCore.ParseRelayHostPort(server.Length > 0 ? server : PsyCoopCore.CommunityDirectoryFallback, 27779)
-                ?? PsyCoopCore.ParseRelayHostPort(PsyCoopCore.CommunityDirectoryFallback, 27779);
+            var hp = MultiplayerCore.ParseRelayHostPort(server.Length > 0 ? server : MultiplayerCore.CommunityDirectoryFallback, 27779)
+                ?? MultiplayerCore.ParseRelayHostPort(MultiplayerCore.CommunityDirectoryFallback, 27779);
 
             var name = get("player_name");
-            if (name.Length == 0 || !PsyCoopCore.ValidPublicName(name, 32)) name = "Raz";
+            if (name.Length == 0 || !MultiplayerCore.ValidPublicName(name, 32)) name = "Raz";
             var opts = new LaunchOptions
             {
                 GameDir = gameDir,
                 Mode = "menu",
-                Port = PsyCoopCore.GetValidPort(get("port"), 27777),
+                Port = MultiplayerCore.GetValidPort(get("port"), 27777),
                 PlayerName = name,
                 Character = get("character").Length > 0 ? get("character") : "raz",
                 Gamemode = get("gamemode").Length > 0 ? get("gamemode") : "freeroam",
@@ -158,17 +158,17 @@ namespace PsyCoopDX
                 // Keep My IP Private: on unless the launcher's toggle was turned off (relay-only.direct).
                 // The game menu's own setting wins once it has saved one.
                 RelayOnly = !File.Exists(Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX", "relay-only.direct")),
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrainTumblerMultiplayer", "relay-only.direct")),
                 DedicatedHost = false,   // Always-On Host is a Rule in the game menu now
-                DedicatedServer = false, // that's PsyCoopDX.exe --server (RunServer below)
-                ServerName = PsyCoopCore.ValidPublicName(get("server_name"), 48) ? get("server_name") : "",
+                DedicatedServer = false, // that's BrainTumblerMultiplayer.exe --server (RunServer below)
+                ServerName = MultiplayerCore.ValidPublicName(get("server_name"), 48) ? get("server_name") : "",
                 RelayHost = hp.Item1,
                 RelayPort = hp.Item2,
                 JoinInvite = joinInvite ?? "",
             };
             try
             {
-                PsyCoopCore.Launch(opts);
+                MultiplayerCore.Launch(opts);
                 return null;
             }
             catch (Exception ex)
@@ -219,7 +219,7 @@ namespace PsyCoopDX
                 while (true)
                 {
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    using (var game = PsyCoopCore.Launch(new LaunchOptions
+                    using (var game = MultiplayerCore.Launch(new LaunchOptions
                     {
                         GameDir = gameDir,
                         Mode = "host",

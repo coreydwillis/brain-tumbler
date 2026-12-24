@@ -11,7 +11,7 @@ using namespace psycoop;
 int main(int argc, char**) {
     using namespace std::chrono_literals;
     const bool relay_only = argc > 1;
-    PsyCoopRelayServer relay;
+    RelayServer relay;
     REQUIRE(relay.start(0));
     Endpoint ep{"127.0.0.1",relay.local_port()};
     UdpTransport sockets[3];

@@ -22,7 +22,7 @@ final class LauncherCoreTests: XCTestCase {
     }
 
     func testParseLanBeacon() {
-        let lobby = NetworkUtils.parseBeacon("PSYCOOP1|27777|3|16|hide_and_seek|CASA|HostRaz", senderIP: "192.168.1.10")
+        let lobby = NetworkUtils.parseBeacon("BRAINTUMBLER1|27777|3|16|hide_and_seek|CASA|HostRaz", senderIP: "192.168.1.10")
         XCTAssertNotNil(lobby)
         XCTAssertEqual(lobby?.hostIP, "192.168.1.10")
         XCTAssertEqual(lobby?.gamePort, 27777)
@@ -31,7 +31,7 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(lobby?.hostLevel, "CASA")
         XCTAssertEqual(lobby?.hostName, "HostRaz")
         XCTAssertEqual(lobby?.joinable, false)   // versions up to 2.0 don't send a version
-        let same = NetworkUtils.parseBeacon("PSYCOOP1|27777|3|16|coop|CASA|Raz|0|Camp|\(NetworkUtils.protocolVersion)", senderIP: "192.168.1.10")
+        let same = NetworkUtils.parseBeacon("BRAINTUMBLER1|27777|3|16|coop|CASA|Raz|0|Camp|\(NetworkUtils.protocolVersion)", senderIP: "192.168.1.10")
         XCTAssertEqual(same?.joinable, true)
     }
 
@@ -74,7 +74,7 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(roomWithRelay.host, "relay.example.com")
         XCTAssertEqual(roomWithRelay.roomCode, "CAMP-482")
 
-        // 1-step Online Invites (ROOM@host:port and psycoop://host:port/ROOM)
+        // 1-step Online Invites (ROOM@host:port and braintumbler://host:port/ROOM)
         XCTAssertEqual(NetworkUtils.formatOnlineInvite(roomCode: "CAMP-482", relaySpec: "relay.example.com:27779"), "CAMP-482@relay.example.com:27779")
         let onlineAt = NetworkUtils.parseOnlineInvite("CAMP-482@relay.example.com:27779")
         XCTAssertEqual(onlineAt?.roomCode, "CAMP-482")
@@ -82,15 +82,15 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(onlineAt?.port, 27779)
 
         XCTAssertEqual(NetworkUtils.parseOnlineInvite("CAMP-482@relay.example.com:27779#ABCD-EFGH-JKLM-NPQR")?.host, "relay.example.com")
-        let onlineURI = NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482")
+        let onlineURI = NetworkUtils.parseOnlineInvite("braintumbler://relay.example.com:27779/CAMP-482")
         XCTAssertEqual(onlineURI?.roomCode, "CAMP-482")
         XCTAssertEqual(onlineURI?.host, "relay.example.com")
         XCTAssertEqual(onlineURI?.port, 27779)
 
         // Crafted URIs with control chars, newlines, or excessive length must be rejected
-        XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482\n&evil"))
+        XCTAssertNil(NetworkUtils.parseOnlineInvite("braintumbler://relay.example.com:27779/CAMP-482\n&evil"))
         XCTAssertNil(NetworkUtils.parseOnlineInvite("CAMP-482\u{0000}@relay.example.com:27779"))
-        XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://\(String(repeating: "a", count: 400))/CAMP-482"))
+        XCTAssertNil(NetworkUtils.parseOnlineInvite("braintumbler://\(String(repeating: "a", count: 400))/CAMP-482"))
 
         let pinned = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
         XCTAssertEqual(pinned.kind, .roomCode)
@@ -160,13 +160,13 @@ final class LauncherCoreTests: XCTestCase {
         try fm.createDirectory(at: contents, withIntermediateDirectories: true)
         try "bin".write(to: contents.appendingPathComponent("Psychonauts"), atomically: true, encoding: .utf8)
         try "ds".write(to: tmp.appendingPathComponent(".DS_Store"), atomically: true, encoding: .utf8)
-        try "ini".write(to: tmp.appendingPathComponent("psycoopdx.ini"), atomically: true, encoding: .utf8)
+        try "ini".write(to: tmp.appendingPathComponent("brain-tumbler.ini"), atomically: true, encoding: .utf8)
         let extraDir = tmp.appendingPathComponent("Support", isDirectory: true)
         try fm.createDirectory(at: extraDir, withIntermediateDirectories: true)
 
         let removed = Set(GameLauncher.cleanUnsealedBundleRoot(at: tmp))
         XCTAssertTrue(removed.contains(".DS_Store"))
-        XCTAssertTrue(removed.contains("psycoopdx.ini"))
+        XCTAssertTrue(removed.contains("brain-tumbler.ini"))
         XCTAssertTrue(removed.contains("Support"))
         XCTAssertTrue(fm.fileExists(atPath: contents.appendingPathComponent("Psychonauts").path))
         XCTAssertFalse(fm.fileExists(atPath: tmp.appendingPathComponent(".DS_Store").path))
@@ -174,25 +174,25 @@ final class LauncherCoreTests: XCTestCase {
     }
 
     func testLevelCategoriesAndCoopSaveBrowser() throws {
-        let catCodes = PsyCoopCatalog.levelCategories.flatMap { $0.levels.map { $0.id } }
-        let flatCodes = PsyCoopCatalog.startLevels.map { $0.id }
+        let catCodes = MultiplayerCatalog.levelCategories.flatMap { $0.levels.map { $0.id } }
+        let flatCodes = MultiplayerCatalog.startLevels.map { $0.id }
         XCTAssertEqual(flatCodes.count, 48)
         XCTAssertEqual(catCodes.count, Set(catCodes).count)
         XCTAssertEqual(Set(catCodes), Set(flatCodes))
-        XCTAssertEqual(PsyCoopCatalog.characters.count, 100)
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "sheegor" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "matador" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "napoleon" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "bvraz" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "fredtshirt" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "tiger" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "edgar" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "crispin" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "kochamara" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "augustus" }))
-        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "chops" }))
+        XCTAssertEqual(MultiplayerCatalog.characters.count, 100)
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "sheegor" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "matador" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "napoleon" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "bvraz" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "fredtshirt" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "tiger" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "edgar" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "crispin" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "kochamara" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "augustus" }))
+        XCTAssertTrue(MultiplayerCatalog.characters.contains(where: { $0.id == "chops" }))
 
-        let lockedLan = NetworkUtils.parseBeacon("PSYCOOP1|27777|2|16|coop|CAMA|RazHost|1|Secret Camp", senderIP: "192.168.1.25")
+        let lockedLan = NetworkUtils.parseBeacon("BRAINTUMBLER1|27777|2|16|coop|CAMA|RazHost|1|Secret Camp", senderIP: "192.168.1.25")
         XCTAssertNotNil(lockedLan)
         XCTAssertEqual(lockedLan?.hasPassword, true)
         XCTAssertEqual(lockedLan?.serverName, "Secret Camp")
@@ -202,8 +202,8 @@ final class LauncherCoreTests: XCTestCase {
         try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tmp) }
 
-        let saveFile = tmp.appendingPathComponent("slot1.psycoop")
-        try "PSYCOOPSAVE1\nslot_id=slot1\nlast_level=MMI1\npsi_rank=21\n".write(to: saveFile, atomically: true, encoding: .utf8)
+        let saveFile = tmp.appendingPathComponent("slot1.save")
+        try "BRAINTUMBLERSAVE1\nslot_id=slot1\nlast_level=MMI1\npsi_rank=21\n".write(to: saveFile, atomically: true, encoding: .utf8)
         let slots = CoopSaveBrowser.listSlots(in: tmp)
         XCTAssertEqual(slots.count, 4)
         XCTAssertTrue(slots[1].hasSave)
@@ -239,8 +239,8 @@ final class LauncherCoreTests: XCTestCase {
     }
 
     func testCharacterPortraitExtractorCoversRosterAndDecodesDXT1() throws {
-        XCTAssertEqual(CharacterPortraitExtractor.sources.count, PsyCoopCatalog.characters.count)
-        for c in PsyCoopCatalog.characters {
+        XCTAssertEqual(CharacterPortraitExtractor.sources.count, MultiplayerCatalog.characters.count)
+        for c in MultiplayerCatalog.characters {
             XCTAssertNotNil(CharacterPortraitExtractor.sources[c.id], "Missing portrait source for \(c.id)")
         }
 

@@ -44,7 +44,7 @@ struct CoopStory {
 class CoopSaveStore {
 public:
     static constexpr const char* kSlots[] = {"slot1", "slot2", "slot3"};
-    static constexpr const char* kHeader = "PSYCOOPSAVE1";
+    static constexpr const char* kHeader = "BRAINTUMBLERSAVE1";
     static constexpr std::size_t kMaxCollected = 8192;
     static constexpr std::size_t kMaxWorldEvents = 2048;
 
@@ -112,11 +112,11 @@ public:
         return best ? best->slot : std::string();
     }
 
-    // Empties a slot. What was in it is kept as slot1-erased.psycoop, until the slot is erased again.
+    // Empties a slot. What was in it is kept as slot1-erased.save, until the slot is erased again.
     static bool erase(const std::filesystem::path& dir, const std::string& raw_slot) {
         const auto from = slot_path(dir, raw_slot);
         if (from.empty()) return false;
-        const auto to = dir / (sanitize_slot_id(raw_slot) + "-erased.psycoop");
+        const auto to = dir / (sanitize_slot_id(raw_slot) + "-erased.save");
         std::error_code ec;
         std::filesystem::remove(to, ec);
         ec.clear();
@@ -140,29 +140,29 @@ public:
     }
 
     static std::filesystem::path default_saves_dir() {
-        if (const char* dir = std::getenv("PSYCOOP_SAVES_DIR"); dir && dir[0] != '\0') return std::filesystem::path(dir);
+        if (const char* dir = std::getenv("BRAIN_TUMBLER_SAVES_DIR"); dir && dir[0] != '\0') return std::filesystem::path(dir);
 #if defined(_WIN32)
         if (const char* appdata = std::getenv("LOCALAPPDATA"); appdata && appdata[0] != '\0') {
-            return std::filesystem::path(appdata) / "psycoopdx" / "saves";
+            return std::filesystem::path(appdata) / "BrainTumblerMultiplayer" / "saves";
         }
-        return std::filesystem::path("psycoopdx_saves");
+        return std::filesystem::path("brain_tumbler_saves");
 #elif defined(__APPLE__)
         if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
-            return std::filesystem::path(home) / "Library" / "Application Support" / "PsyCoopDX" / "saves";
+            return std::filesystem::path(home) / "Library" / "Application Support" / "BrainTumblerMultiplayer" / "saves";
         }
-        return std::filesystem::path("psycoopdx_saves");
+        return std::filesystem::path("brain_tumbler_saves");
 #else
         if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
-            return std::filesystem::path(home) / ".local" / "share" / "psycoopdx" / "saves";
+            return std::filesystem::path(home) / ".local" / "share" / "brain-tumbler-multiplayer" / "saves";
         }
-        return std::filesystem::path("psycoopdx_saves");
+        return std::filesystem::path("brain_tumbler_saves");
 #endif
     }
 
     static std::filesystem::path slot_path(const std::filesystem::path& dir, const std::string& raw_slot) {
         const std::string slot = sanitize_slot_id(raw_slot);
         if (slot.empty()) return {};
-        return dir / (slot + ".psycoop");
+        return dir / (slot + ".save");
     }
 
     static bool exists(const std::filesystem::path& dir, const std::string& raw_slot) {
@@ -232,8 +232,8 @@ public:
         oss << "event_count=" << ecount << "\n";
         oss << records.str();
 
-        const auto dst = dir / (slot + ".psycoop");
-        const auto tmp = dir / ("." + slot + ".psycoop.tmp");
+        const auto dst = dir / (slot + ".save");
+        const auto tmp = dir / ("." + slot + ".save.tmp");
         {
             std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
             if (!out.is_open()) return false;
