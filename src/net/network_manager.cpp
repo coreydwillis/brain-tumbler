@@ -252,6 +252,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     }
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("host_migration", host_migration_);
+    session_.global_sync_table().set("rulesPopup", rules_popup_);
+    session_.global_sync_table().set("rulesShown", std::int64_t{0});
     session_.global_sync_table().set("roomName", server_name_);
     session_.global_sync_table().set("roomPublic", public_listing_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
@@ -649,6 +651,32 @@ void CoopNetworkManager::set_host_migration(bool enabled, EngineAdapter* adapter
     }
 }
 
+bool CoopNetworkManager::rules_popup() const {
+    if (role_ == NetworkRole::Client) return global_flag(session_, "rulesPopup", false);
+    return rules_popup_;
+}
+
+void CoopNetworkManager::set_rules_popup(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    rules_popup_ = enabled;
+    session_.global_sync_table().set("rulesPopup", rules_popup_);
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(rules_popup_ ? "[psycoopdx] Players see the rules when they join or the rules change."
+                                               : "[psycoopdx] The rules pop-up is off. Players can still read them with /rules.");
+    }
+}
+
+void CoopNetworkManager::show_rules_to_everyone() {
+    if (role_ != NetworkRole::Host) return;
+    session_.global_sync_table().set("rulesShown", rules_shown() + 1);
+}
+
+std::int64_t CoopNetworkManager::rules_shown() const {
+    const auto v = session_.global_sync_table().get("rulesShown");
+    return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+}
+
 // The host says who's next, so everyone agrees when it's gone. On a LAN it also gives that player's
 // address, which the others don't know. Internet games by IP can't move, since only the old host was reachable.
 void CoopNetworkManager::choose_next_host() {
@@ -786,6 +814,7 @@ void CoopNetworkManager::adopt_host_rules() {
     flag("free_roam_override", free_roam_override_);
     flag("hub_warp_portal", hub_warp_portal_);
     host_migration_ = true;
+    rules_popup_ = global_flag(session_, "rulesPopup", rules_popup_);
     server_name_ = sanitize_printable_text(text("roomName"), 48);
     for (char& c : server_name_) if (c == '|') c = '-';
     public_listing_ = global_flag(session_, "roomPublic", false);

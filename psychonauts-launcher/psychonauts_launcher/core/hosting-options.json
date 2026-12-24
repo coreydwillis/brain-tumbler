@@ -133,6 +133,7 @@
     {"key": "unlimited_lives", "label": "Unlimited Lives", "group": "Cheats and Fixes", "help": "Nobody is thrown out of a mind for running out of lives.", "type": "switch", "normal": false},
     {"key": "unlimited_ammo", "label": "Unlimited PSI Blast and Confusion", "group": "Cheats and Fixes", "help": "Everyone's ammo refills by itself.", "type": "switch", "normal": false},
     {"key": "fix_known_bugs", "label": "Fix Known Bugs", "group": "Cheats and Fixes", "help": "Fixes mistakes in the original game.", "type": "switch", "normal": true},
+    {"key": "rules_popup", "label": "Rules Pop-Up", "group": "Host", "help": "Shows players the rules when they join, or when the mode or rules change.", "type": "switch", "normal": true},
     {"key": "host_migration", "label": "New Host When You Leave", "group": "Host", "help": "When you leave, another player becomes the host and the game goes on.", "type": "switch", "normal": true},
     {"key": "dedicated_host", "label": "Always-On Host", "group": "Host", "help": "Changes modes by itself and lets players vote for the next one.", "type": "switch", "normal": false}
   ]

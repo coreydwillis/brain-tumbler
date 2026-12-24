@@ -164,6 +164,8 @@ struct QuickMenuOverlayState {
     // Draws the menu at the left edge without darkening the screen, so the 3D character the game
     // shows in the middle stays in view beside it. Used by Choose a Character.
     bool dock_left = false;
+    // A card to read while playing, such as the rules pop-up. It's only as wide as its text needs.
+    bool notice = false;
     // The pages Left and Right move between, drawn as a row of tabs under the title
     std::vector<std::string> tabs;
     int tab_index = 0;
@@ -190,7 +192,7 @@ struct QuickMenuOverlayState {
                footer_hint == o.footer_hint &&
                selected_index == o.selected_index && show_row_numbers == o.show_row_numbers &&
                items == o.items && shortcuts == o.shortcuts &&
-               section_breaks == o.section_breaks && dock_left == o.dock_left &&
+               section_breaks == o.section_breaks && dock_left == o.dock_left && notice == o.notice &&
                tabs == o.tabs && tab_index == o.tab_index && steady == o.steady &&
                emote_wheel == o.emote_wheel;
     }

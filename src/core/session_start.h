@@ -37,6 +37,7 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.net.configure_hud_prefs(cfg.show_radar, cfg.compact_hud);
     s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
     s.net.configure_host_migration(cfg.host_migration);
+    s.net.configure_rules_popup(cfg.rules_popup);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
 

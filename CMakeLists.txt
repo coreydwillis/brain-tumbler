@@ -217,6 +217,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_party_modes PRIVATE psycoopdx_core)
     add_test(NAME test_party_modes COMMAND test_party_modes)
 
+    add_executable(test_game_rules tests/test_game_rules.cpp)
+    target_link_libraries(test_game_rules PRIVATE psycoopdx_core psycoopdx_lua54)
+    add_test(NAME test_game_rules COMMAND test_game_rules)
+
     add_executable(test_host_migration tests/test_host_migration.cpp)
     target_link_libraries(test_host_migration PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_host_migration COMMAND test_host_migration)
@@ -282,6 +286,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_security
         test_dedicated_server
         test_hosting_file
+        test_game_rules
         test_discord_presence
         test_lua_mod_host
         test_decomp_adapter
