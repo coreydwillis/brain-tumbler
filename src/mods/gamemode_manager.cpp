@@ -4450,7 +4450,7 @@ void GameModeManager::take_over(CoopNetworkManager& net, EngineAdapter* adapter)
         if (net.friendly_fire() != base.friendly_fire) net.set_friendly_fire(base.friendly_fire, adapter);
         if (net.one_hit_ko() != base.one_hit_ko) net.set_one_hit_ko(base.one_hit_ko, adapter);
     }
-    for (const char* key : {"chaosMutator", "chaosVoteOptions", "roundHighlights"}) g.set(key, std::string());
+    for (const char* key : {"chaosMutator", "chaosVoteOptions", "roundHighlights", "playlistMode"}) g.set(key, std::string());
     g.set("chaosVote", false);
 
     mode_ = mode_from_name(id).value_or(GameMode::FreeRoam);   // so set_mode doesn't change the rules for a new mode
