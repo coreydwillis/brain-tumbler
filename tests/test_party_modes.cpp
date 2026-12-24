@@ -1991,6 +1991,50 @@ void test_starts_and_breaks(Lobby& lobby) {
     lobby.spread_out();
 }
 
+// The Party Playlist gets going from Hangout, leaves a story alone, and doesn't get stuck on a boss
+void test_playlist_flow() {
+    Lobby lobby;
+    auto& host = lobby.net[0];
+    lobby.run(12);
+    const auto wait = [&](GameModeManager& gm, int sec) { for (int i = 0; i < sec; ++i) gm.tick(host, 1.0f, nullptr); };
+    {
+        GameModeManager gm;
+        gm.set_mode(host, GameMode::Coop);
+        gm.handle_chat_command(host, nullptr, "/playlist on");
+        wait(gm, 30);
+        REQUIRE(gm.current_mode(host) == GameMode::Coop);
+        gm.handle_chat_command(host, nullptr, "/mode hangout");
+        wait(gm, 30);
+        REQUIRE(gm.current_mode(host) == GameMode::FreeRoam);   // the host went back there to take a break
+        gm.handle_chat_command(host, nullptr, "/playlist off");
+        gm.handle_chat_command(host, nullptr, "/playlist on");
+        wait(gm, 5);
+        REQUIRE(gm.current_mode(host) == GameMode::FreeRoam);
+        gm.handle_chat_command(host, nullptr, "/playlist off");
+        wait(gm, 30);
+        REQUIRE(gm.current_mode(host) == GameMode::FreeRoam);
+        gm.handle_chat_command(host, nullptr, "/playlist on");
+        wait(gm, 12);
+        REQUIRE(gm.current_mode(host) != GameMode::FreeRoam && gm.round_in_progress(host));
+        gm.stop_round(host, nullptr);
+    }
+    {
+        GameModeManager gm;
+        gm.set_mode(host, GameMode::BossRush);
+        gm.handle_chat_command(host, nullptr, "/playlist on");
+        wait(gm, 12);
+        REQUIRE(gm.round_in_progress(host) && lobby.text("gamemode") == "boss_rush");
+        REQUIRE(lobby.global("bossStage") == 1 && lobby.global("bossStageTotal") == 1);
+        wait(gm, 580);
+        REQUIRE(gm.round_in_progress(host));
+        wait(gm, 20);
+        REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "NO ONE");
+        wait(gm, 60);
+        REQUIRE(gm.current_mode(host) != GameMode::BossRush && gm.round_in_progress(host));
+        gm.stop_round(host, nullptr);
+    }
+}
+
 // Modes with a shared start count down once, when everyone has loaded, however the round was started
 void test_one_countdown() {
     Lobby lobby;
@@ -2224,6 +2268,7 @@ int main() {
     test_knockout_credit(lobby);
     test_leaving_the_arena(lobby);
     test_starts_and_breaks(lobby);
+    test_playlist_flow();
     test_one_countdown();
     test_lava_start(lobby);
     test_knocked_down(lobby);

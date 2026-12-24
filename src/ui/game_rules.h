@@ -261,6 +261,13 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
 // how_to_play(), or the mode's one-line description when it has none, such as a mod's mode
 inline std::vector<std::string> how_to_play(const CoopNetworkManager& net, const GameModeManager& gm, const CoopConfig& cfg) {
     std::vector<std::string> out = how_to_play(cfg);
+    // The host can still start a full run by hand
+    const auto full = net.session().global_sync_table().get("bossFullRun");
+    const bool full_run = gm.round_state(net) != RoundState::Waiting && full && std::holds_alternative<bool>(*full) && std::get<bool>(*full);
+    if (cfg.gamemode == "boss_rush" && !rules_text(net, "playlistMode").empty() && !full_run) {
+        out[0] = "Beat the boss as a team.";
+        out[1] = "In the Party Playlist it's one random boss, with 10 minutes to beat it.";
+    }
     if (!out.empty()) return out;
     if (cfg.gamemode.rfind("mod_", 0) == 0) { // "Name: what to do", from the host
         const std::string brief = rules_text(net, "modeBrief");
