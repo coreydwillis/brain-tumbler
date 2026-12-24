@@ -49,7 +49,7 @@ Set your name and character (100 playable characters) at the middle door, **Prof
 ## 3. How to Host a Game
 
 1. Walk to the right door, **Host a Game**.
-2. Choose **Play Co-op** to start a co-op game right away, **Other Game Modes** to pick another mode, or **Advanced** for every setting. The modes are `Free-Roam Hangout`, `Co-op Campaign`, `Psychic Battle Royale`, `Hide & Seek`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, `Capture the Brain`, or `Scavenger Hunt`. **Start In** picks the world. In Free-Roam Hangout, people can gather, and you can switch to another mode at any time from the `F2` menu. It starts with peaceful enemies and animals, which you can change in **Rules**.
+2. Choose **Play Co-op** to pick a save slot and start or go on with a story, **Other Game Modes** to pick another mode, or **Advanced** for every setting. The modes are `Free-Roam Hangout`, `Co-op Campaign`, `Psychic Battle Royale`, `Hide & Seek`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, `Capture the Brain`, or `Scavenger Hunt`. **Start In** picks the world. In Free-Roam Hangout, people can gather, and you can switch to another mode at any time from the `F2` menu. It starts with peaceful enemies and animals, which you can change in **Rules**.
 3. Set **Who Can Join**:
    - **Anyone Online** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`, and shows it in the public list.
    - **Friends I Invite**: online with a room code, but not in the public list.
@@ -57,7 +57,7 @@ Set your name and character (100 playable characters) at the middle door, **Prof
 
    To limit who can join an online game, set a **Password**. Once you're in the game, press `F2` (`⌥2` on macOS) and pick **Invite Friends** to invite people on Discord or copy an invite.
 4. Optional: in **Advanced** > **Rules**, turn on **Always-On Host** to leave a 24/7 lobby running with auto-rotating party modes (`/playlist`) and player voting (`/vote`).
-5. Choose **Start Hosting**. In the game, `/invite` or the quick menu shows the room code to share.
+5. Choose **Start Hosting**. A co-op story [saves by itself](multiplayer-modes.md#saving-a-co-op-story). In the game, `/invite` or the quick menu shows the room code to share.
 
 You can also set up and start your room in Brain Tumbler, with **Host a Game** on its front page. See [Hosting Setups](hosting-setups.md).
 
