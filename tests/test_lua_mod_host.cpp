@@ -512,7 +512,7 @@ int main() {
                 return line.text.find("next round won't start") != std::string::npos;
             });
             assert(told == 1);
-            gm.tick(host, 11.0f, &host_ad);
+            gm.tick(host, 31.0f, &host_ad);
             assert(gm.round_state(host) == RoundState::Waiting);
 
             // The samples run a full tick without errors, and removing mods goes back to Free-Roam.

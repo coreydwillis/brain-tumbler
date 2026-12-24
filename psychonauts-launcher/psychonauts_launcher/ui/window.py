@@ -1018,7 +1018,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.connect("realize", self._on_realize)
         self._check_updates_async(manual=False)
         self._refresh_online_players()
-        self._online_timer = GLib.timeout_add_seconds(online.REFRESH_SECONDS, self._on_online_timer)
+        self._online_seconds = online.refresh_seconds(None)
+        self._online_timer = GLib.timeout_add_seconds(self._online_seconds, self._on_online_timer)
 
     def _make_binding_handler(self, action_key: str, *, gamepad: bool):
         def _handler(row: Adw.ComboRow, *_args) -> None:
@@ -1160,6 +1161,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.home_online.set_visible(players is not None)
         if players is not None:
             self.home_online.set_label(online.label(players))
+        seconds = online.refresh_seconds(players)
+        if self._online_timer and seconds != self._online_seconds:
+            GLib.source_remove(self._online_timer)
+            self._online_seconds = seconds
+            self._online_timer = GLib.timeout_add_seconds(seconds, self._on_online_timer)
         return False
 
     def _on_online_timer(self) -> bool:
@@ -1931,6 +1937,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _on_close_request(self, *_args) -> bool:
         GLib.source_remove(self._online_timer)
+        self._online_timer = 0  # an answer can still arrive
         pending = list(self._debounced_saves.items())
         self._debounced_saves.clear()
         callbacks = list(self._debounced_callbacks.values())

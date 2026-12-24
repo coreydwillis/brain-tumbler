@@ -977,8 +977,6 @@ struct WinRuntimeState {
     bool gameplay_profile_reapplied = false;
     LoadedProfileSettings profile_settings{};
     std::filesystem::path game_dir;
-    std::string configured_gamemode = "coop";
-    bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
     int menu_sound_resume_ticks = 0;
     bool prev_esc_or_j = false;
@@ -1156,7 +1154,6 @@ void tick_win32_game_frame() {
         }
     }
     s.net.tick(s.adapter, dt);
-    tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
     take_discord_join(s, write_win_log);

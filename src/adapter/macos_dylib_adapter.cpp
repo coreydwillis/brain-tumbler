@@ -781,8 +781,6 @@ struct MacRuntimeState {
     GameModeManager gamemode;
     ServerConsole console;
     DiscordPresence discord;
-    std::string configured_gamemode = "coop";
-    bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
@@ -912,7 +910,6 @@ static void tick_from_macos_loop() {
     }
     sync_macos_user_profile(s);
     s.net.tick(s.adapter, dt);
-    tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
     take_discord_join(s, write_log_line);

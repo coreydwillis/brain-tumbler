@@ -47,6 +47,8 @@ struct CoopConfig {
     std::string coop_save_slot;       // Optional Co-op multiplayer save slot ("slot1", "slot2", "slot3")
     int hide_time_sec = 20;           // Customizable Hide & Seek / Infection countdown seconds
     int round_time_sec = 180;         // Customizable competitive round length in seconds
+    int auto_start_players = 0;       // Rounds start by themselves with this many players (0 = the host starts them)
+    int round_break_sec = 30;         // Seconds between rounds (0 = the host starts each round)
     bool caught_join_seekers = true;  // Hide & Seek: caught Hiders become Seekers over time
     int initial_seekers = 1;          // Starting Seekers / Alpha Censors / IT count (1..3)
     std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
@@ -97,8 +99,8 @@ struct NumberLimit {
     int max;
 };
 
-inline const std::array<NumberLimit, 11>& number_limits() {
-    static constexpr std::array<NumberLimit, 11> kLimits = {{
+inline const std::array<NumberLimit, 13>& number_limits() {
+    static constexpr std::array<NumberLimit, 13> kLimits = {{
         {&CoopConfig::enemy_damage_pct, 0, 400},
         {&CoopConfig::enemy_health_pct, 50, 500},
         {&CoopConfig::enemy_speed_pct, 50, 250},
@@ -107,6 +109,8 @@ inline const std::array<NumberLimit, 11>& number_limits() {
         {&CoopConfig::player_scale_pct, 50, 175},
         {&CoopConfig::hide_time_sec, 5, 120},
         {&CoopConfig::round_time_sec, 30, 1800},
+        {&CoopConfig::auto_start_players, 0, 16},
+        {&CoopConfig::round_break_sec, 0, 120},
         {&CoopConfig::initial_seekers, 1, 3},
         {&CoopConfig::tag_shield_sec, 0, 15},
         {&CoopConfig::score_goal, 10, 5000},
@@ -168,6 +172,8 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "coop_save_slot" || key == "save_slot") cfg.coop_save_slot = val;
     else if (key == "hide_time" || key == "hide_time_sec") cfg.hide_time_sec = std::atoi(val.c_str());
     else if (key == "round_time" || key == "round_time_sec") cfg.round_time_sec = std::atoi(val.c_str());
+    else if (key == "auto_start_players") cfg.auto_start_players = std::atoi(val.c_str());
+    else if (key == "round_break_sec") cfg.round_break_sec = std::atoi(val.c_str());
     else if (key == "caught_join_seekers") cfg.caught_join_seekers = parse_bool_str(val, cfg.caught_join_seekers);
     else if (key == "initial_seekers") cfg.initial_seekers = std::atoi(val.c_str());
     else if (key == "seeker_start_map" || key == "seeker_map") cfg.seeker_start_map = val;
@@ -388,6 +394,8 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_SAVE_SLOT")) cfg.coop_save_slot = v;
     if (const char* v = std::getenv("PSYCOOP_HIDE_TIME")) cfg.hide_time_sec = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_ROUND_TIME")) cfg.round_time_sec = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_AUTO_START_PLAYERS")) cfg.auto_start_players = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_ROUND_BREAK")) cfg.round_break_sec = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_CAUGHT_SEEKERS")) cfg.caught_join_seekers = parse_bool_str(v, cfg.caught_join_seekers);
     if (const char* v = std::getenv("PSYCOOP_INITIAL_SEEKERS")) cfg.initial_seekers = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_SEEKER_MAP")) cfg.seeker_start_map = v;
