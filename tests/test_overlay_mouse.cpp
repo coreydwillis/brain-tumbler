@@ -173,9 +173,18 @@ void test_macos() {
     PSY_CHECK(!filter_ns_event(ns_keys_mouse, 12, 0, 0, false, false, 0, false, false));
     auto snap3 = ns_keys_mouse.take_ns_keys();
     PSY_CHECK(snap3.down[0x7D] && !snap3.shift && !snap3.option);
+    // Fast chord tap (Option+2 pressed and released, then Option released before flush) keeps Option latched
+    PSY_CHECK(filter_ns_event(ns_keys_mouse, 10, 0, 0, false, false, 0x13, false, true)); // 2 + Option
+    PSY_CHECK(!filter_ns_event(ns_keys_mouse, 11, 0, 0, false, false, 0x13, false, true));
+    PSY_CHECK(!filter_ns_event(ns_keys_mouse, 12, 0, 0, false, false, 0, false, false)); // Option released
+    auto snap_chord = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(snap_chord.down[0x13] && snap_chord.option);
+    auto snap_after_chord = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(!snap_after_chord.down[0x13] && !snap_after_chord.option);
+    // clear_ns_keys() immediately drops recent_input too so deactivation does not linger
     ns_keys_mouse.clear_ns_keys();
     auto snap4 = ns_keys_mouse.take_ns_keys();
-    PSY_CHECK(!snap4.down[0x7D]);
+    PSY_CHECK(!snap4.down[0x7D] && !snap4.recent_input);
 }
 
 void test_never_stuck() {

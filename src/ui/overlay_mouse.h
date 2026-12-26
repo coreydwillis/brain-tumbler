@@ -88,10 +88,14 @@ public:
         }
     }
 
-    void record_ns_modifiers(bool shift, bool option) {
+    void record_ns_modifiers(bool shift, bool option, bool latch = false) {
         note_ns_input();
         ns_shift_.store(shift, std::memory_order_relaxed);
         ns_option_.store(option, std::memory_order_relaxed);
+        if (latch) {
+            if (shift) ns_shift_latched_.store(true, std::memory_order_relaxed);
+            if (option) ns_option_latched_.store(true, std::memory_order_relaxed);
+        }
     }
 
     void clear_ns_keys() {
@@ -99,6 +103,9 @@ public:
         for (auto& k : ns_pressed_keys_) k.store(false, std::memory_order_relaxed);
         ns_shift_.store(false, std::memory_order_relaxed);
         ns_option_.store(false, std::memory_order_relaxed);
+        ns_shift_latched_.store(false, std::memory_order_relaxed);
+        ns_option_latched_.store(false, std::memory_order_relaxed);
+        last_ns_input_ms_.store(0, std::memory_order_relaxed);
     }
 
     MacKeySnapshot take_ns_keys() {
@@ -110,8 +117,10 @@ public:
             snap.down[i] = held || tapped;
             if (snap.down[i]) any_down = true;
         }
-        snap.shift = ns_shift_.load(std::memory_order_relaxed);
-        snap.option = ns_option_.load(std::memory_order_relaxed);
+        const bool shift_latched = ns_shift_latched_.exchange(false, std::memory_order_relaxed);
+        const bool opt_latched = ns_option_latched_.exchange(false, std::memory_order_relaxed);
+        snap.shift = ns_shift_.load(std::memory_order_relaxed) || shift_latched;
+        snap.option = ns_option_.load(std::memory_order_relaxed) || opt_latched;
         const std::int64_t last_ms = last_ns_input_ms_.load(std::memory_order_relaxed);
         snap.recent_input = any_down || (last_ms > 0 && (now_ms() - last_ms) < 5000);
         return snap;
@@ -167,6 +176,8 @@ private:
     std::array<std::atomic<bool>, 256> ns_pressed_keys_{};
     std::atomic<bool> ns_shift_{false};
     std::atomic<bool> ns_option_{false};
+    std::atomic<bool> ns_shift_latched_{false};
+    std::atomic<bool> ns_option_latched_{false};
     std::atomic<std::int64_t> last_ns_input_ms_{0};
 };
 
@@ -307,7 +318,7 @@ inline bool filter_ns_event(OverlayMouse& mouse, std::uint64_t type, double dx, 
         return hide;
     case 10:
         mouse.record_ns_key(key, true);
-        mouse.record_ns_modifiers(shift_held, option_held);
+        mouse.record_ns_modifiers(shift_held, option_held, true);
         return mouse.key_down(key, hide && !command_held, repeat);
     case 11:
         mouse.record_ns_key(key, false);
