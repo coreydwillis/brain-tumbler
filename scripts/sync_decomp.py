@@ -60,7 +60,7 @@ def update_recomp_pins(new_sha: str, root: Path = REPO_ROOT) -> list[str]:
     """Updates all launcher recomp pin constants to new_sha and returns modified paths."""
     if not SHA_RE.match(new_sha):
         raise ValueError(f"Invalid 40-char commit SHA: {new_sha!r}")
-    changed: list[str] = []
+    pending: list[tuple[str, Path, str]] = []
     for rel_path, pattern in RECOMP_PIN_TARGETS:
         path = root / rel_path
         text = path.read_text(encoding="utf-8")
@@ -68,9 +68,10 @@ def update_recomp_pins(new_sha: str, root: Path = REPO_ROOT) -> list[str]:
         if count != 1:
             raise ValueError(f"Expected 1 pinned decomp commit in {rel_path}, found {count}")
         if updated != text:
-            path.write_text(updated, encoding="utf-8")
-            changed.append(rel_path)
-    return changed
+            pending.append((rel_path, path, updated))
+    for _, path, updated in pending:
+        path.write_text(updated, encoding="utf-8")
+    return [rel_path for rel_path, _, _ in pending]
 
 
 def check_recomp_pins(root: Path = REPO_ROOT) -> tuple[bool, str]:

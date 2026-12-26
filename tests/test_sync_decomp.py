@@ -74,6 +74,26 @@ class SyncDecompPinTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             save_mock.assert_not_called()
 
+    def test_update_recomp_pins_is_atomic_on_validation_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel_path, _ in sync_decomp.RECOMP_PIN_TARGETS:
+                dst = root / rel_path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / rel_path, dst)
+
+            original_first = (root / sync_decomp.RECOMP_PIN_TARGETS[0][0]).read_text(encoding="utf-8")
+            last_path = root / sync_decomp.RECOMP_PIN_TARGETS[-1][0]
+            last_path.write_text("// no pin declaration here\n", encoding="utf-8")
+
+            with self.assertRaises(ValueError):
+                sync_decomp.update_recomp_pins("3" * 40, root)
+
+            self.assertEqual(
+                (root / sync_decomp.RECOMP_PIN_TARGETS[0][0]).read_text(encoding="utf-8"),
+                original_first,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
