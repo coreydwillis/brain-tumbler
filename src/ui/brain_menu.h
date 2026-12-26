@@ -363,9 +363,22 @@ public:
             // Keep the hold through a load that hasn't named its level yet
             if (offline) net.hold_world_entry(true);
             else if (!level.empty()) net.hold_world_entry(false);
+            // Fresh installs with 0 saved profiles bypass STMU and boot straight into CABU.
+            // Pull the player to the multiplayer Brain Menu so Host/Join doors are reachable.
+            if (stmu_warp_cooldown_sec_ > 0.0f) {
+                stmu_warp_cooldown_sec_ = std::max(0.0f, stmu_warp_cooldown_sec_ - dt);
+            }
+            if (offline && !was_in_world_ && !seen_stmu_ && !level.empty() &&
+                level != "INIT" && level != "MENU" && level != "ST00" &&
+                stmu_warp_cooldown_sec_ <= 0.0f) {
+                stmu_warp_cooldown_sec_ = 2.0f;
+                adapter.warp_to_level("STMU");
+            }
             prev_ = keys;
             return;
         }
+        seen_stmu_ = true;
+        stmu_warp_cooldown_sec_ = 0.0f;
 
         // Back on the brain after playing: the player quit to the main menu, so leave the session here
         // instead of loading back into it. Join, Character and Host work again straight away.
@@ -2333,6 +2346,8 @@ private:
     int selected_ = 0;
     bool online_ = false;
     bool was_in_world_ = false; // in a session's level since the brain was last shown
+    bool seen_stmu_ = false;    // reached STMU at least once in this run
+    float stmu_warp_cooldown_sec_ = 0.0f;
     std::function<void()> on_leave_session_;
     bool public_ = true;
     bool release_keys_ = false;
