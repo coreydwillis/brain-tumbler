@@ -64,8 +64,66 @@ public:
         focused_.store(false, std::memory_order_relaxed);
         held_.store(false, std::memory_order_relaxed);
         hidden_keys_.fill(false);
+        clear_ns_keys();
         // Not capturing(): the wheel is still open if the game has only stopped drawing.
         if (capturing_.load(std::memory_order_acquire)) lost_focus_.store(true, std::memory_order_relaxed);
+    }
+
+    struct MacKeySnapshot {
+        std::array<bool, 256> down{};
+        bool shift = false;
+        bool option = false;
+        bool recent_input = false;
+    };
+
+    void note_ns_input() {
+        last_ns_input_ms_.store(now_ms(), std::memory_order_relaxed);
+    }
+
+    void record_ns_key(std::size_t key, bool down) {
+        note_ns_input();
+        if (key < ns_down_keys_.size()) {
+            ns_down_keys_[key].store(down, std::memory_order_relaxed);
+            if (down) ns_pressed_keys_[key].store(true, std::memory_order_relaxed);
+        }
+    }
+
+    void record_ns_modifiers(bool shift, bool option, bool latch = false) {
+        note_ns_input();
+        ns_shift_.store(shift, std::memory_order_relaxed);
+        ns_option_.store(option, std::memory_order_relaxed);
+        if (latch) {
+            if (shift) ns_shift_latched_.store(true, std::memory_order_relaxed);
+            if (option) ns_option_latched_.store(true, std::memory_order_relaxed);
+        }
+    }
+
+    void clear_ns_keys() {
+        for (auto& k : ns_down_keys_) k.store(false, std::memory_order_relaxed);
+        for (auto& k : ns_pressed_keys_) k.store(false, std::memory_order_relaxed);
+        ns_shift_.store(false, std::memory_order_relaxed);
+        ns_option_.store(false, std::memory_order_relaxed);
+        ns_shift_latched_.store(false, std::memory_order_relaxed);
+        ns_option_latched_.store(false, std::memory_order_relaxed);
+        last_ns_input_ms_.store(0, std::memory_order_relaxed);
+    }
+
+    MacKeySnapshot take_ns_keys() {
+        MacKeySnapshot snap{};
+        bool any_down = false;
+        for (std::size_t i = 0; i < snap.down.size(); ++i) {
+            const bool held = ns_down_keys_[i].load(std::memory_order_relaxed);
+            const bool tapped = ns_pressed_keys_[i].exchange(false, std::memory_order_relaxed);
+            snap.down[i] = held || tapped;
+            if (snap.down[i]) any_down = true;
+        }
+        const bool shift_latched = ns_shift_latched_.exchange(false, std::memory_order_relaxed);
+        const bool opt_latched = ns_option_latched_.exchange(false, std::memory_order_relaxed);
+        snap.shift = ns_shift_.load(std::memory_order_relaxed) || shift_latched;
+        snap.option = ns_option_.load(std::memory_order_relaxed) || opt_latched;
+        const std::int64_t last_ms = last_ns_input_ms_.load(std::memory_order_relaxed);
+        snap.recent_input = any_down || (last_ms > 0 && (now_ms() - last_ms) < 5000);
+        return snap;
     }
 
     void focus_gained() { focused_.store(true, std::memory_order_relaxed); }
@@ -114,6 +172,13 @@ private:
     std::atomic<int> scroll_{0};
     std::atomic<bool> held_{false};
     std::array<bool, 512> hidden_keys_{}; // more than SDL 1.2 or macOS has
+    std::array<std::atomic<bool>, 256> ns_down_keys_{};
+    std::array<std::atomic<bool>, 256> ns_pressed_keys_{};
+    std::atomic<bool> ns_shift_{false};
+    std::atomic<bool> ns_option_{false};
+    std::atomic<bool> ns_shift_latched_{false};
+    std::atomic<bool> ns_option_latched_{false};
+    std::atomic<std::int64_t> last_ns_input_ms_{0};
 };
 
 inline OverlayMouse& overlay_mouse() {
@@ -237,20 +302,32 @@ inline bool filter_sdl12_event(OverlayMouse& mouse, const std::uint8_t* event) {
 
 // macOS: the same for one NSEvent, by its type. Command shortcuts always go through.
 inline bool filter_ns_event(OverlayMouse& mouse, std::uint64_t type, double dx, double dy, bool command_held,
-                            bool repeat, std::size_t key = 0) {
+                            bool repeat, std::size_t key = 0, bool shift_held = false, bool option_held = false) {
     const bool hide = mouse.capturing();
     switch (type) {
-    case 1: mouse.left_button(true); return hide;   // left down
-    case 2: mouse.left_button(false); return false; // left up
-    case 3: mouse.right_button(true); return hide;  // right down
+    case 1: mouse.note_ns_input(); mouse.left_button(true); return hide;   // left down
+    case 2: mouse.note_ns_input(); mouse.left_button(false); return false; // left up
+    case 3: mouse.note_ns_input(); mouse.right_button(true); return hide;  // right down
     case 5: case 6: case 7: case 27:                // moved, or dragged with any button
+        mouse.note_ns_input();
         mouse.move(static_cast<int>(std::lround(dx)), static_cast<int>(std::lround(dy)));
         return hide;
     case 22: // scroll wheel, with the distance in dy. Trackpads send many small ones.
+        mouse.note_ns_input();
         if (dy >= 0.5 || dy <= -0.5) mouse.scroll(dy > 0 ? -1 : 1);
         return hide;
-    case 10: return mouse.key_down(key, hide && !command_held, repeat);
-    case 11: mouse.key_up(key); return false;
+    case 10:
+        mouse.record_ns_key(key, true);
+        mouse.record_ns_modifiers(shift_held, option_held, true);
+        return mouse.key_down(key, hide && !command_held, repeat);
+    case 11:
+        mouse.record_ns_key(key, false);
+        mouse.record_ns_modifiers(shift_held, option_held);
+        mouse.key_up(key);
+        return false;
+    case 12: // NSEventTypeFlagsChanged
+        mouse.record_ns_modifiers(shift_held, option_held);
+        return false;
     default: return false;
     }
 }

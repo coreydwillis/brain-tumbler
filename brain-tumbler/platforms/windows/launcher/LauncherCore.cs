@@ -505,7 +505,8 @@ namespace BrainTumbler
                         var name = Path.GetFileName(ini);
                         if (name.Equals("DisplaySettings.ini", StringComparison.OrdinalIgnoreCase) ||
                             name.Equals("psygraphics.ini", StringComparison.OrdinalIgnoreCase) ||
-                            name.Equals("psycontroller.ini", StringComparison.OrdinalIgnoreCase))
+                            name.Equals("psycontroller.ini", StringComparison.OrdinalIgnoreCase) ||
+                            name.Equals("savegameprefs.ini", StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (seen.Add(Path.GetFullPath(ini)))
                             result.Add(ini);

@@ -90,6 +90,19 @@ enum BrainTumblerMultiplayerMain {
             alert("Couldn't start Psychonauts", error.localizedDescription)
             exit(1)
         case .success(let gameProcess):
+            // Bring the spawned Psychonauts process to the front once it registers with macOS,
+            // so Brain Tumbler doesn't stay active behind its fullscreen/windowed OpenGL view.
+            let gamePid = gameProcess.processIdentifier
+            DispatchQueue.global(qos: .userInitiated).async {
+                for _ in 0..<25 {
+                    guard gameProcess.isRunning else { break }
+                    if let running = NSRunningApplication(processIdentifier: gamePid),
+                       running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps]) {
+                        break
+                    }
+                    Thread.sleep(forTimeInterval: 0.2)
+                }
+            }
             // Keep this accessory starter alive until Psychonauts exits. Under LaunchServices,
             // exiting immediately causes launchd to SIGKILL child processes in this app's job.
             catcher.onLiveLink = { liveLink in
