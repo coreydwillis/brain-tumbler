@@ -1,11 +1,19 @@
 {
   "watch_paths": [
+    "recomp/",
     "src/game/",
+    "src/game_extra/",
     "src/lua/",
+    "engine/",
     "tools/",
     "README.md"
   ],
   "wishlist_keywords": [
+    "recomp",
+    "shader",
+    "vulkan",
+    "metal",
+    "sdl",
     "entity",
     "spawn",
     "player",
