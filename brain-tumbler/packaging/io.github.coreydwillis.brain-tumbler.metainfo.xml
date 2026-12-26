@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.2" date="2026-12-26">
+      <description>
+        <p>Fixes multiplayer menu routing on fresh installs with no saved profiles, stops the Windows launcher from modifying savegameprefs.ini, and fixes macOS multiplayer overlay navigation and selection input.</p>
+      </description>
+    </release>
     <release version="2.1.1" date="2026-12-26">
       <description>
         <p>Keeps co-op players together through the story, adds a cutscene model choice, lets you play leftover levels from your own PS2 disc, removes persistent green rings under other players, sets recommended FOV to 90, and fixes the Windows GOG elevation error.</p>

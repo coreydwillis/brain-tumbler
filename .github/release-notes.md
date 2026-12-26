@@ -1,16 +1,12 @@
-This release keeps co-op players together through the story, lets you pick your cutscene model, adds support for playing leftover levels from your own PS2 disc, fixes persistent green rings under other players, sets recommended camera FOV to 90, and fixes the Windows elevation error on GOG installs.
+This release fixes multiplayer menu routing on fresh installs with no saved profiles, protects `savegameprefs.ini` on Windows, and fixes macOS multiplayer overlay input.
 
 You need your own copy of Psychonauts from GOG or Steam.
 
 ## What's new
 
-- **Shared co-op story flow.** Play Co-op starts cleanly with the opening movie, Kids' Cabins, normal equipment, and story scenes enabled. The host leads area travel so the party stays together through the campaign, while Free-Roam Hangout and party modes keep independent travel.
-- **Cutscene model choice.** Players can choose which character model appears in cutscenes.
-- **Leftover PS2 levels.** Extract and play leftover levels directly from your own PS2 disc.
-- **Fixed persistent green rings.** Removed the continuous ring emitter that stayed stuck under remote players during levitation, telekinesis, and clairvoyance, while keeping the rolling ball mesh, power auras, and one-shot double-jump bounce/pop.
-- **Fixed Windows elevation error on GOG installs (#272).** Brain Tumbler now launches `Psychonauts.exe` with `RunAsInvoker` in both Single Player and Multiplayer so Windows overrides the `RUNASADMIN` registry layer written by GOG's offline installer.
-- **Recommended camera FOV set to 90.** Updated recommended Enhanced Graphics defaults across Windows, macOS, and Linux from 115 degrees to 90 degrees.
-- **Cleaner Settings menu.** Shortened and tightened the Settings menu across platforms.
+- **Fixed fresh-install Multiplayer Brain Menu routing (#274).** On fresh installs with no saved profiles (where the base game normally skips the Main Menu Brain and boots straight into the opening cutscene and Whispering Rock), Multiplayer now warps directly back to the Main Menu Brain so you can host or join immediately.
+- **Protected `savegameprefs.ini` on Windows (#274).** Excluded `WorkResource\SAVEDGAMES\savegameprefs.ini` from Windows profile INI patching, matching Linux and macOS.
+- **Fixed macOS multiplayer overlay input (#274).** Tracked macOS keyboard events and modifier flags directly from `NSEvent` in-process (no Input Monitoring permission needed) and activated the spawned `Psychonauts` process on launch so keyboard, mouse, and controller navigation all work reliably in the overlay.
 
 ## Install
 
