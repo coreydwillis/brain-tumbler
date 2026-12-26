@@ -14,6 +14,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -24,6 +25,63 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 LOCK_PATH = REPO_ROOT / "upstream" / "decomp.lock.json"
 MANIFEST_PATH = REPO_ROOT / "upstream" / "sync_manifest.json"
 COMPARE_FILE_LIMIT = 300  # GitHub leaves out changed files past this many
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+# Launcher files that pin the coreydwillis/psychonauts-decomp recomp revision.
+RECOMP_PIN_TARGETS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "brain-tumbler/brain_tumbler/core/recomp.py",
+        re.compile(r'(PINNED_DECOMP_COMMIT\s*=\s*")([0-9a-f]{40})(")'),
+    ),
+    (
+        "brain-tumbler/platforms/macos/Sources/RecompEngine.swift",
+        re.compile(r'(static let pinnedDecompCommit\s*=\s*")([0-9a-f]{40})(")'),
+    ),
+    (
+        "platforms/macos/Sources/LauncherCore/RecompEngine.swift",
+        re.compile(r'(public static let pinnedDecompCommit\s*=\s*")([0-9a-f]{40})(")'),
+    ),
+)
+
+
+def read_recomp_pins(root: Path = REPO_ROOT) -> dict[str, str]:
+    """Reads the pinned psychonauts-decomp commit from every launcher target."""
+    pins: dict[str, str] = {}
+    for rel_path, pattern in RECOMP_PIN_TARGETS:
+        text = (root / rel_path).read_text(encoding="utf-8")
+        matches = pattern.findall(text)
+        if len(matches) != 1:
+            raise ValueError(f"Expected 1 pinned decomp commit in {rel_path}, found {len(matches)}")
+        pins[rel_path] = matches[0][1]
+    return pins
+
+
+def update_recomp_pins(new_sha: str, root: Path = REPO_ROOT) -> list[str]:
+    """Updates all launcher recomp pin constants to new_sha and returns modified paths."""
+    if not SHA_RE.match(new_sha):
+        raise ValueError(f"Invalid 40-char commit SHA: {new_sha!r}")
+    changed: list[str] = []
+    for rel_path, pattern in RECOMP_PIN_TARGETS:
+        path = root / rel_path
+        text = path.read_text(encoding="utf-8")
+        updated, count = pattern.subn(rf"\g<1>{new_sha}\g<3>", text)
+        if count != 1:
+            raise ValueError(f"Expected 1 pinned decomp commit in {rel_path}, found {count}")
+        if updated != text:
+            path.write_text(updated, encoding="utf-8")
+            changed.append(rel_path)
+    return changed
+
+
+def check_recomp_pins(root: Path = REPO_ROOT) -> tuple[bool, str]:
+    """Verifies all launcher recomp pins exist and agree on the same commit."""
+    pins = read_recomp_pins(root)
+    unique = set(pins.values())
+    if len(unique) != 1:
+        details = ", ".join(f"{path}={sha[:10]}" for path, sha in pins.items())
+        return False, f"Launcher recomp pins disagree: {details}"
+    sha = next(iter(unique))
+    return True, f"All {len(pins)} launcher recomp pins match ({sha[:10]})."
 
 
 def github_get(url: str) -> Any:
@@ -79,8 +137,8 @@ def matching_keywords(text: str, keywords: list[str]) -> list[str]:
 
 def check_repo(
     entry: dict[str, Any], watch_paths: list[str], keywords: list[str], now_utc: str, seen: set[str]
-) -> tuple[str, list[str]]:
-    """Returns a repo's latest commit and its report, which is empty when nothing is new.
+) -> tuple[str, list[str], bool]:
+    """Returns a repo's latest commit, report lines (empty if unchanged), and whether `recomp/` changed.
 
     Commits in `seen` were reported for another repo earlier in this run, so they aren't repeated.
     """
@@ -93,7 +151,7 @@ def check_repo(
 
     if pinned_sha == latest_sha and pinned_sha != "":
         print(f"Up to date with {repo}@{latest_sha[:10]}.")
-        return latest_sha, []
+        return latest_sha, [], False
 
     lines: list[str] = [
         f"# Upstream Decomp Sync Report (`{repo}`)",
@@ -110,6 +168,7 @@ def check_repo(
     relevant_commits: list[str] = []
     relevant_files: list[str] = []
     wishlist_hits: dict[str, set[str]] = {}
+    recomp_changed = False
 
     if pinned_sha:
         compare_url = f"https://api.github.com/repos/{repo}/compare/{pinned_sha}...{latest_sha}?per_page=100"
@@ -140,6 +199,8 @@ def check_repo(
 
         for f in files:
             fname = f["filename"]
+            if fname.startswith("recomp/"):
+                recomp_changed = True
             if matches_watch_paths(fname, watch_paths):
                 status = f.get("status", "modified")
                 counts = f", +{f['additions']}/-{f['deletions']}" if "additions" in f else ""
@@ -179,15 +240,30 @@ def check_repo(
     lines.append("## Recent Commits")
     lines.extend(relevant_commits[-40:] if relevant_commits else ["- No commits found."])
     lines.append("")
-    return latest_sha, lines
+    return latest_sha, lines, recomp_changed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check the psychonauts-decomp repos for updates.")
     parser.add_argument("--check", action="store_true", help="Check for updates and print report.")
     parser.add_argument("--update-lock", action="store_true", help="Update upstream/decomp.lock.json to latest HEAD.")
+    parser.add_argument(
+        "--update-recomp-pins",
+        action="store_true",
+        help="Bump launcher recomp pins when a sync_recomp_pins repo updates files under recomp/.",
+    )
+    parser.add_argument(
+        "--check-recomp-pins",
+        action="store_true",
+        help="Verify all launcher recomp pin constants match each other.",
+    )
     parser.add_argument("--report-out", type=Path, help="Optional path to write Markdown report.")
     args = parser.parse_args()
+
+    if args.check_recomp_pins:
+        ok, message = check_recomp_pins()
+        print(message, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
 
     lock = load_json(LOCK_PATH)
     manifest = load_json(MANIFEST_PATH)
@@ -197,9 +273,10 @@ def main() -> int:
 
     lines: list[str] = []
     seen: set[str] = set()
+    pin_bump_sha: str | None = None
     for entry in lock["repos"]:
         try:
-            latest_sha, report_lines = check_repo(entry, watch_paths, keywords, now_utc, seen)
+            latest_sha, report_lines, recomp_changed = check_repo(entry, watch_paths, keywords, now_utc, seen)
         except urllib.error.URLError as exc:
             print(f"Error querying GitHub API for {entry['repo']}: {exc}", file=sys.stderr)
             return 1
@@ -207,9 +284,20 @@ def main() -> int:
             lines.extend(report_lines)
             entry["pinned_sha"] = latest_sha
             entry["last_checked_utc"] = now_utc
+            if entry.get("sync_recomp_pins") and recomp_changed:
+                pin_bump_sha = latest_sha
 
     if not lines:
         return 0
+
+    if args.update_recomp_pins and pin_bump_sha:
+        bumped = update_recomp_pins(pin_bump_sha)
+        if bumped:
+            lines.append("## Launcher Recomp Pin Updates")
+            lines.append(f"Bumped pinned `recomp` commit to `{pin_bump_sha}` (files under `recomp/` changed):")
+            for path in bumped:
+                lines.append(f"- `{path}`")
+            lines.append("")
 
     report = "\n".join(lines)
     print(report)
