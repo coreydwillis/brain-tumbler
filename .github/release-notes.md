@@ -1,12 +1,13 @@
-This release fixes multiplayer menu routing on fresh installs with no saved profiles, protects `savegameprefs.ini` on Windows, and fixes macOS multiplayer overlay input.
+This release updates the Linux and macOS Recomp builds to the latest `psychonauts-decomp` `recomp` branch with SDL3 gamepad support, rumble, background shader compilation, and launcher display and texture filtering hooks.
 
 You need your own copy of Psychonauts from GOG or Steam.
 
 ## What's new
 
-- **Fixed fresh-install Multiplayer Brain Menu routing (#274).** On fresh installs with no saved profiles (where the base game normally skips the Main Menu Brain and boots straight into the opening cutscene and Whispering Rock), Multiplayer now warps directly back to the Main Menu Brain so you can host or join immediately.
-- **Protected `savegameprefs.ini` on Windows (#274).** Excluded `WorkResource\SAVEDGAMES\savegameprefs.ini` from Windows profile INI patching, matching Linux and macOS.
-- **Fixed macOS multiplayer overlay input (#274).** Tracked macOS keyboard events and modifier flags directly from `NSEvent` in-process (no Input Monitoring permission needed) and activated the spawned `Psychonauts` process on launch so keyboard, mouse, and controller navigation all work reliably in the overlay.
+- **Updated Linux and macOS Recomp builds (#276).** Moved all launcher and CI pins from old pre-fork commits to the latest `coreydwillis/psychonauts-decomp` `recomp` branch (`52dd4253`), bringing async background shader and pipeline compilation plus prewarming in the SDL3 Metal and Vulkan renderer.
+- **SDL3 gamepad and rumble support on Recomp (#198).** Wired `SDL_Gamepad` events and `SDL_RumbleGamepad` into the Recomp runtime's `XInputGetState` and `XInputSetState` shims.
+- **Recomp display and texture filtering hooks (#198).** The Recomp runtime now honors Brain Tumbler's Fullscreen (`PSY_RECOMP_FULLSCREEN`), VSync (`PSY_RECOMP_VSYNC`), Anisotropic Filtering (`PSY_GFX_AF`), Trilinear Filtering (`PSY_GFX_TRILINEAR`), and Texture Sharpness (`PSY_GFX_MIP_BIAS`) settings.
+- **Automated Recomp pin tracking (#276).** Updated `scripts/sync_decomp.py` and the weekly watcher to track `coreydwillis/psychonauts-decomp` on `recomp` and keep all Linux and macOS launcher pins in sync when `recomp/` changes.
 
 ## Install
 

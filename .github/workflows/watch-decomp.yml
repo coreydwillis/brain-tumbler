@@ -26,12 +26,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python3 scripts/sync_decomp.py --update-lock --report-out /tmp/decomp_report.md
+          python3 scripts/sync_decomp.py --update-lock --update-recomp-pins --report-out /tmp/decomp_report.md
 
-      - name: Check if lockfile changed
+      - name: Check if lockfile or recomp pins changed
         id: diff
         run: |
-          if git diff --quiet upstream/decomp.lock.json; then
+          if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

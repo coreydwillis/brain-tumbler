@@ -28,7 +28,7 @@ public enum RecompEngine {
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
     /// Pinned reviewed commit of coreydwillis/psychonauts-decomp used by the local recomp builder.
-    public static let pinnedDecompCommit = "bb12d507e14b0921974b558a5e40340bffbb2475"
+    public static let pinnedDecompCommit = "52dd4253137e8fc323c10a4b9f38b8fbbb88696e"
 
     public static let requiredTools = ["git", "python3", "cmake", "clang", "clang++"]
 
