@@ -34,14 +34,19 @@ ctest --test-dir build-win32 -C Release --output-on-failure
 
 ## Tracking `psychonauts-decomp`
 
-`scripts/sync_decomp.py` checks [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) and [our fork](https://github.com/coreydwillis/psychonauts-decomp) against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, and animation/entity findings:
+`scripts/sync_decomp.py` checks [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (`main`) and [our fork](https://github.com/coreydwillis/psychonauts-decomp) (`recomp`) against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, animation/entity findings, and `recomp/` updates:
 
 ```bash
-# Check for updates without modifying the lockfile
+# Check for updates without modifying the lockfile or launcher pins
 python3 scripts/sync_decomp.py --check
 
-# Update lockfile and print full Markdown findings report
-python3 scripts/sync_decomp.py --update-lock
+# Update the lockfile and bump launcher recomp pins when recomp/ changes
+python3 scripts/sync_decomp.py --update-lock --update-recomp-pins
+
+# Verify all Linux and macOS launcher recomp pins agree on the same commit
+python3 scripts/sync_decomp.py --check-recomp-pins
 ```
 
-This also runs automatically every Monday via `.github/workflows/watch-decomp.yml` and opens a PR when new findings land.
+If `recomp/` changed since the pinned commit, `--update-lock` requires `--update-recomp-pins` so the lockfile cannot advance ahead of the launcher pins.
+
+This also runs automatically every Monday via `.github/workflows/watch-decomp.yml` and opens a PR when new findings or `recomp/` changes land.

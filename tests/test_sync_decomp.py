@@ -49,6 +49,31 @@ class SyncDecompPinTests(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("disagree", msg)
 
+    def test_update_lock_requires_update_recomp_pins_when_recomp_changed(self) -> None:
+        from unittest import mock
+
+        fake_lock = {
+            "repos": [
+                {
+                    "repo": "coreydwillis/psychonauts-decomp",
+                    "branch": "recomp",
+                    "pinned_sha": "a" * 40,
+                    "sync_recomp_pins": True,
+                }
+            ]
+        }
+        fake_manifest = {"watch_paths": ["recomp/"], "wishlist_keywords": ["recomp"]}
+
+        with (
+            mock.patch.object(sync_decomp, "load_json", side_effect=[fake_lock, fake_manifest]),
+            mock.patch.object(sync_decomp, "check_repo", return_value=("b" * 40, ["report"], True)),
+            mock.patch.object(sync_decomp, "save_json") as save_mock,
+            mock.patch.object(sys, "argv", ["sync_decomp.py", "--update-lock"]),
+        ):
+            rc = sync_decomp.main()
+            self.assertEqual(rc, 1)
+            save_mock.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

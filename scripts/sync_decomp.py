@@ -290,6 +290,13 @@ def main() -> int:
     if not lines:
         return 0
 
+    if args.update_lock and pin_bump_sha and not args.update_recomp_pins:
+        print(
+            "Cannot update lock after recomp/ changes without --update-recomp-pins.",
+            file=sys.stderr,
+        )
+        return 1
+
     if args.update_recomp_pins and pin_bump_sha:
         bumped = update_recomp_pins(pin_bump_sha)
         if bumped:
