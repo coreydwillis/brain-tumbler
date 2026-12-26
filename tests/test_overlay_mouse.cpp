@@ -154,6 +154,37 @@ void test_macos() {
     PSY_CHECK(filter_ns_event(mouse, 10, 0, 0, false, true, 14));
     PSY_CHECK(!filter_ns_event(mouse, 11, 0, 0, false, false, 14)); // released
     PSY_CHECK(!filter_ns_event(mouse, 10, 0, 0, false, true, 14));
+
+    // In-process NSEvent key & modifier tracking (works without Input Monitoring TCC permission)
+    OverlayMouse ns_keys_mouse;
+    ns_keys_mouse.set_capturing(true);
+    // Fast tap (keyDown + keyUp between frames) is still caught by take_ns_keys() once
+    PSY_CHECK(filter_ns_event(ns_keys_mouse, 10, 0, 0, false, false, 0x24, true, false)); // Return + Shift
+    PSY_CHECK(!filter_ns_event(ns_keys_mouse, 11, 0, 0, false, false, 0x24, true, false));
+    auto snap1 = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(snap1.down[0x24] && snap1.shift && !snap1.option && snap1.recent_input);
+    auto snap2 = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(!snap2.down[0x24] && snap2.shift);
+    // Held key stays down across frames until keyUp or clear_ns_keys()
+    PSY_CHECK(filter_ns_event(ns_keys_mouse, 10, 0, 0, false, false, 0x7D, false, true)); // Down + Option
+    PSY_CHECK(ns_keys_mouse.take_ns_keys().down[0x7D]);
+    PSY_CHECK(ns_keys_mouse.take_ns_keys().down[0x7D]);
+    // NSFlagsChanged (type 12) updates modifier flags without swallowing
+    PSY_CHECK(!filter_ns_event(ns_keys_mouse, 12, 0, 0, false, false, 0, false, false));
+    auto snap3 = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(snap3.down[0x7D] && !snap3.shift && !snap3.option);
+    // Fast chord tap (Option+2 pressed and released, then Option released before flush) keeps Option latched
+    PSY_CHECK(filter_ns_event(ns_keys_mouse, 10, 0, 0, false, false, 0x13, false, true)); // 2 + Option
+    PSY_CHECK(!filter_ns_event(ns_keys_mouse, 11, 0, 0, false, false, 0x13, false, true));
+    PSY_CHECK(!filter_ns_event(ns_keys_mouse, 12, 0, 0, false, false, 0, false, false)); // Option released
+    auto snap_chord = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(snap_chord.down[0x13] && snap_chord.option);
+    auto snap_after_chord = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(!snap_after_chord.down[0x13] && !snap_after_chord.option);
+    // clear_ns_keys() immediately drops recent_input too so deactivation does not linger
+    ns_keys_mouse.clear_ns_keys();
+    auto snap4 = ns_keys_mouse.take_ns_keys();
+    PSY_CHECK(!snap4.down[0x7D] && !snap4.recent_input);
 }
 
 void test_never_stuck() {

@@ -2278,6 +2278,35 @@ void test_copy_time_limit() {
 }
 #endif
 
+// Fresh 0-profile installs skip STMU and boot straight into CABU; menu mode warps back to STMU
+void test_fresh_install_warps_to_stmu() {
+    MenuGame game;
+    CoopNetworkManager net;
+    BrainMenu menu;
+    ChatOverlayState chat;
+    QuickMenuOverlayState list;
+    CoopConfig cfg = base_config(27999);
+    cfg.mode = "menu";
+    game.level = "CABU";
+    menu.configure(cfg, [](const CoopConfig&) { return true; });
+
+    OverlayKeySnapshot keys{};
+    menu.tick(keys, 0.06f, net, game, chat, list);
+    PSY_CHECK(game.warped == "STMU");
+    // Cooldown prevents spamming warp_to_level every frame while CABU is unloading
+    game.warped.clear();
+    menu.tick(keys, 0.06f, net, game, chat, list);
+    PSY_CHECK(game.warped.empty());
+    // Once STMU has been reached, leaving STMU later (e.g. during normal play) does not force a warp back
+    game.level = "STMU";
+    game.run("new_level(0)");
+    menu.tick(keys, 0.06f, net, game, chat, list);
+    game.level = "CABU";
+    game.warped.clear();
+    for (int i = 0; i < 60; ++i) menu.tick(keys, 0.06f, net, game, chat, list);
+    PSY_CHECK(game.warped.empty());
+}
+
 int main() {
     // Never the saves of whoever runs this
     const std::string saves = (std::filesystem::temp_directory_path() / "psycoop_brain_menu_saves").string();
@@ -2326,6 +2355,7 @@ int main() {
     test_host_and_join();
     test_cancel_join();
     test_other_modes();
+    test_fresh_install_warps_to_stmu();
     std::cout << "test_brain_menu: all passed\n";
     return 0;
 }
