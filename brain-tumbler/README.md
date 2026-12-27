@@ -112,7 +112,7 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 
 ## Recomp (Preview for Mac and Linux)
 
-Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It's for single player. Version 2.1.3 has no sound in it, and it skips videos.
+Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It's for single player. Versions up to 2.1.3 have no sound in it and skip videos.
 
 | Computer | Single Player starts | You can also choose |
 | :--- | :--- | :--- |
@@ -132,7 +132,7 @@ macOS asks whether Brain Tumbler may look in Downloads, Desktop and Documents. I
 **Requirements and local folders:**
 - On a Mac, building needs Apple's Command Line Tools. Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
 - On Linux, building needs a compiler and a few libraries, plus `innoextract` and `unar` for a GOG installer. The Flatpak has them all. With the .deb or Arch package, the launcher gives you the command that installs what's missing. It finds a GOG installer in Downloads by itself. To pick one, choose `setup_psychonauts_*.exe` and keep its `.bin` files beside it.
-- Sound needs `isactwin.dll` and `AudioDrv.dll` beside `Psychonauts.exe`, where Steam and GOG put them. Without them the game runs silently. There's no reverb, and movies are skipped.
+- Sound needs `isactwin.dll` and `AudioDrv.dll` beside `Psychonauts.exe`, where Steam and GOG put them. Without them the game runs silently. There's no reverb.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
 - A build fetches the pinned `coreydwillis/psychonauts-decomp` revision and compiles it on your computer:
 

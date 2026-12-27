@@ -3,6 +3,9 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "core/coop_save_store.h"
+#include "core/crash_note.h"
+#include "core/frame_stack.h"
+#include "core/log_tag.h"
 #include "net/network_manager.h"
 #include "mods/world_registry.h"
 
@@ -11,6 +14,10 @@ extern "C" {
 #include "lua.h"
 #include "lualib.h"
 }
+
+#if defined(__linux__)
+#include <ucontext.h>
+#endif
 
 #include <chrono>
 #include <cstdio>
@@ -28,7 +35,7 @@ using namespace psycoop;
 namespace {
 
 struct Game final : EngineAdapter {
-    std::string level = "STMU";
+    std::string level = "STMU", next_level;
     std::vector<std::string> log; // what the game was asked to do, in order
     std::function<void()> movie;
     bool in_scene = false;
@@ -37,12 +44,13 @@ struct Game final : EngineAdapter {
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
     std::vector<WorldEvent> events;
-    std::vector<std::string> hud;
+    std::vector<std::string> hud, remote_messages;
 
     bool initialize() override { return true; }
     void show_hud_message(const std::string& text) override { hud.push_back(text); }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
+    std::string get_next_level_code() const override { return next_level; }
     PlayerState read_local_player_state() const override { return state; }
     SavedProgression earned{}, applied{};
     std::vector<std::string> remote_items, remote_collectibles;
@@ -51,6 +59,7 @@ struct Game final : EngineAdapter {
     SavedProgression read_local_saved_progression() const override { return earned; }
     void apply_remote_world_event(const WorldEvent& ev) override {
         if (ev.kind == WorldEventKind::InventoryItem) remote_items.push_back(ev.key);
+        if (ev.kind == WorldEventKind::EntityMessage) remote_messages.push_back(ev.key + " " + ev.value);
     }
     void mark_remote_entity_collected(const std::string& name) override { remote_collectibles.push_back(name); }
     bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
@@ -58,6 +67,10 @@ struct Game final : EngineAdapter {
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression& p) override { applied = p; }
     void teleport_beside(const Vec3&, float, bool taken) override { teleports += taken ? 1 : 100; }
+    bool said(const std::string& part) const {
+        for (const auto& m : hud) if (m.find(part) != std::string::npos) return true;
+        return false;
+    }
     bool execute_game_lua(const std::string& code) override {
         if (code == "__psycoop_cutscene_character = 1") show_character = true;
         if (code.find("then __psycoop_set_places(") != std::string::npos) places = code.substr(code.rfind('('));
@@ -443,7 +456,8 @@ void test_many_story_changes() {
     }
     REQUIRE(host.net.world_event_count() == 141);
 
-    // With no room left, broken objects make way for the story
+    // With no room left, broken objects make way for the story, and doors only after them
+    host.net.publish_world_event({WorldEventKind::EntityMessage, "CAKC", "Gate", "Open"});
     for (std::size_t i = 0; i < CoopSaveStore::kMaxWorldEvents; ++i) {
         host.net.publish_world_event({WorldEventKind::EntityDestroy, "CAKC", "Crate" + std::to_string(i), ""});
     }
@@ -451,6 +465,13 @@ void test_many_story_changes() {
     REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bNew", "1", true}));
     REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
     guest.net.stop();
+    Player late;
+    late.game.level = "CAKC";
+    REQUIRE(late.joins(host, "Milla"));
+    run({&host, &late}, 400);
+    REQUIRE(late.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    REQUIRE(late.game.remote_messages == std::vector<std::string>{"Gate Open"});
+    late.net.stop();
     host.net.stop();
 }
 
@@ -475,6 +496,74 @@ void check_destinations(std::size_t first) {
 void test_campaign_destinations() {
     // Simulated time runs faster than the real-time per-peer level change budget.
     for (std::size_t i = 0; i < WorldRegistry::builtins().size(); i += 8) check_destinations(i);
+}
+
+// The host's own load can take a while. The others see where it's going before that (#330).
+void test_host_going_ahead() {
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 4);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAKC");
+    const auto loading = [&](int ticks) {   // the host's game draws nothing
+        for (int i = 0; i < ticks; ++i) {
+            host.net.tick_without_game(0.04f);
+            run({&guest}, 1);
+        }
+    };
+    guest.game.hud.clear();
+    host.game.next_level = "BBA1";
+    run({&host}, 1);                        // the last frame before the load
+    loading(100);
+    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("once they're there") && guest.game.hud.size() == 1);
+    REQUIRE(guest.game.level == "CAKC");    // the story's order stays the host's
+    guest.game.in_scene = true;
+    loading(50);
+    REQUIRE(guest.game.said("after this scene") && guest.game.hud.size() == 2);
+    guest.game.in_scene = false;
+    host.game.level = "BBA1", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "BBA1" && host.net.session().global_sync_table().get("nextLevel") == SyncValue{std::string()});
+
+    // A guest who gets there first waits for the host. Before, it was sent back to the level the host was leaving.
+    guest.game.log.clear();
+    host.game.next_level = "CAMA";
+    run({&host}, 1);
+    guest.game.level = "CAMA";
+    loading(100);
+    REQUIRE(guest.game.level == "CAMA" && guest.game.log.empty());
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA" && guest.game.log.empty());
+
+    // The host arrived during the guest's scene
+    guest.game.hud.clear();
+    guest.game.in_scene = true;
+    host.game.level = "CAJA";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.said("Raz is in ") && guest.game.said("after this scene") && guest.game.level == "CAMA");
+    guest.game.in_scene = false;
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAJA");
+
+    // The game ignored the load, so the host stays, and the guest comes back to it
+    host.game.next_level = "MMI1";
+    run({&host, &guest}, 5);
+    guest.game.level = "MMI1";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "MMI1");
+    run({&host, &guest}, 60, 0.2f);
+    REQUIRE(guest.game.level == "CAJA");
+
+    // The game calls a night level by its day name. Leaving one must not turn it into the day level for the others.
+    host.net.broadcast_warp("CAMA_NIGHT", &host.game);
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA_NIGHT");
+    host.game.next_level = "BBA1";
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAMA_NIGHT" && guest.game.level == "CAMA_NIGHT");
 }
 
 void test_independent_travel() {
@@ -540,7 +629,7 @@ void test_scene_and_teleports() {
 }
 
 // The scripts themselves, with a small stand-in for the game
-void run_lua(const std::string& body) {
+void run_lua(const std::string& body, const std::vector<const char*>& more_chunks = {}) {
     std::string script = R"(
         strfind, strlower, strsub, strlen = string.find, string.lower, string.sub, string.len
         done, objects, saved = "", {}, {CA = {}, Global = {}}
@@ -568,6 +657,7 @@ void run_lua(const std::string& body) {
     };
     check(script);
     for (const char* chunk : {kSharedLuaHelperChunk0, kSharedLuaHelperChunk0b, kSharedLuaHelperChunkScenes, kSharedLuaHelperChunk1a}) check(chunk);
+    for (const char* chunk : more_chunks) check(chunk);
     check(R"(
         __psycoop_level_age = 100
         objects.Dogen = {Name = "Dogen", Type = "ca.characters.Dogen"}
@@ -925,6 +1015,34 @@ void run_places(const std::string& body) {
     lua_close(L);
 }
 
+// Hosting or joining straight from the launcher shows a message on the game's very first frame, before there's a
+// level. WorldCoordsToScreen crashes the game then, because it has no camera to draw with yet (#350).
+void test_first_frame() {
+    run_places(R"(
+        for _, save in ipairs({{}, {lastSubLevel = "CAKC"}}) do   -- a save can name a level before the game has one
+            local g = start(0)
+            local e, drawn, camera, measured = g.e, {}, false, false
+            g.level, e.saved.ST = "", save
+            e.GetCameraPosition = function() return 0, 100, 0 end
+            e.GetCameraViewVector = function() return 0, 0, 1 end
+            e.GetCameraRightVector = function() return 1, 0, 0 end
+            e.WorldCoordsToScreen = function(x, y, z)
+                assert(camera, "the game crashed: no camera yet")
+                measured = true
+                return x, y
+            end
+            e.DrawText = function(x, y, z, text) drawn[text] = true end
+            e.__psycoop_hud_msg("Hosting")
+            e.__psycoop_show_ping(1, 0, 0, 0, "Ping")
+            e.__psycoop_poll_local() e.__psycoop_poll_local()
+            assert(not next(drawn))
+            camera, g.level = true, "CAKC"
+            e.__psycoop_poll_local()
+            assert(drawn.Hosting and measured)   -- still shown once the level is there
+        end
+    )");
+}
+
 // After a scene every game puts Raz on the same spot (#320)
 void test_places() {
     run_places(R"(
@@ -1052,6 +1170,137 @@ void test_places() {
     )");
 }
 
+#if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
+// Runs `work` on a stack like the one the game gives a script, with 512 KB of other memory below it.
+// Returns how much of that memory was written over.
+std::size_t run_on_script_stack(const std::function<void()>& work) {
+    constexpr std::size_t kScript = 24 * 1024, kBelow = 512 * 1024;
+    static const std::function<void()>* next = nullptr;
+    std::vector<unsigned char> memory(kBelow + kScript, 0xA5);
+    ucontext_t back, script;
+    REQUIRE(getcontext(&script) == 0);
+    script.uc_stack.ss_sp = memory.data();
+    script.uc_stack.ss_size = memory.size();
+    script.uc_link = &back;
+    next = &work;
+    makecontext(&script, [] { (*next)(); }, 0);
+    REQUIRE(swapcontext(&back, &script) == 0);
+    std::size_t untouched = 0;
+    while (untouched < kBelow && memory[untouched] == 0xA5) ++untouched;
+    return kBelow - untouched;
+}
+#endif
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+// Moves the thread to another stack the way the game does for its scripts, without telling Windows
+bool on_own_stack_seen = true;
+void __cdecl look_at_the_stack() { on_own_stack_seen = on_this_threads_stack(); }
+__declspec(noinline) void call_on_stack(void* top, void(__cdecl* work)()) {
+    __asm {
+        mov eax, top
+        mov ecx, work
+        mov esi, esp
+        mov esp, eax
+        call ecx
+        mov esp, esi
+    }
+}
+#endif
+
+void test_frames_from_a_script() {
+    // A movie that a script plays draws its frames from the script's own stack of 24 KB (#323)
+    const char here = 0;
+    const FirstFrameStack usual(&here);
+    REQUIRE(usual.is_here(&here));
+    const char some[3] = {};
+    REQUIRE(is_on_stack(some + 1, some, some + 2) && !is_on_stack(some + 2, some, some + 2) && !is_on_stack(some, some + 1, some + 2));
+#if defined(_WIN32)
+    REQUIRE(on_this_threads_stack());
+#if defined(_MSC_VER) && defined(_M_IX86)
+    // Multiplayer and the graphics library both ask this before they do anything in a frame (#323, #335)
+    std::vector<unsigned char> script(64 * 1024);
+    call_on_stack(reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(script.data() + script.size()) & ~std::uintptr_t{15}),
+                  look_at_the_stack);
+    REQUIRE(!on_own_stack_seen && on_this_threads_stack());
+#endif
+#endif
+#if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 3);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    bool usual_place = true;
+    const std::size_t over = run_on_script_stack([&] {
+        const char there = 0;
+        usual_place = usual.is_here(&there);
+        with_room_to_run([&] { host.net.tick_without_game(0.05f); });
+    });
+    REQUIRE(!usual_place && over == 0);
+    // Work that needs more than the script has. The count sees it when it runs there, and not when it's given room.
+    const auto needs_64_kb = [] {
+        volatile char room[64 * 1024];
+        for (std::size_t i = 0; i < sizeof(room); ++i) room[i] = 1;
+    };
+    REQUIRE(run_on_script_stack(needs_64_kb) > 0);
+    REQUIRE(run_on_script_stack([&] { with_room_to_run(needs_64_kb); }) == 0);
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[1].connected && guest.net.is_connected());
+#endif
+}
+
+void test_player_without_a_body() {
+    // The game crashes if a backpack is put on someone whose model didn't load
+    for (const char* found : {"", "characters/dartnew.plb", "characters/someone.plb"}) {
+        run_lua(std::string("found = '") + found + R"('
+            attached, visible = 0, 0
+            function SpawnScript(class, name) return {Name = name} end
+            function LoadMesh(e, path) if path == found then e.body = path return 1 end end
+            function AttachKnapsackToPlayer(e) assert(e.body, "no body") attached = attached + 1 end
+            function LoadAnim(e, anim) assert(e.body, "no body") return 1 end
+            function __psycoop_make_visual_only() end
+            function __psycoop_sync_actor_fx() end
+            function __psycoop_load_raz_anim_smart(e) assert(e.body, "no body") end
+            __psycoop_ensure_puppet(1, "characters/someone.plb", "", 0, 1, 1, 1, "idle.jan", "", "", "", "", "", "", 1.0)
+            local puppet = __psycoop_puppets[1]
+            assert(puppet and __psycoop_puppet_ready == 1)
+            assert(attached == (found == "characters/dartnew.plb" and 1 or 0))
+            __psycoop_update_puppet(1, 0, 0, 0, 0, 0, 0, "anims/dartnew/walk.jan", 0)
+        )", {kSharedLuaHelperChunk3});
+    }
+}
+
+void test_log() {
+    CrashNote note;
+    note.begin("\n    __psycoop_set_puppet_name(1, 'Somebody')");
+    REQUIRE(note.running() && std::string(note.call()) == "__psycoop_set_puppet_name");
+    note.end();
+    note.begin("__psycoop_password = 'secret'");
+    REQUIRE(std::string(note.call()) == "__psycoop_password ");
+    note.begin(std::string(500, 'x').c_str());
+    REQUIRE(std::string(note.call()).size() == 79);
+    note.end();
+    REQUIRE(!note.running() && std::string(note.level()).empty());
+    note.set_level("A_LEVEL_WITH_A_VERY_LONG_NAME");
+    REQUIRE(std::string(note.level()) == "A_LEVEL_WITH_A_VERY_LON");
+    CrashRepeats repeats;   // one the game got over must not hide a later one at the same place
+    REQUIRE(repeats.worth_a_line(0x1000, 500) && !repeats.worth_a_line(0x1000, 900));
+    REQUIRE(repeats.worth_a_line(0x2000, 900) && repeats.worth_a_line(0x2000, 1900));
+    REQUIRE(repeats.worth_a_line(0x1000, 1950) && !repeats.worth_a_line(0x2000, 1960) && !repeats.worth_a_line(0x1000, 1970));   // taking turns
+    int lines = 4;
+    for (std::uint32_t i = 0; i < 500; ++i) lines += repeats.worth_a_line(0x3000 + i, 2000);
+    REQUIRE(lines == 50);
+    REQUIRE(is_crash_code(0xC0000005) && is_crash_code(0xC00000FD) && !is_crash_code(0xE06D7363) && !is_crash_code(0x80000003));
+
+    // Hosting from the menu starts after the log does
+    LogTag tag;
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " standby] ");
+    tag.set(NetworkRole::Host);
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " host] ");
+    tag.set(NetworkRole::Client);
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " client] ");
+}
+
 } // namespace
 
 int main() {
@@ -1064,11 +1313,16 @@ int main() {
     test_without_skip_intro();
     test_campaign_party();
     test_campaign_destinations();
+    test_host_going_ahead();
     test_independent_travel();
     test_scene_and_teleports();
     test_many_story_changes();
     test_scripts();
     test_story_characters();
+    test_first_frame();
     test_places();
+    test_frames_from_a_script();
+    test_player_without_a_body();
+    test_log();
     std::puts("test_coop_scenes passed");
 }

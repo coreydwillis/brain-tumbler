@@ -82,3 +82,5 @@ The GOG Linux release is a 32-bit x86 binary. Make sure 32-bit compatibility lib
 
 ## Reporting a Bug
 Open an issue on [GitHub Issues](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) using the **Bug report** template and include your platform, game edition (GOG/Steam), Brain Tumbler version, and terminal/log output.
+
+If the game closed by itself on Windows, `brain-tumbler.log` in the game's folder has a line with `CRASH` that says where. The log can also hold room codes and server addresses, so remove those before you post it.

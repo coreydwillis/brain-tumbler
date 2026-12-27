@@ -8,6 +8,7 @@
 #include "core/config.h"
 #include "core/menu_settings.h"
 #include "core/session_start.h"
+#include "core/version.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
@@ -135,7 +136,11 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
         if (!valid_room(out.room_code) || !split_port(text.substr(at + 1), 27779)) return std::nullopt;
         return out;
     }
-    if (upper(text).rfind("PSY-", 0) == 0) {
+    // Windows and Mac servers up to 2.1.3 made room codes that start like a direct invite
+    const bool old_server_code = text.size() == 12 && upper(text).rfind("PSY-", 0) == 0 &&
+                                 upper(text.substr(4)).find_first_not_of(kRoomCodeLetters) == std::string::npos;
+    if (old_server_code) text = upper(text);
+    if (!old_server_code && upper(text).rfind("PSY-", 0) == 0) {
         std::string hex;
         for (char c : text.substr(4)) {
             if (c == '-' || c == ' ') continue;
@@ -2184,7 +2189,7 @@ private:
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
-            out_menu.subtitle = "Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" MULTIPLAYER_VERSION;
+            out_menu.subtitle = std::string("Brain Tumbler v") + app_version() + " | Multiplayer v" + multiplayer_version();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;
             out_menu.subtitle = "How to play, hotkeys, chat commands and modes";

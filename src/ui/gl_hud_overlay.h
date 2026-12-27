@@ -7,6 +7,7 @@
 
 #if defined(__linux__) || defined(__APPLE__)
 
+#include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/ui_scale.h"
 
@@ -266,6 +267,7 @@ public:
 
         // Pre-compute top-right Gamemode Card width so top-left pills & toasts NEVER collide on 720p..4K
         float right_card_w = 0.0f;
+        float right_card_h = 0.0f;
         if (mode_panel.visible && !mode_panel.title.empty()) {
             std::size_t mchars = mode_panel.title.size();
             mchars = std::max(mchars, mode_panel.subtitle.size());
@@ -276,7 +278,13 @@ public:
             for (const auto& sline : mode_panel.scoreboard_lines) {
                 mchars = std::max(mchars, sline.size());
             }
-            right_card_w = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f);
+            right_card_w = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.0f + 8.0f);
+            const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
+                                           (mode_panel.role_banner.empty() ? 0 : 1) +
+                                           mode_panel.scoreboard_lines.size();
+            right_card_h = line_h + pad * 2.55f + static_cast<float>(body_lines) * line_h +
+                           (mode_panel.progress_fraction >= 0.0f ? line_h * 0.92f + 6.0f : 0.0f) +
+                           (mode_panel.scoreboard_lines.empty() ? 0.0f : 6.0f);
         }
         const float left_max_w = (right_card_w > 0.0f)
                                      ? std::max(220.0f, vw - right_card_w - 42.0f)
@@ -336,7 +344,31 @@ public:
             feed_y = y0 + sbox_h + 6.0f;
         }
 
-        const float toast_max_y = chat_overlay.open ? (vh * 0.52f) : (vh - 54.0f);
+        // The size of the chat box, which the radar moves up for while it's open
+        const float cpx = std::max(1.75f, std::min(3.0f, px * 0.90f));
+        const float ccw = 6.0f * cpx;
+        const float clh = 9.5f * cpx;
+        const float cpad = pad * 0.95f;
+        const float cw = std::max(320.0f, std::min(920.0f, vw - 14.0f - ability_ammo_width(vw)));
+        const std::size_t log_rows = std::max<std::size_t>(1, chat_overlay.recent_lines.size());
+        const bool has_chips = !chat_overlay.mask_input && !chat_overlay.autocomplete_matches.empty();
+        const float header_h = clh + cpad * 0.9f;
+        const float input_h = clh + cpad * 1.1f;
+        const float chips_h = has_chips ? (clh * 0.96f + 4.0f) : 0.0f;
+        const float hint_h = clh * 0.95f + 4.0f;
+        const float ch = header_h + static_cast<float>(log_rows) * clh + input_h + chips_h + hint_h + cpad * 1.4f;
+        const float chat_top = std::max(14.0f, vh - ch - 14.0f);
+
+        // The radar, at the left edge above the game's speech box. The game's abilities and ammo are at the right.
+        const float r_size = std::max(124.0f, std::min(212.0f, vh * 0.165f));
+        const float r_footer_h = line_h + 6.0f;
+        const float speech_top = speech_box_top(vh);
+        const float ry0 = radar_top(chat_overlay.open ? std::min(chat_top, speech_top) : speech_top, r_size + r_footer_h);
+        const bool radar_drawn = radar_shown(mode_panel, quick_menu) && ry0 >= feed_y + static_cast<float>(kMessageRoom) &&
+                                 !card_reaches_radar(vw - 14.0f - right_card_w, 14.0f + right_card_h, 14.0f + r_size, ry0);
+
+        float toast_max_y = chat_overlay.open ? (vh * 0.52f) : (vh - 54.0f);
+        if (radar_drawn) toast_max_y = std::min(toast_max_y, ry0 - 6.0f);
         for (const auto& toast : active_msgs) {
             float mr = 0.95f, mg = 0.97f, mb = 1.0f;
             classify_feed_color(toast.text, mr, mg, mb);
@@ -379,13 +411,10 @@ public:
                 const float header_h = line_h + pad * 1.15f;
                 const float bar_h = has_bar ? (line_h * 0.92f + 6.0f) : 0.0f;
                 const float div_h = has_board ? 6.0f : 0.0f;
-                const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
-                                               (mode_panel.role_banner.empty() ? 0 : 1) +
-                                               mode_panel.scoreboard_lines.size();
                 const float mw = std::min(vw - 28.0f,
-                                          std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f));
+                                          std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.0f + 8.0f));
                 const float mode_text_w = std::max(60.0f, mw - pad * 2.0f - 8.0f);
-                mh = header_h + static_cast<float>(body_lines) * line_h + bar_h + div_h + pad * 1.4f;
+                mh = right_card_h;
                 mx = std::max(x0, vw - mw - 14.0f);
 
                 draw_panel(mx, my, mw, mh, ar, ag, ab, 0.96f);
@@ -454,45 +483,11 @@ public:
                 }
             }
 
-            // Urgent Top-Center Action Banner (pulsing glow border for Seeker freeze, IT, Contested, Winner)
-            if (!mode_panel.center_alert.empty()) {
-                const float apx = std::min(5.0f, px * 1.25f);
-                const float acw = 6.0f * apx;
-                const float alh = 10.0f * apx;
-                const float apad = 6.0f * apx / 2.0f;
-                const float aw = std::min(vw - 28.0f,
-                                          static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f);
-                const float ah = alh + apad * 1.9f;
-                const float ax = std::max(14.0f, (vw - aw) * 0.5f);
-                const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
-                const bool overlaps_left = (!status.empty() && ax < (status_right_edge + 12.0f));
-                float ay = std::max(18.0f, vh * 0.09f);
-                if (overlaps_card) {
-                    ay = std::max(ay, my + mh + 12.0f);
-                }
-                if (overlaps_left) {
-                    ay = std::max(ay, status_bottom_edge + 10.0f);
-                }
-                draw_rect(ax - 3.0f, ay - 3.0f, aw + 6.0f, ah + 6.0f, ar, ag, ab, 0.16f * pulse);
-                draw_rect(ax, ay, aw, ah, 0.05f, 0.06f, 0.12f, 0.90f);
-                draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f * pulse);
-                draw_rect(ax, ay + ah - 2.0f, aw, 2.0f, ar, ag, ab, 0.72f * pulse);
-                draw_border_rect(ax, ay, aw, ah, ar, ag, ab, 0.65f * pulse);
-                const std::string fitted_alert = fit_text(mode_panel.center_alert, std::max(40.0f, aw - apad * 2.4f), acw);
-                const float alert_tx = ax + std::max(apad * 1.2f, (aw - static_cast<float>(fitted_alert.size()) * acw) * 0.5f);
-                draw_string_shadow(alert_tx, ay + apad + 1.0f, apx, fitted_alert, ar, ag, ab, 1.0f);
-            }
-
-            // Bottom-Right Psychic Compass Radar (rotates with local yaw; up = forward)
-            const bool radar_drawn = mode_panel.show_radar && !mode_panel.radar_blips.empty();
-            float radar_left_edge = vw - 14.0f;
+            // Left Psychic Compass Radar (rotates with local yaw; up = forward)
             if (radar_drawn) {
-                const float r_size = std::max(124.0f, std::min(212.0f, vh * 0.165f));
                 const float r_pad = pad;
-                const float footer_h = line_h + 6.0f;
-                const float rx0 = vw - r_size - 16.0f;
-                const float ry0 = vh - r_size - footer_h - 16.0f;
-                radar_left_edge = rx0;
+                const float footer_h = r_footer_h;
+                const float rx0 = 14.0f;
                 const float rcx = rx0 + r_size * 0.5f;
                 const float rcy = ry0 + r_size * 0.5f;
                 const float rad = r_size * 0.43f;
@@ -612,7 +607,36 @@ public:
                                    ar, ag, ab, 0.98f);
             }
 
-            // Bottom-Left Subtle Hotkey Strip with accented [KEY] keycaps & exact radar-aware token trimming
+            // Urgent Top-Center Action Banner, over the radar if they meet (pulsing glow border for Seeker freeze, IT, Contested, Winner)
+            if (!mode_panel.center_alert.empty()) {
+                const float apx = std::min(5.0f, px * 1.25f);
+                const float acw = 6.0f * apx;
+                const float alh = 10.0f * apx;
+                const float apad = 6.0f * apx / 2.0f;
+                const float aw = std::min(vw - 28.0f,
+                                          static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f);
+                const float ah = alh + apad * 1.9f;
+                const float ax = std::max(14.0f, (vw - aw) * 0.5f);
+                const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
+                const bool overlaps_left = (!status.empty() && ax < (status_right_edge + 12.0f));
+                float ay = std::max(18.0f, vh * 0.09f);
+                if (overlaps_card) {
+                    ay = std::max(ay, my + mh + 12.0f);
+                }
+                if (overlaps_left) {
+                    ay = std::max(ay, status_bottom_edge + 10.0f);
+                }
+                draw_rect(ax - 3.0f, ay - 3.0f, aw + 6.0f, ah + 6.0f, ar, ag, ab, 0.16f * pulse);
+                draw_rect(ax, ay, aw, ah, 0.05f, 0.06f, 0.12f, 0.90f);
+                draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f * pulse);
+                draw_rect(ax, ay + ah - 2.0f, aw, 2.0f, ar, ag, ab, 0.72f * pulse);
+                draw_border_rect(ax, ay, aw, ah, ar, ag, ab, 0.65f * pulse);
+                const std::string fitted_alert = fit_text(mode_panel.center_alert, std::max(40.0f, aw - apad * 2.4f), acw);
+                const float alert_tx = ax + std::max(apad * 1.2f, (aw - static_cast<float>(fitted_alert.size()) * acw) * 0.5f);
+                draw_string_shadow(alert_tx, ay + apad + 1.0f, apx, fitted_alert, ar, ag, ab, 1.0f);
+            }
+
+            // Bottom-Left Subtle Hotkey Strip with accented [KEY] keycaps & token trimming, clear of the game's ability icons
             if (roster.empty() && !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open &&
                 !mode_panel.hotkey_strip.empty()) {
                 const float hpx = std::max(1.5f, px * 0.76f);
@@ -620,16 +644,12 @@ public:
                 const float hlh = 8.0f * hpx;
                 const float hpad = pad * 0.70f;
                 const float hx = 14.0f;
-                const float max_strip_w = (radar_drawn ? (radar_left_edge - 12.0f) : (vw - 14.0f)) - hx;
-                std::string strip = mode_panel.hotkey_strip;
-                while (strip.size() > 8 && (static_cast<float>(strip.size()) * hcw + hpad * 2.0f) > max_strip_w) {
-                    const std::size_t cut = strip.rfind("  [");
-                    if (cut == std::string::npos || cut == 0) {
-                        strip = fit_text(strip, std::max(40.0f, max_strip_w - hpad * 2.0f), hcw);
-                        break;
-                    }
-                    strip.resize(cut);
-                }
+                const float max_strip_w = vw - ability_icons_width(vw) - hx;
+                auto strip_fits = [&](const std::string& keys) {
+                    return static_cast<float>(keys.size()) * hcw + hpad * 2.0f <= max_strip_w;
+                };
+                std::string strip = fit_hotkeys(mode_panel.hotkey_strip, strip_fits);
+                if (!strip_fits(strip)) strip = fit_text(strip, std::max(40.0f, max_strip_w - hpad * 2.0f), hcw);
                 const float hw = std::min(max_strip_w, static_cast<float>(strip.size()) * hcw + hpad * 2.0f);
                 const float hh = hlh + hpad * 1.4f;
                 const float hy = vh - hh - 14.0f;
@@ -725,23 +745,8 @@ public:
 
         // 4. Interactive Bottom-Left In-Game Chat & Slash-Command Console (F3 / OPT+3 / '/')
         if (chat_overlay.open) {
-            const float cpx = std::max(1.75f, std::min(3.0f, px * 0.90f));
-            const float ccw = 6.0f * cpx;
-            const float clh = 9.5f * cpx;
-            const float cpad = pad * 0.95f;
-            const float radar_reserve =
-                (mode_panel.visible && mode_panel.show_radar && !mode_panel.radar_blips.empty()) ? 248.0f : 28.0f;
-            const float max_cw = std::max(320.0f, std::min(920.0f, vw - radar_reserve));
-            const float cw = max_cw;
-            const std::size_t log_rows = std::max<std::size_t>(1, chat_overlay.recent_lines.size());
-            const bool has_chips = !chat_overlay.mask_input && !chat_overlay.autocomplete_matches.empty();
-            const float header_h = clh + cpad * 0.9f;
-            const float input_h = clh + cpad * 1.1f;
-            const float chips_h = has_chips ? (clh * 0.96f + 4.0f) : 0.0f;
-            const float hint_h = clh * 0.95f + 4.0f;
-            const float ch = header_h + static_cast<float>(log_rows) * clh + input_h + chips_h + hint_h + cpad * 1.4f;
             const float cx = 14.0f;
-            const float cy0 = std::max(14.0f, vh - ch - 14.0f) + (1.0f - chat_ease) * 6.0f;
+            const float cy0 = chat_top + (1.0f - chat_ease) * 6.0f;
 
             const bool is_pw = chat_overlay.mask_input;
             const bool is_cmd = !is_pw && !chat_overlay.input_text.empty() && chat_overlay.input_text[0] == '/';

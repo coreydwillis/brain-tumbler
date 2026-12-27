@@ -105,13 +105,19 @@ jobs:
         shell: pwsh
         run: ./brain-tumbler/platforms/windows/build.ps1
 
-      # The Launcher workflow installs and uninstalls the same build on every pull request.
+      # CI Build installs and uninstalls the same build for every pull request that can affect it.
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-windows
           path: |
             brain-tumbler/platforms/windows/out/*_Windows_Setup.exe
             brain-tumbler/platforms/windows/out/*_Windows_Setup.exe.sha256
+          if-no-files-found: error
+      # Turns the offset of a crash into a line of code. It isn't part of the release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-symbols
+          path: build-win32/Release/dinput8.pdb
           if-no-files-found: error
 
   build-macos:
@@ -160,6 +166,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          pattern: brain-tumbler-*
           path: artifacts
           merge-multiple: true
 

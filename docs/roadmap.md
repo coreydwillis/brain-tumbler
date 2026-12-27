@@ -8,7 +8,7 @@
 - **100 characters** on Windows, Linux and macOS, with portraits, animations and voice lines from the player's own game files.
 - **Always-on lobbies** with mode rotation and player voting. See the [Host Admin Guide](server-admin-guide.md).
 - **Straight into the game:** **Multiplayer** starts the game on its own [multiplayer menu](in-game-menu.md), where players host, join, pick a character and set their options.
-- **Recomp in single player,** as a [preview](../brain-tumbler/README.md#recomp-preview-for-mac-and-linux) on Mac and Linux. Version 2.1.3 has no sound in it, and it skips videos.
+- **Recomp in single player,** as a [preview](../brain-tumbler/README.md#recomp-preview-for-mac-and-linux) on Mac and Linux. Versions up to 2.1.3 have no sound in it and skip videos.
 - **Lua mods,** which can add their own game modes. See the [Modding API](modding-api.md).
 
 What changed in each version is on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases).

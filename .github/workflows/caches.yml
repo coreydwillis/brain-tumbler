@@ -1,0 +1,55 @@
+name: Caches
+
+# Compiles the C++ code of main, so pull requests only compile what they change. GitHub lets every pull request
+# read what main saves, and never the other way round. See .github/actions/ccache.
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'CMakeLists.txt', '.github/actions/ccache/**', '.github/workflows/caches.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: caches-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile for ${{ matrix.name }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux64
+            os: ubuntu-24.04
+            build: build
+          - name: linux32
+            os: ubuntu-24.04
+            build: build-linux32
+            options: -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON
+          # The same folder and options as platforms/macos/build.sh
+          - name: macos
+            os: macos-15
+            build: build-macos
+            options: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/ccache
+        with:
+          name: ${{ matrix.name }}
+      - if: matrix.name == 'linux32'
+        run: sudo apt-get install -y g++-multilib
+      - name: Compile
+        run: |
+          cmake -S "$PWD" -B "$PWD/${{ matrix.build }}" -DCMAKE_BUILD_TYPE=Release ${{ matrix.options }}
+          cmake --build "$PWD/${{ matrix.build }}" --parallel
+          ccache --show-stats
+      - uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ matrix.name }}-${{ github.sha }}

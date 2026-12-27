@@ -2,9 +2,11 @@
 #include "adapter/game_menu_probe.h"
 #include "adapter/sdl2_pads.h"
 #include "ui/ingame_overlay_controller.h"
+#include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
 #include "ui/pad_input.h"
+#include "ui/ui_scale.h"
 
 extern "C" {
 #include "lauxlib.h"
@@ -348,10 +350,10 @@ void test_locked_map() {
         PSY_CHECK(at != std::string::npos);
         return s.insert(at + from.size(), " local arg = {...}");
     }() + R"(
-        LoadNewLevel("CAGP") assert(loaded == "CAGP")                -- no round, no lock
+        LoadNewLevel("CAGP") assert(loaded == "CAGP" and __psycoop_next_level == "CAGP")   -- no round, no lock
         stand(5000) __psycoop_locked_map = "CAMA"
         for x = 0, 2000, 100 do stand(x) end
-        LoadNewLevel("cagp") assert(loaded == "CAMA")
+        LoadNewLevel("cagp") assert(loaded == "CAMA" and __psycoop_next_level == "CAMA")
         assert(saved.Global.psycoopBackX >= 900 and saved.Global.psycoopBackX <= 1500)
         px, __psycoop_level_age, __psycoop_trail = -9000, 10, {}
         __psycoop_tick_exits() assert(px == -9000)                   -- still loading
@@ -591,6 +593,53 @@ static void test_menu_rows() {
     PSY_CHECK(quick_menu_row("Friendly Fire (PvP): ON").tone == QuickMenuRow::Tone::OnRisky);
 }
 
+// The radar keeps out of the way of menus at the left edge, and of the game's own display
+static void test_radar_place() {
+    ModeHudPanel panel;
+    QuickMenuOverlayState menu;
+    panel.visible = panel.show_radar = true;
+    PSY_CHECK(!radar_shown(panel, menu)); // nobody on it
+    panel.radar_blips.push_back(RadarBlip{});
+    PSY_CHECK(radar_shown(panel, menu));
+    menu.open = true;
+    PSY_CHECK(radar_shown(panel, menu));
+    menu.dock_left = true;
+    PSY_CHECK(!radar_shown(panel, menu));
+    PSY_CHECK(radar_top(600, 150) + 150 < 600);
+    PSY_CHECK(ability_icons_width(1280) == 256);
+
+    PSY_CHECK(card_reaches_radar(100, 250, 146, 200)); // a wide, tall card on a small screen
+    PSY_CHECK(!card_reaches_radar(300, 250, 146, 200)); // beside it
+    PSY_CHECK(!card_reaches_radar(100, 150, 146, 200)); // above it
+
+    // At every screen and UI Scale, it ends above the portrait beside the game's dialogue (y = 320 of 480),
+    // and there's still room above it for the status line (50) and a message
+    const int screens[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 800}, {1920, 1080}, {2560, 1080}, {3440, 1440}, {3840, 2160}, {400, 300}};
+    for (const auto& s : screens) {
+        for (const int percent : kUiScaleChoices) {
+            const float scale = ui_scale_factor(s[0], s[1], percent);
+            const float w = static_cast<float>(s[0]) / scale, h = static_cast<float>(s[1]) / scale;
+            const float card = std::max(124.0f, std::min(212.0f, h * 0.165f)) + 26.0f; // the tallest of the two overlays
+            const float top = radar_top(speech_box_top(h), card);
+            PSY_CHECK((top + card) * scale <= static_cast<float>(s[1]) * 320.0f / 480.0f);
+            PSY_CHECK(top >= 50.0f + kMessageRoom);
+            // The chat box ends left of the ammo count (x = 457 of 640)
+            PSY_CHECK((w - ability_ammo_width(w)) * scale <= static_cast<float>(s[0]) * 458.0f / 640.0f);
+        }
+    }
+}
+
+// Keys that don't fit are left out whole, and so is a divider with nothing after it
+static void test_hotkey_fit() {
+    auto up_to = [](std::size_t n) { return [n](const std::string& s) { return s.size() <= n; }; };
+    const std::string keys = "[RMB] LEVITATE  [E] BLAST  |  [F2] MENU  [F3] CHAT";
+    PSY_CHECK(fit_hotkeys(keys, up_to(200)) == keys);
+    PSY_CHECK(fit_hotkeys(keys, up_to(keys.size() - 1)) == "[RMB] LEVITATE  [E] BLAST  |  [F2] MENU");
+    PSY_CHECK(fit_hotkeys(keys, up_to(35)) == "[RMB] LEVITATE  [E] BLAST");
+    PSY_CHECK(fit_hotkeys(keys, up_to(3)) == "[RMB] LEVITATE");
+    PSY_CHECK(fit_hotkeys("", up_to(3)).empty());
+}
+
 // A D-pad held while a panel closes stays hidden until it's let go
 static void test_hat_filter() {
     PadButtonFilter hat;
@@ -780,6 +829,8 @@ int main() {
     test_pads();
     test_game_menu_probe();
     test_menu_rows();
+    test_radar_place();
+    test_hotkey_fit();
     test_hint_device();
     test_hat_filter();
     test_sdl2_pads();

@@ -239,6 +239,11 @@
           "BRAIN_TUMBLER_HOST_FILE"
         ]
       ]
+    },
+    "co-op host's next level": {
+      "linux": [["src/adapter/linux_preload_adapter.cpp", "__psycoop_next_level"]],
+      "macos": [["src/adapter/macos_dylib_adapter.cpp", "__psycoop_next_level"]],
+      "windows": [["src/core/dll_main.cpp", "__psycoop_next_level"]]
     }
   }
 }

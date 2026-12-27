@@ -256,6 +256,18 @@ void test_join_text() {
         PSY_CHECK(!at(bad));
     }
     PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
+    const auto kept = std::filesystem::temp_directory_path() / "psycoop_kept_room_code.txt";
+    for (int i = 0; i < 50; ++i) {   // the code a Windows or Mac server makes, typed in lowercase
+        std::filesystem::remove(kept);
+        const std::string made = kept_server_room_code(kept);
+        std::string typed = made;
+        for (char& c : typed) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        t = at(typed);
+        PSY_CHECK(t && t->room_code == made && kept_server_room_code(kept) == made);
+    }
+    std::filesystem::remove(kept);
+    t = at("psy-abcd2345"); // made by an older Windows or Mac server
+    PSY_CHECK(t && t->room_code == "PSY-ABCD2345" && t->host == "relay.example.com" && t->port == 27779);
     const std::string code = random_room_code();
     PSY_CHECK(at(code)->room_code == code);
     for (int i = 0; i < 50; ++i) {   // the code of a room that isn't listed

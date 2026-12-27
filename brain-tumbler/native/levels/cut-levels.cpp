@@ -1182,6 +1182,7 @@ void check(const fs::path &image) {
 }
 
 void add(const fs::path &image, const fs::path &game) {
+    say({"step", "Reading the disc image"});
     Disc disc(image);
     fs::path folder = pack_folder(game);
     std::map<std::string, Pack> packs;
@@ -1197,6 +1198,7 @@ void add(const fs::path &image, const fs::path &game) {
 
     const std::vector<Level> &levels = disc.source().levels;
     Stage stage(folder);
+    say({"step", "Checking the levels you have"});
     const std::vector<std::string> before = added_files(folder);
     std::vector<std::string> names = before;
     for (const Level &l : levels) {
@@ -1226,6 +1228,7 @@ void add(const fs::path &image, const fs::path &game) {
         if (sounds.empty()) throw Error(std::string(l.base) + ".apf is missing from the game");
         prepare(std::string(l.code) + ".apf", read_file(sounds));
     }
+    say({"step", "Adding the levels to the game"});
     // Keep both records until all renames succeed, so interrupted replacements remain removable.
     Bytes pending = manifest;
     if (added_files(folder, &pending) != before) throw Error("The installed levels changed during conversion. Try again.");

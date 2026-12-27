@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../../../src/core/frame_stack.h"
 #include "../shared/psytweaks.h"
 #include "psysaves_win.h"
 
@@ -796,7 +797,9 @@ static HRESULT STDMETHODCALLTYPE hook_Present(
     IDirect3DDevice9 *dev, const RECT *src, const RECT *dst, HWND wnd, const RGNDATA *dirty
 ) {
     g_present_count++;
-    if (g_present_count >= 5) {
+    /* A movie that a script plays draws its frames from that script's own stack of 24 KB, which has no room for
+     * a script of ours. The next frame after the movie does this. */
+    if (g_present_count >= 5 && psycoop::on_this_threads_stack()) {
         apply_engine_enhancements();
         run_tweaks();
     }
