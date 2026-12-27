@@ -112,6 +112,7 @@ void write_win_log(const std::string& msg) {
 
 LPTOP_LEVEL_EXCEPTION_FILTER g_prev_exception_filter = nullptr;
 PVOID g_first_exception_handler = nullptr;
+bool g_watching_for_crashes = false;
 CrashNote g_crash_note;
 char g_crash_log_paths[2][MAX_PATH] = {};
 
@@ -234,14 +235,16 @@ void watch_for_crashes() {
     }
     ULONG spare = 32 * 1024; // room to write the line when the stack is what ran out
     SetThreadStackGuarantee(&spare);
+    g_watching_for_crashes = true;
     g_first_exception_handler = AddVectoredExceptionHandler(1, psycoop_first_exception_handler);
     g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
 }
 
 // Before this library leaves a game that goes on, so Windows doesn't call what's no longer there
 void stop_watching_for_crashes() {
-    if (!g_first_exception_handler) return;
-    RemoveVectoredExceptionHandler(g_first_exception_handler);
+    if (!g_watching_for_crashes) return;
+    g_watching_for_crashes = false;
+    if (g_first_exception_handler) RemoveVectoredExceptionHandler(g_first_exception_handler);
     g_first_exception_handler = nullptr;
     const auto current = SetUnhandledExceptionFilter(g_prev_exception_filter);
     if (current != psycoop_unhandled_exception_filter) SetUnhandledExceptionFilter(current);   // someone else's
@@ -1210,14 +1213,18 @@ void tick_win32_movie_frame() {
 // waits for the movie to end, like it does for the opening movie.
 void tick_win32_script_movie_frame() {
     if (!g_win_runtime_ready.load(std::memory_order_acquire)) return;
-    auto& s = win_rt();
+    static std::chrono::steady_clock::time_point last_try;
     const auto now = std::chrono::steady_clock::now();
-    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
-    if (dt < kScriptMovieTickSec) return;
-    s.last_frame = now;
+    if (now - last_try < std::chrono::duration<float>(kScriptMovieTickSec)) return;
+    last_try = now;
     with_room_to_run([&] {
+        auto& s = win_rt();
         const std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
-        if (lock.owns_lock()) s.net.tick_without_game(dt);
+        if (!lock.owns_lock()) return;
+        const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+        if (dt < kScriptMovieTickSec) return;
+        s.last_frame = now;
+        s.net.tick_without_game(dt);
     });
 }
 
