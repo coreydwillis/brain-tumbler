@@ -1,7 +1,7 @@
 /*
- * Keeps a leftover level from changing the player's saves on Linux and macOS. While one runs,
- * anything the game writes to a save goes to /dev/null, and saves can't be removed or renamed.
- * psysaves_allow ends that when the player goes back to the start menu.
+ * Keeps leftover levels and the museum from changing the player's saves on Linux and macOS. While
+ * one runs, anything the game writes to a save goes to /dev/null, and saves can't be removed or renamed.
+ * psysaves_switch ends that when the player goes back to the start menu.
  * Everything else goes straight to the system.
  */
 #ifndef PSYSAVES_H
@@ -31,9 +31,9 @@ static int psysaves_blocked(void) {
     return psysaves_state;
 }
 
-/* The player is back in the start menu, so the game may save again. */
-static void psysaves_allow(void) {
-    psysaves_state = 0;
+/* Turns saving off or back on while the game runs. */
+static void psysaves_switch(int blocked) {
+    psysaves_state = blocked;
 }
 
 /* The game's own paths start in its folder, such as "Profiles/Profile 1/...". */

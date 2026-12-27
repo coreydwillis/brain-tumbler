@@ -321,46 +321,98 @@ static const char CUT_BEFORE[] =
 /* The game's speech bubble: a line stays until Jump is pressed, and a new one is ignored while one is up.
  * The lodge has a roof at 900 and beams at 400 to 440: two along x, one along z. A shelf at the same height has
  * another right over it, one board is higher than the beams, and one is behind the wall. */
-static const char MUSEUM_BEFORE[] =
-    "level = 'STMU' function GetCurrentLevelName() return level end\n"
-    "function LoadNewLevel(name) note('load ' .. name) end\n"
-    "function ReturnToStartMenu() note('to menu') end\n"
-    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n"
-    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n"
-    "function ticks(n) for i = 1, n do PsyLauncherTick() end end\n"
-    "px, py, pz = 10, 20, 30 function raz.getPosition(self) return px, py, pz end\n"
-    "stands = {} made = 0 labels = 0 function DisplayText3() labels = labels + 1 end\n"
-    "bubble = nil bubbles = 0 away = 0\n"
-    "function sayLine(self, text) if not bubble then bubble = text speaker = self bubbles = bubbles + 1 end end\n"
-    "function RemoveSayline() bubble = nil end function IsSaylineDone(self) if bubble and speaker == self then return 0 end return 1 end\n"
-    "function GetPlayerDist() return away end\n"
-    "function setState(self, name) if name then talks = talks or {} talks[self] = name else self.ended = 1 end end\n"
-    "function SpawnScript(kind, name, vars) local e = {Name = name, vars = vars, sayLine = sayLine, setState = setState}\n"
-    "  e.setOrientation = function(self, x, y, z) self.facing = y end\n"
-    "  e.setPosition = function(self, x, y, z) self.x = x self.y = y self.z = z end stands[name] = e made = made + 1 return e end\n"
-    "function DeletePrintMessages() note('messages gone') end\n"
-    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n"
-    "function gone(self) inShop[self.Name] = nil end\n"
-    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n"
-    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n"
-    "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n"
-    "boxes = {{5000, 8300, -20, 0, -9200, -6000}, {5000, 8300, 900, 920, -9200, -6000},\n"
-    "  {5000, 8200, 400, 440, -8745, -8675}, {5000, 8200, 400, 440, -6830, -6770}, {6575, 6633, 400, 440, -9200, -6000},\n"
-    "  {5000, 5200, 400, 440, -7600, -7200}, {5000, 5200, 570, 610, -7600, -7200}, {5600, 5800, 640, 680, -8000, -7800},\n"
-    "  {8200, 8220, -20, 920, -9200, -6000}, {8240, 8300, 400, 440, -9200, -6000}}\n"
-    "function CheckForCollision(x1, y1, z1, x2, y2, z2) local best, ny\n"
-    "  for i = 1, getn(boxes) do local b = boxes[i]\n"
-    "    if x1 == x2 and z1 == z2 then\n"
-    "      if x1 >= b[1] and x1 <= b[2] and z1 >= b[5] and z1 <= b[6] then\n"
-    "        if y2 > y1 and b[3] >= y1 and b[3] <= y2 and (not best or b[3] < best) then best, ny = b[3], -1 end\n"
-    "        if y2 < y1 and b[4] <= y1 and b[4] >= y2 and (not best or b[4] > best) then best, ny = b[4], 1 end end\n"
-    "    elseif y1 >= b[3] and y1 <= b[4] and crosses(b, x1, z1, x2, z2) then return 1, 0, y1, 0, 1, 0, 0 end end\n"
-    "  if best then return 1, x1, best, z1, 0, ny, 0 end return 0, 0, 0, 0, 0, 0, 0 end\n"
-    "function crosses(b, x1, z1, x2, z2) local from, to = 0, 1\n"
-    "  for i, side in {{x1, x2 - x1, b[1], b[2]}, {z1, z2 - z1, b[5], b[6]}} do local at, d = side[1], side[2]\n"
-    "    if d == 0 then if at < side[3] or at > side[4] then return end\n"
-    "    else local p, q = (side[3] - at) / d, (side[4] - at) / d from = max(from, min(p, q)) to = min(to, max(p, q)) end end\n"
-    "  return from <= to end\n";
+#define MUSEUM_GAME \
+    "level = 'STMU' function GetCurrentLevelName() return level end\n" \
+    "function LoadNewLevel(name) note('load ' .. name) end\n" \
+    "function ReturnToStartMenu() note('to menu') end\n" \
+    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n" \
+    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n" \
+    "function ticks(n) for i = 1, n do PsyLauncherTick() end end\n" \
+    "px, py, pz = 10, 20, 30 function raz.getPosition(self) return px, py, pz end\n" \
+    "stands = {} made = 0 labels = 0 function DisplayText3() labels = labels + 1 end\n" \
+    "bubble = nil bubbles = 0 away = 0\n" \
+    "function sayLine(self, text) if not bubble then bubble = text speaker = self bubbles = bubbles + 1 end end\n" \
+    "function RemoveSayline() bubble = nil end function IsSaylineDone(self) if bubble and speaker == self then return 0 end return 1 end\n" \
+    "function GetPlayerDist() return away end\n" \
+    "function setState(self, name) if name then talks = talks or {} talks[self] = name else self.ended = 1 end end\n" \
+    "function SpawnScript(kind, name, vars) local e = {Name = name, vars = vars, sayLine = sayLine, setState = setState}\n" \
+    "  e.setOrientation = function(self, x, y, z) self.facing = y end\n" \
+    "  e.setPosition = function(self, x, y, z) self.x = x self.y = y self.z = z end stands[name] = e made = made + 1 return e end\n" \
+    "function DeletePrintMessages() note('messages gone') end\n" \
+    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n" \
+    "function gone(self) inShop[self.Name] = nil end\n" \
+    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n" \
+    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n" \
+    "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n" \
+    "boxes = {{5000, 8300, -20, 0, -9200, -6000}, {5000, 8300, 900, 920, -9200, -6000},\n" \
+    "  {5000, 8200, 400, 440, -8745, -8675}, {5000, 8200, 400, 440, -6830, -6770}, {6575, 6633, 400, 440, -9200, -6000},\n" \
+    "  {5000, 5200, 400, 440, -7600, -7200}, {5000, 5200, 570, 610, -7600, -7200}, {5600, 5800, 640, 680, -8000, -7800},\n" \
+    "  {8200, 8220, -20, 920, -9200, -6000}, {8240, 8300, 400, 440, -9200, -6000}}\n" \
+    "function CheckForCollision(x1, y1, z1, x2, y2, z2) local best, ny\n" \
+    "  for i = 1, getn(boxes) do local b = boxes[i]\n" \
+    "    if x1 == x2 and z1 == z2 then\n" \
+    "      if x1 >= b[1] and x1 <= b[2] and z1 >= b[5] and z1 <= b[6] then\n" \
+    "        if y2 > y1 and b[3] >= y1 and b[3] <= y2 and (not best or b[3] < best) then best, ny = b[3], -1 end\n" \
+    "        if y2 < y1 and b[4] <= y1 and b[4] >= y2 and (not best or b[4] > best) then best, ny = b[4], 1 end end\n" \
+    "    elseif y1 >= b[3] and y1 <= b[4] and crosses(b, x1, z1, x2, z2) then return 1, 0, y1, 0, 1, 0, 0 end end\n" \
+    "  if best then return 1, x1, best, z1, 0, ny, 0 end return 0, 0, 0, 0, 0, 0, 0 end\n" \
+    "function crosses(b, x1, z1, x2, z2) local from, to = 0, 1\n" \
+    "  for i, side in {{x1, x2 - x1, b[1], b[2]}, {z1, z2 - z1, b[5], b[6]}} do local at, d = side[1], side[2]\n" \
+    "    if d == 0 then if at < side[3] or at > side[4] then return end\n" \
+    "    else local p, q = (side[3] - at) / d, (side[4] - at) / d from = max(from, min(p, q)) to = min(to, max(p, q)) end end\n" \
+    "  return from <= to end\n"
+
+/* The start menu, with the game's four doors. Each visit has a new level script. */
+#define DOOR_GAME MUSEUM_GAME \
+    "function openfile() end PHYSICS_COLLIDEE = 1 function SetPhysicsFlag() end\n" \
+    "function menu() Global.levelScript = {bDiableTriggers = 1, DoorClosedIdleAnim = {1, 2, 3, 4}, DoorOpenAnim = {1, 2, 3, 4},\n" \
+    "  DoorCrackedAnim = {1, 2, 3, 4}, DoorCrackedIdleAnim = {1, 2, 3, 4}, DoorLight = {1, 2, 3, 4}, Doors = {},\n" \
+    "  onItemSelected = function(self) picked = self.currentDoor end, setState = function(self, name) self.state = name end} end\n" \
+    "menu() doors = 0 addStand = SpawnScript function SetBaseTexture() end\n" \
+    "function SpawnScript(kind, name, vars) local e = addStand(kind, name, vars)\n" \
+    "  if name == 'PsyMuseumMenuDoor' then doors = doors + 1 e.setState = function(self, state) self.state = state end end return e end\n"
+
+static const char MUSEUM_BEFORE[] = MUSEUM_GAME;
+static const char DOOR_BEFORE[] = DOOR_GAME;
+static const char DOOR_BEFORE_MULTIPLAYER[] = DOOR_GAME "__psycoop_helpers_loaded = 1\n";
+static const char DOOR_ENTER[] = DOOR_GAME "PsyMuseumEntering = 1\n";
+
+static int g_switches = 0;
+static void switch_saves(int blocked) { g_switches++; (void)blocked; }
+
+/* How often saving was switched, and whether it's off */
+static void expect_switches(const char *name, int times, int blocked) {
+    if (g_switches != times || g_psy_saves_blocked != blocked) {
+        g_failures++;
+        printf("FAILED: after %s: switched %d, blocked %d\n", name, g_switches, g_psy_saves_blocked);
+    }
+}
+
+/* The museum from the start menu's door. The scenario's three runs come before the check, which goes on by hand,
+ * with the library's part of each run in tick(). */
+static const char DOOR_CHECK[] =
+    "function tick() PsyLauncherTick() PsyLauncherSavesBlocked = PsyMuseumBlockSaves end\n"
+    "function arrive(name) level = name if name == 'STMU' then menu() end tick() end\n"
+    "expect(doors == 1 and getn(log) == 0 and not PsyLauncherSavesBlocked, 'the menu has its door, and saving works')\n"
+    "local ls = Global.levelScript expect(ls.Doors[5] and stands.PsyMuseumMenuDoor.state == 'PsyMuseumWatch', 'the door waits for Raz')\n"
+    "for i = 1, 4 do ls.currentDoor = i ls:onItemSelected() expect(picked == i and not ls.state, 'the game has its own doors') end\n"
+    "ls.currentDoor = 5 ls:onItemSelected() expect(picked == 4 and ls.state == 'PsyMuseumEnter', 'the museum has its own')\n"
+    "PsyMuseumEntering = 1 tick() expect(PsyLauncherSavesBlocked and count('load CALI') == 0, 'saving goes off first')\n"
+    "tick() expect(count('load CALI') == 1 and Global.saved.Global.PsyLauncherVisit, 'then the museum loads')\n"
+    "arrive('CALI') expect(labels == 6 and PsyLauncherSavesBlocked and not PsyMuseumEntering, 'the museum is there')\n"
+    "stands.PsyMuseumDoor:onItem('') expect(talks[stands.PsyMuseumDoor] == 'Talk' and strfind(stands.PsyMuseumDoor.PsyMuseumPages[2], 'disc image'), 'its door is closed without the PS2 levels')\n"
+    "for i = 1, 15 do tick() end expect(PsyMuseumHidden and stands.PsyMuseumClimb, 'it has its secrets')\n"
+    "level = '' PsyMuseumBlockSaves = nil tick() expect(not PsyMuseumEntering and PsyLauncherSavesBlocked, 'nothing happens between levels')\n"
+    "arrive('STMU') expect(not PsyLauncherSavesBlocked and not Global.saved.Global, 'saving works at the menu again, with nothing left for a save')\n"
+    "tick() tick() expect(doors == 2 and count('load CALI') == 1, 'the menu stays, with one door')\n"
+    "PsyMuseumEntering = 1 tick() tick() tick() tick() tick() tick() arrive('CALI')\n"
+    "expect(labels == 12 and PsyLauncherSavesBlocked, 'it can be visited again')\n"
+    "Global.saved = {Global = {}} level = 'CALI' inShop.Ford = {Name = 'Ford', killSelf = gone} tick()\n"
+    "expect(not PsyLauncherSavesBlocked and inShop.Ford, 'a story loaded from the journal saves, and keeps its lodge')\n"
+    "function openfile() return 1 end function closefile() end Global.saved.Global.PsyLauncherVisit = 1\n"
+    "arrive('ACTI') expect(stands.PsyMuseumReturn and PsyLauncherSavesBlocked, 'ActionLand is part of it')\n"
+    "arrive('NILA') expect(PsyLauncherSavesBlocked and not PsyMuseumEntering, 'and so are the levels of the secrets')\n"
+    "arrive('CAMA') expect(PsyLauncherSavesBlocked and PsyMuseumEntering, 'any other level leads back to the museum')\n";
 
 /* Lua 4.0's coroutines are the game's own, so a talk runs here from start to end, and Yield plays the player. */
 static const char TALK[] =
@@ -508,6 +560,28 @@ int main(void) {
              "Global.saved = {} level = 'CALI' ticks(6) expect(count('to menu') > 0 and not PsyLauncherLeft, 'a loaded save leads to the start menu')\n");
     g_psy_saves_blocked = 0;
     scenario("museum with saving on", "cut_level_museum", MUSEUM_BEFORE, "expect(getn(log) == 0, 'stays out')\n");
+
+    g_psy_saves_switch = switch_saves;
+    scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
+    g_psy_saves_blocked = g_switches = 0;
+    scenario("museum door in multiplayer", "unlimited_lives", DOOR_BEFORE_MULTIPLAYER, "expect(doors == 0, 'no door')\n");
+    expect_switches("multiplayer", 0, 0);
+    scenario("saving goes off and on", "unlimited_lives", DOOR_ENTER, "expect(PsyLauncherSavesBlocked and count('load CALI') == 1, 'off, then in')\n");
+    expect_switches("going in", 1, 1);
+    scenario("saving back on", "unlimited_lives", DOOR_BEFORE, "expect(not PsyLauncherSavesBlocked and doors == 1, 'on, then the door')\n");
+    expect_switches("coming back", 2, 0);
+    /* After a visit that Brain Tumbler started, the start menu gets the door too */
+    visit();
+    g_psy_level_reached = 1;
+    scenario("museum door after a leftover level", "cut_level_loar,unlimited_lives", DOOR_BEFORE,
+             "expect(doors == 1 and not PsyLauncherSavesBlocked, 'the door is there')\n");
+    expect_visit("the door", 0, 1, ",unlimited_lives,", 0);
+    visit();
+    g_psy_level_reached = 1;
+    scenario("museum door after the museum, with no options on", "cut_level_museum", DOOR_BEFORE, "expect(doors == 0, 'no door')\n");
+    g_psy_level_changed = NULL;
+    g_psy_level_reached = 0;
+    g_psy_saves_switch = NULL;
 
     if (g_failures) {
         printf("%d failed\n", g_failures);

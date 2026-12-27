@@ -210,7 +210,7 @@ static void apply_kv(const char *key, const char *val) {
 
 static void level_changed(const char *what, int saving) {
     char msg[128];
-    if (saving) psysaves_allow();
+    if (saving) psysaves_switch(0);
     _snprintf_s(msg, sizeof(msg), _TRUNCATE, "[psygraphics-win] %s\n", what);
     write_diag_log(msg, false);
 }
@@ -282,8 +282,12 @@ static void load_config_once() {
     if (psytweaks_cut_level()) {
         g_psy_saves_blocked = psysaves_block(GetModuleHandleW(nullptr)) ? 1 : 0;
         g_psy_level_changed = level_changed;
+        if (g_psy_saves_blocked) g_psy_saves_switch = psysaves_switch;
         write_diag_log(g_psy_saves_blocked ? "[psygraphics-win] saving is off for this level\n"
                                            : "[psygraphics-win] the level was not started: saving can't be turned off\n", false);
+    } else if (psytweaks_enabled()) {
+        if (psysaves_install(GetModuleHandleW(nullptr))) g_psy_saves_switch = psysaves_switch;
+        else write_diag_log("[psygraphics-win] no museum door: saving can't be turned off\n", false);
     }
 }
 

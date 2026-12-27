@@ -6,10 +6,12 @@ It's a fan project. It isn't made or endorsed by Double Fine.
 
 ## Visit It
 
-1. In Brain Tumbler, open **Settings > Cut Content**.
-2. Under **Museum**, choose **Visit**.
-3. Walk up to a stand and press the Use button to start a talk. Press Jump, or Use again, for the next page. It ends after the last one, or when you walk away.
-4. Quit from the pause menu to go to the main menu.
+There are two ways in:
+
+- **From the game:** start **Single Player**, and go through the museum door on the brain.
+- **From Brain Tumbler:** open **Settings > Cut Content**, and choose **Visit** under **Museum**.
+
+Walk up to a stand and press the Use button to start a talk. Press Jump, or Use again, for the next page. It ends after the last one, or when you walk away. Quit from the pause menu to go to the main menu.
 
 | Stand | What it covers |
 | :--- | :--- |
@@ -23,13 +25,25 @@ The side door leads to ActionLand, one of the PS2 levels. It opens once you've [
 
 Some of the museum is hidden: three displays, and ways into Gravity Cube, Combat Test and Early Nightmares. They're [up on the beams](#secrets-on-the-beams). The ways in open with the same disc image, and Sheegor takes you back from those levels too.
 
-**Nothing is saved** in the museum, so your story stays as it was. When you quit to the main menu, saving comes back on and you can continue your story. Your gameplay options and cheats work in it. It's for single player, with the original game. The Recomp engine and multiplayer don't have it.
+**Nothing is saved** in the museum, so your story stays as it was. When you quit to the main menu, saving comes back on and you can continue your story. If you came in by the door, it also comes back on when you load one of your own saves from the journal. Your gameplay options and cheats work in it. It's for single player, with the original game. The Recomp engine and multiplayer don't have it.
 
 ## How It Works
 
+### From the Door
+
+The door is on the start menu when the launcher's graphics library is loaded and at least one gameplay option or fix is on, as they are from the start. It's also there after a visit that Brain Tumbler started. Multiplayer doesn't have it.
+
+`PsyMuseumAddMenuDoor` in `museum.lua` adds the door. When Raz jumps in, the script sets `PsyMuseumBlockSaves`, and `psytweaks.h` tells the library to turn saving off. Only then does the lodge load, because the game saves by itself when a level starts. The museum's game has the same mark as a leftover level's, `Global.saved.Global.PsyLauncherVisit`. Without the mark, the level is the player's own story, and saving goes back on.
+
+On Windows, the file functions in `psysaves_win.h` are replaced when the game starts, and pass everything on until saving is turned off. If they can't be replaced, there's no door.
+
+### From Brain Tumbler
+
 The launcher puts `cut_level_museum` first in `PSY_TWEAKS`, or `cut_level_museum_doors` when ActionLand is ready. That blocks saving the same way as for [a leftover level](cut-content.md#starting-a-level), and the museum doesn't open if it can't.
 
-`psytweaks.h` then loads [`museum.lua`](../brain-tumbler/native/shared/museum.lua) after the shared tweaks. It loads the lodge from the start menu as a new game, removes the campers, shop and pickups, turns off the story scenes and exits, and adds the stands. The stands use camper models from the lodge. `PsyLauncherVisit` in the shared tweaks takes the player there and lets them [leave](cut-content.md#leaving-a-level).
+### In the Lodge
+
+`psytweaks.h` loads [`museum.lua`](../brain-tumbler/native/shared/museum.lua) after the shared tweaks. It loads the lodge from the start menu as a new game, removes the campers, shop and pickups, turns off the story scenes and exits, and adds the stands. The stands use camper models from the lodge. From Brain Tumbler, `PsyLauncherVisit` in the shared tweaks takes the player there and lets them [leave](cut-content.md#leaving-a-level).
 
 A talk uses the game's own speech bubble, with the same `sayLine` call as its characters. The bubble shows the Jump button and closes when it's pressed. If nobody presses anything, the game goes on by itself after 0.7 seconds for each word.
 
