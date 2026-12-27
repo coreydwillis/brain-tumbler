@@ -113,11 +113,39 @@ void write_win_log(const std::string& msg) {
 LPTOP_LEVEL_EXCEPTION_FILTER g_prev_exception_filter = nullptr;
 CrashNote g_crash_note;
 char g_crash_log_paths[2][MAX_PATH] = {};
-std::atomic<std::uintptr_t> g_crash_logged_at{0};
+
+// Lets one thread at a time write a crash line. Another waits its turn, but not for long: the first may be stuck.
+// A crash while writing one gets none of its own.
+class CrashTurn {
+public:
+    CrashTurn() {
+        const DWORD me = GetCurrentThreadId();
+        for (int tries = 0; tries < 200; ++tries) {
+            DWORD owner = 0;
+            if (owner_.compare_exchange_strong(owner, me)) {
+                mine_ = true;
+                return;
+            }
+            if (owner == me) return;
+            Sleep(5);
+        }
+    }
+    ~CrashTurn() {
+        if (mine_) owner_.store(0);
+    }
+    CrashTurn(const CrashTurn&) = delete;
+    CrashTurn& operator=(const CrashTurn&) = delete;
+    explicit operator bool() const { return mine_; }
+
+private:
+    static inline std::atomic<DWORD> owner_{0};
+    bool mine_ = false;
+};
 
 // Writes where the game stopped. The memory it used may be damaged, so this asks for none.
-void write_crash_line(const EXCEPTION_POINTERS* ep) {
-    static char line[1600];
+// `what` says whether the game may still recover.
+void write_crash_line(const EXCEPTION_POINTERS* ep, const char* what) {
+    static char line[1600];   // only used in a CrashTurn
     std::size_t n = 0;
     const auto add = [&n](const char* format, auto... values) {
         const int wrote = std::snprintf(line + n, sizeof(line) - n, format, values...);
@@ -134,9 +162,9 @@ void write_crash_line(const EXCEPTION_POINTERS* ep) {
     }
     SYSTEMTIME now{};
     GetLocalTime(&now);
-    add("[%02u:%02u:%02u] [multiplayer] CRASH exception=0x%lx addr=0x%zx mod=%s offset=0x%zx",
+    add("[%02u:%02u:%02u] [multiplayer] CRASH %s exception=0x%lx addr=0x%zx mod=%s offset=0x%zx",
         static_cast<unsigned>(now.wHour), static_cast<unsigned>(now.wMinute), static_cast<unsigned>(now.wSecond),
-        static_cast<unsigned long>(ep->ExceptionRecord->ExceptionCode), static_cast<std::size_t>(addr), mod_name,
+        what, static_cast<unsigned long>(ep->ExceptionRecord->ExceptionCode), static_cast<std::size_t>(addr), mod_name,
         static_cast<std::size_t>(mod_base ? addr - mod_base : 0));
     if (ep->ExceptionRecord->NumberParameters >= 2) {
         add(" rw=%zx fault_va=0x%zx", static_cast<std::size_t>(ep->ExceptionRecord->ExceptionInformation[0]),
@@ -173,26 +201,22 @@ void write_crash_line(const EXCEPTION_POINTERS* ep) {
 
 // The game runs its main loop inside a catch-all when it starts with Steam's library, so most of its
 // crashes end it without a word and never count as unhandled. This sees them first. It also sees the few
-// that a library recovers from, so it writes only the first ones.
+// that a library recovers from. Those can come many times over, so each place gets at most one line a second.
 LONG CALLBACK psycoop_first_exception_handler(EXCEPTION_POINTERS* ep) {
-    static std::atomic<int> left{4};
-    static std::atomic<bool> busy{false};
+    static CrashRepeats repeats;
     if (!ep || !ep->ExceptionRecord || !is_crash_code(ep->ExceptionRecord->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH;
     if (GetCurrentThreadId() != g_main_thread_id.load(std::memory_order_acquire)) return EXCEPTION_CONTINUE_SEARCH;
-    if (busy.exchange(true)) return EXCEPTION_CONTINUE_SEARCH; // our own look at the stack
-    const auto addr = reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
-    if (addr != g_crash_logged_at.load() && left.fetch_sub(1) > 0) {
-        g_crash_logged_at.store(addr);
-        write_crash_line(ep);
+    const CrashTurn turn;
+    if (turn && repeats.worth_a_line(reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress), GetTickCount())) {
+        write_crash_line(ep, "seen");
     }
-    busy.store(false);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+// This one always ends the game, so it always gets a line, even right after the same one was seen
 LONG WINAPI psycoop_unhandled_exception_filter(EXCEPTION_POINTERS* ep) {
-    if (ep && ep->ExceptionRecord &&
-        reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress) != g_crash_logged_at.load()) {
-        write_crash_line(ep);
+    if (ep && ep->ExceptionRecord) {
+        if (const CrashTurn turn; turn) write_crash_line(ep, "unhandled");
     }
     return g_prev_exception_filter ? g_prev_exception_filter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }

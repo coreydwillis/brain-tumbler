@@ -1080,12 +1080,15 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const char here = 0;
     static const psycoop::FirstFrameStack usual_stack(&here);
     if (!usual_stack.is_here(&here)) {
+        static std::chrono::steady_clock::time_point last_try;
         const auto now = std::chrono::steady_clock::now();
-        const float dt = psycoop::seconds_between(s.last_net_tick, now);
-        if (s.initialized && dt >= psycoop::kScriptMovieTickSec) {
+        if (s.initialized && now - last_try >= std::chrono::duration<float>(psycoop::kScriptMovieTickSec)) {
+            last_try = now;
             psycoop::with_room_to_run([&] {
                 const std::unique_lock<std::mutex> lock(s.mutex, std::try_to_lock);
                 if (!lock.owns_lock()) return;
+                const float dt = psycoop::seconds_between(s.last_net_tick, now);
+                if (dt < psycoop::kScriptMovieTickSec) return;   // the network's own thread just did it
                 s.last_frame = s.last_net_tick = now;
                 s.net.tick_without_game(dt);
             });

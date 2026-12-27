@@ -23,6 +23,24 @@ inline bool is_crash_code(std::uint32_t code) {
     }
 }
 
+// Decides which of the crashes that the game may recover from get a line in the log
+class CrashRepeats {
+public:
+    bool worth_a_line(std::uintptr_t where, std::uint32_t now_ms) {
+        if (lines_ >= kMost || (lines_ > 0 && where == where_ && now_ms - when_ms_ < 1000)) return false;
+        where_ = where;
+        when_ms_ = now_ms;
+        ++lines_;
+        return true;
+    }
+
+private:
+    static constexpr int kMost = 50;   // so the log stays small
+    std::uintptr_t where_ = 0;
+    std::uint32_t when_ms_ = 0;
+    int lines_ = 0;
+};
+
 // What multiplayer last asked the game to do, for the line that a crash leaves in the log. It's kept in
 // fixed memory, because a crash handler can't count on anything else.
 class CrashNote {
