@@ -386,6 +386,10 @@ int main(void) {
              "expect(PsyLauncherLeft and PsyLauncherTweaks == ',unlimited_lives,', 'the options stay')\n");
     expect_visit("leaving", 0, 1, ",unlimited_lives,", 1);
     visit();
+    scenario("leftover level before the game has any state", "cut_level_loar", CUT_BEFORE,
+             "level = 'STMU' Global.saved = nil PsyLauncherWait = 1 PsyLauncherTick() expect(count('load LOAR') == 2, 'asks for the level')\n"
+             "Global.saved = nil level = 'LOAR' PsyLauncherTick() Global.saved = nil level = 'STMU' PsyLauncherTick() expect(PsyLauncherLeft, 'and leaves')\n");
+    visit();
     scenario("leftover level that won't load", "cut_level_loar", CUT_BEFORE,
              "ticks(40) expect(count('load LOAR') == 6 and PsyLauncherLeft and PsyLauncherTweaks == ',', 'gives up in the start menu')\n");
     expect_visit("giving up", 0, 1, "", 0);

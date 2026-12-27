@@ -425,8 +425,7 @@ end
 -- Without the mark, the lodge is part of a story save that was loaded during a visit.
 function PsyMuseumIn(level, doors)
   if level == "CALI" then
-    local saved = Global.saved.Global
-    return not PsyLauncherReached or (saved and saved.PsyLauncherVisit)
+    return not PsyLauncherReached or PsyLauncherVisitMark()
   end
   if doors and level == "ACTI" then
     return 1

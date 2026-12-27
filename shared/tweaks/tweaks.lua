@@ -699,11 +699,22 @@ end
 -- The library sets PsyLauncherSavesBlocked once the game can't write saves. After a visit starts it
 -- also sets PsyLauncherReached in every level, because loading a level clears Lua's globals.
 
+-- 1 when the game in memory belongs to the visit. A game that's loaded or started later has no mark.
+function PsyLauncherVisitMark(add)
+  -- The game may not have made these yet.
+  Global.saved = Global.saved or {}
+  Global.saved.Global = Global.saved.Global or {}
+  if add then
+    Global.saved.Global.PsyLauncherVisit = 1
+  end
+  return Global.saved.Global.PsyLauncherVisit
+end
+
 -- Ends the visit in the start menu, before the player can pick a save. When it sees PsyLauncherLeft,
 -- the library lets the game save again and forgets the level, so this runs once.
 function PsyLauncherLeave()
-  -- Nothing from the visit may be left for a save. A game loaded or started since has none of it.
-  if Global.saved.Global and Global.saved.Global.PsyLauncherVisit then
+  -- Nothing from the visit may be left for a save.
+  if PsyLauncherVisitMark() then
     Global:prepareNewGame()
   end
   PsyLauncherTweaks = gsub(PsyLauncherTweaks, "cut_level_[%w_]+,", "")
@@ -718,9 +729,8 @@ function PsyLauncherVisit(name, there)
   if level == "" then
     return
   end
-  Global.saved.Global = Global.saved.Global or {}
   if there then
-    Global.saved.Global.PsyLauncherVisit = 1
+    PsyLauncherVisitMark(1)
     PsyLauncherReached = 1
     return 1
   end
@@ -745,9 +755,8 @@ function PsyLauncherVisit(name, there)
     ReturnToStartMenu()
   else
     Global:prepareNewGame()
-    Global.saved.Global = Global.saved.Global or {}
+    PsyLauncherVisitMark(1)
     Global.saved.Global.bLoadedFromMainMenu = 1
-    Global.saved.Global.PsyLauncherVisit = 1
     LoadNewLevel(name)
   end
 end
