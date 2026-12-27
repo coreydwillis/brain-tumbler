@@ -4316,8 +4316,10 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
     end
 
     function __psycoop_draw_text(x, y, z, text)
-        -- Before the first level the game has no camera yet, and WorldCoordsToScreen would crash it
+        -- Before the first level the game has no camera yet, and WorldCoordsToScreen would crash it (#350)
         if not DrawText or (__psycoop_level or "") == "" then return end
+        -- __psycoop_level can be the level of a save, so the game has to have one too
+        if GetCurrentLevelName and (GetCurrentLevelName() or "") == "" then return end
         if WorldCoordsToScreen and GetCameraPosition and GetCameraViewVector and GetCameraRightVector and abs then
             __psycoop_text_measure = (__psycoop_text_measure or 0) - 1
             if __psycoop_text_measure < 0 then

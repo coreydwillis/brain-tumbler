@@ -254,7 +254,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: coreydwillis/psychonauts-decomp
-          ref: f260343666668283ccb63cb636b5212f55a33d69
+          ref: 35ed7f6fdc35baab5cda31b4d79c804bc98c4936
           sparse-checkout: src/lua
           path: brain-tumbler/decomp
       - name: Run the gameplay script in Lua 4.0
