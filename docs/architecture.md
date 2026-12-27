@@ -2,7 +2,7 @@
 
 To find the file for a change, see [Working on Brain Tumbler Without the Game](developer-guide.md).
 
-Brain Tumbler has two phases. Phase 1 is what players use today: it loads into the retail game. Phase 2 will run inside the game built from [our fork](https://github.com/coreydwillis/psychonauts-decomp) of [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp). That build runs in single player today, and [issue 192](https://github.com/coreydwillis/brain-tumbler/issues/192) tracks multiplayer in it. Everything outside `src/adapter/` is shared by both.
+Brain Tumbler has two phases. Phase 1 is what players use today: it loads into the retail game. It also loads into Recomp, the Windows game translated for 64-bit Linux and Macs. Phase 2 will run inside the game built from the source in [our fork](https://github.com/coreydwillis/psychonauts-decomp) of [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp). Everything outside `src/adapter/` is shared by both.
 
 ## 1. Core Layers
 

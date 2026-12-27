@@ -201,6 +201,7 @@ jobs:
           mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents"
           test -x "$mod/MacOS/BrainTumblerMultiplayer"
           test -f "$mod/Resources/libbraintumbler.dylib"
+          lipo "$mod/Resources/libbraintumbler_recomp.dylib" -verify_arch arm64 x86_64
       - name: Start a stand-in game from the app
         run: bash scripts/test_start_macos.sh "platforms/macos/out/Brain Tumbler.app"
       - name: Read a hosting setup with mistakes in it
@@ -306,6 +307,7 @@ jobs:
           flatpak run --user --command=brain-tumbler-multiplayer io.github.coreydwillis.brain-tumbler --help
           flatpak run --user --command=python3 io.github.coreydwillis.brain-tumbler - < scripts/test_recomp_tools.py
           flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler.so
+          flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler_recomp.so
       - name: Install, update and restart it from an update source
         run: dbus-run-session bash scripts/test_flatpak_repo.sh "$RUNNER_TEMP"/Brain_Tumbler_*_Linux.flatpak
       - name: Upload Brain Tumbler Linux Flatpak

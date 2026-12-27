@@ -1,0 +1,32 @@
+#!/bin/sh
+# Builds the 64-bit library that Recomp loads for multiplayer, in build-recomp/, and checks it. Works on Linux and macOS.
+# Options are passed on to CMake.
+set -eu
+cd "$(dirname "$0")/.."
+
+if [ "$(uname)" = Darwin ]; then
+    library=build-recomp/libbraintumbler_recomp.dylib
+    set -- "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 "$@"
+    exported="nm -gU"
+else
+    library=build-recomp/libbraintumbler_recomp.so
+    exported="nm -D --defined-only"
+fi
+cmake -S . -B build-recomp -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_RECOMP=ON -DBRAIN_TUMBLER_BUILD_TESTS=OFF "$@"
+cmake --build build-recomp --parallel --target braintumbler_recomp
+
+# Recomp looks for this one name, and the game has its own Lua
+if ! $exported "$library" | grep -Eq ' T _?recomp_plugin$'; then
+    echo "ERROR: $library doesn't export recomp_plugin" >&2
+    exit 1
+fi
+if $exported "$library" | grep -E ' [TW] _?lua'; then
+    echo "ERROR: $library exports Lua" >&2
+    exit 1
+fi
+# The Flatpak has glibc 2.42
+if [ "$(uname)" = Linux ] && objdump -T "$library" | grep -E 'GLIBC_2\.(4[3-9]|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)'; then
+    echo "ERROR: $library needs a newer glibc than the Flatpak has" >&2
+    exit 1
+fi
+echo "Built $library"

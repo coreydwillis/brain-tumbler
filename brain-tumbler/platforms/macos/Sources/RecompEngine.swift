@@ -26,6 +26,8 @@ struct RecompReadiness: Equatable {
     let cachedBinaryURL: URL
     let gameDataDirURL: URL
     let saveDirURL: URL
+    /// The finished build can load multiplayer. Older ones can't.
+    let supportsMultiplayer: Bool
     /// Built from another revision than `RecompBuilder.pinnedDecompCommit`
     let buildOutdated: Bool
 
@@ -483,6 +485,21 @@ enum RecompBuilder {
         }
     }
 
+    /// A build that can load multiplayer has the name of the setting for it in the file
+    static func supportsMultiplayer(_ binary: URL) -> Bool {
+        guard let program = try? Data(contentsOf: binary, options: .mappedIfSafe) else { return false }
+        return program.range(of: Data("RECOMP_PLUGIN\0".utf8)) != nil
+    }
+
+    /// The folder with the Windows game's files: the chosen copy, or what was unpacked from its installer
+    static func runtimeGameDir(windowsSource: URL) -> URL? {
+        switch detectSource(at: windowsSource) {
+        case .installedFolder(let folder): return folder
+        case .gogOfflineInstaller: return extractedGameDataURL()
+        case .none, .gogMissingParts: return nil
+        }
+    }
+
     static func readiness(windowsGameDir: URL?) -> RecompReadiness {
         let bin = cachedBinaryURL()
         let gameData = extractedGameDataURL()
@@ -525,6 +542,7 @@ enum RecompBuilder {
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
             saveDirURL: saves,
+            supportsMultiplayer: hasBin && supportsMultiplayer(bin),
             buildOutdated: hasBin && builtCommit() != pinnedDecompCommit
         )
     }
@@ -720,13 +738,7 @@ enum RecompBuilder {
                 userInfo: [NSLocalizedDescriptionKey: "Build the Apple Silicon version first before launching."]
             )
         }
-        let runtimeGameDir: URL
-        switch detectSource(at: windowsSource) {
-        case .installedFolder(let folder):
-            runtimeGameDir = folder
-        case .gogOfflineInstaller:
-            runtimeGameDir = extractedGameDataURL()
-        case .none, .gogMissingParts:
+        guard let runtimeGameDir = runtimeGameDir(windowsSource: windowsSource) else {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 11,

@@ -61,6 +61,25 @@ final class RecompEngineTests: XCTestCase {
         XCTAssertEqual(build.arguments[3], bin.path)
     }
 
+    func testMultiplayerNeedsABuildThatCanLoadIt() throws {
+        let appSupport = try makeTempDir()
+        let bin = RecompEngine.cachedBinaryURL(appSupport: appSupport)
+        XCTAssertFalse(RecompEngine.supportsMultiplayer(appSupport: appSupport))
+        try FileManager.default.createDirectory(at: bin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("older build RECOMP_PLUG\0".utf8).write(to: bin)
+        XCTAssertFalse(RecompEngine.supportsMultiplayer(appSupport: appSupport))
+        try Data("newer build RECOMP_PLUGIN\0 and more".utf8).write(to: bin)
+        XCTAssertTrue(RecompEngine.supportsMultiplayer(appSupport: appSupport))
+    }
+
+    func testDisplaySettingsForRecomp() {
+        let ini = "[DisplaySettings]\nFullScreen=true\r\nVSync=false\nGammaCorrection=1.250000\n"
+        XCTAssertEqual(RecompEngine.displayEnvironment(ini), [
+            "PSY_RECOMP_FULLSCREEN": "1", "PSY_RECOMP_VSYNC": "0", "PSY_RECOMP_GAMMA": "1.250000",
+        ])
+        XCTAssertEqual(RecompEngine.displayEnvironment("GammaCorrection=bright"), [:])
+    }
+
     func testReadinessReportsMissingToolsAndBinary() throws {
         let appSupport = try makeTempDir()
         let emptyBinDir = try makeTempDir()

@@ -13,8 +13,9 @@ Each system calls into Brain Tumbler once per drawn frame:
 | Windows | `src/core/dll_main.cpp` | `tick_win32_game_frame`, from Direct3D 9 `Present` |
 | Linux | `src/adapter/linux_preload_adapter.cpp` | `SDL_GL_SwapBuffers` |
 | macOS | `src/adapter/macos_dylib_adapter.cpp` | `flushBuffer` |
+| Recomp on Linux and macOS | `src/adapter/recomp_adapter.cpp` | `frame`, which Recomp calls before it shows a picture |
 
-All three then do the same steps:
+All four then do the same steps:
 
 1. `net.tick` reads the player from the game, sends and receives packets, and moves the other players.
 2. `gamemode.tick` runs the mode's rules, and `mods.tick` runs Lua mods.
@@ -31,7 +32,15 @@ The game's scripts play movies too, and each script runs on a stack of its own w
 
 On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the Launcher and Release workflows keep it for 90 days as `windows-symbols`.
 
-**The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
+**The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
+
+### Recomp
+
+Recomp is the Windows game translated to C. It loads the library named in `RECOMP_PLUGIN` and gives it the functions in [`recomp_plugin.h`](../src/adapter/recomp_plugin.h), a copy of `recomp/runtime/plugin.h` in psychonauts-decomp. Change both together.
+
+- The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
+- Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
+- The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds and checks it.
 
 ## Where to Make a Change
 
@@ -39,7 +48,7 @@ On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`.
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
-| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows) |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows) |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
@@ -177,7 +186,7 @@ Anything received is untrusted. Check lengths, clean text, and check that the se
 
 1. Find a game function for it in [functions.md](game-reference/functions.md), or a class method in [scripts.md](game-reference/scripts.md).
 2. Write a `__psycoop_*` function in `lua_bridge_script.h`.
-3. Add a virtual function to `engine_adapter.h`, and override it in `dll_main.cpp`, `linux_preload_adapter.cpp`, `macos_dylib_adapter.cpp` and `decomp_engine_adapter.h`.
+3. Add a virtual function to `engine_adapter.h`, and override it in `dll_main.cpp`, `linux_preload_adapter.cpp`, `macos_dylib_adapter.cpp`, `lua_adapter.h` (Recomp) and `decomp_engine_adapter.h`.
 4. Call it from the network, mode or overlay code.
 5. Add a test with a mock adapter. `tests/test_security.cpp` has several.
 6. If players see it, update every launcher's guide page, the docs and `parity/features.json`.
@@ -215,7 +224,9 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_win32_scanner` | Finding the game's functions on Windows |
 | `test_lua_mod_host` | Mods |
 | `test_decomp_adapter` | The future native adapter |
+| `test_triangle_recorder` | The overlay's shapes as Recomp draws them |
 | `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |
+| `test_recomp_launcher.py` | Starting multiplayer in Recomp on Linux |
 
 ### Checking the co-op campaign in the game
 

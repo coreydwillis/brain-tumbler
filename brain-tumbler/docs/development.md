@@ -92,7 +92,7 @@ Builds `brain_tumbler/native/cut-levels` with `g++`. The packages do this if it'
 ./packaging/flatpak.sh
 ```
 
-Every Linux package includes multiplayer, so build `build-linux32/libbraintumbler.so` in the repository root first. See [Development](../../docs/development.md). The Windows and macOS builds do this themselves.
+Every Linux package includes multiplayer, so build `build-linux32/libbraintumbler.so` and run `scripts/build_recomp_library.sh` in the repository root first. See [Development](../../docs/development.md). The Windows and macOS builds do this themselves.
 
 - Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
 - Bundles a 32-bit `sdl12-compat` from `build-sdl12-compat/` if present. The release workflow builds this from pinned SDL2 and sdl12-compat sources.
