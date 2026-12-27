@@ -6,9 +6,12 @@ It's a fan project. It isn't made or endorsed by Double Fine.
 
 ## Visit It
 
-1. In Brain Tumbler, open **Settings > Cut Content**.
-2. Under **Museum**, choose **Visit**.
-3. Walk up to a stand and press the Use button to read it. Press it again for the next page.
+There are two ways in:
+
+- **From the game:** start **Single Player**, and go through the museum door on the brain. **Quit to Title** takes you back to the start menu.
+- **From Brain Tumbler:** open **Settings > Cut Content**, and choose **Visit** under **Museum**. The game starts in the museum and stays in it until you close it.
+
+Walk up to a stand and press the Use button to read it. Press it again for the next page.
 
 | Stand | What it covers |
 | :--- | :--- |
@@ -20,13 +23,25 @@ It's a fan project. It isn't made or endorsed by Double Fine.
 
 The side door leads to ActionLand, one of the PS2 levels. It opens once you've [added your PS2 disc image](cut-content.md#play-the-levels). Sheegor stands near where you arrive in ActionLand, and takes you back.
 
-**Nothing is saved** in the museum, so your story stays as it was. Close the game to go back to your story. Your gameplay options and cheats work in it. It's for single player, with the original game. The Recomp engine and multiplayer don't have it.
+**Nothing is saved** in the museum, so your story stays as it was. Saves you make there show in the journal until you leave, but they aren't kept. If you came in by the door, saving works again at the start menu, or once you load one of your own saves. Your gameplay options and cheats work in it. It's for single player, with the original game. The Recomp engine and multiplayer don't have it.
 
 ## How It Works
 
+### From the Door
+
+The door is on the start menu when the launcher's graphics library is loaded and at least one gameplay option or fix is on, as they are from the start. Multiplayer doesn't have it.
+
+`PsyMuseumDoor` in `museum.lua` adds the door. When Raz jumps in, the script sets `PsyMuseumBlockSaves`, and `psytweaks.h` tells the library to turn saving off. Only then does the lodge load, because the game saves by itself when a level starts. The museum's game has a mark, `Global.saved.Global.PsyMuseum`. Without the mark, the level is the player's own story, and saving goes back on.
+
+On Windows, the file functions in `psysaves_win.h` are replaced when the game starts, and pass everything on until saving is turned off. If they can't be replaced, there's no door.
+
+### From Brain Tumbler
+
 The launcher puts `cut_level_museum` first in `PSY_TWEAKS`, or `cut_level_museum_doors` when ActionLand is ready. That blocks saving the same way as for [a leftover level](cut-content.md#starting-a-level), and the museum doesn't open if it can't.
 
-`psytweaks.h` then loads [`museum.lua`](../brain-tumbler/native/shared/museum.lua) after the shared tweaks. It loads the lodge from the start menu as a new game, removes the campers, shop and pickups, turns off the story scenes and exits, and adds the stands. The stands use camper models from the lodge.
+### In the Lodge
+
+`psytweaks.h` loads [`museum.lua`](../brain-tumbler/native/shared/museum.lua) after the shared tweaks. It loads the lodge from the start menu as a new game, removes the campers, shop and pickups, turns off the story scenes and exits, and adds the stands. The stands use camper models from the lodge.
 
 After changing `museum.lua`, run `python3 brain-tumbler/scripts/embed_tweaks.py`, then the [tweak tests](../brain-tumbler/docs/development.md#gameplay-options-and-game-fixes). To change a panel, edit `PsyMuseumStands`. A page fits about 350 letters.
 
