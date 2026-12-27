@@ -17,44 +17,35 @@ namespace BrainTumbler
         List<CutLevel> cutLevels = new List<CutLevel>();
         InkLabel lblDisc, lblCutLevel;
         FluentCombo cbCutLevel;
-        FluentButton btnDisc, btnPlayCut, btnRemoveCut;
+        FluentButton btnMuseum, btnDisc, btnPlayCut, btnRemoveCut;
         bool cutContentBusy, changingCutLevels;
         string cutLevelGameDir;
 
         Surface BuildCutContentPage()
         {
             var page = NewPage();
-            int y = AddHeading(page, "Levels From the PS2 Disc", 4);
+            btnMuseum = HostingButton("Visit", false, () => PlayCutLevel(CutContent.Museum(cutLevels)));
+            btnDisc = HostingButton("Choose...", false, ChooseDisc);
+            btnPlayCut = HostingButton("Play Level", true, PlayPickedLevel);
+            btnRemoveCut = HostingButton("Remove", false, RemoveCutLevels);
+            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut);
+
+            int y = AddHeading(page, "Museum", 4);
+            y = AddNote(page, y, "Walk around the Main Lodge and read how Psychonauts changed between versions. Nothing is saved there.");
+            AddRow(page, y, "Visit the Museum", "Starts single player in the museum. With the PS2 levels, its door to ActionLand is open", btnMuseum);
+            y = AddHeading(page, "Levels From the PS2 Disc", y + 72);
             y = AddNote(page, y, "11 unfinished levels that only the PS2 disc has. Nothing is saved while you play one.");
-            y = AddCutRow(page, y, "PS2 Disc Image", DiscHelp, btnDisc = HostingButton("Choose...", false, ChooseDisc), out lblDisc);
-            int first = page.Controls.Count;
-            InkLabel unused;
+            lblDisc = AddRow(page, y, "PS2 Disc Image", DiscHelp, btnDisc).Help;
+
             cbCutLevel = new FluentCombo { Width = 250 };
             cbCutLevel.SelectedIndexChanged += (o, e) => ShowCutLevel();
-            y = AddCutRow(page, y, "Level", "", cbCutLevel, out lblCutLevel);
-            y = AddCutRow(page, y, "Play Level", "Starts single player in this level, with your gameplay options",
-                btnPlayCut = HostingButton("Play Level", true, PlayCutLevel), out unused);
-            AddCutRow(page, y, "Remove Levels", "Takes the converted levels out of the game folder",
-                btnRemoveCut = HostingButton("Remove", false, RemoveCutLevels), out unused);
-            cutLevelCards.AddRange(page.Controls.Cast<Control>().Skip(first));
+            var level = AddRow(page, y + 64, "Level", "", cbCutLevel);
+            lblCutLevel = level.Help;
+            cutLevelCards.Add(level);
+            cutLevelCards.Add(AddRow(page, y + 128, "Play Level", "Starts single player in this level, with your gameplay options", btnPlayCut));
+            cutLevelCards.Add(AddRow(page, y + 192, "Remove Levels", "Takes the converted levels out of the game folder", btnRemoveCut));
             ShowCutLevels(cutLevels);
             return page;
-        }
-
-        int AddCutRow(Surface page, int y, string title, string help, Control control, out InkLabel sub)
-        {
-            var card = AddCard(page, y, 58);
-            var name = Theme.Label(title, Theme.BodyStrong);
-            name.Location = new Point(16, 10);
-            card.Controls.Add(name);
-            sub = Theme.Label(help, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 32);
-            card.Controls.Add(sub);
-            control.Location = new Point(card.Width - control.Width - 16, 13);
-            control.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            control.AccessibleName = control is FluentButton ? control.Text : title;
-            card.Controls.Add(control);
-            return y + 64;
         }
 
         void ShowCutLevels(List<CutLevel> levels)
@@ -66,7 +57,7 @@ namespace BrainTumbler
                 foreach (var level in levels) cbCutLevel.Items.Add(level.Title);
                 if (levels.Count > 0) cbCutLevel.SelectedIndex = 0;
             }
-            foreach (var card in cutLevelCards) card.Visible = cutLevels.Count > 0;
+            foreach (var card in cutLevelCards) ShowRow(card, cutLevels.Count > 0);
             ShowCutLevel();
         }
 
@@ -74,6 +65,19 @@ namespace BrainTumbler
         {
             int i = cbCutLevel.SelectedIndex;
             lblCutLevel.Text = i >= 0 && i < cutLevels.Count ? cutLevels[i].About.TrimEnd('.') : "";
+        }
+
+        // Stand-ins for tests and pictures, which have no disc image to convert
+        static readonly List<CutLevel> SampleCutLevels = new List<CutLevel>
+        {
+            new CutLevel { Name = "actionland", Title = "ActionLand", About = "A gym for testing Raz's moves. The teleport pads use a new script." },
+            new CutLevel { Name = "nila", Title = "Early Nightmares", About = "The largest one. Scenery only, because most of its scripts are gone." },
+        };
+
+        void WaitForCutLevels()
+        {
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (cutContentBusy && wait.ElapsedMilliseconds < 10000) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
         }
 
         // Shows the levels that are in the game folder now
@@ -135,13 +139,17 @@ namespace BrainTumbler
         void SetCutContentBusy(bool busy)
         {
             cutContentBusy = busy;
-            btnDisc.Enabled = btnPlayCut.Enabled = btnRemoveCut.Enabled = !busy;
+            btnMuseum.Enabled = btnDisc.Enabled = btnPlayCut.Enabled = btnRemoveCut.Enabled = !busy;
         }
 
-        void PlayCutLevel()
+        void PlayPickedLevel()
         {
             int i = cbCutLevel.SelectedIndex;
-            if (i < 0 || i >= cutLevels.Count) return;
+            if (i >= 0 && i < cutLevels.Count) PlayCutLevel(cutLevels[i].Name);
+        }
+
+        void PlayCutLevel(string name)
+        {
             if (gameWatch.Enabled || GameRunning())
             {
                 MessageDialog.Show(this, "Cut Content", "Close Psychonauts first.", Severity.Info);
@@ -150,7 +158,7 @@ namespace BrainTumbler
             StartGame(false, () =>
             {
                 cutLevelGameDir = tbGameDir.Text.Trim();
-                if (LaunchGame(cutLevels[i].Name)) return true;
+                if (LaunchGame(name)) return true;
                 ForgetCutLevel();
                 return false;
             });

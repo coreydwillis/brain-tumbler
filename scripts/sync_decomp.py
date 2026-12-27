@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Checks each psychonauts-decomp repo in upstream/decomp.lock.json for new commits,
+Checks our psychonauts-decomp fork (upstream/decomp.lock.json) for new commits,
 filters changes relevant to multiplayer (engine structs, Lua VM glue, entity/animation/level systems),
 and generates a categorized Markdown report for review.
 
@@ -245,7 +245,7 @@ def check_repo(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check the psychonauts-decomp repos for updates.")
+    parser = argparse.ArgumentParser(description="Check our psychonauts-decomp fork for updates.")
     parser.add_argument("--check", action="store_true", help="Check for updates and print report.")
     parser.add_argument("--update-lock", action="store_true", help="Update upstream/decomp.lock.json to latest HEAD.")
     parser.add_argument(

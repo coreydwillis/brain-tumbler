@@ -14,6 +14,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Your character in cutscenes.** Turn on **Profile > My Character in Cutscenes** to see your own character in scenes played live. Movies stay as they were. It's off at first.
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
+- **Campers keep to their own paths.** In co-op, campers and other story characters no longer turn away and follow another player.
 - **Green rings** no longer stay under other players.
 - **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
@@ -21,10 +22,13 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 ### Launcher
 
 - **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
+- **Saves on Windows.** **Journal > Save** in a leftover level no longer erases the slot you pick, as it did in 2.1.1 to 2.1.3.
 - **Game preferences.** Brain Tumbler no longer changes the game's `savegameprefs.ini`. On Windows, starting multiplayer no longer repeats sections in a profile's settings.
 - **Field of view.** The recommended setting is now 90 degrees, down from 115.
 - **Shorter Settings menu.**
+- **Settings on Windows.** Notes and descriptions are no longer cut off or covered by buttons, at any window size or display scaling. The gaps between settings are even.
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
 - **Windows updates** remove files the new version no longer has.
 - **Recomp on Linux and Mac.** The newer engine has sound (music, voices and effects, without reverb) and plays the game's movies. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.

@@ -31,6 +31,17 @@ class CutContentPage(Adw.PreferencesPage):
         self._busy = False
 
         group = Adw.PreferencesGroup(
+            title="Museum",
+            description="Walk around the Main Lodge and read how Psychonauts changed between versions. Nothing is saved there. "
+                        "With the PS2 levels below, its door to ActionLand is open.",
+        )
+        self.museum_row, self.museum_button = self._button_row(
+            "Visit the Museum", "Starts single player in the museum.", "Visit",
+            lambda: self._play(cut_content.museum(self._levels)))
+        group.add(self.museum_row)
+        self.add(group)
+
+        group = Adw.PreferencesGroup(
             title="Levels From the PS2 Disc",
             description="The PS2 disc still has 11 test levels and early maps that the PC game doesn't. They're unfinished. "
                         "Nothing is saved while you play one, so your story stays as it is.",
@@ -122,13 +133,13 @@ class CutContentPage(Adw.PreferencesPage):
             return
         self.changing_files = not quiet
         self._busy = True
-        for button in (self.choose_button, self.play_button, self.remove_button):
+        for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button):
             button.set_sensitive(False)
 
         def finish(levels: list[Any], error: str) -> bool:
             self.changing_files = False
             self._busy = False
-            for button in (self.choose_button, self.play_button, self.remove_button):
+            for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button):
                 button.set_sensitive(True)
             self.disc_row.set_subtitle(DISC_HELP)
             self._show(levels)

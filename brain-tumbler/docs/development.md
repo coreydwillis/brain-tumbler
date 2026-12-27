@@ -36,7 +36,7 @@ python3 scripts/check_parity.py
 
 ### Gameplay options and game fixes
 
-After changing `shared/tweaks/tweaks.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
+After changing `shared/tweaks/tweaks.lua` or `native/shared/museum.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
 
 ```bash
 ./scripts/test_tweaks.sh ../psychonauts-decomp/src/lua
@@ -52,9 +52,15 @@ This doesn't replace trying a change in the real game. A new option needs the sa
 CUT_LEVELS=brain_tumbler/native/cut-levels python3 -m unittest tests.test_cut_levels
 ```
 
+### Settings pages on Windows
+
+`LauncherForm.Layout.cs` puts the rows of a settings page under each other and makes each one high enough for its text. Add rows with `AddRow`, `AddNote` and the helpers that use them, and hide them with `ShowRow`.
+
+`scripts/test_windows_ui.ps1` builds the launcher, checks every page for cut-off text and uneven gaps at 100% to 200% display scaling, and takes pictures. To look at one scale yourself, start the app with `/scale=1.5`.
+
 ### Starting a stand-in game
 
-`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Play Level**, **Multiplayer** and **Start Hosting**, and check the result:
+`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Play Level**, **Visit**, **Multiplayer** and **Start Hosting**, and check the result:
 
 ```bash
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share
