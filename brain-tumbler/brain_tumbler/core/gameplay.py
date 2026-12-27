@@ -27,6 +27,7 @@ class GameplaySettings:
     enemy_health: int = 100
     enemy_speed: int = 100
     one_hit_ko: bool = False
+    original_meat_circus: bool = False
     gravity: int = 100
     player_speed: int = 100
     player_size: int = 100
@@ -54,6 +55,7 @@ class GameplaySettings:
             protect_animals=bool(raw.get("protect_animals", d.protect_animals)),
             enemies_attack=bool(raw.get("enemies_attack", d.enemies_attack)),
             one_hit_ko=bool(raw.get("one_hit_ko", d.one_hit_ko)),
+            original_meat_circus=bool(raw.get("original_meat_circus", d.original_meat_circus)),
             regenerate_health=bool(raw.get("regenerate_health", d.regenerate_health)),
             unlimited_lives=bool(raw.get("unlimited_lives", d.unlimited_lives)),
             unlimited_ammo=bool(raw.get("unlimited_ammo", d.unlimited_ammo)),
@@ -77,6 +79,7 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
         ("protect_animals", gameplay.protect_animals),
         ("peaceful_enemies", not gameplay.enemies_attack),
         ("one_hit_ko", gameplay.one_hit_ko),
+        ("original_meat_circus", gameplay.original_meat_circus),
         (f"damage_{gameplay.damage_taken}", gameplay.damage_taken != 100),
         (f"enemy_health_{gameplay.enemy_health}", gameplay.enemy_health != 100),
         (f"enemy_speed_{gameplay.enemy_speed}", gameplay.enemy_speed != 100),

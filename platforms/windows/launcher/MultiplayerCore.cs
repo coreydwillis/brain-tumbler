@@ -52,6 +52,7 @@ namespace BrainTumblerMultiplayer
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
+        public bool OriginalMeatCircus = false;
         public bool FixKnownBugs = true;
         public bool EnemiesAttack = true;
         public bool AttackPassiveAnimals = true;
@@ -1167,6 +1168,7 @@ namespace BrainTumblerMultiplayer
                 "regenerate_health = " + (opts.RegenerateHealth ? "true" : "false"),
                 "unlimited_lives = " + (opts.UnlimitedLives ? "true" : "false"),
                 "unlimited_ammo = " + (opts.UnlimitedAmmo ? "true" : "false"),
+                "original_meat_circus = " + (opts.OriginalMeatCircus ? "true" : "false"),
                 "fix_known_bugs = " + (opts.FixKnownBugs ? "true" : "false"),
                 "coop_revive = " + (opts.CoopRevive ? "true" : "false"),
                 "shared_healing = " + (opts.SharedHealing ? "true" : "false"),

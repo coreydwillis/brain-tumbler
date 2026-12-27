@@ -15,6 +15,7 @@
     {"name": "Gravity", "launcher": "gravity", "multiplayer": "gravity_pct", "choices": [[50, "Moon"], [75, "Low"], [100, "Normal"], [150, "Heavy"]]},
     {"name": "Player Speed", "launcher": "player_speed", "multiplayer": "player_speed_pct", "choices": [[75, "Slow"], [100, "Normal"], [125, "Fast"], [150, "Turbo"], [200, "Hyper"]]},
     {"name": "Player Size", "launcher": "player_size", "multiplayer": "player_scale_pct", "choices": [[55, "Tiny"], [75, "Small"], [100, "Normal"], [135, "Big"], [165, "Giant"]]},
+    {"name": "Original Meat Circus", "launcher": "original_meat_circus", "multiplayer": "original_meat_circus"},
     {"name": "Fix Known Bugs", "launcher": "fix_", "multiplayer": "fix_known_bugs"}
   ],
   "multiplayer_only": [
