@@ -1029,7 +1029,7 @@ class LauncherSecurityTests(unittest.TestCase):
         # v0.9.715: particle FX leak fix (all pooled + spawned emitters tracked, stopped, and reaped every tick)
         bridge = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
         self.assertIn("function __psycoop_stop_fx_slot(", bridge)
-        self.assertIn("if fx.stop then fx:stop() end", bridge)
+        self.assertIn("__psycoop_stop_fx(fx)", bridge)
         self.assertIn("if __psycoop_reap_fx then __psycoop_reap_fx(0) end", bridge)
 
     def test_v09720_ship_day_hardening_and_cross_platform_parity(self) -> None:

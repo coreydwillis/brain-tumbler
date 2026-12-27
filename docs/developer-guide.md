@@ -83,6 +83,7 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
 | `Places` | A place for each player after a scene, a level change or a warp |
 | `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
+| `Fx` | Starting, keeping and ending effects on other players |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
 
 ### Effects on Other Players
@@ -91,19 +92,32 @@ The game plays its own effects for your character. Other players are models with
 
 - `__psycoop_sync_actor_fx` adds objects that stay attached: the punching arm, levitation bubble and beam.
 - `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
-- `__psycoop_burst_fx` plays one effect class. At most four run at once, and each stops after 26 ticks.
+- `__psycoop_burst_fx` plays one effect class and remembers it. `__psycoop_reap_fx` gives it back when the game says it's done (`bDone`). At most 4 run for each player and 16 in all, and then the oldest makes room.
+- `__psycoop_fx_starts` returns 1 when a move starts, however long it lasts and however often you ask. The game's number for the move, such as `#12`, makes the next one count at once.
+- `__psycoop_hold_fx` keeps an effect going for as long as you call it.
 
-Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`.
+Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`. `__psycoop_fx_velvet` swaps them.
 
 | Move | Effect | When |
 | :--- | :--- | :--- |
-| Ground slam | `PalmBombFX` | Once, when `palmbomb_end` starts |
-| Crane chop | `MeleeCraneFX` | Once, when `crane` starts |
-| Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump (keyed by action sequence) |
-| Psi blast | `PsiBlastFX`, `PsiRailFX` | Every 10 ticks at most |
-| Hurt | `RazDamageFX` | Every 16 ticks at most |
+| Slam landing | `PalmBombFX` and the `DartShockwave` prop, or `PalmBombSuperFX` if charged | When `palmbomb_end` or `bubblebomb_end` starts |
+| Third melee hit | `MeleeCraneFX` | When `crane` starts |
+| Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump |
+| PSI Blast | `PsiBlastFX`, `PsiRailFX` | Once per shot, every 0.57 seconds at most |
+| Pyrokinesis | `FireStartFX`, then `FireStartExplodeFX` | While it builds up, then when `firestart_end` starts |
+| Confusion | `ConfusionBombFX` | When the throw is over |
+| Invisibility | `invisibilityShockwaveFX` | When it starts and ends |
+| Cobweb Duster | `DusterEndFX` | While it's in use |
+| Hit | `RazDamageFX` | Once per hit |
+| Knocked out, back again | `RazPreDeathFX`, `RazRespawnFX` | When `death` or `respawn` starts, and when a player who was out returns |
+| Up a ledge | The level's own dirt | When `climbledge` starts |
 
-For a move with one impact, remember the last state and play the effect when it changes, as `__psycoop_fx_slam` does. A timer such as `__psycoop_fx_ready` repeats for as long as the animation lasts.
+Not shown on other players: the rings and trail of a rolling ball, the sparks where a chop hits, sparks on rails, water splashes, the ring inside the shield, and the eyes of an invisible player.
+
+- **Some effects never end by themselves**, and one that nobody stops stays under the player. `PsiBallRingsFX` is one. A class with a part that has no `"end"` in its script needs a time in `__psycoop_fx_endless`.
+- **Measure time with `__psycoop_fx_now()`.** Bridge code runs several times a frame, so a count of runs is shorter than it looks, and shorter still on a fast computer.
+- **On a new level, forget effects and don't stop them.** They went with the old level.
+- Add each new effect to `tests/test_remote_effects.cpp`. It checks that effects play once, last long enough, end, and leave nothing behind.
 
 ### Rules for Bridge Code
 
@@ -187,6 +201,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
+| `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |

@@ -260,6 +260,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_character_fit PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_character_fit COMMAND test_character_fit)
 
+    add_executable(test_remote_effects tests/test_remote_effects.cpp)
+    target_link_libraries(test_remote_effects PRIVATE brain_tumbler_core brain_tumbler_lua54)
+    add_test(NAME test_remote_effects COMMAND test_remote_effects)
+
     add_executable(test_brain_menu tests/test_brain_menu.cpp)
     target_link_libraries(test_brain_menu PRIVATE brain_tumbler_core brain_tumbler_lua54 psynet::relay)
     add_test(NAME test_brain_menu COMMAND test_brain_menu)
@@ -296,6 +300,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_decomp_adapter
         test_overlay_mouse
         test_character_fit
+        test_remote_effects
         test_coop_scenes
     )
     foreach(test_target IN LISTS BRAIN_TUMBLER_TEST_TARGETS)
