@@ -1241,9 +1241,9 @@ void tick_win32_script_movie_frame() {
         auto& s = win_rt();
         const std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
         if (!lock.owns_lock()) return;
-        const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+        const float dt = std::chrono::duration<float>(now - s.last_net_tick).count();
         if (dt < kScriptMovieTickSec) return;
-        s.last_frame = now;
+        s.last_frame = s.last_net_tick = now;
         s.net.tick_without_game(dt);
     });
 }
