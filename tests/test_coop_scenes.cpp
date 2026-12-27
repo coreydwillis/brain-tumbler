@@ -1015,6 +1015,32 @@ void run_places(const std::string& body) {
     lua_close(L);
 }
 
+// Hosting or joining straight from the launcher shows a message on the game's very first frame, before there's a
+// level. WorldCoordsToScreen crashes the game then, because it has no camera to draw with yet (#350).
+void test_first_frame() {
+    run_places(R"(
+        local g = start(0)
+        local e, drawn, camera, measured = g.e, {}, false, false
+        g.level = ""
+        e.GetCameraPosition = function() return 0, 100, 0 end
+        e.GetCameraViewVector = function() return 0, 0, 1 end
+        e.GetCameraRightVector = function() return 1, 0, 0 end
+        e.WorldCoordsToScreen = function(x, y, z)
+            assert(camera, "the game crashed: no camera yet")
+            measured = true
+            return x, y
+        end
+        e.DrawText = function(x, y, z, text) drawn[text] = true end
+        e.__psycoop_hud_msg("Hosting")
+        e.__psycoop_show_ping(1, 0, 0, 0, "Ping")
+        e.__psycoop_poll_local() e.__psycoop_poll_local()
+        assert(not next(drawn))
+        camera, g.level = true, "CAKC"
+        e.__psycoop_poll_local()
+        assert(drawn.Hosting and measured)   -- still shown once the level is there
+    )");
+}
+
 // After a scene every game puts Raz on the same spot (#320)
 void test_places() {
     run_places(R"(
@@ -1291,6 +1317,7 @@ int main() {
     test_many_story_changes();
     test_scripts();
     test_story_characters();
+    test_first_frame();
     test_places();
     test_frames_from_a_script();
     test_player_without_a_body();

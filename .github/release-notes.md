@@ -85,6 +85,8 @@ The `brain-tumbler-multiplayer-*.tar.gz` files are only for starting multiplayer
 
 In the real game on Windows with the GOG version, an earlier test build of 2.1.4 showed the picked character in cutscenes and no green rings. The museum opened and led back, campers kept to their paths, and saving and resuming a co-op story seemed right.
 
+Hosting a game and joining one with the launcher's settings worked there too, 5 times out of 5 each.
+
 All 11 leftover levels loaded there too, and no save file changed. They weren't played through. Early Lungfishopolis Arena crashed once in 28 starts, and the cause isn't known.
 
 GitHub's machines test the rest without the game. They install and open the app, and run multiplayer against a stand-in for the game.
