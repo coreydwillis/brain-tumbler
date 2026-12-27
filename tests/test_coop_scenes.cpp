@@ -593,6 +593,11 @@ void test_scripts() {
         -- Two games that each keep writing their own value stop in the end
         for i = 1, 500 do apply("S", "CA", "bDoor", "0", 1) set(1) end
         local _, lines = string.gsub(sent(), "bDoor", "") assert(lines > 40 and lines <= 50, lines)
+        -- Once it has settled down, it's shared again
+        local clock = 100 function GetGameTimeSecs() return clock end
+        local function flip() apply("S", "CA", "bDoor", "0", 1) set(1) return sent() end
+        for i = 1, 100 do clock = clock + 0.1 assert(flip() == "") end
+        clock = clock + 11 assert(flip() ~= "") GetGameTimeSecs = nil
         __psycoop_queue_world_event("KILL", "CAKC", "Crate", "", 0) __psycoop_queue_world_event("KILL", "CAKC", "Crate", "", 0)
         assert(sent() == "KILL|CAKC|Crate||0")
     )");

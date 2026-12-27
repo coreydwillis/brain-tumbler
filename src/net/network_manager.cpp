@@ -1796,7 +1796,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                               !host_has_gameplay_level && !server_is_dedicated();
     if (catching_up_ && connected_) {
         catch_up_sec_ += dt;
-        if (story_received() || catch_up_sec_ >= 30.0f) {
+        if (story_received() || catch_up_sec_ >= 300.0f) {   // the marker could be lost, though it shouldn't be
             catching_up_ = false;
             if (caught_up_with_ > 0) adapter.show_hud_message("[multiplayer] Caught up with the story.");
         }
@@ -4497,7 +4497,7 @@ void CoopNetworkManager::queue_world_event(const WorldEvent& ev) {
 // under its limit. The rest wait their turn. After joining they also wait for the story so far, which
 // would otherwise arrive later and undo them here.
 void CoopNetworkManager::send_waiting_world_events() {
-    if (role_ != NetworkRole::Client || !connected_ || catching_up_) return;
+    if (role_ != NetworkRole::Client || !connected_ || (catching_up_ && catch_up_sec_ < 30.0f)) return;
     while (!sent_world_events_.empty() && elapsed_sec_ - sent_world_events_.front().at > 30.0) sent_world_events_.pop_front();
     while (!unsent_world_events_.empty() && take_sender_budget(own_event_budget_, 40.0f, 10.0f)) {
         send_packet_to_host(world_event_packet(unsent_world_events_.front(), local_global_index_).bytes());
@@ -4506,13 +4506,13 @@ void CoopNetworkManager::send_waiting_world_events() {
     }
 }
 
-// Call this as the connection is lost. Whatever went out since the host was last heard may never have
-// arrived, so it goes out again after reconnecting. The host skips what it already has.
+// Call this as the connection is lost. What went out shortly before may never have arrived, so it goes
+// out again after reconnecting. The host skips what it already has.
 void CoopNetworkManager::requeue_lost_world_events() {
     std::deque<WorldEvent> newer = std::move(unsent_world_events_);
     unsent_world_events_.clear();
     for (const SentEvent& sent : sent_world_events_) {
-        if (sent.at >= peer_last_heard_sec_[0] - 2.0) queue_world_event(sent.event);
+        if (sent.at >= peer_last_heard_sec_[0] - 10.0) queue_world_event(sent.event);
     }
     sent_world_events_.clear();
     for (const WorldEvent& ev : newer) queue_world_event(ev);
@@ -5937,6 +5937,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     if (!catching_up_ || rejoined_) return;
                     drop_waiting_world_event(dkey);
                 }
+                // Someone else changed it after this player did, so that isn't sent again after a lost connection
+                std::erase_if(sent_world_events_, [&](const SentEvent& sent) { return world_event_dedup_key(sent.event) == dkey; });
                 auto it = world_events_.find(dkey);
                 const bool repeatable_msg = (ev.kind == WorldEventKind::EntityMessage);
                 const bool is_dup = (!repeatable_msg && it != world_events_.end() &&

@@ -545,9 +545,12 @@ void GameModeManager::share_phase_length(CoopNetworkManager& net) {
         return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : std::int64_t{0};
     };
     const std::int64_t left = counts_down ? number(mode_ == GameMode::FloorIsLava ? "lavaPhaseSec" : "timer") : 0;
-    if (left > 0 && (state != phase_state_seen_ || left > phase_left_seen_) && number("phaseSec") != left) g.set("phaseSec", left);
+    const bool new_phase = state != phase_state_seen_ || mode_ != phase_mode_seen_ || round_number_ != phase_round_seen_;
+    if (left > 0 && (new_phase || left > phase_left_seen_) && number("phaseSec") != left) g.set("phaseSec", left);
     phase_left_seen_ = left;
     phase_state_seen_ = state;
+    phase_mode_seen_ = mode_;
+    phase_round_seen_ = round_number_;
 }
 
 std::uint8_t GameModeManager::pick_replacement_seeker(const CoopNetworkManager& net) const {
