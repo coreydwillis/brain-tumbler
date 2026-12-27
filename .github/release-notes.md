@@ -15,6 +15,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
 - **Campers keep to their own paths.** In co-op, campers and other story characters no longer turn away and follow another player.
+- **Crash at movies on Windows.** Multiplayer no longer crashes the game when a story scene plays a movie, for example on the way to Basic Braining.
 - **Green rings** no longer stay under other players.
 - **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.

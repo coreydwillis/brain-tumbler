@@ -3,6 +3,9 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "core/coop_save_store.h"
+#include "core/crash_note.h"
+#include "core/frame_stack.h"
+#include "core/log_tag.h"
 #include "net/network_manager.h"
 #include "mods/world_registry.h"
 
@@ -11,6 +14,10 @@ extern "C" {
 #include "lua.h"
 #include "lualib.h"
 }
+
+#if defined(__linux__)
+#include <ucontext.h>
+#endif
 
 #include <chrono>
 #include <cstdio>
@@ -477,7 +484,7 @@ void test_scene_and_teleports() {
 }
 
 // The scripts themselves, with a small stand-in for the game
-void run_lua(const std::string& body) {
+void run_lua(const std::string& body, const std::vector<const char*>& more_chunks = {}) {
     std::string script = R"(
         strfind, strlower, strsub, strlen = string.find, string.lower, string.sub, string.len
         done, objects, saved = "", {}, {CA = {}, Global = {}}
@@ -505,6 +512,7 @@ void run_lua(const std::string& body) {
     };
     check(script);
     for (const char* chunk : {kSharedLuaHelperChunk0, kSharedLuaHelperChunk0b, kSharedLuaHelperChunkScenes, kSharedLuaHelperChunk1a}) check(chunk);
+    for (const char* chunk : more_chunks) check(chunk);
     check(R"(
         __psycoop_level_age = 100
         objects.Dogen = {Name = "Dogen", Type = "ca.characters.Dogen"}
@@ -697,6 +705,100 @@ void test_story_characters() {
     )");
 }
 
+#if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
+// Runs `work` on a stack like the one the game gives a script, with 512 KB of other memory below it.
+// Returns how much of that memory was written over.
+std::size_t run_on_script_stack(const std::function<void()>& work) {
+    constexpr std::size_t kScript = 24 * 1024, kBelow = 512 * 1024;
+    static const std::function<void()>* next = nullptr;
+    std::vector<unsigned char> memory(kBelow + kScript, 0xA5);
+    ucontext_t back, script;
+    REQUIRE(getcontext(&script) == 0);
+    script.uc_stack.ss_sp = memory.data();
+    script.uc_stack.ss_size = memory.size();
+    script.uc_link = &back;
+    next = &work;
+    makecontext(&script, [] { (*next)(); }, 0);
+    REQUIRE(swapcontext(&back, &script) == 0);
+    std::size_t untouched = 0;
+    while (untouched < kBelow && memory[untouched] == 0xA5) ++untouched;
+    return kBelow - untouched;
+}
+#endif
+
+void test_frames_from_a_script() {
+    // A movie that a script plays draws its frames from the script's own stack of 24 KB (#323)
+    const char here = 0;
+    const FirstFrameStack usual(&here);
+    REQUIRE(usual.is_here(&here));
+    const char some[3] = {};
+    REQUIRE(is_on_stack(some + 1, some, some + 2) && !is_on_stack(some + 2, some, some + 2) && !is_on_stack(some, some + 1, some + 2));
+#if defined(_WIN32)
+    REQUIRE(on_this_threads_stack());
+#endif
+#if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 3);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    bool usual_place = true;
+    const std::size_t over = run_on_script_stack([&] {
+        const char there = 0;
+        usual_place = usual.is_here(&there);
+        with_room_to_run([&] { host.net.tick_without_game(0.05f); });
+    });
+    REQUIRE(!usual_place && over == 0);
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[1].connected && guest.net.is_connected());
+#endif
+}
+
+void test_player_without_a_body() {
+    // The game crashes if a backpack is put on someone whose model didn't load
+    for (const char* found : {"", "characters/dartnew.plb", "characters/someone.plb"}) {
+        run_lua(std::string("found = '") + found + R"('
+            attached, visible = 0, 0
+            function SpawnScript(class, name) return {Name = name} end
+            function LoadMesh(e, path) if path == found then e.body = path return 1 end end
+            function AttachKnapsackToPlayer(e) assert(e.body, "no body") attached = attached + 1 end
+            function LoadAnim(e, anim) assert(e.body, "no body") return 1 end
+            function __psycoop_make_visual_only() end
+            function __psycoop_sync_actor_fx() end
+            function __psycoop_load_raz_anim_smart(e) assert(e.body, "no body") end
+            __psycoop_ensure_puppet(1, "characters/someone.plb", "", 0, 1, 1, 1, "idle.jan", "", "", "", "", "", "", 1.0)
+            local puppet = __psycoop_puppets[1]
+            assert(puppet and __psycoop_puppet_ready == 1)
+            assert(attached == (found == "characters/dartnew.plb" and 1 or 0))
+            __psycoop_update_puppet(1, 0, 0, 0, 0, 0, 0, "anims/dartnew/walk.jan", 0)
+        )", {kSharedLuaHelperChunk3});
+    }
+}
+
+void test_log() {
+    CrashNote note;
+    note.begin("\n    __psycoop_set_puppet_name(1, 'Somebody')");
+    REQUIRE(note.running() && std::string(note.call()) == "__psycoop_set_puppet_name");
+    note.end();
+    note.begin("__psycoop_password = 'secret'");
+    REQUIRE(std::string(note.call()) == "__psycoop_password ");
+    note.begin(std::string(500, 'x').c_str());
+    REQUIRE(std::string(note.call()).size() == 79);
+    note.end();
+    REQUIRE(!note.running() && std::string(note.level()).empty());
+    note.set_level("A_LEVEL_WITH_A_VERY_LONG_NAME");
+    REQUIRE(std::string(note.level()) == "A_LEVEL_WITH_A_VERY_LON");
+    REQUIRE(is_crash_code(0xC0000005) && is_crash_code(0xC00000FD) && !is_crash_code(0xE06D7363) && !is_crash_code(0x80000003));
+
+    // Hosting from the menu starts after the log does
+    LogTag tag;
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " standby] ");
+    tag.set(NetworkRole::Host);
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " host] ");
+    tag.set(NetworkRole::Client);
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " client] ");
+}
+
 } // namespace
 
 int main() {
@@ -713,5 +815,8 @@ int main() {
     test_scene_and_teleports();
     test_scripts();
     test_story_characters();
+    test_frames_from_a_script();
+    test_player_without_a_body();
+    test_log();
     std::puts("test_coop_scenes passed");
 }
