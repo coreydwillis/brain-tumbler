@@ -29,8 +29,8 @@ class ProductTests(unittest.TestCase):
             product = copy / sync_product.PRODUCT
             data = json.loads(product.read_text(encoding="utf-8"))
             ours = sync_product.read_product(copy)
-            data |= {"game": "my-game", "server": "play.example.org:27780",
-                     "repository": "https://github.com/someone/my-tumbler", "discordApp": "123456789012345678"}
+            data |= {"game": "sync-test", "server": "sync-test.example.org:27999",
+                     "repository": "https://github.com/sync-test/sync-test", "discordApp": "99999999999999999"}
             product.write_text(json.dumps(data), encoding="utf-8")
             names = {place[0] for place in sync_product.PLACES}
             self.assertEqual(set(sync_product.sync(copy, check=True)), names)
