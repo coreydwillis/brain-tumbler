@@ -1163,6 +1163,22 @@ std::size_t run_on_script_stack(const std::function<void()>& work) {
 }
 #endif
 
+#if defined(_MSC_VER) && defined(_M_IX86)
+// Moves the thread to another stack the way the game does for its scripts, without telling Windows
+bool on_own_stack_seen = true;
+void __cdecl look_at_the_stack() { on_own_stack_seen = on_this_threads_stack(); }
+__declspec(noinline) void call_on_stack(void* top, void(__cdecl* work)()) {
+    __asm {
+        mov eax, top
+        mov ecx, work
+        mov esi, esp
+        mov esp, eax
+        call ecx
+        mov esp, esi
+    }
+}
+#endif
+
 void test_frames_from_a_script() {
     // A movie that a script plays draws its frames from the script's own stack of 24 KB (#323)
     const char here = 0;
@@ -1172,6 +1188,13 @@ void test_frames_from_a_script() {
     REQUIRE(is_on_stack(some + 1, some, some + 2) && !is_on_stack(some + 2, some, some + 2) && !is_on_stack(some, some + 1, some + 2));
 #if defined(_WIN32)
     REQUIRE(on_this_threads_stack());
+#if defined(_MSC_VER) && defined(_M_IX86)
+    // Multiplayer and the graphics library both ask this before they do anything in a frame (#323, #335)
+    std::vector<unsigned char> script(64 * 1024);
+    call_on_stack(reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(script.data() + script.size()) & ~std::uintptr_t{15}),
+                  look_at_the_stack);
+    REQUIRE(!on_own_stack_seen && on_this_threads_stack());
+#endif
 #endif
 #if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
     Player host, guest;
