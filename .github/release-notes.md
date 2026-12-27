@@ -31,7 +31,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 
 ### Launcher
 
-- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them, with a progress bar while it converts. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
 - **Original Meat Circus.** **Settings > Gameplay** and the host's rules can undo most of what the 2011 update made easier in Meat Circus. Off at first. [What changes](https://coreydwillis.github.io/brain-tumbler/docs/how-it-works.html#gameplay-options).
 - **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
 - **Closing the game on Windows** after multiplayer no longer ends in a hidden crash.
