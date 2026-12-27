@@ -21,6 +21,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 ### Launcher
 
 - **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
 - **Game preferences on Windows.** Brain Tumbler no longer changes the game's `savegameprefs.ini`.
 - **Field of view.** The recommended setting is now 90 degrees, down from 115.

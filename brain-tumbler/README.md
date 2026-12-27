@@ -39,6 +39,7 @@
 - **Play your way.** Stop bears and cougars from attacking, protect the harmless animals, or use cheats to unlock every ability and item, take less damage, and never run out of lives or ammo. Change enemy health and speed, gravity, or Raz's speed and size.
 - **Fix bugs in the original game.** **Fix Known Bugs** is on from the start. Turn it off or pick the fixes one by one on the **Fixes** tab.
 - **Play cut content.** Convert 11 leftover test levels and early maps from your own PS2 disc. See [Cut Content](../docs/cut-content.md).
+- **Visit the museum.** Walk around the Main Lodge and read how the game changed between its early builds, Xbox, PS2 and PC. See [Museum](../docs/museum.md).
 - **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings, or **Host a Game** to set up your room first. It's included, so there's nothing else to install.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.

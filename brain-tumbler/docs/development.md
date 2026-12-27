@@ -36,7 +36,7 @@ python3 scripts/check_parity.py
 
 ### Gameplay options and game fixes
 
-After changing `shared/tweaks/tweaks.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
+After changing `shared/tweaks/tweaks.lua` or `native/shared/museum.lua`, run `python3 scripts/embed_tweaks.py` to update the copy that's compiled into the libraries. Then run it in Lua 4.0 with stand-ins for the game's objects. This needs a C compiler and the Lua 4.0 source, which [psychonauts-decomp](https://github.com/coreydwillis/psychonauts-decomp) has:
 
 ```bash
 ./scripts/test_tweaks.sh ../psychonauts-decomp/src/lua
@@ -54,7 +54,7 @@ CUT_LEVELS=brain_tumbler/native/cut-levels python3 -m unittest tests.test_cut_le
 
 ### Starting a stand-in game
 
-`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Play Level**, **Multiplayer** and **Start Hosting**, and check the result:
+`tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Play Level**, **Visit**, **Multiplayer** and **Start Hosting**, and check the result:
 
 ```bash
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share
