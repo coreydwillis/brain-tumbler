@@ -150,6 +150,12 @@ if (BRAIN_TUMBLER_BUILD_DLL)
     )
     set_target_properties(braintumbler PROPERTIES OUTPUT_NAME "dinput8")
     target_link_libraries(braintumbler PRIVATE brain_tumbler_core user32 gdi32)
+    if (MSVC)
+        # A symbol file next to the DLL, which turns the offset of a crash into a line of code
+        target_compile_options(brain_tumbler_core PRIVATE /Zi)
+        target_compile_options(braintumbler PRIVATE /Zi)
+        target_link_options(braintumbler PRIVATE /DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO /PDBALTPATH:%_PDB%)
+    endif()
 endif()
 
 # Phase 1 Native Linux 32-bit LD_PRELOAD adapter (targets unstripped GOG/Steam ELF binary)

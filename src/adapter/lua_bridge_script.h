@@ -5996,16 +5996,17 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     if GamePrint then GamePrint('[multiplayer] Spawned puppet #' .. id .. ' with ' .. loaded_path) end
                 else
                     -- Fallback when .plb isn't available: common.ppf Raz + signature color tint
-                    if LoadMesh then
-                        LoadMesh(puppet, 'characters/dartnew.plb')
-                    end
+                    local has_body = LoadMesh and LoadMesh(puppet, 'characters/dartnew.plb')
                     __psycoop_make_visual_only(puppet)
-                    if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
-                    if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
+                    if has_body then
+                        -- The game crashes if this is asked for someone without a body
+                        if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
+                        if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
+                    end
                     if SetEntityColor then
                         SetEntityColor(puppet, r, g, b)
                     end
-                    __psycoop_puppet_raz_rig[id] = 1
+                    __psycoop_puppet_raz_rig[id] = has_body and 1 or 0
                     __psycoop_puppet_idle_anim[id] = ""
                     __psycoop_puppet_move_anim[id] = ""
                     __psycoop_puppet_jump_anim[id] = ""
