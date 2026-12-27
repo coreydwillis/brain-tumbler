@@ -1,6 +1,6 @@
 /*
- * Keeps a leftover level from changing the player's saves on Linux and macOS. While one runs,
- * anything the game writes to a save goes to /dev/null, and saves can't be removed or renamed.
+ * Keeps leftover levels and the museum from changing the player's saves on Linux and macOS. While
+ * one runs, anything the game writes to a save goes to /dev/null, and saves can't be removed or renamed.
  * Everything else goes straight to the system.
  */
 #ifndef PSYSAVES_H
@@ -19,13 +19,19 @@
 
 /* Read from the environment each time it's unknown, because the game can open files before
  * this library has set itself up. */
+static volatile int g_psysaves_blocked = -1;
+
 static int psysaves_blocked(void) {
-    static int blocked = -1;
-    if (blocked < 0) {
+    if (g_psysaves_blocked < 0) {
         const char *list = getenv("PSY_TWEAKS");
-        blocked = list && (strncmp(list, "cut_level_", 10) == 0 || strstr(list, ",cut_level_")) ? 1 : 0;
+        g_psysaves_blocked = list && (strncmp(list, "cut_level_", 10) == 0 || strstr(list, ",cut_level_")) ? 1 : 0;
     }
-    return blocked;
+    return g_psysaves_blocked;
+}
+
+/* Turns saving off or back on while the game runs, for the museum's door. */
+static void psysaves_switch(int blocked) {
+    g_psysaves_blocked = blocked;
 }
 
 /* The game's own paths start in its folder, such as "Profiles/Profile 1/...". */

@@ -1,5 +1,5 @@
--- The museum in the Main Lodge, for the launcher's Visit the Museum button. See docs/museum.md.
--- Lua 4.0, like shared/tweaks/tweaks.lua. psytweaks.h loads this after it, and only for the museum.
+-- The museum in the Main Lodge, for the launcher's Visit the Museum button and the door on the start
+-- menu. See docs/museum.md. Lua 4.0, like shared/tweaks/tweaks.lua. psytweaks.h loads this after it.
 -- Loading a level clears every Lua global, so this is loaded again in each level.
 
 -- Panels fit about 350 letters. They state confirmed facts only. The sources are in docs/museum.md.
@@ -124,36 +124,99 @@ function PsyMuseumLodge(doors)
   end
 end
 
--- Returns 1 when the list asks for the museum, so that no other level is started.
-function PsyMuseumTick()
-  local doors = PsyLauncherOn("cut_level_museum_doors")
-  if not doors and not PsyLauncherOn("cut_level_museum") then
-    return
+-- Loads the lodge as a new game, and marks that game as the museum's. The start menu ignores this
+-- for a moment after it appears, so it's tried again.
+function PsyMuseumGo()
+  PsyMuseumWait = (PsyMuseumWait or 1) - 1
+  if PsyMuseumWait <= 0 then
+    PsyMuseumWait = 5
+    Global:prepareNewGame()
+    Global.saved.Global = Global.saved.Global or {}
+    Global.saved.Global.bLoadedFromMainMenu = 1
+    Global.saved.Global.PsyMuseum = 1
+    LoadNewLevel("CALI")
   end
-  if not PsyLauncherSavesBlocked or not Global.levelScript then
-    return 1
-  end
-  local level = strupper(GetCurrentLevelName() or "")
+end
+
+-- Sets up the level that the player is in. Returns nil when it isn't one of the museum's.
+function PsyMuseumLevel(level, doors)
   if level == "CALI" then
     if Global.player then
       PsyMuseumLodge(doors)
     end
+    return 1
   elseif level == "ACTI" and doors then
     if Global.player and not PsyMuseumBuilt then
       PsyMuseumBuilt = 1
       -- Ahead of where Raz arrives, on the floor below him, and facing him
       PsyMuseumAdd("Return", "To the museum", "Sheegor", -1424, 139, -132, -150, "Go back to the museum", PsyMuseumReturn)
     end
-  else
-    -- The start menu ignores this for a moment after it appears, so it's tried again.
-    PsyMuseumWait = (PsyMuseumWait or 1) - 1
-    if PsyMuseumWait <= 0 then
-      PsyMuseumWait = 5
-      Global:prepareNewGame()
-      Global.saved.Global = Global.saved.Global or {}
-      Global.saved.Global.bLoadedFromMainMenu = 1
-      LoadNewLevel("CALI")
+    return 1
+  end
+end
+
+-- True once the player has converted the PS2 levels.
+function PsyMuseumHasActionLand()
+  local file = openfile and openfile("WorkResource/PCLevelPackFiles/ACTIONLAND.ppf", "rb")
+  if file then
+    closefile(file)
+    return 1
+  end
+end
+
+-- The museum from the door on the start menu. While PsyMuseumBlockSaves is set, the launcher's library
+-- keeps saving off. PsyLauncherSavesBlocked says that it is.
+function PsyMuseumDoorTick(level)
+  local game = Global.saved and Global.saved.Global
+  if PsyMuseumEntering then
+    PsyMuseumBlockSaves = 1
+    if level ~= "CALI" then
+      if PsyLauncherSavesBlocked then
+        PsyMuseumGo()
+      end
+      return 1
     end
+    PsyMuseumEntering = nil
+  end
+  if game and game.PsyMuseum then
+    if level ~= "STMU" then
+      PsyMuseumBlockSaves = 1
+      if not PsyMuseumLevel(level, PsyMuseumHasActionLand()) then
+        PsyMuseumEntering = 1
+      end
+      return 1
+    end
+    -- Back at the start menu
+    game.PsyMuseum = nil
+  end
+  -- The player's own story, also when it was loaded from the museum's journal
+  PsyMuseumBlockSaves = nil
+  if level == "STMU" and not PsyLauncherSavesBlocked and PsyMuseumDoor then
+    PsyMuseumDoor()
+  end
+end
+
+-- Returns 1 in the museum, so that no other level is started.
+function PsyMuseumTick()
+  if not Global.levelScript then
+    return
+  end
+  local level = strupper(GetCurrentLevelName() or "")
+  -- Quit to Title keeps the Lua globals of the level before it.
+  if level ~= PsyMuseumLast then
+    PsyMuseumLast = level
+    PsyMuseumBuilt = nil
+    PsyMuseumTicks = nil
+  end
+  if PsyMuseumHasDoor then
+    return PsyMuseumDoorTick(level)
+  end
+  local doors = PsyLauncherOn("cut_level_museum_doors")
+  if not doors and not PsyLauncherOn("cut_level_museum") then
+    return
+  end
+  if PsyLauncherSavesBlocked and not PsyMuseumLevel(level, doors) then
+    PsyMuseumGo()
   end
   return 1
 end

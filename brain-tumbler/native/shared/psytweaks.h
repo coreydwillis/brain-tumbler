@@ -27,6 +27,10 @@ static char g_psy_tweaks[512] = "";
 /* Set by a library once the game can't write saves. A leftover level doesn't start without it. */
 static int g_psy_saves_blocked = 0;
 
+/* Set by a library that can turn saving off and back on while the game runs. Without it, the start
+ * menu doesn't get a museum door. */
+static void (*g_psy_saves_switch)(int blocked) = NULL;
+
 /* Copies a "name,name" list. Only lowercase letters, digits, '_' and ',' are kept, so the
  * value can't close the Lua string that it is placed in. */
 static void psytweaks_configure(const char *list) {
@@ -57,6 +61,24 @@ static int psytweaks_cut_level(void) {
     return strstr(g_psy_tweaks, ",cut_level_") != NULL;
 }
 
+/* True when the start menu should have a door to the museum: in any game that the script runs in,
+ * unless it was started in a leftover level or the museum. */
+static int psytweaks_museum_door(void) {
+    return g_psy_saves_switch && psytweaks_enabled() && !psytweaks_cut_level();
+}
+
+/* Turns saving off while the museum script asks for it, and tells the script once it's done. */
+static int psytweaks_switch_saves(const PsyLua *lua, void *L) {
+    int blocked;
+    if (!psytweaks_museum_door()) return 0;
+    lua->getglobal(L, "PsyMuseumBlockSaves");
+    blocked = lua->type(L, -1) != PSY_LUA_TNIL;
+    if (blocked == g_psy_saves_blocked) return 0;
+    g_psy_saves_switch(blocked);
+    g_psy_saves_blocked = blocked;
+    return lua->dostring(L, blocked ? "PsyLauncherSavesBlocked = 1" : "PsyLauncherSavesBlocked = nil");
+}
+
 /* Returns 1 after running the tick, 0 when there was nothing to do yet, and -1 when the
  * script did not load. */
 static int psytweaks_run(const PsyLua *lua, void *L) {
@@ -72,16 +94,19 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (!ready) return 0;
 
     if (!loaded) {
-        char set[sizeof(g_psy_tweaks) + 64];
+        char set[sizeof(g_psy_tweaks) + 96];
         strcpy(set, "PsyLauncherTweaks = \"");
         strcat(set, g_psy_tweaks);
         strcat(set, "\"");
         if (g_psy_saves_blocked) strcat(set, " PsyLauncherSavesBlocked = 1");
+        if (psytweaks_museum_door()) strcat(set, " PsyMuseumHasDoor = 1");
         rc = lua->dostring(L, set);
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
-        if (rc == 0 && strstr(g_psy_tweaks, ",cut_level_museum")) rc = lua->dostring(L, PSY_MUSEUM_LUA);
+        if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door()))
+            rc = lua->dostring(L, PSY_MUSEUM_LUA);
     }
     if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
+    if (rc == 0) rc = psytweaks_switch_saves(lua, L);
     lua->settop(L, top);
     return rc == 0 ? 1 : -1;
 }

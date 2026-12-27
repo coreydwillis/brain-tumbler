@@ -995,6 +995,7 @@ static void psygraphics_init(void) {
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
+    g_psy_saves_switch = psysaves_switch;
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
     if (!sym_gGameApp && psytweaks_enabled()) sym_gGameApp = (void **)psy_find_symbol("gGameApp");

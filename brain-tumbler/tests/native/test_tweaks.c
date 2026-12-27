@@ -247,21 +247,51 @@ static const char CUT_BEFORE[] =
     "function LoadNewLevel(name) note('load ' .. name) end\n"
     "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n";
 
-static const char MUSEUM_BEFORE[] =
-    "level = 'STMU' function GetCurrentLevelName() return level end\n"
-    "function LoadNewLevel(name) note('load ' .. name) end\n"
-    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n"
-    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n"
-    "function raz.getPosition(self) return 10, 20, 30 end\n"
-    "stands = {} labels = 0 function DisplayText3() labels = labels + 1 end function AddTutorialBox(text) panel = text end\n"
-    "function SpawnScript(kind, name, vars) local e = {Name = name, setOrientation = function() end}\n"
-    "  e.setPosition = function(self, x, y, z) self.x = x end stands[name] = e return e end\n"
-    "function DeletePrintMessages() note('messages gone') end\n"
-    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n"
-    "function gone(self) inShop[self.Name] = nil end\n"
-    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n"
-    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n"
-    "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n";
+#define MUSEUM_GAME \
+    "level = 'STMU' function GetCurrentLevelName() return level end\n" \
+    "function LoadNewLevel(name) note('load ' .. name) end\n" \
+    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n" \
+    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n" \
+    "function raz.getPosition(self) return 10, 20, 30 end\n" \
+    "stands = {} labels = 0 function DisplayText3() labels = labels + 1 end function AddTutorialBox(text) panel = text end\n" \
+    "function SpawnScript(kind, name, vars) local e = {Name = name, setOrientation = function() end}\n" \
+    "  e.setPosition = function(self, x, y, z) self.x = x end stands[name] = e return e end\n" \
+    "function DeletePrintMessages() note('messages gone') end\n" \
+    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n" \
+    "function gone(self) inShop[self.Name] = nil end\n" \
+    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n" \
+    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n" \
+    "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n"
+
+#define DOOR_GAME MUSEUM_GAME "doors = 0 function PsyMuseumDoor() doors = doors + 1 end function openfile() end\n"
+
+static const char MUSEUM_BEFORE[] = MUSEUM_GAME;
+static const char DOOR_BEFORE[] = DOOR_GAME;
+static const char DOOR_BEFORE_MULTIPLAYER[] = DOOR_GAME "doors = nil __psycoop_helpers_loaded = 1\n";
+static const char DOOR_ENTER[] = DOOR_GAME "PsyMuseumEntering = 1\n";
+
+
+static int g_switches = 0;
+static void switch_saves(int blocked) { g_switches++; (void)blocked; }
+
+/* The museum from the start menu's door. The scenario's three runs come before the check, which goes on by hand,
+ * with the library's part of each run in tick(). */
+static const char DOOR_CHECK[] =
+    "function tick() PsyLauncherTick() PsyLauncherSavesBlocked = PsyMuseumBlockSaves end\n"
+    "function arrive(name) level = name tick() end\n"
+    "expect(doors == 3 and getn(log) == 0 and not PsyLauncherSavesBlocked, 'the menu has its door, and saving works')\n"
+    "PsyMuseumEntering = 1 tick() expect(PsyLauncherSavesBlocked and count('load CALI') == 0, 'saving goes off first')\n"
+    "tick() expect(count('load CALI') == 1 and Global.saved.Global.PsyMuseum, 'then the museum loads')\n"
+    "arrive('CALI') expect(labels == 6 and PsyLauncherSavesBlocked and not PsyMuseumEntering, 'the museum is there')\n"
+    "stands.PsyMuseumDoor:onItem('') expect(strfind(panel, 'disc image'), 'its door is closed without the PS2 levels')\n"
+    "arrive('STMU') expect(not PsyLauncherSavesBlocked and not Global.saved.Global.PsyMuseum, 'saving works at the menu again')\n"
+    "tick() expect(doors == 4 and count('load CALI') == 1, 'the menu stays')\n"
+    "PsyMuseumEntering = 1 tick() tick() tick() tick() tick() tick() arrive('CALI')\n"
+    "expect(labels == 12 and PsyLauncherSavesBlocked, 'it can be visited again')\n"
+    "Global.saved = {Global = {}} level = 'CALI' inShop.Ford = {Name = 'Ford', killSelf = gone} tick()\n"
+    "expect(not PsyLauncherSavesBlocked and inShop.Ford, 'a story loaded from the journal saves, and keeps its lodge')\n"
+    "function openfile() return 1 end function closefile() end Global.saved.Global.PsyMuseum = 1\n"
+    "arrive('ACTI') expect(stands.PsyMuseumReturn and PsyLauncherSavesBlocked, 'ActionLand is part of it')\n";
 
 int main(void) {
     static const char all[] =
@@ -322,6 +352,16 @@ int main(void) {
              "expect(count('load CALI') == loads + 1 and count('teleport fromCAMA2 levelLoad') == 1, 'comes back to the side door')\n");
     g_psy_saves_blocked = 0;
     scenario("museum with saving on", "cut_level_museum", MUSEUM_BEFORE, "expect(getn(log) == 0, 'stays out')\n");
+
+    g_psy_saves_switch = switch_saves;
+    scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
+    scenario("museum door in multiplayer", "unlimited_lives", DOOR_BEFORE_MULTIPLAYER, "expect(not doors, 'no door')\n");
+    if (g_switches != 0) g_failures++;
+    scenario("saving goes off and on", "unlimited_lives", DOOR_ENTER, "expect(PsyLauncherSavesBlocked and count('load CALI') == 1, 'off, then in')\n");
+    if (g_switches != 1 || !g_psy_saves_blocked) g_failures++;
+    scenario("saving back on", "unlimited_lives", DOOR_BEFORE, "expect(not PsyLauncherSavesBlocked and doors == 2, 'on, then the door')\n");
+    if (g_switches != 2 || g_psy_saves_blocked) g_failures++;
+    g_psy_saves_switch = NULL;
 
     if (g_failures) {
         printf("%d failed\n", g_failures);

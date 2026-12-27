@@ -87,6 +87,11 @@ int main(int argc, char **argv) {
     CHECK(file && fgets(line, sizeof(line), file) && strcmp(line, "raz") == 0);
     if (file) fclose(file);
     CHECK(put(other, "new") && holds(other, "new"));
+    psysaves_switch(0);
+    CHECK(put(slot, "story 3") && holds(slot, "story 3"));
+    CHECK(remove(profile) == 0 && put(profile, "raz"));
+    psysaves_switch(1);
+    CHECK(put(slot, "level") && holds(slot, "story 3"));
     CHECK(rename(other, "moved.ini") == 0 && remove("moved.ini") == 0);
 
     if (argc > 1) {

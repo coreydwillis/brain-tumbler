@@ -234,6 +234,7 @@ static void parse_env_config(void) {
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
+    g_psy_saves_switch = psysaves_switch;
 
     v = getenv("PSY_GFX_LOD");
     if (v) {

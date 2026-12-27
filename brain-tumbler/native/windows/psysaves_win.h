@@ -1,5 +1,5 @@
 /*
- * Keeps a leftover level from changing the player's saves on Windows, as ../shared/psysaves.h does
+ * Keeps leftover levels and the museum from changing the player's saves on Windows, as ../shared/psysaves.h does
  * on Linux and macOS. While one runs, anything the game writes to a save or profile goes to NUL, and
  * those files can't be removed or renamed. Reading them still works.
  *
@@ -27,6 +27,13 @@ static psysaves_freopen_fn psysaves_next_freopen;
 static psysaves_remove_fn psysaves_next_remove;
 static psysaves_rename_fn psysaves_next_rename;
 
+/* Off until psysaves_switch turns it on. The replaced functions then only pass calls on. */
+static volatile LONG psysaves_blocked = 0;
+
+static void psysaves_switch(int blocked) {
+    InterlockedExchange(&psysaves_blocked, blocked ? 1 : 0);
+}
+
 static bool psysaves_contains(const char *text, const char *lowercase) {
     size_t n = strlen(lowercase);
     for (; *text; text++) {
@@ -36,7 +43,7 @@ static bool psysaves_contains(const char *text, const char *lowercase) {
 }
 
 static bool psysaves_is_save(const char *path) {
-    return path && (psysaves_contains(path, "savedgame") || psysaves_contains(path, "profiles\\") ||
+    return path && psysaves_blocked && (psysaves_contains(path, "savedgame") || psysaves_contains(path, "profiles\\") ||
                     psysaves_contains(path, "profiles/"));
 }
 
@@ -162,8 +169,8 @@ static bool psysaves_find(HMODULE game) {
     return true;
 }
 
-/* Turns saving off for the rest of this run. When it returns false, nothing was changed. */
-static bool psysaves_block(HMODULE game) {
+/* Puts the replacements in place, with saving still on. When it returns false, nothing was changed. */
+static bool psysaves_install(HMODULE game) {
     const size_t count = sizeof(psysaves_hooks) / sizeof(psysaves_hooks[0]);
     DWORD old[count];
     if (!psysaves_find(game)) return false;
@@ -181,6 +188,13 @@ static bool psysaves_block(HMODULE game) {
         VirtualProtect(psysaves_hooks[i - 1].slot, sizeof(void *), old[i - 1], &ignored);
     }
     return ready == count;
+}
+
+/* Turns saving off for the rest of this run, or changes nothing and returns false. */
+static bool psysaves_block(HMODULE game) {
+    if (!psysaves_install(game)) return false;
+    psysaves_switch(1);
+    return true;
 }
 
 #endif
