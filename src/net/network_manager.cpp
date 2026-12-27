@@ -4578,10 +4578,15 @@ bool CoopNetworkManager::keep_world_event(const WorldEvent& ev) {
     const std::string dkey = world_event_dedup_key(ev);
     if (!world_events_.count(dkey)) {
         if (world_events_.size() >= CoopSaveStore::kMaxWorldEvents) {
-            const auto oldest = std::find_if(world_event_order_.begin(), world_event_order_.end(), [&](const std::string& key) {
-                const auto it = world_events_.find(key);
-                return it != world_events_.end() && about_an_object(it->second.kind);
-            });
+            // Broken objects first: a door or bridge left in the wrong state can stop someone
+            const auto first_of = [&](WorldEventKind kind) {
+                return std::find_if(world_event_order_.begin(), world_event_order_.end(), [&](const std::string& key) {
+                    const auto it = world_events_.find(key);
+                    return it != world_events_.end() && it->second.kind == kind;
+                });
+            };
+            auto oldest = first_of(WorldEventKind::EntityDestroy);
+            if (oldest == world_event_order_.end()) oldest = first_of(WorldEventKind::EntityMessage);
             if (oldest == world_event_order_.end()) {
                 if (role_ == NetworkRole::Host) {
                     tell_story_full("[multiplayer] This story has too many changes to keep. New ones won't be saved.");

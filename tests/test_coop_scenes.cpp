@@ -44,7 +44,7 @@ struct Game final : EngineAdapter {
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
     std::vector<WorldEvent> events;
-    std::vector<std::string> hud;
+    std::vector<std::string> hud, remote_messages;
 
     bool initialize() override { return true; }
     void show_hud_message(const std::string& text) override { hud.push_back(text); }
@@ -59,6 +59,7 @@ struct Game final : EngineAdapter {
     SavedProgression read_local_saved_progression() const override { return earned; }
     void apply_remote_world_event(const WorldEvent& ev) override {
         if (ev.kind == WorldEventKind::InventoryItem) remote_items.push_back(ev.key);
+        if (ev.kind == WorldEventKind::EntityMessage) remote_messages.push_back(ev.key + " " + ev.value);
     }
     void mark_remote_entity_collected(const std::string& name) override { remote_collectibles.push_back(name); }
     bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
@@ -455,7 +456,8 @@ void test_many_story_changes() {
     }
     REQUIRE(host.net.world_event_count() == 141);
 
-    // With no room left, broken objects make way for the story
+    // With no room left, broken objects make way for the story, and doors only after them
+    host.net.publish_world_event({WorldEventKind::EntityMessage, "CAKC", "Gate", "Open"});
     for (std::size_t i = 0; i < CoopSaveStore::kMaxWorldEvents; ++i) {
         host.net.publish_world_event({WorldEventKind::EntityDestroy, "CAKC", "Crate" + std::to_string(i), ""});
     }
@@ -463,6 +465,13 @@ void test_many_story_changes() {
     REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bNew", "1", true}));
     REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
     guest.net.stop();
+    Player late;
+    late.game.level = "CAKC";
+    REQUIRE(late.joins(host, "Milla"));
+    run({&host, &late}, 400);
+    REQUIRE(late.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    REQUIRE(late.game.remote_messages == std::vector<std::string>{"Gate Open"});
+    late.net.stop();
     host.net.stop();
 }
 
