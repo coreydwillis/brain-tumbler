@@ -5345,6 +5345,7 @@ void GameModeManager::finish_boss_rush(CoopNetworkManager& net, const std::strin
     auto& g = net.session().global_sync_table();
     g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
     g.set("timer", static_cast<std::int64_t>(12));
+    g.set("bossesBeaten", static_cast<std::int64_t>(boss_rush_defeated_));
     g.set("winner", winner);
     net.send_chat(chat);
 }

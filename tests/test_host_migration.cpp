@@ -150,8 +150,17 @@ void test_host_leaves(bool online) {
     room.play_freeze_tag();
     const std::string old_key = room.net[0].host_fingerprint();
     room.net[0].leave_multiplayer(room.game[0]);
-    room.run_until([&] { return room.moved(); });
+    // Those who follow see who they're joining, and how long it can really take
+    bool told = false;
+    room.run_until([&] {
+        const auto& net = room.net[2];
+        if (net.is_reconnecting_to_host() && !net.next_host_name().empty()) {
+            told = net.next_host_name() == "Player1" && net.host_reconnect_seconds_left() > 40.0f && net.host_reconnect_limit_sec() == 50.0f;
+        }
+        return room.moved();
+    });
     REQUIRE(room.moved());
+    REQUIRE(told && room.net[2].next_host_name().empty());
     room.check_kept();
     if (online) {
         // The same code still works, and the new host's own key is the one the others hold it to.

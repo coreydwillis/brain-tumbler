@@ -202,9 +202,13 @@ public:
     bool is_reconnecting_to_host() const { return host_reconnecting_; }
     float host_reconnect_seconds_left() const {
         if (!host_reconnecting_) return 0.0f;
-        const float rem = host_reconnect_timeout_sec_ - host_reconnect_elapsed_sec_;
+        const float rem = host_reconnect_limit_sec() - host_reconnect_elapsed_sec_;
         return rem > 0.0f ? rem : 0.0f;
     }
+    // Joining the player who hosts next takes longer than trying the same host again
+    float host_reconnect_limit_sec() const { return following_host_ ? kFollowHostSec : host_reconnect_timeout_sec_; }
+    // Who this player is joining because the host left, or empty
+    std::string next_host_name() const { return following_host_ ? next_host_name_ : std::string(); }
     const std::string& last_disconnect_reason() const { return last_disconnect_reason_; }
     bool needs_password_prompt() const { return password_prompt_needed_; }
     const std::string& password_prompt_reason() const { return password_prompt_reason_; }
@@ -525,6 +529,8 @@ private:
     std::uint32_t takeovers_ = 0;
     std::vector<FormerPlayer> former_players_;
     float next_host_accum_ = 1.0f;
+    static constexpr float kFollowHostSec = 50.0f;
+    std::string next_host_name_;
     bool following_host_ = false;     // the host left, and this player is joining the next one
     float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
     bool coop_revive_ = true;
@@ -675,6 +681,17 @@ private:
     static bool take_sender_budget(SenderBudget& b, float capacity, float per_sec);
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;
+    bool keep_world_event(const WorldEvent& ev);
+    std::deque<std::vector<std::uint8_t>> unsent_world_events_;   // a guest's, held back to stay under the host's limit
+    SenderBudget own_event_budget_{};
+    void send_waiting_world_events();
+    bool story_full_told_ = false;
+    // Set from joining until everything that happened before has arrived
+    bool catching_up_ = false;
+    float catch_up_sec_ = 0.0f;
+    int caught_up_with_ = 0;
+    bool story_received() const;
+    static std::string readable_name(const std::string& name);
     bool password_prompt_needed_ = false;
     std::string password_prompt_reason_;
     bool retry_via_relay_ = false;
