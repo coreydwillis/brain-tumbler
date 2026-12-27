@@ -6,6 +6,8 @@
 #include "adapter/sdl2_pads.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "core/frame_stack.h"
+#include "core/log_tag.h"
 #include "core/session_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
@@ -166,7 +168,7 @@ void init_macos_log_files(const std::string& role) {
         }
         std::ofstream combined(dir + "brain-tumbler.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- multiplayer session (" << g_log_role() << ") ---\n";
+            combined << "\n--- multiplayer session (" << g_log_role() << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
         }
     }
 }
@@ -184,7 +186,7 @@ void write_log_line(const std::string& msg) {
         {
             std::ofstream out(dir + "brain-tumbler.log", std::ios::app);
             if (out.is_open()) {
-                out << "[" << g_log_role() << "] " << msg << "\n";
+                out << log_tag().text(g_log_role(), std::time(nullptr)) << msg << "\n";
             }
         }
     }
@@ -901,6 +903,7 @@ static void tick_from_macos_loop() {
         write_log_line("[multiplayer] First main-thread tick running");
     }
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
+    log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
     s.adapter.set_no_pause_menu(mp_session_live);
     if (s.menu_sound_resume_ticks > 0) {
@@ -1023,6 +1026,28 @@ static std::uint32_t read_macos_pads() {
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     auto& s = rt();
+    // A script's own movie draws from that script's small stack, where a whole tick may not fit (#323)
+    if (pthread_main_np()) {
+        const char here = 0;
+        static const FirstFrameStack usual_stack(&here);
+        if (!usual_stack.is_here(&here)) {
+            static std::chrono::steady_clock::time_point last_try;
+            const auto now = std::chrono::steady_clock::now();
+            if (now - last_try >= std::chrono::duration<float>(kScriptMovieTickSec)) {
+                last_try = now;
+                with_room_to_run([&] {
+                    const std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
+                    if (!lock.owns_lock()) return;
+                    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+                    if (dt < kScriptMovieTickSec) return;
+                    s.last_frame = now;
+                    s.net.tick_without_game(dt);
+                });
+            }
+            if (s.orig_flush_buffer) reinterpret_cast<void (*)(id, SEL)>(s.orig_flush_buffer)(self, _cmd);
+            return;
+        }
+    }
     static int s_flush_count = 0;
     ++s_flush_count;
     if (s_flush_count == 1 || s_flush_count == 120) {

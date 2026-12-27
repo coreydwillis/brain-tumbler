@@ -16,6 +16,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
 - **Campers keep to their own paths.** In co-op, campers and other story characters no longer turn away and follow another player.
 - **Room after a cutscene.** Co-op players no longer end up inside each other after a scene, a level change or a respawn. Each one gets their own place beside the others, checked for walls, ledges and water. `/tp`, `/bring` and the Team Checkpoint do the same.
+- **Crash at movies on Windows.** Multiplayer no longer crashes the game when a story scene plays a movie, for example on the way to Basic Braining.
 - **Green rings** no longer stay under other players.
 - **Other players' moves** show their effects again, and for as long as in the game: slams, double jumps, the third melee hit, PSI powers and getting hit. Slams from the levitation ball, charged slams, being knocked out, coming back and climbing a ledge show theirs too.
 - **Names over players**, pings and portal labels were drawn too far right and down on any screen larger than 640x480. They should now be where they belong.

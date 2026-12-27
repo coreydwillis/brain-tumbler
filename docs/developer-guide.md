@@ -27,6 +27,10 @@ The game can stop drawing, for example when its window is hidden. On macOS, time
 
 The opening movie plays inside step 1 and draws its own frames. Those only run `net.tick_without_game`, so players can join meanwhile. The host shares where a new story is as `storyStart` (waiting, starting or started), and each player plays the movie and loads the first level on their own when it says starting.
 
+The game's scripts play movies too, and each script runs on a stack of its own with only 24 KB. Those movies draw their frames from there, so a tick would write over other memory or crash the game. [`src/core/frame_stack.h`](../src/core/frame_stack.h) notices such a frame, and only `net.tick_without_game` runs, on a short-lived thread with a full stack. Keep anything else that hooks the game small enough for 24 KB.
+
+On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the Launcher and Release workflows keep it for 90 days as `windows-symbols`.
+
 **The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
 
 ## Where to Make a Change
