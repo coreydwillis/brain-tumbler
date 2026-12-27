@@ -112,6 +112,7 @@ For a move with one impact, remember the last state and play the effect when it 
 - **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.
 - Check that a game function exists before calling it: `if PausePlayerControls then`.
 - Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
+- Characters walk the way they face. Check `__psycoop_is_fighter(ent) == 1` before turning one or changing its target, or it leaves its path. `__psycoop_is_combat_enemy` only says that it reacts to hits, which campers do too.
 - Escape any player text you put into a script. Use the existing escaping helpers.
 - Keep each chunk well under 32,768 characters. A test checks this, because Microsoft's compiler and the game both have limits.
 - Don't undo something you didn't do. The game uses the same flags, so remember what you found and put that back. `__psycoop_set_controls_paused` is an example.
