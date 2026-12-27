@@ -10,7 +10,7 @@ What Brain Tumbler relies on inside the game: its scripting engine, model rules,
 
 Psychonauts embeds a customized **Lua 4.0** interpreter (`lua_Number = float`):
 
-- **Type constants (`lua_type`):** `LUA_TNIL = 0`, `LUA_TUSERDATA = 1`, `LUA_TNUMBER = 2`, `LUA_TSTRING = 3`, `LUA_TTABLE = 4`, `LUA_TFUNCTION = 5`. (Lua 5.x constants `3`/`4` will silently fail type checks.)
+- **Type constants (`lua_type`):** `LUA_TUSERDATA = 0`, `LUA_TNIL = 1`, `LUA_TNUMBER = 2`, `LUA_TSTRING = 3`, `LUA_TTABLE = 4`, `LUA_TFUNCTION = 5`. (Lua 5.x constants `3`/`4` will silently fail type checks.)
 - **Language constraints:** No `#` length operator, no `string.find` module table (use `while` loops and global `strfind` if needed, or normalize strings in C++).
 - **Script packfiles:**
   - `WorkResource/Scripts/packfile/common.lpf` holds 32 core compiled Lua 4.0 chunks (`\x1bLua@`), including `ScriptBase`, `Actor`, `Dart`, `global.GlobalClass`, `global.otherentities.RankPowerManager`, `global.otherentities.GoalManager`, `global.props.Geometry`, `PsiBlast`, `TKClaw`, and `scripts/dbgcommands.lua`.
