@@ -14,3 +14,10 @@ These are separate programs in `/app/lib/recomp-tools`, used to build the Recomp
 - **innoextract 1.9**: **zlib License**. [Source](https://github.com/dscharrer/innoextract/releases/tag/1.9).
 - **7-Zip 25.01**: **LGPL-2.1-or-later**, with the unRAR restriction: its RAR code can't be used to make a RAR compressor. [Source](https://github.com/ip7z/7zip/releases/tag/25.01).
 - **pefile 2024.8.26** (**MIT**) and **capstone 5.0.9** (**BSD-3-Clause**).
+
+## GOG Unpacking Tools in the Mac App
+These are separate programs in `Contents/Resources/tools`, copied from [Homebrew](https://brew.sh) with the libraries they load. Their licenses don't apply to the launcher. `platforms/macos/install-gog-tools.sh` gets them.
+
+- **innoextract 1.9**: **zlib License**. [Source](https://github.com/dscharrer/innoextract/releases/tag/1.9).
+- **unar 1.10.8**: **LGPL-2.1-or-later**. [Source](https://github.com/MacPaw/XADMaster).
+- **Boost** (**BSL-1.0**), **ICU** (**Unicode-3.0**), **XZ Utils' liblzma** (**0BSD**) and **Zstandard** (**BSD-3-Clause**).

@@ -53,15 +53,15 @@ if [ -f AppIcon.png ]; then
     rm -rf "$iconset"
 fi
 
-# Put innoextract and unar in the app, so it can unpack GOG's installers without Homebrew. Homebrew's
-# are for one processor each, so there's a folder for each. install-gog-tools.sh installs both.
+# Put innoextract and unar in the app, so it can unpack GOG's installers without Homebrew. There's a
+# folder for each processor. install-gog-tools.sh gets them.
 # Pass both helpers to a single dylibbundler invocation so -od does not wipe previously bundled dylibs.
 tools_root="$app/Contents/Resources/tools"
 
 # No Homebrew paths, and no missing libraries
 verify_macho_deps() {
     target="$1"
-    if otool -L "$target" | tail -n +2 | grep -E "^[[:space:]]*(/opt/homebrew|/usr/local)/"; then
+    if otool -L "$target" | tail -n +2 | grep -E "^[[:space:]]*(/opt/homebrew|/usr/local|@@HOMEBREW)"; then
         echo "ERROR: $target still references non-system dylibs" >&2
         exit 1
     fi
@@ -76,40 +76,37 @@ verify_macho_deps() {
 
 for tools_arch in arm64 x86_64; do
     case "$tools_arch" in
-        arm64) homebrew=/opt/homebrew ;;
-        x86_64) homebrew=/usr/local ;;
+        arm64) source=/opt/homebrew/bin ;;
+        x86_64) source=.build/intel-tools ;;
     esac
+    if [ ! -x "$source/innoextract" ] || [ ! -x "$source/unar" ]; then
+        [ -z "${CI:-}" ] || { echo "ERROR: Run install-gog-tools.sh first" >&2; exit 1; }
+        echo "Leaving out the GOG unpacking tools for $tools_arch. install-gog-tools.sh gets them."
+        continue
+    fi
     tools_dir="$tools_root/$tools_arch"
-    set --
-    for helper in innoextract unar; do
-        if [ -x "$homebrew/bin/$helper" ]; then
-            mkdir -p "$tools_dir/libs"
-            cp "$homebrew/bin/$helper" "$tools_dir/$helper"
-            chmod +wx "$tools_dir/$helper"
-            lipo "$tools_dir/$helper" -verify_arch "$tools_arch"
-            set -- "$@" -x "$tools_dir/$helper"
-        elif [ -n "${CI:-}" ]; then
-            echo "ERROR: $homebrew/bin/$helper is missing. Run install-gog-tools.sh first." >&2
-            exit 1
-        else
-            echo "Leaving out $helper for $tools_arch: it isn't in $homebrew/bin"
-        fi
-    done
-    [ "$#" -gt 0 ] || continue
-    dylibbundler -od -b "$@" -s "$homebrew/lib" -d "$tools_dir/libs" -p "@executable_path/libs/"
+    mkdir -p "$tools_dir/libs"
+    cp "$source/innoextract" "$source/unar" "$tools_dir/"
+    chmod u+wx "$tools_dir/innoextract" "$tools_dir/unar"
+    if [ "$tools_arch" = arm64 ]; then
+        dylibbundler -od -b -x "$tools_dir/innoextract" -x "$tools_dir/unar" -d "$tools_dir/libs" -p "@executable_path/libs/"
+    else
+        cp "$source/libs/"*.dylib "$tools_dir/libs/"
+    fi
 
     # Sign the libraries first, then what loads them, then the app
     find "$tools_dir/libs" -type f -name '*.dylib' -exec codesign --force --sign - {} \;
     for helper in innoextract unar; do
-        [ -f "$tools_dir/$helper" ] || continue
+        lipo "$tools_dir/$helper" -verify_arch "$tools_arch"
         codesign --force --sign - "$tools_dir/$helper"
         verify_macho_deps "$tools_dir/$helper"
     done
     for lib in "$tools_dir/libs"/*.dylib; do
         [ ! -f "$lib" ] || verify_macho_deps "$lib"
     done
-    [ ! -f "$tools_dir/innoextract" ] || "$tools_dir/innoextract" --version >/dev/null
-    [ ! -f "$tools_dir/unar" ] || "$tools_dir/unar" -v >/dev/null
+    # Rosetta runs the Intel ones
+    "$tools_dir/innoextract" --version >/dev/null
+    "$tools_dir/unar" -v >/dev/null
 done
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
