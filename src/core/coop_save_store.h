@@ -44,6 +44,8 @@ struct CoopStory {
 class CoopSaveStore {
 public:
     static constexpr const char* kSlots[] = {"slot1", "slot2", "slot3"};
+    // For a story that goes on after its host left, when every slot here has one. Shown only while they hold a story.
+    static constexpr const char* kExtraSlots[] = {"extra1", "extra2", "extra3"};
     static constexpr const char* kHeader = "BRAINTUMBLERSAVE1";
     static constexpr std::size_t kMaxCollected = 8192;
     static constexpr std::size_t kMaxWorldEvents = 2048;
@@ -70,24 +72,17 @@ public:
         for (const char* known : kSlots) {
             if (slot == known) return std::string("Slot ") + slot.back();
         }
+        for (const char* known : kExtraSlots) {
+            if (slot == known) return std::string("Extra Slot ") + slot.back();
+        }
         return slot;
     }
 
     static std::vector<CoopStory> stories(const std::filesystem::path& dir) {
         std::vector<CoopStory> out;
-        for (const char* slot : kSlots) {
-            CoopStory story;
-            story.slot = slot;
-            CoopSaveData data;
-            if (load(dir, slot, data)) {
-                story.state = CoopStory::State::Saved;
-                story.last_level = data.last_level;
-                story.psi_rank = data.progression.psi_rank;
-                story.saved_at = data.saved_at_epoch;
-            } else if (exists(dir, slot)) {
-                story.state = CoopStory::State::Unreadable;
-            }
-            out.push_back(std::move(story));
+        for (const char* slot : kSlots) out.push_back(story_in(dir, slot));
+        for (const char* slot : kExtraSlots) {
+            if (exists(dir, slot)) out.push_back(story_in(dir, slot));
         }
         return out;
     }
@@ -98,6 +93,14 @@ public:
             if (!exists(dir, slot)) return slot;
         }
         return {};
+    }
+    // The same, for a story that would be lost without one
+    static std::string empty_or_extra_slot(const std::filesystem::path& dir) {
+        std::string slot = empty_slot(dir);
+        for (const char* extra : kExtraSlots) {
+            if (slot.empty() && !exists(dir, extra)) slot = extra;
+        }
+        return slot;
     }
 
     // The slot of the story played last. With no story yet, the first empty slot.
@@ -122,6 +125,75 @@ public:
         ec.clear();
         std::filesystem::rename(from, to, ec);
         return !ec;
+    }
+
+    static constexpr std::size_t kCopies = 5;   // older copies of each slot, one for each time it was played
+
+    // An older copy of a slot
+    struct Copy {
+        CoopStory story;
+        std::filesystem::path file;
+    };
+
+    // Keeps what's in a slot now as slot1-copy-<time>.save
+    static bool keep_copy(const std::filesystem::path& dir, const std::string& raw_slot) {
+        if (!copy_slot(dir, raw_slot)) return false;
+        remove_old_copies(dir, raw_slot);
+        return true;
+    }
+
+    // Newest first. Leaves out the one that's the same as the slot, and files that can't be read.
+    static std::vector<Copy> copies(const std::filesystem::path& dir, const std::string& raw_slot) {
+        const std::string slot = sanitize_slot_id(raw_slot);
+        std::vector<Copy> out;
+        if (slot.empty()) return out;
+        const CoopStory now = story_in(dir, slot);
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!is_copy_name(it->path().filename().u8string(), slot)) continue;
+            CoopSaveData data;
+            if (!load_file(it->path(), slot, data)) continue;
+            if (now.state == CoopStory::State::Saved && data.saved_at_epoch == now.saved_at) continue;
+            out.push_back({{slot, CoopStory::State::Saved, data.last_level, data.progression.psi_rank, data.saved_at_epoch}, it->path()});
+        }
+        std::sort(out.begin(), out.end(), [](const Copy& a, const Copy& b) { return a.story.saved_at > b.story.saved_at; });
+        return out;
+    }
+    static std::vector<Copy> all_copies(const std::filesystem::path& dir) {
+        std::vector<Copy> out;
+        const auto add = [&](const char* slot) {
+            for (Copy& copy : copies(dir, slot)) out.push_back(std::move(copy));
+        };
+        for (const char* slot : kSlots) add(slot);
+        for (const char* slot : kExtraSlots) add(slot);
+        return out;
+    }
+
+    // Puts a copy back in its slot. What was there becomes a copy, or slot1-damaged-<time>.save if it can't be read.
+    // When something fails, the slot stays as it was.
+    static bool restore(const std::filesystem::path& dir, const Copy& copy) {
+        const std::string& slot = copy.story.slot;
+        const auto path = slot_path(dir, slot);
+        CoopSaveData data;
+        if (path.empty() || !load_file(copy.file, slot, data)) return false;
+        data.saved_at_epoch = now_epoch();   // so Latest picks it
+        std::filesystem::path aside;
+        std::error_code ec;
+        if (const CoopStory now = story_in(dir, slot); now.state == CoopStory::State::Saved) {
+            if (!copy_slot(dir, slot)) return false;
+            data.saved_at_epoch = std::max(data.saved_at_epoch, now.saved_at + 1);
+        } else if (now.state == CoopStory::State::Unreadable) {
+            aside = dir / (slot + "-damaged-" + std::to_string(data.saved_at_epoch) + ".save");
+            if (std::filesystem::exists(aside, ec)) return false;
+            std::filesystem::rename(path, aside, ec);
+            if (ec) return false;
+        }
+        if (!save(dir, data)) {
+            if (!aside.empty()) std::filesystem::rename(aside, path, ec);
+            return false;
+        }
+        remove_old_copies(dir, slot);
+        return true;
     }
 
     // "5 min ago". Empty when the time isn't known.
@@ -242,22 +314,20 @@ public:
             out.flush();
             if (!out.good()) return false;
         }
-        std::filesystem::rename(tmp, dst, ec);
-        if (ec) {
-            std::filesystem::remove(dst, ec);
-            ec.clear();
-            std::filesystem::rename(tmp, dst, ec);
-            if (ec) {
-                std::filesystem::remove(tmp, ec);
-                return false;
-            }
+        const auto previous = dir / (slot + "-previous.save");
+        if (CoopSaveData left; load_file(previous, slot, left)) {   // it's the only one of its kind, so it isn't written over
+            std::filesystem::rename(previous, copy_path(dir, slot, left.saved_at_epoch), ec);
         }
-        return true;
+        return replace_file(tmp, dst, previous);
     }
 
     static bool load(const std::filesystem::path& dir, const std::string& raw_slot, CoopSaveData& out) {
         const auto path = slot_path(dir, raw_slot);
-        if (path.empty()) return false;
+        return !path.empty() && load_file(path, sanitize_slot_id(raw_slot), out);
+    }
+
+private:
+    static bool load_file(const std::filesystem::path& path, const std::string& slot, CoopSaveData& out) {
         std::ifstream in(path);
         if (!in.is_open()) return false;
 
@@ -267,7 +337,7 @@ public:
         if (header != kHeader) return false;
 
         CoopSaveData data{};
-        data.slot_id = sanitize_slot_id(raw_slot);
+        data.slot_id = slot;
 
         bool has_level = false;
         constexpr std::size_t kMissing = static_cast<std::size_t>(-1); // more than any save holds
@@ -356,7 +426,80 @@ public:
         return true;
     }
 
-private:
+    static CoopStory story_in(const std::filesystem::path& dir, const std::string& slot) {
+        CoopStory story;
+        story.slot = slot;
+        CoopSaveData data;
+        if (load(dir, slot, data)) {
+            story.state = CoopStory::State::Saved;
+            story.last_level = data.last_level;
+            story.psi_rank = data.progression.psi_rank;
+            story.saved_at = data.saved_at_epoch;
+        } else if (exists(dir, slot)) {
+            story.state = CoopStory::State::Unreadable;
+        }
+        return story;
+    }
+
+    // Moves a finished file into place. Where the old one can't be replaced directly, it's set aside first and
+    // put back if that fails, so there's always one that can be read.
+    static bool replace_file(const std::filesystem::path& from, const std::filesystem::path& to, const std::filesystem::path& aside) {
+        std::error_code ec, ignored;
+        std::filesystem::rename(from, to, ec);
+        if (!ec) return true;
+        const bool had_one = std::filesystem::exists(to, ignored);
+        if (had_one) {
+            std::filesystem::rename(to, aside, ec);
+            if (ec) {
+                std::filesystem::remove(from, ignored);
+                return false;
+            }
+        }
+        std::filesystem::rename(from, to, ec);
+        if (ec) {
+            if (had_one) std::filesystem::rename(aside, to, ignored);
+            std::filesystem::remove(from, ignored);
+            return false;
+        }
+        if (had_one) std::filesystem::remove(aside, ignored);
+        return true;
+    }
+
+    // slot1-copy-1790000000.save, and slot1-previous.save, which is left only if the game closed while replacing the slot
+    static bool is_copy_name(const std::u8string& file, const std::string& slot) {
+        const std::string name(file.begin(), file.end());
+        const std::string start = slot + "-copy-", end = ".save";
+        if (name == slot + "-previous" + end) return true;
+        if (name.size() <= start.size() + end.size() || name.rfind(start, 0) != 0 || name.substr(name.size() - end.size()) != end) return false;
+        return std::all_of(name.begin() + static_cast<std::ptrdiff_t>(start.size()), name.end() - static_cast<std::ptrdiff_t>(end.size()),
+                           [](char c) { return c >= '0' && c <= '9'; });
+    }
+
+    static bool copy_slot(const std::filesystem::path& dir, const std::string& raw_slot) {
+        const std::string slot = sanitize_slot_id(raw_slot);
+        CoopSaveData data;
+        if (!load(dir, slot, data)) return false;
+        const auto tmp = dir / ("." + slot + "-copy.tmp");
+        std::error_code ec, ignored;
+        std::filesystem::copy_file(slot_path(dir, slot), tmp, std::filesystem::copy_options::overwrite_existing, ec);
+        CoopSaveData copied;
+        if (ec || !load_file(tmp, slot, copied)) {   // a full disk can cut it short
+            std::filesystem::remove(tmp, ignored);
+            return false;
+        }
+        return replace_file(tmp, copy_path(dir, slot, data.saved_at_epoch), dir / ("." + slot + "-copy.old"));
+    }
+
+    static std::filesystem::path copy_path(const std::filesystem::path& dir, const std::string& slot, std::int64_t saved_at) {
+        return dir / (slot + "-copy-" + std::to_string(std::max<std::int64_t>(0, saved_at)) + ".save");
+    }
+
+    static void remove_old_copies(const std::filesystem::path& dir, const std::string& slot) {
+        const std::vector<Copy> all = copies(dir, slot);
+        std::error_code ec;
+        for (std::size_t i = kCopies; i < all.size(); ++i) std::filesystem::remove(all[i].file, ec);
+    }
+
     static bool read_count(const std::string& text, std::size_t most, std::size_t& out) {
         std::size_t n = 0;
         const char* end = text.data() + text.size();

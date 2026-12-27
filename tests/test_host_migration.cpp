@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <thread>
 
@@ -34,6 +35,8 @@ struct Game final : EngineAdapter {
     void apply_saved_progression(const SavedProgression&) override {}
     void teleport_local_player(const Vec3& p) override { state.position = p; }
     void warp_to_level(const std::string& l) override { level = l; }
+    void show_hud_message(const std::string& text) override { hud += text + "\n"; }
+    std::string hud;
     bool execute_game_lua(const std::string&) override { return true; }
     bool is_lua_ready() const override { return true; }
 };
@@ -73,6 +76,32 @@ struct Room {
         }
         run(60);
     }
+    // A co-op story, with everyone's saves in their own folder. Player 1 has some of their own already.
+    void play_story(int own_stories) {
+        std::filesystem::remove_all(saves());
+        for (std::size_t i = 0; i < net.size(); ++i) net[i].configure_coop_options(false, false, "", saves(i));
+        for (int i = 0; i < own_stories; ++i) {
+            CoopSaveData own;
+            own.slot_id = CoopSaveStore::kSlots[i];
+            own.last_level = "MMI1";
+            own.saved_at_epoch = 1000 + i;
+            REQUIRE(CoopSaveStore::save(saves(1), own));
+        }
+        for (Game& g : game) g.level = "CAKC";
+        run(60);
+        publish(0, "bBeforeTheMove");
+        WAIT_FOR(*this, net[1].world_event_count() == 1);
+    }
+    void publish(std::size_t i, const char* key) {
+        WorldEvent seen;
+        seen.scope = "CA";
+        seen.key = key;
+        seen.value = "1";
+        seen.is_number = true;
+        net[i].publish_world_event(seen);
+    }
+    static std::filesystem::path saves() { return std::filesystem::temp_directory_path() / "brain_tumbler_test_new_host"; }
+    static std::filesystem::path saves(std::size_t i) { return saves() / std::to_string(i); }
     ~Room() { for (std::size_t i = net.size(); i-- > 0;) net[i].stop(); }
 
     void run(int ticks, float dt = 0.04f) {
@@ -197,6 +226,87 @@ void test_host_crashes(bool online) {
     room.check_kept();
 }
 
+// It was the next host's own connection that failed. They host alone for a while, then go back.
+void test_cut_off() {
+    Room room(false);
+    room.play_freeze_tag();
+    room.crashed[1] = true;
+    room.run_until([&] { return !room.net[0].session().network_players()[1].connected; });
+    REQUIRE(room.net[0].role() == NetworkRole::Host && room.net[2].is_connected() && room.net[3].is_connected());
+    for (int i = 0; i < 200 && room.net[1].role() != NetworkRole::Host; ++i) room.net[1].tick(room.game[1], 1.0f);
+    REQUIRE(room.net[1].role() == NetworkRole::Host);
+    room.crashed[1] = false;
+    WAIT_FOR(room, room.net[1].role() == NetworkRole::Client && room.net[1].is_connected());
+    REQUIRE(room.game[1].hud.find("Your connection is back") != std::string::npos);
+    room.run(40);
+    REQUIRE(room.net[0].role() == NetworkRole::Host && room.net[0].session().network_players()[1].connected);
+    WAIT_FOR(room, room.wins(0, "Player1") == 2 && room.net[2].is_connected() && room.net[3].is_connected());
+}
+
+// With no network at all they don't take over. They wait, and get back in when there is one.
+void test_no_network() {
+    Room room(false);
+    bool network = false;
+    room.net[1].set_network_check([&] { return network; });
+    room.crashed[1] = true;
+    room.run_until([&] { return !room.net[0].session().network_players()[1].connected; });
+    for (int i = 0; i < 200; ++i) {
+        room.net[1].tick(room.game[1], 1.0f);
+        REQUIRE(room.net[1].role() == NetworkRole::Client);
+    }
+    REQUIRE(room.net[1].has_no_network() && !room.net[1].is_connected());
+    network = true;
+    room.crashed[1] = false;
+    WAIT_FOR(room, room.net[1].is_connected());
+    REQUIRE(room.net[1].role() == NetworkRole::Client && room.net[0].session().network_players()[1].connected);
+}
+
+// The story goes on in a free slot of the new host's, and what they have stays as it is
+void test_story_kept(bool online, int own_stories, bool crash) {
+    Room room(online);
+    room.play_story(own_stories);
+    if (crash) room.crashed[0] = true;
+    else room.net[0].leave_multiplayer(room.game[0]);
+    WAIT_FOR(room, room.moved());
+    const std::string slot = own_stories < 3 ? CoopSaveStore::kSlots[own_stories] : CoopSaveStore::kExtraSlots[0];
+    WAIT_FOR(room, room.net[1].coop_save_slot() == slot && CoopSaveStore::exists(room.saves(1), slot));
+    REQUIRE(room.game[1].hud.find("Saving this story in " + CoopSaveStore::slot_name(slot)) != std::string::npos);
+    room.publish(1, "bAfterTheMove");
+    room.run(5);
+    room.net[1].leave_multiplayer(room.game[1]);
+    CoopSaveData kept;
+    REQUIRE(CoopSaveStore::load(room.saves(1), slot, kept) && kept.world_events.size() == 2 && kept.last_level == "CAKC");
+    for (int i = 0; i < own_stories; ++i) {
+        CoopSaveData own;
+        REQUIRE(CoopSaveStore::load(room.saves(1), CoopSaveStore::kSlots[i], own) && own.saved_at_epoch == 1000 + i && own.last_level == "MMI1");
+    }
+    REQUIRE(!std::filesystem::exists(room.saves(2)) && !std::filesystem::exists(room.saves(3)));   // only who hosts
+    std::filesystem::remove_all(room.saves());
+}
+
+// Alone after losing the host: it may be back in a moment, so a slot is used only after a minute. Going back to the
+// host leaves that story where it is.
+void test_story_alone() {
+    Room room(false);
+    room.play_story(1);
+    room.crashed[1] = true;
+    room.run_until([&] { return !room.net[0].session().network_players()[1].connected; });
+    auto& net = room.net[1];
+    for (int i = 0; i < 200 && net.role() != NetworkRole::Host; ++i) net.tick(room.game[1], 1.0f);
+    REQUIRE(net.role() == NetworkRole::Host);
+    for (int i = 0; i < 50; ++i) net.tick(room.game[1], 0.01f);
+    REQUIRE(net.coop_save_slot().empty() && !CoopSaveStore::exists(room.saves(1), "slot2"));
+    room.publish(1, "bAlone");
+    for (int i = 0; i < 70; ++i) net.tick(room.game[1], 1.0f);   // the others stand still, so nobody answers
+    REQUIRE(net.coop_save_slot() == "slot2" && CoopSaveStore::exists(room.saves(1), "slot2"));
+    room.crashed[1] = false;
+    WAIT_FOR(room, net.role() == NetworkRole::Client && net.is_connected());
+    CoopSaveData kept;
+    REQUIRE(net.coop_save_slot().empty() && CoopSaveStore::load(room.saves(1), "slot2", kept) && kept.world_events.size() == 2);
+    WAIT_FOR(room, net.world_event_count() == 1);   // the group's story is the host's
+    std::filesystem::remove_all(room.saves());
+}
+
 void test_turned_off() {
     Room room(false, false);
     room.net[0].leave_multiplayer(room.game[0]);
@@ -230,6 +340,13 @@ void test_kicked() {
 int main() {
     test_turned_off();
     test_kicked();
+    test_cut_off();
+    test_no_network();
+    test_story_kept(false, 1, false);
+    test_story_kept(false, 3, false);
+    test_story_kept(false, 0, true);
+    test_story_kept(true, 1, false);
+    test_story_alone();
     test_host_leaves(false);
     test_host_crashes(false);
     test_host_leaves(true);

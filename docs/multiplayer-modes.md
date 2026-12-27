@@ -34,9 +34,13 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Changing modes:** Switching away from Co-op saves the story in its current slot and disconnects that slot from the session. To continue with earned powers, return to the brain and pick the slot under **Play Co-op**. A live switch back from a party mode keeps that session's unlocks.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
+- **If the host leaves,** whoever hosts next goes on saving the story, in the first empty slot on their own computer. A message says which. If all three have a story, it goes in **Extra Slot 1**, which is in the list for as long as it has one. Their own stories stay as they are. The first host's save doesn't get what happened after they left.
+- **Earlier saves:** each time you play, the story is also kept as a copy, and each slot has the last five. To go back to one, pick **Earlier Saves** under the slots, then the save, and pick it again to confirm. What was in the slot moves to **Earlier Saves**.
 - **Save in the game's own pause menu** is for single player. It doesn't save the co-op story.
 - **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.save` until you erase that slot again. To get it back, rename it to `slot1.save`.
-- A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it.
+- A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it. Picking it shows its newest copy that can be read, if there is one. Going back to that keeps the damaged file as `slot1-damaged-<number>.save`.
+
+The copies are in the saves folder too, as `slot1-copy-<number>.save`. The number is when it was saved, in seconds since 1970.
 
 In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the story played last, or starts your first one. Hosting from Brain Tumbler uses this setting too.
 
@@ -127,6 +131,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - 16 items are spread over the Kids' Cabins, Campgrounds, Lodge, GPC & Wilderness, Reception, Boathouse, Sasha's Lab and Asylum Grounds, two on each. The first player to find them all wins. `scav_items` sets a shorter list.
 - Everyone starts together at the Campgrounds, after 3, 2, 1, GO.
 - Everyone finds their own. Taking an item leaves it there for the others.
+- The items are somewhere else in each hunt, as long as the map has enough places. Places the host saved with `/markspot` come first, when a map has at least two.
 - You can move between those eight maps on foot, or with `/goto <map>` and the world list in the `F2` menu. The rest of the game is closed until the round ends.
 - The panel shows how many you have, your time, and which maps you haven't finished. The results show the winner's time. A hunt ends after 30 minutes if nobody finishes.
 - The items are thought bubbles this mode puts on the map, in the same places for everyone. They aren't the ones from Ford's scavenger hunt, so your story save doesn't matter and doesn't change.
