@@ -1558,6 +1558,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
                 FreeLibrary(psycoop::g_real_dinput8);
                 psycoop::g_real_dinput8 = nullptr;
             }
+        } else if (psycoop::g_worker_thread.joinable()) {
+            // Windows has already stopped it. Destroying a thread that nobody let go of ends the game with an error (#329).
+            psycoop::g_worker_thread.detach();
         }
     }
     return TRUE;
