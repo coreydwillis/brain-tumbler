@@ -25,6 +25,8 @@ _HOSTNAME_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
 _ROOM_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
+# Windows and Mac servers up to 2.1.3 made room codes that start like a direct invite
+_OLD_SERVER_CODE_RE = re.compile(r"^PSY-[A-HJ-NP-Z2-9]{8}$")
 # The host key fingerprint the game shows in its invite (CODE@relay:port#FINGERPRINT).
 _FINGERPRINT_ALPHABET = set("23456789ABCDEFGHJKLMNPQRSTUVWXYZ")
 
@@ -314,7 +316,9 @@ def classify_join_target(raw_input: str, relay_spec: str = "") -> JoinTargetInfo
             host_fingerprint=fingerprint,
         )
     upper = s.upper()
-    if upper.startswith("PSY-"):
+    if _OLD_SERVER_CODE_RE.match(upper):
+        s = upper
+    elif upper.startswith("PSY-"):
         decoded = decode_room_code(s)
         if decoded:
             return JoinTargetInfo(

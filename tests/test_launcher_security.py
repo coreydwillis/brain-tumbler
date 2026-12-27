@@ -323,6 +323,9 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(bad_inv.kind, "invalid_invite")
         self.assertFalse(bad_inv.ready)
 
+        old = classify_join_target("psy-abcd2345", "relay.example.com:27779")  # made by an older Windows or Mac server
+        self.assertEqual((old.kind, old.room_code, old.host), ("room_code", "PSY-ABCD2345", "relay.example.com"))
+
         direct = classify_join_target("192.168.1.42:27778")
         self.assertEqual(direct.kind, "direct_ip")
         self.assertTrue(direct.ready)
