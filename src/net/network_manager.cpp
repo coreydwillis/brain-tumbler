@@ -1498,6 +1498,7 @@ void CoopNetworkManager::stop() {
     password_checks_at_ = 0.0;
     join_ids_.fill(0);
     challenge_secret_.clear();
+    used_challenges_.clear();
     host_challenge_.clear();
     lobby_locked_ = false;
     puppet_low_hp_.fill(false);
@@ -4385,6 +4386,10 @@ bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     return true;
 }
 
+static bool about_an_object(WorldEventKind kind) {
+    return kind == WorldEventKind::EntityDestroy || kind == WorldEventKind::EntityMessage;
+}
+
 static PacketWriter world_event_packet(const WorldEvent& ev, std::uint8_t sender) {
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WorldEvent, sender, 0});
@@ -4434,7 +4439,8 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
             it->second.is_number == ev.is_number) {
             return false;
         }
-        if (!keep_world_event(ev)) return false;
+        // A guest without room still tells the host, who may have some
+        if (!keep_world_event(ev) && role_ != NetworkRole::Client) return false;
         if (role_ == NetworkRole::Host) {
             session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
         }
@@ -4475,7 +4481,15 @@ void CoopNetworkManager::drop_waiting_world_event(const std::string& dkey) {
 
 void CoopNetworkManager::queue_world_event(const WorldEvent& ev) {
     drop_waiting_world_event(world_event_dedup_key(ev));
-    if (unsent_world_events_.size() >= CoopSaveStore::kMaxWorldEvents) unsent_world_events_.pop_front();
+    if (unsent_world_events_.size() >= CoopSaveStore::kMaxWorldEvents) {
+        const auto oldest = std::find_if(unsent_world_events_.begin(), unsent_world_events_.end(),
+                                         [](const WorldEvent& e) { return about_an_object(e.kind); });
+        if (oldest == unsent_world_events_.end()) {
+            tell_story_full("[multiplayer] Too many story changes are waiting to be sent. Some won't reach the others.");
+            return;
+        }
+        unsent_world_events_.erase(oldest);
+    }
     unsent_world_events_.push_back(ev);
 }
 
@@ -4504,12 +4518,15 @@ void CoopNetworkManager::requeue_lost_world_events() {
     for (const WorldEvent& ev : newer) queue_world_event(ev);
 }
 
+void CoopNetworkManager::tell_story_full(const std::string& text) {
+    if (story_full_told_) return;
+    story_full_told_ = true;
+    pending_local_hud_.push_back(text);
+}
+
 // Remembers a change for players who join later, and for the co-op save. When there's no room, the
 // oldest broken object or door makes way for a story change. False if it couldn't be kept.
 bool CoopNetworkManager::keep_world_event(const WorldEvent& ev) {
-    const auto about_an_object = [](WorldEventKind kind) {
-        return kind == WorldEventKind::EntityDestroy || kind == WorldEventKind::EntityMessage;
-    };
     const std::string dkey = world_event_dedup_key(ev);
     if (!world_events_.count(dkey)) {
         if (world_events_.size() >= CoopSaveStore::kMaxWorldEvents) {
@@ -4518,9 +4535,8 @@ bool CoopNetworkManager::keep_world_event(const WorldEvent& ev) {
                 return it != world_events_.end() && about_an_object(it->second.kind);
             });
             if (oldest == world_event_order_.end()) {
-                if (role_ == NetworkRole::Host && !story_full_told_) {
-                    story_full_told_ = true;
-                    pending_local_hud_.push_back("[multiplayer] This story has too many changes to keep. New ones won't be saved.");
+                if (role_ == NetworkRole::Host) {
+                    tell_story_full("[multiplayer] This story has too many changes to keep. New ones won't be saved.");
                 }
                 return false;
             }
@@ -5338,8 +5354,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 const std::string src_key = relay_enabled_
                     ? ("psynet:" + dgram.from.ip)
                     : dgram.from.ip;
-                if (auth_failures_.size() > 256 && auth_failures_.find(src_key) == auth_failures_.end()) {
-                    auth_failures_.clear();
+                if (auth_failures_.size() > 256) {
+                    std::erase_if(auth_failures_, [&](const auto& entry) { return elapsed_sec_ - entry.second.window_start_sec > 30.0; });
+                    if (auth_failures_.size() > 4096) auth_failures_.clear();
                 }
                 const auto tries = [&](const std::string& key) -> AuthFailureWindow& {
                     auto& w = auth_failures_[key];
@@ -5347,12 +5364,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     return w;
                 };
                 auto& win = tries(src_key);
-                // People behind one router share an address, so one's wrong password doesn't count as another's
-                auto& tried_here = tries(src_key + ":" + std::to_string(dgram.from.port));
                 if (win.count >= 5) {
                     send_reject("Too many failed password attempts - wait 30s");
                     return;
                 }
+                // People behind one router share an address. While many are guessing, one's wrong password
+                // doesn't count as another's.
+                auto& tried_here = tries(src_key + ":" + std::to_string(dgram.from.port));
                 // A new connection has new tries, so when many are wrong the room also checks fewer a second.
                 // It never stops checking, or one person could keep everyone else out.
                 if (elapsed_sec_ - wrong_passwords_.window_start_sec > 60.0) wrong_passwords_ = {0, elapsed_sec_};
@@ -5459,6 +5477,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             const bool is_new_join = !players[assigned].connected;
             if (is_new_join) {
+                // Someone who comes back asks with a new number, so this is an old request sent again
+                while (!used_challenges_.empty() && elapsed_sec_ - used_challenges_.front().second > 60.0) used_challenges_.pop_front();
+                if (std::any_of(used_challenges_.begin(), used_challenges_.end(), [&](const auto& used) { return used.first == challenge; })) return;
+                used_challenges_.emplace_back(challenge, elapsed_sec_);
                 session_.player_sync_table(assigned).clear_entries();
                 latest_states_[assigned] = PlayerState{};
                 interpolators_[assigned].reset();
@@ -5924,7 +5946,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                                      it->second.value == ev.value &&
                                      it->second.is_number == ev.is_number);
                 if (is_dup) return;
-                if (!keep_world_event(ev)) return;
+                if (!keep_world_event(ev) && role_ != NetworkRole::Client) return;
             }
 
             if (role_ == NetworkRole::Host && ev.kind == WorldEventKind::ReviveAction) {

@@ -175,6 +175,13 @@ void test_challenge() {
     a.read(host);
     REQUIRE(host.guests() == 1 && a.slot == 1);
 
+    // The same request sent again doesn't bring them back after they left
+    REQUIRE(host.net.kick_player("Lili", "", host.game));
+    a.slot = 0;
+    a.socket.send_to(host.address(), right);
+    a.read(host);
+    REQUIRE(host.guests() == 0 && a.slot == 0);
+
     // A challenge doesn't last
     b.join(host, "Dogen", "wrong");
     host.run(70, 1.0f);
