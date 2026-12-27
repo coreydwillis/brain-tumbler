@@ -824,6 +824,13 @@ void test_frames_from_a_script() {
         with_room_to_run([&] { host.net.tick_without_game(0.05f); });
     });
     REQUIRE(!usual_place && over == 0);
+    // Work that needs more than the script has. The count sees it when it runs there, and not when it's given room.
+    const auto needs_64_kb = [] {
+        volatile char room[64 * 1024];
+        for (std::size_t i = 0; i < sizeof(room); ++i) room[i] = 1;
+    };
+    REQUIRE(run_on_script_stack(needs_64_kb) > 0);
+    REQUIRE(run_on_script_stack([&] { with_room_to_run(needs_64_kb); }) == 0);
     run({&host, &guest}, 60);
     REQUIRE(host.net.session().network_players()[1].connected && guest.net.is_connected());
 #endif
