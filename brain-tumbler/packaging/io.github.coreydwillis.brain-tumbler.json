@@ -173,8 +173,8 @@
         {
           "type": "archive",
           "archive-type": "tar-gzip",
-          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f5a818490b53f3dec4e8d5cfd1ed0c73562653e6",
-          "sha256": "28d7ad915623e67ef4ee2140a4bdc97d523b51087d0103c25f9968481de7696a",
+          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/b19cd0f436f0728431d0e79b95e9f8cd81a5b157",
+          "sha256": "9e6810bd1737d80589e1b29933be77e5dfd4fd0a013da9b6f76033e26ec5fedf",
           "dest": "psynet-server"
         }
       ]
