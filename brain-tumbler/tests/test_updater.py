@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from brain_tumbler.core.updater import (
+    LAUNCHER_REPO,
     ReleaseUpdate,
     can_self_install,
     check_for_update,
