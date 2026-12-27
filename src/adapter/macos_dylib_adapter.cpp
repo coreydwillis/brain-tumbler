@@ -3,8 +3,10 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/save_block.h"
 #include "adapter/sdl2_pads.h"
 #include "adapter/video_skip_filter.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
 #include "core/log_tag.h"
@@ -103,6 +105,7 @@ std::string& g_log_role() {
 }
 
 static std::atomic<bool> g_mp_active{false};
+static AutosaveGuard g_autosave_guard;
 static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
 static std::atomic<bool> g_show_story_intro{false};
@@ -239,6 +242,7 @@ struct MacSymbols {
     LuaTypeFn lua_type = nullptr;
 
     std::uintptr_t is_debug_menu_active = 0;
+    std::uintptr_t can_save_in_slot = 0;
     bool (*is_game_menu_active)(void*) = nullptr; // EUIMenu::IsInGameMenuActive
     std::uint32_t game_menu_offset = 0;           // where GameApp keeps the EUIMenu, 0 if not found
 
@@ -263,6 +267,7 @@ struct MacSymbols {
         } else if (void* p2 = dlsym(RTLD_MAIN_ONLY, "_ZN11EInGamePage17IsDebugMenuActiveEv")) {
             is_debug_menu_active = reinterpret_cast<std::uintptr_t>(p2);
         }
+        can_save_in_slot = reinterpret_cast<std::uintptr_t>(find_main_macho_symbol("__ZN13ELoadSaveGame17CanSaveGameInSlotEiPKcb"));
         if (void* p = find_main_macho_symbol("__ZN7EUIMenu18IsInGameMenuActiveEv")) {
             is_game_menu_active = reinterpret_cast<bool (*)(void*)>(p);
             unsigned long size = 0;
@@ -324,6 +329,31 @@ static void set_macos_mp_no_pause_menu(bool enable, std::uintptr_t fn_addr) {
     __builtin___clear_cache(reinterpret_cast<char*>(s_fn), reinterpret_cast<char*>(s_fn + sizeof(s_orig_bytes)));
     vm_protect(mach_task_self(), page_start, span, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
     s_patched = enable;
+}
+
+static bool write_macos_code(std::uint8_t* at, const std::uint8_t* bytes, std::size_t size) {
+    const long page = ::sysconf(_SC_PAGESIZE);
+    if (page <= 0) return false;
+    const auto start = static_cast<vm_address_t>(reinterpret_cast<std::uintptr_t>(at) & ~static_cast<std::uintptr_t>(page - 1));
+    const auto span = static_cast<vm_size_t>(reinterpret_cast<std::uintptr_t>(at) + size - start);
+    if (vm_protect(mach_task_self(), start, span, FALSE, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS) return false;
+    std::memcpy(at, bytes, size);
+    __builtin___clear_cache(reinterpret_cast<char*>(at), reinterpret_cast<char*>(at + size));
+    vm_protect(mach_task_self(), start, span, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
+    return true;
+}
+
+static bool macos_can_save_in_slot(void*, int slot, const char*, bool) { return refuse_save(slot); }
+
+static void set_macos_mp_no_save(bool enable, std::uintptr_t fn_addr) {
+    static SaveBlock s_block;
+    s_block.set(enable, reinterpret_cast<std::uint8_t*>(fn_addr), reinterpret_cast<const void*>(&macos_can_save_in_slot),
+                write_macos_code);
+    static bool s_said = false;
+    if (enable && !s_block.blocked() && !s_said) {
+        s_said = true;
+        write_log_line(kSaveStillOnWarning);
+    }
 }
 
 } // namespace
@@ -704,6 +734,10 @@ public:
         return menu && syms_.is_game_menu_active(menu);
     }
 
+    void set_no_save(bool enable) const {
+        set_macos_mp_no_save(enable, syms_.can_save_in_slot);
+    }
+
     void set_no_pause_menu(bool enable) const {
         set_macos_mp_no_pause_menu(enable, syms_.is_debug_menu_active);
     }
@@ -910,7 +944,10 @@ static void tick_from_macos_loop() {
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
+    g_autosave_guard.tick(mp_session_live, [&s] { return s.adapter.get_current_level_code(); });
     s.adapter.set_no_pause_menu(mp_session_live);
+    s.adapter.set_no_save(g_autosave_guard.kept());
+    if (save_message_due(now)) g_hud().push_message(kSaveOffMessage);
     if (s.menu_sound_resume_ticks > 0) {
         --s.menu_sound_resume_ticks;
         if (s.menu_sound_resume_ticks == 0 && mp_session_live && s.adapter.is_lua_ready()) {
@@ -1430,11 +1467,21 @@ static void psycoop_macos_on_unload() {
     }
     std::lock_guard<std::mutex> lock(s.tick_mutex);
     s.adapter.set_no_pause_menu(false);
+    s.adapter.set_no_save(false);
     s.net.stop();
     s.adapter.shutdown();
 }
 
+static bool keep_autosave(const char* path) {
+    return g_autosave_guard.kept() && is_autosave_path(path);
+}
+
 } // namespace psycoop
+
+// The rest of the functions that could change the autosave. open is below.
+#define PSYSAVES_IS_SAVE(path) psycoop::keep_autosave(path)
+#define PSYSAVES_OWN_OPEN
+#include "../../brain-tumbler/native/shared/psysaves.h"
 
 // Apple-sanctioned DYLD_INTERPOSE hooks for skipping opening logo & open-world .bik videos
 // cleanly across Intel and Apple Silicon (Rosetta 2) macOS without code-patching.
@@ -1460,6 +1507,11 @@ static int psycoop_macos_open(const char* path, int flags, ...) {
             psycoop::g_show_story_intro.load(std::memory_order_relaxed))) {
         errno = ENOENT;
         return -1;
+    }
+    if (psysaves_flags_write(flags) && psysaves_is_save(path)) {
+        if (psysaves_refused(path)) return -1;
+        // O_EXCL would refuse /dev/null, which already exists.
+        return ::open("/dev/null", flags & ~(O_CREAT | O_EXCL | O_TRUNC));
     }
     if (flags & O_CREAT) {
         va_list ap;
@@ -1487,5 +1539,16 @@ static const PsyCoopDyldInterposePair kPsyCoopInterposeOpen = {
     reinterpret_cast<const void*>(&psycoop_macos_open),
     reinterpret_cast<const void*>(&::open)
 };
+
+#define PSYCOOP_INTERPOSE(replacement, name) \
+    __attribute__((used, section("__DATA,__interpose"))) \
+    static const PsyCoopDyldInterposePair replacement##_pair = { \
+        reinterpret_cast<const void*>(&replacement), reinterpret_cast<const void*>(&::name) }
+
+PSYCOOP_INTERPOSE(psysaves_fopen, fopen);
+PSYCOOP_INTERPOSE(psysaves_creat, creat);
+PSYCOOP_INTERPOSE(psysaves_unlink, unlink);
+PSYCOOP_INTERPOSE(psysaves_remove, remove);
+PSYCOOP_INTERPOSE(psysaves_rename, rename);
 
 #endif // __APPLE__

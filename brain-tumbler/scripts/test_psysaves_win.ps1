@@ -16,3 +16,15 @@ if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
 Push-Location $OutputDirectory
 try { if ($Game) { & $exe $Game } else { & $exe } } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { throw "Save protection checks failed" }
+
+# The same functions as multiplayer uses them
+$source = Join-Path $root "tests\native\test_autosave_files.cpp"
+$exe = Join-Path $OutputDirectory "test_autosave_files.exe"
+$files = Join-Path $OutputDirectory "autosave"
+if (Test-Path $files) { Remove-Item -Recurse -Force $files }
+New-Item -ItemType Directory -Path $files | Out-Null
+cmd.exe /c "`"$vcvars`" >nul && cl /nologo /std:c++20 /W3 /WX /MD /EHsc /D_CRT_SECURE_NO_WARNINGS `"$source`" /Fo:`"$OutputDirectory\test_autosave_files.obj`" /Fe:`"$exe`" /link kernel32.lib"
+if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
+Push-Location $files
+try { & $exe } finally { Pop-Location }
+if ($LASTEXITCODE -ne 0) { throw "Autosave checks failed" }
