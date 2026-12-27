@@ -34,7 +34,7 @@ inline const std::vector<HelpPage>& help_pages() {
               {"or type a room code, an invite or an address.", "", ""},
               {"Host a Game: Play Co-op starts or resumes a story.", "", "The group follows the host. Choose Free-Roam Hangout to explore separately."},
               {"Online rooms get a code like CAMP-482 to share with friends.", "", ""},
-              {"Profile: choose who you play and see in live scenes.", "", "Turn on My Character in Cutscenes to use your model. Movies stay unchanged."},
+              {"Profile: choose who you play and see in live scenes.", "", "Turn off My Character in Cutscenes to see Raz instead. Movies stay unchanged."},
               {"Leave a game any time to come back to the brain.", "", ""}}},
             {"Saving a Co-op Story", "SAVING",
              {{"Host a Game, Play Co-op lists three save slots.", "", "Pick one with a story to go on with it, or an empty one to start."},
