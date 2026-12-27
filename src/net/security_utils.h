@@ -122,6 +122,11 @@ inline std::string hash_lobby_password(const std::string& password, const std::s
     return state;
 }
 
+// What a joiner sends instead of the secret itself. It's different for every challenge.
+inline std::string challenge_proof(const std::string& kind, const std::string& challenge, const std::string& secret) {
+    return secret.empty() ? std::string() : sha256_hex(kind + "|" + challenge + "|" + secret);
+}
+
 inline bool constant_time_equals(const std::string& a, const std::string& b) {
     const std::size_t max_len = (a.size() > b.size()) ? a.size() : b.size();
     volatile std::uint8_t diff = (a.size() != b.size()) ? 1u : 0u;

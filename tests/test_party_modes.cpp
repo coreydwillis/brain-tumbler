@@ -718,6 +718,7 @@ void test_chasing_modes(Lobby& lobby) {
         lobby.net[3].stop();
         lobby.run(20);
         gm.tick(host, 0.04f, &lobby.game[0]);
+        lobby.net[3].forget_seat();
         REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Newcomer"));
         lobby.run(20);
         gm.tick(host, 0.04f, &lobby.game[0]);
@@ -770,6 +771,7 @@ void test_chasing_modes(Lobby& lobby) {
         REQUIRE(lobby.global("timer") == 20 && lobby.global("phaseSec") == 60);
         const float bar = build_mode_hud_panel(lobby.net[1], gm).progress_fraction;
         REQUIRE(bar > 0.32f && bar < 0.34f);
+        lobby.net[3].forget_seat();
         REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Newcomer"));
         lobby.run(20);
         const auto wins = lobby.number(1, "wins"), late_wins = lobby.number(3, "wins");

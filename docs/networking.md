@@ -30,6 +30,10 @@ How it works:
 
 What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the new host can pick **Save the Story** in the `F2` menu to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
+## Coming Back After Dropping Out
+
+The host gives each player a random token in its `Welcome`. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.
+
 ## Working with Older Versions
 
 A game says what it supports in one extra byte at the end of `Hello` and `Welcome`. Older versions ignore that byte and get plain packets, as before. Compatibility is kept from 1.5.0 on, so:
@@ -45,11 +49,12 @@ A new message type is delivered reliably unless you add it to `PeerChannel::is_r
 A guest's game can be modified, so the host treats everything it sends as untrusted:
 
 - The sender must be the address that joined as that player.
-- Guests can't set scores, roles or who is out. They can only change their own table, with limits on its size.
+- A joiner gets a place, and any of the game's state, only after sending back the random value in the host's `HandshakeChallenge` (`join_challenge`). Their password goes into the answer, so what is sent differs each time.
+- Guests can't set scores, roles or who is out. In their own table they can change only the values in `src/sync/guest_values.h`, plus those a mod allows. Add a new one there.
 - Each kind of message has its own rate limit (`within_flood_limit`).
 - Names, levels, positions and text are checked before they are used or passed on.
 - Two players can't have the same name. The second becomes `Raz (2)`.
-- Wrong passwords are limited for each player and for the room as a whole.
+- Each player has 5 tries at the password in 30 seconds. When many people get it wrong, the room checks fewer a second, but it doesn't stop, so friends can still join.
 
 The host still trusts each guest's own position, level and health, because each game runs its own player.
 

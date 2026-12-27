@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ipaddress
-import random
 import re
 import socket
 import time
@@ -44,7 +43,7 @@ def split_host_fingerprint(raw: str) -> tuple[str, str]:
 
 # PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
 PSYNET_GAME = "psychonauts"
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 
 
 @dataclass
@@ -174,11 +173,6 @@ class JoinTargetInfo:
     port: int = 27777
     room_code: str = ""
     host_fingerprint: str = ""
-
-
-def generate_room_code() -> str:
-    """Generates a memorable, Psychonauts-themed room code (e.g. CAMP-482)."""
-    return f"{random.choice(ROOM_CODE_PREFIXES)}-{random.randint(100, 999)}"
 
 
 def _is_valid_host(host: str) -> bool:

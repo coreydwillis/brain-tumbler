@@ -507,6 +507,7 @@ private:
         GameMode mode = GameMode::Coop;
         bool in_round = false, out = false, seeker = false;
         int team = 0;
+        std::uint32_t seat = 0, join = 0;
     };
     std::array<Remembered, kMaxPlayers> present_{};   // as of the last tick
     std::vector<Remembered> left_;
