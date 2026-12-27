@@ -88,6 +88,10 @@ Assert ([bool]($lines -like "setting PSY_TWEAKS=cut_level_actionland,*")) "Play 
 Assert ($lines -contains $graphics) "Play Level loads the graphics library" $lines
 Assert ($lines -contains "save kept out") "A leftover level can't save" $lines
 
+$lines = Start-Game "Settings", "Cut Content", "Visit"
+Assert ([bool]($lines -like "setting PSY_TWEAKS=cut_level_museum_doors,*")) "Visit starts the museum" $lines
+Assert ($lines -contains "save kept out") "The museum can't save" $lines
+
 $lines = Start-Game "Multiplayer"
 Assert ($lines -contains $mod) "Multiplayer loads the mod" $lines
 Assert ($lines -contains $graphics) "Multiplayer loads the graphics library" $lines

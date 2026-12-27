@@ -247,6 +247,22 @@ static const char CUT_BEFORE[] =
     "function LoadNewLevel(name) note('load ' .. name) end\n"
     "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n";
 
+static const char MUSEUM_BEFORE[] =
+    "level = 'STMU' function GetCurrentLevelName() return level end\n"
+    "function LoadNewLevel(name) note('load ' .. name) end\n"
+    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n"
+    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n"
+    "function raz.getPosition(self) return 10, 20, 30 end\n"
+    "stands = {} labels = 0 function DisplayText3() labels = labels + 1 end function AddTutorialBox(text) panel = text end\n"
+    "function SpawnScript(kind, name, vars) local e = {Name = name, setOrientation = function() end}\n"
+    "  e.setPosition = function(self, x, y, z) self.x = x end stands[name] = e return e end\n"
+    "function DeletePrintMessages() note('messages gone') end\n"
+    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n"
+    "function gone(self) inShop[self.Name] = nil end\n"
+    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n"
+    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n"
+    "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n";
+
 int main(void) {
     static const char all[] =
         "peaceful_predators,protect_animals,unlimited_lives,unlimited_ammo,regenerate_health,"
@@ -284,7 +300,28 @@ int main(void) {
              "expect(count('load TEST_CUBEGRAVITY') == 2, 'redirects a later story load once')\n");
     scenario("leftover level is there", "cut_level_test_cubegravity,unlimited_lives", "function GetCurrentLevelName() return 'TEST' end",
              "expect(raz.stats.dartLives == 5, 'the options still work')\n");
+    /* The museum opens in the lodge, and its door needs the PS2 levels */
+    scenario("museum", "cut_level_museum", MUSEUM_BEFORE,
+             "expect(count('load CALI') == 1, 'one try in three seconds')\n"
+             "for i = 1, 3 do PsyLauncherTick() end expect(count('load CALI') == 2, 'tries again if the menu ignored it')\n"
+             "arrive('CALI') PsyLauncherTick()\n"
+             "expect(labels == 6 and not inShop.Ford and count('exit off') == 1, 'the lodge is cleared once and has its stands')\n"
+             "Global.cutsceneScript:runCutscene() expect(count('scene') == 0, 'scenes are off')\n"
+             "for i, s in PsyMuseumStands do for j, text in s.pages do expect(strlen(text) <= 340, 'a page fits: ' .. s.name) end end\n"
+             "local s = stands.PsyMuseumVersions s:onItem('') expect(strfind(panel, '(1 of 3)', 1, 1), 'first page')\n"
+             "s:onItem('') s:onItem('') expect(strfind(panel, '(3 of 3)', 1, 1), 'last page')\n"
+             "s:onItem('') expect(strfind(panel, '(1 of 3)', 1, 1), 'first page again')\n"
+             "stands.PsyMuseumDoor:onItem('') expect(strfind(panel, 'disc image') and count('load ACTIONLAND') == 0, 'the door is closed')\n"
+             "expect(count('load MUSEUM') == 0, 'the museum is not a level')\n");
+    scenario("museum with ActionLand", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE,
+             "expect(raz.stats.dartLives == 5, 'the options still work')\n"
+             "arrive('CALI') stands.PsyMuseumDoor:onItem('') expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
+             "local loads = count('load CALI') arrive('ACTI') PsyLauncherTick()\n"
+             "expect(count('load CALI') == loads and labels == 7, 'stays in ActionLand')\n"
+             "stands.PsyMuseumReturn:onItem('')\n"
+             "expect(count('load CALI') == loads + 1 and count('teleport fromCAMA2 levelLoad') == 1, 'comes back to the side door')\n");
     g_psy_saves_blocked = 0;
+    scenario("museum with saving on", "cut_level_museum", MUSEUM_BEFORE, "expect(getn(log) == 0, 'stays out')\n");
 
     if (g_failures) {
         printf("%d failed\n", g_failures);
