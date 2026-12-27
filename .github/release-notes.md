@@ -39,7 +39,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Settings on Windows.** Notes and descriptions are no longer cut off or covered by buttons, at any window size or display scaling. The gaps between settings are even.
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
 - **Windows updates** remove files the new version no longer has.
-- **Recomp on Linux and Mac.** The newer engine has sound (music, voices and effects, without reverb) and plays the game's movies. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
+- **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
 
 ### Name and downloads
 
@@ -90,7 +90,7 @@ No test in the real game has been recorded for these:
 - Leftover levels on Linux, Mac or Steam
 - Original Meat Circus, alone or with other players
 - Controllers, rumble and graphics settings with Recomp
-- Recomp's sound and movies on a Mac, or from an installed Linux package
+- Recomp's sound on a Mac, or from an installed Linux package
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
 - The Party Playlist with real players

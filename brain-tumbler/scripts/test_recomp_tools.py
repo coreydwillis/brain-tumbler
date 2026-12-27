@@ -1,4 +1,4 @@
-"""Checks the Flatpak's own build tools without the game, by building the Recomp engine and running three of its tests.
+"""Checks the Flatpak's own build tools without the game, by building the Recomp engine and running two of its tests.
 
     flatpak run --command=python3 io.github.coreydwillis.brain-tumbler - < scripts/test_recomp_tools.py
 """
@@ -27,7 +27,6 @@ with tempfile.TemporaryDirectory() as folder:
     run("cmake", "-S", "recomp", "-B", "out", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++")
     run("cmake", "--build", "out", "--parallel")
     run("out/test_stacks")
-    run("out/test_video")
     run("out/test_sound")
     # SDL leaves out sound systems it wasn't built with, and the game is then silent
     assert b"libpulse.so.0" in Path(folder, "out/test_sound").read_bytes(), "SDL was built without PulseAudio"
