@@ -620,8 +620,10 @@ private:
     std::string challenge_secret_;   // host
     std::string host_challenge_;     // client: from the host it's joining
     // A player who drops out proves with their token that a place was theirs. The host keeps it for a while.
+    // The token itself is never sent (PsyNet::make_token).
     struct Seat {
         std::string token;
+        std::string token_key, token_reply;   // the joiner's key, and the answer that gives it the token
         std::uint32_t id = 0;        // the same when they come back
         std::uint8_t slot = 0;
         double left_sec = 0.0;
@@ -633,6 +635,7 @@ private:
     std::array<std::uint32_t, kMaxPlayers> join_ids_{};
     std::uint32_t next_join_id_ = 1;
     std::string my_seat_token_;
+    PsyNet::TokenKey my_token_key_;
     bool local_state_valid_for_level_ = false;
     bool pending_mid_round_notice_ = false;
     std::uint64_t next_chat_seq_ = 1;
@@ -716,12 +719,21 @@ private:
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;
     bool keep_world_event(const WorldEvent& ev);
-    std::deque<std::vector<std::uint8_t>> unsent_world_events_;   // a guest's, held back to stay under the host's limit
+    // A guest's story changes that still have to go out: held back to stay under the host's limit, or made
+    // while the connection was gone. Only the last change to each thing is kept.
+    std::deque<WorldEvent> unsent_world_events_;
+    struct SentEvent { WorldEvent event; double at = 0.0; };
+    std::deque<SentEvent> sent_world_events_;   // the last few seconds, in case the host never got them
     SenderBudget own_event_budget_{};
+    void queue_world_event(const WorldEvent& ev);
+    bool world_event_waiting(const std::string& dkey) const;
+    void drop_waiting_world_event(const std::string& dkey);
     void send_waiting_world_events();
+    void requeue_lost_world_events();
     bool story_full_told_ = false;
     // Set from joining until everything that happened before has arrived
     bool catching_up_ = false;
+    bool rejoined_ = false;   // the last join was back into the same game
     float catch_up_sec_ = 0.0f;
     int caught_up_with_ = 0;
     bool story_received() const;

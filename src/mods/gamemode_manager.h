@@ -11,6 +11,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace psycoop {
@@ -599,8 +600,9 @@ private:
     static constexpr float kMinFreezeSec = 1.5f;
     static constexpr float kFreezeHeadStartSec = 8.0f;
     float freeze_head_start_sec_ = 0.0f;   // Taggers wait while Runners spread out
-    std::array<float, kMaxPlayers> freeze_played_sec_{};   // the whole round for those who were there at the start
-    std::array<std::string, kMaxPlayers> freeze_played_name_{};
+    // By seat_id, so nobody inherits another's time by taking their name. The whole round for those who
+    // were there at the start.
+    std::unordered_map<std::uint32_t, float> freeze_played_sec_;
     std::array<float, kMaxPlayers> freeze_lock_sec_{};   // until a frozen runner can be thawed
     float potato_base_fuse_sec_ = 15.0f;
     float potato_fuse_sec_ = 15.0f;

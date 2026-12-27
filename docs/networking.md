@@ -32,7 +32,9 @@ What doesn't carry over: the story save, bans, the lobby lock, the playlist and 
 
 ## Coming Back After Dropping Out
 
-The host gives each player a random token in its `Welcome`. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.
+The host and each player agree on a random token as the player joins (`PsyNet::make_token`). The token itself is never sent, so nobody on the same network can read it. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.
+
+What a player changes in a co-op story while their connection is gone is sent once they're back.
 
 ## Working with Other Versions
 
