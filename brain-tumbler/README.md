@@ -28,7 +28,7 @@
 
 *Psychonauts* came out in 2005, and it shows on modern computers. You might get a zoomed-in or cropped screen, a camera that spins on its own with a modern controller, mouse lag, inverted controls, crackling audio, or just no way to pick your monitor's resolution.
 
-**Brain Tumbler** fixes all of that in one simple window. Pick your settings, click **Play**, and the game starts the way it should.
+**Brain Tumbler** fixes all of that in one simple window. Pick your settings, click **Launch**, and the game starts the way it should.
 
 ### What it can do
 
