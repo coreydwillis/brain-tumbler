@@ -130,7 +130,7 @@ set_target_properties(brain_tumbler_core PROPERTIES POSITION_INDEPENDENT_CODE ON
 target_include_directories(brain_tumbler_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
-target_link_libraries(brain_tumbler_core PRIVATE brain_tumbler_lua54 juice-static psynet_crypto)
+target_link_libraries(brain_tumbler_core PUBLIC psynet::signature PRIVATE brain_tumbler_lua54 juice-static psynet_crypto)
 
 if (WIN32)
     target_compile_definitions(brain_tumbler_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)

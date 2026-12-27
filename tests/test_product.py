@@ -72,10 +72,56 @@ class ProductTests(unittest.TestCase):
     def test_the_mark_is_never_committed(self) -> None:
         self.assertIn("/src/official_build.h", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertEqual(release.count("scripts/mark_official.py"), 3)  # Linux, Windows and Mac
+        # Linux, Windows and Mac: once before the build and once after it. Only the first gets the secret.
+        self.assertEqual(release.count("scripts/mark_official.py\n"), 3)
+        self.assertEqual(release.count("scripts/mark_official.py --done"), 3)
+        self.assertEqual(release.count("PSYNET_RELEASE_KEY"), 2 * 3)
+        self.assertNotIn("actions/cache", release)  # a cache of a release build could be read by a pull request
         for workflow in (ROOT / ".github/workflows").glob("*.yml"):
             if workflow.name != "release.yml":
-                self.assertNotIn("mark_official", workflow.read_text(encoding="utf-8"), workflow.name)
+                text = workflow.read_text(encoding="utf-8")
+                self.assertNotIn("mark_official", text, workflow.name)
+                self.assertNotIn("PSYNET_RELEASE_KEY", text, workflow.name)
+
+    def test_the_header_of_a_release(self) -> None:
+        key = "1:" + "ab" * 32  # made up
+        tag = "refs/tags/v2.2.0"
+        ours = mark_official.header(mark_official.HOME, tag, key)
+        self.assertIn("BRAIN_TUMBLER_OFFICIAL 1", ours)
+        self.assertIn(f'"{key}"', ours)
+        self.assertNotIn("RELEASE_KEY", mark_official.header(mark_official.HOME, tag, ""))  # before the secret exists
+        copy = mark_official.header("someone/game", tag, key)
+        self.assertIn("RELEASE_KEY", copy)  # its own key, for its own game
+        self.assertNotIn("OFFICIAL", copy)
+        self.assertEqual(mark_official.header("someone/game", tag, ""), "")
+        self.assertEqual(mark_official.header(mark_official.HOME, "refs/heads/main", key), "")
+        for bad in ("ab" * 32, "0:" + "ab" * 32, "1:" + "AB" * 32, key + "0", "1: " + "ab" * 32):
+            with self.assertRaises(SystemExit) as error:
+                mark_official.header(mark_official.HOME, tag, bad)
+            self.assertNotIn("abab", str(error.exception).lower())
+
+    def test_the_key_stays_where_it_belongs(self) -> None:
+        secret = "cd" * 32  # made up
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            mark, library, other = folder / "official_build.h", folder / "library", folder / "symbols"
+
+            def finish(in_library: bytes, in_other: bytes) -> None:
+                mark.write_text(mark_official.header(mark_official.HOME, "refs/tags/v2.2.0", "1:" + secret), encoding="ascii")
+                library.write_bytes(b"code" + in_library)
+                other.write_bytes(b"symbols" + in_other)
+                try:
+                    mark_official.finish(mark, [library], [other])
+                finally:
+                    self.assertFalse(mark.exists())
+
+            finish(b"1:" + secret.encode(), b"")
+            with self.assertRaises(SystemExit):
+                finish(b"", b"")
+            for leak in (secret.encode(), bytes.fromhex(secret), secret.encode("utf-16-le")):
+                with self.assertRaises(SystemExit):
+                    finish(secret.encode(), leak)
+            mark_official.finish(mark, [folder / "missing"], [])  # a build without a key has nothing to check
 
 
 if __name__ == "__main__":

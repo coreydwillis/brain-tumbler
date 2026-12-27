@@ -8,6 +8,9 @@
 #include "net/public_listing.h"
 #include "net/relay_server.h"
 
+#include "psynet/game_registry.h"
+#include "psynet/room_signature.h"
+
 #include <atomic>
 #include <chrono>
 #include <iostream>
@@ -108,7 +111,9 @@ void test_hosting() {
     PSY_CHECK(relay.start(0));
     PublicListing& rules = public_listing_rules();
     const PublicListing before = rules;
-    PSY_CHECK(rules.game == kGameId && !rules.official); // tests never run in an official build's settings
+    PSY_CHECK(rules.game == kGameId);
+    rules.official = false; // it's on when the Release workflow runs the tests
+    rules.key.reset();
     rules.home_game = std::string(kGameId);
     rules.home_server = "127.0.0.1";
     rules.home_port = relay.local_port();
@@ -132,6 +137,116 @@ void test_hosting() {
     QuietGame own_server;
     PSY_CHECK(hosts_in_list(relay, own_server, false) && own_server.told(kNotOfficial) == 0);
     rules = before;
+}
+
+psynet::ReleaseSigner made_up_key(unsigned number) {
+    psynet::ReleaseSigner signer{number, {}};
+    for (std::size_t i = 0; i < signer.key.size(); ++i) signer.key[i] = static_cast<std::uint8_t>(number * 31 + i);
+    return signer;
+}
+
+std::string hex(const psynet::PublicKey& key) {
+    std::string out;
+    for (const std::uint8_t b : key) {
+        out.push_back("0123456789abcdef"[b >> 4]);
+        out.push_back("0123456789abcdef"[b & 15]);
+    }
+    return out;
+}
+
+// A server that lists only releases that have the key
+void test_signing() {
+    PublicListing& rules = public_listing_rules();
+    const PublicListing before = rules;
+    rules.official = true;
+    const auto release = made_up_key(65001), replaced = made_up_key(65002);
+    const std::string game(kGameId);
+    const auto set_up = [&](RelayServer& relay, bool required) {
+        std::string error;
+        PSY_CHECK(relay.set_keys(game + ":65001:" + hex(psynet::public_key_of(release.key)), error));
+        PSY_CHECK(relay.set_official_only(required ? game : "", error) && relay.start(0));
+    };
+    const auto listed = [](const RelayServer& relay) { return relay.build_status_json().find("\"public_rooms\": 1") != std::string::npos; };
+    const auto pump = [](RelayServer& relay, CoopNetworkManager& net, QuietGame& game_of_host, int steps) {
+        for (int i = 0; i < steps; ++i) {
+            relay.poll_once();
+            net.tick(game_of_host, 0.1f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    };
+    const auto open_room = [](CoopNetworkManager& net, std::uint16_t port, bool is_public = true) {
+        net.set_lan_broadcast_enabled(false);
+        net.configure_lobby_options("Camp", "", is_public);
+        net.configure_relay("127.0.0.1", port, "CAMP-1");
+        PSY_CHECK(net.start_host(0, "Raz"));
+    };
+
+    // Every room is listed: a release signs all the same, and a copy hears nothing about it
+    for (const bool with_key : {true, false}) {
+        rules.key.reset();
+        if (with_key) rules.key = release;
+        RelayServer relay;
+        set_up(relay, false);
+        CoopNetworkManager net;
+        QuietGame game_of_host;
+        open_room(net, relay.local_port());
+        pump(relay, net, game_of_host, 40);
+        PSY_CHECK(listed(relay) && relay.official_room_count() == (with_key ? 1u : 0u) && game_of_host.told("can join") == 0);
+        net.stop();
+    }
+
+    RelayServer relay;
+    set_up(relay, true);
+    const std::uint16_t port = relay.local_port();
+    rules.key = release;
+    CoopNetworkManager net;
+    QuietGame ours;
+    open_room(net, port);
+    pump(relay, net, ours, 40);
+    PSY_CHECK(listed(relay) && ours.told("can join") == 0);
+    // The server restarts and has forgotten the room. The host signs it again by itself.
+    relay.stop();
+    PSY_CHECK(relay.start(port) && !listed(relay));
+    pump(relay, net, ours, 120);
+    PSY_CHECK(listed(relay) && relay.official_room_count() == 2 && ours.told("can join") == 0);
+    net.stop();
+    relay.poll_once();
+
+    // No key, or one the server doesn't know any more: the room is open but not listed, and the host is told why, once.
+    for (const bool old_key : {false, true}) {
+        rules.key.reset();
+        if (old_key) rules.key = replaced;
+        CoopNetworkManager copy;
+        QuietGame theirs;
+        open_room(copy, port);
+        pump(relay, copy, theirs, 150);
+        PSY_CHECK(relay.active_room_count() == 1 && !listed(relay) && theirs.told("online room ready") == 1);
+        PSY_CHECK(theirs.told(old_key ? kKeyReplaced : kNotOfficial) == 1 && theirs.told("can join") == 1);
+        copy.stop();
+        relay.poll_once();
+    }
+    // A host who didn't want to be listed isn't told anything
+    rules.key.reset();
+    CoopNetworkManager hidden;
+    QuietGame quiet;
+    open_room(hidden, port, false);
+    pump(relay, hidden, quiet, 60);
+    PSY_CHECK(relay.active_room_count() == 1 && quiet.told("can join") == 0);
+    hidden.stop();
+    rules = before;
+}
+
+// In a release build: the key has to be the one that servers know, or nobody's rooms would be listed
+void test_the_real_key() {
+    const auto& key = public_listing_rules().key;
+    if (!key) return;
+    for (const auto& known : psynet::kGameKeys) {
+        if (known.game != kGameId || known.number != key->number) continue;
+        if (known.public_key != hex(psynet::public_key_of(key->key))) {
+            std::cerr << "The secret PSYNET_RELEASE_KEY isn't the key " << key->number << " in psynet-server's games.json\n";
+            std::exit(1);
+        }
+    }
 }
 
 // Another game's room that kept our ID isn't shown, and doesn't slow the list down
@@ -171,7 +286,9 @@ void test_foreign_levels_are_hidden() {
 int main() {
     test_rules();
     test_levels();
+    test_the_real_key();
     test_hosting();
+    test_signing();
     test_foreign_levels_are_hidden();
     std::cout << "All public listing tests passed\n";
     return 0;

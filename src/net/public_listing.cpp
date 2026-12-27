@@ -18,6 +18,9 @@ PublicListing& public_listing_rules() {
 #if defined(BRAIN_TUMBLER_OFFICIAL)
         r.official = true;
 #endif
+#if defined(BRAIN_TUMBLER_RELEASE_KEY)
+        r.key = psynet::read_release_key(BRAIN_TUMBLER_RELEASE_KEY);
+#endif
         const char* wanted = std::getenv("BRAIN_TUMBLER_LIST_TEST_BUILD");
         r.wanted_anyway = wanted && std::string_view(wanted) == "1";
         return r;
