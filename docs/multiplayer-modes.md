@@ -49,7 +49,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
-- The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
+- The bottom-left **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**. Everyone hears it when only one Hider is left.
 - **Censors:** turn on **Seekers Look Like Censors** (`hide_censors`) and everyone who seeks turns into a Censor until the round ends. With caught Hiders joining the Seekers and a 5-second countdown, it's a growing swarm with hardly any hiding.
 

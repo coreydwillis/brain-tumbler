@@ -2,6 +2,7 @@
 #include "adapter/game_menu_probe.h"
 #include "adapter/sdl2_pads.h"
 #include "ui/ingame_overlay_controller.h"
+#include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
 #include "ui/pad_input.h"
@@ -592,6 +593,22 @@ static void test_menu_rows() {
 }
 
 // A D-pad held while a panel closes stays hidden until it's let go
+// The radar keeps out of the way of menus at the left edge, and of whatever is below it
+static void test_radar_place() {
+    ModeHudPanel panel;
+    QuickMenuOverlayState menu;
+    panel.visible = panel.show_radar = true;
+    PSY_CHECK(!radar_shown(panel, menu)); // nobody on it
+    panel.radar_blips.push_back(RadarBlip{});
+    PSY_CHECK(radar_shown(panel, menu));
+    menu.open = true;
+    PSY_CHECK(radar_shown(panel, menu));
+    menu.dock_left = true;
+    PSY_CHECK(!radar_shown(panel, menu));
+    PSY_CHECK(radar_top(600, 150) + 150 < 600);
+    PSY_CHECK(ability_icons_width(1280) == 256);
+}
+
 static void test_hat_filter() {
     PadButtonFilter hat;
     PSY_CHECK(hat.apply_hat(false, 1) == 1 && hat.apply_hat(true, 1) == 1); // held from before keeps working
@@ -780,6 +797,7 @@ int main() {
     test_pads();
     test_game_menu_probe();
     test_menu_rows();
+    test_radar_place();
     test_hint_device();
     test_hat_filter();
     test_sdl2_pads();

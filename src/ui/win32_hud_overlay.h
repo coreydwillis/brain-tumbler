@@ -15,6 +15,7 @@
 #endif
 #include <windows.h>
 
+#include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/ui_scale.h"
 
@@ -152,7 +153,7 @@ public:
             const bool show_mp = mode_panel_.visible && !photo_hide;
             const int roster_count = (!photo_hide && show_roster_) ? static_cast<int>(roster_lines_.size()) : 0;
             const bool has_bar = show_mp && mode_panel_.progress_fraction >= 0.0f;
-            const bool has_radar = show_mp && mode_panel_.show_radar && !mode_panel_.radar_blips.empty();
+            const bool has_radar = show_mp && radar_shown(mode_panel_, quick_menu_);
             const bool has_wheel = quick_menu_.emote_wheel.open && !quick_menu_.emote_wheel.labels.empty();
             const bool has_hotkeys = show_mp && !show_roster_ && !chat_overlay_.open &&
                                      !quick_menu_.open && !has_wheel && !mode_panel_.hotkey_strip.empty();
@@ -650,7 +651,6 @@ private:
         HGDIOBJ old_font = font_ ? SelectObject(target_dc, font_) : nullptr;
         SetBkMode(target_dc, TRANSPARENT);
 
-        const bool has_radar = mp.visible && mp.show_radar && !mp.radar_blips.empty();
         constexpr int kMargin = 14;
 
         // Pre-compute Top-Right Gamemode Card width so Top-Left status/toasts never overlap it
@@ -692,7 +692,20 @@ private:
             left_y += sh + 6;
             left_right = kMargin + sw;
         }
-        const int toast_max_y = h - 54;
+        // The chat box, which the radar sits above when they would overlap
+        const bool has_chips = !chat.mask_input && !chat.autocomplete_matches.empty();
+        const int clines = 3 + std::max<int>(1, static_cast<int>(chat.recent_lines.size())) + (has_chips ? 1 : 0);
+        const int cw = std::min(w - kMargin * 4, std::max(520, std::min(760, w - 120)));
+        const int ch = clines * kLineHeight + kPad * 2 + 12;
+        const int cx = (w - cw) / 2;
+        const int cy0 = std::max(64, h - ch - 48);
+
+        // The radar goes above the hotkey strip. The game's abilities and ammo are at the right.
+        constexpr int kRadarCardHeight = kRadarSize + 22;
+        const bool chat_in_way = chat.open && cx < kMargin + kRadarSize + 12;
+        const int radar_y = radar_top(chat_in_way ? cy0 : h - kMargin - (kLineHeight + 4), kRadarCardHeight);
+        const bool has_radar = radar_shown(mp, qmenu) && radar_y >= left_y;
+        const int toast_max_y = has_radar ? radar_y - 6 : h - 54;
         for (const auto& l : lines) {
             if (left_y + kLineHeight + 4 > toast_max_y) break;
             const COLORREF fc = classify_feed_rgb(l);
@@ -813,7 +826,108 @@ private:
             draw_shadow_text(target_dc, ax + 16, ay + 6, mp.center_alert, accent_rgb, ax + aw - 8);
         }
 
-        // 4. CENTERED MODALS: TAB Player Roster, Chat Input, Quick-Action Menu, Emote Wheel
+        // 4. BOTTOM-LEFT QUADRANT: Graphical Psychic Compass Mini-Radar, under any open menu
+        if (has_radar) {
+            const int rx0 = kMargin + 2;
+            const int ry0 = radar_y + 2;
+            const int rcx = rx0 + kRadarSize / 2;
+            const int rcy = ry0 + kRadarSize / 2;
+            const int rad = kRadarSize / 2 - 6;
+
+            // Framed dark compass card + top accent bar + footer divider
+            RECT rcard{rx0 - 2, ry0 - 2, rx0 + kRadarSize + 2, ry0 + kRadarSize + 20};
+            HBRUSH rcard_br = CreateSolidBrush(RGB(12, 16, 30));
+            FillRect(target_dc, &rcard, rcard_br);
+            DeleteObject(rcard_br);
+            RECT rtop{rx0 - 2, ry0 - 2, rx0 + kRadarSize + 2, ry0 + 1};
+            HBRUSH rtop_br = CreateSolidBrush(accent_rgb);
+            FillRect(target_dc, &rtop, rtop_br);
+            DeleteObject(rtop_br);
+            RECT rfdiv{rx0 - 1, ry0 + kRadarSize + 1, rx0 + kRadarSize + 1, ry0 + kRadarSize + 2};
+            HBRUSH rf_br = CreateSolidBrush(RGB(48, 68, 96));
+            FillRect(target_dc, &rfdiv, rf_br);
+            DeleteObject(rf_br);
+
+            HPEN ring_pen = CreatePen(PS_SOLID, 1, accent_rgb);
+            HPEN dim_pen = CreatePen(PS_SOLID, 1, RGB(58, 86, 112));
+            HBRUSH rad_bg = CreateSolidBrush(RGB(14, 20, 36));
+            HGDIOBJ op = SelectObject(target_dc, ring_pen);
+            HGDIOBJ ob = SelectObject(target_dc, rad_bg);
+            Ellipse(target_dc, rcx - rad, rcy - rad, rcx + rad, rcy + rad);
+            SelectObject(target_dc, dim_pen);
+            SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+            Ellipse(target_dc, rcx - rad / 2, rcy - rad / 2, rcx + rad / 2, rcy + rad / 2);
+            MoveToEx(target_dc, rcx - rad + 2, rcy, nullptr);
+            LineTo(target_dc, rcx + rad - 2, rcy);
+            MoveToEx(target_dc, rcx, rcy - rad + 2, nullptr);
+            LineTo(target_dc, rcx, rcy + rad - 2);
+
+            // Local player forward triangle
+            POINT tri[3] = {{rcx, rcy - 6}, {rcx - 4, rcy + 4}, {rcx + 4, rcy + 4}};
+            HBRUSH me_br = CreateSolidBrush(RGB(166, 255, 77));
+            SelectObject(target_dc, me_br);
+            Polygon(target_dc, tri, 3);
+            SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+            DeleteObject(me_br);
+
+            // Forward "^" caret + 24M scale tag
+            if (small_font_) SelectObject(target_dc, small_font_);
+            draw_shadow_text(target_dc, rcx - 3, rcy - rad - 1, "^", accent_rgb);
+            draw_shadow_text(target_dc, rx0 + kRadarSize - 25, ry0 + 2, "24M", RGB(144, 174, 202));
+            // Distinct blip shapes: Diamond (ping/objective), Warning Triangle (seeker/bomb), Circle (ally)
+            const bool show_ally_tags = (mp.radar_blips.size() <= 5);
+            for (const auto& blip : mp.radar_blips) {
+                const int bx = rcx + static_cast<int>(blip.rel_x * static_cast<float>(rad - 4));
+                const int by = rcy - static_cast<int>(blip.rel_y * static_cast<float>(rad - 4));
+                const int br = blip.is_ping ? 5 : (blip.is_seeker ? 5 : 3);
+                const COLORREF bcol = RGB(
+                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.r)) * 255.0f),
+                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.g)) * 255.0f),
+                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.b)) * 255.0f));
+                HPEN bpen = CreatePen(PS_SOLID, 1, bcol);
+                HBRUSH bbr = CreateSolidBrush(bcol);
+                HGDIOBJ prev_pen = SelectObject(target_dc, bpen);
+                if (blip.is_ping || blip.is_seeker) {
+                    SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+                    Ellipse(target_dc, bx - br - 3, by - br - 3, bx + br + 3, by + br + 3);
+                }
+                SelectObject(target_dc, bbr);
+                if (blip.is_ping) {
+                    POINT dmd[4] = {{bx, by - br - 1}, {bx + br + 1, by}, {bx, by + br + 1}, {bx - br - 1, by}};
+                    Polygon(target_dc, dmd, 4);
+                } else if (blip.is_seeker) {
+                    POINT wtri[3] = {{bx, by - br - 1}, {bx - br, by + br}, {bx + br, by + br}};
+                    Polygon(target_dc, wtri, 3);
+                } else {
+                    Ellipse(target_dc, bx - br, by - br, bx + br, by + br);
+                }
+                SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+                SelectObject(target_dc, prev_pen);
+                DeleteObject(bbr);
+                DeleteObject(bpen);
+                if (!blip.label.empty() && (blip.is_ping || blip.is_seeker || show_ally_tags)) {
+                    const std::size_t mlen = (blip.is_ping || blip.is_seeker) ? 7u : 3u;
+                    const std::string short_lbl = blip.label.size() > mlen ? blip.label.substr(0, mlen) : blip.label;
+                    const int ly_clamped = std::max(ry0 + 12, std::min(by - br - 13, ry0 + kRadarSize - 15));
+                    draw_shadow_text(target_dc, std::max(rx0, bx - 16), ly_clamped, short_lbl, bcol, rx0 + kRadarSize + 4);
+                }
+            }
+            if (font_) SelectObject(target_dc, font_);
+
+            SelectObject(target_dc, ob);
+            SelectObject(target_dc, op);
+            DeleteObject(rad_bg);
+            DeleteObject(ring_pen);
+            DeleteObject(dim_pen);
+
+            if (!mp.radar_footer.empty()) {
+                if (small_font_) SelectObject(target_dc, small_font_);
+                draw_shadow_text(target_dc, rx0 + 2, ry0 + kRadarSize + 4, mp.radar_footer, accent_rgb, rx0 + kRadarSize + 8);
+                if (font_) SelectObject(target_dc, font_);
+            }
+        }
+
+        // 5. CENTERED MODALS: TAB Player Roster, Chat Input, Quick-Action Menu, Emote Wheel
         if (!roster.empty()) {
             std::size_t rchars = 36;
             for (const auto& r : roster) rchars = std::max(rchars, r.size());
@@ -869,12 +983,6 @@ private:
             const bool is_cmd = !is_pw && !chat.input_text.empty() && chat.input_text[0] == '/';
             const COLORREF chat_col = is_pw ? RGB(255, 196, 68) : (is_cmd ? RGB(98, 240, 255) : accent_rgb);
             const COLORREF chat_tint = is_pw ? RGB(48, 36, 16) : (is_cmd ? RGB(16, 38, 48) : header_tint);
-            const bool has_chips = !is_pw && !chat.autocomplete_matches.empty();
-            const int clines = 3 + std::max<int>(1, static_cast<int>(chat.recent_lines.size())) + (has_chips ? 1 : 0);
-            const int cw = std::min(w - kMargin * 4, std::max(520, std::min(760, w - 120)));
-            const int ch = clines * kLineHeight + kPad * 2 + 12;
-            const int cx = (w - cw) / 2;
-            const int cy0 = std::max(64, h - ch - 48);
             const int cright = cx + cw - kPad;
             draw_card(target_dc, cx, cy0, cw, ch, chat_col);
             int y = cy0 + kPad;
@@ -1282,13 +1390,20 @@ private:
             if (font_) SelectObject(target_dc, font_);
         }
 
-        // 5. BOTTOM-LEFT QUADRANT: Hotkey Strip Pill
+        // 6. BOTTOM-LEFT QUADRANT: Hotkey Strip Pill
         if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !qmenu.emote_wheel.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
-            const std::string& strip = mp.hotkey_strip;
+            const int max_hw = std::max(200, w - ability_icons_width(w) - kMargin);
+            std::string strip = mp.hotkey_strip;
             SIZE hsz{};
             GetTextExtentPoint32A(target_dc, strip.c_str(), static_cast<int>(strip.size()), &hsz);
-            const int max_hw = has_radar ? std::max(200, w - kRadarSize - 56) : (w - kMargin * 2);
+            // Whole keys go when there's no room for all of them
+            while (static_cast<int>(hsz.cx) + 22 > max_hw) {
+                const std::size_t cut = strip.rfind("  [");
+                if (cut == std::string::npos || cut == 0) break;
+                strip.resize(cut);
+                GetTextExtentPoint32A(target_dc, strip.c_str(), static_cast<int>(strip.size()), &hsz);
+            }
             const int hw = std::min(max_hw, static_cast<int>(hsz.cx) + 22);
             const int hh = kLineHeight + 4;
             const int hy = std::max(kMargin, h - hh - kMargin);
@@ -1322,107 +1437,6 @@ private:
                 pos = rb + 1;
             }
             if (font_) SelectObject(target_dc, font_);
-        }
-
-        // 6. BOTTOM-RIGHT QUADRANT: Graphical Psychic Compass Mini-Radar
-        if (has_radar) {
-            const int rx0 = w - kRadarSize - kMargin - 4;
-            const int ry0 = std::max(kMargin + 40, h - kRadarSize - kMargin - 22);
-            const int rcx = rx0 + kRadarSize / 2;
-            const int rcy = ry0 + kRadarSize / 2;
-            const int rad = kRadarSize / 2 - 6;
-
-            // Framed dark compass card + top accent bar + footer divider
-            RECT rcard{rx0 - 2, ry0 - 2, rx0 + kRadarSize + 2, ry0 + kRadarSize + 20};
-            HBRUSH rcard_br = CreateSolidBrush(RGB(12, 16, 30));
-            FillRect(target_dc, &rcard, rcard_br);
-            DeleteObject(rcard_br);
-            RECT rtop{rx0 - 2, ry0 - 2, rx0 + kRadarSize + 2, ry0 + 1};
-            HBRUSH rtop_br = CreateSolidBrush(accent_rgb);
-            FillRect(target_dc, &rtop, rtop_br);
-            DeleteObject(rtop_br);
-            RECT rfdiv{rx0 - 1, ry0 + kRadarSize + 1, rx0 + kRadarSize + 1, ry0 + kRadarSize + 2};
-            HBRUSH rf_br = CreateSolidBrush(RGB(48, 68, 96));
-            FillRect(target_dc, &rfdiv, rf_br);
-            DeleteObject(rf_br);
-
-            HPEN ring_pen = CreatePen(PS_SOLID, 1, accent_rgb);
-            HPEN dim_pen = CreatePen(PS_SOLID, 1, RGB(58, 86, 112));
-            HBRUSH rad_bg = CreateSolidBrush(RGB(14, 20, 36));
-            HGDIOBJ op = SelectObject(target_dc, ring_pen);
-            HGDIOBJ ob = SelectObject(target_dc, rad_bg);
-            Ellipse(target_dc, rcx - rad, rcy - rad, rcx + rad, rcy + rad);
-            SelectObject(target_dc, dim_pen);
-            SelectObject(target_dc, GetStockObject(NULL_BRUSH));
-            Ellipse(target_dc, rcx - rad / 2, rcy - rad / 2, rcx + rad / 2, rcy + rad / 2);
-            MoveToEx(target_dc, rcx - rad + 2, rcy, nullptr);
-            LineTo(target_dc, rcx + rad - 2, rcy);
-            MoveToEx(target_dc, rcx, rcy - rad + 2, nullptr);
-            LineTo(target_dc, rcx, rcy + rad - 2);
-
-            // Local player forward triangle
-            POINT tri[3] = {{rcx, rcy - 6}, {rcx - 4, rcy + 4}, {rcx + 4, rcy + 4}};
-            HBRUSH me_br = CreateSolidBrush(RGB(166, 255, 77));
-            SelectObject(target_dc, me_br);
-            Polygon(target_dc, tri, 3);
-            SelectObject(target_dc, GetStockObject(NULL_BRUSH));
-            DeleteObject(me_br);
-
-            // Forward "^" caret + 24M scale tag
-            if (small_font_) SelectObject(target_dc, small_font_);
-            draw_shadow_text(target_dc, rcx - 3, rcy - rad - 1, "^", accent_rgb);
-            draw_shadow_text(target_dc, rx0 + kRadarSize - 25, ry0 + 2, "24M", RGB(144, 174, 202));
-            // Distinct blip shapes: Diamond (ping/objective), Warning Triangle (seeker/bomb), Circle (ally)
-            const bool show_ally_tags = (mp.radar_blips.size() <= 5);
-            for (const auto& blip : mp.radar_blips) {
-                const int bx = rcx + static_cast<int>(blip.rel_x * static_cast<float>(rad - 4));
-                const int by = rcy - static_cast<int>(blip.rel_y * static_cast<float>(rad - 4));
-                const int br = blip.is_ping ? 5 : (blip.is_seeker ? 5 : 3);
-                const COLORREF bcol = RGB(
-                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.r)) * 255.0f),
-                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.g)) * 255.0f),
-                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.b)) * 255.0f));
-                HPEN bpen = CreatePen(PS_SOLID, 1, bcol);
-                HBRUSH bbr = CreateSolidBrush(bcol);
-                HGDIOBJ prev_pen = SelectObject(target_dc, bpen);
-                if (blip.is_ping || blip.is_seeker) {
-                    SelectObject(target_dc, GetStockObject(NULL_BRUSH));
-                    Ellipse(target_dc, bx - br - 3, by - br - 3, bx + br + 3, by + br + 3);
-                }
-                SelectObject(target_dc, bbr);
-                if (blip.is_ping) {
-                    POINT dmd[4] = {{bx, by - br - 1}, {bx + br + 1, by}, {bx, by + br + 1}, {bx - br - 1, by}};
-                    Polygon(target_dc, dmd, 4);
-                } else if (blip.is_seeker) {
-                    POINT wtri[3] = {{bx, by - br - 1}, {bx - br, by + br}, {bx + br, by + br}};
-                    Polygon(target_dc, wtri, 3);
-                } else {
-                    Ellipse(target_dc, bx - br, by - br, bx + br, by + br);
-                }
-                SelectObject(target_dc, GetStockObject(NULL_BRUSH));
-                SelectObject(target_dc, prev_pen);
-                DeleteObject(bbr);
-                DeleteObject(bpen);
-                if (!blip.label.empty() && (blip.is_ping || blip.is_seeker || show_ally_tags)) {
-                    const std::size_t mlen = (blip.is_ping || blip.is_seeker) ? 7u : 3u;
-                    const std::string short_lbl = blip.label.size() > mlen ? blip.label.substr(0, mlen) : blip.label;
-                    const int ly_clamped = std::max(ry0 + 12, std::min(by - br - 13, ry0 + kRadarSize - 15));
-                    draw_shadow_text(target_dc, std::max(rx0, bx - 16), ly_clamped, short_lbl, bcol, rx0 + kRadarSize + 4);
-                }
-            }
-            if (font_) SelectObject(target_dc, font_);
-
-            SelectObject(target_dc, ob);
-            SelectObject(target_dc, op);
-            DeleteObject(rad_bg);
-            DeleteObject(ring_pen);
-            DeleteObject(dim_pen);
-
-            if (!mp.radar_footer.empty()) {
-                if (small_font_) SelectObject(target_dc, small_font_);
-                draw_shadow_text(target_dc, rx0 + 2, ry0 + kRadarSize + 4, mp.radar_footer, accent_rgb, rx0 + kRadarSize + 8);
-                if (font_) SelectObject(target_dc, font_);
-            }
         }
 
         if (old_font) SelectObject(target_dc, old_font);
