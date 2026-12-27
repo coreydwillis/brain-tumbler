@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Callable
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "52dd4253137e8fc323c10a4b9f38b8fbbb88696e"
-REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "clang", "clang++")
+PINNED_DECOMP_COMMIT = "f260343666668283ccb63cb636b5212f55a33d69"
+REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "pkg-config", "clang", "clang++")
 # The Flatpak brings its own tools, because it can't use the computer's. packaging/recomp-tools.sh gathers them.
 FLATPAK_TOOLS = Path("/app/lib/recomp-tools")
 # SDL and the shader compiler are built against these. Name: header, Debian package, Arch package
@@ -34,10 +34,12 @@ REQUIRED_HEADERS = {
     "libxrandr": ("X11/extensions/Xrandr.h", "libxrandr-dev", "libxrandr"),
     "libxss": ("X11/extensions/scrnsaver.h", "libxss-dev", "libxss"),
     "libxtst": ("X11/extensions/XTest.h", "libxtst-dev", "libxtst"),
+    # SDL finds this one with pkg-config. Without either, it builds without sound and says nothing
+    "libpulse": ("pulse/pulseaudio.h", "libpulse-dev", "libpulse"),
 }
 # Where a tool's package has another name
 DEBIAN_PACKAGES = {"clang++": "clang", "python venv": "python3-venv"}
-ARCH_PACKAGES = {"clang++": "clang", "python3": "python", "python venv": "python", "unar": "unarchiver"}
+ARCH_PACKAGES = {"clang++": "clang", "pkg-config": "pkgconf", "python3": "python", "python venv": "python", "unar": "unarchiver"}
 
 
 class EngineMode(str, Enum):

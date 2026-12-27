@@ -4,7 +4,7 @@ This guide walks you through installing Brain Tumbler and starting your first mu
 
 ## 1. Install Brain Tumbler
 
-Download the installer for your platform from [Releases](https://github.com/coreydwillis/brain-tumbler/releases).
+Download the installer for your platform from [Releases](https://github.com/coreydwillis/brain-tumbler/releases). Everyone who plays together needs a matching version, so agree on the official one or the newest test version (**Pre-release**).
 
 ### Windows
 1. Download and run `Brain_Tumbler_<version>_Windows_Setup.exe` (no extra runtimes required).
@@ -19,6 +19,7 @@ Download the installer for your platform from [Releases](https://github.com/core
   ```bash
   sudo pacman -U brain-tumbler-<version>-1-x86_64.pkg.tar.zst
   ```
+  In 2.0.3 and older, the file is called `psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst`.
 - **Steam Deck, Bazzite, and other Flatpak desktops:** Use the [Linux install page](https://coreydwillis.github.io/brain-tumbler/linux.html).
 - **Standalone archive (`.tar.gz`):** Extract `brain-tumbler-multiplayer-linux-x86.tar.gz`, copy `brain-tumbler.ini.example` to `brain-tumbler.ini` in your game directory, and run `./launch_linux_gog.sh`.
 
@@ -35,7 +36,7 @@ Open **Brain Tumbler** from your application menu and choose **Multiplayer**.
 
 Brain Tumbler starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
 
-- **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. Direct P2P via libjuice/ICE is used automatically, with encrypted relay fallback if a router blocks direct UDP. No port forwarding or VPN is needed.
+- **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. Your game goes through the PsyNet server, encrypted. To connect directly when possible, turn off **Keep My IP Private** in Options. No port forwarding or VPN is needed.
 - **Switch to Local Games:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
 - **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options (middle door).
 

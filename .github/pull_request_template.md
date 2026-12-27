@@ -9,7 +9,7 @@
 
 ## Testing
 - [ ] `ctest --test-dir build --output-on-failure` passes
-- [ ] Verified on target platform (Linux / Windows / macOS Wine) if applicable
+- [ ] Verified on target platform (Windows / Linux / macOS) if applicable
 
 ## Compliance Checklist
 - [ ] No copyrighted *Psychonauts* assets or scripts included

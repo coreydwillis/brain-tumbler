@@ -9,12 +9,13 @@ Versions up to 2.0.3 used the names of the older apps, Psychonauts Launcher and 
 
 | System | Old folder | New folder |
 | :--- | :--- | :--- |
-| Windows | `%APPDATA%\PsyCoopDX\saves` | `%APPDATA%\BrainTumblerMultiplayer\saves` |
+| Windows | `%LOCALAPPDATA%\psycoopdx\saves` | `%LOCALAPPDATA%\BrainTumblerMultiplayer\saves` |
 | macOS | `~/Library/Application Support/PsyCoopDX/saves` | `~/Library/Application Support/BrainTumblerMultiplayer/saves` |
 | Linux | `~/.local/share/psycoopdx/saves` | `~/.local/share/brain-tumbler-multiplayer/saves` |
 
 ## "This Game Needs a Newer Version" or "The Host Has an Older Version"
-- Everyone in a game needs a matching version of Brain Tumbler. Whoever has the older one updates it, from the [latest release](https://github.com/coreydwillis/brain-tumbler/releases/latest).
+- Everyone in a game needs a matching version of Brain Tumbler. Whoever has the older one updates it, from the [releases page](https://github.com/coreydwillis/brain-tumbler/releases).
+- 2.0.3 and older can't play with 2.1. Pick one for the whole group.
 - Rooms marked **OTHER VERSION** in the online and local lists can't be joined for the same reason.
 
 ## Public Online Lobbies Don't Load or Room Shows "Not Found"
@@ -28,7 +29,7 @@ Versions up to 2.0.3 used the names of the older apps, Psychonauts Launcher and 
 PsyNet lets 8 players from one internet connection join a room (4 on servers older than 2.3.1, where the game only says the connection timed out). When someone leaves, their place opens after a few seconds. If you're all in the same building, play on the local network instead: the Host picks **My Network Only** under **Who Can Join**.
 
 ## Local Games Don't Appear in "Join a Game"
-- At the left door, **Join a Game**, choose **Local Servers**.
+- At the left door, **Join a Game**, choose **Switch to Local Games**.
 - Make sure both machines are on the same local network/subnet (not isolated guest Wi-Fi).
 - Allow **UDP port `27778`** (LAN discovery) and **UDP port `27777`** (game traffic) in your firewall:
   - **Linux (firewalld / Bazzite / Fedora):**

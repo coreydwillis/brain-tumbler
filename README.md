@@ -31,7 +31,7 @@
 Brain Tumbler sets up the original game for modern computers and adds online multiplayer. It opens with two buttons, **Single Player** and **Multiplayer**.
 
 > [!IMPORTANT]
-> Versions marked **Pre-release** on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases) are newer, but less tested in the real game. The release notes say what hasn't been tried yet.
+> Versions marked **Pre-release** on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases) are newer, but less tested in the real game. The release notes say what hasn't been tried yet. This page describes the newest version, including test versions.
 
 ### Single player
 
@@ -100,7 +100,7 @@ Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main 
 
 You can also set up and start your room in Brain Tumbler with **Host a Game**, and save the settings as a file. See [Hosting Setups](docs/hosting-setups.md).
 
-A friend's `braintumbler://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
+A friend's `braintumbler://` link or a Join in Discord opens the game and joins that room. Online games go through the PsyNet server, encrypted, with no port forwarding or VPN. To connect directly when possible, turn off **Keep My IP Private** in **Options**. To run a room where the host doesn't play, see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
 
 Want to run your own community PsyNet 2 server? See [psynet-server](https://github.com/coreydwillis/psynet-server) and [how to use your own server](docs/psynet-2.md).
 

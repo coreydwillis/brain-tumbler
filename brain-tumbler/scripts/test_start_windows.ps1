@@ -11,7 +11,7 @@ $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars32.bat"
 $game = Join-Path ([IO.Path]::GetTempPath()) ("My Games " + [guid]::NewGuid().ToString("N") + "\Psychonauts")
 $null = New-Item -ItemType Directory -Force $game
 $source = Join-Path $root "tests\native\fake_game.c"
-cmd.exe /c "`"$vcvars`" >nul && cl /nologo /W3 /MT `"$source`" /Fo:`"$game\fake.obj`" /Fe:`"$game\Psychonauts.exe`""
+cmd.exe /c "`"$vcvars`" >nul && cl /nologo /W3 /MD `"$source`" /Fo:`"$game\fake.obj`" /Fe:`"$game\Psychonauts.exe`""
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
 $report = Join-Path $game "fake-game.txt"
 
@@ -74,10 +74,10 @@ $mod = "library $game\dinput8.dll"
 $lines = Start-Game "Single Player"
 Assert ($lines -contains $graphics) "Single Player loads the graphics library" $lines
 Assert ($lines -notcontains $mod) "Single Player leaves multiplayer out" $lines
+Assert ($lines -contains "save written") "Single Player can save" $lines
 Assert ([bool]($lines -like "setting PSY_TWEAKS=*fix*")) "Single Player has the bug fixes on" $lines
 
-# A leftover level, with empty files in place of converted ones. The stand-in game has no save function to
-# turn off, so only the real game shows that part.
+# A leftover level, with empty files in place of converted ones
 $packs = Join-Path $game "WorkResource\PCLevelPackFiles"
 $null = New-Item -ItemType Directory -Force $packs
 $null = "common.ppf", "ACTIONLAND.ppf", "ACTIONLAND.apf" | ForEach-Object { [IO.File]::WriteAllText((Join-Path $packs $_), "x") }
@@ -86,6 +86,7 @@ $manifest = [IO.File]::ReadAllText((Join-Path $root "tests\native\cut-content.tx
 $lines = Start-Game "Settings", "Cut Content", "Play Level"
 Assert ([bool]($lines -like "setting PSY_TWEAKS=cut_level_actionland,*")) "Play Level starts the level" $lines
 Assert ($lines -contains $graphics) "Play Level loads the graphics library" $lines
+Assert ($lines -contains "save kept out") "A leftover level can't save" $lines
 
 $lines = Start-Game "Multiplayer"
 Assert ($lines -contains $mod) "Multiplayer loads the mod" $lines

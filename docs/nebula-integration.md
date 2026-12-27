@@ -2,7 +2,7 @@
 
 [Nebula](https://github.com/coreydwillis/nebula-gog) can install Brain Tumbler as a companion app for *Psychonauts*. One entry covers single player and multiplayer, so multiplayer doesn't need a separate one.
 
-The entry in `nebula_app/core/companions.py`:
+Nebula's entry is in `nebula_app/core/companions.py`. It still has the Flatpak app ID of versions up to 2.0.3, `io.github.coreydwillis.PsychonautsLauncher`. Versions from 2.1.0 need this one:
 
 ```python
 CompanionSpec(
@@ -19,4 +19,4 @@ CompanionSpec(
 ),
 ```
 
-To try it before Nebula has it, put the same values in `~/.config/nebula/companions.json` as a list with one JSON object.
+To use it before Nebula changes, put the same values in `~/.config/nebula/companions.json` as a list with one JSON object.
