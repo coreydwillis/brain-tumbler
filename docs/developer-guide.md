@@ -39,7 +39,7 @@ On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`.
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
-| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar, and keeps the bottom right free for the game's abilities and ammo |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |

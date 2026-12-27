@@ -695,16 +695,18 @@ private:
         // The chat box, which the radar sits above when they would overlap
         const bool has_chips = !chat.mask_input && !chat.autocomplete_matches.empty();
         const int clines = 3 + std::max<int>(1, static_cast<int>(chat.recent_lines.size())) + (has_chips ? 1 : 0);
-        const int cw = std::min(w - kMargin * 4, std::max(520, std::min(760, w - 120)));
+        const int chat_right = w - ability_ammo_width(w); // the game's abilities and ammo are right of this
+        const int cw = std::min(760, chat_right - kMargin);
         const int ch = clines * kLineHeight + kPad * 2 + 12;
-        const int cx = (w - cw) / 2;
+        const int cx = std::min((w - cw) / 2, chat_right - cw);
         const int cy0 = std::max(64, h - ch - 48);
 
-        // The radar goes above the hotkey strip. The game's abilities and ammo are at the right.
+        // The radar goes at the left edge, above the game's speech box. The game's abilities and ammo are at the right.
         constexpr int kRadarCardHeight = kRadarSize + 22;
         const bool chat_in_way = chat.open && cx < kMargin + kRadarSize + 12;
-        const int radar_y = radar_top(chat_in_way ? cy0 : h - kMargin - (kLineHeight + 4), kRadarCardHeight);
-        const bool has_radar = radar_shown(mp, qmenu) && radar_y >= left_y;
+        const int speech_top = speech_box_top(h);
+        const int radar_y = radar_top(chat_in_way ? std::min(cy0, speech_top) : speech_top, kRadarCardHeight);
+        const bool has_radar = radar_shown(mp, qmenu) && radar_y >= left_y + kMessageRoom;
         const int toast_max_y = has_radar ? radar_y - 6 : h - 54;
         for (const auto& l : lines) {
             if (left_y + kLineHeight + 4 > toast_max_y) break;
@@ -809,24 +811,7 @@ private:
             }
         }
 
-        // 3. TOP-CENTER: Urgent Alert Banner
-        if (mp.visible && !mp.center_alert.empty()) {
-            SIZE asz{};
-            GetTextExtentPoint32A(target_dc, mp.center_alert.c_str(), static_cast<int>(mp.center_alert.size()), &asz);
-            const int aw = std::min(w - kMargin * 2, static_cast<int>(asz.cx) + 32);
-            const int ah = kLineHeight + 12;
-            const int ax = (w - aw) / 2;
-            int ay = (w > 980) ? kMargin : (kMargin + kLineHeight + 18);
-            if (ax < left_right + 8 && ay < left_y) ay = left_y + 4; // don't cover the status or messages
-            draw_card(target_dc, ax, ay, aw, ah, accent_rgb);
-            RECT aband{ax + 4, ay + 1, ax + aw - 1, ay + ah - 1};
-            HBRUSH abr = CreateSolidBrush(header_tint);
-            FillRect(target_dc, &aband, abr);
-            DeleteObject(abr);
-            draw_shadow_text(target_dc, ax + 16, ay + 6, mp.center_alert, accent_rgb, ax + aw - 8);
-        }
-
-        // 4. BOTTOM-LEFT QUADRANT: Graphical Psychic Compass Mini-Radar, under any open menu
+        // 3. LEFT EDGE: Graphical Psychic Compass Mini-Radar, under the alert and any open menu
         if (has_radar) {
             const int rx0 = kMargin + 2;
             const int ry0 = radar_y + 2;
@@ -925,6 +910,23 @@ private:
                 draw_shadow_text(target_dc, rx0 + 2, ry0 + kRadarSize + 4, mp.radar_footer, accent_rgb, rx0 + kRadarSize + 8);
                 if (font_) SelectObject(target_dc, font_);
             }
+        }
+
+        // 4. TOP-CENTER: Urgent Alert Banner
+        if (mp.visible && !mp.center_alert.empty()) {
+            SIZE asz{};
+            GetTextExtentPoint32A(target_dc, mp.center_alert.c_str(), static_cast<int>(mp.center_alert.size()), &asz);
+            const int aw = std::min(w - kMargin * 2, static_cast<int>(asz.cx) + 32);
+            const int ah = kLineHeight + 12;
+            const int ax = (w - aw) / 2;
+            int ay = (w > 980) ? kMargin : (kMargin + kLineHeight + 18);
+            if (ax < left_right + 8 && ay < left_y) ay = left_y + 4; // don't cover the status or messages
+            draw_card(target_dc, ax, ay, aw, ah, accent_rgb);
+            RECT aband{ax + 4, ay + 1, ax + aw - 1, ay + ah - 1};
+            HBRUSH abr = CreateSolidBrush(header_tint);
+            FillRect(target_dc, &aband, abr);
+            DeleteObject(abr);
+            draw_shadow_text(target_dc, ax + 16, ay + 6, mp.center_alert, accent_rgb, ax + aw - 8);
         }
 
         // 5. CENTERED MODALS: TAB Player Roster, Chat Input, Quick-Action Menu, Emote Wheel
@@ -1394,16 +1396,11 @@ private:
         if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !qmenu.emote_wheel.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
             const int max_hw = std::max(200, w - ability_icons_width(w) - kMargin);
-            std::string strip = mp.hotkey_strip;
             SIZE hsz{};
-            GetTextExtentPoint32A(target_dc, strip.c_str(), static_cast<int>(strip.size()), &hsz);
-            // Whole keys go when there's no room for all of them
-            while (static_cast<int>(hsz.cx) + 22 > max_hw) {
-                const std::size_t cut = strip.rfind("  [");
-                if (cut == std::string::npos || cut == 0) break;
-                strip.resize(cut);
-                GetTextExtentPoint32A(target_dc, strip.c_str(), static_cast<int>(strip.size()), &hsz);
-            }
+            const std::string strip = fit_hotkeys(mp.hotkey_strip, [&](const std::string& keys) {
+                GetTextExtentPoint32A(target_dc, keys.c_str(), static_cast<int>(keys.size()), &hsz);
+                return static_cast<int>(hsz.cx) + 22 <= max_hw;
+            });
             const int hw = std::min(max_hw, static_cast<int>(hsz.cx) + 22);
             const int hh = kLineHeight + 4;
             const int hy = std::max(kMargin, h - hh - kMargin);
