@@ -1019,25 +1019,27 @@ void run_places(const std::string& body) {
 // level. WorldCoordsToScreen crashes the game then, because it has no camera to draw with yet (#350).
 void test_first_frame() {
     run_places(R"(
-        local g = start(0)
-        local e, drawn, camera, measured = g.e, {}, false, false
-        g.level = ""
-        e.GetCameraPosition = function() return 0, 100, 0 end
-        e.GetCameraViewVector = function() return 0, 0, 1 end
-        e.GetCameraRightVector = function() return 1, 0, 0 end
-        e.WorldCoordsToScreen = function(x, y, z)
-            assert(camera, "the game crashed: no camera yet")
-            measured = true
-            return x, y
+        for _, save in ipairs({{}, {lastSubLevel = "CAKC"}}) do   -- a save can name a level before the game has one
+            local g = start(0)
+            local e, drawn, camera, measured = g.e, {}, false, false
+            g.level, e.saved.ST = "", save
+            e.GetCameraPosition = function() return 0, 100, 0 end
+            e.GetCameraViewVector = function() return 0, 0, 1 end
+            e.GetCameraRightVector = function() return 1, 0, 0 end
+            e.WorldCoordsToScreen = function(x, y, z)
+                assert(camera, "the game crashed: no camera yet")
+                measured = true
+                return x, y
+            end
+            e.DrawText = function(x, y, z, text) drawn[text] = true end
+            e.__psycoop_hud_msg("Hosting")
+            e.__psycoop_show_ping(1, 0, 0, 0, "Ping")
+            e.__psycoop_poll_local() e.__psycoop_poll_local()
+            assert(not next(drawn))
+            camera, g.level = true, "CAKC"
+            e.__psycoop_poll_local()
+            assert(drawn.Hosting and measured)   -- still shown once the level is there
         end
-        e.DrawText = function(x, y, z, text) drawn[text] = true end
-        e.__psycoop_hud_msg("Hosting")
-        e.__psycoop_show_ping(1, 0, 0, 0, "Ping")
-        e.__psycoop_poll_local() e.__psycoop_poll_local()
-        assert(not next(drawn))
-        camera, g.level = true, "CAKC"
-        e.__psycoop_poll_local()
-        assert(drawn.Hosting and measured)   -- still shown once the level is there
     )");
 }
 
