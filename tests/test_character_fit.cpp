@@ -94,6 +94,7 @@ void test_labels_on_any_screen() {
         local up = {right[2] * view[3] - right[3] * view[2], right[3] * view[1] - right[1] * view[3], right[1] * view[2] - right[2] * view[1]}
         if up[2] < 0 then up = {-up[1], -up[2], -up[3]} end
         local width, height, labels
+        __psycoop_level = "CAKC"
         function GetCameraPosition() return cam[1], cam[2], cam[3] end
         function GetCameraViewVector() return view[1], view[2], view[3] end
         function GetCameraRightVector() return right[1], right[2], right[3] end
