@@ -32,8 +32,12 @@ end
 
 -- Adds a character that calls use(self) when the player presses the Use button beside it.
 function PsyMuseumAdd(name, label, model, x, y, z, facing, prompt, use)
+  local idle, height = "campkids/breathe", 189
+  if model == "Sheegor" then
+    idle, height = "shegore/posea_breathe", 250
+  end
   local e = SpawnScript("Global.Props.Geometry", "PsyMuseum" .. name, "self.meshName='Characters/" .. model ..
-    ".plb' self.bInteresting=1 self.collSphereRadius=55 self.height=150", 1)
+    ".plb' self.idleAnimation='anims/" .. idle .. ".jan' self.bInteresting=1 self.collSphereRadius=55 self.height=150", 1)
   if not e then
     return
   end
@@ -41,7 +45,7 @@ function PsyMuseumAdd(name, label, model, x, y, z, facing, prompt, use)
   e:setOrientation(0, facing, 0)
   e.proximityLine = prompt
   e.onItem = use
-  DisplayText3(label, x, y + 189, z, 0, facing)
+  DisplayText3(label, x, y + height, z, 0, facing)
   return e
 end
 
@@ -114,9 +118,9 @@ function PsyMuseumLodge(doors)
     end
   end
   if doors then
-    PsyMuseumAdd("Door", "To ActionLand", "Franke", 7690, 1, -8514, -60, "Go to ActionLand", PsyMuseumLeave)
+    PsyMuseumAdd("Door", "To ActionLand", "Franke", 7620, 1, -8474, -60, "Go to ActionLand", PsyMuseumLeave)
   else
-    PsyMuseumAdd("Door", "ActionLand (closed)", "Franke", 7690, 1, -8514, -60, "Look at the door", PsyMuseumClosed)
+    PsyMuseumAdd("Door", "ActionLand (closed)", "Franke", 7620, 1, -8474, -60, "Look at the door", PsyMuseumClosed)
   end
 end
 
@@ -137,8 +141,8 @@ function PsyMuseumTick()
   elseif level == "ACTI" and doors then
     if Global.player and not PsyMuseumBuilt then
       PsyMuseumBuilt = 1
-      local x, y, z = Global.player:getPosition()
-      PsyMuseumAdd("Return", "To the museum", "Sheegor", x + 200, y, z, 0, "Go back to the museum", PsyMuseumReturn)
+      -- Ahead of where Raz arrives, on the floor below him, and facing him
+      PsyMuseumAdd("Return", "To the museum", "Sheegor", -1424, 139, -132, -150, "Go back to the museum", PsyMuseumReturn)
     end
   else
     -- The start menu ignores this for a moment after it appears, so it's tried again.
