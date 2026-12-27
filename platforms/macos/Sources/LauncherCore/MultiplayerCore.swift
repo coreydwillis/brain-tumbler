@@ -1913,7 +1913,7 @@ public enum BrainTumblerBridge {
     }
 
     /// The game's own settings files that can be beside the profiles. BrainTumblerApp.swift skips the same ones.
-    private static let notProfiles: Set<String> = ["displaysettings.ini", "savegameprefs.ini"]
+    private static let notProfiles: Set<String> = ["displaysettings.ini", "savegameprefs.ini", "brain-tumbler.ini"]
 
     public static func applyProfileFixes(
         _ settings: BrainTumblerSettings,

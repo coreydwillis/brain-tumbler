@@ -346,6 +346,17 @@ class TestCutLevels(unittest.TestCase):
         self.assertEqual(len(cut_content.levels(self.game)), 11)
         self.assertFalse((self.packs / "brain-tumbler-cut-content.tmp").exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows locks by how a file is opened")
+    def test_a_lock_file_in_use_stops_it_on_windows(self) -> None:
+        stage = self.packs / "brain-tumbler-cut-content.tmp"
+        stage.mkdir()
+        with (stage / "lock").open("wb"):
+            for action in (lambda: cut_content.add(self.image, self.game, lambda text: None), lambda: cut_content.remove(self.game)):
+                with self.assertRaisesRegex(cut_content.CutContentError, "still running"):
+                    action()
+        cut_content.add(self.image, self.game, lambda text: None)
+        self.assertFalse(stage.exists())
+
     def test_no_game(self) -> None:
         with self.assertRaisesRegex(cut_content.CutContentError, "level files weren't found"):
             cut_content.levels(self.folder)

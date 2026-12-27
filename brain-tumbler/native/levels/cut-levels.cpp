@@ -1125,7 +1125,8 @@ private:
         lock_ = ::open(lock_file_.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
         if (lock_ < 0) return false;
         /* Some network drives have no locks. Then this can only trust that nothing else is running. */
-        bool taken = ::flock(lock_, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+        bool taken = ::flock(lock_, LOCK_EX | LOCK_NB) != 0 && errno != ENOTSUP && errno != EOPNOTSUPP && errno != ENOLCK &&
+                     errno != ENOSYS && errno != EINVAL;
         struct stat ours, named;
         /* The other copy may have finished and removed the file between those two steps. */
         if (!taken && ::fstat(lock_, &ours) == 0 && ::stat(lock_file_.c_str(), &named) == 0 && ours.st_ino == named.st_ino) return true;

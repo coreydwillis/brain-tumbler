@@ -904,7 +904,7 @@ namespace BrainTumblerMultiplayer
         // Settings files that can be beside the profiles. The launcher's FindProfileInis skips the same ones.
         static readonly HashSet<string> NotProfiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "DisplaySettings.ini", "psygraphics.ini", "psycontroller.ini", "savegameprefs.ini",
+            "DisplaySettings.ini", "psygraphics.ini", "psycontroller.ini", "savegameprefs.ini", "brain-tumbler.ini",
         };
 
         // Adds the settings a profile lacks to its section, or to a new one at the end when it has none
