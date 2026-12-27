@@ -7125,6 +7125,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         return PsyCoopTweakIsBoss(ent) and 1 or 0
     end
 
+    -- Anything that reacts to hits, so that hits can be shared. That includes story characters.
     function __psycoop_is_combat_enemy(ent)
         if not ent or type(ent) ~= "table" then return 0 end
         if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return 0 end
@@ -7146,8 +7147,26 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         return 0
     end
 
+    -- Campers and other story characters react to a punch too, but only something that fights may be given
+    -- a player as its target, turned toward one, or calmed. Characters walk the way they face, so turning
+    -- one makes it follow that player instead of its own path.
+    function __psycoop_is_fighter(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if __psycoop_is_passive_animal and __psycoop_is_passive_animal(ent) == 1 then return 0 end
+        if type(ent.takeDamage) == "function" or type(ent.HP) == "number" then return 1 end
+        return (type(ent.Type) == "string" and PsyCoopTweakIsEnemy(ent)) and 1 or 0
+    end
+
+    -- Difficulty is for enemies and animals, not for story characters
+    function __psycoop_has_difficulty(ent)
+        if __psycoop_is_fighter(ent) == 1 then return 1 end
+        if __psycoop_is_passive_animal and __psycoop_is_passive_animal(ent) == 1 then return 1 end
+        return (__psycoop_is_aggressive_animal and __psycoop_is_aggressive_animal(ent) == 1) and 1 or 0
+    end
+
     function __psycoop_apply_enemy_scaling(ent)
         if not ent or type(ent) ~= "table" or (IsDead and IsDead(ent) == 1) then return end
+        if __psycoop_has_difficulty(ent) ~= 1 then return end
         PsyCoopTweakScaleEnemy(ent, __psycoop_enemy_hp_pct or 100, __psycoop_enemy_spd_pct or 100)
     end
 
@@ -7315,7 +7334,7 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
     end
 
     function __psycoop_scale_non_lua_hp_hit(ent, rawAmt)
-        if not ent then return rawAmt end
+        if not ent or __psycoop_has_difficulty(ent) ~= 1 then return rawAmt end
         return PsyCoopTweakEnemyHits(ent, rawAmt or 1, __psycoop_enemy_hp_pct or 100)
     end
 
@@ -8057,7 +8076,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
 
     function __psycoop_should_pacify_enemy(ent)
         if not ent then return 0 end
-        if (__psycoop_enemies_attack or 1) == 0 then return 1 end
+        if (__psycoop_enemies_attack or 1) == 0 and __psycoop_is_fighter(ent) == 1 then return 1 end
         if (__psycoop_peaceful_aggressive_animals or 0) == 1 and __psycoop_is_aggressive_animal(ent) == 1 then
             return 1
         end
@@ -9070,6 +9089,8 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             if ent and (not IsDead or IsDead(ent) ~= 1) then
                 if __psycoop_pacify_enemy and __psycoop_should_pacify_enemy and __psycoop_should_pacify_enemy(ent) == 1 then
                     __psycoop_pacify_enemy(ent)
+                elseif __psycoop_is_fighter(ent) ~= 1 then
+                    __psycoop_enemy_target_slot[k] = nil
                 else
                 local chosen_slot = -1
                 if remote_cnt == 0 then
