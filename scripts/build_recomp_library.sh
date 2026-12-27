@@ -33,9 +33,11 @@ fi
 # Load it the way Recomp does
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-mkdir "$scratch/home" "$scratch/saves"
 libs=
 [ "$(uname)" = Darwin ] || libs=-ldl
 ${CC:-cc} -std=gnu11 -Wall -Wextra -Isrc tests/test_recomp_library.c -o "$scratch/test" $libs
-BRAIN_TUMBLER_MODE=menu HOME="$scratch/home" "$scratch/test" "$library" "$scratch/saves"
+for mode in menu client; do
+    mkdir -p "$scratch/$mode/home" "$scratch/$mode/saves"
+    BRAIN_TUMBLER_MODE=$mode HOME="$scratch/$mode/home" "$scratch/test" "$library" "$scratch/$mode/saves"
+done
 echo "Built $library"

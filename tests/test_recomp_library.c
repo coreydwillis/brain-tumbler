@@ -1,9 +1,11 @@
 /* Loads the library that Recomp loads, runs it for a second and closes it, with a stand-in for the game that has no Lua.
- * scripts/build_recomp_library.sh runs it: test_recomp_library LIBRARY EMPTY_FOLDER */
+ * scripts/build_recomp_library.sh runs it: test_recomp_library LIBRARY EMPTY_FOLDER, with
+ * BRAIN_TUMBLER_MODE set to menu, or to client for a room */
 #include "adapter/recomp_plugin.h"
 
 #include <dlfcn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -62,8 +64,10 @@ int main(int argc, char **argv) {
     CHECK(down[0x1E] == 0x80, "keys reach the game while no menu is open");
     CHECK(!plugin->hides_file("WorkResource\\Levels\\CAMA.lvl"), "it leaves other files alone");
     CHECK(!plugin->keeps_file("Profiles\\Profile 1\\SavedGame1"), "it leaves other saves alone");
-    CHECK(plugin->keeps_file("C:\\Psychonauts\\Profiles\\Profile 1\\SavedGame0"), "it keeps the single player autosave");
-    CHECK(!plugin->can_save(0) && !plugin->can_save(3), "the game can't save in multiplayer");
+    /* Without a room, the player can still pick single player in the start menu */
+    const int in_room = strcmp(getenv("BRAIN_TUMBLER_MODE"), "menu") != 0;
+    CHECK(plugin->keeps_file("C:\\Psychonauts\\Profiles\\Profile 1\\SavedGame0") == in_room, "a room keeps the single player autosave");
+    CHECK(plugin->can_save(0) != in_room && plugin->can_save(3) != in_room, "the game saves, but not in a room");
     uint32_t packet = 1;
     RecompGamepad pad = {.buttons = 1};
     plugin->gamepad(0, 1, &packet, &pad);

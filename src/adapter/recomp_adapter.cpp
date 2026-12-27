@@ -473,8 +473,9 @@ int hides_file(const char* name) {
 }
 
 // Each room loads as a new game, and the game saves by itself when a level starts
-int keeps_file(const char* name) { return rt().adapter.movies.multiplayer && is_autosave_path(name); }
-int can_save(int) { return !rt().adapter.movies.multiplayer; }
+bool in_room() { return rt().net.role() != NetworkRole::Disconnected; }
+int keeps_file(const char* name) { return in_room() && is_autosave_path(name); }
+int can_save(int) { return !in_room(); }
 
 void on_keyboard(std::uint8_t down[256]) {
     static KeyboardStateFilter filter;
