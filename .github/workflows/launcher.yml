@@ -329,5 +329,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: winforms-ui
-          path: ${{ runner.temp }}/launcher-parity/captures/*.png
+          path: ${{ runner.temp }}/launcher-parity/captures/**/*.png
           if-no-files-found: error
