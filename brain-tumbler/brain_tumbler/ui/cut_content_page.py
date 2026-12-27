@@ -46,7 +46,9 @@ class CutContentPage(Adw.PreferencesPage):
             description="The PS2 disc still has 11 test levels and early maps that the PC game doesn't. They're unfinished. "
                         "Nothing is saved while you play one, so your story stays as it is.",
         )
-        self.disc_row, self.choose_button = self._button_row("PS2 Disc Image", DISC_HELP, "Choose…", self._choose)
+        self.disc_bar = Gtk.ProgressBar(valign=Gtk.Align.CENTER, width_request=140, visible=False)
+        self._disc_done: float | None = None
+        self.disc_row, self.choose_button = self._button_row("PS2 Disc Image", DISC_HELP, "Choose…", self._choose, self.disc_bar)
         self.level_row = make_combo_row("Level", [], "")
         self.level_row.connect("notify::selected", lambda *_: self._show_about())
         self.play_row, self.play_button = self._button_row(
@@ -60,8 +62,11 @@ class CutContentPage(Adw.PreferencesPage):
         self._show([])
 
     @staticmethod
-    def _button_row(title: str, subtitle: str, label: str, run: Callable[[], None]) -> tuple[Adw.ActionRow, Gtk.Button]:
+    def _button_row(title: str, subtitle: str, label: str, run: Callable[[], None],
+                    beside: Gtk.Widget | None = None) -> tuple[Adw.ActionRow, Gtk.Button]:
         row = Adw.ActionRow(title=title, subtitle=subtitle, subtitle_lines=0)
+        if beside:
+            row.add_suffix(beside)
         button = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
         button.connect("clicked", lambda *_: run())
         row.add_suffix(button)
@@ -110,27 +115,38 @@ class CutContentPage(Adw.PreferencesPage):
         Gtk.FileDialog(title="Choose Your PS2 Disc Image", filters=filters).open(self.get_root(), None, opened)
 
     def convert(self, image: Path) -> None:
-        def show(text: str) -> bool:
+        def show(text: str, done: float | None) -> bool:
             self.disc_row.set_subtitle(GLib.markup_escape_text(text))
+            self._disc_done = done
+            if done is not None:
+                self.disc_bar.set_fraction(done)
             return False
 
+        def move() -> bool:
+            if self._disc_done is None:
+                self.disc_bar.pulse()
+            return self.disc_bar.get_visible()
+
         game = self._game_dir()
-        self.disc_row.set_subtitle("Reading the disc image…")
-        self._work(lambda: cut_content.add(image, game, lambda text: GLib.idle_add(show, text)), done="The levels are ready to play.")
+        if not self._work(lambda: cut_content.add(image, game, lambda text, done: GLib.idle_add(show, text, done)),
+                          done="The levels are ready to play."):
+            return
+        show("Reading the disc image…", None)
+        self.disc_bar.set_visible(True)
+        GLib.timeout_add(100, move)
 
     def _remove(self) -> None:
         game = self._game_dir()
         self._work(lambda: cut_content.remove(game), done="The levels are out of the game folder.")
 
-    def _work(self, task: Callable[[], None], done: str = "", quiet: bool = False) -> None:
-        """Runs a task beside the window, then shows the levels that are there."""
+    def _work(self, task: Callable[[], None], done: str = "", quiet: bool = False) -> bool:
+        """Runs a task beside the window, then shows the levels that are there. False if it can't start now."""
         game = self._game_dir()
         if self._busy:
-            return
+            return False
         if not quiet and (self._game_running() or cut_content.game_running()):
-            self.disc_row.set_subtitle(DISC_HELP)
             self._notify("Close Psychonauts first.")
-            return
+            return False
         self.changing_files = not quiet
         self._busy = True
         for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button):
@@ -142,6 +158,7 @@ class CutContentPage(Adw.PreferencesPage):
             for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button):
                 button.set_sensitive(True)
             self.disc_row.set_subtitle(DISC_HELP)
+            self.disc_bar.set_visible(False)
             self._show(levels)
             if error and not quiet:
                 dialog = Adw.AlertDialog(heading="Cut Content", body=error)
@@ -165,3 +182,4 @@ class CutContentPage(Adw.PreferencesPage):
             GLib.idle_add(finish, levels, error)
 
         threading.Thread(target=worker, daemon=True).start()
+        return True

@@ -46,7 +46,7 @@ cut-levels list GAME          the levels that are ready to play
 cut-levels remove GAME        takes them out
 ```
 
-It prints one line for each step, with tabs between the words. `note` lines say what was left out of a level.
+It prints one line for each step, with tabs between the words. The launchers show `step` and `converting` lines beside a progress bar. `note` lines say what was left out of a level.
 
 For each level it writes `<LEVEL>.ppf` and `<LEVEL>.apf` beside the game's own. `brain-tumbler-cut-content.txt` in the same folder records the name, size and checksum of each converted file. If another mod replaces a file, Brain Tumbler leaves it alone when removing levels and stops before converting again. It prepares the new files in a temporary folder before replacing any levels. If a conversion is interrupted, start it again: the next one clears what was left. Only one can run at a time.
 
