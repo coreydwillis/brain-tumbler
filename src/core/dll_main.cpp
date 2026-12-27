@@ -170,8 +170,13 @@ void write_crash_line(const EXCEPTION_POINTERS* ep, const char* what) {
         add(" rw=%zx fault_va=0x%zx", static_cast<std::size_t>(ep->ExceptionRecord->ExceptionInformation[0]),
             static_cast<std::size_t>(ep->ExceptionRecord->ExceptionInformation[1]));
     }
-    add(" level=%s %s=[%s]", *g_crash_note.level() ? g_crash_note.level() : "none",
-        g_crash_note.running() ? "during" : "last", g_crash_note.call());
+    // The game's thread writes the note, so only that thread can read it safely
+    if (GetCurrentThreadId() == g_main_thread_id.load(std::memory_order_acquire)) {
+        add(" level=%s %s=[%s]", *g_crash_note.level() ? g_crash_note.level() : "none",
+            g_crash_note.running() ? "during" : "last", g_crash_note.call());
+    } else {
+        add(" on another thread");
+    }
 #if defined(_M_IX86)
     if (const CONTEXT* c = ep->ContextRecord) {
         add(" eax=0x%lx ecx=0x%lx edx=0x%lx esi=0x%lx edi=0x%lx esp=0x%lx ebp=0x%lx callers=[", c->Eax, c->Ecx, c->Edx,
