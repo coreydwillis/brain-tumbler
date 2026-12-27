@@ -565,7 +565,7 @@ int main() {
         RelayServer relay;
         PSY_CHECK(relay.blocklist_size() > 0);
         relay.load_blocklist_text("# synthetic test blocklist\ngriefword\nspam phrase\n");
-        PSY_CHECK(relay.blocklist_size() == 2);
+        PSY_CHECK(relay.blocklist_size() >= 2); // the server's own words count too since 2.4.0
         PSY_CHECK(relay.start(0));
         const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
 
