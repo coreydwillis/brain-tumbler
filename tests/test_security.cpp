@@ -905,7 +905,7 @@ int main() {
 
             // When nothing can be written (a full disk), the slot and its copies stay as they were
             const std::string before = ranks("slot1");
-            for (const char* blocked : {".slot1.save.tmp", ".slot1-copy.tmp"}) {
+            for (const char* blocked : {".slot1-copy.tmp", ".slot1.save.tmp"}) {
                 std::filesystem::create_directories(path(blocked) / "in the way");
                 PSY_CHECK(!CoopSaveStore::restore(save_tmp, CoopSaveStore::copies(save_tmp, "slot1")[1]));
                 std::filesystem::remove_all(path(blocked));
@@ -920,6 +920,12 @@ int main() {
             PSY_CHECK(put("slot3", 30, 3000));
             std::filesystem::rename(CoopSaveStore::slot_path(save_tmp, "slot3"), path("slot3-previous.save"));
             PSY_CHECK(ranks("slot3") == "30 " && put("slot3", 1, 3001) && ranks("slot3") == "30 " && !std::filesystem::exists(path("slot3-previous.save")));
+
+            // Two in the same second are both kept, and the same one only once
+            PSY_CHECK(put("slot3", 40, 3001) && CoopSaveStore::keep_copy(save_tmp, "slot3") && CoopSaveStore::keep_copy(save_tmp, "slot3"));
+            PSY_CHECK(put("slot3", 41, 3001) && CoopSaveStore::keep_copy(save_tmp, "slot3") && ranks("slot3") == "40 30 ");
+            std::filesystem::rename(CoopSaveStore::slot_path(save_tmp, "slot3"), path("slot3-previous.save"));
+            PSY_CHECK(put("slot3", 42, 3002) && !std::filesystem::exists(path("slot3-previous.save")) && ranks("slot3") == "41 41 40 30 ");
 
             // With every slot taken there are three more, listed only while they have a story
             PSY_CHECK(CoopSaveStore::empty_slot(save_tmp).empty() && CoopSaveStore::empty_or_extra_slot(save_tmp) == "extra1");

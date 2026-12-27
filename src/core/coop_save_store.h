@@ -15,8 +15,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -147,16 +149,20 @@ public:
         const std::string slot = sanitize_slot_id(raw_slot);
         std::vector<Copy> out;
         if (slot.empty()) return out;
-        const CoopStory now = story_in(dir, slot);
+        const std::string now = text_in(slot_path(dir, slot));
         std::error_code ec;
         for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             if (!is_copy_name(it->path().filename().u8string(), slot)) continue;
             CoopSaveData data;
             if (!load_file(it->path(), slot, data)) continue;
-            if (now.state == CoopStory::State::Saved && data.saved_at_epoch == now.saved_at) continue;
+            if (text_in(it->path()) == now) continue;
             out.push_back({{slot, CoopStory::State::Saved, data.last_level, data.progression.psi_rank, data.saved_at_epoch}, it->path()});
         }
-        std::sort(out.begin(), out.end(), [](const Copy& a, const Copy& b) { return a.story.saved_at > b.story.saved_at; });
+        std::sort(out.begin(), out.end(), [](const Copy& a, const Copy& b) {
+            if (a.story.saved_at != b.story.saved_at) return a.story.saved_at > b.story.saved_at;
+            const auto &x = a.file.native(), &y = b.file.native();   // -2 comes after the one without a number
+            return x.size() != y.size() ? x.size() > y.size() : x > y;
+        });
         return out;
     }
     static std::vector<Copy> all_copies(const std::filesystem::path& dir) {
@@ -316,7 +322,7 @@ public:
         }
         const auto previous = dir / (slot + "-previous.save");
         if (CoopSaveData left; load_file(previous, slot, left)) {   // it's the only one of its kind, so it isn't written over
-            std::filesystem::rename(previous, copy_path(dir, slot, left.saved_at_epoch), ec);
+            std::filesystem::rename(previous, free_copy_path(dir, slot, left.saved_at_epoch), ec);
         }
         return replace_file(tmp, dst, previous);
     }
@@ -449,7 +455,9 @@ private:
         if (!ec) return true;
         const bool had_one = std::filesystem::exists(to, ignored);
         if (had_one) {
-            std::filesystem::rename(to, aside, ec);
+            ec.clear();
+            if (std::filesystem::exists(aside, ignored)) ec = std::make_error_code(std::errc::file_exists);
+            else std::filesystem::rename(to, aside, ec);
             if (ec) {
                 std::filesystem::remove(from, ignored);
                 return false;
@@ -465,33 +473,46 @@ private:
         return true;
     }
 
-    // slot1-copy-1790000000.save, and slot1-previous.save, which is left only if the game closed while replacing the slot
+    // slot1-copy-1790000000.save (or -1790000000-2 for another in the same second), and slot1-previous.save, which is left only if the game closed while replacing the slot
     static bool is_copy_name(const std::u8string& file, const std::string& slot) {
         const std::string name(file.begin(), file.end());
         const std::string start = slot + "-copy-", end = ".save";
         if (name == slot + "-previous" + end) return true;
         if (name.size() <= start.size() + end.size() || name.rfind(start, 0) != 0 || name.substr(name.size() - end.size()) != end) return false;
         return std::all_of(name.begin() + static_cast<std::ptrdiff_t>(start.size()), name.end() - static_cast<std::ptrdiff_t>(end.size()),
-                           [](char c) { return c >= '0' && c <= '9'; });
+                           [](char c) { return (c >= '0' && c <= '9') || c == '-'; });
     }
 
     static bool copy_slot(const std::filesystem::path& dir, const std::string& raw_slot) {
         const std::string slot = sanitize_slot_id(raw_slot);
         CoopSaveData data;
         if (!load(dir, slot, data)) return false;
-        const auto tmp = dir / ("." + slot + "-copy.tmp");
+        const std::string text = text_in(slot_path(dir, slot));
         std::error_code ec, ignored;
-        std::filesystem::copy_file(slot_path(dir, slot), tmp, std::filesystem::copy_options::overwrite_existing, ec);
-        CoopSaveData copied;
-        if (ec || !load_file(tmp, slot, copied)) {   // a full disk can cut it short
-            std::filesystem::remove(tmp, ignored);
-            return false;
+        for (int n = 1; std::filesystem::exists(copy_path(dir, slot, data.saved_at_epoch, n), ec); ++n) {
+            if (text_in(copy_path(dir, slot, data.saved_at_epoch, n)) == text) return true;   // it has one already
         }
-        return replace_file(tmp, copy_path(dir, slot, data.saved_at_epoch), dir / ("." + slot + "-copy.old"));
+        const auto tmp = dir / ("." + slot + "-copy.tmp");
+        std::filesystem::copy_file(slot_path(dir, slot), tmp, std::filesystem::copy_options::overwrite_existing, ec);
+        if (!ec && text_in(tmp) == text) std::filesystem::rename(tmp, free_copy_path(dir, slot, data.saved_at_epoch), ec);
+        else if (!ec) ec = std::make_error_code(std::errc::no_space_on_device);   // a full disk can cut it short
+        if (ec) std::filesystem::remove(tmp, ignored);
+        return !ec;
     }
 
-    static std::filesystem::path copy_path(const std::filesystem::path& dir, const std::string& slot, std::int64_t saved_at) {
-        return dir / (slot + "-copy-" + std::to_string(std::max<std::int64_t>(0, saved_at)) + ".save");
+    static std::filesystem::path copy_path(const std::filesystem::path& dir, const std::string& slot, std::int64_t saved_at, int n) {
+        return dir / (slot + "-copy-" + std::to_string(std::max<std::int64_t>(0, saved_at)) + (n > 1 ? "-" + std::to_string(n) : "") + ".save");
+    }
+    static std::filesystem::path free_copy_path(const std::filesystem::path& dir, const std::string& slot, std::int64_t saved_at) {
+        int n = 1;
+        std::error_code ec;
+        while (std::filesystem::exists(copy_path(dir, slot, saved_at, n), ec)) ++n;
+        return copy_path(dir, slot, saved_at, n);
+    }
+
+    static std::string text_in(const std::filesystem::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
     static void remove_old_copies(const std::filesystem::path& dir, const std::string& slot) {

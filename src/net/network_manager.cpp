@@ -972,6 +972,7 @@ bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
     const std::string name = local_name_;
     adapter.show_hud_message("[multiplayer] Your connection is back. Rejoining the game you were in...");
     adapter.play_sound_cue("MenuPopup");
+    // A story kept in a free slot since taking over is saved there once more as this ends, so nothing is lost
     if (!start_client(back.ip, back.port, name)) {
         cleanup_to_main_menu(adapter, "[multiplayer] Lost connection to the host - returning to Main Menu", "AlertDefault");
         return true;
