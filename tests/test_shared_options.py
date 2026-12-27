@@ -38,7 +38,7 @@ class SharedOptions(unittest.TestCase):
 
     def test_every_starter_can_set_the_switches(self):
         keys = re.findall(r'\{"[^"]+", "(\w+)", "\w+", "/', SWITCHES)
-        self.assertEqual(len(keys), 4)
+        self.assertEqual(len(keys), 5)
         for path in ("launcher/brain_tumbler_multiplayer/core.py", "platforms/windows/launcher/MultiplayerCore.cs",
                      "platforms/macos/Sources/LauncherCore/MultiplayerCore.swift", "src/core/config.h"):
             text = (ROOT / path).read_text(encoding="utf-8").lower()

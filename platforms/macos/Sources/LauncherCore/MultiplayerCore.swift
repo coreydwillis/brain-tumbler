@@ -181,6 +181,7 @@ public struct CoopLaunchConfig: Sendable {
     public var regenerateHealth = false
     public var unlimitedLives = false
     public var unlimitedAmmo = false
+    public var originalMeatCircus = false
     public var fixKnownBugs = true
     public var enemiesAttack: Bool
     public var attackPassiveAnimals: Bool
@@ -1484,6 +1485,7 @@ public enum GameLauncher {
         env["BRAIN_TUMBLER_REGENERATE_HEALTH"] = config.regenerateHealth ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_LIVES"] = config.unlimitedLives ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_AMMO"] = config.unlimitedAmmo ? "1" : "0"
+        env["BRAIN_TUMBLER_ORIGINAL_MEAT_CIRCUS"] = config.originalMeatCircus ? "1" : "0"
         env["BRAIN_TUMBLER_FIX_KNOWN_BUGS"] = config.fixKnownBugs ? "1" : "0"
         // The game treats these as the player's choice when they're set, and otherwise uses the mode's
         // defaults (Free-Roam is peaceful). So only pass the ones that differ from normal.

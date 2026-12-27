@@ -57,6 +57,7 @@ namespace BrainTumbler
         public int EnemyHealth = 100;
         public int EnemySpeed = 100;
         public bool OneHitKo = false;
+        public bool OriginalMeatCircus = false;
         public int Gravity = 100;
         public int PlayerSpeed = 100;
         public int PlayerSize = 100;
@@ -76,6 +77,7 @@ namespace BrainTumbler
             if (ProtectAnimals) on.Add("protect_animals");
             if (!EnemiesAttack) on.Add("peaceful_enemies");
             if (OneHitKo) on.Add("one_hit_ko");
+            if (OriginalMeatCircus) on.Add("original_meat_circus");
             if (DamageTaken != 100) on.Add("damage_" + DamageTaken);
             if (EnemyHealth != 100) on.Add("enemy_health_" + EnemyHealth);
             if (EnemySpeed != 100) on.Add("enemy_speed_" + EnemySpeed);
@@ -1232,6 +1234,7 @@ namespace BrainTumbler
                             gameplay.ProtectAnimals = MiniJson.Bool(g, "protect_animals", gameplay.ProtectAnimals);
                             gameplay.EnemiesAttack = MiniJson.Bool(g, "enemies_attack", gameplay.EnemiesAttack);
                             gameplay.OneHitKo = MiniJson.Bool(g, "one_hit_ko", gameplay.OneHitKo);
+                            gameplay.OriginalMeatCircus = MiniJson.Bool(g, "original_meat_circus", gameplay.OriginalMeatCircus);
                             gameplay.DamageTaken = GameplayData.Percent(g, "damage_taken", GameplayData.DamageTakenChoices);
                             gameplay.EnemyHealth = GameplayData.Percent(g, "enemy_health", GameplayData.EnemyHealthChoices);
                             gameplay.EnemySpeed = GameplayData.Percent(g, "enemy_speed", GameplayData.EnemySpeedChoices);
@@ -1398,6 +1401,7 @@ namespace BrainTumbler
                         { "protect_animals", gameplay.ProtectAnimals },
                         { "enemies_attack", gameplay.EnemiesAttack },
                         { "one_hit_ko", gameplay.OneHitKo },
+                        { "original_meat_circus", gameplay.OriginalMeatCircus },
                         { "damage_taken", gameplay.DamageTaken },
                         { "enemy_health", gameplay.EnemyHealth },
                         { "enemy_speed", gameplay.EnemySpeed },

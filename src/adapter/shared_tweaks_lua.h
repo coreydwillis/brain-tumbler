@@ -326,6 +326,95 @@ self.rLeftCleaverFire:attach(self.rLeftCleaver, nil, 1)
 self.rRtCleaverFire:attach(self.rRtCleaver, nil, 1)
 end
 end
+function PsyCoopTweakOlyHealth(oly, from, to)
+if oly.DEFAULT_MAX_HP == from then
+oly.DEFAULT_MAX_HP = to
+end
+if oly.MAX_HP == from then
+oly.MAX_HP = to
+if type(oly.hp) == "number" and oly.hp > 0 then
+oly.hp = max(1, floor(oly.hp * to / from + 0.5))
+end
+end
+end
+function PsyCoopTweakFireDamage(fire)
+local original = fire.damage
+PsyCoopTweakSwap(fire, "damage", function(self, a, b)
+local name = self.Name
+self.Name = "Fire"
+local result = %original(self, a, b)
+self.Name = name
+return result
+end)
+end
+function PsyCoopTweakMeatCircus(e, kind)
+local on = PsyCoopTweakOn("original_meat_circus")
+if kind == "mc.characters.kidcoach" then
+if on then
+PsyCoopTweakOlyHealth(e, 60, 20)
+else
+PsyCoopTweakOlyHealth(e, 20, 60)
+end
+elseif kind == "global.enemies.knife" then
+if on and not e.PsyCoopTweakOld then
+if e.velocity == 2500 then
+PsyCoopTweakSwap(e, "velocity", 4000)
+end
+PsyCoopTweakSwap(e, "damageModifiers", "")
+elseif not on then
+local velocity = e.velocity
+PsyCoopTweakRestore(e)
+if velocity ~= 4000 then
+e.velocity = velocity
+end
+end
+elseif kind == "global.props.damagetriggervolume" then
+if not strfind(e.Name or "", "FieryEmbrace", 1, 1) or type(e.damage) ~= "function" then
+return
+end
+if on and not e.PsyCoopTweakOld then
+PsyCoopTweakFireDamage(e)
+elseif not on then
+PsyCoopTweakRestore(e)
+end
+elseif kind == "mc.characters.evildad" then
+local attacks = e.tPhase2Attacks
+if type(attacks) ~= "table" or type(attacks[2]) ~= "table" then
+return
+end
+if on and getn(attacks[2]) == 0 then
+attacks[2] = {{xOrEnt = Global.player, yOffSet = 100, bApplyGravity = 1, iPause = 1500, velocity = 1000, iArcUpDuration = 2}}
+e.PsyCoopTweakAttack = 1
+elseif not on and e.PsyCoopTweakAttack == 1 then
+attacks[2] = {}
+e.PsyCoopTweakAttack = nil
+end
+end
+end
+function PsyCoopTweakHookKnife()
+if type(Knife) ~= "function" or Knife == PsyCoopTweakNewKnife then
+return
+end
+local original = Knife
+PsyCoopTweakNewKnife = function(a, b, c)
+local knife = %original(a, b, c)
+if type(knife) == "table" and PsyCoopTweakOn("original_meat_circus") then
+PsyCoopTweakMeatCircus(knife, "global.enemies.knife")
+end
+return knife
+end
+Knife = PsyCoopTweakNewKnife
+end
+function PsyCoopTweakMeatCircusLevel()
+if PsyCoopTweakMeat ~= 1 and PsyCoopTweakOn("original_meat_circus") and GetCurrentLevelName and
+strfind(strupper(GetCurrentLevelName() or ""), "^MC[TB][CB]") then
+PsyCoopTweakMeat = 1
+end
+if PsyCoopTweakMeat == 1 then
+PsyCoopTweakScan = 1
+PsyCoopTweakHookKnife()
+end
+end
 function PsyCoopTweakEntity(a, b)
 local e = b or a
 if type(e) ~= "table" or type(e.Type) ~= "string" then
@@ -334,6 +423,9 @@ end
 local kind = strlower(e.Type)
 if PsyCoopTweakEnemies == 1 and PsyCoopTweakIsEnemy(e) then
 PsyCoopTweakEnemy(e)
+end
+if PsyCoopTweakMeat == 1 then
+PsyCoopTweakMeatCircus(e, kind)
 end
 if PsyCoopTweakPredators[kind] then
 if e.rAlertTrigger then
@@ -392,7 +484,8 @@ end
 return self.PsyCoopTweakOldAdjustHealth(self, amount, quiet)
 end
 function PsyCoopTweakScaleConstants(raz, ids, scale, fallback)
-if not PsyCoopTweakConstants then
+)lua"
+R"lua(if not PsyCoopTweakConstants then
 PsyCoopTweakConstants = {}
 end
 for i = 1, getn(ids) do
@@ -467,8 +560,7 @@ return
 end
 if (PsyCoopTweakNumber("damage", 100) ~= 100 or PsyCoopTweakOn("one_hit_ko") or
 PsyCoopTweakOn("peaceful_enemies")) and not raz.PsyCoopTweakOldAdjustHealth then
-)lua"
-R"lua(raz.PsyCoopTweakOldAdjustHealth = raz.adjustHealth
+raz.PsyCoopTweakOldAdjustHealth = raz.adjustHealth
 raz.adjustHealth = PsyCoopTweakAdjustHealth
 end
 if PsyCoopTweakOn("unlimited_lives") and stats.dartLives and stats.maxLives and stats.dartLives < stats.maxLives then
@@ -593,6 +685,7 @@ end
 if PsyCoopTweakOn("unlock_items") then
 PsyCoopTweakUnlockItems(Global.levelScript)
 end
+PsyCoopTweakMeatCircusLevel()
 if PsyCoopTweakScan == 1 and foreach_entity then
 foreach_entity(PsyCoopTweakEntity, 1)
 end

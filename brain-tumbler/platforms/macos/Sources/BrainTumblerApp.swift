@@ -97,6 +97,7 @@ struct GameplayData: Equatable {
     var enemy_health: Int = 100
     var enemy_speed: Int = 100
     var one_hit_ko: Bool = false
+    var original_meat_circus: Bool = false
     var gravity: Int = 100
     var player_speed: Int = 100
     var player_size: Int = 100
@@ -115,6 +116,7 @@ struct GameplayData: Equatable {
             ("protect_animals", protect_animals),
             ("peaceful_enemies", !enemies_attack),
             ("one_hit_ko", one_hit_ko),
+            ("original_meat_circus", original_meat_circus),
             ("damage_\(damage_taken)", damage_taken != 100),
             ("enemy_health_\(enemy_health)", enemy_health != 100),
             ("enemy_speed_\(enemy_speed)", enemy_speed != 100),
@@ -1012,6 +1014,7 @@ enum MacLauncherCore {
                 if let v = g["protect_animals"] as? Bool { gameplay.protect_animals = v }
                 if let v = g["enemies_attack"] as? Bool { gameplay.enemies_attack = v }
                 if let v = g["one_hit_ko"] as? Bool { gameplay.one_hit_ko = v }
+                if let v = g["original_meat_circus"] as? Bool { gameplay.original_meat_circus = v }
                 gameplay.damage_taken = GameplayData.percent(g, "damage_taken")
                 gameplay.enemy_health = GameplayData.percent(g, "enemy_health")
                 gameplay.enemy_speed = GameplayData.percent(g, "enemy_speed")
@@ -1144,6 +1147,7 @@ enum MacLauncherCore {
                 "protect_animals": gameplay.protect_animals,
                 "enemies_attack": gameplay.enemies_attack,
                 "one_hit_ko": gameplay.one_hit_ko,
+                "original_meat_circus": gameplay.original_meat_circus,
                 "damage_taken": gameplay.damage_taken,
                 "enemy_health": gameplay.enemy_health,
                 "enemy_speed": gameplay.enemy_speed,
@@ -2748,6 +2752,9 @@ struct ContentView: View {
             percentPicker("Enemy Health", "How many hits enemies and bosses take.", "enemy_health", $gameplay.enemy_health)
             percentPicker("Enemy Speed", "How fast enemies move and attack.", "enemy_speed", $gameplay.enemy_speed)
             toggle("One-Hit KO", "Any hit knocks Raz out.", isOn: $gameplay.one_hit_ko)
+            toggle("Original Meat Circus",
+                   "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, and knives and fire knock Raz back.",
+                   isOn: $gameplay.original_meat_circus)
         }
 
         Section("Speed and Size") {

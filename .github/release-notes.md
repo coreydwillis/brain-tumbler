@@ -21,6 +21,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 ### Launcher
 
 - **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **Original Meat Circus.** **Settings > Gameplay** and the host's rules can undo most of what the 2011 update made easier in Meat Circus. Off at first. [What changes](https://coreydwillis.github.io/brain-tumbler/docs/how-it-works.html#gameplay-options).
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
 - **Game preferences.** Brain Tumbler no longer changes the game's `savegameprefs.ini`. On Windows, starting multiplayer no longer repeats sections in a profile's settings.
 - **Field of view.** The recommended setting is now 90 degrees, down from 115.
@@ -76,6 +77,7 @@ No test in the real game has been recorded for these:
 - Opening multiplayer on a new install, and the Mac menu fix
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam
+- Original Meat Circus, alone or with other players
 - Controllers, rumble and graphics settings with Recomp
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
