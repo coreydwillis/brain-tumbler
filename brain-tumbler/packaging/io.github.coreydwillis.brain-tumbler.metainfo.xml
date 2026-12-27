@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.5-alpha.0" type="development" date="2026-12-27">
+      <description>
+        <p>Test builds of the next version. Each one has its own build number.</p>
+      </description>
+    </release>
     <release version="2.1.4" date="2026-12-27">
       <description>
         <p>Fixes the crash at story movies in multiplayer on Windows, gives co-op players their own places after a scene, shows the effects of other players' moves again, and lets players back into a room after a dropped connection. Adds a museum of cut content, the original Meat Circus, and sound and movies in Recomp. It can't play together with 2.1.3 or older.</p>
