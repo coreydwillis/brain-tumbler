@@ -69,6 +69,7 @@ public:
     PlayerState state{};
     Vec3 last_teleport{};
     bool teleported = false;
+    float last_yaw = 0.0f;
     CharacterId local_char = CharacterId::Raz;
     std::vector<std::string> hud;
     std::vector<std::string> executed_lua;
@@ -83,6 +84,7 @@ public:
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& l) override { level = l; }
     void teleport_local_player(const Vec3& p) override { last_teleport = p; teleported = true; }
+    void teleport_beside(const Vec3& p, float yaw, bool taken) override { last_teleport = p; teleported = taken; last_yaw = yaw; }
     bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& m) override { hud.push_back(m); }
     bool execute_game_lua(const std::string& code) override {
@@ -285,7 +287,7 @@ int main() {
     // F7 teleports client right next to host in CAMA!
     hotkeys.process(false, true, false, false, false, client, client_ad);
     PSY_CHECK(client_ad.teleported);
-    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 1160.0f) < 0.01f);
+    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 1000.0f) < 0.01f);
 
     // F8 Host summons client into MMI1
     host_ad.level = "MMI1";
@@ -380,11 +382,12 @@ int main() {
     // Host /bring <player> teleports same-level client directly beside Host
     client_ad.teleported = false;
     host_ad.state.position = Vec3{500.0f, 10.0f, 300.0f};
+    host_ad.state.rotation_deg.y = 90.0f;
     pump(4);
     PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/bring Lili"));
     pump(10);
     PSY_CHECK(client_ad.teleported);
-    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 660.0f) < 0.01f);
+    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 500.0f) < 0.01f && std::fabs(client_ad.last_yaw - 90.0f) < 0.1f);
 
     // 3D puppet speech callout + [LOW HP] badge + smooth cross-level /tp arrival spacing
     client_ad.executed_lua.clear();
@@ -412,7 +415,7 @@ int main() {
     PSY_CHECK(client_ad.level == "BVES");
     pump(10);
     PSY_CHECK(client_ad.teleported);
-    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 2560.0f) < 0.01f);
+    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 2400.0f) < 0.01f);
     host_ad.level = "MMI1";
     client_ad.level = "MMI1";
     pump(6);

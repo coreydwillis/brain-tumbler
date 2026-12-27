@@ -15,6 +15,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
 - **Campers keep to their own paths.** In co-op, campers and other story characters no longer turn away and follow another player.
+- **Room after a cutscene.** Co-op players no longer end up inside each other after a scene, a level change or a respawn. Each one gets their own place beside the others, checked for walls, ledges and water. `/tp`, `/bring` and the Team Checkpoint do the same.
 - **Green rings** no longer stay under other players.
 - **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
@@ -76,6 +77,7 @@ GitHub's machines test the rest without the game. They install and open the app,
 No test in the real game has been recorded for these:
 
 - A co-op story with two players: following the host, puzzles, bosses, saving and the ending
+- Co-op players spreading out after a cutscene
 - My Character in Cutscenes, and other players without the green rings
 - Opening multiplayer on a new install, and the Mac menu fix
 - The GOG fix on Windows

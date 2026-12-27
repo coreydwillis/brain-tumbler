@@ -4,6 +4,7 @@
 // used identically by Linux (LD_PRELOAD), macOS (DYLD_INSERT_LIBRARIES), and
 // Windows (dinput8.dll) adapters.
 
+#include "adapter/engine_adapter.h"
 #include "adapter/shared_tweaks_lua.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -21,11 +22,6 @@
 #include <vector>
 
 namespace psycoop {
-
-inline float sanitize_net_float(float v) {
-    if (!std::isfinite(v)) return 0.0f;
-    return std::clamp(v, -1000000.0f, 1000000.0f);
-}
 
 inline std::string escape_lua_single_quoted_str(const std::string& s, std::size_t max_len = 200) {
     std::string out;
@@ -2031,6 +2027,7 @@ struct GameModeFxState {
     bool last_is_area_host = false;
     bool area_host_synced = false;
     std::uint8_t last_local_slot = 0xFF;
+    std::string last_places;
     bool local_slot_synced = false;
     bool last_coop_revive = true;
     bool coop_revive_synced = false;
@@ -2223,6 +2220,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         }
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
+        if (!fx.last_places.empty()) {
+            fx.last_places.clear();
+            adapter.execute_game_lua("if __psycoop_set_places then __psycoop_set_places(0, 0, 0) end");
+        }
         fx.coop_revive_synced = false;
         fx.shared_healing_synced = false;
         fx.last_synced_level.clear();
@@ -2309,6 +2310,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
+        fx.last_places.clear();
         fx.coop_revive_synced = false;
         fx.shared_healing_synced = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -2439,6 +2441,18 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.local_slot_synced = true;
         fx.last_local_slot = me_idx;
         adapter.set_local_player_slot(me_idx);
+    }
+    // Who needs a place beside the others after a scene (see kSharedLuaHelperChunkPlaces)
+    int before_me = 0, others = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (i == me_idx || !net.is_mode_player(i)) continue;   // a dedicated server isn't in the level
+        ++others;
+        if (i < me_idx) ++before_me;
+    }
+    const std::string places = std::to_string(before_me) + ", " + std::to_string(others) + ", " + (net.is_teleport_blocked_by_mode() ? "1" : "0");
+    if (places != fx.last_places) {
+        fx.last_places = places;
+        adapter.execute_game_lua("if __psycoop_set_places then __psycoop_set_places(" + places + ") end");
     }
     const bool is_coop_team_mode = (mode == GameMode::Coop || mode == GameMode::BossRush);
     const bool want_revive = is_coop_team_mode && net.coop_revive();
@@ -3032,8 +3046,6 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_prev_px = 0
     __psycoop_prev_py = 0
     __psycoop_prev_pz = 0
-    __psycoop_pending_spawn_slot = 0
-    __psycoop_spawn_delay = 0
     __psycoop_collected_csv = ""
     __psycoop_remote_collecting = 0
     __psycoop_world_events_csv = ""
@@ -4395,12 +4407,6 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         __psycoop_own_warp = 0
     end
 
-    function __psycoop_apply_spawn_offset(slot)
-        if not slot or slot < 1 then return end
-        __psycoop_pending_spawn_slot = slot
-        __psycoop_spawn_delay = 20
-    end
-
     function __psycoop_teleport_local(x, y, z)
         if Global and Global.player and SetPosition then
             SetPosition(Global.player, x, y, z)
@@ -5449,51 +5455,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         if GamePrint then GamePrint('[multiplayer] Local character using tinted Raz fallback for ' .. meshPath) end
     end
 
-    function __psycoop_tick_spawn_offset(p)
-        if not __psycoop_pending_spawn_slot or __psycoop_pending_spawn_slot <= 0 then return end
-        if Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1 then return end
-        if __psycoop_spawn_delay and __psycoop_spawn_delay > 0 then
-            __psycoop_spawn_delay = __psycoop_spawn_delay - 1
-            return
-        end
-        if not GetPosition or not SetPosition then return end
-        local x, y, z = GetPosition(p)
-        if not x or (x == 0 and y == 0 and z == 0) then return end
-        local fx, fy, fz = 0, 0, 1
-        if GetEntityForwardVector then
-            local gx, gy, gz = GetEntityForwardVector(p)
-            if gx and (gx ~= 0 or gz ~= 0) then fx, fz = gx, gz end
-        end
-        local slot = __psycoop_pending_spawn_slot
-        local parity = slot
-        while parity > 2 do parity = parity - 2 end
-        local side_sign = 1
-        if parity == 2 then side_sign = -1 end
-        local row = 1
-        local rem = slot
-        while rem > 2 do
-            rem = rem - 2
-            row = row + 1
-        end
-        local dist_fwd = 160 + (row - 1) * 90
-        local dist_side = side_sign * 110
-        local sx, sz = fz, -fx
-        SetPosition(p, x + fx * dist_fwd + sx * dist_side, y + 15, z + fz * dist_fwd + sz * dist_side)
-        if GetOrientation and SetOrientation then
-            local rx, ry, rz = GetOrientation(p)
-            if ry then
-                local ny = ry + 180
-                if ny >= 360 then ny = ny - 360 end
 )lua"
-R"lua(                SetOrientation(p, rx, ny, rz)
-            end
-        end
-        if SetVelocity then SetVelocity(p, 0, 0, 0) end
-        __psycoop_pending_spawn_slot = 0
-        if GamePrint then GamePrint('[multiplayer] Applied co-op formation spawn offset for slot #' .. slot) end
-    end
-
-    function __psycoop_set_local_char_extra(hurtAnim, emoteAnim, landAnim, landSfx, hurtSfx, djumpSfx, voiceBanks)
+R"lua(    function __psycoop_set_local_char_extra(hurtAnim, emoteAnim, landAnim, landSfx, hurtSfx, djumpSfx, voiceBanks)
         __psycoop_local_avatar_hurt_anim = hurtAnim or ""
         __psycoop_local_avatar_emote_anim = emoteAnim or ""
         __psycoop_local_avatar_land_anim = landAnim or ""
@@ -5878,7 +5841,7 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                     end
                 end
             end
-            __psycoop_tick_spawn_offset(p)
+            if __psycoop_tick_places then __psycoop_tick_places(p) end
             if __psycoop_local_avatar then
                 -- Keep the chosen character visible during the brain menu's JumpToDoor cutscene.
                 local in_cs = (__psycoop_level ~= "STMU") and (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
@@ -6369,6 +6332,8 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                             local dist = sqrt(d2)
                             local nx = 1.0
                             local nz = 0.0
+                            -- On the same spot, the two games have to push different ways
+                            if (__psycoop_local_slot or 0) < k then nx = -1.0 end
                             if dist > 0.5 then
                                 nx = dx / dist
                                 nz = dz / dist
@@ -7073,6 +7038,221 @@ R"lua(                dst = __psycoop_spawn_fx_prop('PsyCoopFxDuster_' .. key, '
                 __psycoop_set_ent_visible(__psycoop_fx_duster[key], 0)
             end
         end
+    end
+)lua";
+
+constexpr const char* kSharedLuaHelperChunkPlaces = R"lua(
+    -- After a scene, a level change or a respawn, every player's own game puts Raz on the same spot. This
+    -- gives each player their own place beside it. Everyone has the same level and the same list of
+    -- places, so all games come to the same answer without asking each other.
+    __psycoop_place_mine = 0     -- how many players come before this one, 0 for the host
+    __psycoop_place_others = 0   -- how many other players are in the room
+    __psycoop_place_round = 0    -- 1 during a competitive round, which sets its own starting places
+    __psycoop_place_level = ""
+    __psycoop_place_arrived = 0
+    __psycoop_place_scene = 0
+    __psycoop_place_watch = nil
+    __psycoop_place_clock = nil
+
+    -- Steps to the side and forward from the spot. None are behind it, where the exit of a level often is.
+    __psycoop_place_steps = {
+        {1, 0}, {-1, 0}, {1, 1}, {-1, 1}, {0, 1}, {2, 0}, {-2, 0}, {2, 1}, {-2, 1}, {0, 2}, {1, 2}, {-1, 2}, {2, 2},
+        {-2, 2}, {3, 0}, {-3, 0}, {3, 1}, {-3, 1}, {0, 3}, {1, 3}, {-1, 3}, {3, 2}, {-3, 2}, {2, 3}, {-2, 3}
+    }
+
+    function __psycoop_set_places(mine, others, round)
+        __psycoop_place_mine = mine or 0
+        __psycoop_place_others = others or 0
+        __psycoop_place_round = round or 0
+    end
+
+    function __psycoop_teammate_near(x, y, z, r)
+        local k, puppet = next(__psycoop_puppets, nil)
+        while k ~= nil do
+            local px, py, pz = __psycoop_puppet_last_x[k], __psycoop_puppet_last_y[k], __psycoop_puppet_last_z[k]
+            if puppet and px and py and pz and (not IsDead or IsDead(puppet) ~= 1)
+               and not (__psycoop_puppet_ghost and (__psycoop_puppet_ghost[k] or 0) ~= 0) then
+                local dx, dy, dz = x - px, y - py, z - pz
+                if dx * dx + dz * dz < r * r and dy > -150 and dy < 150 then return 1 end
+            end
+            k, puppet = next(__psycoop_puppets, k)
+        end
+        return 0
+    end
+
+    -- The height of the floor at x, z, or nil if it isn't safe to stand on. y is the floor's height one step
+    -- back, and from is the floor under the spot. The 8 leaves characters out of what can be hit.
+    function __psycoop_place_floor(x, y, z, from)
+        local hit, hx, hy, hz, nx, ny, nz, ent = CheckForCollision(x, y + 45, z, x, y - 45, z, 8, 0, Global.player)
+        if hit ~= 1 or not hy or not ny then return nil end
+        if ny < 0 then ny = -ny end
+        if ny < 0.8 or hy > y + 25 or hy < y - 25 then return nil end
+        if from then
+            -- Scripts can't ask what is water. It's level and lower than its shore, so leave out all that is.
+            if ny > 0.9999 and hy < from.y - 3 then return nil end
+            -- Not from the ground onto something that can move
+            if ent and ent ~= from.ent and ent ~= Global and ent ~= Global.levelScript then return nil end
+        end
+        return hy, ent
+    end
+
+    -- Follows the floor from the spot to a place, so there's no gap, ledge or wall between them
+    function __psycoop_place_safe(from, x, z)
+        local dx, dz = x - from.x, z - from.z
+        local steps = floor(sqrt(dx * dx + dz * dz) / 40) + 1
+        local y = from.y
+        local i = 1
+        while i <= steps do
+            y = __psycoop_place_floor(from.x + dx * i / steps, y, from.z + dz * i / steps, from)
+            if not y then return nil end
+            i = i + 1
+        end
+        if not __psycoop_place_floor(x + 40, y, z, from) or not __psycoop_place_floor(x - 40, y, z, from)
+           or not __psycoop_place_floor(x, y, z + 40, from) or not __psycoop_place_floor(x, y, z - 40, from) then
+            return nil
+        end
+        if CheckForCollision(from.x, from.y + 65, from.z, x, y + 65, z, 8, 35, Global.player) ~= 0 then return nil end
+        if CheckForCollision(from.x, from.y + 130, from.z, x, y + 130, z, 8, 35, Global.player) ~= 0 then return nil end
+        return y
+    end
+
+    -- This player's own place beside x, y, z, or nil if none is safe. fx, fz is the way ahead.
+    function __psycoop_own_place(x, y, z, fx, fz)
+        if not CheckForCollision or not sqrt or not floor or not fx then return nil end
+        local len = sqrt(fx * fx + fz * fz)
+        if len < 0.01 then
+            fx = 0
+            fz = 1
+        else
+            fx = fx / len
+            fz = fz / len
+        end
+        local from = {x = x, z = z}
+        from.y, from.ent = __psycoop_place_floor(x, y, z, nil)
+        if not from.y then return nil end
+        local gap = 110
+        if (__psycoop_player_scale_pct or 100) > 100 then gap = gap * __psycoop_player_scale_pct / 100 end
+        -- The first guest takes the first safe place, the second guest the second, and so on. If theirs is
+        -- taken, they skip as many as there are players, so nobody ends up with someone else's.
+        local every = __psycoop_place_others + 1
+        local mine = __psycoop_place_mine
+        if mine <= 0 then mine = every end
+        local safe = 0
+        local i = 1
+        while __psycoop_place_steps[i] do
+            local s = __psycoop_place_steps[i]
+            local px = x + (fz * s[1] + fx * s[2]) * gap
+            local pz = z + (fz * s[2] - fx * s[1]) * gap
+            local py = __psycoop_place_safe(from, px, pz)
+            if py then
+                safe = safe + 1
+                if safe == mine then
+                    -- Without the 8, this also finds campers and enemies in the way
+                    if __psycoop_teammate_near(px, py, pz, gap * 0.8) == 0
+                       and CheckForCollision(x, from.y + 65, z, px, py + 65, pz, 0, 35, Global.player) == 0 then
+                        return px, py, pz
+                    end
+                    mine = mine + every
+                end
+            end
+            i = i + 1
+        end
+        return nil
+    end
+
+    -- For /tp, /bring and the Team Checkpoint. taken is 1 if someone is known to stand there.
+    function __psycoop_teleport_beside(x, y, z, ry, taken)
+        if (taken == 1 or __psycoop_teammate_near(x, y, z, 90) == 1) and sin and cos then
+            local px, py, pz = __psycoop_own_place(x, y, z, sin(ry), cos(ry))
+            if px then
+                x = px
+                y = py
+                z = pz
+            end
+        end
+        __psycoop_teleport_local(x, y + 20, z)
+        __psycoop_watch_place()
+    end
+
+    -- Watches the spot where the game left this player, until they walk off or a teammate is there too
+    function __psycoop_watch_place()
+        __psycoop_place_watch = {t = 0, shared = 0}
+    end
+
+    function __psycoop_place_busy(p)
+        if ControlsArePaused and ControlsArePaused() == 1 then return 1 end
+        if (__psycoop_local_downed or 0) == 1 or (__psycoop_spectating or 0) == 1 or (__psycoop_ghost_state or 0) ~= 0
+           or (__psycoop_sky_drop or 0) == 1 then return 1 end
+        if GetControlHandler and GetControlHandler() ~= 0 then return 1 end -- on a ladder, a ball and so on
+        if p.IsStanding and p:IsStanding() ~= 1 then return 1 end
+        return 0
+    end
+
+    function __psycoop_tick_places(p)
+        local dt = 1 / 60
+        if GetGameTimeSecs then
+            local now = GetGameTimeSecs()
+            dt = now - (__psycoop_place_clock or now)
+            __psycoop_place_clock = now
+            if dt < 0 then dt = 0 elseif dt > 0.2 then dt = 0.2 end
+        end
+        local lvl = __psycoop_level or ""
+        if lvl ~= __psycoop_place_level then
+            __psycoop_place_level = lvl
+            __psycoop_place_arrived = 0
+            __psycoop_place_scene = 0
+            __psycoop_watch_place()
+        end
+        -- The host stays on the spot, and the others make room
+        if __psycoop_place_others <= 0 or __psycoop_place_mine <= 0 then return end
+        if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
+        if __psycoop_scene_playing() == 1 then
+            __psycoop_place_scene = 1
+            return
+        end
+        if __psycoop_place_scene == 1 then
+            __psycoop_place_scene = 0
+            __psycoop_place_watch = nil
+            if __psycoop_place_round ~= 1 or __psycoop_place_arrived == 0 then __psycoop_watch_place() end
+        end
+        local w = __psycoop_place_watch
+        if not w or not GetPosition or not SetPosition then return end
+        local x, y, z = GetPosition(p)
+        if not x or (x == 0 and y == 0 and z == 0) then return end
+        w.t = w.t + dt
+        if not w.x then
+            w.x = x
+            w.z = z
+        elseif (x - w.lx) * (x - w.lx) + (z - w.lz) * (z - w.lz) > 10000 and __psycoop_place_round ~= 1 then
+            -- Too far for a step, so the game moved them
+            w.x = x
+            w.z = z
+            w.t = 0
+            w.shared = 0
+        end
+        w.lx = x
+        w.lz = z
+        if (x - w.x) * (x - w.x) + (z - w.z) * (z - w.z) > 1600 then -- they walked off
+            __psycoop_place_watch = nil
+            __psycoop_place_arrived = 1
+            return
+        end
+        -- One scene often leads into the next, and the game can still be putting Raz down
+        if w.t < 0.5 or __psycoop_place_busy(p) == 1 or __psycoop_teammate_near(x, y, z, 60) == 0 then
+            w.shared = 0
+            return
+        end
+        w.shared = w.shared + dt
+        if w.shared < 0.4 then return end -- or a teammate is only running past
+        __psycoop_place_watch = nil
+        __psycoop_place_arrived = 1
+        if not GetEntityForwardVector then return end
+        local fx, fy, fz = GetEntityForwardVector(p)
+        local px, py, pz = __psycoop_own_place(x, y, z, fx, fz)
+        if not px then return end
+        SetPosition(p, px, py + 5, pz)
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+        if GamePrint then GamePrint('[multiplayer] Moved beside a teammate on the same spot') end
     end
 )lua";
 
@@ -9527,6 +9707,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk2b,
     kSharedLuaHelperChunk3,
     kSharedLuaHelperChunk3b,
+    kSharedLuaHelperChunkPlaces,
     kSharedTweaksLua,
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4a,
