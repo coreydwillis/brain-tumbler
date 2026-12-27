@@ -3234,11 +3234,16 @@ if __psycoop_helpers_loaded == 1 then return end
         local id = __psycoop_changing_event(kind, cs, ck)
         if id then
             if __psycoop_last_world_values[id] == line then return end
-            -- A value can change back, but not forever: two games that each keep writing their own would never stop.
+            -- A value can change back. But two games that each keep writing their own would never stop, so after
+            -- 50 times it has to be left alone for 10 seconds.
             if __psycoop_sent_world_events[line] then
-                local again = (__psycoop_repeated_world_events[id] or 0) + 1
-                if again > 50 then return end
+                local again = __psycoop_repeated_world_events[id] or {n = 0}
+                local now = GetGameTimeSecs and GetGameTimeSecs()
+                if now and again.at and (now - again.at > 10 or now < again.at) then again.n = 0 end
+                again.n = again.n + 1
+                again.at = now
                 __psycoop_repeated_world_events[id] = again
+                if again.n > 50 then return end
             end
             __psycoop_last_world_values[id] = line
             __psycoop_sent_world_events[line] = 1
