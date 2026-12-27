@@ -857,7 +857,8 @@ void test_log() {
     CrashRepeats repeats;   // one the game got over must not hide a later one at the same place
     REQUIRE(repeats.worth_a_line(0x1000, 500) && !repeats.worth_a_line(0x1000, 900));
     REQUIRE(repeats.worth_a_line(0x2000, 900) && repeats.worth_a_line(0x2000, 1900));
-    int lines = 3;
+    REQUIRE(repeats.worth_a_line(0x1000, 1950) && !repeats.worth_a_line(0x2000, 1960) && !repeats.worth_a_line(0x1000, 1970));   // taking turns
+    int lines = 4;
     for (std::uint32_t i = 0; i < 500; ++i) lines += repeats.worth_a_line(0x3000 + i, 2000);
     REQUIRE(lines == 50);
     REQUIRE(is_crash_code(0xC0000005) && is_crash_code(0xC00000FD) && !is_crash_code(0xE06D7363) && !is_crash_code(0x80000003));

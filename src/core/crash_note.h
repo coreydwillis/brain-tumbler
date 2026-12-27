@@ -26,18 +26,32 @@ inline bool is_crash_code(std::uint32_t code) {
 // Decides which of the crashes that the game may recover from get a line in the log
 class CrashRepeats {
 public:
+    // Each place gets a line at most once a second, also when several take turns
     bool worth_a_line(std::uintptr_t where, std::uint32_t now_ms) {
-        if (lines_ >= kMost || (lines_ > 0 && where == where_ && now_ms - when_ms_ < 1000)) return false;
-        where_ = where;
-        when_ms_ = now_ms;
+        if (lines_ >= kMost) return false;
+        Seen* slot = &seen_[0];   // where this place goes: its own, or a free one, or the oldest
+        for (Seen& s : seen_) {
+            if (s.used && s.where == where) {
+                if (now_ms - s.when_ms < 1000) return false;
+                slot = &s;
+                break;
+            }
+            if (slot->used && (!s.used || now_ms - s.when_ms > now_ms - slot->when_ms)) slot = &s;
+        }
+        *slot = {where, now_ms, true};
         ++lines_;
         return true;
     }
 
 private:
+    struct Seen {
+        std::uintptr_t where = 0;
+        std::uint32_t when_ms = 0;
+        bool used = false;
+    };
     static constexpr int kMost = 50;   // so the log stays small
-    std::uintptr_t where_ = 0;
-    std::uint32_t when_ms_ = 0;
+    static constexpr int kPlaces = 8;
+    Seen seen_[kPlaces];
     int lines_ = 0;
 };
 
