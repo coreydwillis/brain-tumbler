@@ -51,3 +51,4 @@ int main() {
     std::cout << "All brain_tumbler_core tests passed!\n";
     return 0;
 }
+// Test of the build rules, not for merging
