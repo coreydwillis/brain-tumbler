@@ -1,31 +1,22 @@
-"""GitHub Releases update checker and cross-platform self-updater for Brain Tumbler."""
+"""Finds newer releases on GitHub. In a Flatpak it installs them too. Windows and macOS have their own updaters."""
 from __future__ import annotations
 
-import hashlib
 import json
-import os
 import re
-import shutil
-import subprocess
-import sys
-import tempfile
 import urllib.parse
 import urllib.request
-import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
 from .. import APP_NAME, VERSION
 from . import flatpak as own_flatpak
-from .settings import current_os
 
 LAUNCHER_REPO = "coreydwillis/brain-tumbler"
 RELEASES_URL = f"https://api.github.com/repos/{LAUNCHER_REPO}/releases?per_page=10"
-# The repository also holds multiplayer's releases, so only files with these names are updates.
-ASSET_PREFIXES = ("brain_tumbler_", "brain_tumbler_")
+# A release that has files, but none that start like this, isn't the launcher's.
+ASSET_PREFIX = "brain_tumbler_"
 USER_AGENT = f"BrainTumbler/{VERSION}"
-MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
 
 ALLOWED_UPDATE_HOSTS = frozenset(
     {
@@ -51,16 +42,6 @@ def is_trusted_github_url(url: str) -> bool:
     return parsed.scheme == "https" and host in ALLOWED_UPDATE_HOSTS
 
 
-def safe_asset_filename(name: str, fallback: str) -> str:
-    """Rejects path separators, traversal sequences, dotfiles, and non-safe characters."""
-    raw = (name or "").strip()
-    if not raw or "/" in raw or "\\" in raw or ".." in raw or raw.startswith("."):
-        return fallback
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", raw):
-        return fallback
-    return raw
-
-
 class _TrustedRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not is_trusted_github_url(newurl):
@@ -78,10 +59,7 @@ class ReleaseUpdate:
     title: str
     notes: str
     html_url: str
-    asset_name: str = ""
-    asset_url: str = ""
     prerelease: bool = False
-    sha256: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -107,29 +85,13 @@ def is_version_outdated(current_tag: str, latest_tag: str) -> bool:
     return parse_semver_tuple(latest_tag) > parse_semver_tuple(current_tag)
 
 
-def desired_asset_suffix(os_name: str | None = None) -> str:
-    plat = os_name or current_os()
-    if plat == "macos":
-        return ".dmg"
-    if plat == "windows":
-        return "_windows_setup.exe"
-    return ".flatpak"
-
-
 def parse_latest_release(
     releases: list[dict],
     current_tag: str,
     *,
     include_prereleases: bool = True,
-    asset_suffix: str | None = None,
-    asset_prefixes: tuple[str, ...] = ASSET_PREFIXES,
-    repo: str = LAUNCHER_REPO,
-    app_name: str = APP_NAME,
 ) -> ReleaseUpdate | None:
     """Returns a ReleaseUpdate if a newer release exists in the GitHub API list."""
-    want_suffix = (asset_suffix or desired_asset_suffix()).lower()
-    fallback_html = f"https://github.com/{repo}/releases"
-
     best_update: ReleaseUpdate | None = None
     best_ver = parse_semver_tuple(current_tag)
 
@@ -140,64 +102,29 @@ def parse_latest_release(
         if is_pre and not include_prereleases:
             continue
         tag = str(rel.get("tag_name") or "").strip()
-        if not tag:
-            continue
         ver = parse_semver_tuple(tag)
-        if ver <= best_ver:
+        if not tag or ver <= best_ver:
             continue
 
-        raw_html = str(rel.get("html_url") or "")
-        html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
-
-        # A release with files, but none of this app's, is the other app's.
         names = [str(a.get("name") or "").lower() for a in rel.get("assets") or [] if isinstance(a, dict)]
-        if names and not any(n.startswith(asset_prefixes) for n in names):
+        if names and not any(n.startswith(ASSET_PREFIX) for n in names):
             continue
 
-        asset_name = ""
-        asset_url = ""
-        sha256 = ""
-        for asset in rel.get("assets") or []:
-            if not isinstance(asset, dict):
-                continue
-            name = safe_asset_filename(str(asset.get("name") or ""), "")
-            dl = str(asset.get("browser_download_url") or "")
-            if name and name.lower().endswith(want_suffix) and name.lower().startswith(asset_prefixes) and is_trusted_github_url(dl):
-                asset_name = name
-                asset_url = dl
-                digest = re.fullmatch(r"sha256:([0-9a-fA-F]{64})", str(asset.get("digest") or ""))
-                sha256 = digest.group(1).lower() if digest else ""
-                break
-
+        html_url = str(rel.get("html_url") or "")
         best_ver = ver
         best_update = ReleaseUpdate(
             tag=tag,
-            title=str(rel.get("name") or f"{app_name} {tag}"),
+            title=str(rel.get("name") or f"{APP_NAME} {tag}"),
             notes=str(rel.get("body") or "").strip(),
-            html_url=html_url,
-            asset_name=asset_name,
-            asset_url=asset_url,
+            html_url=html_url if is_trusted_github_url(html_url) else f"https://github.com/{LAUNCHER_REPO}/releases",
             prerelease=is_pre,
-            sha256=sha256,
         )
     return best_update
 
 
-def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatpak: bool | None = None) -> bool:
-    plat = os_name or current_os()
-    if plat == "linux":
-        # Flatpak downloads and checks the update itself. The .deb and Arch packages have nothing that could
-        return is_flatpak() if flatpak is None else flatpak
-    if not update.asset_url or not is_trusted_github_url(update.asset_url):
-        return False
-    if not re.fullmatch(r"[0-9a-fA-F]{64}", update.sha256):
-        return False
-    lower = update.asset_name.lower()
-    if plat == "macos":
-        return lower.endswith(".dmg")
-    if plat == "windows":
-        return lower.endswith(".exe") or lower.endswith(".zip")
-    return False
+def can_self_install() -> bool:
+    """Flatpak downloads and checks the update itself. The .deb and Arch packages have nothing that could."""
+    return is_flatpak()
 
 
 def wants_test_versions(cfg: dict[str, Any], current: str = VERSION) -> bool:
@@ -235,183 +162,8 @@ def check_for_update(
     return parse_latest_release(releases, current_tag, include_prereleases=include_prereleases)
 
 
-def _safe_extract_zip(zf: zipfile.ZipFile, dest: Path) -> None:
-    """Extracts a ZipFile into dest while blocking Zip Slip path traversal."""
-    dest_resolved = dest.resolve()
-    dest_resolved.mkdir(parents=True, exist_ok=True)
-    if sum(info.file_size for info in zf.infolist()) > MAX_UPDATE_BYTES:
-        raise RuntimeError("The update is larger than the maximum allowed size when unpacked.")
-    for info in zf.infolist():
-        target = (dest_resolved / info.filename).resolve()
-        if target != dest_resolved and dest_resolved not in target.parents:
-            raise RuntimeError(f"Blocked unsafe zip entry path: {info.filename}")
-    zf.extractall(dest_resolved)
-
-
-def _ps_single_quote(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
-
-
-def _build_windows_updater_script(extract_root: Path, app_dir: Path) -> str:
-    src = _ps_single_quote(str(extract_root))
-    dst = _ps_single_quote(str(app_dir))
-    exe = _ps_single_quote(str(app_dir / "BrainTumbler.exe"))
-    return (
-        f"Start-Sleep -Seconds 2; "
-        f"Get-ChildItem -LiteralPath {src} -Force | Copy-Item -Destination {dst} -Recurse -Force; "
-        f"Start-Process -FilePath {exe}"
-    )
-
-
-def _update_stage_dir() -> Path:
-    plat = current_os()
-    if plat == "windows":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-        d = base / "BrainTumbler" / "updates"
-    elif plat == "macos":
-        d = Path.home() / "Library" / "Caches" / "BrainTumbler" / "updates"
-    else:
-        d = Path.home() / ".local" / "share" / "brain-tumbler"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _download_asset(
-    update: ReleaseUpdate,
-    dest: Path,
-    on_progress: Callable[[str], None] | None = None,
-    app_name: str = APP_NAME,
-) -> None:
-    if not update.asset_url or not is_trusted_github_url(update.asset_url):
-        raise RuntimeError(f"No trusted downloadable update asset found for {update.tag}.")
-    if not re.fullmatch(r"[0-9a-fA-F]{64}", update.sha256):
-        raise RuntimeError(f"{update.tag} has no checksum to verify the download, so it won't be installed.")
-    if on_progress:
-        on_progress(f"Downloading {app_name} {update.tag}…")
-    req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
-    total = 0
-    digest = hashlib.sha256()
-    with _trusted_opener().open(req, timeout=60) as resp, open(dest, "wb") as out:
-        while True:
-            chunk = resp.read(128 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > MAX_UPDATE_BYTES:
-                raise RuntimeError("Update download exceeded maximum allowed size.")
-            digest.update(chunk)
-            out.write(chunk)
-    if digest.hexdigest() != update.sha256.lower():
-        dest.unlink(missing_ok=True)
-        raise RuntimeError("The download doesn't match the file GitHub published, so it wasn't installed.")
-
-
-def install_update(
-    update: ReleaseUpdate,
-    on_progress: Callable[[str], None] | None = None,
-) -> str:
-    """Installs an update: through Flatpak on Linux, or by downloading the macOS DMG or Windows Setup."""
-    if is_flatpak():
-        own_flatpak.install_update(
-            lambda done: on_progress(f"Installing {APP_NAME} {update.tag}… {done}%") if on_progress else None)
-        return f"Updated to {APP_NAME} {update.tag}."
-    if not update.asset_url or not is_trusted_github_url(update.asset_url):
-        raise RuntimeError(f"No trusted downloadable asset found for {update.tag}.")
-
-    stage_dir = _update_stage_dir()
-    safe_tag = re.sub(r"[^A-Za-z0-9._-]", "", update.tag) or "latest"
-    plat = current_os()
-    fallback_name = f"Brain_Tumbler_{safe_tag}{desired_asset_suffix(plat)}"
-    fname = safe_asset_filename(update.asset_name, fallback_name)
-
-    with tempfile.TemporaryDirectory(prefix=".brain-tumbler-update-", dir=str(stage_dir)) as tmp:
-        bundle_path = Path(tmp) / fname
-        _download_asset(update, bundle_path, on_progress=on_progress)
-
-        if plat == "macos" and fname.lower().endswith(".dmg"):
-            if on_progress:
-                on_progress(f"Installing {update.tag}…")
-            mnt = Path(tmp) / "mnt"
-            mnt.mkdir(parents=True, exist_ok=True)
-            attach = subprocess.run(
-                ["hdiutil", "attach", "-nobrowse", "-quiet", "-mountpoint", str(mnt), str(bundle_path)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                check=False,
-            )
-            if attach.returncode != 0:
-                raise RuntimeError(f"Could not mount update DMG: {(attach.stdout or '').strip()}")
-            try:
-                src_app = mnt / f"{APP_NAME}.app"
-                if not src_app.is_dir():
-                    apps = list(mnt.glob("*.app"))
-                    if not apps:
-                        raise RuntimeError(f"Update DMG did not contain {APP_NAME}.app.")
-                    src_app = apps[0]
-                target_app = Path(
-                    os.environ.get("BRAIN_TUMBLER_APP_BUNDLE") or f"/Applications/{APP_NAME}.app"
-                )
-                staged_app = target_app.parent / f".{target_app.name}.new"
-                if staged_app.exists():
-                    shutil.rmtree(staged_app, ignore_errors=True)
-                cp = subprocess.run(
-                    ["ditto", str(src_app), str(staged_app)],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    check=False,
-                )
-                if cp.returncode != 0:
-                    raise RuntimeError(f"Could not copy updated app: {(cp.stdout or '').strip()}")
-                backup_app = target_app.parent / f".{target_app.name}.old"
-                if backup_app.exists():
-                    shutil.rmtree(backup_app, ignore_errors=True)
-                moved_old = False
-                if target_app.exists():
-                    target_app.rename(backup_app)
-                    moved_old = True
-                try:
-                    staged_app.rename(target_app)
-                except OSError:
-                    if moved_old and backup_app.exists() and not target_app.exists():
-                        try:
-                            backup_app.rename(target_app)
-                        except OSError:
-                            pass
-                    raise
-                if backup_app.exists():
-                    shutil.rmtree(backup_app, ignore_errors=True)
-            finally:
-                subprocess.run(["hdiutil", "detach", "-quiet", str(mnt)], check=False)
-            return f"Updated to {APP_NAME} {update.tag}. Restarting…"
-
-        if plat == "windows" and fname.lower().endswith(".exe"):
-            dest_exe = stage_dir / fname
-            shutil.copy2(bundle_path, dest_exe)
-            app_dir = os.environ.get("BRAIN_TUMBLER_APP_DIR", "").strip()
-            cmd = [str(dest_exe), "/install", "/open", "/keepshortcuts", f"/waitpid={os.getpid()}"]
-            if app_dir and Path(app_dir).is_dir():
-                cmd.append(f'/dir={app_dir}')
-            subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            return f"Updating to {APP_NAME} {update.tag}. Restarting..."
-
-        if plat == "windows" and fname.lower().endswith(".zip"):
-            if on_progress:
-                on_progress(f"Extracting {update.tag}…")
-            extract_root = stage_dir / f"BrainTumbler-Update-{safe_tag}"
-            if extract_root.exists():
-                shutil.rmtree(extract_root, ignore_errors=True)
-            with zipfile.ZipFile(bundle_path, "r") as zf:
-                _safe_extract_zip(zf, extract_root)
-            app_dir = os.environ.get("BRAIN_TUMBLER_APP_DIR", "").strip()
-            if app_dir and Path(app_dir).is_dir():
-                ps_script = _build_windows_updater_script(extract_root, Path(app_dir))
-                subprocess.Popen(
-                    ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-                return f"Updating to {APP_NAME} {update.tag}. Restarting…"
-            return f"Extracted {APP_NAME} {update.tag} to {extract_root}."
-
-    raise RuntimeError("Automatic self-update is not supported for this install type.")
+def install_update(update: ReleaseUpdate, on_progress: Callable[[str], None] | None = None) -> None:
+    if not is_flatpak():
+        raise RuntimeError("Only the Flatpak can update itself.")
+    own_flatpak.install_update(
+        lambda done: on_progress(f"Installing {APP_NAME} {update.tag}… {done}%") if on_progress else None)

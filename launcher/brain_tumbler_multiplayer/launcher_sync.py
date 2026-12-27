@@ -136,6 +136,10 @@ def load_brain_tumbler_settings(
     return BrainTumblerSettings(found=False)
 
 
+# The game's own settings files that can be beside the profiles. brain_tumbler/core/fixes.py skips the same ones.
+_NOT_PROFILES = frozenset({"displaysettings.ini", "brain-tumbler.ini", "savegameprefs.ini"})
+
+
 def _find_profile_inis(data_dir: Path | None, game_dir: Path | None) -> list[Path]:
     roots: list[Path] = []
     if data_dir:
@@ -149,7 +153,7 @@ def _find_profile_inis(data_dir: Path | None, game_dir: Path | None) -> list[Pat
         if not root.is_dir():
             continue
         for ini in sorted(root.rglob("*.ini")):
-            if not ini.is_file():
+            if ini.name.lower() in _NOT_PROFILES or not ini.is_file():
                 continue
             try:
                 res = ini.resolve()
