@@ -3056,6 +3056,9 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_webs = 0
     __psycoop_powers = 0
     if __psycoop_keep_cutscenes == nil then __psycoop_keep_cutscenes = 1 end
+    if __psycoop_cutscene_character == nil then __psycoop_cutscene_character = 1 end
+    __psycoop_scene_hid_player = 0
+    __psycoop_own_visible = 0
     __psycoop_skipped_cs_log = {}
     __psycoop_hud_msgs = {}
     __psycoop_hud_ticks = {}
@@ -3107,6 +3110,16 @@ if __psycoop_helpers_loaded == 1 then return end
                     return
                 end
                 return __psycoop_call_exact(__psycoop_orig_playvideo, arg)
+            end
+        end
+        -- Remembers when the game itself hides or shows the player, for __psycoop_poll_local
+        if SetEntityVisible and not __psycoop_orig_set_visible then
+            __psycoop_orig_set_visible = SetEntityVisible
+            SetEntityVisible = function(ent, vis)
+                if __psycoop_own_visible ~= 1 and ent and Global and ent == Global.player then
+                    __psycoop_scene_hid_player = (vis == 0) and 1 or 0
+                end
+                return __psycoop_orig_set_visible(ent, vis)
             end
         end
 
@@ -4245,6 +4258,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     function __psycoop_set_ent_visible(ent, vis)
         if not ent or (IsDead and IsDead(ent) == 1) then return end
+        __psycoop_own_visible = 1
         if SetEntityVisible then SetEntityVisible(ent, vis) end
         if SetEntityFlag and ENTITY_VISIBLE then SetEntityFlag(ent, ENTITY_VISIBLE, vis) end
         if vis == 0 and ent.makeInvisible then
@@ -4252,6 +4266,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         elseif vis == 1 and ent.makeVisible then
             ent:makeVisible()
         end
+        __psycoop_own_visible = 0
     end
 
     function __psycoop_make_visual_only(ent)
@@ -5292,7 +5307,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             if p.onJumpSound then
                 p.__psycoop_orig_on_jump_sound = p.onJumpSound
                 p.onJumpSound = function(self, a1, a2)
-                    if __psycoop_local_is_raz == 0 then
+                    if __psycoop_local_is_raz == 0 and __psycoop_in_live_scene() ~= 1 then
                         __psycoop_local_jump_hook_fired = 1
                         if __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_jump and __psycoop_local_sfx_jump ~= "" then
                             __psycoop_play_random_sfx(__psycoop_local_sfx_jump)
@@ -5301,14 +5316,19 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                         return
                     end
                     if self and self.__psycoop_orig_on_jump_sound then
-                        return self.__psycoop_orig_on_jump_sound(self, a1, a2)
+                        if __psycoop_local_is_raz == 1 then return self.__psycoop_orig_on_jump_sound(self, a1, a2) end
+                        -- Raz's own sound in a scene. It's silenced elsewhere for other characters.
+                        local silenced = self.rJumpSoundHandle
+                        if self.__psycoop_orig_jump_handle ~= nil then self.rJumpSoundHandle = self.__psycoop_orig_jump_handle end
+                        self.__psycoop_orig_on_jump_sound(self, a1, a2)
+                        self.rJumpSoundHandle = silenced
                     end
                 end
             end
             if p.sayLine then
                 p.__psycoop_orig_say_line = p.sayLine
                 p.sayLine = function(self, line, a2, a3, a4, a5)
-                    if __psycoop_local_is_raz == 0 and line and strfind and (not type or type(line) == "string") then
+                    if __psycoop_local_is_raz == 0 and __psycoop_in_live_scene() ~= 1 and line and strfind and (not type or type(line) == "string") then
                         local u = strupper and strupper(line) or line
                         if strfind(u, "GLRA04", 1, 1) or strfind(u, "GLRA05", 1, 1) or strfind(u, "GLRA080RA", 1, 1) then
                             if __psycoop_local_sfx_hurt and __psycoop_local_sfx_hurt ~= "" then
@@ -5508,6 +5528,19 @@ R"lua(                SetOrientation(p, rx, ny, rz)
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk2b = R"lua(
+    -- The jump through a door on the brain counts as a scene for the game, but not for sounds
+    function __psycoop_in_live_scene()
+        if __psycoop_level ~= "STMU" then return __psycoop_scene_playing() end
+        return 0
+    end
+
+    -- A scene has its own sound. What Raz does in it isn't the player jumping, fighting or getting hurt.
+    function __psycoop_play_move_sfx(cues, cooldown)
+        if __psycoop_in_live_scene() == 1 then return end
+        __psycoop_play_random_sfx(cues)
+        __psycoop_local_sfx_cd = cooldown
+    end
+
     function __psycoop_update_local_avatar()
         if not LoadAnim then return end
         if __psycoop_in_cutscene == 1 and __psycoop_cutscene_character ~= 1 then return end
@@ -5577,8 +5610,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         if hurting then
             if __psycoop_local_sfx_cd == 0 and (hp_drop or (asig ~= "" and asig ~= __psycoop_local_last_act_sig)) and __psycoop_local_sfx_hurt ~= "" then
                 if asig ~= "" then __psycoop_local_last_act_sig = asig end
-                __psycoop_play_random_sfx(__psycoop_local_sfx_hurt)
-                __psycoop_local_sfx_cd = 18
+                __psycoop_play_move_sfx(__psycoop_local_sfx_hurt, 18)
             end
             if __psycoop_local_avatar_hurt_anim ~= "" then
                 target_anim = __psycoop_local_avatar_hurt_anim
@@ -5591,8 +5623,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         elseif acting then
             if __psycoop_local_sfx_cd == 0 and asig ~= "" and asig ~= __psycoop_local_last_act_sig and __psycoop_local_sfx_attack ~= "" then
                 __psycoop_local_last_act_sig = asig
-                __psycoop_play_random_sfx(__psycoop_local_sfx_attack)
-                __psycoop_local_sfx_cd = 14
+                __psycoop_play_move_sfx(__psycoop_local_sfx_attack, 14)
             end
             if __psycoop_local_avatar_action_anim ~= "" then
                 target_anim = __psycoop_local_avatar_action_anim
@@ -5608,15 +5639,13 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             end
         elseif jumping then
             if jump_takeoff and __psycoop_local_was_jumping == 0 and __psycoop_local_jump_hook_fired == 0 and __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_jump ~= "" then
-                __psycoop_play_random_sfx(__psycoop_local_sfx_jump)
-                __psycoop_local_sfx_cd = 16
+                __psycoop_play_move_sfx(__psycoop_local_sfx_jump, 16)
             end
             if __psycoop_local_avatar_jump_anim ~= "" then target_anim = __psycoop_local_avatar_jump_anim
             elseif __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         elseif __psycoop_local_was_jumping == 1 or landing_anim then
             if __psycoop_local_was_jumping == 1 and __psycoop_local_sfx_cd <= 6 and __psycoop_local_sfx_land ~= "" then
-                __psycoop_play_random_sfx(__psycoop_local_sfx_land)
-                __psycoop_local_sfx_cd = 10
+                __psycoop_play_move_sfx(__psycoop_local_sfx_land, 10)
             end
             if __psycoop_local_avatar_land_anim ~= "" then
                 target_anim = __psycoop_local_avatar_land_anim
@@ -5810,6 +5839,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             end
         end
         __psycoop_in_cutscene = (Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1) and 1 or 0
+        __psycoop_own_visible = 0
+        if __psycoop_in_cutscene ~= 1 then __psycoop_scene_hid_player = 0 end
         if __psycoop_local_avatar and IsDead and IsDead(__psycoop_local_avatar) == 1 then
             __psycoop_local_avatar = nil
             if Global and Global.player then
@@ -5851,11 +5882,13 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
             if __psycoop_local_avatar then
                 -- Keep the chosen character visible during the brain menu's JumpToDoor cutscene.
                 local in_cs = (__psycoop_level ~= "STMU") and (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
+                -- A scene can hide the player, such as when an actor of its own plays Raz
+                local shown = (in_cs and __psycoop_scene_hid_player == 1) and 0 or 1
                 if in_cs and __psycoop_cutscene_character ~= 1 then
                     __psycoop_set_ent_visible(__psycoop_local_avatar, 0)
-                    __psycoop_set_ent_visible(p, 1)
+                    __psycoop_set_ent_visible(p, shown)
                 elseif (__psycoop_spectating or 0) ~= 1 then
-                    __psycoop_set_ent_visible(__psycoop_local_avatar, 1)
+                    __psycoop_set_ent_visible(__psycoop_local_avatar, shown)
                     __psycoop_set_ent_visible(p, 0)
                     if SetEntityFlag and ENTITY_ALWAYS_POSE then
                         SetEntityFlag(p, ENTITY_ALWAYS_POSE, 1)
@@ -7125,6 +7158,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         return PsyCoopTweakIsBoss(ent) and 1 or 0
     end
 
+    -- Anything that reacts to hits, so that hits can be shared. That includes story characters.
     function __psycoop_is_combat_enemy(ent)
         if not ent or type(ent) ~= "table" then return 0 end
         if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return 0 end
@@ -7146,8 +7180,26 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         return 0
     end
 
+    -- Campers and other story characters react to a punch too, but only something that fights may be given
+    -- a player as its target, turned toward one, or calmed. Characters walk the way they face, so turning
+    -- one makes it follow that player instead of its own path.
+    function __psycoop_is_fighter(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if __psycoop_is_passive_animal and __psycoop_is_passive_animal(ent) == 1 then return 0 end
+        if type(ent.takeDamage) == "function" or type(ent.HP) == "number" then return 1 end
+        return (type(ent.Type) == "string" and PsyCoopTweakIsEnemy(ent)) and 1 or 0
+    end
+
+    -- Difficulty is for enemies and animals, not for story characters
+    function __psycoop_has_difficulty(ent)
+        if __psycoop_is_fighter(ent) == 1 then return 1 end
+        if __psycoop_is_passive_animal and __psycoop_is_passive_animal(ent) == 1 then return 1 end
+        return (__psycoop_is_aggressive_animal and __psycoop_is_aggressive_animal(ent) == 1) and 1 or 0
+    end
+
     function __psycoop_apply_enemy_scaling(ent)
         if not ent or type(ent) ~= "table" or (IsDead and IsDead(ent) == 1) then return end
+        if __psycoop_has_difficulty(ent) ~= 1 then return end
         PsyCoopTweakScaleEnemy(ent, __psycoop_enemy_hp_pct or 100, __psycoop_enemy_spd_pct or 100)
     end
 
@@ -7315,7 +7367,7 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
     end
 
     function __psycoop_scale_non_lua_hp_hit(ent, rawAmt)
-        if not ent then return rawAmt end
+        if not ent or __psycoop_has_difficulty(ent) ~= 1 then return rawAmt end
         return PsyCoopTweakEnemyHits(ent, rawAmt or 1, __psycoop_enemy_hp_pct or 100)
     end
 
@@ -8057,7 +8109,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
 
     function __psycoop_should_pacify_enemy(ent)
         if not ent then return 0 end
-        if (__psycoop_enemies_attack or 1) == 0 then return 1 end
+        if (__psycoop_enemies_attack or 1) == 0 and __psycoop_is_fighter(ent) == 1 then return 1 end
         if (__psycoop_peaceful_aggressive_animals or 0) == 1 and __psycoop_is_aggressive_animal(ent) == 1 then
             return 1
         end
@@ -9070,6 +9122,8 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             if ent and (not IsDead or IsDead(ent) ~= 1) then
                 if __psycoop_pacify_enemy and __psycoop_should_pacify_enemy and __psycoop_should_pacify_enemy(ent) == 1 then
                     __psycoop_pacify_enemy(ent)
+                elseif __psycoop_is_fighter(ent) ~= 1 then
+                    __psycoop_enemy_target_slot[k] = nil
                 else
                 local chosen_slot = -1
                 if remote_cnt == 0 then

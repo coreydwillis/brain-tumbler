@@ -85,6 +85,8 @@ Every player has a current **level code** (for example `CAMA` for the Whispering
 
 For each occupied level, the lowest-numbered connected player in that level becomes its **Area Host**. The Area Host is the "source of truth" for collectibles, breakable props, doors, switches, and NPCs and enemies in that level. Their `EntitySnapshot` updates go only to players in the same level to save bandwidth. If the Area Host leaves, authority moves to the next player automatically.
 
+The Area Host's game also shares out the attention of enemies and bosses, so they go for every player and not only for Raz. Campers and other story characters are left out of that: they keep their own paths and targets.
+
 ### Shared progression
 
 Even when players are in different minds, progression is merged across the whole lobby through `SavedProgression` deltas. This includes:
@@ -189,7 +191,7 @@ The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`brain-tumbl
 Brain Tumbler uses a **two-phase architecture**:
 
 - **Phase 1 (today):** inject into the retail game, as described above.
-- **Phase 2 (future):** run inside a recompiled game, with no injection needed. The recomp build comes from [our fork](https://github.com/coreydwillis/psychonauts-decomp/tree/recomp) of [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), and it's a single-player preview today.
+- **Phase 2 (future):** run inside a recompiled game, with no injection needed. The recomp build comes from [our fork](https://github.com/coreydwillis/psychonauts-decomp) of [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), and it's a single-player preview today.
 
 All game-specific calls go through an **engine adapter** layer (`src/adapter/`), so the sync, networking, and mod code don't care which phase they're running on. A header-only `DecompEngineAdapter` with its own tests is already in place for Phase 2. See [Technical Architecture](architecture.md) and the [Roadmap](roadmap.md).
 

@@ -111,6 +111,7 @@ For a move with one impact, remember the last state and play the effect when it 
 - **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.
 - Check that a game function exists before calling it: `if PausePlayerControls then`.
 - Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
+- Characters walk the way they face. Check `__psycoop_is_fighter(ent) == 1` before turning one or changing its target, or it leaves its path. `__psycoop_is_combat_enemy` only says that it reacts to hits, which campers do too.
 - Escape any player text you put into a script. Use the existing escaping helpers.
 - Keep each chunk well under 32,768 characters. A test checks this, because Microsoft's compiler and the game both have limits.
 - Don't undo something you didn't do. The game uses the same flags, so remember what you found and put that back. `__psycoop_set_controls_paused` is an example.
@@ -197,7 +198,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 The loopback tests request each registered map using a stand-in game. Use two real clients to check the story scripts and characters before signing off on a campaign playthrough.
 
-1. Pick different models. Enable **Profile > My Character in Cutscenes** on only one client. Host **Play Co-op** in an empty slot. Ready up and check that both see the opening movie and start at the Kids' Cabins with the normal starting inventory.
+1. Pick different models. Turn off **Profile > My Character in Cutscenes** on only one client. Host **Play Co-op** in an empty slot. Ready up and check that both see the opening movie and start at the Kids' Cabins with the normal starting inventory.
 2. Play through Basic Braining. Have the guest collect a figment and the host complete a goal. Check both journals, then check that each new PSI power works on both clients. In live player scenes, check the model on each screen and that control returns afterward.
 3. At a camp exit, let the guest leave first. They should return to the host. Then have the host move on while the guest finishes a scene. Check the guest follows, the next objective works and neither player is stuck behind a locked door.
 4. Save with **Save the Story**, quit both games and resume the same slot. Join late from the second computer. Check the area, objectives, inventory, powers and collected objects against the previous session.

@@ -1,6 +1,7 @@
 {
   "watch_paths": [
     "recomp/",
+    "fork/",
     "src/game/",
     "src/game_extra/",
     "src/lua/",
