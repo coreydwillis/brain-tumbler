@@ -12,7 +12,8 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 
 **Remove** takes the levels out again. The disc image is only read, and none of the game's own files are changed.
 
-- **Nothing is saved** while you play a leftover level, so your story stays as it was. Settings you change in the game may not stay. Close the game to go back to your story.
+- **Nothing is saved** while you play a leftover level, so your story stays as it was. If you use **Journal > Save**, the menu shows the new save until you close the game, but your old one is still there. Settings you change in the game may not stay. Close the game to go back to your story.
+- **Don't use Journal > Save on Windows in versions 2.1.1 to 2.1.3.** It erases the slot you pick (#283).
 - They work in single player, with the original game. The Recomp engine and multiplayer don't have them.
 - Your gameplay options and cheats work in them.
 
@@ -57,9 +58,9 @@ A new `.ppf` starts as a copy of a PC level's, which brings Raz's scripts, model
 
 The launcher puts `cut_level_<name>` first in `PSY_TWEAKS`. `PsyLauncherCutLevel` in [`tweaks.lua`](../shared/tweaks/tweaks.lua) then loads the level from the start menu.
 
-The game saves by itself when a level starts, which would replace the player's story. So the graphics library turns saving off first, and the level doesn't start if it can't:
+The game saves by itself when a level starts, which would replace the player's story. So the graphics library keeps saves from changing, and the level doesn't start if it can't:
 
-- **Windows:** `block_saves` in `d3d9_proxy.cpp` changes the game's save function to return at once.
+- **Windows:** `psysaves_win.h` replaces the file functions the game imports. Anything written to a save or profile goes to `NUL`, and those files can't be removed or renamed. The game's save function still runs, because the save menu clears the slot before calling it.
 - **Linux and macOS:** `psysaves.h` sends anything written to a save or profile to `/dev/null`, and saves can't be removed or renamed.
 
 ## The Disc
