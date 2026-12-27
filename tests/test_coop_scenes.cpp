@@ -657,6 +657,120 @@ void test_scripts() {
     )");
 }
 
+// Runs the combat scripts with a host, one other player and whatever `body` puts in the level.
+void run_combat(const std::string& body) {
+    // The shared script is Lua 4.0, where `in` takes a table. Only its enemy check is needed here.
+    std::string tweaks = kSharedTweaksLua;
+    const auto first = tweaks.find("function PsyCoopTweakIsBoss"), last = tweaks.find("function PsyCoopTweakHitEnemy");
+    REQUIRE(first < last && last != std::string::npos);
+    tweaks = tweaks.substr(first, last - first);
+    for (const std::string from : {" in {", " in e.modes do"}) {
+        const std::string to = from == " in {" ? " in ipairs {" : " in pairs(e.modes) do";
+        for (auto at = tweaks.find(from); at != std::string::npos; at = tweaks.find(from, at + to.size())) tweaks.replace(at, from.size(), to);
+    }
+    // What the combat scripts use from the passages between them
+    const std::string pack = kSharedLuaHelperChunk4a;
+    const auto animals = pack.find("function __psycoop_is_passive_animal"), end = pack.find("function __psycoop_wrap_ani");
+    const auto calm = pack.find("function __psycoop_pacify_enemy");
+    REQUIRE(animals < end && end < calm && calm != std::string::npos);
+
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+    luaL_requiref(L, LUA_TABLIBNAME, luaopen_table, 1);
+    lua_pop(L, 4);
+    for (const std::string& code : {std::string(R"(
+            strfind, strlower, strsub, floor, sqrt = string.find, string.lower, string.sub, math.floor, math.sqrt
+            function sin(d) return math.sin(math.rad(d)) end
+            function cos(d) return math.cos(math.rad(d)) end
+            function GetPosition(e) return e.x, 0, e.z end
+            function GetOrientation(e) return 0, e.ry, 0 end
+            function SetOrientation(e, x, y, z) e.ry = y end
+            function SetEntityAnimSpeedScale(e, scale) e.anim = scale end
+            function EntityHasSkeleton() return 1 end
+            function IsDead() return 0 end
+            function ForEachEntityInRadius(x, y, z, r, cb) for _, e in ipairs(near) do cb(e) end end
+            function __psycoop_tick_shared_tweaks() end
+            function __psycoop_clean_field(s) return s end
+            PsyCoopTweakPredators = {}
+            function add(name, kind, x, z, e)
+                e = e or {}
+                e.Name, e.Type, e.x, e.z, e.ry = name, kind, x, z, 0
+                table.insert(near, e)
+                return e
+            end
+            raz = {Name = "Dart", x = -300, z = 0}
+            guest = {Name = "PsyCoopPuppet_1", Type = "global.otherentities.Mover", x = 1500, z = 200}
+            Global, near = {player = raz}, {raz, guest}
+            __psycoop_level, __psycoop_puppets, __psycoop_puppet_names = "CAKC", {[1] = guest}, {}
+            __psycoop_puppet_last_x, __psycoop_puppet_last_y, __psycoop_puppet_last_z = {[1] = guest.x}, {[1] = 0}, {[1] = guest.z}
+        )"), tweaks, std::string(kSharedLuaHelperChunk4), pack.substr(animals, end - animals), pack.substr(calm),
+        std::string(kSharedLuaHelperChunk4b), std::string("__psycoop_set_area_host(1)"), body}) {
+        if (luaL_dostring(L, code.c_str()) != LUA_OK) {
+            std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
+            std::exit(1);
+        }
+    }
+    lua_close(L);
+}
+
+void test_story_characters() {
+    // Campers can be punched, but they aren't enemies. In the game they turn toward the next point of
+    // their path and walk the way they face, so turning them would make them follow a player (#317).
+    const std::string camper = R"(
+        punched = 0
+        home = {x = 0, z = 6000}
+        kid = add("Elton", "ca.characters.Elton", 0, 0, {target = home,
+            onNewMoveMelee = function() punched = punched + 1 end, onPsiBlast = function() end})
+        function walk(e, to)
+            local want = math.deg(math.atan(to.x - e.x, to.z - e.z))
+            local turn = (want - e.ry + 180) % 360 - 180
+            e.ry = e.ry + math.max(-5, math.min(5, turn))
+            e.x, e.z = e.x + 10 * sin(e.ry), e.z + 10 * cos(e.ry)
+        end
+        function run()
+            for i = 1, 900 do
+                if math.abs(kid.x - home.x) + math.abs(kid.z - home.z) < 100 then return 1 end
+                walk(kid, home)
+                __psycoop_tick_boss_combat()
+            end
+        end
+    )";
+    run_combat(camper + R"(
+        assert(run() == 1, "the camper went to " .. kid.x .. ", " .. kid.z)
+        assert(kid.target == home)
+        -- Hits on campers are still shared, and difficulty leaves them alone
+        local shared = 0
+        function __psycoop_queue_world_event(kind, level, name) if kind == "ED" and name == "Elton" then shared = shared + 1 end end
+        __psycoop_remote_event = 0
+        __psycoop_set_enemy_difficulty(100, 200, 200)
+        kid:onNewMoveMelee()
+        assert(punched == 1 and shared == 1 and not kid.anim)
+    )");
+    run_combat(camper + R"(
+        -- When enemies don't attack, campers still go where they were going
+        __psycoop_enemies_attack = 0
+        kid.stateName = "ChaseTheOthers"
+        assert(run() == 1 and kid.target == home and kid.stateName == "ChaseTheOthers")
+    )");
+    run_combat(R"(
+        -- Enemies and bosses still go for the nearest player, whoever that is
+        local hit = function() end
+        censor = add("Censor1", "global.enemies.Censor", 1200, 200, {rTarget = raz, onNewMoveMelee = hit})
+        boss = add("Dragon", "bv.characters.WrestlerDragon", 1200, 200, {rTarget = raz, maxHP = 10, HP = 10, takeDamage = hit})
+        fighter = add("Tendon", "ni.characters.AttackTendon", 1200, 200, {rTarget = raz, takeDamage = hit})
+        for i = 1, 60 do __psycoop_tick_boss_combat() end
+        for _, e in ipairs({censor, boss, fighter}) do assert(e.rTarget == guest and e.ry > 45, e.Name) end
+        assert(__psycoop_boss_hud_info == "Dragon|100|Player 1", __psycoop_boss_hud_info)
+        __psycoop_set_enemy_difficulty(100, 100, 150)
+        assert(censor.anim == 1.5 and boss.anim == 1.5 and fighter.anim == 1.5)
+        __psycoop_enemies_attack = 0
+        for i = 1, 60 do __psycoop_tick_boss_combat() end
+        for _, e in ipairs({censor, boss, fighter}) do assert(e.rTarget == nil, e.Name) end
+    )");
+}
+
 } // namespace
 
 int main() {
@@ -673,5 +787,6 @@ int main() {
     test_scene_and_teleports();
     test_many_story_changes();
     test_scripts();
+    test_story_characters();
     std::puts("test_coop_scenes passed");
 }

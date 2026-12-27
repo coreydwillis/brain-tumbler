@@ -1,18 +1,12 @@
 {
   "repos": [
     {
-      "repo": "DrDecki/psychonauts-decomp",
-      "branch": "main",
-      "pinned_sha": "ad296cac4cfb017714c0c8f47d76c0fd99f8c543",
-      "last_checked_utc": "2026-12-26T21:52:00Z"
-    },
-    {
       "repo": "coreydwillis/psychonauts-decomp",
-      "branch": "recomp",
+      "branch": "main",
       "pinned_sha": "f260343666668283ccb63cb636b5212f55a33d69",
       "last_checked_utc": "2026-12-27T15:59:05Z",
       "sync_recomp_pins": true
     }
   ],
-  "notes": "Run 'python3 scripts/sync_decomp.py --update-lock --update-recomp-pins' to pin the latest upstream commits."
+  "notes": "Run 'python3 scripts/sync_decomp.py --update-lock --update-recomp-pins' to pin the latest commit."
 }
