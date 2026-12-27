@@ -10,7 +10,7 @@ UDP loses packets, and the PsyNet relay drops anything over 400 packets a second
 
 - **Messages that must arrive**, such as chat, world events, sync tables and level changes, are numbered and resent until the other game confirms them. They arrive once and in order.
 - **Player and NPC positions** are sent once. A newer player position replaces one still waiting.
-- **Everything is bundled.** Up to 1,200 bytes of messages share one packet, 30 times a second. Over the relay, the host uses a 330-packet-per-second budget and takes turns between players when there isn't room. Players on 1.6.0 or older get plain packets. When the budget runs low, the host queues their control messages in order and skips position updates.
+- **Everything is bundled.** Up to 1,200 bytes of messages share one packet, 30 times a second. Over the relay, the host uses a 330-packet-per-second budget and takes turns between players when there isn't room. When the budget runs low, the host queues their control messages in order and skips position updates.
 - **A full queue ends the connection.** If the other game stops confirming messages, the host disconnects that player, and a guest connects again.
 
 Joining, leaving and kicking don't use the channel, because it doesn't exist yet or is about to close.
@@ -30,11 +30,19 @@ How it works:
 
 What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the new host can pick **Save the Story** in the `F2` menu to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
-## Working with Older Versions
+## Working with Other Versions
 
-A game says what it supports in one extra byte at the end of `Hello` and `Welcome`. Older versions ignore that byte and get plain packets, as before. Compatibility is kept from 1.5.0 on, so:
+Players can only play together when their games have the same `kProtocolVersion`, in `src/net/packet.h`. The host checks it when someone joins. A game with another version is refused and told who has to update.
 
-- Add a feature bit in `peer_channel.h` for anything an older game couldn't read.
+| Version | `kProtocolVersion` |
+| :--- | :--- |
+| 2.0.0 to 2.0.2 | 2 |
+| 2.0.3 | 3 |
+| 2.1.2 and 2.1.3 | 4 |
+
+[Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
+
+- A game says what it supports in one extra byte at the end of `Hello` and `Welcome`. Add a feature bit in `peer_channel.h` for anything the last release couldn't read.
 - Add new fields at the end of a message, and read them only if they are there.
 - Never change what an existing field means.
 

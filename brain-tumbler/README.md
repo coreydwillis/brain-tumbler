@@ -109,11 +109,13 @@ Yes. Multiplayer is built in. See [Play Online](#play-online).
 **Something isn't working.**
 Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
 
-## Apple Silicon Recomp Mode (macOS Preview)
+## Recomp (Preview for Apple Silicon and Linux)
 
-On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Display & Launch** lets you switch between:
-- **Native macOS App**: launches your installed macOS `Psychonauts.app` with Enhanced Graphics and multiplayer.
-- **Apple Silicon Recomp (Metal)**: compiles and runs a native `arm64` Metal build locally from your own Windows Steam or GOG `Psychonauts` folder (containing `Psychonauts.exe`).
+Recomp builds a native version of the game on your own computer, from your own Windows Steam or GOG copy. It's for single player. It has no sound yet, and it skips videos.
+
+To use it, open **Settings > Launch** and change **Runtime Engine**:
+- **Apple Silicon Macs (M1 and newer):** **Native macOS App** starts your installed `Psychonauts.app`. **Apple Silicon Recomp (Metal)** builds and starts a native `arm64` version.
+- **Linux:** **Native Linux** starts the store's Linux build. **Linux Recomp (Vulkan)** builds and starts the recompiled one.
 
 **Requirements & local paths:**
 - Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
@@ -121,7 +123,7 @@ On Apple Silicon Macs (M1 and newer), the **Engine** section at the top of **Dis
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
 - Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Caches/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
 - **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. When a launcher update brings a newer engine, the launcher tells you to rebuild.
-- Apple Silicon Recomp currently launches standalone (single-player) while multiplayer hooks for the recompiled engine are in progress.
+- Multiplayer needs the original game. [Issue 192](https://github.com/coreydwillis/brain-tumbler/issues/192) tracks multiplayer in Recomp.
 
 ## Documentation
 
