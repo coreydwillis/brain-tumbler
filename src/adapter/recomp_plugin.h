@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define RECOMP_PLUGIN_VERSION 1
+#define RECOMP_PLUGIN_VERSION 2
 
 /* A corner of a triangle, in pixels of the game's picture. */
 typedef struct { float x, y; uint8_t red, green, blue, alpha; } RecompCorner;
@@ -60,7 +60,11 @@ typedef struct {
 
     /* Files and videos, by the game's name for them. */
     int (*hides_file)(const char *name);    /* with 1, the game doesn't find it, but it can make a new one */
-    int (*keeps_file)(const char *name);    /* with 1, it stays as it is, and what the game writes to it is lost */
+    int (*keeps_file)(const char *name);    /* with 1, it stays as it is, and what the game writes to it is lost.
+                                             * If it isn't there, the game can't make it */
+    /* The game asks this before every save. Slots 1 to 5 are the player's, and it saves in 0 and 6 by itself.
+     * With 0, it leaves everything as it is. */
+    int (*can_save)(int slot);
 
     /* Input on its way to the game, to change in place. */
     void (*keyboard)(uint8_t down[256]);                                    /* 0x80 is down */
