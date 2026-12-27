@@ -4,9 +4,8 @@ import Foundation
 /// The version of the game that Single Player starts: the player's Psychonauts.app, which was made for
 /// Intel Macs, or Recomp, built on this Mac from the player's own Windows copy.
 enum RecompEngineKind: String, CaseIterable, Equatable, Hashable {
-    /// Saved as "native", its name up to 2.1.4
-    case original = "native"
-    case recomp = "recomp"
+    case original
+    case recomp
 
     /// Used until the player picks one
     static func recommended(appleSilicon: Bool) -> RecompEngineKind { appleSilicon ? .recomp : .original }
@@ -679,9 +678,9 @@ enum RecompBuilder {
             git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"
             git -C "$DECOMP_DIR" checkout -q --force FETCH_HEAD
 
-            # Files compiled on an older Mac can be for another processor. Builds before this check were all arm64.
+            # Files compiled on an older Mac can be for another processor
             ARCH_FILE="$DECOMP_DIR/build/brain-tumbler-arch"
-            if [ -d "$DECOMP_DIR/build" ] && [ "$(cat "$ARCH_FILE" 2>/dev/null || echo arm64)" != "$ARCH" ]; then
+            if [ -d "$DECOMP_DIR/build" ] && [ "$(cat "$ARCH_FILE" 2>/dev/null || true)" != "$ARCH" ]; then
                 rm -rf "$DECOMP_DIR/build" "$DECOMP_DIR/.venv"
             fi
             mkdir -p "$DECOMP_DIR/build"

@@ -33,8 +33,8 @@ final class RecompSetupTests: XCTestCase {
     func testDefaultVersion() {
         XCTAssertEqual(RecompEngineKind.recommended(appleSilicon: true), .recomp)
         XCTAssertEqual(RecompEngineKind.recommended(appleSilicon: false), .original)
-        // A choice saved by 2.1.4 or older stays
-        XCTAssertEqual(RecompEngineKind(rawValue: "native"), .original)
+        // 2.1.4 and older saved this for the original. Everyone starts with the recommended version once.
+        XCTAssertNil(RecompEngineKind(rawValue: "native"))
     }
 
     func testFindsInstallerInDownloads() throws {

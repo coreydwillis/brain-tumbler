@@ -38,7 +38,7 @@ mkdir -p "$support/BrainTumbler" "$support/Psychonauts"
 printf '{"game_dir": "%s"}\n' "$game" > "$support/BrainTumbler/config.json"
 
 # Single Player starts Recomp by default on Apple Silicon, and there's none here
-defaults write io.github.coreydwillis.brain-tumbler braintumbler.engineKind native
+defaults write io.github.coreydwillis.brain-tumbler braintumbler.engineKind original
 
 reports() { find "$work" "$support/BrainTumblerMultiplayer" -name fake-game.txt 2>/dev/null || true; }
 
