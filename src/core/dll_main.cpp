@@ -1556,6 +1556,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         psycoop::g_running.store(false, std::memory_order_release);
         // Per Windows loader-lock rules, never join threads or call FreeLibrary during ExitProcess (lpReserved != nullptr).
         if (lpReserved == nullptr) {
+            psycoop::stop_watching_for_crashes();
             if (psycoop::g_worker_thread.joinable()) {
                 psycoop::g_worker_thread.join();
             }
@@ -1563,7 +1564,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
                 FreeLibrary(psycoop::g_real_dinput8);
                 psycoop::g_real_dinput8 = nullptr;
             }
-            psycoop::stop_watching_for_crashes();
         }
     }
     return TRUE;
