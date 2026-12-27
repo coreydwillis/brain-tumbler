@@ -15,7 +15,7 @@ Versions up to 2.0.3 used the names of the older apps, Psychonauts Launcher and 
 
 ## "This Game Needs a Newer Version" or "The Host Has an Older Version"
 - Everyone in a game needs a matching version of Brain Tumbler. Whoever has the older one updates it, from the [releases page](https://github.com/coreydwillis/brain-tumbler/releases).
-- 2.0.3, the official version, and the 2.1 test versions can't play together. Pick one for the whole group.
+- 2.0.3 and older can't play with 2.1. Pick one for the whole group.
 - Rooms marked **OTHER VERSION** in the online and local lists can't be joined for the same reason.
 
 ## Public Online Lobbies Don't Load or Room Shows "Not Found"
