@@ -16,8 +16,8 @@ These are separate programs in `/app/lib/recomp-tools`, used to build the Recomp
 - **pefile 2024.8.26** (**MIT**) and **capstone 5.0.9** (**BSD-3-Clause**).
 
 ## GOG Unpacking Tools in the Mac App
-These are separate programs in `Contents/Resources/tools`, copied from [Homebrew](https://brew.sh) with the libraries they load. Their licenses don't apply to the launcher. `platforms/macos/install-gog-tools.sh` gets them.
+These are separate programs in `Contents/Resources/tools`, copied unchanged from [Homebrew](https://brew.sh) with the libraries they load, apart from where they look for those libraries. Their licenses don't apply to the launcher. The full texts are in `Contents/Resources/licenses`. `platforms/macos/install-gog-tools.sh` gets the tools.
 
 - **innoextract 1.9**: **zlib License**. [Source](https://github.com/dscharrer/innoextract/releases/tag/1.9).
-- **unar 1.10.8**: **LGPL-2.1-or-later**. [Source](https://github.com/MacPaw/XADMaster).
+- **unar 1.10.8** and the **Universal Detector 1.1** inside it: **LGPL-2.1-or-later**. Source: [unar](https://github.com/MacPaw/XADMaster/archive/refs/tags/v1.10.8.tar.gz), [Universal Detector](https://github.com/MacPaw/universal-detector/archive/refs/tags/1.1.tar.gz) and [how Homebrew builds them](https://github.com/Homebrew/homebrew-core/blob/HEAD/Formula/u/unar.rb).
 - **Boost** (**BSL-1.0**), **ICU** (**Unicode-3.0**), **XZ Utils' liblzma** (**0BSD**) and **Zstandard** (**BSD-3-Clause**).

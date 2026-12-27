@@ -18,6 +18,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/BrainTumbler" "$app/Contents/MacOS/BrainTumbler"
 lipo "$app/Contents/MacOS/BrainTumbler" -verify_arch arm64 x86_64
 cp ../../brain_tumbler/core/hosting-options.json "$app/Contents/Resources/"
+mkdir -p "$app/Contents/Resources/licenses"
+cp ../../LICENSE ../../THIRD_PARTY_NOTICES.md tool-licenses/*.txt "$app/Contents/Resources/licenses/"
 sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_VERSION@/$bundle_version/g" Info.plist.in > "$app/Contents/Info.plist"
 
 # Build universal (x86_64 + arm64) macOS runtime graphics enhancer dylib
