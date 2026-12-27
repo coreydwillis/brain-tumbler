@@ -972,12 +972,12 @@ bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
     const std::string name = local_name_;
     adapter.show_hud_message("[multiplayer] Your connection is back. Rejoining the game you were in...");
     adapter.play_sound_cue("MenuPopup");
-    // A story kept in a free slot since taking over is saved there once more as this ends, so nothing is lost
+    // The story in the free slot stays as it was last saved. What happened since isn't part of the group's game.
+    coop_save_slot_.clear();
     if (!start_client(back.ip, back.port, name)) {
         cleanup_to_main_menu(adapter, "[multiplayer] Lost connection to the host - returning to Main Menu", "AlertDefault");
         return true;
     }
-    coop_save_slot_.clear();
     client_joined_host_level_ = true;   // so this player goes to the host's level from wherever they are
     return true;
 }

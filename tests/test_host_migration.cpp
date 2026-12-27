@@ -299,6 +299,7 @@ void test_story_alone() {
     room.publish(1, "bAlone");
     for (int i = 0; i < 70; ++i) net.tick(room.game[1], 1.0f);   // the others stand still, so nobody answers
     REQUIRE(net.coop_save_slot() == "slot2" && CoopSaveStore::exists(room.saves(1), "slot2"));
+    room.publish(1, "bRightBeforeGoingBack");   // going back doesn't write to the slot again
     room.crashed[1] = false;
     WAIT_FOR(room, net.role() == NetworkRole::Client && net.is_connected());
     CoopSaveData kept;
