@@ -68,6 +68,7 @@ struct CoopConfig {
     bool regenerate_health = false;   // These four are the ones in core/shared_options.h
     bool unlimited_lives = false;
     bool unlimited_ammo = false;
+    bool original_meat_circus = false;
     bool fix_known_bugs = true;
     // The ini file or environment sets these three, so Free-Roam's peaceful defaults leave them alone
     bool enemies_attack_set = false;
@@ -199,6 +200,7 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "regenerate_health") cfg.regenerate_health = parse_bool_str(val, cfg.regenerate_health);
     else if (key == "unlimited_lives") cfg.unlimited_lives = parse_bool_str(val, cfg.unlimited_lives);
     else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
+    else if (key == "original_meat_circus") cfg.original_meat_circus = parse_bool_str(val, cfg.original_meat_circus);
     else if (key == "fix_known_bugs") cfg.fix_known_bugs = parse_bool_str(val, cfg.fix_known_bugs);
     else if (key == "wait_for_players") cfg.wait_for_players = parse_bool_str(val, cfg.wait_for_players);
     else if (key == "host_migration") cfg.host_migration = parse_bool_str(val, cfg.host_migration);
@@ -414,6 +416,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.
     if (const char* v = std::getenv("BRAIN_TUMBLER_REGENERATE_HEALTH")) cfg.regenerate_health = parse_bool_str(v, cfg.regenerate_health);
     if (const char* v = std::getenv("BRAIN_TUMBLER_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
     if (const char* v = std::getenv("BRAIN_TUMBLER_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_ORIGINAL_MEAT_CIRCUS")) cfg.original_meat_circus = parse_bool_str(v, cfg.original_meat_circus);
     if (const char* v = std::getenv("BRAIN_TUMBLER_FIX_KNOWN_BUGS")) cfg.fix_known_bugs = parse_bool_str(v, cfg.fix_known_bugs);
     if (const char* v = std::getenv("BRAIN_TUMBLER_WAIT_FOR_PLAYERS")) cfg.wait_for_players = parse_bool_str(v, cfg.wait_for_players);
     if (const char* v = std::getenv("BRAIN_TUMBLER_HOST_MIGRATION")) cfg.host_migration = parse_bool_str(v, cfg.host_migration);
