@@ -1,4 +1,4 @@
-name: Watch psychonauts-decomp Upstream
+name: Watch Our psychonauts-decomp Fork
 
 on:
   schedule:
@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check the psychonauts-decomp repos for updates
+      - name: Check our psychonauts-decomp fork for updates
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

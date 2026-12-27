@@ -34,7 +34,7 @@ ctest --test-dir build-win32 -C Release --output-on-failure
 
 ## Tracking `psychonauts-decomp`
 
-`scripts/sync_decomp.py` checks [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) and [our fork](https://github.com/coreydwillis/psychonauts-decomp) (both `main`) against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, animation/entity findings, and updates in `recomp/` and `fork/` (what our fork adds):
+`scripts/sync_decomp.py` checks `main` of [our psychonauts-decomp fork](https://github.com/coreydwillis/psychonauts-decomp) against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, animation/entity findings, and updates in `recomp/` and `fork/` (what our fork adds). The fork brings in [DrDecki's](https://github.com/DrDecki/psychonauts-decomp) new commits [by itself](https://github.com/coreydwillis/psychonauts-decomp/blob/main/docs/upstream-sync.md), so there is nothing to check there:
 
 ```bash
 # Check for updates without modifying the lockfile or launcher pins
@@ -49,4 +49,4 @@ python3 scripts/sync_decomp.py --check-recomp-pins
 
 If `recomp/` changed since the pinned commit, `--update-lock` requires `--update-recomp-pins` so the lockfile cannot advance ahead of the launcher pins.
 
-This also runs automatically every Monday via `.github/workflows/watch-decomp.yml` and opens a PR when new findings or `recomp/` changes land.
+This also runs automatically every Monday via `.github/workflows/watch-decomp.yml` and opens a PR when the fork has something new. The launcher only moves to a newer Recomp when that PR is merged.
