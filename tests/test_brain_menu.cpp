@@ -1440,13 +1440,13 @@ void test_options_and_help() {
 
         PSY_CHECK(p.list.items.size() == 10);
 
-        // Back to Profile, enable the personal cutscene choice, then Help
+        // Back to Profile, turn off the character in cutscenes, which starts on, then Help
         p.press(&OverlayKeySnapshot::escape);
         PSY_CHECK(p.list.title == "PROFILE" && p.list.selected_index == 2);
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.shortcuts[3] == "OFF");
-        p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[3] == "ON" && p.menu.choices().cutscene_character);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[3] == "OFF" && !p.menu.choices().cutscene_character);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 6 && p.list.items[2] == "Hotkeys");
@@ -1463,15 +1463,27 @@ void test_options_and_help() {
         // All of it is there next time
         Player p(cfg, 1, file, "127.0.0.1:9");
         const CoopConfig& c = p.menu.choices();
-        PSY_CHECK(c.cutscene_character && !c.show_radar && c.port == 28000 && c.relay_host == "psynet.example.com" && c.relay_port == 4000);
+        PSY_CHECK(!c.cutscene_character && !c.show_radar && c.port == 28000 && c.relay_host == "psynet.example.com" && c.relay_port == 4000);
         PSY_CHECK(c.ui_scale == 150 && p.menu.ui_scale() == 150);
         MenuChoices saved;
         PSY_CHECK(load_menu_choices(file, saved) && saved.relay_only);
         // Hosting and joining use the player's server and port
         p.open_advanced();
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.started.size() == 1 && p.started[0].port == 28000 && p.started[0].cutscene_character && !p.started[0].show_radar);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].port == 28000 && !p.started[0].cutscene_character && !p.started[0].show_radar);
     }
+    // 2.1.2 and 2.1.3 saved "off" without the player choosing it, so only an "off" from a later version counts
+    const auto with = [&](const std::string& lines, bool from_ini = true) {
+        std::ofstream(file) << "name = Lili\n" << lines;
+        CoopConfig start = cfg;
+        start.cutscene_character = from_ini;
+        Player p(start, 1, file);
+        PSY_CHECK(p.menu.choices().player_name == "Lili");
+        return p.menu.choices().cutscene_character;
+    };
+    PSY_CHECK(with("cutscene_character = 0\n") && with("cutscene_character = 1\n") && with(""));
+    PSY_CHECK(!with("cutscene_character = 0\ncutscene_character_chosen = 1\n") && with("cutscene_character = 1\ncutscene_character_chosen = 1\n"));
+    PSY_CHECK(!with("cutscene_character = 0\n", false) && with("cutscene_character = 1\n", false)); // off in brain-tumbler.ini
     set_relay_only(false);
     std::remove(file.c_str());
 }
