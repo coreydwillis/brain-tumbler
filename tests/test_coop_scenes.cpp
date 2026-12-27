@@ -506,6 +506,15 @@ void test_host_going_ahead() {
     REQUIRE(guest.game.level == "MMI1");
     run({&host, &guest}, 60, 0.2f);
     REQUIRE(guest.game.level == "CAJA");
+
+    // The game calls a night level by its day name. Leaving one must not turn it into the day level for the others.
+    host.net.broadcast_warp("CAMA_NIGHT", &host.game);
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA_NIGHT");
+    host.game.next_level = "BBA1";
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAMA_NIGHT" && guest.game.level == "CAMA_NIGHT");
 }
 
 void test_independent_travel() {

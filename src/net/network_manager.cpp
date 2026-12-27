@@ -1314,6 +1314,11 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     }
 }
 
+// Whether the game's own code for a level means the one that's loaded. A night level goes by its day code there.
+bool CoopNetworkManager::is_same_level(const std::string& code, const std::string& loaded) const {
+    return code == loaded || (!active_night_base_.empty() && code == active_night_base_ && loaded == active_night_level_);
+}
+
 std::string CoopNetworkManager::host_next_level() const {
     const auto next = session_.global_sync_table().get("nextLevel");
     return next && std::holds_alternative<std::string>(*next) ? std::get<std::string>(*next) : std::string{};
@@ -1330,7 +1335,7 @@ void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::stri
         }
         // Arriving clears it. So does staying: the load comes with the next frame, or the game ignored it.
         asked_level_sec_ += dt;
-        if (!is_safe_level_name(next) || is_intro_or_menu_level(next) || normalize_observed_level(next) == current_level ||
+        if (!is_safe_level_name(next) || is_intro_or_menu_level(next) || is_same_level(next, current_level) ||
             asked_level_sec_ >= 10.0f) next.clear();
         if (host_next_level() != next) session_.global_sync_table().set("nextLevel", next);
         return;
@@ -1340,7 +1345,7 @@ void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::stri
     std::string next = host_next_level();
     const bool there = next.empty();   // the host has arrived, or never said
     if (there) next = host_level;
-    if (!is_safe_level_name(next) || normalize_observed_level(next) == current_level) {
+    if (!is_safe_level_name(next) || is_same_level(next, current_level)) {
         told_next_level_.clear();
         told_next_after_scene_ = false;
         return;
@@ -1903,7 +1908,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         !story_waiting() && story_start() != StoryStart::Starting && session_.network_players()[0].connected &&
         host_has_gameplay_level && is_safe_level_name(host_lvl) && !current_level.empty() &&
         !is_intro_or_menu_level(current_level) && current_level != host_lvl &&
-        normalize_observed_level(host_next_level()) != current_level;   // the host is on its way here, so wait for it
+        !is_same_level(host_next_level(), current_level);   // the host is on its way here, so wait for it
     if (!away_from_story || !lua_ready || adapter.is_in_cutscene()) {
         follow_story_level_.clear();
         follow_story_sec_ = 1.0f;

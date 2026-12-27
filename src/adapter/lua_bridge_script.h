@@ -8564,7 +8564,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
                 arg[1] = target
             end
             -- The game draws one more frame before it loads. That frame tells the others where this player is going.
-            if type(arg[1]) == "string" then __psycoop_next_level = arg[1] end
+            if type(arg[1]) == "string" then __psycoop_next_level = strupper and strupper(arg[1]) or arg[1] end
             return __psycoop_call_exact(__psycoop_orig_load_level, arg)
         end
     end

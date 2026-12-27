@@ -562,6 +562,7 @@ private:
     void tick_next_level(EngineAdapter& adapter, const std::string& current_level, const std::string& host_level,
                          const std::string& host_name, float dt);
     std::string host_next_level() const;
+    bool is_same_level(const std::string& code, const std::string& loaded) const;
     void warp_and_track_level(EngineAdapter& adapter, const std::string& level_code);
     std::string normalize_observed_level(const std::string& raw_level);
 
