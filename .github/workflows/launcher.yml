@@ -67,6 +67,9 @@ jobs:
       - name: Check the controller proxy
         shell: pwsh
         run: ./scripts/test_xinput_proxy.ps1
+      - name: Check that a leftover level can't change saves
+        shell: pwsh
+        run: ./scripts/test_psysaves_win.ps1
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |
