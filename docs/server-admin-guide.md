@@ -53,4 +53,4 @@ When enabled on a Host:
 
 To run a room where the host doesn't play at all (no character, not counted in modes), use a **[Dedicated Server](dedicated-server.md)** instead. On a Linux machine with no monitor, `brain-tumbler-server` runs it on a virtual screen and takes host commands from a console.
 
-> **Why does this still run Psychonauts?** Psychonauts (2005) is a closed-source binary, so level geometry, physics, and Lua 4.0 scripts currently require a live game instance to host a world. A true headless server with no game window will be possible once the open-source decomp adapter (Issue #6) is ready.
+> **Why does this still run Psychonauts?** Psychonauts (2005) is a closed-source binary, so level geometry, physics, and Lua 4.0 scripts currently require a live game instance to host a world. A server that doesn't need the retail game open depends on [multiplayer in Recomp](https://github.com/coreydwillis/brain-tumbler/issues/192).

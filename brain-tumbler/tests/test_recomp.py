@@ -95,12 +95,12 @@ class RecompTests(unittest.TestCase):
             (include / "shaderc/shaderc.h").unlink()
             self.assertEqual(recomp.missing_tools(True, include_dir=include), ("shaderc",))
 
-            missing = ("clang", "clang++", "python venv", "unar", "libxi")
+            missing = ("pkg-config", "clang", "clang++", "python venv", "unar", "libxi", "libpulse")
             self.assertIsNone(recomp.install_command(missing))
             installed.add("pacman")
-            self.assertEqual(recomp.install_command(missing), "sudo pacman -S --needed clang python unarchiver libxi")
+            self.assertEqual(recomp.install_command(missing), "sudo pacman -S --needed pkgconf clang python unarchiver libxi libpulse")
             installed.add("apt-get")
-            self.assertEqual(recomp.install_command(missing), "sudo apt install clang python3-venv unar libxi-dev")
+            self.assertEqual(recomp.install_command(missing), "sudo apt install pkg-config clang python3-venv unar libxi-dev libpulse-dev")
 
     def test_flatpak_builds_with_its_own_tools(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

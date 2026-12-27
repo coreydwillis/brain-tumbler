@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 23, 2026
+Last updated: December 27, 2026
 
 This covers Brain Tumbler (the launcher and its multiplayer mod), its Discord integration, and the default PsyNet server run by this project's maintainer.
 
@@ -26,15 +26,15 @@ You can choose a different PsyNet server. This policy doesn't cover servers that
 
 ## Discord
 
-If the Discord desktop app is running while you play, Brain Tumbler gives it your game status: the mode, the world, how long you've been playing and, in an online room, the player count and the room's invite. The invite lets friends join. It never includes a room password or your IP address.
+If the Discord desktop app is running while you play, Brain Tumbler gives it your game status: the mode, the world, how long you've been playing and, in an online room, the player count and the room's invite. The invite lets friends join. It never includes your IP address. It includes the room's password only if you turn on **Invites Include Password**, which is off unless you change it.
 
 This goes to the Discord app on your computer, and Discord shows it under its own [Privacy Policy](https://discord.com/privacy). Brain Tumbler doesn't read your messages, friends or servers. It doesn't receive or store your Discord account details, and there's no Brain Tumbler bot.
 
-To turn it off, set `discord_presence = false` in `brain-tumbler.ini`, or turn off activity sharing in Discord's **Activity Privacy** settings.
+To turn it off, turn off **Show My Game in Discord** in the game's **Options**, or turn off activity sharing in Discord's **Activity Privacy** settings.
 
 ## GitHub
 
-Brain Tumbler contacts GitHub to look for updates and download them, find the default PsyNet server and get the blocked-name list. GitHub sees your IP address when they do, under its own [Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+Brain Tumbler contacts GitHub to look for updates and download them, find the default PsyNet server, get the blocked-name list and, if you build Recomp, download its source and build tools. GitHub sees your IP address when they do, under its own [Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Children
 

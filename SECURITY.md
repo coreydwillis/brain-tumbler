@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest release on `main` receives security, crash, and protocol fixes.
+Security, crash, and protocol fixes go into the newest version on the [releases page](https://github.com/coreydwillis/brain-tumbler/releases). Older versions don't get them.
 
 ## Reporting a Vulnerability
 
@@ -11,6 +11,6 @@ Please **do not** open a public GitHub issue for security vulnerabilities (such 
 Instead, please report them privately using **GitHub Security Advisories** (`Security` → `Advisories` → `Report a vulnerability` on `coreydwillis/brain-tumbler`).
 
 Include:
-- Affected version (such as `v1.7.0`) and OS (Linux / macOS / Windows)
+- Affected version (such as `2.0.3`) and OS (Linux / macOS / Windows)
 - Steps to reproduce or a minimal packet/config sample
 - Any relevant logs (`brain-tumbler.log`, `brain-tumbler-multiplayer.log`, `game.log`)

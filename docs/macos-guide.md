@@ -39,6 +39,6 @@ If you only have the Windows copy of *Psychonauts*, you can still play on macOS 
 2. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 
 ### Firewall & Online Crossplay
-- For internet play across different networks without port forwarding or a VPN, use the default **Online (PsyNet)** mode. It connects directly over P2P via libjuice/ICE and falls back to the encrypted PsyNet 2 relay automatically.
+- For internet play across different networks without port forwarding or a VPN, use the default **Online (PsyNet)** mode. It goes through the encrypted PsyNet 2 relay. To connect directly when possible, turn off **Keep My IP Private** in Options.
 - For **LAN / Direct IP** hosting, allow **UDP `27777`** (gameplay) and **UDP `27778`** (LAN discovery) in macOS Firewall, or connect over [Tailscale](https://tailscale.com) using the host's Tailscale IP or `PSY-...` Invite Code.
 - To connect to a self-hosted PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options, at the middle door.

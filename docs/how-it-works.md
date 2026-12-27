@@ -76,7 +76,7 @@ A few quirks matter here. The game's Lua is version 4.0 with `float` numbers and
 
 ### Independent levels
 
-Every player has a current **level code** (for example `CASA` for Whispering Rock, `MMI1` for the Milkman Conspiracy, `BVES` for Black Velvetopia). You only see puppets for players in the same level as you. Puppets are created when someone enters your level and removed when they leave.
+Every player has a current **level code** (for example `CAMA` for the Whispering Rock campgrounds, `MMI1` for the Milkman Conspiracy, `BVES` for Black Velvetopia). You only see puppets for players in the same level as you. Puppets are created when someone enters your level and removed when they leave.
 
 - Player positions and animations are sent at **30 Hz** and smoothly interpolated.
 - NPC and enemy movement in a shared level is sent at **10 Hz**.
@@ -108,17 +108,18 @@ Brain Tumbler uses a custom fixed-width, little-endian **UDP** protocol that wor
 | :--- | :--- |
 | UDP `27777` | Game traffic between players |
 | UDP `27778` | LAN discovery broadcasts (how lobbies show up on the same Wi-Fi) |
-| UDP `27779` | PsyNet relay server (`brain_tumbler_relay`) |
+| UDP `27779` | PsyNet server: room list and relay |
+| UDP `3478` | STUN, which tells a player their public address for direct online play |
 
 ### Ways to connect
 
 - **LAN:** the host broadcasts its lobby on `27778`, and the Join tab lists it automatically.
 - **Invite codes:** a `PSY-XXXX-XXXX-XXXX` code encodes the host's address and port. This works over LAN, Tailscale, ZeroTier, or a forwarded port.
-- **PsyNet relay:** a small dedicated server (`brain_tumbler_relay`) that anyone can [self-host](https://github.com/coreydwillis/psynet-server). It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `braintumbler://` links), and a public server browser.
+- **PsyNet:** a small server that anyone can [host](https://github.com/coreydwillis/psynet-server). Brain Tumbler uses a community one by default. It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `braintumbler://` links), and a public server browser.
 
 ### Direct or relayed
 
-An online game starts on the encrypted relay, so it works at once. The players' games then look for a direct path using ICE (libjuice). If they find one, traffic moves to it. If it stops working, traffic returns to the relay.
+An online game starts on the encrypted relay, so it works at once. It stays there while **Keep My IP Private** is on, which is the default. With it off, the players' games look for a direct path using ICE (libjuice). If they find one, traffic moves to it. If it stops working, traffic returns to the relay.
 
 ### Security
 
@@ -160,7 +161,7 @@ The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by Brain T
 - **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
 - **Windows:** a double-buffered, layered Win32 GDI overlay window.
 
-The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `brain-tumbler.ini`. Both overlays lay the HUD out for a 1280x720 screen and draw it scaled to the real one (the OpenGL one through its projection, the Windows one through a GDI world transform), times the **UI Scale** setting ([In-Game Menu](in-game-menu.md#ui-size)). The size comes from `src/ui/ui_scale.h`. While chat, a menu or the emote wheel is open, your character stays still.
+The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. The starting values of settings such as `show_radar` and `compact_hud` come from `brain-tumbler.ini`, and changes made in the menu are kept in [`in-game-menu.ini`](in-game-menu.md#saved-choices). Both overlays lay the HUD out for a 1280x720 screen and draw it scaled to the real one (the OpenGL one through its projection, the Windows one through a GDI world transform), times the **UI Scale** setting ([In-Game Menu](in-game-menu.md#ui-size)). The size comes from `src/ui/ui_scale.h`. While chat, a menu or the emote wheel is open, your character stays still.
 
 ## Starters and Packaging
 
@@ -188,7 +189,7 @@ The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`brain-tumbl
 Brain Tumbler uses a **two-phase architecture**:
 
 - **Phase 1 (today):** inject into the retail game, as described above.
-- **Phase 2 (future):** link directly into [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), the community decompilation, once it builds a playable game. That would mean native 64-bit builds with no injection needed.
+- **Phase 2 (future):** run inside a recompiled game, with no injection needed. The recomp build comes from [our fork](https://github.com/coreydwillis/psychonauts-decomp/tree/recomp) of [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), and it's a single-player preview today.
 
 All game-specific calls go through an **engine adapter** layer (`src/adapter/`), so the sync, networking, and mod code don't care which phase they're running on. A header-only `DecompEngineAdapter` with its own tests is already in place for Phase 2. See [Technical Architecture](architecture.md) and the [Roadmap](roadmap.md).
 

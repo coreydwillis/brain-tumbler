@@ -35,7 +35,7 @@ Brain Tumbler's [Hosting tab](hosting-setups.md) has these too. In the game, eve
 | Lobby Password | Host > Password |
 | UDP Port | Options > Game Port |
 | Room Code, Random Code | Host > Room Code. It gets a new code each time unless you set one |
-| Copy Invite | In a game: the quick menu's Show Room Code, or `/invite` |
+| Copy Invite | In a game: Invite Friends in the `F2` menu, or `/invite` |
 | Co-op Save Slot | Host > Play Co-op, or Host > Advanced > Save Slot |
 | Unlock All 8 PSI Powers, Key Items, Free-Roam Override, Story Intro | Host > Rules |
 | Hub Warp Portals | Comes with Unlock All 48 Areas, and `/townportal` in a game |

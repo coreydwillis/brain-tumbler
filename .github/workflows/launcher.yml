@@ -67,6 +67,9 @@ jobs:
       - name: Check the controller proxy
         shell: pwsh
         run: ./scripts/test_xinput_proxy.ps1
+      - name: Check that a leftover level can't change saves
+        shell: pwsh
+        run: ./scripts/test_psysaves_win.ps1
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |
@@ -244,7 +247,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: coreydwillis/psychonauts-decomp
-          ref: 52dd4253137e8fc323c10a4b9f38b8fbbb88696e
+          ref: f260343666668283ccb63cb636b5212f55a33d69
           sparse-checkout: src/lua
           path: brain-tumbler/decomp
       - name: Run the gameplay script in Lua 4.0

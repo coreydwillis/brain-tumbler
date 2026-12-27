@@ -1,13 +1,13 @@
 # Brain Tumbler Documentation
 
-The guides are split into two groups. **Player guides** are for anyone who wants to install Brain Tumbler and play. **Under the hood** is for modders, server hosts, and anyone curious about how it works.
+These guides describe the newest version, including test versions. The guides are split into two groups. **Player guides** are for anyone who wants to install Brain Tumbler and play. **Under the hood** is for modders, server hosts, and anyone curious about how it works.
 
 ## Player Guides
 
 Start here if you just want to play.
 
 - [Getting Started](getting-started.md): install Brain Tumbler, host a game, and join your friends.
-- [In-Game Menu](in-game-menu.md): host, join, and change settings from the main menu with the brain. An early version.
+- [In-Game Menu](in-game-menu.md): host, join, and change settings from the main menu with the brain.
 - [Hosting Setups](hosting-setups.md): host from Brain Tumbler, and import or export the settings as a JSON file.
 - [Cut Content](cut-content.md): play leftover levels from your own PS2 disc.
 - [Launcher Options and Where They Live in the Game](launcher-to-game.md): where each setting from the old launcher window went.
@@ -22,8 +22,8 @@ For the technically curious, modders, and server hosts.
 
 - **[How Brain Tumbler Works](how-it-works.md): the best place to start.** How Brain Tumbler hooks into the game, syncs players, and connects over the internet.
 - [Multiplayer Architecture](multiplayer.md): independent levels, Area Host authority, shared progression, and sync tables.
-- [Game Networking](networking.md): how messages are delivered, working with older versions, and what the host checks.
-- [Technical Architecture](architecture.md): code layers and the two-phase plan for native decomp support.
+- [Game Networking](networking.md): how messages are delivered, which versions can play together, and what the host checks.
+- [Technical Architecture](architecture.md): code layers, and the plan for running on the recompiled game.
 - [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
 - [Psychonauts File Formats](game-files.md): how the game stores scripts, models, textures, animations and sounds, how portraits are made, and [searchable lists](game-reference/) of what's in the game.
 - [Host a PsyNet 2 Server](psynet-2.md): use your own server, and how online connections work. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server).
