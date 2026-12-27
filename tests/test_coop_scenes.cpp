@@ -352,7 +352,7 @@ void test_campaign_party() {
     {
         Player host, guest;
         host.net.configure_coop_options(true, false, "slot1", dir.string());
-        guest.net.configure_cutscene_character(true);
+        host.net.configure_cutscene_character(false); // on unless a player turns it off
         REQUIRE(host.net.start_host(0, "Raz"));
         run({&host}, 4);
         REQUIRE(guest.joins(host, "Lili"));

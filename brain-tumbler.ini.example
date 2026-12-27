@@ -33,8 +33,8 @@ skip_intro = true
 
 ; Play story scenes for the group. This does not affect level travel.
 keep_cutscenes = true
-; Show your chosen character in live scenes that use the player.
-cutscene_character = false
+; Show your chosen character in live scenes that use the player. false shows Raz.
+cutscene_character = true
 
 ; Starting level when skip_intro = true (CAMA = Whispering Rock Campground, CASA = Sasha's Lab, CAGP = GPC & Wilderness, MMI1 = Milkman, BVES = Black Velvetopia)
 start_level = CAMA
