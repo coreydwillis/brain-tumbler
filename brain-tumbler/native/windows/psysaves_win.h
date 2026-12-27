@@ -5,6 +5,9 @@
  *
  * psysaves_switch ends that when the player goes back to the start menu.
  *
+ * Multiplayer uses it too, only for the autosaves: it defines PSYSAVES_IS_SAVE(path) to say which files are kept.
+ * As on the other systems, a slot without a story then refuses to be written.
+ *
  * The game's own functions run as usual. Only its imports of the file functions are replaced.
  */
 #ifndef PSYSAVES_WIN_H
@@ -45,12 +48,41 @@ static bool psysaves_contains(const char *text, const char *lowercase) {
 }
 
 static bool psysaves_is_save(const char *path) {
+#ifdef PSYSAVES_IS_SAVE
+    return psysaves_blocked && PSYSAVES_IS_SAVE(path);
+#else
     return path && psysaves_blocked && (psysaves_contains(path, "savedgame") || psysaves_contains(path, "profiles\\") ||
                     psysaves_contains(path, "profiles/"));
+#endif
 }
 
 static bool psysaves_exists(const char *path) {
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+/* True for a kept save without a story, only in multiplayer. The profile is still written there, and would list a
+ * save that isn't in the slot. The game fills unused slots with zeros. */
+static bool psysaves_refused(const char *path) {
+#ifdef PSYSAVES_IS_SAVE
+    if (!psysaves_is_save(path)) return false;
+    char start[64];
+    DWORD size = 0;
+    HANDLE file = psysaves_next_create(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError(); /* after any other error, it may hold a story */
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    }
+    BOOL read = ReadFile(file, start, sizeof(start), &size, nullptr);
+    CloseHandle(file);
+    if (!read) return false;
+    for (DWORD i = 0; i < size; i++) {
+        if (start[i]) return false;
+    }
+    return true;
+#else
+    (void)path;
+    return false;
+#endif
 }
 
 static bool psysaves_mode_writes(const char *mode) {
@@ -74,6 +106,10 @@ static HANDLE WINAPI psysaves_create(
         SetLastError(ERROR_FILE_EXISTS);
         return INVALID_HANDLE_VALUE;
     }
+    if (psysaves_refused(path)) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return INVALID_HANDLE_VALUE;
+    }
     HANDLE file = psysaves_next_create(
         "NUL", access & (GENERIC_READ | GENERIC_WRITE), FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr
     );
@@ -90,10 +126,15 @@ static BOOL WINAPI psysaves_delete(LPCSTR path) {
 }
 
 static FILE *__cdecl psysaves_fopen(const char *path, const char *mode) {
+    if (psysaves_mode_writes(mode) && psysaves_refused(path)) return nullptr;
     return psysaves_next_fopen(psysaves_mode_writes(mode) && psysaves_is_save(path) ? "NUL" : path, mode);
 }
 
 static FILE *__cdecl psysaves_freopen(const char *path, const char *mode, FILE *file) {
+    if (psysaves_mode_writes(mode) && psysaves_refused(path)) {
+        if (file) fclose(file); /* freopen closes it also when it fails */
+        return nullptr;
+    }
     return psysaves_next_freopen(psysaves_mode_writes(mode) && psysaves_is_save(path) ? "NUL" : path, mode, file);
 }
 

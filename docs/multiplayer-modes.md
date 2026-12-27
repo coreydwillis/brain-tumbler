@@ -7,7 +7,7 @@
 Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)
-**Host a Game > Play Co-op** starts or resumes one shared story. The host leads the group between areas. Explore the current area together, collect items and unlock PSI powers as you play. Everyone shares story flags, goals, inventory pickups, collectibles and powers, including players who join later.
+**Host a Game > Play Co-op** starts or resumes one shared story. The host leads the group between areas. When the host leaves, the others see where it's going, and follow once it's there and their own scene has ended. Explore the current area together, collect items and unlock PSI powers as you play. Everyone shares story flags, goals, inventory pickups, collectibles and powers, including players who join later.
 
 - **Moving between areas:** Take the normal exits. If a guest is still in another area after a short wait, their game loads the host's area. A guest watching a scene finishes it first. If the group takes different exits, the host's destination wins. Use **Go to a Teammate** to meet up within the area.
 - **Independent travel:** Pick **Free-Roam Hangout** to explore different levels. The advanced Free-Roam Override and dedicated servers also allow independent travel.
@@ -34,7 +34,8 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Changing modes:** Switching away from Co-op saves the story in its current slot and disconnects that slot from the session. To continue with earned powers, return to the brain and pick the slot under **Play Co-op**. A live switch back from a party mode keeps that session's unlocks.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
-- **Save in the game's own pause menu** is for single player. It doesn't save the co-op story.
+- **Save in the game's own pause menu is off in a room.** It would put the room's game in one of your single player slots. If you choose it, a message says why and nothing is saved. Loading still works. Save works again once you're back in the start menu.
+- **Your single player saves stay as they are.** Multiplayer never writes to the autosave, or to the save that the game makes before its point of no return. The settings you change in the game are still saved.
 - **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.save` until you erase that slot again. To get it back, rename it to `slot1.save`.
 - A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it.
 
@@ -49,7 +50,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
-- The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
+- The **Psychic Radar** at the left edge automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**. Everyone hears it when only one Hider is left.
 - **Censors:** turn on **Seekers Look Like Censors** (`hide_censors`) and everyone who seeks turns into a Censor until the round ends. With caught Hiders joining the Seekers and a 5-second countdown, it's a growing swarm with hardly any hiding.
 
@@ -346,9 +347,10 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Emote Wheel (`B`):** Point the mouse at Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG and click. You can also use the arrow keys or `WASD`, then `Enter` or `Space`. Right-click, `Esc`, or `B` closes it. Your character and camera stay still while it's open. **Emotes** in the `F2` menu opens it too. Each character uses its own animations and voice lines, listed in `src/mods/emote_tables.h`.
-- **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus the game's own `PalmBombFX` shockwave when a slam lands and `Global.Effects.RazDamageFX` hit sparks.
+- **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus the game's own effects: `PalmBombFX` and the spreading wave when a slam lands, from a jump or from the levitation ball, `PalmBombSuperFX` for a charged one, `MeleeCraneFX` on the third hit, and `RazDamageFX` sparks when hit. They play once at full length and then end. You see them within 60 meters.
 - **Thought Bubble & Levitation:** One burst per double jump (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball, Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
-- **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and auras for Telekinesis & Clairvoyance.
+- **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionBombFX` for the Confusion cloud (about 4 meters in front of the player, because where the grenade lands isn't shared), `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and auras for Telekinesis & Clairvoyance.
+- **Knocked Out, Revived & Climbing:** `RazPreDeathFX` when a player is knocked out, a glow while a teammate is downed and when they're revived, `RazRespawnFX` when they come back, and the level's own dust when they pull themselves up a ledge.
 - **Cobweb Duster & Held Items:** Shown on all 100 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 

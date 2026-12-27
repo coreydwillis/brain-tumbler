@@ -570,6 +570,14 @@ int main(void) {
     expect_switches("going in", 1, 1);
     scenario("saving back on", "unlimited_lives", DOOR_BEFORE, "expect(not PsyLauncherSavesBlocked and doors == 1, 'on, then the door')\n");
     expect_switches("coming back", 2, 0);
+    /* A new level clears Lua, and its script can be late */
+    g_psy_saves_blocked = 1;
+    scenario("saving stays off while a level starts", "unlimited_lives", DOOR_GAME "Global.levelScript = nil\n",
+             "expect(PsyLauncherSavesBlocked and getn(log) == 0, 'nothing happens yet')\n");
+    expect_switches("a level without its script", 2, 1);
+    scenario("an error in the museum", "unlimited_lives", DOOR_GAME "works = GetCurrentLevelName GetCurrentLevelName = nil\n",
+             "expect(PsyLauncherSavesBlocked and doors == 0, 'saving stays off') GetCurrentLevelName = works\n");
+    expect_switches("leaving it after an error", 3, 0);
     /* After a visit that Brain Tumbler started, the start menu gets the door too */
     visit();
     g_psy_level_reached = 1;

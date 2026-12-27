@@ -3,6 +3,11 @@
  * one runs, anything the game writes to a save goes to /dev/null, and saves can't be removed or renamed.
  * psysaves_switch ends that when the player goes back to the start menu.
  * Everything else goes straight to the system.
+ *
+ * Multiplayer uses it too, only for the autosaves: it defines PSYSAVES_IS_SAVE(path) to say which files are kept.
+ * The profile is still written then, and it lists the slots in use. So a slot without a story refuses to be written
+ * instead, or the profile would list a save that isn't there.
+ * PSYSAVES_OWN_OPEN leaves out open(), for a library that already has one.
  */
 #ifndef PSYSAVES_H
 #define PSYSAVES_H
@@ -18,6 +23,8 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#ifndef PSYSAVES_IS_SAVE
+
 /* 1 while saves are blocked, 0 when they aren't, and -1 before that's known. */
 static volatile int psysaves_state = -1;
 
@@ -31,6 +38,12 @@ static int psysaves_blocked(void) {
     return psysaves_state;
 }
 
+/* Profiles can't change either, so the game may think that it saved. */
+static int psysaves_refused(const char *path) {
+    (void)path;
+    return 0;
+}
+
 /* Turns saving off or back on while the game runs. */
 static void psysaves_switch(int blocked) {
     psysaves_state = blocked;
@@ -41,6 +54,14 @@ static int psysaves_is_save(const char *path) {
     return path && psysaves_blocked() &&
            (strcasestr(path, "SavedGame") || strcasestr(path, "Profiles/") || strcasestr(path, "Profiles\\"));
 }
+
+#else
+
+static int psysaves_is_save(const char *path) {
+    return PSYSAVES_IS_SAVE(path);
+}
+
+#endif
 
 static const char *psysaves_path(const char *path, int writing) {
     return writing && psysaves_is_save(path) ? "/dev/null" : path;
@@ -69,7 +90,9 @@ static int psysaves_flags_write(int flags) {
 
 FILE *psysaves_fopen(const char *path, const char *mode) __asm__("fopen");
 FILE *psysaves_fopen64(const char *path, const char *mode) __asm__("fopen64");
+#ifndef PSYSAVES_OWN_OPEN
 int psysaves_open(const char *path, int flags, ...) __asm__("open");
+#endif
 int psysaves_open64(const char *path, int flags, ...) __asm__("open64");
 int psysaves_creat(const char *path, mode_t mode) __asm__("creat");
 int psysaves_unlink(const char *path) __asm__("unlink");
@@ -84,9 +107,38 @@ typedef int (*psysaves_creat_fn)(const char *, mode_t);
 typedef int (*psysaves_path_fn)(const char *);
 typedef int (*psysaves_rename_fn)(const char *, const char *);
 
+#ifdef PSYSAVES_IS_SAVE
+
+/* True for a kept save without a story. The game fills unused slots with zeros. */
+static int psysaves_refused(const char *path) {
+    PSYSAVES_NEXT(psysaves_fopen_fn, fopen);
+    char start[64];
+    size_t size = 0, i;
+    FILE *file;
+    if (!psysaves_is_save(path)) return 0;
+    file = next(path, "rb");
+    if (file) {
+        int failed;
+        size = fread(start, 1, sizeof(start), file);
+        failed = ferror(file);
+        fclose(file);
+        if (failed) return 0;
+    } else if (errno != ENOENT) {
+        return 0; /* it may hold a story */
+    }
+    for (i = 0; i < size; i++) {
+        if (start[i]) return 0;
+    }
+    errno = EACCES;
+    return 1;
+}
+
+#endif
+
 #define PSYSAVES_FOPEN(name) \
     FILE *PSYSAVES_NAME(name)(const char *path, const char *mode) { \
         PSYSAVES_NEXT(psysaves_fopen_fn, name); \
+        if (psysaves_mode_writes(mode) && psysaves_refused(path)) return NULL; \
         return next(psysaves_path(path, psysaves_mode_writes(mode)), mode); \
     }
 
@@ -100,6 +152,7 @@ typedef int (*psysaves_rename_fn)(const char *, const char *);
             mode = va_arg(args, int); \
             va_end(args); \
         } \
+        if (psysaves_flags_write(flags) && psysaves_refused(path)) return -1; \
         /* O_EXCL would refuse /dev/null, which already exists. */ \
         if (psysaves_flags_write(flags) && psysaves_is_save(path)) \
             return next("/dev/null", flags & ~(O_CREAT | O_EXCL | O_TRUNC)); \
@@ -117,7 +170,9 @@ typedef int (*psysaves_rename_fn)(const char *, const char *);
     }
 
 PSYSAVES_FOPEN(fopen)
+#ifndef PSYSAVES_OWN_OPEN
 PSYSAVES_OPEN(open)
+#endif
 PSYSAVES_PATH(unlink)
 PSYSAVES_PATH(remove)
 #ifndef __APPLE__
@@ -127,6 +182,7 @@ PSYSAVES_OPEN(open64)
 
 int PSYSAVES_NAME(creat)(const char *path, mode_t mode) {
     PSYSAVES_NEXT(psysaves_creat_fn, creat);
+    if (psysaves_refused(path)) return -1;
     return next(psysaves_path(path, 1), mode);
 }
 

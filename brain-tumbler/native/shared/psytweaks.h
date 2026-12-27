@@ -115,7 +115,10 @@ static int psytweaks_switch_saves(const PsyLua *lua, void *L) {
 /* Loads the museum's script, and lets it add the door when the start menu should have one. */
 static int psytweaks_load_museum(const PsyLua *lua, void *L) {
     int rc = 0;
-    if (psytweaks_museum_door()) rc = lua->dostring(L, "PsyMuseumHasDoor = 1");
+    if (psytweaks_museum_door()) {
+        /* A new level clears Lua. Saving that's off stays off until the script knows where the player is. */
+        rc = lua->dostring(L, g_psy_saves_blocked ? "PsyMuseumHasDoor = 1 PsyMuseumBlockSaves = 1" : "PsyMuseumHasDoor = 1");
+    }
     return rc == 0 ? lua->dostring(L, PSY_MUSEUM_LUA) : rc;
 }
 
@@ -142,7 +145,15 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door())) rc = psytweaks_load_museum(lua, L);
     }
     if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
-    if (rc == 0) rc = psytweaks_switch_saves(lua, L);
+    lua->settop(L, top);
+    if (rc == 0) {
+        rc = psytweaks_switch_saves(lua, L);
+    } else if (psytweaks_museum_door() && psytweaks_has(lua, L, "PsyMuseumTick")) {
+        /* The library stops running the script after an error. In the museum, that would leave saving off for the
+         * player's own story too, so there it goes on until saving is back. */
+        psytweaks_switch_saves(lua, L);
+        if (g_psy_saves_blocked) rc = 0;
+    }
     lua->settop(L, top);
     if (rc == 0 && psytweaks_cut_level()) {
         if (!g_psy_level_reached && psytweaks_has(lua, L, "PsyLauncherReached")) {

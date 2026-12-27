@@ -33,7 +33,9 @@ Some of the museum is hidden: three displays, and ways into Gravity Cube, Combat
 
 The door is on the start menu when the launcher's graphics library is loaded and at least one gameplay option or fix is on, as they are from the start. It's also there after a visit that Brain Tumbler started. Multiplayer doesn't have it.
 
-`PsyMuseumAddMenuDoor` in `museum.lua` adds the door. When Raz jumps in, the script sets `PsyMuseumBlockSaves`, and `psytweaks.h` tells the library to turn saving off. Only then does the lodge load, because the game saves by itself when a level starts. The museum's game has the same mark as a leftover level's, `Global.saved.Global.PsyLauncherVisit`. Without the mark, the level is the player's own story, and saving goes back on.
+`PsyMuseumAddMenuDoor` in `museum.lua` adds the door. When Raz jumps in, the script sets `PsyMuseumBlockSaves`, and `psytweaks.h` tells the library to turn saving off. Only then does the lodge load, because the game saves by itself when a level starts. The museum's game has the same mark as a leftover level's, `Global.saved.Global.PsyLauncherVisit`. Without the mark, the level is the player's own story, and saving goes back on. While a level is still loading, saving stays as it was. If the script stops with an error in the museum, it's tried again until saving is back on.
+
+A multiplayer room protects saves [in its own way](developer-guide.md#how-one-frame-runs), so neither turns the other's protection off.
 
 On Windows, the file functions in `psysaves_win.h` are replaced when the game starts, and pass everything on until saving is turned off. If they can't be replaced, there's no door.
 

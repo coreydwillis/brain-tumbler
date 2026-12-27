@@ -12,9 +12,14 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
+#include "core/crash_note.h"
+#include "core/frame_stack.h"
+#include "core/log_tag.h"
 #include "core/session_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
@@ -78,6 +83,7 @@ std::string resolve_win_path(const char* filename) {
 }
 
 std::string g_win_log_role = "standby";
+std::atomic<DWORD> g_main_thread_id{0};
 
 void init_win_log_files(const std::string& role) {
     g_win_log_role = (role == "host" || role == "client") ? role : "standby";
@@ -86,7 +92,7 @@ void init_win_log_files(const std::string& role) {
     }
     std::ofstream combined(resolve_win_path("brain-tumbler.log"), std::ios::app);
     if (combined.is_open()) {
-        combined << "\n--- multiplayer session (" << g_win_log_role << ") ---\n";
+        combined << "\n--- multiplayer session (" << g_win_log_role << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
     }
 }
 
@@ -101,62 +107,149 @@ void write_win_log(const std::string& msg) {
     {
         std::ofstream out(resolve_win_path("brain-tumbler.log"), std::ios::app);
         if (out.is_open()) {
-            out << "[" << g_win_log_role << "] " << msg << "\n";
+            out << log_tag().text(g_win_log_role, std::time(nullptr)) << msg << "\n";
         }
     }
 }
 
 LPTOP_LEVEL_EXCEPTION_FILTER g_prev_exception_filter = nullptr;
+PVOID g_first_exception_handler = nullptr;
+bool g_watching_for_crashes = false;
+CrashNote g_crash_note;
+char g_crash_log_paths[2][MAX_PATH] = {};
 
+// Lets one thread at a time write a crash line. Another waits its turn, but not for long: the first may be stuck.
+// A crash while writing one gets none of its own.
+class CrashTurn {
+public:
+    CrashTurn() {
+        const DWORD me = GetCurrentThreadId();
+        for (int tries = 0; tries < 200; ++tries) {
+            DWORD owner = 0;
+            if (owner_.compare_exchange_strong(owner, me)) {
+                mine_ = true;
+                return;
+            }
+            if (owner == me) return;
+            Sleep(5);
+        }
+    }
+    ~CrashTurn() {
+        if (mine_) owner_.store(0);
+    }
+    CrashTurn(const CrashTurn&) = delete;
+    CrashTurn& operator=(const CrashTurn&) = delete;
+    explicit operator bool() const { return mine_; }
+
+private:
+    static inline std::atomic<DWORD> owner_{0};
+    bool mine_ = false;
+};
+
+// Writes where the game stopped. The memory it used may be damaged, so this asks for none.
+// `what` says whether the game may still recover.
+void write_crash_line(const EXCEPTION_POINTERS* ep, const char* what) {
+    static char line[1600];   // only used in a CrashTurn
+    std::size_t n = 0;
+    const auto add = [&n](const char* format, auto... values) {
+        const int wrote = std::snprintf(line + n, sizeof(line) - n, format, values...);
+        if (wrote > 0) n = std::min(n + static_cast<std::size_t>(wrote), sizeof(line) - 1);
+    };
+    const auto addr = reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
+    char mod_name[MAX_PATH] = "unknown";
+    std::uintptr_t mod_base = 0;
+    HMODULE hm = nullptr;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(addr), &hm) && hm) {
+        mod_base = reinterpret_cast<std::uintptr_t>(hm);
+        GetModuleFileNameA(hm, mod_name, MAX_PATH);
+    }
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    add("[%02u:%02u:%02u] [multiplayer] CRASH %s exception=0x%lx addr=0x%zx mod=%s offset=0x%zx",
+        static_cast<unsigned>(now.wHour), static_cast<unsigned>(now.wMinute), static_cast<unsigned>(now.wSecond),
+        what, static_cast<unsigned long>(ep->ExceptionRecord->ExceptionCode), static_cast<std::size_t>(addr), mod_name,
+        static_cast<std::size_t>(mod_base ? addr - mod_base : 0));
+    if (ep->ExceptionRecord->NumberParameters >= 2) {
+        add(" rw=%zx fault_va=0x%zx", static_cast<std::size_t>(ep->ExceptionRecord->ExceptionInformation[0]),
+            static_cast<std::size_t>(ep->ExceptionRecord->ExceptionInformation[1]));
+    }
+    // The game's thread writes the note, so only that thread can read it safely
+    if (GetCurrentThreadId() == g_main_thread_id.load(std::memory_order_acquire)) {
+        add(" level=%s %s=[%s]", *g_crash_note.level() ? g_crash_note.level() : "none",
+            g_crash_note.running() ? "during" : "last", g_crash_note.call());
+    } else {
+        add(" on another thread");
+    }
+#if defined(_M_IX86)
+    if (const CONTEXT* c = ep->ContextRecord) {
+        add(" eax=0x%lx ecx=0x%lx edx=0x%lx esi=0x%lx edi=0x%lx esp=0x%lx ebp=0x%lx callers=[", c->Eax, c->Ecx, c->Edx,
+            c->Esi, c->Edi, c->Esp, c->Ebp);
+        // Walk the EBP frames to see the callers inside Psychonauts.exe / dinput8.dll
+        auto* frame = reinterpret_cast<std::uintptr_t*>(c->Ebp);
+        for (int i = 0; i < 16 && frame; ++i) {
+            if (IsBadReadPtr(frame, sizeof(std::uintptr_t) * 2)) break;
+            add(i > 0 ? ",0x%zx" : "0x%zx", static_cast<std::size_t>(frame[1]));
+            auto* next = reinterpret_cast<std::uintptr_t*>(frame[0]);
+            if (next <= frame) break;
+            frame = next;
+        }
+        add("]");
+    }
+#endif
+    add("\r\n");
+    for (const char* path : g_crash_log_paths) {
+        const HANDLE file = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                                        FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) continue;
+        DWORD wrote = 0;
+        WriteFile(file, line, static_cast<DWORD>(n), &wrote, nullptr);
+        CloseHandle(file);
+    }
+}
+
+// The game runs its main loop inside a catch-all when it starts with Steam's library, so most of its
+// crashes end it without a word and never count as unhandled. This sees them first. It also sees the few
+// that a library recovers from. Those can come many times over, so each place gets at most one line a second.
+LONG CALLBACK psycoop_first_exception_handler(EXCEPTION_POINTERS* ep) {
+    static CrashRepeats repeats;
+    if (!ep || !ep->ExceptionRecord || !is_crash_code(ep->ExceptionRecord->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH;
+    if (GetCurrentThreadId() != g_main_thread_id.load(std::memory_order_acquire)) return EXCEPTION_CONTINUE_SEARCH;
+    const CrashTurn turn;
+    if (turn && repeats.worth_a_line(reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress), GetTickCount())) {
+        write_crash_line(ep, "seen");
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// This one always ends the game, so it always gets a line, even right after the same one was seen
 LONG WINAPI psycoop_unhandled_exception_filter(EXCEPTION_POINTERS* ep) {
     if (ep && ep->ExceptionRecord) {
-        const auto code = ep->ExceptionRecord->ExceptionCode;
-        const auto addr = reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
-        char mod_name[MAX_PATH] = "unknown";
-        std::uintptr_t mod_base = 0;
-        HMODULE hm = nullptr;
-        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               reinterpret_cast<LPCSTR>(addr), &hm) && hm) {
-            mod_base = reinterpret_cast<std::uintptr_t>(hm);
-            GetModuleFileNameA(hm, mod_name, MAX_PATH);
-        }
-        std::ostringstream oss;
-        oss << std::hex
-            << "[multiplayer] CRASH exception=0x" << code
-            << " addr=0x" << addr
-            << " mod=" << mod_name
-            << " offset=0x" << (mod_base ? (addr - mod_base) : 0);
-        if (ep->ExceptionRecord->NumberParameters >= 2) {
-            oss << " rw=" << ep->ExceptionRecord->ExceptionInformation[0]
-                << " fault_va=0x" << ep->ExceptionRecord->ExceptionInformation[1];
-        }
-#if defined(_M_IX86)
-        if (ep->ContextRecord) {
-            oss << " eax=0x" << ep->ContextRecord->Eax
-                << " ecx=0x" << ep->ContextRecord->Ecx
-                << " edx=0x" << ep->ContextRecord->Edx
-                << " esi=0x" << ep->ContextRecord->Esi
-                << " edi=0x" << ep->ContextRecord->Edi
-                << " esp=0x" << ep->ContextRecord->Esp
-                << " ebp=0x" << ep->ContextRecord->Ebp;
-            // Walk a few EBP frames to see caller inside Psychonauts.exe / dinput8.dll
-            auto* frame = reinterpret_cast<std::uintptr_t*>(ep->ContextRecord->Ebp);
-            oss << " callers=[";
-            for (int i = 0; i < 8 && frame; ++i) {
-                if (IsBadReadPtr(frame, sizeof(std::uintptr_t) * 2)) break;
-                const std::uintptr_t ret = frame[1];
-                if (i > 0) oss << ",";
-                oss << "0x" << ret;
-                auto* next = reinterpret_cast<std::uintptr_t*>(frame[0]);
-                if (next <= frame) break;
-                frame = next;
-            }
-            oss << "]";
-        }
-#endif
-        write_win_log(oss.str());
+        if (const CrashTurn turn; turn) write_crash_line(ep, "unhandled");
     }
     return g_prev_exception_filter ? g_prev_exception_filter(ep) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+void watch_for_crashes() {
+    const std::string names[] = {"brain-tumbler.log", "brain-tumbler-" + g_win_log_role + ".log"};
+    for (std::size_t i = 0; i < 2; ++i) {
+        std::snprintf(g_crash_log_paths[i], sizeof(g_crash_log_paths[i]), "%s", resolve_win_path(names[i].c_str()).c_str());
+    }
+    ULONG spare = 32 * 1024; // room to write the line when the stack is what ran out
+    SetThreadStackGuarantee(&spare);
+    g_watching_for_crashes = true;
+    g_first_exception_handler = AddVectoredExceptionHandler(1, psycoop_first_exception_handler);
+    g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
+}
+
+// Before this library leaves a game that goes on, so Windows doesn't call what's no longer there
+void stop_watching_for_crashes() {
+    if (!g_watching_for_crashes) return;
+    g_watching_for_crashes = false;
+    if (g_first_exception_handler) RemoveVectoredExceptionHandler(g_first_exception_handler);
+    g_first_exception_handler = nullptr;
+    const auto current = SetUnhandledExceptionFilter(g_prev_exception_filter);
+    if (current != psycoop_unhandled_exception_filter) SetUnhandledExceptionFilter(current);   // someone else's
 }
 
 HMODULE g_real_dinput8 = nullptr;
@@ -165,6 +258,7 @@ std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
 std::atomic<bool> g_mp_active{false};
+AutosaveGuard g_autosave_guard;
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_keep_cutscenes{true};
 std::atomic<bool> g_show_story_intro{false};
@@ -205,11 +299,11 @@ HWND g_d3d9_device_hwnd = nullptr;
 std::atomic<bool> g_d3d9_iat_hooked{false};
 std::atomic<bool> g_d3d9_present_hooked{false};
 std::atomic<bool> g_d3d9_present_seen{false};
-std::atomic<DWORD> g_main_thread_id{0};
 std::once_flag g_config_flags_once;
 
 void tick_win32_game_frame();
 void tick_win32_movie_frame();
+void tick_win32_script_movie_frame();
 
 bool patch_com_vtable_slot(void* com_obj, std::size_t slot_index, void* hook_fn, void** orig_out) {
     if (!com_obj || !hook_fn) return false;
@@ -255,6 +349,10 @@ HRESULT WINAPI hooked_d3d9_present(
         ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
         : S_OK;
     static thread_local bool in_present_tick = false;
+    if (!on_this_threads_stack()) {
+        tick_win32_script_movie_frame();
+        return hr;
+    }
     if (!in_present_tick && g_running.load(std::memory_order_relaxed)) {
         in_present_tick = true;
         tick_win32_game_frame();
@@ -451,6 +549,23 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
     return false;
 }
 
+bool keep_autosave(const char* path) {
+    return g_autosave_guard.kept() && is_autosave_path(path);
+}
+
+} // namespace
+
+} // namespace psycoop
+
+#define PSYSAVES_IS_SAVE(path) psycoop::keep_autosave(path)
+#include "../../brain-tumbler/native/windows/psysaves_win.h"
+
+namespace psycoop {
+
+namespace {
+
+std::atomic<bool> g_autosave_kept{false};
+
 // Safe inside DllMain (no DLL loading, no CRT I/O, no locks): patches the main
 // executable's PE Import Address Table before WinMain -> InitRender() runs.
 void install_main_exe_iat_hooks() {
@@ -470,6 +585,7 @@ void install_main_exe_iat_hooks() {
                            reinterpret_cast<void**>(&g_real_d3d9_create))) {
         g_d3d9_iat_hooked.store(true, std::memory_order_release);
     }
+    g_autosave_kept.store(psysaves_block(GetModuleHandleA(nullptr)), std::memory_order_release);
 }
 
 void ensure_win_video_skip_hooks() {
@@ -555,8 +671,14 @@ public:
         if (lvl != last_logged_lvl) {
             last_logged_lvl = lvl;
             write_win_log("[multiplayer] Observed level='" + lvl + "'");
+            g_crash_note.set_level(lvl.c_str());
         }
         return lvl;
+    }
+
+    std::string get_next_level_code() const override {
+        lua_State* L = active_lua_state();
+        return L ? read_global_string(L, "__psycoop_next_level") : std::string{};
     }
 
     PlayerState read_local_player_state() const override {
@@ -892,7 +1014,9 @@ private:
         auto set_top = reinterpret_cast<LuaSetTopFn>(offsets_.lua_settop);
         auto fn = reinterpret_cast<LuaDoStringFn>(offsets_.lua_dostring);
         const int top = get_top(L);
+        g_crash_note.begin(code);
         const int rc = fn(L, code);
+        g_crash_note.end();
         set_top(L, top);
         return rc;
     }
@@ -995,7 +1119,6 @@ std::atomic<bool> g_win_runtime_ready{false};
 
 void ensure_win_runtime_initialized() {
     std::call_once(g_win_runtime_init_once, []() {
-        g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
         const CoopConfig cfg = load_game_config(resolve_win_path("brain-tumbler.ini"));
         ensure_win_video_skip_hooks();
         g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
@@ -1004,6 +1127,7 @@ void ensure_win_runtime_initialized() {
         g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
                                  std::memory_order_relaxed);
         init_win_log_files(cfg.mode);
+        watch_for_crashes();
         {
             const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
             const auto wr = find_work_resource_dir(base_dir);
@@ -1019,6 +1143,7 @@ void ensure_win_runtime_initialized() {
         write_win_log(std::string("[multiplayer] Win32 IAT hooks: d3d9=") +
                       (g_d3d9_iat_hooked.load() ? "1" : "0") +
                       ", bink=" + (g_real_bink_open ? "1" : "0") +
+                      ", autosave_kept=" + (g_autosave_kept.load() ? "1" : "0") +
                       ", file_attr=" + (g_real_get_file_attributes_a ? "1" : "0"));
 
         auto& s = win_rt();
@@ -1081,6 +1206,7 @@ void ensure_win_runtime_initialized() {
 }
 
 void set_win_mp_no_pause_menu(bool enable);
+void set_win_mp_no_save(bool enable);
 void set_win_mp_no_away_box(bool enable);
 
 // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
@@ -1125,6 +1251,26 @@ void run_win32_net_without_frames() {
     s.net.tick_without_game(dt);
 }
 
+// A movie that one of the game's scripts plays draws its frames from that script's own stack. It holds
+// 24 KB, and a tick needs more: it wrote over other memory or crashed the game (#323). So multiplayer
+// waits for the movie to end, like it does for the opening movie.
+void tick_win32_script_movie_frame() {
+    if (!g_win_runtime_ready.load(std::memory_order_acquire)) return;
+    static std::chrono::steady_clock::time_point last_try;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_try < std::chrono::duration<float>(kScriptMovieTickSec)) return;
+    last_try = now;
+    with_room_to_run([&] {
+        auto& s = win_rt();
+        const std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
+        if (!lock.owns_lock()) return;
+        const float dt = std::chrono::duration<float>(now - s.last_net_tick).count();
+        if (dt < kScriptMovieTickSec) return;
+        s.last_frame = s.last_net_tick = now;
+        s.net.tick_without_game(dt);
+    });
+}
+
 void tick_win32_game_frame() {
     ensure_win_runtime_initialized();
     auto& s = win_rt();
@@ -1159,8 +1305,12 @@ void tick_win32_game_frame() {
     }
 
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
+    log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
+    g_autosave_guard.tick(mp_session_live, [&s] { return s.adapter.get_current_level_code(); });
     set_win_mp_no_pause_menu(mp_session_live);
+    set_win_mp_no_save(g_autosave_guard.kept());
+    if (save_message_due(std::chrono::steady_clock::now())) g_win_hud.push_message(kSaveOffMessage);
     set_win_mp_no_away_box(mp_session_live);
     if (s.menu_sound_resume_ticks > 0) {
         --s.menu_sound_resume_ticks;
@@ -1289,6 +1439,7 @@ void worker_loop() {
     }
 
     set_win_mp_no_pause_menu(false);
+    set_win_mp_no_save(false);
     set_win_mp_no_away_box(false);
     g_win_hud.shutdown();
     if (g_win_runtime_ready.load(std::memory_order_acquire)) {
@@ -1346,6 +1497,47 @@ void set_win_mp_no_away_box(bool enable) {
         FlushInstructionCache(GetCurrentProcess(), s_jump, 1);
         VirtualProtect(s_jump, 1, old_prot, &old_prot);
         s_patched = enable;
+    }
+}
+
+bool write_win_code(std::uint8_t* at, const std::uint8_t* bytes, std::size_t size) {
+    DWORD old_prot = 0;
+    if (!VirtualProtect(at, size, PAGE_EXECUTE_READWRITE, &old_prot)) return false;
+    std::memcpy(at, bytes, size);
+    FlushInstructionCache(GetCurrentProcess(), at, size);
+    VirtualProtect(at, size, old_prot, &old_prot);
+    return true;
+}
+
+// The game calls this as a member function: the object is in ecx, and the function takes the rest off the stack.
+bool __fastcall win_can_save_in_slot(void*, void*, int slot, const char*, bool) { return refuse_save(slot); }
+
+void set_win_mp_no_save(bool enable) {
+    static std::mutex s_mutex; // the game's thread ticks, and the worker restores on the way out
+    const std::lock_guard<std::mutex> lock(s_mutex);
+    static bool s_scanned = false;
+    static std::uint8_t* s_check = nullptr;
+    static SaveBlock s_block;
+    if (enable && !s_scanned) {
+        s_scanned = true;
+        auto* img = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(img);
+        if (dos && dos->e_magic == IMAGE_DOS_SIGNATURE) {
+            const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(img + dos->e_lfanew);
+            if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                if (const auto at = find_win32_save_check(img, nt->OptionalHeader.SizeOfImage)) s_check = img + *at;
+            }
+        }
+    }
+    s_block.set(enable, s_check, reinterpret_cast<const void*>(&win_can_save_in_slot), write_win_code);
+    static bool s_said = false;
+    if (enable && !s_block.blocked() && !s_said) {
+        s_said = true;
+        write_win_log(kSaveStillOnWarning);
+        if (!g_autosave_kept.load(std::memory_order_acquire)) {
+            write_win_log("[multiplayer] WARN: the game's file functions weren't found either; the autosave isn't protected");
+            g_win_hud.push_message("Multiplayer can't protect your autosave in this copy of the game. Save to a numbered slot before you play.", 30.0f);
+        }
     }
 }
 
@@ -1463,6 +1655,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         psycoop::g_running.store(false, std::memory_order_release);
         // Per Windows loader-lock rules, never join threads or call FreeLibrary during ExitProcess (lpReserved != nullptr).
         if (lpReserved == nullptr) {
+            psycoop::stop_watching_for_crashes();
             if (psycoop::g_worker_thread.joinable()) {
                 psycoop::g_worker_thread.join();
             }

@@ -1,0 +1,402 @@
+// What other players see of a move: it plays once, runs its length, ends, and leaves nothing behind.
+
+#include "adapter/lua_bridge_script.h"
+
+extern "C" {
+#include "lauxlib.h"
+#include "lualib.h"
+}
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+#define PSY_CHECK(cond)                                                                          \
+    do {                                                                                         \
+        if (!(cond)) {                                                                           \
+            std::cerr << "CHECK FAILED (" << __FILE__ << ":" << __LINE__ << "): " #cond "\n";     \
+            std::abort();                                                                        \
+        }                                                                                        \
+    } while (false)
+
+using namespace psycoop;
+
+namespace {
+
+std::string all_helpers() {
+    std::string lua;
+    for (const char* chunk : kSharedLuaHelperChunks) lua += chunk;
+    return lua;
+}
+
+// One function of the script, or nothing if there's none by that name
+std::string function(const std::string& lua, const std::string& name) {
+    const auto begin = lua.find("function __psycoop_" + name + "(");
+    if (begin == std::string::npos) return "";
+    const auto end = lua.find("\n    end\n", begin);
+    PSY_CHECK(end != std::string::npos);
+    return lua.substr(begin, end + 9 - begin);
+}
+
+// The parts of the game that effects need: a clock, and effects that are made in pools, stop by themselves
+// or don't, and take a moment to fade.
+const char* const kGame = R"(
+    function floor(x) return x // 1 end
+    function strfind(s, what, from, plain) return s:find(what, from, plain and true) end
+    strlower, strsub, sin, cos = string.lower, string.sub, math.sin, math.cos
+    LoadAnim = function() return 1 end
+    function call(f, args) return pcall(f, table.unpack(args)) end -- Lua 4.0 has this instead of pcall
+    local clock, frame_time, runs = 100, 1 / 60, 3
+    function GetGameTimeSecs() return clock end
+
+    -- How long each effect sends out particles (none: until it's told to stop), and how long the last ones fade
+    local kinds = {PalmBombFX = {0.25, 1.4}, PalmBombSuperFX = {0.25, 1.4}, BVPalmBombFX = {0.25, 1.4},
+        PsiBallRingsFX = {nil, 0.4}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
+        MeleeCraneFX = {0.2, 1.4}, PsiBlastFX = {0.5, 0.1}, PsiRailFX = {0.4, 0.2}, FireStartFX = {nil, 2.9},
+        FireStartExplodeFX = {0.2, 0.5}, ConfusionBombFX = {nil, 2.0}, ConfusionEmitterObject = {nil, 0},
+        RazDamageFX = {0.1, 0.4}, RazPreDeathFX = {1.5, 0.5}, RazRespawnFX = {1.2, 0.5}, DusterEndFX = {nil, 0.5},
+        invisibilityShockwaveFX = {0.6, 1.0}, LedgeDirtFX = {0.1, 1.4}}
+    local all, pools = {}, {}
+    seen, waves, errors, dead = {}, {}, 0, {}
+    function IsDead(e) return dead[e] and 1 or 0 end
+    function KillScript(e) assert(not dead[e], "killed twice") dead[e] = 1 end
+    function SetPosition(e, x, y, z) assert(not dead[e]) e.x, e.y, e.z = x, y, z end
+    function SetOrientation(e, a, b, c) assert(not dead[e]) e.pitch, e.yaw, e.roll = a, b, c end
+    function GetPosition(e) return e.x, e.y, e.z end
+    function SetEntityAlpha() end
+    function SetEntityAuraColor(e, r, g, b, a) e.glow = a > 0 end
+    function __psycoop_set_ent_visible(e, on) e.on = on end
+    function __psycoop_make_visual_only() end
+    function __psycoop_safe_kill(e) if e and not dead[e] then KillScript(e) end end
+    function __psycoop_spawn_fx_prop(name) return {name = name, on = 0} end
+    function __psycoop_is_levitate_ball_anim() return 0 end
+    function __psycoop_anim_seq_tag(a) return (a or ""):match("#.*") or "" end
+
+    local function make(class)
+        local name = class:match("[^.]*$")
+        local kind = kinds[name]
+        assert(kind, "the game has no " .. class)
+        local fx = {class = name, bDone = 1, pooled = false}
+        function fx:run()
+            assert(not self.pooled and not dead[self])
+            if name == "PsiRailFX" then assert(self.ownerBlast, "attempt to index field `ownerBlast'") end
+            self.bDone, self.sending = 0, true
+            self.ends = kind[1] and clock + kind[1]
+            seen[name] = seen[name] or {count = 0, time = 0}
+            seen[name].count = seen[name].count + 1
+            seen[name].last = self
+        end
+        function fx:stop()
+            assert(not self.pooled and not dead[self])
+            if name == "ConfusionEmitterObject" then error("attempt to index field `confusionFX'") end
+            if self.sending then self.sending, self.ends, self.gone = false, nil, clock + kind[2] end
+        end
+        function fx:killSelf() -- wipes what's in the air
+            assert(not self.pooled and not dead[self], "given back twice")
+            self.pooled, self.sending, self.ends, self.gone, self.bDone = true, false, nil, nil, 1
+            pools[class].free[#pools[class].free + 1] = self
+        end
+        all[#all + 1] = fx
+        return fx
+    end
+    Global = {player = {x = 0, y = 0, z = 0}, levelScript = {ledgeDirtEmitterName = "Global.Effects.LedgeDirtFX"}}
+    function Global.levelScript:getPool(class)
+        pools[class] = pools[class] or {free = {}, get = function(self)
+            local fx = table.remove(self.free) or make(class)
+            fx.pooled = false
+            return fx
+        end}
+        return pools[class]
+    end
+    function SpawnScript(class, name)
+        assert(class == "Global.Props.DartShockwave", "not from a pool: " .. class)
+        local wave = {name = name, explode = function(self) waves[#waves + 1] = self end}
+        return wave
+    end
+
+    function playing()
+        local list = {}
+        for _, fx in ipairs(all) do
+            if not fx.pooled and not dead[fx] and fx.bDone == 0 then list[#list + 1] = fx.class end
+        end
+        return list
+    end
+
+    -- One frame of the game. players is {key = {animation, flags}}, and the script runs a few times a frame.
+    local actors = {}
+    function frame(players)
+        for i = 1, runs do
+            __psycoop_level_age = (__psycoop_level_age or 0) + 1
+            if not pcall(__psycoop_reap_fx, 0) then errors = errors + 1 end
+        end
+        for key, move in pairs(players) do
+            actors[key] = actors[key] or {}
+            local ok, why = pcall(__psycoop_sync_actor_fx, key, actors[key], 0, 0, 0, 0, 0, 0, move[1], 0, move[2] or 0)
+            if not ok then errors = errors + 1 print(why) end
+        end
+        clock = clock + frame_time
+        for _, fx in ipairs(all) do
+            if fx.ends and clock >= fx.ends then fx.sending, fx.ends, fx.gone = false, nil, clock + kinds[fx.class][2] end
+            if fx.gone and clock >= fx.gone then fx.gone, fx.bDone = nil, 1 end
+            if not fx.pooled and fx.bDone == 0 and seen[fx.class] then seen[fx.class].time = seen[fx.class].time + frame_time end
+        end
+    end
+    function play(players, seconds)
+        for i = 1, math.ceil(seconds / frame_time) do frame(players) end
+    end
+    function speed(fps, times) frame_time, runs = 1 / fps, times end
+    function fresh() seen, waves = {}, {} end
+    function count(name) return seen[name] and seen[name].count or 0 end
+    actor_of = function(key) return actors[key] end
+)";
+
+void run(const std::string& script) {
+    const std::string lua = all_helpers();
+    std::string code = kGame;
+    // What the script keeps, by both the present names and the older ones
+    for (const char* table : {"fx_live", "fx_moves", "fx_clock", "fx_shock", "fx_endless", "fx_velvet", "fx_pool",
+                              "fx_p_cd", "fx_slam", "fx_djump", "fx_exp", "fx_fist", "fx_fist_ticks", "fx_fist_seq",
+                              "fx_bubble", "fx_bubble_ticks", "fx_bubble_mode", "fx_bubble_yoff", "fx_beam", "fx_beam_ticks",
+                              "fx_beam_seq", "fx_invis", "fx_aura_ticks", "fx_duster", "fx_duster_ticks"})
+        code += std::string("__psycoop_") + table + " = {}\n";
+    code += "__psycoop_fx_ring = 0\n";
+    for (const char* list : {"__psycoop_fx_endless['", "__psycoop_fx_velvet['"}) {
+        for (auto at = lua.find(list); at != std::string::npos; at = lua.find(list, at + 1))
+            code += lua.substr(at, lua.find('\n', at) + 1 - at);
+    }
+    for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_going", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
+                             "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
+                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx"})
+        code += function(lua, name) + "\n";
+
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    luaL_requiref(L, "table", luaopen_table, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_pop(L, 4);
+    const bool ok = luaL_dostring(L, code.c_str()) == LUA_OK && luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
+// Each move plays its effects once and at full length, whatever the frame rate, and then nothing is left
+void test_each_move() {
+    run(R"(
+        local dir = "anims/dartnew/"
+        local moves = {
+            {"slam", "PalmBomb_end.jan", 2048, 0.5, {PalmBombFX = 1.6}, 1},
+            {"slam from the ball", "bubblebomb_end.jan", 512 + 65536, 0.5, {PalmBombFX = 1.6}, 1},
+            {"charged slam", "PalmBomb_end.jan", 2048 + 32768, 0.5, {PalmBombSuperFX = 1.6}, 0},
+            {"double jump", "doublejump.jan", 512, 0.4, {PsiBallRingsBounceFX = 0.4, BallPopFX = 0.4}, 0},
+            {"third hit", "Melee/Crane.jan", 1024, 0.4, {MeleeCraneFX = 1.5}, 0},
+            {"PSI Blast", "psiblast_headbutt.jan", 1, 0.4, {PsiBlastFX = 0.5, PsiRailFX = 0.5}, 0},
+            {"fire building up", "firestart_loop.jan", 2, 2, {FireStartFX = 4.5}, 0},
+            {"fire", "firestart_end.jan", 0, 0.4, {FireStartExplodeFX = 0.6}, 0},
+            {"confusion", "confusionbomb.jan", 128, 0.8, {ConfusionBombFX = 2.5}, 0},
+            {"hit", "damagefront_medium.jan", 8192, 0.5, {RazDamageFX = 0.4}, 0},
+            {"knocked out", "death.jan", 0, 2, {RazPreDeathFX = 1.9}, 0},
+            {"back again", "respawn.jan", 0, 1.5, {RazRespawnFX = 1.6}, 0},
+            {"up a ledge", "climbledge.jan", 0, 0.6, {LedgeDirtFX = 1.4}, 0},
+            {"duster", "standstill.jan", 4096, 2, {DusterEndFX = 2.4}, 0},
+        }
+        for _, rate in ipairs({{60, 3}, {144, 3}, {240, 5}, {30, 2}, {20, 1}}) do
+            speed(rate[1], rate[2])
+            for _, m in ipairs(moves) do
+                local what = m[1] .. " at " .. rate[1] .. " frames a second"
+                fresh()
+                for again = 1, 2 do
+                    play({p1 = {dir .. m[2], m[3]}}, m[4])
+                    play({p1 = {dir .. "standstill.jan"}}, 6)
+                    for class, least in pairs(m[5]) do
+                        assert(count(class) == again, what .. ": " .. class .. " played " .. count(class) .. " times")
+                        assert(seen[class].time >= least * again, what .. ": " .. class .. " showed for " .. seen[class].time)
+                    end
+                    for class in pairs(seen) do assert(m[5][class] or class == "FireStartFX", what .. ": also " .. class) end
+                    assert(#waves == m[6] * again, what .. ": waves " .. #waves)
+                    assert(#playing() == 0, what .. " left something behind")
+                    assert(next(__psycoop_fx_live) == nil)
+                end
+            end
+        end
+        assert(errors == 0)
+    )");
+}
+
+// The next one counts at once if the player's game says it's a new one
+void test_moves_in_a_row() {
+    run(R"(
+        for i = 1, 3 do play({p1 = {"anims/dartnew/doublejump.jan#" .. i, 512}}, 0.3) end
+        assert(count("BallPopFX") == 3 and count("PsiBallRingsBounceFX") == 3)
+        for i = 1, 3 do play({p1 = {"anims/dartnew/palmbomb_end.jan#" .. i, 2048}}, 0.3) end
+        assert(count("PalmBombFX") == 3)
+        -- Another player's moves are their own
+        play({p1 = {"", 0}, p2 = {"anims/dartnew/palmbomb_end.jan#3", 2048}}, 0.1)
+        assert(count("PalmBombFX") == 4)
+        -- The slam begins with the arm, and nothing on the ground until it lands
+        fresh()
+        play({p1 = {"anims/dartnew/palmbomb_start.jan", 2048}}, 0.3)
+        play({p1 = {"anims/dartnew/palmbomb_loop.jan", 2048}}, 0.3)
+        play({p1 = {"anims/dartnew/bubblebomb_loop.jan", 512}}, 0.3)
+        assert(next(seen) == nil)
+    )");
+}
+
+// Issue 268: rings stayed under other players. A flag that stays on after the last packet does nothing on its own.
+void test_no_rings_stay() {
+    run(R"(
+        for _, flag in ipairs({4, 16, 32, 64, 256, 512, 1024, 2048, 8192, 32768, 65536, 131072, 262143 - 4096 - 128 - 8 - 2 - 1}) do
+            play({p1 = {"anims/dartnew/standstill.jan"}}, 5)
+            assert(#playing() == 0)
+            fresh()
+            play({p1 = {"anims/dartnew/standstill.jan", flag}}, 20)
+            assert(count("PsiBallRingsFX") == 0, "rings that never end")
+            assert(count("PsiBallRingsBounceFX") <= 1, "rings again and again")
+            assert(#playing() == 0, "still there after 20 seconds with flag " .. flag)
+        end
+        for _, anim in ipairs({"doublejump", "bubblebomb_end", "palmbomb_end", "death", "respawn", "climbledge", "damageback", "melee/crane"}) do
+            play({p1 = {"anims/dartnew/standstill.jan"}}, 5)
+            fresh()
+            play({p1 = {"anims/dartnew/" .. anim .. ".jan#5"}}, 20)
+            assert(next(seen) ~= nil, anim .. " shows nothing")
+            for class, s in pairs(seen) do assert(s.count == 1, class) end
+            assert(#playing() == 0, anim .. " is still there")
+        end
+        assert(errors == 0)
+    )");
+}
+
+void test_leaving() {
+    run(R"(
+        local all_moves = {p1 = {"anims/dartnew/firestart_loop.jan", 2 + 4096}, p2 = {"anims/dartnew/palmbomb_end.jan"}}
+        play(all_moves, 0.5)
+        assert(#playing() == 3 and __psycoop_fx_shock.p2)
+        local wave = __psycoop_fx_shock.p2
+        __psycoop_cleanup_actor_fx("p2")
+        assert(#playing() == 2 and IsDead(wave) == 1)
+        __psycoop_cleanup_actor_fx("p1") -- at once, not after it has faded
+        assert(#playing() == 0 and next(__psycoop_fx_live) == nil)
+        __psycoop_cleanup_actor_fx("p1")
+        -- Someone new in the same place starts clean
+        fresh()
+        play({p2 = {"anims/dartnew/palmbomb_end.jan"}}, 0.1)
+        assert(count("PalmBombFX") == 1 and #waves == 1)
+
+        -- An effect that the game took away in the meantime isn't touched
+        local fx = seen.PalmBombFX.last
+        KillScript(fx)
+        KillScript(__psycoop_fx_shock.p2)
+        play({p2 = {"anims/dartnew/standstill.jan"}}, 5)
+        play({p2 = {"anims/dartnew/palmbomb_end.jan"}}, 0.1)
+        assert(count("PalmBombFX") == 2 and #waves == 2 and errors == 0)
+    )");
+    // On a new level the old effects are forgotten, not stopped: they went with their level
+    const std::string lua = all_helpers();
+    const auto change = lua.find("if __psycoop_level ~= __psycoop_prev_level then");
+    const auto same = lua.find("__psycoop_level_age = __psycoop_level_age + 1", change);
+    PSY_CHECK(change != std::string::npos && same != std::string::npos);
+    const std::string reset = lua.substr(change, same - change);
+    for (const char* table : {"fx_live", "fx_moves", "fx_clock", "fx_shock"})
+        PSY_CHECK(reset.find(std::string("__psycoop_") + table + " = {}") != std::string::npos);
+    PSY_CHECK(reset.find("reap_fx") == std::string::npos && reset.find("clear_fx") == std::string::npos);
+}
+
+void test_full_room() {
+    run(R"(
+        local busy = {{"firestart_loop.jan", 2 + 1 + 4096}, {"psiblast.jan", 1}, {"palmbomb_end.jan", 2048}, {"doublejump.jan", 512},
+                      {"damagefront.jan", 8192}, {"melee/crane.jan", 1024}, {"confusionbomb.jan", 128}, {"standstill.jan", 0}}
+        local most = 0
+        for turn = 1, 40 do
+            local players = {}
+            for id = 1, 11 do
+                local m = busy[(turn + id * 3) % #busy + 1]
+                players["p" .. id] = {"anims/dartnew/" .. m[1] .. "#" .. turn, m[2]}
+            end
+            for i = 1, 15 do
+                frame(players)
+                most = math.max(most, #playing())
+            end
+        end
+        assert(most > 4 and most <= 16, "at once: " .. most)
+        assert(errors == 0)
+
+        -- One player's powers don't push out another's slam
+        play({}, 6)
+        assert(#playing() == 0)
+        fresh()
+        play({p1 = {"anims/dartnew/palmbomb_end.jan"}, p2 = {"anims/dartnew/firestart_loop.jan", 1 + 2 + 4096}}, 1.5)
+        assert(seen.PalmBombFX.count == 1 and seen.PalmBombFX.time > 1.4, seen.PalmBombFX.time)
+
+        -- Too far away to see
+        play({}, 6)
+        fresh()
+        Global.player.x = 7000
+        play({p1 = {"anims/dartnew/palmbomb_end.jan#2"}}, 0.2)
+        assert(next(seen) == nil)
+    )");
+}
+
+// An effect that fails to stop is given back all the same, and the rest of the frame goes on
+void test_an_effect_that_fails() {
+    run(R"(
+        play({p1 = {"anims/dartnew/confusionbomb.jan", 128}}, 0.5)
+        play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
+        assert(errors == 0, errors .. " errors after a confusion throw")
+        play({p1 = {"anims/dartnew/palmbomb_end.jan"}}, 0.1)
+        seen.PalmBombFX.last.stop = function() error("broken") end
+        play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
+        assert(errors == 0 and next(__psycoop_fx_live) == nil and #playing() == 0, errors)
+    )");
+}
+
+void test_places_and_other_looks() {
+    run(R"(
+        play({p1 = {"anims/dartnew/palmbomb_end.jan#1", 2048}}, 0.05)
+        assert(seen.PalmBombFX.last.y == 5 and waves[1].y == 5)
+        play({p1 = {"anims/dartnew/bubblebomb_end.jan#2", 512 + 65536}}, 0.05) -- on the ball, 100 above the ground
+        assert(seen.PalmBombFX.last.y == -95 and waves[2].y == -95)
+        -- Black Velvetopia has its own
+        __psycoop_level = "BVRB"
+        play({p2 = {"anims/dartnew/palmbomb_end.jan", 2048}}, 0.05)
+        assert(count("BVPalmBombFX") == 1)
+        __psycoop_level = "CAMA"
+
+        -- A downed teammate glows until they're up, and a revived one for a moment
+        play({p1 = {"anims/dartnew/standstill.jan", 131072}}, 1)
+        assert(actor_of("p1").glow)
+        play({p1 = {"anims/dartnew/standstill.jan"}}, 1)
+        assert(not actor_of("p1").glow)
+        __psycoop_puppets = {actor_of("p1")}
+        __psycoop_show_revived(1)
+        play({p1 = {"anims/dartnew/standstill.jan"}}, 0.5)
+        assert(actor_of("p1").glow)
+        play({p1 = {"anims/dartnew/standstill.jan"}}, 2)
+        assert(not actor_of("p1").glow)
+
+        -- The arm, the bubble and the beam last as long at any frame rate
+        for _, rate in ipairs({{30, 2}, {60, 3}, {144, 3}}) do
+            speed(rate[1], rate[2])
+            play({p3 = {"anims/dartnew/doublejump.jan#" .. rate[1], 512}}, 0.1)
+            local shown = 0
+            while __psycoop_fx_bubble.p3.on == 1 do
+                frame({p3 = {"anims/dartnew/standstill.jan"}})
+                shown = shown + 1 / rate[1]
+            end
+            assert(shown > 0.2 and shown < 0.4, shown)
+        end
+    )");
+}
+
+} // namespace
+
+int main() {
+    test_each_move();
+    test_moves_in_a_row();
+    test_no_rings_stay();
+    test_leaving();
+    test_full_room();
+    test_an_effect_that_fails();
+    test_places_and_other_looks();
+    std::cout << "test_remote_effects: ok\n";
+}
