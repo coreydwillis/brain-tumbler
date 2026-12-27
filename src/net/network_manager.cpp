@@ -4721,6 +4721,14 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
     }
 }
 
+bool CoopNetworkManager::allow_guest_value(const std::string& key) {
+    constexpr std::size_t kMaxAllowed = 64;
+    if (key.empty() || key.size() > 64 || is_host_player_value(key)) return false;
+    if (allowed_guest_values_.size() >= kMaxAllowed && !allowed_guest_values_.count(key)) return false;
+    allowed_guest_values_.insert(key);
+    return true;
+}
+
 bool CoopNetworkManager::within_flood_limit(std::uint8_t sender, FloodKind kind) {
     struct Limit { float burst, per_sec; };
     static constexpr Limit kLimits[kFloodKinds] = {
@@ -5855,16 +5863,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host) {
                 // Enforce Host authority: clients may only mutate their own non-gamemode player sync keys
                 if (table_id != hdr.sender_global_index) return;
-                if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "team" || change.key == "score" ||
-                    change.key == "wins" || change.key == "tags" || change.key == "items" ||
-                    change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
-                    change.key == "joinedLate" || change.key == "brStormHits" || change.key == "hitsLeft" ||
-                    change.key == "huntMask") {
-                    return;
-                }
+                if (!guest_may_set(change.key)) return;
                 if (!within_flood_limit(hdr.sender_global_index, kFloodSync)) return;
-                // Mods can add keys, so any name is fine, but not endlessly many. A revision far
-                // ahead of the table's would stop the host's own changes from ever counting.
+                // A revision far ahead of the table's would stop the host's own changes from ever counting.
                 const auto& own = session_.player_sync_table(table_id);
                 constexpr std::size_t kMaxPlayerKeys = 96;
                 if (change.key.empty() || change.key.size() > 64 || change.revision > own.revision() + 1000000 ||

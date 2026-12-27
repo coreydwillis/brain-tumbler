@@ -759,6 +759,74 @@ void test_chasing_modes(Lobby& lobby) {
         gm.stop_round(host, nullptr);
         lobby.spread_out();
     }
+    {   // Freeze Tag: someone who arrives near the end plays, but doesn't share the win
+        GameModeManager gm;
+        gm.set_random_roles(false);
+        lobby.net[3].stop();
+        lobby.run(20);
+        gm.start_freeze_tag(host, &lobby.game[0], "", 60.0f);
+        for (int s = 0; s < 47; ++s) gm.tick(host, 1.0f, &lobby.game[0]);   // 7 of them are the head start
+        lobby.run();
+        REQUIRE(lobby.global("timer") == 20 && lobby.global("phaseSec") == 60);
+        const float bar = build_mode_hud_panel(lobby.net[1], gm).progress_fraction;
+        REQUIRE(bar > 0.32f && bar < 0.34f);
+        REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Newcomer"));
+        lobby.run(20);
+        const auto wins = lobby.number(1, "wins"), late_wins = lobby.number(3, "wins");
+        for (int s = 0; s < 30 && gm.round_state(host) == RoundState::Active; ++s) gm.tick(host, 1.0f, &lobby.game[0]);
+        REQUIRE(lobby.text("winner") == "RUNNERS" && lobby.number(1, "wins") == wins + 1);
+        REQUIRE(!lobby.flag(3, "isCaught") && lobby.number(3, "wins") == late_wins && lobby.number(3, "score") == 0);
+        gm.stop_round(host, nullptr);
+        lobby.net[3].stop();
+        lobby.run(20);
+        REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Player3"));
+        lobby.run(20);
+        lobby.spread_out();
+    }
+    {   // A guest's game can't give itself a place or a title. Merits only it can notice go through the host.
+        GameModeManager gm;
+        auto& mine = lobby.net[1].session().player_sync_table(1);
+        for (const char* key : {"score", "wins", "tags", "items", "checkpoint", "streak", "racePlace", "hitsLeft", "huntMask",
+                                "meritMask", "meritCount", "storySent", "somethingNew"}) {
+            const auto before = host.session().player_sync_table(1).get(key);
+            CoopNetworkManager& guest = lobby.net[1];
+            guest.session().player_sync_table(1).set(key, std::int64_t{77});
+            lobby.run(4);
+            REQUIRE(host.session().player_sync_table(1).get(key) == before);
+        }
+        for (const char* key : {"team", "isSeeker", "isCaught", "joinedLate", "modeText", "meritTitle"}) {
+            const auto before = host.session().player_sync_table(1).get(key);
+            mine.set(key, std::string("mine"));
+            lobby.run(4);
+            REQUIRE(host.session().player_sync_table(1).get(key) == before);
+        }
+        const auto title = [&](std::uint8_t i) {
+            const auto v = host.session().player_sync_table(i).get("meritTitle");
+            return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+        };
+        auto settle = [&] { lobby.run(); gm.tick(host, 0.1f, &lobby.game[0]); lobby.run(); };
+        const auto merits = lobby.number(2, "meritCount");
+        REQUIRE(!GameModeManager::award_merit(lobby.net[2], 2, MeritId::MindDuelist, &lobby.game[2]));
+        REQUIRE(GameModeManager::award_merit(lobby.net[2], 2, MeritId::CampLegend, &lobby.game[2]));
+        REQUIRE(!GameModeManager::award_merit(lobby.net[2], 2, MeritId::CampLegend, &lobby.game[2]));
+        settle();
+        const std::string earned = title(2);
+        REQUIRE(!earned.empty() && lobby.number(2, "meritCount") == merits + 1);
+        lobby.net[2].session().player_sync_table(2).set("titlePick", std::string("Mind Duelist"));
+        settle();
+        REQUIRE(title(2) == earned);
+        REQUIRE(gm.handle_chat_command(lobby.net[2], &lobby.game[2], "/title clear"));
+        settle();
+        REQUIRE(title(2).empty());
+        REQUIRE(gm.handle_chat_command(lobby.net[2], &lobby.game[2], "/title next"));
+        settle();
+        REQUIRE(!title(2).empty());
+        lobby.net[1].stop();   // forget the made-up values
+        lobby.run(20);
+        REQUIRE(lobby.net[1].start_client("127.0.0.1", host.local_port(), "Player1"));
+        lobby.run(20);
+        lobby.spread_out();
+    }
     {   // Freeze Tag: a teammate standing right there can't undo a freeze at once
         GameModeManager gm;
         gm.set_random_roles(false);

@@ -53,6 +53,7 @@ public:
 
     static constexpr std::size_t kMaxModFileBytes = 256u * 1024u;
     static constexpr int kInstructionBudgetPerCall = 200000;
+    static constexpr int kMaxBudgetHits = 3;   // then the mod is turned off
 
     LuaModHost() = default;
     ~LuaModHost();
@@ -131,6 +132,7 @@ public:
     CoopNetworkManager* active_net_ = nullptr;
     EngineAdapter* active_adapter_ = nullptr;
     std::string loading_mod_id_;
+    bool budget_hit_ = false;   // the call that's running used up its instructions
     std::vector<HookEntry> hooks_;
     std::vector<CommandEntry> command_entries_;
     std::vector<LuaChatCommandInfo> commands_;
@@ -151,6 +153,8 @@ private:
 
     void* lua_state_ = nullptr;
     Memory mod_memory_;
+    std::vector<std::string> budget_hits_;   // a mod's id for each time it was stopped
+    bool turned_off(const std::string& mod_id) const;
     std::filesystem::path mods_dir_;
     std::vector<LuaModInfo> mods_;
 

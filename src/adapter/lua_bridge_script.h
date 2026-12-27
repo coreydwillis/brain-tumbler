@@ -878,6 +878,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
     const bool me_caught = read_sync_bool(net.session().player_sync_table(me_idx), "isCaught");
     // Someone who joined mid-round wasn't eliminated.
     const bool me_late = read_sync_bool(net.session().player_sync_table(me_idx), "joinedLate");
+    // How much of a phase is left. A host with an older version doesn't share its length.
+    const auto phase_share = [&](std::int64_t left, std::int64_t usual) {
+        const std::int64_t whole = std::max(left, read_sync_int(gst, "phaseSec", usual));
+        return whole > 0 ? std::clamp(static_cast<float>(left) / static_cast<float>(whole), 0.0f, 1.0f) : 0.0f;
+    };
     const auto out_banner = [me_late, timer](const char* eliminated) {
         if (!me_late) return std::string(eliminated);
         // Not every mode has a clock, and a round can end early
@@ -906,7 +911,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.center_alert = me_seeker
                                      ? ("SEEKER FROZEN! HIDERS SCATTERING (" + std::to_string(timer) + "s)")
                                      : ("HIDE NOW! SEEKER RELEASED IN " + std::to_string(timer) + "s");
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 20.0f));
+            panel.progress_fraction = phase_share(timer, 20);
             panel.progress_label = "HIDE " + format_mmss(timer);
         } else if (rs == RoundState::Active) {
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
@@ -915,7 +920,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                                     ? (read_sync_bool(gst, "seekerCensors") ? "ROLE: CENSOR - FIND HIDERS (+100)" : "ROLE: SEEKER - FIND HIDERS (+100)")
                                     : (me_caught ? out_banner("CAUGHT! FLY AROUND AS A FIGMENT, OR /spectate")
                                                  : std::string("ROLE: HIDER - SURVIVE (+250)"));
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
+            panel.progress_fraction = phase_share(timer, 180);
             panel.progress_label = "SEEK " + format_mmss(timer);
             if (hiders_left == 1 && rows.size() >= 3 && !me_caught) {
                 panel.center_alert = me_seeker ? "ONE HIDER LEFT!" : "YOU'RE THE LAST HIDER! HOLD OUT!";
@@ -1277,7 +1282,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             } else if (!lava_on && below_lava && phase_sec <= 3) {
                 panel.center_alert = "LAVA ERUPTS IN " + std::to_string(phase_sec) + "s! GET OFF THE FLOOR!";
             }
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(phase_sec) / (lava_on ? 5.0f : 6.0f)));
+            panel.progress_fraction = phase_share(phase_sec, lava_on ? 5 : 6);
             panel.progress_label = lava_on ? ("LAVA " + std::to_string(phase_sec) + "s")
                                            : ("CLIMB " + std::to_string(phase_sec) + "s");
         } else {
@@ -1320,7 +1325,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Cyan : ModeHudAccent::Lime);
             panel.subtitle = "TIME " + format_mmss(timer) + "  |  FREE: " + std::to_string(unfrozen_cnt) +
                              "  |  FROZEN: " + std::to_string(frozen_cnt);
-            panel.progress_fraction = std::clamp(static_cast<float>(timer) / 150.0f, 0.0f, 1.0f);
+            panel.progress_fraction = phase_share(timer, 150);
             panel.progress_label = "TIME " + format_mmss(timer);
             const std::int64_t head_start = read_sync_int(gst, "headStart");
             if (head_start > 0) {
@@ -1380,7 +1385,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
             panel.subtitle = "WAVE " + std::to_string(wave) + "  |  FUSE: " + std::to_string(fuse) +
                              "s  |  ALIVE: " + std::to_string(alive_cnt);
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(fuse) / 15.0f));
+            panel.progress_fraction = phase_share(fuse, 15);
             panel.progress_label = "FUSE " + std::to_string(fuse) + "s";
             if (me_caught) {
                 panel.role_banner = out_banner("DETONATED! FLY AROUND AS A FIGMENT, OR /spectate");
@@ -1524,7 +1529,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.subtitle = "SKY DROP: " + std::to_string(timer) + "s  |  " + std::to_string(alive) + " DROPPING";
             panel.role_banner = "STEER WITH [WASD] TOWARD GOLDEN SAFE ZONE - PVP ON LANDING!";
             panel.center_alert = "SKY DROP! GLIDE INTO THE MAP (" + std::to_string(timer) + "s)";
-            panel.progress_fraction = std::clamp(static_cast<float>(timer) / 12.0f, 0.0f, 1.0f);
+            panel.progress_fraction = phase_share(timer, 12);
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
         } else if (rs == RoundState::Active) {
             bool outside_storm = false;
