@@ -39,7 +39,7 @@ On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`.
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
-| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows) |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
@@ -206,7 +206,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
-| `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
+| `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
