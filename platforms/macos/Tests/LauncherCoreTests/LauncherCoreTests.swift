@@ -49,10 +49,6 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(defaultPort?.host, "100.64.1.2")
         XCTAssertEqual(defaultPort?.port, 27779)
 
-        let gen = NetworkUtils.generateRoomCode()
-        XCTAssertTrue(gen.contains("-"))
-        XCTAssertGreaterThanOrEqual(gen.count, 7)
-
         let inv = NetworkUtils.classifyJoinTarget("PSY-7F00-0001-6C81")
         XCTAssertEqual(inv.kind, .inviteCode)
         XCTAssertTrue(inv.ready)

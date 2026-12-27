@@ -53,11 +53,6 @@ namespace BrainTumbler
         // Display controls
         FluentCombo cbResolution;
         Surface customResCard;
-        int customResGap = 62;
-        bool customResExpanded = true;
-        bool updateBarExpanded = false;
-        readonly List<Control> displayControlsBelowStatus = new List<Control>();
-        readonly List<Control> displayControlsBelowCustomRes = new List<Control>();
         TextField tbWidth, tbHeight;
         ToggleSwitch tgFullscreen, tgVSync, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
@@ -82,15 +77,14 @@ namespace BrainTumbler
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
         ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
         InkLabel lblFixBugs;
         readonly List<Control> bugFixCards = new List<Control>();
-        readonly List<Control> belowBugFixes = new List<Control>();
-        bool bugFixesShown = true, settingBugFixes;
+        bool settingBugFixes;
         ToggleSwitch tgHighDpi, tgCompatMode, tgLimitCpu;
 
         // Game
@@ -142,6 +136,8 @@ namespace BrainTumbler
             Controls.Add(homePanel);
             SetHomeVisible(AutomaticChecks);
             Theme.ScaleToDpi(this);
+            scaled = true;
+            foreach (var page in pages) LayoutPage(page);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
             {
@@ -367,90 +363,24 @@ namespace BrainTumbler
                 pages[i].Visible = (i == idx);
                 navItems[i].Selected = (i == idx);
             }
+            LayoutPage(pages[idx]);
             if (idx == HostingPageIndex) ReloadHosting();
             if (idx == CutContentPageIndex) ReloadCutLevels();
         }
 
-        Surface NewPage()
-        {
-            var page = new Surface
-            {
-                Size = new Size(content.Width, content.Height),
-                Padding = new Padding(0, 0, 12, 16),
-            };
-            page.Layout += (o, e) => SyncPageCardWidths(page);
-            page.SizeChanged += (o, e) => SyncPageCardWidths(page);
-            return page;
-        }
-
-        // Reserves the vertical scrollbar gutter consistently so toggling rows never shifts card widths.
-        void SyncPageCardWidths(Surface page)
-        {
-            if (page.Width <= 0) return;
-            int sbW = SystemInformation.VerticalScrollBarWidth;
-            int rightMargin = Theme.S(16);
-            int leftMargin = Theme.S(4);
-            int targetW = Math.Max(Theme.S(240), page.Width - sbW - rightMargin - leftMargin);
-            foreach (Control child in page.Controls)
-            {
-                var card = child as Surface;
-                if ((card != null && card.IsCard) || child is InfoBar)
-                {
-                    if (child.Width != targetW)
-                        child.Width = targetW;
-                }
-            }
-        }
-
-        int AddHeading(Surface page, string text, int y)
-        {
-            var lbl = Theme.Label(text, Theme.BodyStrong);
-            lbl.Location = new Point(4, y);
-            page.Controls.Add(lbl);
-            return y + 26;
-        }
-
-        Surface AddCard(Surface page, int y, int height)
-        {
-            var c = new Surface
-            {
-                IsCard = true,
-                Bounds = new Rectangle(4, y, CardW, height),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left,
-            };
-            page.Controls.Add(c);
-            return c;
-        }
-
         int AddToggleRow(Surface page, int y, string title, string subtitle, out ToggleSwitch toggle)
         {
-            var card = AddCard(page, y, 58);
-            var t = Theme.Label(title, Theme.BodyStrong);
-            t.Location = new Point(16, 10);
-            card.Controls.Add(t);
-            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 32);
-            card.Controls.Add(sub);
-            toggle = new ToggleSwitch { Location = new Point(card.Width - 116, 13), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            toggle = new ToggleSwitch();
             toggle.CheckedChanged += (o, e) => ScheduleSave();
-            card.Controls.Add(toggle);
+            AddRow(page, y, title, subtitle, toggle);
             return y + 64;
         }
 
         int AddResetRow(Surface page, int y, string title, string subtitle, Action reset)
         {
-            var card = AddCard(page, y, 58);
-            var t = Theme.Label(title, Theme.BodyStrong);
-            t.Location = new Point(16, 10);
-            card.Controls.Add(t);
-            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 32);
-            card.Controls.Add(sub);
             var button = Theme.Button("Reset", false, Theme.GlyphRefresh).Fit(100);
-            button.Location = new Point(card.Width - button.Width - 16, 13);
-            button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             button.Click += (o, e) => ConfirmReset(title, reset);
-            card.Controls.Add(button);
+            AddRow(page, y, title, subtitle, button);
             return y + 64;
         }
 
@@ -481,47 +411,24 @@ namespace BrainTumbler
 
         int AddComboRow(Surface page, int y, string title, string subtitle, string[] items, out FluentCombo combo)
         {
-            var card = AddCard(page, y, 58);
-            var t = Theme.Label(title, Theme.BodyStrong);
-            t.Location = new Point(16, 10);
-            card.Controls.Add(t);
-            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 32);
-            card.Controls.Add(sub);
-            combo = new FluentCombo { Location = new Point(card.Width - 266, 13), Width = 250, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            combo = new FluentCombo { Width = 250 };
             foreach (var it in items) combo.Items.Add(it);
             combo.SelectedIndex = 0;
             combo.SelectedIndexChanged += (o, e) => ScheduleSave();
-            card.Controls.Add(combo);
+            AddRow(page, y, title, subtitle, combo);
             return y + 64;
         }
 
         int AddSliderRow(Surface page, int y, string title, string subtitle, int min, int max, int initial, out FluentSlider slider, out InkLabel valLabel)
         {
-            var card = AddCard(page, y, 60);
-            var t = Theme.Label(title, Theme.BodyStrong);
-            t.Location = new Point(16, 10);
-            card.Controls.Add(t);
-            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 32);
-            card.Controls.Add(sub);
-
+            slider = new FluentSlider { Minimum = min, Maximum = max, Value = initial, Width = 220 };
+            var card = AddRow(page, y, title, subtitle, slider);
+            slider.Left = card.Width - 304;
             valLabel = Theme.Label("", Theme.BodyStrong, Ink.Accent);
-            valLabel.Location = new Point(card.Width - 74, 20);
+            valLabel.Location = new Point(card.Width - 74, 19);
             valLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             card.Controls.Add(valLabel);
-
-            slider = new FluentSlider
-            {
-                Minimum = min,
-                Maximum = max,
-                Value = initial,
-                Location = new Point(card.Width - 304, 14),
-                Width = 220,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            };
-            card.Controls.Add(slider);
-            return y + 66;
+            return y + 64;
         }
 
         Surface BuildDisplayPage()
@@ -535,7 +442,7 @@ namespace BrainTumbler
             {
                 if (loading) return;
                 bool custom = cbResolution.SelectedIndex == 5;
-                SetCustomResVisible(custom);
+                ShowRow(customResCard, custom);
                 if (!custom && cbResolution.SelectedIndex >= 0 && cbResolution.SelectedIndex < Presets.Length)
                 {
                     var p = Presets[cbResolution.SelectedIndex];
@@ -546,7 +453,6 @@ namespace BrainTumbler
             };
 
             customResCard = AddCard(page, y, 56);
-            customResCard.Visible = true;
             var lw = Theme.Label("Custom width", Theme.BodyStrong);
             lw.Location = new Point(16, 18);
             customResCard.Controls.Add(lw);
@@ -559,8 +465,7 @@ namespace BrainTumbler
             tbHeight = new TextField { Bounds = new Rectangle(312, 12, 96, 32), Text = "1080" };
             tbHeight.Box.TextChanged += (o, e) => ScheduleSave();
             customResCard.Controls.Add(tbHeight);
-            y += customResGap;
-            int beforeBelowCount = page.Controls.Count;
+            y += 62;
 
             y = AddToggleRow(page, y, "Fullscreen", "Run Psychonauts in fullscreen mode", out tgFullscreen);
             y = AddToggleRow(page, y, "Vertical Sync (VSync)", "Off by default to avoid mouse input lag", out tgVSync);
@@ -571,9 +476,7 @@ namespace BrainTumbler
                 ScheduleSave();
             };
 
-            for (int ci = beforeBelowCount; ci < page.Controls.Count; ci++)
-                displayControlsBelowCustomRes.Add(page.Controls[ci]);
-            SetCustomResVisible(false);
+            ShowRow(customResCard, false);
 
             return page;
         }
@@ -587,17 +490,9 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Full-Screen Effects (FSFX)", "Bloom, mental-world post-processing, and blur", out tgFsfx);
             y = AddToggleRow(page, y, "Advanced Shading", "Modern lighting and shader effects", out tgShading);
 
-            y += 10;
+            y += 8;
             y = AddHeading(page, "Enhanced Graphics", y);
-            var info = new InfoBar
-            {
-                Bounds = new Rectangle(4, y, CardW, 56),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left,
-                Severity = Severity.Info,
-                Text = "Uses psygraphics_d3d9.dll automatically when enabled; removed at Default and never overwrites ReShade.",
-            };
-            page.Controls.Add(info);
-            y += 64;
+            y = AddNote(page, y, "Uses psygraphics_d3d9.dll automatically when enabled; removed at Default and never overwrites ReShade.");
 
             y = AddSliderRow(page, y, "Draw Distance", "Extend far clip plane (1.0x to 4.0x)", 10, 40, 10, out slDrawDist, out lblDrawDist);
             slDrawDist.ValueChanged += (o, e) =>
@@ -635,13 +530,14 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Disable Motion Blur", "Turn off camera and movement motion blur", out tgNoMotionBlur);
 
             var recommendedBtn = Theme.Button("Recommended Graphics", false, Theme.GlyphRefresh).Fit(200);
-            recommendedBtn.Location = new Point(4, y + 4);
+            recommendedBtn.Location = new Point(0, 4);
             recommendedBtn.Click += (o, e) => ResetGraphics(EnhancedGraphicsData.Recommended());
-            page.Controls.Add(recommendedBtn);
             var defaultsBtn = Theme.Button("Game Default Graphics", false, Theme.GlyphRefresh).Fit(200);
-            defaultsBtn.Location = new Point(recommendedBtn.Right + 8, y + 4);
+            defaultsBtn.Location = new Point(recommendedBtn.Right + 8, 4);
             defaultsBtn.Click += (o, e) => ResetGraphics(new EnhancedGraphicsData());
-            page.Controls.Add(defaultsBtn);
+            var buttons = new Surface();
+            AddCard(page, y, 36, buttons);
+            buttons.Controls.AddRange(new Control[] { recommendedBtn, defaultsBtn });
 
             return page;
         }
@@ -651,31 +547,29 @@ namespace BrainTumbler
             var page = NewPage();
             int y = 4;
 
-            updateBar.Bounds = new Rectangle(4, y, CardW, 48);
-            updateBar.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            AddCard(page, y, 48, updateBar);
             updateBar.Severity = Severity.Info;
-            updateBar.Visible = false;
             btnInstallUpdate.Fit(126);
             btnInstallUpdate.Location = new Point(updateBar.Width - btnInstallUpdate.Width - 10, 8);
             btnInstallUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnInstallUpdate.Click += (o, e) => InstallUpdate();
             updateBar.Controls.Add(btnInstallUpdate);
-            page.Controls.Add(updateBar);
+            ShowRow(updateBar, false);
 
-            gameStatusBar.Bounds = new Rectangle(4, y, CardW, 48);
-            gameStatusBar.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-            page.Controls.Add(gameStatusBar);
-            y += 58;
-            int beforeBelowStatusCount = page.Controls.Count;
+            AddCard(page, y, 48, gameStatusBar);
+            y += 62;
 
             y = AddHeading(page, "Game Folder", y);
             var dirCard = AddCard(page, y, 64);
-            tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            var btnBrowse = Theme.Button("Browse...", false, Theme.GlyphFolder).Fit(116);
+            btnGogInstall = Theme.Button("Install...", false);
+            btnGogInstall.Click += (o, e) => InstallFromGog();
+            MatchWidths(btnBrowse, btnGogInstall);
+            btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 16, 16);
+            btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            tbGameDir = new TextField { Bounds = new Rectangle(16, 16, btnBrowse.Left - 24, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
             dirCard.Controls.Add(tbGameDir);
-            var btnBrowse = Theme.Button("Browse...", false, Theme.GlyphFolder).Fit(116);
-            btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 14, 16);
-            btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnBrowse.Click += (o, e) =>
             {
                 var picked = FolderPicker.Select(this, "Choose Psychonauts Install Folder", tbGameDir.Text.Trim());
@@ -686,61 +580,23 @@ namespace BrainTumbler
                 }
             };
             dirCard.Controls.Add(btnBrowse);
-            y += 74;
+            y += 70;
 
-            var gogCard = AddCard(page, y, 58);
-            var gogTitle = Theme.Label("GOG Backup Installer", Theme.BodyStrong);
-            gogTitle.Location = new Point(16, 10);
-            gogCard.Controls.Add(gogTitle);
-            var gogSub = Theme.Label("Install the game from setup_psychonauts_*.exe and its .bin files", Theme.Caption, Ink.Secondary);
-            gogSub.Location = new Point(16, 32);
-            gogCard.Controls.Add(gogSub);
-            btnGogInstall = Theme.Button("Install...", false).Fit(116);
-            btnGogInstall.Location = new Point(gogCard.Width - btnGogInstall.Width - 14, 13);
-            btnGogInstall.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnGogInstall.Click += (o, e) => InstallFromGog();
-            gogCard.Controls.Add(btnGogInstall);
-            y += 74;
+            AddRow(page, y, "GOG Backup Installer", "Install the game from setup_psychonauts_*.exe and its .bin files", btnGogInstall);
+            y += 72;
 
             y = AddHeading(page, "Extra Launch Arguments", y);
             var argsCard = AddCard(page, y, 64);
-            tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbExtraArgs = new TextField { Bounds = new Rectangle(16, 16, argsCard.Width - 32, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             tbExtraArgs.Box.TextChanged += (o, e) => ScheduleSave();
             argsCard.Controls.Add(tbExtraArgs);
-            y += 74;
+            y += 78;
 
             y = AddHeading(page, "Reset All Settings", y);
             y = AddResetRow(page, y, "Reset to Recommended", "See farther with more detail and a wider view, and use modern controls", ApplyRecommendedDefaults);
             y = AddResetRow(page, y, "Reset to Game Defaults", "Everything the way the game shipped in 2005", ApplyGameDefaults);
 
-            for (int ci = beforeBelowStatusCount; ci < page.Controls.Count; ci++)
-                displayControlsBelowStatus.Add(page.Controls[ci]);
-
             return page;
-        }
-
-        void SetUpdateBarVisible(bool show)
-        {
-            updateBar.Visible = show;
-            if (show == updateBarExpanded) return;
-            int step = updateBar.Height + (IsHandleCreated ? Theme.S(8) : 8);
-            int delta = show ? step : -step;
-            gameStatusBar.Top += delta;
-            foreach (var c in displayControlsBelowStatus)
-                c.Top += delta;
-            updateBarExpanded = show;
-        }
-
-        void SetCustomResVisible(bool show)
-        {
-            if (customResCard == null) return;
-            customResCard.Visible = show;
-            if (show == customResExpanded) return;
-            int step = customResCard.Height + (IsHandleCreated ? Theme.S(6) : 6);
-            int delta = show ? step : -step;
-            foreach (var c in displayControlsBelowCustomRes)
-                c.Top += delta;
-            customResExpanded = show;
         }
 
         Surface BuildControlsPage()
@@ -748,19 +604,13 @@ namespace BrainTumbler
             var page = NewPage();
             int y = 4;
 
-            profilesBar = new InfoBar
-            {
-                Bounds = new Rectangle(4, y, CardW, 52),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Severity = Severity.Info,
-                Text = "Checking Psychonauts save profiles...",
-            };
+            profilesBar = new InfoBar { Severity = Severity.Info, Text = "Checking Psychonauts save profiles..." };
+            AddCard(page, y, 48, profilesBar);
             var btnSync = Theme.Button("Sync Profiles", false, Theme.GlyphSync).Fit(126);
-            btnSync.Location = new Point(profilesBar.Width - btnSync.Width - 10, 10);
+            btnSync.Location = new Point(profilesBar.Width - btnSync.Width - 10, 8);
             btnSync.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnSync.Click += (o, e) => SyncProfiles(true);
             profilesBar.Controls.Add(btnSync);
-            page.Controls.Add(profilesBar);
             y += 62;
 
             y = AddHeading(page, "Camera Behavior & Feel", y);
@@ -856,23 +706,12 @@ namespace BrainTumbler
             return page;
         }
 
-        int AddNote(Surface page, int y, string text)
-        {
-            page.Controls.Add(new InfoBar
-            {
-                Bounds = new Rectangle(4, y, CardW, 52),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Severity = Severity.Info,
-                Text = text,
-            });
-            return y + 60;
-        }
-
         Surface BuildGameplayPage()
         {
             var page = NewPage();
             int y = AddNote(page, 4, "Gameplay options are for single player. In multiplayer, the host picks the rules.");
 
+            y += 8;
             y = AddHeading(page, "Animals", y);
             y = AddToggleRow(page, y, "Friendly Animals at Camp", "Bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
             y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Leave off for the Holiday Dinner achievement", out tgProtectAnimals);
@@ -885,6 +724,7 @@ namespace BrainTumbler
             y = AddComboRow(page, y, "Enemy Speed", "How fast enemies move and attack",
                 new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out cbEnemySpeed);
             y = AddToggleRow(page, y, "One-Hit KO", "Any hit knocks Raz out", out tgOneHitKo);
+            y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, more knockback", out tgMeatCircus);
 
             y += 8;
             y = AddHeading(page, "Speed and Size", y);
@@ -913,7 +753,7 @@ namespace BrainTumbler
             int y = AddHeading(page, "Original Game Bugs", 4);
             y = AddNote(page, y, "Fixed while the game runs, in single player. The game's files aren't changed.");
             y = AddToggleRow(page, y, "Fix Known Bugs", "Fixes mistakes in the original game", out tgFixBugs);
-            lblFixBugs = page.Controls[page.Controls.Count - 1].Controls.OfType<InkLabel>().Last();
+            lblFixBugs = ((RowCard)page.Controls[page.Controls.Count - 1]).Help;
             tgFixBugs.CheckedChanged += (o, e) => SetAllBugFixes();
             int firstFix = page.Controls.Count;
             y = AddToggleRow(page, y, "Raz Speaks His Own Lines", "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him", out tgRazLines);
@@ -922,14 +762,12 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Butcher's Leftover Flames", "The cleaver flames go out when the Butcher leaves", out tgCleaverFire);
             bugFixCards.AddRange(page.Controls.Cast<Control>().Skip(firstFix));
             foreach (var fix in BugFixes) fix.CheckedChanged += (o, e) => RefreshBugFixes();
-            int belowFixes = page.Controls.Count;
 
             y += 8;
             y = AddHeading(page, "Windows Compatibility", y);
             y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
             y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
             y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
-            belowBugFixes.AddRange(page.Controls.Cast<Control>().Skip(belowFixes));
             RefreshBugFixes();
             return page;
         }
@@ -950,22 +788,7 @@ namespace BrainTumbler
             lblFixBugs.Text = on > 0 && on < total
                 ? on + " of " + total + " fixes are on"
                 : "Fixes " + total + " mistakes in the original game";
-            bool showIndividual = !tgFixBugs.Checked;
-            if (bugFixesShown == showIndividual) return;
-            bugFixesShown = showIndividual;
-            int step = bugFixCards.Count >= 2
-                ? (bugFixCards[1].Top - bugFixCards[0].Top)
-                : (bugFixCards.Count == 1 ? bugFixCards[0].Height + Theme.S(6) : Theme.S(64));
-            int height = bugFixCards.Count * step;
-            var fixesPage = bugFixCards.Count > 0 ? bugFixCards[0].Parent as Surface : null;
-            if (fixesPage != null) fixesPage.SuspendLayout();
-            foreach (var card in bugFixCards) card.Visible = bugFixesShown;
-            foreach (var control in belowBugFixes) control.Top += bugFixesShown ? height : -height;
-            if (fixesPage != null)
-            {
-                fixesPage.ResumeLayout(true);
-                SyncPageCardWidths(fixesPage);
-            }
+            foreach (var card in bugFixCards) ShowRow(card, !tgFixBugs.Checked);
         }
 
         void SetAllBugFixes()
@@ -1042,7 +865,7 @@ namespace BrainTumbler
         {
             int preset = Array.FindIndex(Presets, p => p.Item1 == size.Width && p.Item2 == size.Height);
             cbResolution.SelectedIndex = preset >= 0 ? preset : 5;
-            SetCustomResVisible(preset < 0);
+            ShowRow(customResCard, preset < 0);
             tbWidth.Text = size.Width.ToString();
             tbHeight.Text = size.Height.ToString();
         }
@@ -1093,6 +916,7 @@ namespace BrainTumbler
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
             tgOneHitKo.Checked = st.Gameplay.OneHitKo;
+            tgMeatCircus.Checked = st.Gameplay.OriginalMeatCircus;
             cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, st.Gameplay.DamageTaken);
             cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, st.Gameplay.EnemyHealth);
             cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, st.Gameplay.EnemySpeed);
@@ -1154,6 +978,7 @@ namespace BrainTumbler
                 ProtectAnimals = tgProtectAnimals.Checked,
                 EnemiesAttack = tgEnemiesAttack.Checked,
                 OneHitKo = tgOneHitKo.Checked,
+                OriginalMeatCircus = tgMeatCircus.Checked,
                 DamageTaken = GameplayData.DamageTakenChoices[Math.Max(0, cbDamageTaken.SelectedIndex)],
                 EnemyHealth = GameplayData.EnemyHealthChoices[Math.Max(0, cbEnemyHealth.SelectedIndex)],
                 EnemySpeed = GameplayData.EnemySpeedChoices[Math.Max(0, cbEnemySpeed.SelectedIndex)],
@@ -1411,6 +1236,7 @@ namespace BrainTumbler
             tgProtectAnimals.Checked = false;
             tgEnemiesAttack.Checked = true;
             tgOneHitKo.Checked = false;
+            tgMeatCircus.Checked = false;
             cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 100);
             cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 100);
             cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, 100);
@@ -1644,7 +1470,7 @@ namespace BrainTumbler
                 return;
             }
             pendingUpdate = null;
-            SetUpdateBarVisible(false);
+            ShowRow(updateBar, false);
             homePanel.HideUpdate();
             CheckUpdatesAsync(true);
         }
@@ -1673,7 +1499,7 @@ namespace BrainTumbler
                         {
                             pendingUpdate = upd;
                             ShowUpdate(ProductInfo.Name + " " + upd.Label + " is available.", upd.CanSelfInstall ? "Update Now" : "View Release", true);
-                            SetUpdateBarVisible(true);
+                            ShowRow(updateBar, true);
                             if (manual)
                             {
                                 var ans = MessageDialog.Choose(this, ProductInfo.Name,
@@ -1688,7 +1514,7 @@ namespace BrainTumbler
                         else
                         {
                             pendingUpdate = null;
-                            SetUpdateBarVisible(false);
+                            ShowRow(updateBar, false);
                             homePanel.HideUpdate();
                         }
                         if (upd == null && manual)
@@ -1771,11 +1597,23 @@ namespace BrainTumbler
             {
                 ShowPage(i);
                 for (int n = 0; n < 6; n++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
-                using (var bmp = new Bitmap(Width, Height))
-                {
-                    DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
-                    bmp.Save(Path.Combine(folder, "launcher-" + pageNames[i] + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
-                }
+                SaveSnapshot(Path.Combine(folder, "launcher-" + pageNames[i] + "-" + mode + ".png"));
+            }
+            // With levels, which add rows
+            ShowPage(CutContentPageIndex);
+            WaitForCutLevels();
+            ShowCutLevels(SampleCutLevels);
+            Application.DoEvents();
+            SaveSnapshot(Path.Combine(folder, "launcher-cut-content-levels-" + mode + ".png"));
+            ShowCutLevels(new List<CutLevel>());
+        }
+
+        void SaveSnapshot(string filePath)
+        {
+            using (var bmp = new Bitmap(Width, Height))
+            {
+                DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
+                bmp.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
             }
         }
 
