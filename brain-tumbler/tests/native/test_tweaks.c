@@ -194,6 +194,31 @@ static const char CHANGE[] =
     "expect(count('changing global.enemies.Bear') == 2, 'the other app hears about changes')\n"
     "PsyLauncherTweaks = ',fix_all,' PsyLauncherRun() expect(mindBoyd.tDefaultResponse.HedgeTrimmers, 'every fix')\n";
 
+static const char MEAT_BEFORE[] =
+    "function GetCurrentLevelName() return 'mctc' end\n"
+    "function throw(speed) local k = Knife() k.velocity = speed or k.velocity return k end\n"
+    "function Knife(Ob) return {Type = 'global.enemies.Knife', velocity = 2500, damageModifiers = 'soft'} end\n"
+    "held = Knife() tinsert(ents, held)\n"
+    "oly = add('mc.characters.KidCoach', {DEFAULT_MAX_HP = 60, MAX_HP = 60, hp = 30})\n"
+    "later = add('mc.characters.KidCoach', {DEFAULT_MAX_HP = 60, MAX_HP = 28, hp = 28})\n"
+    "function burn(self, who) if strfind(self.Name, 'FieryEmbrace') then return 'soft' end return 'hard' end\n"
+    "flames = add('global.props.DamageTriggerVolume', {Name = 'FieryEmbrace3', damage = burn})\n"
+    "other = add('global.props.DamageTriggerVolume', {Name = 'Spikes', damage = burn})\n"
+    "dad = add('mc.characters.EvilDad', {tPhase2Attacks = {{1}, {}, {3}}})\n";
+
+static const char MEAT[] =
+    "expect(oly.MAX_HP == 20 and oly.hp == 10 and oly.DEFAULT_MAX_HP == 20, 'Oly starts with 20 health')\n"
+    "expect(later.MAX_HP == 28 and later.hp == 28, 'his health later on is unchanged')\n"
+    "expect(held.velocity == 4000 and held.damageModifiers == '', 'a knife that is there')\n"
+    "local new = throw() expect(new.velocity == 4000 and new.damageModifiers == '', 'a new knife')\n"
+    "fast = throw(8000) tinsert(ents, fast) PsyLauncherRun() expect(fast.velocity == 8000, 'the Tunnel of Love is unchanged')\n"
+    "expect(flames:damage(raz) == 'hard' and flames.Name == 'FieryEmbrace3' and other.damage == burn, 'fire knocks Raz back')\n"
+    "expect(getn(dad.tPhase2Attacks[2]) == 1 and dad.tPhase2Attacks[2][1].xOrEnt == raz and dad.tPhase2Attacks[1][1] == 1, 'the second attack')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun()\n"
+    "expect(oly.MAX_HP == 60 and oly.hp == 30 and oly.DEFAULT_MAX_HP == 60, 'Oly is put back')\n"
+    "expect(held.velocity == 2500 and held.damageModifiers == 'soft' and throw().velocity == 2500 and fast.velocity == 8000, 'knives are put back')\n"
+    "expect(flames:damage(raz) == 'soft' and getn(dad.tPhase2Attacks[2]) == 0, 'fire and attacks are put back')\n";
+
 static const char MULTIPLAYER_CHECK[] =
     "expect(raz.stats.dartLives == 2 and getn(log) == 0 and not scans, 'multiplayer is left alone')\n";
 
@@ -268,6 +293,9 @@ int main(void) {
              "raz:adjustHealth(-1) raz:adjustHealth(-1) expect(raz.health == 9, 'one and a half each')\n");
     scenario("changes during a level", "peaceful_predators,protect_animals", NULL, CHANGE);
     scenario("body and enemies put back", "enemy_speed_150,gravity_50,player_speed_200,player_size_55", ENEMIES_BEFORE, PUT_BACK);
+    scenario("original Meat Circus", "original_meat_circus", MEAT_BEFORE, MEAT);
+    scenario("original Meat Circus elsewhere", "original_meat_circus", "function GetCurrentLevelName() return 'CAMA' end",
+             "expect(not scans, 'other levels are not looked at')\n");
     scenario("unlocks", "unlock_powers,unlock_items", UNLOCK_BEFORE, UNLOCK);
     scenario("unlocks in a mind", "unlock_powers,unlock_items", MIND_BEFORE, MIND);
     scenario("multiplayer", "unlock_powers,unlock_items,unlimited_lives,protect_animals", "__psycoop_helpers_loaded = 1", MULTIPLAYER_CHECK);
