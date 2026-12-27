@@ -150,6 +150,12 @@ jobs:
           name: brain-tumbler-windows-setup-${{ env.BRAIN_TUMBLER_VERSION }}
           path: brain-tumbler/platforms/windows/out/*_Windows_Setup.exe
           if-no-files-found: error
+      - name: Keep what turns the offset of a crash into a line of code
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-symbols-${{ env.BRAIN_TUMBLER_VERSION }}
+          path: build-win32/Release/dinput8.pdb
+          if-no-files-found: error
       - name: Upload native UI snapshots
         if: always()
         uses: actions/upload-artifact@v7
@@ -247,7 +253,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: coreydwillis/psychonauts-decomp
-          ref: d94e8fd8fdc494a207ea4a7407ebecf33e114854
+          ref: 64d8b512c1fa14719e36ef362b7f3bf7c019fde6
           sparse-checkout: src/lua
           path: brain-tumbler/decomp
       - name: Run the gameplay script in Lua 4.0

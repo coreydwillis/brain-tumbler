@@ -1,10 +1,18 @@
 #pragma once
 
 #include "sync/sync_types.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 namespace psycoop {
+
+inline float sanitize_net_float(float v) {
+    if (!std::isfinite(v)) return 0.0f;
+    return std::clamp(v, -1000000.0f, 1000000.0f);
+}
 
 // Messages carry a "[multiplayer]" tag for the log. Players see them without it.
 inline std::string without_log_tag(const std::string& message) {
@@ -27,6 +35,8 @@ public:
 
     // Local player inspection & control
     virtual std::string get_current_level_code() const = 0;
+    // The level the game is about to load, while it leaves the current one. Empty the rest of the time.
+    virtual std::string get_next_level_code() const { return {}; }
     virtual PlayerState read_local_player_state() const = 0;
 
     // Remote puppet management (only active when remote player shares local level_code).
@@ -43,6 +53,15 @@ public:
     // Optional level warp, local teleport, character mesh swap, and on-screen HUD notification hooks
     virtual void warp_to_level(const std::string& /*level_code*/) {}
     virtual void teleport_local_player(const Vec3& /*position*/) {}
+    // To this player's own safe place beside a point, looking the way yaw_deg does. When nobody is there and
+    // taken is false, or when no place beside it is safe, it's the point itself.
+    virtual void teleport_beside(const Vec3& position, float yaw_deg, bool taken) {
+        char code[200];
+        std::snprintf(code, sizeof(code), "if __psycoop_teleport_beside then __psycoop_teleport_beside(%.3f, %.3f, %.3f, %.2f, %d) end",
+                      sanitize_net_float(position.x), sanitize_net_float(position.y), sanitize_net_float(position.z),
+                      sanitize_net_float(yaw_deg), taken ? 1 : 0);
+        execute_game_lua(code);
+    }
     // Returns true once applied to Global.player (false if Global.player isn't spawned yet so caller retries)
     virtual bool set_local_character(CharacterId /*character*/) { return true; }
     virtual void show_hud_message(const std::string& /*message*/) {}

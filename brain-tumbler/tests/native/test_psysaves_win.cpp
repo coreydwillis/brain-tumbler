@@ -89,6 +89,15 @@ int main(int argc, char **argv) {
     CHECK(put(other, "new") && holds(other, "new"));
     CHECK(rename(other, "moved.ini") == 0 && remove("moved.ini") == 0);
 
+    /* Back in the start menu, the game saves as usual, with the same imports */
+    psysaves_allow();
+    CHECK(DeleteFileA(slot) && GetFileAttributesA(slot) == INVALID_FILE_ATTRIBUTES);
+    CHECK(put(slot, "story 3") && holds(slot, "story 3"));
+    CHECK(put(empty, "new game") && holds(empty, "new game"));
+    file = fopen(profile, "w");
+    CHECK(file && fputs("raz 2", file) >= 0 && fclose(file) == 0 && holds(profile, "raz 2"));
+    CHECK(rename(empty, "moved.ini") == 0 && remove("moved.ini") == 0 && remove(slot) == 0);
+
     if (argc > 1) {
         HMODULE game = LoadLibraryExA(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
         CHECK(game && psysaves_find(game));

@@ -525,6 +525,10 @@ private:
     float story_wait_sec_ = 0.0f;
     std::string follow_story_level_;
     float follow_story_sec_ = 0.0f;
+    std::string told_next_level_;     // the host's next level, as shown to this player
+    bool told_next_after_scene_ = false;
+    std::string asked_level_;         // what the host's own game was asked to load, and for how long
+    float asked_level_sec_ = 0.0f;
     std::string last_played_level_;      // the last level that wasn't a menu
     bool keep_cutscenes_ = true;
     bool scenes_sent_ = true;            // what the game was last told
@@ -574,6 +578,11 @@ private:
     bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
     float client_join_wait_sec_ = 0.0f;
+    // Tells the others where the host is going before the host's own load, and shows it to a player who'll follow
+    void tick_next_level(EngineAdapter& adapter, const std::string& current_level, const std::string& host_level,
+                         const std::string& host_name, float dt);
+    std::string host_next_level() const;
+    bool is_same_level(const std::string& code, const std::string& loaded) const;
     void warp_and_track_level(EngineAdapter& adapter, const std::string& level_code);
     std::string normalize_observed_level(const std::string& raw_level);
 

@@ -76,6 +76,8 @@ bool is_intro_or_menu_level(const std::string& level_code) {
            u == "START" || u == "MENU" || u == "DEMO" || u.rfind("ST", 0) == 0;
 }
 
+constexpr Vec3 kBesideHost{160.0f, 25.0f, 0.0f};   // the point /bring sends, from where the host is
+
 float vec3_dist(const Vec3& a, const Vec3& b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
@@ -1341,6 +1343,52 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     }
 }
 
+// Whether the game's own code for a level means the one that's loaded. A night level goes by its day code there.
+bool CoopNetworkManager::is_same_level(const std::string& code, const std::string& loaded) const {
+    return code == loaded || (!active_night_base_.empty() && code == active_night_base_ && loaded == active_night_level_);
+}
+
+std::string CoopNetworkManager::host_next_level() const {
+    const auto next = session_.global_sync_table().get("nextLevel");
+    return next && std::holds_alternative<std::string>(*next) ? std::get<std::string>(*next) : std::string{};
+}
+
+void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::string& current_level,
+                                         const std::string& host_level, const std::string& host_name, float dt) {
+    if (role_ == NetworkRole::Host) {
+        if (dedicated_server() || !is_coop_gated()) return;
+        std::string next = adapter.get_next_level_code();
+        if (next != asked_level_) {
+            asked_level_ = next;
+            asked_level_sec_ = 0.0f;
+        }
+        // Arriving clears it. So does staying: the load comes with the next frame, or the game ignored it.
+        asked_level_sec_ += dt;
+        if (!is_safe_level_name(next) || is_intro_or_menu_level(next) || is_same_level(next, current_level) ||
+            asked_level_sec_ >= 10.0f) next.clear();
+        if (host_next_level() != next) session_.global_sync_table().set("nextLevel", next);
+        return;
+    }
+    if (!follows_story_host() || !client_joined_host_level_ || story_waiting() || current_level.empty() ||
+        is_intro_or_menu_level(current_level)) return;
+    std::string next = host_next_level();
+    const bool there = next.empty();   // the host has arrived, or never said
+    if (there) next = host_level;
+    if (!is_safe_level_name(next) || is_same_level(next, current_level)) {
+        told_next_level_.clear();
+        told_next_after_scene_ = false;
+        return;
+    }
+    const bool scene = adapter.is_in_cutscene();
+    if (there && !scene) return;       // following in a second, which says so itself
+    if (told_next_level_ == next && (told_next_after_scene_ || !scene)) return;
+    told_next_level_ = next;
+    told_next_after_scene_ = scene;
+    const std::string where = WorldRegistry::friendly_name(next);
+    adapter.show_hud_message("[multiplayer] " + host_name + (there ? " is in " : " is going to ") + where +
+                             (scene ? ". You'll follow after this scene." : ". You'll follow once they're there."));
+}
+
 void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std::string& level_code) {
     if (level_code.size() > 6 && level_code.compare(level_code.size() - 6, 6, "_NIGHT") == 0) {
         active_night_level_ = level_code;
@@ -1565,6 +1613,10 @@ void CoopNetworkManager::stop() {
     story_wait_sec_ = 0.0f;
     follow_story_level_.clear();
     follow_story_sec_ = 1.0f;
+    told_next_level_.clear();
+    told_next_after_scene_ = false;
+    asked_level_.clear();
+    asked_level_sec_ = 0.0f;
     story_was_waiting_ = false;
     story_begun_ = false;
     story_countdown_ = false;
@@ -1896,12 +1948,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
+    if (lua_ready) tick_next_level(adapter, current_level, host_has_gameplay_level ? host_lvl : std::string{}, host_name, dt);
+
     // Let natural exits run first. A guest can finish a local scene or loading screen
     // before following. Never use the waiting room or a dedicated server as a story leader.
     const bool away_from_story = client_joined_host_level_ && follows_story_host() && !world_entry_held_ && story_pending_level_.empty() &&
         !story_waiting() && story_start() != StoryStart::Starting && session_.network_players()[0].connected &&
         host_has_gameplay_level && is_safe_level_name(host_lvl) && !current_level.empty() &&
-        !is_intro_or_menu_level(current_level) && current_level != host_lvl;
+        !is_intro_or_menu_level(current_level) && current_level != host_lvl &&
+        !is_same_level(host_next_level(), current_level);   // the host is on its way here, so wait for it
     if (!away_from_story || !lua_ready || adapter.is_in_cutscene()) {
         follow_story_level_.clear();
         follow_story_sec_ = 1.0f;
@@ -2150,9 +2205,6 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             // so initial spawn voicelines never get cut off mid-sentence on macOS/Linux/Windows!
             pending_spawn_voice_cues_ = cdef.joined_spawn_cues();
             pending_spawn_voice_delay_sec_ = 0.45f;
-            if (local_global_index_ > 0) {
-                adapter.execute_game_lua("__psycoop_apply_spawn_offset(" + std::to_string(local_global_index_) + ")");
-            }
         }
     }
     if (!pending_spawn_voice_cues_.empty()) {
@@ -2453,10 +2505,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                    last_local_level_ == pending_arrival_level_ &&
                    tp.level_code == last_local_level_ &&
                    interpolators_[pending_arrival_target_].has_state()) {
-            Vec3 dest = latest_states_[pending_arrival_target_].position;
-            dest.x += 160.0f;
-            dest.y += 25.0f;
-            adapter.teleport_local_player(dest);
+            const PlayerState& there = latest_states_[pending_arrival_target_];
+            adapter.teleport_beside(there.position, there.rotation_deg.y, true);
             adapter.play_sound_cue("CensorPortalSwoosh");
             adapter.show_hud_message("[multiplayer] Arrived beside " + tp.display_name + "!");
             pending_arrival_target_ = 0xFF;
@@ -2828,10 +2878,7 @@ bool CoopNetworkManager::teleport_to_slot(std::uint8_t target, EngineAdapter& ad
         return true;
     }
     if (interpolators_[target].has_state()) {
-        Vec3 dest = latest_states_[target].position;
-        dest.x += 160.0f;
-        dest.y += 25.0f;
-        adapter.teleport_local_player(dest);
+        adapter.teleport_beside(latest_states_[target].position, latest_states_[target].rotation_deg.y, true);
         adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[multiplayer] Teleported to " + tp.display_name + "!");
         return true;
@@ -2856,8 +2903,8 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
         return false;
     }
     Vec3 dest = latest_states_[0].position;
-    dest.x += 160.0f;
-    dest.y += 25.0f;
+    dest.x += kBesideHost.x;
+    dest.y += kBesideHost.y;
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, 0, 0});
@@ -2865,6 +2912,9 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
     w.write_bool(true);
     w.write_vec3(dest);
     w.write_u8(target);
+    // Which way the host looks, so the player's own game can pick a free place beside them. Older versions
+    // don't read this and go to the point itself.
+    w.write_f32(latest_states_[0].rotation_deg.y);
     w.finalize_header();
     send_packet_to_peer(target, w.bytes());
 
@@ -3235,9 +3285,7 @@ bool CoopNetworkManager::warp_to_team_checkpoint(EngineAdapter& adapter) {
                                  " (enter that map first or warp there).");
         return false;
     }
-    Vec3 dest = cp->position;
-    dest.y += 20.0f;
-    adapter.teleport_local_player(dest);
+    adapter.teleport_beside(cp->position, 0.0f, false);
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[multiplayer] Warped to " + cp->owner_name + "'s Team Checkpoint!");
     return true;
@@ -4530,10 +4578,15 @@ bool CoopNetworkManager::keep_world_event(const WorldEvent& ev) {
     const std::string dkey = world_event_dedup_key(ev);
     if (!world_events_.count(dkey)) {
         if (world_events_.size() >= CoopSaveStore::kMaxWorldEvents) {
-            const auto oldest = std::find_if(world_event_order_.begin(), world_event_order_.end(), [&](const std::string& key) {
-                const auto it = world_events_.find(key);
-                return it != world_events_.end() && about_an_object(it->second.kind);
-            });
+            // Broken objects first: a door or bridge left in the wrong state can stop someone
+            const auto first_of = [&](WorldEventKind kind) {
+                return std::find_if(world_event_order_.begin(), world_event_order_.end(), [&](const std::string& key) {
+                    const auto it = world_events_.find(key);
+                    return it != world_events_.end() && it->second.kind == kind;
+                });
+            };
+            auto oldest = first_of(WorldEventKind::EntityDestroy);
+            if (oldest == world_event_order_.end()) oldest = first_of(WorldEventKind::EntityMessage);
             if (oldest == world_event_order_.end()) {
                 if (role_ == NetworkRole::Host) {
                     tell_story_full("[multiplayer] This story has too many changes to keep. New ones won't be saved.");
@@ -6210,6 +6263,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string level = r.read_string();
             if (!r.ok() || !is_safe_level_name(level)) return;
             bool has_pos = false;
+            std::optional<float> host_yaw;
             Vec3 dest{};
             std::uint8_t target_idx = 0xFF;
             if (r.remaining() >= 13) {
@@ -6218,6 +6272,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (!r.ok() || !is_sane_world_vec3(dest)) has_pos = false;
                 if (r.remaining() >= 1) {
                     target_idx = r.read_u8();
+                    if (r.remaining() >= 4) host_yaw = r.read_f32();
                     if (!r.ok()) return;
                 }
             }
@@ -6226,7 +6281,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             adapter.play_sound_cue("CensorPortalSwoosh");
             if (has_pos && level == last_local_level_) {
-                adapter.teleport_local_player(dest);
+                if (host_yaw) {
+                    adapter.teleport_beside(Vec3{dest.x - kBesideHost.x, dest.y - kBesideHost.y, dest.z}, *host_yaw, true);
+                } else {
+                    adapter.teleport_local_player(dest);
+                }
                 adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[multiplayer] Moved to your starting place!"
                                                                        : "[multiplayer] Summoned beside Host!");
             } else {

@@ -27,6 +27,10 @@ The game can stop drawing, for example when its window is hidden. On macOS, time
 
 The opening movie plays inside step 1 and draws its own frames. Those only run `net.tick_without_game`, so players can join meanwhile. The host shares where a new story is as `storyStart` (waiting, starting or started), and each player plays the movie and loads the first level on their own when it says starting.
 
+The game's scripts play movies too, and each script runs on a stack of its own with only 24 KB. Those movies draw their frames from there, so a tick would write over other memory or crash the game. [`src/core/frame_stack.h`](../src/core/frame_stack.h) notices such a frame, and only `net.tick_without_game` runs, on a short-lived thread with a full stack. Keep anything else that hooks the game small enough for 24 KB.
+
+On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the Launcher and Release workflows keep it for 90 days as `windows-symbols`.
+
 **The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
 
 ## Where to Make a Change
@@ -81,7 +85,9 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `2`, `2b` | Your own character's model and animations, reading your position and state |
 | `3` | Other players: creating, moving, naming |
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
+| `Places` | A place for each player after a scene, a level change or a warp |
 | `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
+| `Fx` | Starting, keeping and ending effects on other players |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
 
 ### Effects on Other Players
@@ -90,19 +96,32 @@ The game plays its own effects for your character. Other players are models with
 
 - `__psycoop_sync_actor_fx` adds objects that stay attached: the punching arm, levitation bubble and beam.
 - `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
-- `__psycoop_burst_fx` plays one effect class. At most four run at once, and each stops after 26 ticks.
+- `__psycoop_burst_fx` plays one effect class and remembers it. `__psycoop_reap_fx` gives it back when the game says it's done (`bDone`). At most 4 run for each player and 16 in all, and then the oldest makes room.
+- `__psycoop_fx_starts` returns 1 when a move starts, however long it lasts and however often you ask. The game's number for the move, such as `#12`, makes the next one count at once.
+- `__psycoop_hold_fx` keeps an effect going for as long as you call it.
 
-Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`.
+Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`. `__psycoop_fx_velvet` swaps them.
 
 | Move | Effect | When |
 | :--- | :--- | :--- |
-| Ground slam | `PalmBombFX` | Once, when `palmbomb_end` starts |
-| Crane chop | `MeleeCraneFX` | Once, when `crane` starts |
-| Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump (keyed by action sequence) |
-| Psi blast | `PsiBlastFX`, `PsiRailFX` | Every 10 ticks at most |
-| Hurt | `RazDamageFX` | Every 16 ticks at most |
+| Slam landing | `PalmBombFX` and the `DartShockwave` prop, or `PalmBombSuperFX` if charged | When `palmbomb_end` or `bubblebomb_end` starts |
+| Third melee hit | `MeleeCraneFX` | When `crane` starts |
+| Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump |
+| PSI Blast | `PsiBlastFX`, `PsiRailFX` | Once per shot, every 0.57 seconds at most |
+| Pyrokinesis | `FireStartFX`, then `FireStartExplodeFX` | While it builds up, then when `firestart_end` starts |
+| Confusion | `ConfusionBombFX` | When the throw is over |
+| Invisibility | `invisibilityShockwaveFX` | When it starts and ends |
+| Cobweb Duster | `DusterEndFX` | While it's in use |
+| Hit | `RazDamageFX` | Once per hit |
+| Knocked out, back again | `RazPreDeathFX`, `RazRespawnFX` | When `death` or `respawn` starts, and when a player who was out returns |
+| Up a ledge | The level's own dirt | When `climbledge` starts |
 
-For a move with one impact, remember the last state and play the effect when it changes, as `__psycoop_fx_slam` does. A timer such as `__psycoop_fx_ready` repeats for as long as the animation lasts.
+Not shown on other players: the rings and trail of a rolling ball, the sparks where a chop hits, sparks on rails, water splashes, the ring inside the shield, and the eyes of an invisible player.
+
+- **Some effects never end by themselves**, and one that nobody stops stays under the player. `PsiBallRingsFX` is one. A class with a part that has no `"end"` in its script needs a time in `__psycoop_fx_endless`.
+- **Measure time with `__psycoop_fx_now()`.** Bridge code runs several times a frame, so a count of runs is shorter than it looks, and shorter still on a fast computer.
+- **On a new level, forget effects and don't stop them.** They went with the old level.
+- Add each new effect to `tests/test_remote_effects.cpp`. It checks that effects play once, last long enough, end, and leave nothing behind.
 
 ### Rules for Bridge Code
 
@@ -113,6 +132,7 @@ For a move with one impact, remember the last state and play the effect when it 
 - Check that a game function exists before calling it: `if PausePlayerControls then`.
 - Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
 - Characters walk the way they face. Check `__psycoop_is_fighter(ent) == 1` before turning one or changing its target, or it leaves its path. `__psycoop_is_combat_enemy` only says that it reacts to hits, which campers do too.
+- A scene, a level or a warp can put several players on one spot. To warp someone to a player or a shared point, use `teleport_beside` and not `teleport_local_player`.
 - Escape any player text you put into a script. Use the existing escaping helpers.
 - Keep each chunk well under 32,768 characters. A test checks this, because Microsoft's compiler and the game both have limits.
 - Don't undo something you didn't do. The game uses the same flags, so remember what you found and put that back. `__psycoop_set_controls_paused` is an example.
@@ -183,8 +203,9 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
-| `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel and cutscenes |
+| `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
+| `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
@@ -206,6 +227,7 @@ The loopback tests request each registered map using a stand-in game. Use two re
 4. Save with **Save the Story**, quit both games and resume the same slot. Join late from the second computer. Check the area, objectives, inventory, powers and collected objects against the previous session.
 5. Continue through each mental world, nightfall, the asylum and Meat Circus. Repeat the save check at chapter boundaries. Verify scripted travel, boss defeats, the final scene and return to the menu. Record the first divergent objective, level code, player role and last save if progression stalls.
 6. Start a separate Free-Roam game. Check the players can stay in different areas, then reopen the campaign and verify the party loadout stayed out of the story save.
+7. After every scene, check that the players end up beside each other and not on one spot. Try some that end near a wall or a ledge, and skip some on one computer only.
 
 ### The Real PsyNet Server
 

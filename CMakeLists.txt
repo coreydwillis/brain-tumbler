@@ -42,8 +42,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/abc0b14ae585e243006b5f7c60403ae9ae638242
-    URL_HASH SHA256=80a1e92b8bb00544cf207cfc539bb358b4d45835a954304d443d9021086eef6d
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/0f83841050d3d96e7bc7b1f8ac81aa9cdb023aab
+    URL_HASH SHA256=1d5277f760df91beab5c967434cc0c122388cdffdbb1b038906f527022213669
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)
@@ -150,6 +150,12 @@ if (BRAIN_TUMBLER_BUILD_DLL)
     )
     set_target_properties(braintumbler PROPERTIES OUTPUT_NAME "dinput8")
     target_link_libraries(braintumbler PRIVATE brain_tumbler_core user32 gdi32)
+    if (MSVC)
+        # A symbol file next to the DLL, which turns the offset of a crash into a line of code
+        target_compile_options(brain_tumbler_core PRIVATE /Zi)
+        target_compile_options(braintumbler PRIVATE /Zi)
+        target_link_options(braintumbler PRIVATE /DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO /PDBALTPATH:%_PDB%)
+    endif()
 endif()
 
 # Phase 1 Native Linux 32-bit LD_PRELOAD adapter (targets unstripped GOG/Steam ELF binary)
@@ -260,6 +266,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_character_fit PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_character_fit COMMAND test_character_fit)
 
+    add_executable(test_remote_effects tests/test_remote_effects.cpp)
+    target_link_libraries(test_remote_effects PRIVATE brain_tumbler_core brain_tumbler_lua54)
+    add_test(NAME test_remote_effects COMMAND test_remote_effects)
+
     add_executable(test_brain_menu tests/test_brain_menu.cpp)
     target_link_libraries(test_brain_menu PRIVATE brain_tumbler_core brain_tumbler_lua54 psynet::relay)
     add_test(NAME test_brain_menu COMMAND test_brain_menu)
@@ -296,6 +306,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_decomp_adapter
         test_overlay_mouse
         test_character_fit
+        test_remote_effects
         test_coop_scenes
     )
     foreach(test_target IN LISTS BRAIN_TUMBLER_TEST_TARGETS)

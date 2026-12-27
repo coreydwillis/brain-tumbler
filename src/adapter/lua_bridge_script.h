@@ -4,6 +4,7 @@
 // used identically by Linux (LD_PRELOAD), macOS (DYLD_INSERT_LIBRARIES), and
 // Windows (dinput8.dll) adapters.
 
+#include "adapter/engine_adapter.h"
 #include "adapter/shared_tweaks_lua.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -21,11 +22,6 @@
 #include <vector>
 
 namespace psycoop {
-
-inline float sanitize_net_float(float v) {
-    if (!std::isfinite(v)) return 0.0f;
-    return std::clamp(v, -1000000.0f, 1000000.0f);
-}
 
 inline std::string escape_lua_single_quoted_str(const std::string& s, std::size_t max_len = 200) {
     std::string out;
@@ -2051,6 +2047,7 @@ struct GameModeFxState {
     bool last_is_area_host = false;
     bool area_host_synced = false;
     std::uint8_t last_local_slot = 0xFF;
+    std::string last_places;
     bool local_slot_synced = false;
     bool last_coop_revive = true;
     bool coop_revive_synced = false;
@@ -2243,6 +2240,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         }
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
+        if (!fx.last_places.empty()) {
+            fx.last_places.clear();
+            adapter.execute_game_lua("if __psycoop_set_places then __psycoop_set_places(0, 0, 0) end");
+        }
         fx.coop_revive_synced = false;
         fx.shared_healing_synced = false;
         fx.last_synced_level.clear();
@@ -2329,6 +2330,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
+        fx.last_places.clear();
         fx.coop_revive_synced = false;
         fx.shared_healing_synced = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -2459,6 +2461,18 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.local_slot_synced = true;
         fx.last_local_slot = me_idx;
         adapter.set_local_player_slot(me_idx);
+    }
+    // Who needs a place beside the others after a scene (see kSharedLuaHelperChunkPlaces)
+    int before_me = 0, others = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (i == me_idx || !net.is_mode_player(i)) continue;   // a dedicated server isn't in the level
+        ++others;
+        if (i < me_idx) ++before_me;
+    }
+    const std::string places = std::to_string(before_me) + ", " + std::to_string(others) + ", " + (net.is_teleport_blocked_by_mode() ? "1" : "0");
+    if (places != fx.last_places) {
+        fx.last_places = places;
+        adapter.execute_game_lua("if __psycoop_set_places then __psycoop_set_places(" + places + ") end");
     }
     const bool is_coop_team_mode = (mode == GameMode::Coop || mode == GameMode::BossRush);
     const bool want_revive = is_coop_team_mode && net.coop_revive();
@@ -3052,8 +3066,6 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_prev_px = 0
     __psycoop_prev_py = 0
     __psycoop_prev_pz = 0
-    __psycoop_pending_spawn_slot = 0
-    __psycoop_spawn_delay = 0
     __psycoop_collected_csv = ""
     __psycoop_remote_collecting = 0
     __psycoop_world_events_csv = ""
@@ -4496,12 +4508,6 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         __psycoop_own_warp = 0
     end
 
-    function __psycoop_apply_spawn_offset(slot)
-        if not slot or slot < 1 then return end
-        __psycoop_pending_spawn_slot = slot
-        __psycoop_spawn_delay = 20
-    end
-
     function __psycoop_teleport_local(x, y, z)
         if Global and Global.player and SetPosition then
             SetPosition(Global.player, x, y, z)
@@ -4923,8 +4929,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         __psycoop_fx_beam_seq[key] = nil
         __psycoop_fx_invis[key] = nil
         __psycoop_fx_aura_ticks[key] = nil
-        if __psycoop_fx_djump then __psycoop_fx_djump[key] = nil end
-        if __psycoop_fx_slam then __psycoop_fx_slam[key] = nil end
+        if __psycoop_clear_fx then __psycoop_clear_fx(key) end
     end
 
     function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags)
@@ -4933,6 +4938,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         local seq = __psycoop_anim_seq_tag(animName)
         local f = fxFlags or 0
         local hb = __psycoop_has_bit
+        local step = __psycoop_fx_step and __psycoop_fx_step(key) or 1
 
         -- 1. Giant Psychic Punching Fist (Melee combos, Slams & Palm Bomb)
         local fist_anim = nil
@@ -4972,7 +4978,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
         local ft = __psycoop_fx_fist_ticks[key] or 0
         if __psycoop_fx_fist[key] and (not IsDead or IsDead(__psycoop_fx_fist[key]) ~= 1) then
             if ft > 0 then
-                __psycoop_fx_fist_ticks[key] = ft - 1
+                __psycoop_fx_fist_ticks[key] = ft - step
                 if SetPosition then SetPosition(__psycoop_fx_fist[key], x, y, z) end
                 if SetOrientation then SetOrientation(__psycoop_fx_fist[key], rx, ry, rz) end
                 __psycoop_set_ent_visible(__psycoop_fx_fist[key], 1)
@@ -5028,7 +5034,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
         local bt = __psycoop_fx_bubble_ticks[key] or 0
         if __psycoop_fx_bubble[key] and (not IsDead or IsDead(__psycoop_fx_bubble[key]) ~= 1) then
             if bt > 0 then
-                __psycoop_fx_bubble_ticks[key] = bt - 1
+                __psycoop_fx_bubble_ticks[key] = bt - step
                 local cur_yoff = __psycoop_fx_bubble_yoff[key] or 15
                 if SetPosition then SetPosition(__psycoop_fx_bubble[key], x, y + cur_yoff, z) end
                 if SetOrientation then SetOrientation(__psycoop_fx_bubble[key], 0, ry, 0) end
@@ -5057,7 +5063,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
         local rt = __psycoop_fx_beam_ticks[key] or 0
         if __psycoop_fx_beam[key] and (not IsDead or IsDead(__psycoop_fx_beam[key]) ~= 1) then
             if rt > 0 then
-                __psycoop_fx_beam_ticks[key] = rt - 1
+                __psycoop_fx_beam_ticks[key] = rt - step
                 if SetPosition then SetPosition(__psycoop_fx_beam[key], x, y + 75, z) end
                 if SetOrientation then SetOrientation(__psycoop_fx_beam[key], rx, ry, rz) end
                 __psycoop_set_ent_visible(__psycoop_fx_beam[key], 1)
@@ -5075,7 +5081,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 if want_invis == 1 then SetEntityAlpha(actor, 0.25) else SetEntityAlpha(actor, 1.0) end
             end
             if __psycoop_burst_fx then
-                __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry)
+                __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
             end
         end
         if isSeeker ~= 1 and SetEntityAuraColor then
@@ -5107,6 +5113,10 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.16, 0.16, 1.0)
                 __psycoop_fx_aura_ticks[key] = 10
+            elseif hb and hb(f, 131072) == 1 then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 1.0, 0.45, 0.10, 1.0) -- the glow players see on themselves while downed
+                __psycoop_fx_aura_ticks[key] = 10
             elseif hb and hb(f, 16384) == 1 then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 0.30, 0.95, 1.0, 1.0)
@@ -5114,15 +5124,15 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
             else
                 local at = __psycoop_fx_aura_ticks[key] or 0
                 if at > 0 then
-                    __psycoop_fx_aura_ticks[key] = at - 1
-                    if at == 1 then
+                    __psycoop_fx_aura_ticks[key] = at - step
+                    if at <= step then
                         SetEntityAuraColor(actor, 0.0, 0.0, 0.0, 0.0)
                     end
                 end
             end
         end
         if __psycoop_sync_actor_particles then
-            __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f)
+            __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f, step)
         end
     end
 
@@ -5550,51 +5560,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         if GamePrint then GamePrint('[multiplayer] Local character using tinted Raz fallback for ' .. meshPath) end
     end
 
-    function __psycoop_tick_spawn_offset(p)
-        if not __psycoop_pending_spawn_slot or __psycoop_pending_spawn_slot <= 0 then return end
-        if Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1 then return end
-        if __psycoop_spawn_delay and __psycoop_spawn_delay > 0 then
-            __psycoop_spawn_delay = __psycoop_spawn_delay - 1
-            return
-        end
-        if not GetPosition or not SetPosition then return end
-        local x, y, z = GetPosition(p)
-        if not x or (x == 0 and y == 0 and z == 0) then return end
-        local fx, fy, fz = 0, 0, 1
-        if GetEntityForwardVector then
-            local gx, gy, gz = GetEntityForwardVector(p)
-            if gx and (gx ~= 0 or gz ~= 0) then fx, fz = gx, gz end
-        end
-        local slot = __psycoop_pending_spawn_slot
-        local parity = slot
-        while parity > 2 do parity = parity - 2 end
-        local side_sign = 1
-        if parity == 2 then side_sign = -1 end
-        local row = 1
-        local rem = slot
-        while rem > 2 do
-            rem = rem - 2
-            row = row + 1
-        end
-        local dist_fwd = 160 + (row - 1) * 90
-        local dist_side = side_sign * 110
-        local sx, sz = fz, -fx
-        SetPosition(p, x + fx * dist_fwd + sx * dist_side, y + 15, z + fz * dist_fwd + sz * dist_side)
-        if GetOrientation and SetOrientation then
-            local rx, ry, rz = GetOrientation(p)
-            if ry then
-                local ny = ry + 180
-                if ny >= 360 then ny = ny - 360 end
 )lua"
-R"lua(                SetOrientation(p, rx, ny, rz)
-            end
-        end
-        if SetVelocity then SetVelocity(p, 0, 0, 0) end
-        __psycoop_pending_spawn_slot = 0
-        if GamePrint then GamePrint('[multiplayer] Applied co-op formation spawn offset for slot #' .. slot) end
-    end
-
-    function __psycoop_set_local_char_extra(hurtAnim, emoteAnim, landAnim, landSfx, hurtSfx, djumpSfx, voiceBanks)
+R"lua(    function __psycoop_set_local_char_extra(hurtAnim, emoteAnim, landAnim, landSfx, hurtSfx, djumpSfx, voiceBanks)
         __psycoop_local_avatar_hurt_anim = hurtAnim or ""
         __psycoop_local_avatar_emote_anim = emoteAnim or ""
         __psycoop_local_avatar_land_anim = landAnim or ""
@@ -5934,12 +5901,10 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_fx_aura_ticks = {}
             __psycoop_fx_duster = {}
             __psycoop_fx_duster_ticks = {}
-            __psycoop_fx_p_cd = {}
-            __psycoop_fx_djump = {}
-            __psycoop_fx_live = {}
-            __psycoop_fx_exp = {}
-            __psycoop_fx_pool = {}
-            __psycoop_fx_ring = 0
+            __psycoop_fx_moves = {}
+            __psycoop_fx_clock = {}
+            __psycoop_fx_shock = {}
+            __psycoop_fx_live = {} -- the old level took its effects with it, so don't touch them
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
@@ -5954,6 +5919,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
         else
             __psycoop_level_age = __psycoop_level_age + 1
+            if __psycoop_reap_fx then __psycoop_reap_fx(0) end
             if (__psycoop_voice_cd_ticks or 0) > 0 then
                 __psycoop_voice_cd_ticks = __psycoop_voice_cd_ticks - 1
             end
@@ -6001,7 +5967,7 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                     end
                 end
             end
-            __psycoop_tick_spawn_offset(p)
+            if __psycoop_tick_places then __psycoop_tick_places(p) end
             if __psycoop_local_avatar then
                 -- Keep the chosen character visible during the brain menu's JumpToDoor cutscene.
                 local in_cs = (__psycoop_level ~= "STMU") and (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
@@ -6119,16 +6085,17 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     if GamePrint then GamePrint('[multiplayer] Spawned puppet #' .. id .. ' with ' .. loaded_path) end
                 else
                     -- Fallback when .plb isn't available: common.ppf Raz + signature color tint
-                    if LoadMesh then
-                        LoadMesh(puppet, 'characters/dartnew.plb')
-                    end
+                    local has_body = LoadMesh and LoadMesh(puppet, 'characters/dartnew.plb')
                     __psycoop_make_visual_only(puppet)
-                    if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
-                    if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
+                    if has_body then
+                        -- The game crashes if this is asked for someone without a body
+                        if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
+                        if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
+                    end
                     if SetEntityColor then
                         SetEntityColor(puppet, r, g, b)
                     end
-                    __psycoop_puppet_raz_rig[id] = 1
+                    __psycoop_puppet_raz_rig[id] = has_body and 1 or 0
                     __psycoop_puppet_idle_anim[id] = ""
                     __psycoop_puppet_move_anim[id] = ""
                     __psycoop_puppet_jump_anim[id] = ""
@@ -6274,7 +6241,11 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 end
             end
         end
-        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxFlags or 0)
+        local fxf = fxFlags or 0
+        if __psycoop_puppet_downed and __psycoop_puppet_downed[id] == 1 and __psycoop_has_bit(fxf, 131072) == 0 then
+            fxf = fxf + 131072
+        end
+        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6492,6 +6463,8 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                             local dist = sqrt(d2)
                             local nx = 1.0
                             local nz = 0.0
+                            -- On the same spot, the two games have to push different ways
+                            if (__psycoop_local_slot or 0) < k then nx = -1.0 end
                             if dist > 0.5 then
                                 nx = dx / dist
                                 nz = dz / dist
@@ -6951,15 +6924,8 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
 
     -- Pure Lua 4.0 bit test + Real Psychonauts Particle FX + Non-Raz Held Item Visibility (Cobweb Duster, etc.)
     if __psycoop_fx_flags == nil then __psycoop_fx_flags = 0 end
-    if __psycoop_fx_p_cd == nil then __psycoop_fx_p_cd = {} end
-    if __psycoop_fx_djump == nil then __psycoop_fx_djump = {} end
-    if __psycoop_fx_slam == nil then __psycoop_fx_slam = {} end
     if __psycoop_fx_duster == nil then __psycoop_fx_duster = {} end
     if __psycoop_fx_duster_ticks == nil then __psycoop_fx_duster_ticks = {} end
-    if __psycoop_fx_live == nil then __psycoop_fx_live = {} end
-    if __psycoop_fx_exp == nil then __psycoop_fx_exp = {} end
-    if __psycoop_fx_pool == nil then __psycoop_fx_pool = {} end
-    if __psycoop_fx_ring == nil then __psycoop_fx_ring = 0 end
     if __psycoop_held_item_ent == nil then __psycoop_held_item_ent = nil end
 
     function __psycoop_has_bit(mask, bitVal)
@@ -7108,68 +7074,78 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if (__psycoop_emote_aura_ticks or 0) > 0 then
             f = f + 16384
         end
+        -- The game keeps how far a slam was charged in the left hand, and plays a bigger effect above 1
+        if strfind and strfind(a, "palmbomb", 1, 1) then
+            local hand = p.leftHand
+            if type(hand) == "table" and type(hand.airMeleePower) == "number" and hand.airMeleePower > 1 then
+                f = f + 32768
+            end
+        end
+        if GetPhysicsState and PHYSICSSTATE_RIDINGBALL and GetPhysicsState(p, PHYSICSSTATE_RIDINGBALL) == 1 then
+            f = f + 65536
+        end
         __psycoop_fx_flags = f
     end
 
-    function __psycoop_fx_ready(key, tag, cd)
-        local age = __psycoop_level_age or 0
-        local ck = key .. "_" .. tag
-        if (__psycoop_fx_p_cd[ck] or -999) > age - cd then return 0 end
-        __psycoop_fx_p_cd[ck] = age
-        return 1
-    end
-
-    function __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f)
+    -- The game plays these effects for your own character. This plays them for the others, when the same move starts.
+    function __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f, step)
         local hb = __psycoop_has_bit
         local fxv = (sin and sin(ry or 0)) or 0
         local fzv = (cos and cos(ry or 0)) or 1
-        -- PSI Blast muzzle + rail particle burst
-        if (hb(f, 1) == 1 or (strfind and strfind(a, "psiblast", 1, 1))) and __psycoop_fx_ready(key, "blast", 10) == 1 then
-            __psycoop_burst_fx('Global.Effects.PsiBlastFX', x + fxv * 55, y + 85, z + fzv * 55, ry)
-            __psycoop_burst_fx('Global.Effects.PsiRailFX', x + fxv * 110, y + 85, z + fzv * 110, ry)
+        local bubble_slam = strfind(a, "bubblebomb", 1, 1)
+        -- PSI Blast: from the head, once a shot. Two shots can look like one long one, so it repeats at the game's fastest rate.
+        if __psycoop_fx_starts(key, "blast", hb(f, 1) == 1 or strfind(a, "psiblast", 1, 1), seq, 0.57) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBlastFX', x, y + 105, z, ry, key, -90)
+            __psycoop_burst_fx('Global.Effects.PsiRailFX', x, y + 105, z, ry, key)
         end
-        -- Pyrokinesis roaring flames + spark burst ahead of caster
-        if (hb(f, 2) == 1 or (strfind and (strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1)))) and __psycoop_fx_ready(key, "pyro", 14) == 1 then
-            __psycoop_burst_fx('Global.Effects.FireStartFX', x + fxv * 135, y + 60, z + fzv * 135, ry)
-            __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry)
+        -- Pyrokinesis: heat and smoke while it builds up, then one burst of fire
+        if hb(f, 2) == 1 or strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) then
+            __psycoop_hold_fx(key, "pyro", 'Global.Effects.FireStartFX', x + fxv * 135, y, z + fzv * 135, ry)
         end
-        -- Confusion swirling purple cloud
-        if (hb(f, 128) == 1 or (strfind and (strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)))) and __psycoop_fx_ready(key, "conf", 18) == 1 then
-            __psycoop_burst_fx('Global.Effects.ConfusionEmitterObject', x + fxv * 95, y + 95, z + fzv * 95, ry)
+        if __psycoop_fx_starts(key, "fire", strfind(a, "firestart_end", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry, key)
         end
-        -- PsiBallRingsFX is a continuous emitter. Repeated network updates used to
-        -- leave a ring under remote players. The ball mesh and power auras already
-        -- show held powers. Only a new double jump gets a brief bounce and pop.
-        local djump = hb(f, 512) == 1 or (strfind and (strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)))
-        local djump_key = nil
-        if djump then
-            djump_key = (seq and seq ~= "") and seq or 1
+        -- Confusion: the cloud, once the throw is over. Where the grenade lands isn't shared, so it's in front of the player.
+        local confusing = hb(f, 128) == 1 or strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)
+        local hurt = hb(f, 8192) == 1 or strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)
+        if not confusing and not hurt and __psycoop_fx_going(key, "conf") == 1 then
+            __psycoop_burst_fx('Global.Effects.ConfusionBombFX', x + fxv * 400, y + 40, z + fzv * 400, ry, key)
         end
-        if djump_key and __psycoop_fx_djump[key] ~= djump_key then
-            __psycoop_burst_fx('Global.Effects.PsiBallRingsBounceFX', x, y + 20, z, ry)
-            __psycoop_burst_fx('Global.Effects.BallPopFX', x, y + 25, z, ry)
+        __psycoop_fx_starts(key, "conf", confusing, seq)
+        -- Double jump. The rings that follow a rolling ball are left out: they stayed behind under other players.
+        local djump = hb(f, 512) == 1 or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
+        if __psycoop_fx_starts(key, "djump", djump and not bubble_slam, seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBallRingsBounceFX', x, y + 20, z, ry, key)
+            __psycoop_burst_fx('Global.Effects.BallPopFX', x, y + 25, z, ry, key)
         end
-        __psycoop_fx_djump[key] = djump_key
-        -- Palm Bomb landing and crane chop: the game's own effect, once per move.
-        -- Repeating it, or playing it on the way down, buries other players in particles.
-        local slam_move = 0
-        if strfind and strfind(a, "palmbomb_end", 1, 1) then
-            slam_move = 1
-        elseif strfind and strfind(a, "crane", 1, 1) then
-            slam_move = 2
-        end
-        if slam_move ~= 0 and __psycoop_fx_slam[key] ~= slam_move then
-            local bv = strsub and strsub(__psycoop_level or "", 1, 2) == "BV"
-            if slam_move == 1 then
-                __psycoop_burst_fx((bv and 'Global.Effects.BVRaz.BVPalmBombFX') or 'Global.Effects.PalmBombFX', x, y + 5, z, ry)
+        -- A slam landing, from a jump or from the levitation ball, where the player is 100 above the ground
+        if __psycoop_fx_starts(key, "slam", strfind(a, "palmbomb_end", 1, 1) or strfind(a, "bubblebomb_end", 1, 1), seq) == 1 then
+            local gy = y + 5
+            if hb(f, 65536) == 1 then gy = gy - 100 end
+            if hb(f, 32768) == 1 then
+                __psycoop_burst_fx('Global.Effects.PalmBombSuperFX', x, gy, z, ry, key)
             else
-                __psycoop_burst_fx((bv and 'Global.Effects.BVRaz.BVMeleeCraneFX') or 'Global.Effects.MeleeCraneFX', x + fxv * 40, y + 35, z + fzv * 40, ry)
+                __psycoop_burst_fx('Global.Effects.PalmBombFX', x, gy, z, ry, key)
+                __psycoop_shockwave(key, x, gy, z, ry)
             end
         end
-        __psycoop_fx_slam[key] = slam_move
-        -- Damage hit sparks
-        if (hb(f, 8192) == 1 or (strfind and (strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)))) and __psycoop_fx_ready(key, "dmg", 16) == 1 then
-            __psycoop_burst_fx('Global.Effects.RazDamageFX', x, y + 75, z, ry)
+        if __psycoop_fx_starts(key, "crane", strfind(a, "crane", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.MeleeCraneFX', x + fxv * 40, y + 35, z + fzv * 40, ry, key)
+        end
+        -- Being hit, losing the last health, and coming back
+        if __psycoop_fx_starts(key, "hurt", hurt, seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.RazDamageFX', x, y, z, ry, key) -- it lifts itself by 75
+        end
+        if __psycoop_fx_starts(key, "death", strfind(a, "death", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.RazPreDeathFX', x, y + 70, z, ry, key, 0, 90) -- made for Raz's spine, which lies on its side
+        end
+        if __psycoop_fx_starts(key, "respawn", strfind(a, "respawn", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.RazRespawnFX', x, y, z, ry, key)
+        end
+        -- Pulling up onto a ledge. The level says which dirt it has.
+        if __psycoop_fx_starts(key, "ledge", strfind(a, "climbledge", 1, 1), seq) == 1 and __psycoop_level ~= "SACU" then
+            local dirt = Global and Global.levelScript and Global.levelScript.ledgeDirtEmitterName
+            if type(dirt) == "string" then __psycoop_burst_fx(dirt, x, y, z, ry, key) end
         end
         -- Remote Cobweb Duster spinner prop + suction sparkles
         if hb(f, 4096) == 1 then
@@ -7181,14 +7157,12 @@ R"lua(                dst = __psycoop_spawn_fx_prop('PsyCoopFxDuster_' .. key, '
                 if dst and LoadAnim then LoadAnim(dst, 'anims/objects/duster/Duster_spinner_SpinCycle.jan', 0.04, 1) end
             end
             __psycoop_fx_duster_ticks[key] = 10
-            if __psycoop_fx_ready(key, "dust", 14) == 1 then
-                __psycoop_burst_fx('Global.Effects.DusterEndFX', x + fxv * 115, y + 82, z + fzv * 115, ry)
-            end
+            __psycoop_hold_fx(key, "dust", 'Global.Effects.DusterEndFX', x + fxv * 115, y + 82, z + fzv * 115, ry)
         end
         local dt = __psycoop_fx_duster_ticks[key] or 0
         if __psycoop_fx_duster[key] and (not IsDead or IsDead(__psycoop_fx_duster[key]) ~= 1) then
             if dt > 0 then
-                __psycoop_fx_duster_ticks[key] = dt - 1
+                __psycoop_fx_duster_ticks[key] = dt - (step or 1)
                 if SetPosition then SetPosition(__psycoop_fx_duster[key], x + fxv * 58, y + 78, z + fzv * 58) end
                 if SetOrientation then SetOrientation(__psycoop_fx_duster[key], rx, ry, rz) end
                 __psycoop_set_ent_visible(__psycoop_fx_duster[key], 1)
@@ -7196,6 +7170,221 @@ R"lua(                dst = __psycoop_spawn_fx_prop('PsyCoopFxDuster_' .. key, '
                 __psycoop_set_ent_visible(__psycoop_fx_duster[key], 0)
             end
         end
+    end
+)lua";
+
+constexpr const char* kSharedLuaHelperChunkPlaces = R"lua(
+    -- After a scene, a level change or a respawn, every player's own game puts Raz on the same spot. This
+    -- gives each player their own place beside it. Everyone has the same level and the same list of
+    -- places, so all games come to the same answer without asking each other.
+    __psycoop_place_mine = 0     -- how many players come before this one, 0 for the host
+    __psycoop_place_others = 0   -- how many other players are in the room
+    __psycoop_place_round = 0    -- 1 during a competitive round, which sets its own starting places
+    __psycoop_place_level = ""
+    __psycoop_place_arrived = 0
+    __psycoop_place_scene = 0
+    __psycoop_place_watch = nil
+    __psycoop_place_clock = nil
+
+    -- Steps to the side and forward from the spot. None are behind it, where the exit of a level often is.
+    __psycoop_place_steps = {
+        {1, 0}, {-1, 0}, {1, 1}, {-1, 1}, {0, 1}, {2, 0}, {-2, 0}, {2, 1}, {-2, 1}, {0, 2}, {1, 2}, {-1, 2}, {2, 2},
+        {-2, 2}, {3, 0}, {-3, 0}, {3, 1}, {-3, 1}, {0, 3}, {1, 3}, {-1, 3}, {3, 2}, {-3, 2}, {2, 3}, {-2, 3}
+    }
+
+    function __psycoop_set_places(mine, others, round)
+        __psycoop_place_mine = mine or 0
+        __psycoop_place_others = others or 0
+        __psycoop_place_round = round or 0
+    end
+
+    function __psycoop_teammate_near(x, y, z, r)
+        local k, puppet = next(__psycoop_puppets, nil)
+        while k ~= nil do
+            local px, py, pz = __psycoop_puppet_last_x[k], __psycoop_puppet_last_y[k], __psycoop_puppet_last_z[k]
+            if puppet and px and py and pz and (not IsDead or IsDead(puppet) ~= 1)
+               and not (__psycoop_puppet_ghost and (__psycoop_puppet_ghost[k] or 0) ~= 0) then
+                local dx, dy, dz = x - px, y - py, z - pz
+                if dx * dx + dz * dz < r * r and dy > -150 and dy < 150 then return 1 end
+            end
+            k, puppet = next(__psycoop_puppets, k)
+        end
+        return 0
+    end
+
+    -- The height of the floor at x, z, or nil if it isn't safe to stand on. y is the floor's height one step
+    -- back, and from is the floor under the spot. The 8 leaves characters out of what can be hit.
+    function __psycoop_place_floor(x, y, z, from)
+        local hit, hx, hy, hz, nx, ny, nz, ent = CheckForCollision(x, y + 45, z, x, y - 45, z, 8, 0, Global.player)
+        if hit ~= 1 or not hy or not ny then return nil end
+        if ny < 0 then ny = -ny end
+        if ny < 0.8 or hy > y + 25 or hy < y - 25 then return nil end
+        if from then
+            -- Scripts can't ask what is water. It's level and lower than its shore, so leave out all that is.
+            if ny > 0.9999 and hy < from.y - 3 then return nil end
+            -- Not from the ground onto something that can move
+            if ent and ent ~= from.ent and ent ~= Global and ent ~= Global.levelScript then return nil end
+        end
+        return hy, ent
+    end
+
+    -- Follows the floor from the spot to a place, so there's no gap, ledge or wall between them
+    function __psycoop_place_safe(from, x, z)
+        local dx, dz = x - from.x, z - from.z
+        local steps = floor(sqrt(dx * dx + dz * dz) / 40) + 1
+        local y = from.y
+        local i = 1
+        while i <= steps do
+            y = __psycoop_place_floor(from.x + dx * i / steps, y, from.z + dz * i / steps, from)
+            if not y then return nil end
+            i = i + 1
+        end
+        if not __psycoop_place_floor(x + 40, y, z, from) or not __psycoop_place_floor(x - 40, y, z, from)
+           or not __psycoop_place_floor(x, y, z + 40, from) or not __psycoop_place_floor(x, y, z - 40, from) then
+            return nil
+        end
+        if CheckForCollision(from.x, from.y + 65, from.z, x, y + 65, z, 8, 35, Global.player) ~= 0 then return nil end
+        if CheckForCollision(from.x, from.y + 130, from.z, x, y + 130, z, 8, 35, Global.player) ~= 0 then return nil end
+        return y
+    end
+
+    -- This player's own place beside x, y, z, or nil if none is safe. fx, fz is the way ahead.
+    function __psycoop_own_place(x, y, z, fx, fz)
+        if not CheckForCollision or not sqrt or not floor or not fx then return nil end
+        local len = sqrt(fx * fx + fz * fz)
+        if len < 0.01 then
+            fx = 0
+            fz = 1
+        else
+            fx = fx / len
+            fz = fz / len
+        end
+        local from = {x = x, z = z}
+        from.y, from.ent = __psycoop_place_floor(x, y, z, nil)
+        if not from.y then return nil end
+        local gap = 110
+        if (__psycoop_player_scale_pct or 100) > 100 then gap = gap * __psycoop_player_scale_pct / 100 end
+        -- The first guest takes the first safe place, the second guest the second, and so on. If theirs is
+        -- taken, they skip as many as there are players, so nobody ends up with someone else's.
+        local every = __psycoop_place_others + 1
+        local mine = __psycoop_place_mine
+        if mine <= 0 then mine = every end
+        local safe = 0
+        local i = 1
+        while __psycoop_place_steps[i] do
+            local s = __psycoop_place_steps[i]
+            local px = x + (fz * s[1] + fx * s[2]) * gap
+            local pz = z + (fz * s[2] - fx * s[1]) * gap
+            local py = __psycoop_place_safe(from, px, pz)
+            if py then
+                safe = safe + 1
+                if safe == mine then
+                    -- Without the 8, this also finds campers and enemies in the way
+                    if __psycoop_teammate_near(px, py, pz, gap * 0.8) == 0
+                       and CheckForCollision(x, from.y + 65, z, px, py + 65, pz, 0, 35, Global.player) == 0 then
+                        return px, py, pz
+                    end
+                    mine = mine + every
+                end
+            end
+            i = i + 1
+        end
+        return nil
+    end
+
+    -- For /tp, /bring and the Team Checkpoint. taken is 1 if someone is known to stand there.
+    function __psycoop_teleport_beside(x, y, z, ry, taken)
+        if (taken == 1 or __psycoop_teammate_near(x, y, z, 90) == 1) and sin and cos then
+            local px, py, pz = __psycoop_own_place(x, y, z, sin(ry), cos(ry))
+            if px then
+                x = px
+                y = py
+                z = pz
+            end
+        end
+        __psycoop_teleport_local(x, y + 20, z)
+        __psycoop_watch_place()
+    end
+
+    -- Watches the spot where the game left this player, until they walk off or a teammate is there too
+    function __psycoop_watch_place()
+        __psycoop_place_watch = {t = 0, shared = 0}
+    end
+
+    function __psycoop_place_busy(p)
+        if ControlsArePaused and ControlsArePaused() == 1 then return 1 end
+        if (__psycoop_local_downed or 0) == 1 or (__psycoop_spectating or 0) == 1 or (__psycoop_ghost_state or 0) ~= 0
+           or (__psycoop_sky_drop or 0) == 1 then return 1 end
+        if GetControlHandler and GetControlHandler() ~= 0 then return 1 end -- on a ladder, a ball and so on
+        if p.IsStanding and p:IsStanding() ~= 1 then return 1 end
+        return 0
+    end
+
+    function __psycoop_tick_places(p)
+        local dt = 1 / 60
+        if GetGameTimeSecs then
+            local now = GetGameTimeSecs()
+            dt = now - (__psycoop_place_clock or now)
+            __psycoop_place_clock = now
+            if dt < 0 then dt = 0 elseif dt > 0.2 then dt = 0.2 end
+        end
+        local lvl = __psycoop_level or ""
+        if lvl ~= __psycoop_place_level then
+            __psycoop_place_level = lvl
+            __psycoop_place_arrived = 0
+            __psycoop_place_scene = 0
+            __psycoop_watch_place()
+        end
+        -- The host stays on the spot, and the others make room
+        if __psycoop_place_others <= 0 or __psycoop_place_mine <= 0 then return end
+        if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
+        if __psycoop_scene_playing() == 1 then
+            __psycoop_place_scene = 1
+            return
+        end
+        if __psycoop_place_scene == 1 then
+            __psycoop_place_scene = 0
+            __psycoop_place_watch = nil
+            if __psycoop_place_round ~= 1 or __psycoop_place_arrived == 0 then __psycoop_watch_place() end
+        end
+        local w = __psycoop_place_watch
+        if not w or not GetPosition or not SetPosition then return end
+        local x, y, z = GetPosition(p)
+        if not x or (x == 0 and y == 0 and z == 0) then return end
+        w.t = w.t + dt
+        if not w.x then
+            w.x = x
+            w.z = z
+        elseif (x - w.lx) * (x - w.lx) + (z - w.lz) * (z - w.lz) > 10000 and __psycoop_place_round ~= 1 then
+            -- Too far for a step, so the game moved them
+            w.x = x
+            w.z = z
+            w.t = 0
+            w.shared = 0
+        end
+        w.lx = x
+        w.lz = z
+        if (x - w.x) * (x - w.x) + (z - w.z) * (z - w.z) > 1600 then -- they walked off
+            __psycoop_place_watch = nil
+            __psycoop_place_arrived = 1
+            return
+        end
+        -- One scene often leads into the next, and the game can still be putting Raz down
+        if w.t < 0.5 or __psycoop_place_busy(p) == 1 or __psycoop_teammate_near(x, y, z, 60) == 0 then
+            w.shared = 0
+            return
+        end
+        w.shared = w.shared + dt
+        if w.shared < 0.4 then return end -- or a teammate is only running past
+        __psycoop_place_watch = nil
+        __psycoop_place_arrived = 1
+        if not GetEntityForwardVector then return end
+        local fx, fy, fz = GetEntityForwardVector(p)
+        local px, py, pz = __psycoop_own_place(x, y, z, fx, fz)
+        if not px then return end
+        SetPosition(p, px, py + 5, pz)
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+        if GamePrint then GamePrint('[multiplayer] Moved beside a teammate on the same spot') end
     end
 )lua";
 
@@ -7704,6 +7893,246 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
     -- Teammate Spectate Mode (Ghost Follow Camera, Lua 4.0: sin/cos take DEGREES)
 )lua";
 
+// Short effects around players, such as the shockwave of a slam. Each is an object of the game's own effect class.
+constexpr const char* kSharedLuaHelperChunkFx = R"lua(
+    if __psycoop_fx_live == nil then __psycoop_fx_live = {} end    -- what's playing now, in places 1 to 16
+    if __psycoop_fx_moves == nil then __psycoop_fx_moves = {} end  -- the moves each player is in the middle of
+    if __psycoop_fx_clock == nil then __psycoop_fx_clock = {} end
+    if __psycoop_fx_shock == nil then __psycoop_fx_shock = {} end
+
+    -- These keep going until they're told to stop. Every other class stops by itself. Seconds.
+    __psycoop_fx_endless = {}
+    __psycoop_fx_endless['Global.Effects.PsiBallRingsBounceFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.FireStartFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.DusterEndFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.ConfusionBombFX'] = 1.0
+
+    -- Black Velvetopia has its own versions of these, and not the others
+    __psycoop_fx_velvet = {}
+    __psycoop_fx_velvet['Global.Effects.PalmBombFX'] = 'Global.Effects.BVRaz.BVPalmBombFX'
+    __psycoop_fx_velvet['Global.Effects.PalmBombSuperFX'] = 'Global.Effects.BVRaz.BVPalmBombSuperFX'
+    __psycoop_fx_velvet['Global.Effects.MeleeCraneFX'] = 'Global.Effects.BVRaz.BVMeleeCraneFX'
+    __psycoop_fx_velvet['Global.Effects.PsiBlastFX'] = 'Global.Effects.BVRaz.BVPsiBlastFX'
+    __psycoop_fx_velvet['Global.Effects.PsiRailFX'] = 'Global.Effects.BVRaz.BVPsiRailFX'
+    __psycoop_fx_velvet['Global.Effects.BallPopFX'] = 'Global.Effects.BVRaz.BVBallPopFX'
+    __psycoop_fx_velvet['Global.Effects.RazRespawnFX'] = 'Global.Effects.BVRaz.BVRazRespawnFX'
+
+    function __psycoop_in_velvet()
+        return (strsub and strsub(__psycoop_level or "", 1, 2) == "BV") and 1 or 0
+    end
+
+    -- Seconds by the game's clock. Counting runs of this script doesn't work: it runs several times a frame,
+    -- and the number of frames depends on the computer.
+    function __psycoop_fx_now()
+        if GetGameTimeSecs then return GetGameTimeSecs() end
+        return (__psycoop_level_age or 0) / 60
+    end
+
+    -- 60ths of a second since the last time for this player
+    function __psycoop_fx_step(key)
+        if not GetGameTimeSecs then return 1 end
+        local now = GetGameTimeSecs()
+        local last = __psycoop_fx_clock[key]
+        __psycoop_fx_clock[key] = now
+        if not last or now < last then return 1 end
+        local step = (now - last) * 60
+        if step > 6 then return 6 end
+        return step
+    end
+
+    function __psycoop_fx_going(key, move)
+        local moves = __psycoop_fx_moves[key]
+        return (moves and moves[move]) and 1 or 0
+    end
+
+    -- 1 when a move starts, however often this is asked while it lasts. seq is the number that the player's game
+    -- gives some moves, so the next punch counts even if it follows at once. With a gap, a long move counts again
+    -- after that many seconds.
+    function __psycoop_fx_starts(key, move, on, seq, gap)
+        local moves = __psycoop_fx_moves[key]
+        if not on then
+            if moves then moves[move] = nil end
+            return 0
+        end
+        if not moves then
+            moves = {}
+            __psycoop_fx_moves[key] = moves
+        end
+        local now = __psycoop_fx_now()
+        local s = seq or ""
+        local m = moves[move]
+        if m and (m.seq == s or m.seq == "" or s == "") then
+            if s ~= "" then m.seq = s end
+            if not gap or now - m.at < gap then return 0 end
+        end
+        moves[move] = {seq = s, at = now}
+        return 1
+    end
+
+    -- An effect that can't be stopped mustn't keep the rest of the frame from running
+    function __psycoop_stop_fx(fx)
+        if not fx.stop then return end
+        if call then
+            call(fx.stop, {fx}, "x", function() end)
+        else
+            fx:stop()
+        end
+    end
+
+    -- Takes an effect away at once
+    function __psycoop_stop_fx_slot(slot)
+        local e = __psycoop_fx_live[slot]
+        __psycoop_fx_live[slot] = nil
+        if not e then return end
+        local fx = e.fx
+        if IsDead and IsDead(fx) == 1 then return end
+        __psycoop_stop_fx(fx)
+        if fx.killSelf then
+            fx:killSelf() -- back to its pool, if it has one
+        elseif KillScript then
+            KillScript(fx)
+        end
+    end
+
+    -- Stops the endless ones when their time is up, and gives back what has faded out
+    function __psycoop_reap_fx(forceAll)
+        local now = __psycoop_fx_now()
+        local i = 1
+        while i <= 16 do
+            local e = __psycoop_fx_live[i]
+            if e then
+                if (IsDead and IsDead(e.fx) == 1) or forceAll == 1 or now >= e.gone_at or now < e.start or e.fx.bDone == 1 then
+                    __psycoop_stop_fx_slot(i)
+                elseif e.stopped ~= 1 and now >= e.stop_at then
+                    e.stopped = 1
+                    __psycoop_stop_fx(e.fx) -- what's in the air stays until it fades
+                end
+            end
+            i = i + 1
+        end
+    end
+
+    -- Everything one player started. For when they leave or their character is made again.
+    function __psycoop_clear_fx(key)
+        local i = 1
+        while i <= 16 do
+            local e = __psycoop_fx_live[i]
+            if e and e.key == key then __psycoop_stop_fx_slot(i) end
+            i = i + 1
+        end
+        if __psycoop_fx_shock[key] then
+            __psycoop_safe_kill(__psycoop_fx_shock[key])
+            __psycoop_fx_shock[key] = nil
+        end
+        __psycoop_fx_moves[key] = nil
+        __psycoop_fx_clock[key] = nil
+    end
+
+    -- Where the next effect can go. At most 4 for each player and 16 in all, and then the oldest makes room.
+    function __psycoop_free_fx_slot(key)
+        local free, mine, oldest, my_oldest = nil, 0, nil, nil
+        local i = 1
+        while i <= 16 do
+            local e = __psycoop_fx_live[i]
+            if not e then
+                if not free then free = i end
+            else
+                if not oldest or e.start < __psycoop_fx_live[oldest].start then oldest = i end
+                if key and e.key == key then
+                    mine = mine + 1
+                    if not my_oldest or e.start < __psycoop_fx_live[my_oldest].start then my_oldest = i end
+                end
+            end
+            i = i + 1
+        end
+        if mine >= 4 then
+            __psycoop_stop_fx_slot(my_oldest)
+            return my_oldest
+        end
+        if not free then
+            __psycoop_stop_fx_slot(oldest)
+            return oldest
+        end
+        return free
+    end
+
+    -- Plays one effect. key is whose it is, and tag a name for one that __psycoop_hold_fx keeps going.
+    function __psycoop_burst_fx(fxClass, x, y, z, ry, key, pitch, roll, tag)
+        if not fxClass or fxClass == "" or not x then return end
+        if key and Global and Global.player and GetPosition then
+            local px, py, pz = GetPosition(Global.player)
+            if px then
+                px, py, pz = px - x, py - y, pz - z
+                if px * px + py * py + pz * pz > 36000000 then return end -- 60 m away
+            end
+        end
+        __psycoop_reap_fx(0)
+        local name = fxClass
+        if __psycoop_in_velvet() == 1 and __psycoop_fx_velvet[fxClass] then name = __psycoop_fx_velvet[fxClass] end
+        local slot = __psycoop_free_fx_slot(key)
+        local fx = nil
+        if Global and Global.levelScript and Global.levelScript.getPool then
+            local p = Global.levelScript:getPool(name)
+            if p and p.get then fx = p:get() end
+        end
+        if not fx and SpawnScript then fx = SpawnScript(name, 'PsyCoopPFX') end
+        if not fx then return end
+        local now = __psycoop_fx_now()
+        local stop_at = now + (__psycoop_fx_endless[fxClass] or 1.5)
+        __psycoop_fx_live[slot] = {fx = fx, key = key, tag = tag, start = now, stop_at = stop_at, gone_at = stop_at + 3}
+        if SetPosition then SetPosition(fx, x, y, z) end
+        if SetOrientation then SetOrientation(fx, pitch or 0, ry or 0, roll or 0) end
+        -- The ripples along a PSI Blast ask the shot how long it is
+        if fxClass == 'Global.Effects.PsiRailFX' then fx.ownerBlast = {totalLength = 1000} end
+        if fx.run then fx:run() end
+    end
+
+    -- For an effect that lasts as long as a move does. Call it every time: a quarter of a second after the last call it stops.
+    function __psycoop_hold_fx(key, tag, fxClass, x, y, z, ry)
+        local i = 1
+        while i <= 16 do
+            local e = __psycoop_fx_live[i]
+            if e and e.key == key and e.tag == tag and e.stopped ~= 1 and (not IsDead or IsDead(e.fx) ~= 1) then
+                e.stop_at = __psycoop_fx_now() + 0.25
+                e.gone_at = e.stop_at + 3
+                if SetPosition then SetPosition(e.fx, x, y, z) end
+                if SetOrientation then SetOrientation(e.fx, 0, ry or 0, 0) end
+                return
+            end
+            i = i + 1
+        end
+        __psycoop_burst_fx(fxClass, x, y, z, ry, key, 0, 0, tag)
+    end
+
+    -- The wave that spreads from a slam. It grows and fades by itself, so each player keeps one.
+    function __psycoop_shockwave(key, x, y, z, ry)
+        local wave = __psycoop_fx_shock[key]
+        if (not wave or (IsDead and IsDead(wave) == 1)) and SpawnScript then
+            local mesh = (__psycoop_in_velvet() == 1) and 'BVPalmBombShockwave' or 'PalmBombShockwave'
+            wave = SpawnScript('Global.Props.DartShockwave', 'PsyCoopFxShock_' .. key,
+                "self.meshName = 'GlobalModels/FX_Models/" .. mesh .. ".plb'")
+            __psycoop_fx_shock[key] = wave
+            if wave then
+                __psycoop_make_visual_only(wave)
+                if SetEntityFlag and ENTITY_DRAWSHADOW then SetEntityFlag(wave, ENTITY_DRAWSHADOW, 0) end
+            end
+        end
+        if not wave then return end
+        if SetPosition then SetPosition(wave, x, y, z) end
+        if SetOrientation then SetOrientation(wave, 0, ry or 0, 0) end
+        if wave.explode then wave:explode() end
+    end
+
+    -- A revived teammate glows as they do on their own screen
+    function __psycoop_show_revived(id)
+        local pup = __psycoop_puppets and __psycoop_puppets[id]
+        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor then return end
+        if EnableAuras then EnableAuras(1) end
+        SetEntityAuraColor(pup, 0.25, 1.0, 0.70, 1.0)
+        __psycoop_fx_aura_ticks["p" .. id] = 70
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunk4a = R"lua(
     __psycoop_spectating = 0
 
@@ -7992,77 +8421,6 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
             return
         end
         __psycoop_ohko_prev_hp = hp
-    end
-
-    function __psycoop_stop_fx_slot(slot)
-        local fx = __psycoop_fx_live and __psycoop_fx_live[slot]
-        local pool = __psycoop_fx_pool and __psycoop_fx_pool[slot]
-        if fx then
-            if not IsDead or IsDead(fx) ~= 1 then
-                if fx.stop then fx:stop() end
-                if fx.attachTo then fx:attachTo(nil) end
-                if pool and pool.put then
-                    pool:put(fx)
-                elseif fx.killSelf then
-                    fx:killSelf()
-                elseif KillScript then
-                    KillScript(fx)
-                end
-            end
-        end
-        if __psycoop_fx_live then __psycoop_fx_live[slot] = nil end
-        if __psycoop_fx_exp then __psycoop_fx_exp[slot] = nil end
-        if __psycoop_fx_pool then __psycoop_fx_pool[slot] = nil end
-    end
-
-    function __psycoop_reap_fx(forceAll)
-        if not __psycoop_fx_live then return end
-        local age = __psycoop_level_age or 0
-        local i = 1
-        while i <= 4 do
-            local fx = __psycoop_fx_live[i]
-            if fx and (forceAll == 1 or age >= (__psycoop_fx_exp[i] or 0)) then
-                __psycoop_stop_fx_slot(i)
-            end
-            i = i + 1
-        end
-    end
-
-    function __psycoop_burst_fx(fxClass, x, y, z, ry)
-        if not fxClass or fxClass == "" then return end
-        __psycoop_reap_fx(0)
-        if not __psycoop_fx_live then __psycoop_fx_live = {} end
-        if not __psycoop_fx_exp then __psycoop_fx_exp = {} end
-        if not __psycoop_fx_pool then __psycoop_fx_pool = {} end
-        local slot = (__psycoop_fx_ring or 0) + 1
-        if slot > 4 then slot = 1 end
-        __psycoop_fx_ring = slot
-        -- Always stop and recycle/kill the previous occupant of this ring slot so
-        -- continuous emitters such as FireStartFX do not leak on the ground.
-        __psycoop_stop_fx_slot(slot)
-        local fx = nil
-        local pool = nil
-        if Global and Global.levelScript and Global.levelScript.getPool then
-            local p = Global.levelScript:getPool(fxClass)
-            if p and p.get then
-                fx = p:get()
-                if fx then pool = p end
-            end
-        end
-        if (not fx) and SpawnScript then
-            fx = SpawnScript(fxClass, 'PsyCoopPFX')
-        end
-        if not fx then return end
-        __psycoop_fx_live[slot] = fx
-        __psycoop_fx_pool[slot] = pool
-        __psycoop_fx_exp[slot] = (__psycoop_level_age or 0) + 26
-        if SetPosition then SetPosition(fx, x, y, z) end
-        if SetOrientation and ry then SetOrientation(fx, 0, ry, 0) end
-        if fx.run then
-            fx:run()
-        elseif fx.runThenPool then
-            fx:runThenPool()
-        end
     end
 
     -- Per-Mode / Per-Role 3-Slot PSI Power Loadout (binary-verified MapPowerToButton + kQUICKPICK_*)
@@ -8651,6 +9009,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
     if __psycoop_locked_map == nil then __psycoop_locked_map = "" end
     if __psycoop_own_warp == nil then __psycoop_own_warp = 0 end
     if __psycoop_trail == nil then __psycoop_trail = {} end
+    __psycoop_next_level = ""
 
     function __psycoop_norm_map(m)
         if type(m) ~= "string" then return "" end
@@ -8684,6 +9043,8 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
                 end
                 arg[1] = target
             end
+            -- The game draws one more frame before it loads. That frame tells the others where this player is going.
+            if type(arg[1]) == "string" then __psycoop_next_level = strupper and strupper(arg[1]) or arg[1] end
             return __psycoop_call_exact(__psycoop_orig_load_level, arg)
         end
     end
@@ -8911,8 +9272,13 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
             __psycoop_set_ent_visible(pup, 1)
         end
         local x = __psycoop_puppet_last_x and __psycoop_puppet_last_x[id]
-        if v == 1 and old == 0 and x and __psycoop_burst_fx then
-            __psycoop_burst_fx("Global.Effects.FigmentFX", x, __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id], 0)
+        if x and __psycoop_burst_fx then
+            local py, pz = __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id]
+            if v == 1 and old == 0 then
+                __psycoop_burst_fx("Global.Effects.FigmentFX", x, py, pz, 0, "p" .. id)
+            elseif v == 0 then
+                __psycoop_burst_fx("Global.Effects.RazRespawnFX", x, py, pz, 0, "p" .. id)
+            end
         end
     end
 
@@ -9418,7 +9784,10 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         elseif action == "BLEED" then
             if slot >= 0 then __psycoop_puppet_downed[slot] = 0 end
         elseif action == "UP" then
-            if slot >= 0 then __psycoop_puppet_downed[slot] = 0 end
+            if slot >= 0 then
+                __psycoop_puppet_downed[slot] = 0
+                __psycoop_show_revived(slot)
+            end
             local is_for_me = (slot < 0 or slot == (__psycoop_local_slot or -2))
             if is_for_me and (__psycoop_local_downed or 0) == 1 then
                 __psycoop_local_downed = 0
@@ -9525,6 +9894,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                     local dz = lz - pz
                     if (dx * dx + dy * dy + dz * dz) <= 57600.0 then
                         __psycoop_puppet_downed[dk] = 0
+                        __psycoop_show_revived(dk)
                         __psycoop_play_sfx("RankUpPsi")
                         local mname = __psycoop_puppet_names[dk] or ("Player " .. dk)
                         __psycoop_hud_msg("You revived " .. mname .. "!")
@@ -9603,7 +9973,6 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         __psycoop_tick_shared_tweaks()
         if __psycoop_tick_one_hit_ko then __psycoop_tick_one_hit_ko() end
         if __psycoop_tick_power_loadout then __psycoop_tick_power_loadout() end
-        if __psycoop_reap_fx then __psycoop_reap_fx(0) end
         if __psycoop_tick_sky_drop then __psycoop_tick_sky_drop() end
         __psycoop_tick_coop_revive()
         __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + 1
@@ -9650,6 +10019,8 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk2b,
     kSharedLuaHelperChunk3,
     kSharedLuaHelperChunk3b,
+    kSharedLuaHelperChunkPlaces,
+    kSharedLuaHelperChunkFx,
     kSharedTweaksLua,
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4a,

@@ -3,6 +3,8 @@
  * on Linux and macOS. While one runs, anything the game writes to a save or profile goes to NUL, and
  * those files can't be removed or renamed. Reading them still works.
  *
+ * psysaves_allow ends that when the player goes back to the start menu.
+ *
  * The game's own functions run as usual. Only its imports of the file functions are replaced.
  */
 #ifndef PSYSAVES_WIN_H
@@ -26,6 +28,7 @@ static psysaves_fopen_fn psysaves_next_fopen;
 static psysaves_freopen_fn psysaves_next_freopen;
 static psysaves_remove_fn psysaves_next_remove;
 static psysaves_rename_fn psysaves_next_rename;
+static volatile LONG psysaves_blocked = 0;
 
 static bool psysaves_contains(const char *text, const char *lowercase) {
     size_t n = strlen(lowercase);
@@ -36,7 +39,7 @@ static bool psysaves_contains(const char *text, const char *lowercase) {
 }
 
 static bool psysaves_is_save(const char *path) {
-    return path && (psysaves_contains(path, "savedgame") || psysaves_contains(path, "profiles\\") ||
+    return path && psysaves_blocked && (psysaves_contains(path, "savedgame") || psysaves_contains(path, "profiles\\") ||
                     psysaves_contains(path, "profiles/"));
 }
 
@@ -162,7 +165,7 @@ static bool psysaves_find(HMODULE game) {
     return true;
 }
 
-/* Turns saving off for the rest of this run. When it returns false, nothing was changed. */
+/* Turns saving off, until psysaves_allow. When it returns false, nothing was changed. */
 static bool psysaves_block(HMODULE game) {
     const size_t count = sizeof(psysaves_hooks) / sizeof(psysaves_hooks[0]);
     DWORD old[count];
@@ -170,6 +173,7 @@ static bool psysaves_block(HMODULE game) {
     size_t ready = 0;
     while (ready < count && VirtualProtect(psysaves_hooks[ready].slot, sizeof(void *), PAGE_READWRITE, &old[ready])) ready++;
     if (ready == count) {
+        InterlockedExchange(&psysaves_blocked, 1);
         for (PsySavesHook &hook : psysaves_hooks) {
             *hook.next = *hook.slot;
             *hook.slot = hook.replacement;
@@ -181,6 +185,12 @@ static bool psysaves_block(HMODULE game) {
         VirtualProtect(psysaves_hooks[i - 1].slot, sizeof(void *), old[i - 1], &ignored);
     }
     return ready == count;
+}
+
+/* The player is back in the start menu, so the game may save again. The replacements stay, and pass
+ * everything on. */
+static void psysaves_allow() {
+    InterlockedExchange(&psysaves_blocked, 0);
 }
 
 #endif

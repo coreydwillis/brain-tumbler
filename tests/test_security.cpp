@@ -1667,7 +1667,7 @@ int main() {
             void apply_saved_progression(const SavedProgression&) override {}
             bool execute_game_lua(const std::string&) override { return true; }
             void warp_to_level(const std::string& code) override { level = code; }
-            void teleport_local_player(const Vec3& pos) override { last_tp = pos; ++tp_calls; }
+            void teleport_beside(const Vec3& pos, float, bool taken) override { last_tp = pos; tp_calls += taken ? 100 : 1; }
             void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
             void set_physics_modifiers(int g, int s) override {
                 last_grav = g;
@@ -1862,7 +1862,7 @@ int main() {
         // Real Psychonauts native particle FX emitters & bitmask sync
         PSY_CHECK(all_lua.find("Global.Effects.PsiBlastFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.FireStartFX") != std::string::npos);
-        PSY_CHECK(all_lua.find("Global.Effects.ConfusionEmitterObject") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.ConfusionBombFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.invisibilityShockwaveFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.PsiBallRingsBounceFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.DusterEndFX") != std::string::npos);

@@ -256,6 +256,18 @@ void test_join_text() {
         PSY_CHECK(!at(bad));
     }
     PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
+    const auto kept = std::filesystem::temp_directory_path() / "psycoop_kept_room_code.txt";
+    for (int i = 0; i < 50; ++i) {   // the code a Windows or Mac server makes, typed in lowercase
+        std::filesystem::remove(kept);
+        const std::string made = kept_server_room_code(kept);
+        std::string typed = made;
+        for (char& c : typed) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        t = at(typed);
+        PSY_CHECK(t && t->room_code == made && kept_server_room_code(kept) == made);
+    }
+    std::filesystem::remove(kept);
+    t = at("psy-abcd2345"); // made by an older Windows or Mac server
+    PSY_CHECK(t && t->room_code == "PSY-ABCD2345" && t->host == "relay.example.com" && t->port == 27779);
     const std::string code = random_room_code();
     PSY_CHECK(at(code)->room_code == code);
     for (int i = 0; i < 50; ++i) {   // the code of a room that isn't listed
@@ -1707,9 +1719,11 @@ void test_join_browser() {
     relay.poll_once();
 
     wait_for_list("Public games on PsyNet");
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[1].rfind("Online Camp - Co-op Campaign, Campgrounds, 3", 0) == 0 &&
-              p.list.items[1].ends_with(" ms") &&
-              p.list.shortcuts[1] == "2/8 PLAYERS");
+    // The list shows the host's 300 ms plus the time that the server took to answer. On a busy computer that
+    // time can pass 100 ms, so any total from 300 ms up is right.
+    const std::string row = "Online Camp - Co-op Campaign, Campgrounds, ";
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[1].rfind(row, 0) == 0 && p.list.items[1].ends_with(" ms") &&
+              std::atoi(p.list.items[1].c_str() + row.size()) >= 300 && p.list.shortcuts[1] == "2/8 PLAYERS");
     // Right after the switch, with lines around the games and before Help
     PSY_CHECK(p.list.items[0] == "Switch to Local Games" && p.list.items[2] == "Join by Code");
     PSY_CHECK(p.list.section_breaks == (std::vector<std::string>{"", "GAMES", "-", "", "", "", "-", ""}));

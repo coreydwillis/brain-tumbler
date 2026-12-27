@@ -266,11 +266,17 @@ inline std::string kept_server_room_code(const std::filesystem::path& file) {
     if (std::ifstream in(file); in) std::getline(in, code);
     code = server_room_code(code);
     if (!code.empty()) return code;
+    // Not PSY-, which starts an invite with an address in it
+    static constexpr const char* kWords[] = {"CAMP", "BRAIN", "GOGGLE", "RAZ", "MIND", "FORD", "LILI", "SASHA", "MILLA"};
     static constexpr char kLetters[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     std::random_device random;
     std::uniform_int_distribution<std::size_t> pick(0, sizeof(kLetters) - 2);
-    code = "PSY-";
-    for (int i = 0; i < 8; ++i) code.push_back(kLetters[pick(random)]);
+    std::string tail;
+    while (tail.find_first_of("23456789") == std::string::npos) {   // a digit tells it from a word
+        tail.clear();
+        for (int i = 0; i < 8; ++i) tail.push_back(kLetters[pick(random)]);
+    }
+    code = std::string(kWords[random() % std::size(kWords)]) + "-" + tail;
     std::ofstream(file, std::ios::trunc) << code << '\n';
     return code;
 }

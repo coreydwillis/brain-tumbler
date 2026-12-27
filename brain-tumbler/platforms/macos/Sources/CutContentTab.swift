@@ -26,11 +26,14 @@ enum CutContent {
         ready.contains { $0.id == "actionland" } ? "museum_doors" : "museum"
     }
 
-    /// Converts every level on the disc image and puts them in the game folder
-    static func add(image: String, gameDir: String, progress: @escaping (String) -> Void) throws {
+    /// Converts every level on the disc image and puts them in the game folder. `progress` gets what's
+    /// happening and how much is done, or nil while that isn't known.
+    static func add(image: String, gameDir: String, progress: @escaping (String, Double?) -> Void) throws {
         _ = try run(["add", image, gameDir]) { words in
-            if words[0] == "converting", words.count > 3 {
-                progress("Converting \(words[1]) of \(words[2]): \(words[3])")
+            if words[0] == "step", words.count > 1 {
+                progress(words[1] + "…", nil)
+            } else if words[0] == "converting", words.count > 3, let at = Double(words[1]), let all = Double(words[2]), all > 0 {
+                progress("Converting \(words[1]) of \(words[2]): \(words[3])", min((at - 0.5) / all, 1))
             }
         }
     }
@@ -81,6 +84,7 @@ struct CutContentSections: View {
     @State private var levels: [CutLevel] = []
     @State private var picked = ""
     @State private var status = ""
+    @State private var fraction: Double?
     @State private var busy = false
 
     var body: some View {
@@ -98,7 +102,15 @@ struct CutContentSections: View {
         .disabled(busy || changingFiles)
         Section {
             row("PS2 Disc Image", status.isEmpty ? "An .iso file of your own US copy. It's only read, never changed." : status) {
-                Button("Choose…", action: chooseDisc)
+                HStack(spacing: 12) {
+                    if !status.isEmpty {
+                        ProgressView(value: fraction)
+                            .progressViewStyle(.linear)
+                            .frame(width: 120)
+                            .accessibilityLabel("Converting the levels")
+                    }
+                    Button("Choose…", action: chooseDisc)
+                }
             }
             if !levels.isEmpty {
                 Picker(selection: $picked) {
@@ -144,9 +156,13 @@ struct CutContentSections: View {
         panel.allowedContentTypes = [UTType(filenameExtension: "iso") ?? .diskImage]
         guard panel.runModal() == .OK, let image = panel.url else { return }
         status = "Reading the disc image…"
+        fraction = nil
         work(done: "The levels are ready to play.") { game in
-            try CutContent.add(image: image.path, gameDir: game) { text in
-                DispatchQueue.main.async { status = text }
+            try CutContent.add(image: image.path, gameDir: game) { text, done in
+                DispatchQueue.main.async {
+                    status = text
+                    fraction = done
+                }
             }
         }
     }

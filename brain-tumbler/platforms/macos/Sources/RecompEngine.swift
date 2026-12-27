@@ -182,7 +182,7 @@ enum RecompBuilder {
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
     /// Pinned reviewed commit of coreydwillis/psychonauts-decomp.
-    static let pinnedDecompCommit = "d94e8fd8fdc494a207ea4a7407ebecf33e114854"
+    static let pinnedDecompCommit = "64d8b512c1fa14719e36ef362b7f3bf7c019fde6"
 
     /// Core Apple Command Line Tools (auto-provisioned tools like cmake/innoextract are handled automatically).
     static let systemTools = ["git", "python3", "clang", "clang++"]

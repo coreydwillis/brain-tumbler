@@ -3,6 +3,9 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "core/coop_save_store.h"
+#include "core/crash_note.h"
+#include "core/frame_stack.h"
+#include "core/log_tag.h"
 #include "net/network_manager.h"
 #include "mods/world_registry.h"
 
@@ -11,6 +14,10 @@ extern "C" {
 #include "lua.h"
 #include "lualib.h"
 }
+
+#if defined(__linux__)
+#include <ucontext.h>
+#endif
 
 #include <chrono>
 #include <cstdio>
@@ -28,7 +35,7 @@ using namespace psycoop;
 namespace {
 
 struct Game final : EngineAdapter {
-    std::string level = "STMU";
+    std::string level = "STMU", next_level;
     std::vector<std::string> log; // what the game was asked to do, in order
     std::function<void()> movie;
     bool in_scene = false;
@@ -37,28 +44,36 @@ struct Game final : EngineAdapter {
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
     std::vector<WorldEvent> events;
-    std::vector<std::string> hud;
+    std::vector<std::string> hud, remote_messages;
 
     bool initialize() override { return true; }
     void show_hud_message(const std::string& text) override { hud.push_back(text); }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
+    std::string get_next_level_code() const override { return next_level; }
     PlayerState read_local_player_state() const override { return state; }
     SavedProgression earned{}, applied{};
     std::vector<std::string> remote_items, remote_collectibles;
     bool show_character = false;
+    std::string places;
     SavedProgression read_local_saved_progression() const override { return earned; }
     void apply_remote_world_event(const WorldEvent& ev) override {
         if (ev.kind == WorldEventKind::InventoryItem) remote_items.push_back(ev.key);
+        if (ev.kind == WorldEventKind::EntityMessage) remote_messages.push_back(ev.key + " " + ev.value);
     }
     void mark_remote_entity_collected(const std::string& name) override { remote_collectibles.push_back(name); }
     bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
     void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression& p) override { applied = p; }
-    void teleport_local_player(const Vec3&) override { ++teleports; }
+    void teleport_beside(const Vec3&, float, bool taken) override { teleports += taken ? 1 : 100; }
+    bool said(const std::string& part) const {
+        for (const auto& m : hud) if (m.find(part) != std::string::npos) return true;
+        return false;
+    }
     bool execute_game_lua(const std::string& code) override {
         if (code == "__psycoop_cutscene_character = 1") show_character = true;
+        if (code.find("then __psycoop_set_places(") != std::string::npos) places = code.substr(code.rfind('('));
         if (code == "__psycoop_fresh_story = 1" && level != "STMU") log.push_back("fresh");
         return true;
     }
@@ -441,7 +456,8 @@ void test_many_story_changes() {
     }
     REQUIRE(host.net.world_event_count() == 141);
 
-    // With no room left, broken objects make way for the story
+    // With no room left, broken objects make way for the story, and doors only after them
+    host.net.publish_world_event({WorldEventKind::EntityMessage, "CAKC", "Gate", "Open"});
     for (std::size_t i = 0; i < CoopSaveStore::kMaxWorldEvents; ++i) {
         host.net.publish_world_event({WorldEventKind::EntityDestroy, "CAKC", "Crate" + std::to_string(i), ""});
     }
@@ -449,6 +465,13 @@ void test_many_story_changes() {
     REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bNew", "1", true}));
     REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
     guest.net.stop();
+    Player late;
+    late.game.level = "CAKC";
+    REQUIRE(late.joins(host, "Milla"));
+    run({&host, &late}, 400);
+    REQUIRE(late.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    REQUIRE(late.game.remote_messages == std::vector<std::string>{"Gate Open"});
+    late.net.stop();
     host.net.stop();
 }
 
@@ -473,6 +496,74 @@ void check_destinations(std::size_t first) {
 void test_campaign_destinations() {
     // Simulated time runs faster than the real-time per-peer level change budget.
     for (std::size_t i = 0; i < WorldRegistry::builtins().size(); i += 8) check_destinations(i);
+}
+
+// The host's own load can take a while. The others see where it's going before that (#330).
+void test_host_going_ahead() {
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 4);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAKC");
+    const auto loading = [&](int ticks) {   // the host's game draws nothing
+        for (int i = 0; i < ticks; ++i) {
+            host.net.tick_without_game(0.04f);
+            run({&guest}, 1);
+        }
+    };
+    guest.game.hud.clear();
+    host.game.next_level = "BBA1";
+    run({&host}, 1);                        // the last frame before the load
+    loading(100);
+    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("once they're there") && guest.game.hud.size() == 1);
+    REQUIRE(guest.game.level == "CAKC");    // the story's order stays the host's
+    guest.game.in_scene = true;
+    loading(50);
+    REQUIRE(guest.game.said("after this scene") && guest.game.hud.size() == 2);
+    guest.game.in_scene = false;
+    host.game.level = "BBA1", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "BBA1" && host.net.session().global_sync_table().get("nextLevel") == SyncValue{std::string()});
+
+    // A guest who gets there first waits for the host. Before, it was sent back to the level the host was leaving.
+    guest.game.log.clear();
+    host.game.next_level = "CAMA";
+    run({&host}, 1);
+    guest.game.level = "CAMA";
+    loading(100);
+    REQUIRE(guest.game.level == "CAMA" && guest.game.log.empty());
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA" && guest.game.log.empty());
+
+    // The host arrived during the guest's scene
+    guest.game.hud.clear();
+    guest.game.in_scene = true;
+    host.game.level = "CAJA";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.said("Raz is in ") && guest.game.said("after this scene") && guest.game.level == "CAMA");
+    guest.game.in_scene = false;
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAJA");
+
+    // The game ignored the load, so the host stays, and the guest comes back to it
+    host.game.next_level = "MMI1";
+    run({&host, &guest}, 5);
+    guest.game.level = "MMI1";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "MMI1");
+    run({&host, &guest}, 60, 0.2f);
+    REQUIRE(guest.game.level == "CAJA");
+
+    // The game calls a night level by its day name. Leaving one must not turn it into the day level for the others.
+    host.net.broadcast_warp("CAMA_NIGHT", &host.game);
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA_NIGHT");
+    host.game.next_level = "BBA1";
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAMA_NIGHT" && guest.game.level == "CAMA_NIGHT");
 }
 
 void test_independent_travel() {
@@ -511,13 +602,34 @@ void test_scene_and_teleports() {
     REQUIRE(guest.net.session().network_players()[0].level_code == "CAMA" && guest.game.level == "CAKC");
     REQUIRE(!guest.net.teleport_to_player("Raz", guest.game) && !guest.net.teleport_to_teammate(guest.game));
     REQUIRE(guest.game.level == "CAKC");
+    // Both games hear how many players need a place, and when a round sets its own
+    GameModeManager gm;
+    GameModeFxState host_fx, guest_fx;
+    const auto places = [&](const std::string& want) {
+        tick_gamemode_effects(host.net, gm, host.game, host_fx);
+        tick_gamemode_effects(guest.net, gm, guest.game, guest_fx);
+        return host.game.places == "(0" + want && guest.game.places == "(1" + want;
+    };
+    REQUIRE(places(", 1, 0) end"));
+    host.net.session().global_sync_table().set("dedicatedServer", true);
+    run({&host, &guest}, 20);
+    tick_gamemode_effects(guest.net, gm, guest.game, guest_fx);
+    REQUIRE(guest.game.places == "(0, 0, 0) end");   // a server takes no place
+    host.net.session().global_sync_table().set("dedicatedServer", false);
+    host.net.session().global_sync_table().set("gamemode", std::string("race"));
+    host.net.session().global_sync_table().set("roundState", std::int64_t{2});
+    run({&host, &guest}, 20);
+    REQUIRE(places(", 1, 1) end"));
     guest.net.stop(); // leaves during the host's scene
     run({&host}, 5);
     REQUIRE(!host.net.session().network_players()[1].connected);
+    tick_gamemode_effects(host.net, gm, host.game, host_fx);
+    tick_gamemode_effects(guest.net, gm, guest.game, guest_fx);
+    REQUIRE(host.game.places == "(0, 0, 1) end" && guest.game.places == "(0, 0, 0) end");
 }
 
 // The scripts themselves, with a small stand-in for the game
-void run_lua(const std::string& body) {
+void run_lua(const std::string& body, const std::vector<const char*>& more_chunks = {}) {
     std::string script = R"(
         strfind, strlower, strsub, strlen = string.find, string.lower, string.sub, string.len
         done, objects, saved = "", {}, {CA = {}, Global = {}}
@@ -545,6 +657,7 @@ void run_lua(const std::string& body) {
     };
     check(script);
     for (const char* chunk : {kSharedLuaHelperChunk0, kSharedLuaHelperChunk0b, kSharedLuaHelperChunkScenes, kSharedLuaHelperChunk1a}) check(chunk);
+    for (const char* chunk : more_chunks) check(chunk);
     check(R"(
         __psycoop_level_age = 100
         objects.Dogen = {Name = "Dogen", Type = "ca.characters.Dogen"}
@@ -776,6 +889,390 @@ void test_story_characters() {
     )");
 }
 
+// Several games at once, each running the scripts with its own copy of Raz in the same small level.
+void run_places(const std::string& body) {
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+    luaL_requiref(L, LUA_TABLIBNAME, luaopen_table, 1);
+    lua_pop(L, 4);
+    lua_newtable(L);
+    int n = 0;
+    for (const char* chunk : {kSharedLuaHelperChunk0, kSharedLuaHelperChunk0b, kSharedLuaHelperChunkScenes, kSharedLuaHelperChunk1,
+                              kSharedLuaHelperChunk1a, kSharedLuaHelperChunk1b, kSharedLuaHelperChunk2, kSharedLuaHelperChunk2b,
+                              kSharedLuaHelperChunk3, kSharedLuaHelperChunk3b, kSharedLuaHelperChunkPlaces}) {
+        lua_pushstring(L, chunk);
+        lua_rawseti(L, -2, ++n);
+    }
+    lua_setglobal(L, "chunks");
+    for (const std::string& code : {std::string(R"(
+        -- The level: how high the floor is, what stands on it, and who is in the way
+        function height(x, z) return 0 end
+        function level_floor(x, z) return true end
+        boxes, people = {}, {}
+        spot = {x = 1000, z = -500}
+        local function blocked(list, x, y, z, r)
+            for _, b in ipairs(list) do
+                if x > b[1] - r and x < b[2] + r and z > b[3] - r and z < b[4] + r
+                   and y > (b[5] or 0) - r and y < (b[6] or 500) + r then return true end
+            end
+        end
+        local function collide(x, y, z, x2, y2, z2, flags, r)
+            if x == x2 and z == z2 then
+                local h = height(x, z)
+                if not h or h > y or h < y2 then return 0, x2, y2, z2, 0, 0, 0 end
+                return 1, x, h, z, 0, level_floor(x, z) and 1 or 0.99, 0
+            end
+            for i = 0, 50 do
+                local px, py, pz = x + (x2 - x) * i / 50, y + (y2 - y) * i / 50, z + (z2 - z) * i / 50
+                if blocked(boxes, px, py, pz, r) or flags == 0 and blocked(people, px, py, pz, r) or (height(px, pz) or -1e9) > py - r then
+                    return 1, px, py, pz, 1, 0, 0
+                end
+            end
+            return 0, x2, y2, z2, 0, 0, 0
+        end
+        now, frame, games = 0, 1 / 60, {}
+        function start(slot)
+            local g = {slot = slot, moves = 0, x = spot.x, y = 0, z = spot.z, fx = 0, fz = 1, scene = {cutscenePlaying = 0}, level = "CAKC"}
+            local e = {next = next, type = type, tostring = tostring, tonumber = tonumber, rawget = rawget, format = string.format,
+                strfind = string.find, strlower = string.lower, strupper = string.upper, strsub = string.sub, strlen = string.len,
+                floor = math.floor, sqrt = math.sqrt, abs = math.abs, gsub = string.gsub,
+                sin = function(d) return math.sin(math.rad(d)) end, cos = function(d) return math.cos(math.rad(d)) end,
+                saved = {Global = {}}, CheckForCollision = collide}
+            g.raz = {stats = {}, IsStanding = function() return g.running and 0 or 1 end}
+            e.Global = {cutsceneScript = g.scene, player = g.raz}
+            e.IsDead = function() return 0 end
+            e.GetGameTimeSecs = function() return now end
+            e.GetCurrentLevelName = function() return g.level end
+            e.ControlsArePaused = function() return g.paused and 1 or 0 end
+            e.GetControlHandler = function() return g.handler or 0 end
+            e.GetPosition = function(o) if o == g.raz then return g.x, g.y, g.z end return 0, 0, 0 end
+            e.GetEntityForwardVector = function() return g.fx, 0, g.fz end
+            e.SetPosition = function(o, x, y, z)
+                if o ~= g.raz then return end
+                assert(g.scene.cutscenePlaying == 0 and not g.paused, "moved at the wrong time")
+                g.moves, g.x, g.y, g.z = g.moves + 1, x, height(x, z), z
+            end
+            for i, c in ipairs(chunks) do assert(load(c, "chunk" .. i, "t", e))() end
+            e.__psycoop_local_slot = slot
+            g.e = e
+            games[#games + 1] = g
+            return g
+        end
+        function party(n) games = {} for slot = 0, n - 1 do start(slot) end tell(0) end
+        function tell(round)
+            for i, g in ipairs(games) do if g.e.__psycoop_set_places then g.e.__psycoop_set_places(i - 1, #games - 1, round) end end
+        end
+        function wait(sec)
+            local stop = now + sec
+            while now < stop do
+                now = now + frame
+                for _, g in ipairs(games) do
+                    for k in pairs(g.e.__psycoop_puppets) do g.e.__psycoop_puppets[k] = nil end   -- some may have left
+                    for _, o in ipairs(games) do
+                        if o ~= g then
+                            local there = o.level == g.level
+                            g.e.__psycoop_puppets[o.slot] = there and o or nil
+                            g.e.__psycoop_puppet_last_x[o.slot] = there and o.x or nil
+                            g.e.__psycoop_puppet_last_y[o.slot] = there and o.y or nil
+                            g.e.__psycoop_puppet_last_z[o.slot] = there and o.z or nil
+                        end
+                    end
+                end
+                for _, g in ipairs(games) do
+                    g.e.__psycoop_poll_local()
+                    g.e.__psycoop_poll_local()   -- more than once a frame, like in the game
+                end
+            end
+        end
+        function begin(g) g.scene.cutscenePlaying = 1 g.moves = 0 g.x = spot.x + 9000 end   -- acted out elsewhere
+        function finish(g) g.scene.cutscenePlaying = 0 g.x, g.y, g.z = spot.x, height(spot.x, spot.z), spot.z end
+        function replay(g) begin(g) wait(0.2) finish(g) end
+        function scene(sec) for _, g in ipairs(games) do begin(g) end wait(sec) for _, g in ipairs(games) do finish(g) end end
+        function closest()
+            local best = 1e9
+            for i, a in ipairs(games) do
+                for j = i + 1, #games do
+                    if a.level == games[j].level then best = math.min(best, math.sqrt((a.x - games[j].x) ^ 2 + (a.z - games[j].z) ^ 2)) end
+                end
+            end
+            return best
+        end
+        function apart(what)
+            assert(closest() > 90, what .. ": " .. closest() .. " apart")
+            for _, g in ipairs(games) do
+                assert(g.moves == (g.slot == 0 and 0 or 1), what .. ": player " .. g.slot .. " moved " .. g.moves .. " times")
+                assert(math.abs(g.x - spot.x) < 440 and g.z >= spot.z - 1 and g.z < spot.z + 440, what .. ": too far, or behind")
+            end
+        end
+    )"), body}) {
+        if (luaL_dostring(L, code.c_str()) != LUA_OK) {
+            std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
+            std::exit(1);
+        }
+    }
+    lua_close(L);
+}
+
+// After a scene every game puts Raz on the same spot (#320)
+void test_places() {
+    run_places(R"(
+        for fps, sizes in pairs({[15] = {2, 4, 16}, [60] = {2, 3, 16}, [144] = {2}}) do
+            frame = 1 / fps
+            for _, n in ipairs(sizes) do
+                local name = n .. " players at " .. fps .. " fps, "
+                party(n) scene(3) wait(2) apart(name .. "a scene right after loading")
+                party(n) wait(0.3) scene(3) wait(2) apart(name .. "a scene a little later")
+                party(n) wait(5) apart(name .. "no scene")
+                scene(3) wait(2) apart(name .. "a later scene")
+                scene(3) wait(0.7)
+                for _, g in ipairs(games) do assert(g.moves == 0, "moved between two scenes") end
+                scene(1) wait(2) apart(name .. "one scene after another")
+                wait(10) apart(name .. "standing still")
+            end
+        end
+    )");
+    run_places(R"(
+        -- Everyone skips or watches as they like, and someone joins or comes back to life later
+        party(4) wait(5)
+        for _, g in ipairs(games) do begin(g) end
+        wait(1) finish(games[3]) wait(20) assert(games[3].moves == 0)       -- nobody is there yet
+        finish(games[1]) wait(2) finish(games[2]) finish(games[4]) wait(2) apart("skipped at different times")
+        start(4) tell(0) wait(2) apart("joined late")
+        replay(games[2]) wait(2) apart("respawned")
+        -- Another level, and back
+        for _, g in ipairs(games) do g.level = "CAMA" g.moves = 0 g.x, g.z = spot.x, spot.z end
+        wait(2) apart("another level")
+        games[5].level = "CAKC" wait(1) games[5].level = "CAMA" games[5].moves = 0 games[5].x, games[5].z = spot.x, spot.z
+        wait(2) apart("came back")
+    )");
+    run_places(R"(
+        -- Walls, a ledge, a hole, water, a slope, someone in the way
+        local function check(what, ok)
+            for _, n in ipairs({2, 4}) do
+                party(n) wait(1) scene(1) wait(2) apart(what)
+                for _, g in ipairs(games) do assert(g.slot == 0 or ok(g.x - spot.x, g.z - spot.z), what .. ": " .. g.x .. ", " .. g.z) end
+            end
+        end
+        boxes = {{spot.x + 60, spot.x + 80, spot.z - 900, spot.z + 900}}
+        check("a wall", function(x) return x < 25 end)
+        boxes = {{spot.x + 60, spot.x + 80, spot.z - 900, spot.z + 900, 0, 80}}
+        check("a fence", function(x) return x < 25 end)
+        boxes = {{spot.x + 60, spot.x + 80, spot.z - 900, spot.z + 900, 110, 200}}
+        check("a low beam", function(x) return x < 25 end)
+        boxes = {}
+        height = function(x) if x > spot.x + 135 then return -400 end return 0 end
+        check("near a ledge", function(x) return x <= 30 end)
+        height = function(x) if x > spot.x + 70 then return -400 end return 0 end
+        check("a ledge", function(x) return x <= 30 end)
+        height = function(x) if x < spot.x - 30 and x > spot.x - 60 then return nil end return 0 end
+        check("a gap", function(x) return x > -1 end)
+        height = function(x) if x > spot.x then return math.max(-20, (spot.x - x) * 0.2) end return 0 end
+        level_floor = function(x) return x <= spot.x or x > spot.x + 100 end
+        check("water", function(x) return x < 100 end)
+        height, level_floor = function(x) return (x - spot.x) * 0.3 end, function() return false end
+        check("a slope", function() return true end)
+        height, level_floor = function() return 0 end, function() return true end
+        people = {{spot.x + 100, spot.x + 120, spot.z - 10, spot.z + 10}}
+        check("a camper", function(x, z) return x < 100 or z > 90 end)
+        people = {}
+        -- Little room, and only the last of 16 players is still there with the host
+        height = function(x, z) if math.abs(x - spot.x) > 160 or z > spot.z + 50 then return nil end return 0 end
+        party(16) wait(1) games = {games[1], games[16]} tell(0) scene(1) wait(2) apart("a high player number")
+        -- No room at all: they stay where the game put them
+        height = function(x, z) if math.abs(x - spot.x) > 60 or math.abs(z - spot.z) > 60 then return nil end return 0 end
+        party(4) scene(1) wait(3)
+        for _, g in ipairs(games) do assert(g.moves == 0 and g.x == spot.x and g.z == spot.z) end
+        height = function() return nil end
+        scene(1) wait(3) assert(games[2].moves == 0)
+    )");
+    run_places(R"(
+        -- Not while the game has the controls, in the middle of a move, or after walking off
+        party(2) wait(2)
+        local g = games[2]
+        replay(g) g.paused = true wait(5) assert(g.moves == 0) g.paused = nil wait(1) assert(g.moves == 1)
+        replay(g) g.handler = 15 wait(5) assert(g.moves == 0) g.handler = 0 wait(1) assert(g.moves == 1)
+        replay(g) g.running = true wait(1) assert(g.moves == 0)
+        g.x = g.x + 50 wait(1) g.x = spot.x g.running = nil wait(5) assert(g.moves == 0)
+        -- A teammate who only runs past
+        replay(g) games[1].x = spot.x + 500 wait(5)
+        games[1].x = spot.x + 20 wait(0.2) games[1].x = spot.x - 500 wait(5) assert(g.moves == 0)
+        -- Alone, after everyone left, and in a competitive round, scenes change nothing
+        games[1].x = spot.x
+        party(1) scene(1) wait(3) assert(games[1].moves == 0)
+        party(2) wait(2) tell(1) scene(1) wait(3) assert(games[2].moves == 0)
+        party(2) tell(1) wait(2) apart("the start of a round")
+        party(2) tell(1) scene(1) wait(2) apart("a round that opens with a scene")
+        scene(1) wait(3) assert(games[2].moves == 0)
+        for _, g in ipairs(games) do g.e.__psycoop_set_places(0, 0, 0) end
+        scene(1) wait(3) assert(games[2].moves == 0)
+    )");
+    run_places(R"(
+        -- /tp, /bring and the Team Checkpoint: everyone at once, to a player or to the same point
+        for _, n in ipairs({3, 16}) do
+            party(n) wait(2)
+            for _, g in ipairs(games) do
+                if g.slot > 0 then g.x = g.x + 5000 end
+            end
+            wait(1)
+            for _, g in ipairs(games) do
+                if g.slot > 0 then g.e.__psycoop_teleport_beside(spot.x, 0, spot.z, 0, 1) end
+            end
+            for _, g in ipairs(games) do g.moves = g.slot == 0 and 0 or 1 end
+            wait(3) apart("/tp for " .. n)
+            for _, g in ipairs(games) do g.x = g.x + 5000 end
+            wait(1)
+            for _, g in ipairs(games) do g.e.__psycoop_teleport_beside(spot.x, 0, spot.z, 0, 0) assert(g.x == spot.x) g.moves = 0 end
+            wait(3) apart("the Team Checkpoint for " .. n)
+            -- The host goes to a guest who is alone, and has their own place there too
+            for _, g in ipairs(games) do g.x = g.x + 5000 * g.slot end
+            wait(1)
+            local host, guest = games[1], games[2]
+            host.e.__psycoop_teleport_beside(guest.x, 0, guest.z, 90, 1)
+            assert(math.abs(host.x - guest.x) + math.abs(host.z - guest.z) > 100)
+            wait(3) assert(closest() > 90)
+        end
+    )");
+    run_places(R"(
+        -- Player Collision pushes two players on the same spot apart, not both the same way
+        party(2) wait(1)
+        for _, g in ipairs(games) do g.x, g.z = spot.x, spot.z g.e.__psycoop_set_player_collision(1) end
+        wait(1) assert(closest() > 90, closest())
+    )");
+}
+
+#if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
+// Runs `work` on a stack like the one the game gives a script, with 512 KB of other memory below it.
+// Returns how much of that memory was written over.
+std::size_t run_on_script_stack(const std::function<void()>& work) {
+    constexpr std::size_t kScript = 24 * 1024, kBelow = 512 * 1024;
+    static const std::function<void()>* next = nullptr;
+    std::vector<unsigned char> memory(kBelow + kScript, 0xA5);
+    ucontext_t back, script;
+    REQUIRE(getcontext(&script) == 0);
+    script.uc_stack.ss_sp = memory.data();
+    script.uc_stack.ss_size = memory.size();
+    script.uc_link = &back;
+    next = &work;
+    makecontext(&script, [] { (*next)(); }, 0);
+    REQUIRE(swapcontext(&back, &script) == 0);
+    std::size_t untouched = 0;
+    while (untouched < kBelow && memory[untouched] == 0xA5) ++untouched;
+    return kBelow - untouched;
+}
+#endif
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+// Moves the thread to another stack the way the game does for its scripts, without telling Windows
+bool on_own_stack_seen = true;
+void __cdecl look_at_the_stack() { on_own_stack_seen = on_this_threads_stack(); }
+__declspec(noinline) void call_on_stack(void* top, void(__cdecl* work)()) {
+    __asm {
+        mov eax, top
+        mov ecx, work
+        mov esi, esp
+        mov esp, eax
+        call ecx
+        mov esp, esi
+    }
+}
+#endif
+
+void test_frames_from_a_script() {
+    // A movie that a script plays draws its frames from the script's own stack of 24 KB (#323)
+    const char here = 0;
+    const FirstFrameStack usual(&here);
+    REQUIRE(usual.is_here(&here));
+    const char some[3] = {};
+    REQUIRE(is_on_stack(some + 1, some, some + 2) && !is_on_stack(some + 2, some, some + 2) && !is_on_stack(some, some + 1, some + 2));
+#if defined(_WIN32)
+    REQUIRE(on_this_threads_stack());
+#if defined(_MSC_VER) && defined(_M_IX86)
+    // Multiplayer and the graphics library both ask this before they do anything in a frame (#323, #335)
+    std::vector<unsigned char> script(64 * 1024);
+    call_on_stack(reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(script.data() + script.size()) & ~std::uintptr_t{15}),
+                  look_at_the_stack);
+    REQUIRE(!on_own_stack_seen && on_this_threads_stack());
+#endif
+#endif
+#if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 3);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    bool usual_place = true;
+    const std::size_t over = run_on_script_stack([&] {
+        const char there = 0;
+        usual_place = usual.is_here(&there);
+        with_room_to_run([&] { host.net.tick_without_game(0.05f); });
+    });
+    REQUIRE(!usual_place && over == 0);
+    // Work that needs more than the script has. The count sees it when it runs there, and not when it's given room.
+    const auto needs_64_kb = [] {
+        volatile char room[64 * 1024];
+        for (std::size_t i = 0; i < sizeof(room); ++i) room[i] = 1;
+    };
+    REQUIRE(run_on_script_stack(needs_64_kb) > 0);
+    REQUIRE(run_on_script_stack([&] { with_room_to_run(needs_64_kb); }) == 0);
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[1].connected && guest.net.is_connected());
+#endif
+}
+
+void test_player_without_a_body() {
+    // The game crashes if a backpack is put on someone whose model didn't load
+    for (const char* found : {"", "characters/dartnew.plb", "characters/someone.plb"}) {
+        run_lua(std::string("found = '") + found + R"('
+            attached, visible = 0, 0
+            function SpawnScript(class, name) return {Name = name} end
+            function LoadMesh(e, path) if path == found then e.body = path return 1 end end
+            function AttachKnapsackToPlayer(e) assert(e.body, "no body") attached = attached + 1 end
+            function LoadAnim(e, anim) assert(e.body, "no body") return 1 end
+            function __psycoop_make_visual_only() end
+            function __psycoop_sync_actor_fx() end
+            function __psycoop_load_raz_anim_smart(e) assert(e.body, "no body") end
+            __psycoop_ensure_puppet(1, "characters/someone.plb", "", 0, 1, 1, 1, "idle.jan", "", "", "", "", "", "", 1.0)
+            local puppet = __psycoop_puppets[1]
+            assert(puppet and __psycoop_puppet_ready == 1)
+            assert(attached == (found == "characters/dartnew.plb" and 1 or 0))
+            __psycoop_update_puppet(1, 0, 0, 0, 0, 0, 0, "anims/dartnew/walk.jan", 0)
+        )", {kSharedLuaHelperChunk3});
+    }
+}
+
+void test_log() {
+    CrashNote note;
+    note.begin("\n    __psycoop_set_puppet_name(1, 'Somebody')");
+    REQUIRE(note.running() && std::string(note.call()) == "__psycoop_set_puppet_name");
+    note.end();
+    note.begin("__psycoop_password = 'secret'");
+    REQUIRE(std::string(note.call()) == "__psycoop_password ");
+    note.begin(std::string(500, 'x').c_str());
+    REQUIRE(std::string(note.call()).size() == 79);
+    note.end();
+    REQUIRE(!note.running() && std::string(note.level()).empty());
+    note.set_level("A_LEVEL_WITH_A_VERY_LONG_NAME");
+    REQUIRE(std::string(note.level()) == "A_LEVEL_WITH_A_VERY_LON");
+    CrashRepeats repeats;   // one the game got over must not hide a later one at the same place
+    REQUIRE(repeats.worth_a_line(0x1000, 500) && !repeats.worth_a_line(0x1000, 900));
+    REQUIRE(repeats.worth_a_line(0x2000, 900) && repeats.worth_a_line(0x2000, 1900));
+    REQUIRE(repeats.worth_a_line(0x1000, 1950) && !repeats.worth_a_line(0x2000, 1960) && !repeats.worth_a_line(0x1000, 1970));   // taking turns
+    int lines = 4;
+    for (std::uint32_t i = 0; i < 500; ++i) lines += repeats.worth_a_line(0x3000 + i, 2000);
+    REQUIRE(lines == 50);
+    REQUIRE(is_crash_code(0xC0000005) && is_crash_code(0xC00000FD) && !is_crash_code(0xE06D7363) && !is_crash_code(0x80000003));
+
+    // Hosting from the menu starts after the log does
+    LogTag tag;
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " standby] ");
+    tag.set(NetworkRole::Host);
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " host] ");
+    tag.set(NetworkRole::Client);
+    REQUIRE(tag.text("standby", 0) == "[" + log_time(0) + " client] ");
+}
+
 } // namespace
 
 int main() {
@@ -788,10 +1285,15 @@ int main() {
     test_without_skip_intro();
     test_campaign_party();
     test_campaign_destinations();
+    test_host_going_ahead();
     test_independent_travel();
     test_scene_and_teleports();
     test_many_story_changes();
     test_scripts();
     test_story_characters();
+    test_places();
+    test_frames_from_a_script();
+    test_player_without_a_body();
+    test_log();
     std::puts("test_coop_scenes passed");
 }

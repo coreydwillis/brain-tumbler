@@ -348,10 +348,10 @@ void test_locked_map() {
         PSY_CHECK(at != std::string::npos);
         return s.insert(at + from.size(), " local arg = {...}");
     }() + R"(
-        LoadNewLevel("CAGP") assert(loaded == "CAGP")                -- no round, no lock
+        LoadNewLevel("CAGP") assert(loaded == "CAGP" and __psycoop_next_level == "CAGP")   -- no round, no lock
         stand(5000) __psycoop_locked_map = "CAMA"
         for x = 0, 2000, 100 do stand(x) end
-        LoadNewLevel("cagp") assert(loaded == "CAMA")
+        LoadNewLevel("cagp") assert(loaded == "CAMA" and __psycoop_next_level == "CAMA")
         assert(saved.Global.psycoopBackX >= 900 and saved.Global.psycoopBackX <= 1500)
         px, __psycoop_level_age, __psycoop_trail = -9000, 10, {}
         __psycoop_tick_exits() assert(px == -9000)                   -- still loading
