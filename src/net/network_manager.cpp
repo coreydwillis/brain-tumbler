@@ -4220,7 +4220,7 @@ bool is_local_only_save_key(const std::string& k) {
 // Messages the Lua bridge relays. Mirrors __psycoop_is_synced_world_msg.
 bool is_synced_world_message(const std::string& m) {
     static const std::unordered_set<std::string> kMessages = {
-        "Open", "OpenDoor", "Close", "Unlock", "Activate", "Deactivate", "Switch", "Toggle",
+        "Open", "OpenDoor", "Close", "Unlock", "Activate", "Deactivate",
         "LowerBridge", "RaiseBridge", "Die", "Death", "Kill", "Shatter", "Explode", "Break",
         "Destroyed", "Collected", "VaultOpened",
     };

@@ -3281,10 +3281,11 @@ if __psycoop_helpers_loaded == 1 then return end
         return 0
     end
 
+    -- Only messages that say how things end up. Two of "Toggle" cancel out, but a late joiner gets the last one.
     function __psycoop_is_synced_world_msg(msg)
         if type(msg) ~= "string" then return 0 end
         if msg == "Open" or msg == "OpenDoor" or msg == "Close" or msg == "Unlock"
-           or msg == "Activate" or msg == "Deactivate" or msg == "Switch" or msg == "Toggle"
+           or msg == "Activate" or msg == "Deactivate"
            or msg == "LowerBridge" or msg == "RaiseBridge" or msg == "Die" or msg == "Death"
            or msg == "Kill" or msg == "Shatter" or msg == "Explode" or msg == "Break"
            or msg == "Destroyed" or msg == "Collected" or msg == "VaultOpened" then
