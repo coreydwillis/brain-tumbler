@@ -109,6 +109,12 @@ Assert (-not ($lines -like "setting BRAIN_TUMBLER_*" -notlike "*BRAIN_TUMBLER_VE
 Assert (-not ($lines -like "*cut_level*") -and -not (Select-String -Path (Join-Path $game "psygraphics.ini") -SimpleMatch "cut_level")) "Single Player goes back to the story" $lines
 
 # A dedicated server starts from the command line
+$profiles = Join-Path $game "Profiles"
+$null = New-Item -ItemType Directory -Force $profiles
+$profile1 = Join-Path $profiles "Profile 1- Raz.ini"
+$prefs = Join-Path $profiles "savegameprefs.ini"
+[IO.File]::WriteAllText($profile1, "[Global]`r`nMusicVolume=0.8`r`n`r`n[Input]`r`nJump=Spacebar`r`n")
+[IO.File]::WriteAllText($prefs, "LastSave=1`r`n")
 Remove-Item $report -ErrorAction SilentlyContinue
 $serverFile = Join-Path $game "my server.ini"
 $server = Start-Process (Join-Path $InstallDir "multiplayer\BrainTumblerMultiplayer.exe") -ArgumentList "--server", "`"$serverFile`"", "--game-dir", "`"$game`"" -PassThru
@@ -119,3 +125,7 @@ Assert $stopped "The dedicated server stops when the game closes" $lines
 Assert ($lines -contains $mod) "The dedicated server loads the mod" $lines
 Assert ($lines -contains "setting BRAIN_TUMBLER_SERVER_FILE=$serverFile") "The dedicated server gets its settings file" $lines
 Assert ([bool](Select-String -Path (Join-Path $game "brain-tumbler.ini") -SimpleMatch "dedicated_server = 1")) "The dedicated server has no player" $lines
+$text = [IO.File]::ReadAllText($profile1)
+Assert ($text -match "(?s)^\[Global\].*InvertCamVert=true.*\[Input\].*LookUp_Alt=JoyRotY") "Multiplayer adds a profile's missing settings to its own sections" $text
+Assert ([regex]::Matches($text, "\[Global\]|\[Input\]").Count -eq 2) "Multiplayer doesn't repeat a profile's sections" $text
+Assert ([IO.File]::ReadAllText($prefs) -eq "LastSave=1`r`n") "Multiplayer leaves the game's own preferences alone" $prefs

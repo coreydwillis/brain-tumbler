@@ -1912,14 +1912,20 @@ public enum BrainTumblerBridge {
         return args
     }
 
-    public static func applyProfileFixes(_ settings: BrainTumblerSettings) {
-        guard settings.found else { return }
-        let profilesDir = FileManager.default.homeDirectoryForCurrentUser
+    /// The game's own settings files that can be beside the profiles. BrainTumblerApp.swift skips the same ones.
+    private static let notProfiles: Set<String> = ["displaysettings.ini", "savegameprefs.ini"]
+
+    public static func applyProfileFixes(
+        _ settings: BrainTumblerSettings,
+        in profilesDir: URL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Psychonauts/Profiles", isDirectory: true)
+    ) {
+        guard settings.found else { return }
         guard let enumerator = FileManager.default.enumerator(at: profilesDir, includingPropertiesForKeys: nil) else {
             return
         }
-        for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "ini" {
+        for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "ini"
+            && !notProfiles.contains(fileURL.lastPathComponent.lowercased()) {
             patchProfileINI(at: fileURL, settings: settings)
         }
     }
