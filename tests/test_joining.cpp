@@ -1,0 +1,323 @@
+// Who gets a place in a game: joiners have to answer the host's challenge, one person's wrong
+// passwords don't keep others out, and players who drop out get back in.
+#include "adapter/engine_adapter.h"
+#include "mods/gamemode_manager.h"
+#include "net/network_manager.h"
+#include "net/security_utils.h"
+#include "net/serializer.h"
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
+using namespace psycoop;
+#define REQUIRE(x) do { if (!(x)) { std::fprintf(stderr, "Failed at line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+namespace {
+
+struct Game final : EngineAdapter {
+    PlayerState state{};
+    bool initialize() override { return true; }
+    void shutdown() override {}
+    std::string get_current_level_code() const override { return "CAMA"; }
+    PlayerState read_local_player_state() const override { return state; }
+    SavedProgression read_local_saved_progression() const override { return {}; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+    void despawn_remote_puppet(std::uint8_t) override {}
+    void apply_saved_progression(const SavedProgression&) override {}
+    void warp_to_level(const std::string&) override {}
+    bool execute_game_lua(const std::string&) override { return true; }
+};
+
+std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, const std::string& challenge = "",
+                                const std::string& password = "", const std::string& token = "") {
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
+    w.write_string(name);
+    w.write_string("CAMA");
+    w.write_u16(0);
+    w.write_string(challenge.empty() ? "" : challenge_proof("password", challenge, hash_lobby_password(password)));
+    w.write_u32(number);
+    w.write_u8(0);
+    w.write_u16(kProtocolVersion);
+    w.write_string(challenge.empty() ? std::string(32, '0') : challenge);
+    w.write_string(challenge.empty() ? "" : challenge_proof("seat", challenge, token));
+    w.finalize_header();
+    return w.bytes();
+}
+
+struct Host {
+    CoopNetworkManager net;
+    Game game;
+    GameModeManager modes;
+
+    explicit Host(const std::string& password = "") {
+        net.set_lan_broadcast_enabled(false);
+        net.configure_lobby_options("Camp", password);
+        REQUIRE(net.start_host(0, "Host"));
+    }
+    ~Host() { net.stop(); }
+    Endpoint address() const { return {"127.0.0.1", net.local_port()}; }
+    void run(int ticks, float dt = 0.035f) {
+        for (int i = 0; i < ticks; ++i) {
+            net.tick(game, dt);
+            modes.tick(net, dt, &game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    int guests() const {
+        int n = 0;
+        for (std::size_t i = 1; i < kMaxPlayers; ++i) n += net.session().network_players()[i].connected ? 1 : 0;
+        return n;
+    }
+};
+
+// A joiner made of plain packets
+struct Joiner {
+    UdpTransport socket;
+    std::string challenge, token, refused;
+    int slot = 0;
+    std::size_t received = 0;
+
+    Joiner() { REQUIRE(socket.bind(0)); }
+    void read(Host& host) {
+        for (int i = 0; i < 10; ++i) {
+            host.run(1, 0.005f);
+            ReceivedDatagram d;
+            while (socket.poll_receive(d)) {
+                received += d.payload.size();
+                PacketReader r(d.payload.data(), d.payload.size());
+                const PacketType type = r.read_header().type;
+                if (type == PacketType::HandshakeReject) refused = r.read_string();
+                if (type == PacketType::HandshakeChallenge) {
+                    (void)r.read_u32();
+                    challenge = r.read_string();
+                    REQUIRE(challenge.size() == 32);
+                }
+                if (type == PacketType::HandshakeWelcome) {
+                    slot = r.read_u8();
+                    token.assign(d.payload.end() - 32, d.payload.end());
+                }
+            }
+        }
+    }
+    void join(Host& host, const std::string& name, const std::string& password = "", const std::string& old_token = "") {
+        challenge.clear();
+        refused.clear();
+        slot = 0;
+        const std::uint32_t number = socket.local_port();
+        socket.send_to(host.address(), hello(name, number));
+        read(host);
+        REQUIRE(!challenge.empty() && slot == 0);
+        socket.send_to(host.address(), hello(name, number, challenge, password, old_token));
+        read(host);
+    }
+};
+
+void test_challenge() {
+    Host host("secret");
+    Joiner a, b;
+    // Asking gets a small answer and no place, however often
+    const auto ask = hello("Lili", a.socket.local_port());
+    for (int i = 0; i < 20; ++i) a.socket.send_to(host.address(), ask);
+    a.read(host);
+    REQUIRE(host.guests() == 0 && a.slot == 0 && !a.challenge.empty() && a.received <= 20 * ask.size());
+
+    // Someone else can't use what they saw, with their own request or a copy of this one
+    const auto right = hello("Lili", a.socket.local_port(), a.challenge, "secret");
+    b.socket.send_to(host.address(), right);
+    b.read(host);
+    REQUIRE(host.guests() == 0 && b.slot == 0 && b.refused.empty() && b.challenge != a.challenge);
+
+    // The password itself, as it was once sent, is no answer
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
+    w.write_string("Lili");
+    w.write_string("CAMA");
+    w.write_u16(0);
+    w.write_string(hash_lobby_password("secret"));
+    w.write_u32(a.socket.local_port());
+    w.write_u8(0);
+    w.write_u16(kProtocolVersion);
+    w.write_string(a.challenge);
+    w.write_string("");
+    w.finalize_header();
+    a.socket.send_to(host.address(), w.bytes());
+    a.read(host);
+    REQUIRE(host.guests() == 0 && a.refused.find("Incorrect") == 0);
+
+    a.socket.send_to(host.address(), right);
+    a.read(host);
+    REQUIRE(host.guests() == 1 && a.slot == 1);
+
+    // A challenge doesn't last
+    b.join(host, "Dogen", "wrong");
+    host.run(70, 1.0f);
+    b.refused.clear();
+    b.socket.send_to(host.address(), hello("Dogen", b.socket.local_port(), b.challenge, "secret"));
+    b.read(host);
+    REQUIRE(b.slot == 0 && b.refused.empty());
+    b.join(host, "Dogen", "secret");
+    REQUIRE(b.slot > 0);
+}
+
+void test_wrong_passwords() {
+#ifdef __linux__   // one computer with many addresses, which others don't have by default
+    Host host("secret");
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(host.net.local_port());
+    to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int limited = 0;
+    const auto guess = [&](int address) {
+        const int s = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+        sockaddr_in from{};
+        from.sin_family = AF_INET;
+        from.sin_addr.s_addr = htonl(0x7F000100u + static_cast<unsigned>(address));
+        REQUIRE(::bind(s, reinterpret_cast<sockaddr*>(&from), sizeof from) == 0);
+        std::string challenge;
+        for (int round = 0; round < 2; ++round) {
+            const auto bytes = hello("Guesser", 7, challenge, "wrong");
+            (void)!::sendto(s, bytes.data(), bytes.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof to);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            host.net.tick(host.game, 0.001f);
+            std::uint8_t buffer[2048];
+            const auto got = ::recv(s, buffer, sizeof buffer, 0);
+            if (got <= 0) continue;
+            PacketReader r(buffer, static_cast<std::size_t>(got));
+            const PacketType type = r.read_header().type;
+            if (type == PacketType::HandshakeChallenge) {
+                (void)r.read_u32();
+                challenge = r.read_string();
+            } else if (type == PacketType::HandshakeReject) {
+                limited += r.read_string().find("Too many") == 0 ? 1 : 0;
+            }
+        }
+        ::close(s);
+    };
+    for (int i = 0; i < 70; ++i) guess(1 + i);
+    for (int i = 0; i < 20; ++i) guess(1 + i);
+    REQUIRE(limited >= 20 && host.guests() == 0);   // those who had a wrong one don't get another
+
+    // A friend with the right password still gets in while it goes on
+    CoopNetworkManager friend_net;
+    Game friend_game;
+    friend_net.configure_lobby_options("", "secret");
+    REQUIRE(friend_net.start_client("127.0.0.1", host.net.local_port(), "Lili"));
+    for (int i = 0; i < 200 && !friend_net.is_connected(); ++i) {
+        guess(100 + i % 100);
+        host.net.tick(host.game, 0.035f);
+        friend_net.tick(friend_game, 0.035f);
+    }
+    REQUIRE(friend_net.is_connected());
+    friend_net.stop();
+#endif
+}
+
+void test_coming_back() {
+    Host host;
+    CoopNetworkManager guest;
+    Game guest_game;
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            host.run(1);
+            guest.tick(guest_game, 0.035f);
+        }
+    };
+    const auto connect = [&](const std::string& name) {
+        REQUIRE(guest.start_client("127.0.0.1", host.net.local_port(), name));
+        for (int i = 0; i < 100 && !guest.is_connected() && guest.role() != NetworkRole::Disconnected; ++i) run(1);
+        return guest.is_connected();
+    };
+    const auto wins = [&](std::uint8_t i) {
+        const auto v = host.net.session().player_sync_table(i).get("wins");
+        return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+    };
+    REQUIRE(connect("Raz"));
+    run(5);
+    REQUIRE(guest.local_global_index() == 1);
+    host.net.session().player_sync_table(1).set("wins", std::int64_t{3});
+    host.net.set_lobby_locked(true, nullptr);
+    run(5);
+
+    // The connection drops for long enough that the host gives up on it
+    for (int i = 0; i < 12; ++i) host.run(1, 1.0f);
+    REQUIRE(host.guests() == 0);
+    for (int i = 0; i < 12; ++i) guest.tick(guest_game, 1.0f);
+    for (int i = 0; i < 200 && !guest.is_connected(); ++i) run(1);
+    run(5);
+    REQUIRE(guest.is_connected() && host.guests() == 1 && guest.local_global_index() == 1 && wins(1) == 3);
+
+    // Under a new name, too
+    guest.stop();
+    host.run(10);
+    REQUIRE(host.guests() == 0 && connect("Lili"));
+    run(5);
+    REQUIRE(wins(1) == 3 && host.net.session().network_players()[1].display_name == "Lili");
+
+    // Someone new stays out while it's locked
+    Joiner stranger;
+    stranger.join(host, "Raz");
+    REQUIRE(stranger.slot == 0 && stranger.refused.find("locked") != std::string::npos);
+    stranger.join(host, "Raz", "", std::string(32, 'a'));
+    REQUIRE(stranger.slot == 0);
+
+    // Not after a kick
+    REQUIRE(host.net.kick_player("Lili", "", host.game));
+    run(10);
+    REQUIRE(!connect("Lili") && host.guests() == 0);
+    guest.stop();
+
+    // Nor much later
+    host.net.set_lobby_locked(false, nullptr);
+    REQUIRE(connect("Dogen"));
+    run(5);
+    guest.stop();
+    host.run(10);
+    host.net.set_lobby_locked(true, nullptr);
+    host.run(310, 1.0f);
+    REQUIRE(!connect("Dogen"));
+    guest.stop();
+}
+
+// A new connection takes the place its old one still holds, also in a full room
+void test_old_connection() {
+    Host host;
+    std::vector<Joiner> all(15);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        all[i].join(host, "Player" + std::to_string(i));
+        REQUIRE(all[i].slot == static_cast<int>(i) + 1);
+        host.net.session().player_sync_table(static_cast<std::uint8_t>(i + 1)).set("wins", static_cast<std::int64_t>(i));
+    }
+    host.run(2);
+    Joiner extra, back;
+    extra.join(host, "Extra");
+    REQUIRE(extra.slot == 0 && extra.refused.find("full") != std::string::npos);
+    back.join(host, "Player4", "", all[4].token);
+    REQUIRE(back.slot == 5 && back.token == all[4].token && host.guests() == 15);
+    REQUIRE(host.net.session().network_players()[5].display_name == "Player4");
+    const auto wins = host.net.session().player_sync_table(5).get("wins");
+    REQUIRE(wins && std::get<std::int64_t>(*wins) == 4);
+}
+
+} // namespace
+
+int main() {
+    test_challenge();
+    test_wrong_passwords();
+    test_coming_back();
+    test_old_connection();
+    std::printf("joining: OK\n");
+}

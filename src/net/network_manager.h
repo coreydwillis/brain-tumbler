@@ -200,6 +200,13 @@ public:
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
     void set_host_reconnect_timeout_sec(float seconds) { host_reconnect_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
+    // Joins the next game as someone new
+    void forget_seat() { my_seat_token_.clear(); }
+
+    // Host only. The seat stays the same when a player drops out and comes back. The join is new each time.
+    std::uint32_t seat_id(std::uint8_t i) const { return i < kMaxPlayers ? seats_[i].id : 0; }
+    std::uint32_t join_id(std::uint8_t i) const { return i < kMaxPlayers ? join_ids_[i] : 0; }
+
     // Guests can only change the player values listed in sync/guest_values.h, and those a mod here
     // has allowed. False if the value is the host's, or there are too many.
     bool guest_may_set(const std::string& key) const { return is_guest_value(key) || allowed_guest_values_.count(key) != 0; }
@@ -608,6 +615,24 @@ private:
     std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
     std::array<std::string, kMaxPlayers> peer_requested_names_{}; // before a "(2)" was added; bans check this
     std::uint32_t local_client_nonce_ = 0;
+    // A joiner gets a random value first, and has a place only once it sends it back.
+    std::string join_challenge(const Endpoint& from, std::uint32_t client_nonce, int periods_ago = 0);
+    std::string challenge_secret_;   // host
+    std::string host_challenge_;     // client: from the host it's joining
+    // A player who drops out proves with their token that a place was theirs. The host keeps it for a while.
+    struct Seat {
+        std::string token;
+        std::uint32_t id = 0;        // the same when they come back
+        std::uint8_t slot = 0;
+        double left_sec = 0.0;
+    };
+    static constexpr double kSeatSec = 300.0;
+    std::array<Seat, kMaxPlayers> seats_{};
+    std::vector<Seat> left_seats_;
+    std::uint32_t next_seat_id_ = 1;
+    std::array<std::uint32_t, kMaxPlayers> join_ids_{};
+    std::uint32_t next_join_id_ = 1;
+    std::string my_seat_token_;
     bool local_state_valid_for_level_ = false;
     bool pending_mid_round_notice_ = false;
     std::uint64_t next_chat_seq_ = 1;
@@ -655,6 +680,7 @@ private:
         double window_start_sec = 0.0;
     };
     std::unordered_map<std::string, AuthFailureWindow> auth_failures_;
+    double password_checks_ = 5.0, password_checks_at_ = 0.0;   // while there are many wrong ones
     AuthFailureWindow wrong_passwords_;   // from everyone together: a new connection has a new id
     std::vector<ChatEntry> chat_log_;
     std::vector<ActivePing> active_pings_;

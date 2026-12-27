@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <random>
 #include <sstream>
 
@@ -1284,6 +1285,7 @@ void CoopNetworkManager::new_client_nonce() {
     const auto t = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
     local_client_nonce_ = static_cast<std::uint32_t>(rd()) ^ t ^ static_cast<std::uint32_t>(transport_.local_port() * 2654435761u);
     if (local_client_nonce_ == 0) local_client_nonce_ = 1u;
+    host_challenge_.clear();
     channels_[0].reset();
 }
 
@@ -1485,6 +1487,13 @@ void CoopNetworkManager::stop() {
     story_full_told_ = false;
     catching_up_ = false;
     banned_peers_.clear();
+    seats_.fill({});
+    left_seats_.clear();
+    password_checks_ = 5.0;
+    password_checks_at_ = 0.0;
+    join_ids_.fill(0);
+    challenge_secret_.clear();
+    host_challenge_.clear();
     lobby_locked_ = false;
     puppet_low_hp_.fill(false);
     peer_client_nonces_.fill(0);
@@ -3393,6 +3402,7 @@ bool CoopNetworkManager::kick_player(const std::string& query,
         send_now_to_peer(target, w.bytes());
     }
 
+    seats_[target] = {};   // they can't come back into a locked room
     disconnect_peer(target, adapter, true);
     adapter.play_sound_cue("AlertDefault");
     const std::string verb = ban ? "banned" : "kicked";
@@ -4037,16 +4047,29 @@ bool CoopNetworkManager::send_whisper(const std::string& target_query,
     return true;
 }
 
+// Worked out again each time instead of being kept, so asking to join costs the host no memory.
+std::string CoopNetworkManager::join_challenge(const Endpoint& from, std::uint32_t client_nonce, int periods_ago) {
+    if (challenge_secret_.empty()) challenge_secret_ = PsyNet::random_hex(32);
+    const auto period = static_cast<std::int64_t>(elapsed_sec_ / 30.0) - periods_ago;
+    return sha256_hex(challenge_secret_ + "|" + from.ip + "|" + std::to_string(from.port) + "|" + std::to_string(client_nonce) + "|" +
+                      std::to_string(period)).substr(0, 32);
+}
+
 void CoopNetworkManager::send_handshake_hello() {
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
     w.write_string(local_name_);
     w.write_string(last_local_level_);
     w.write_u16(static_cast<std::uint16_t>(local_character_));
-    w.write_string(password_hash_);
+    // Nothing secret goes out before the host has sent its challenge
+    const bool challenged = !host_challenge_.empty();
+    w.write_string(challenged ? challenge_proof("password", host_challenge_, password_hash_) : std::string());
     w.write_u32(local_client_nonce_);
     w.write_u8(kNetFeatureChannel);
     w.write_u16(kProtocolVersion);   // older hosts ignore this
+    // The first one is filled up, because the host doesn't answer with more than it was sent
+    w.write_string(challenged ? host_challenge_ : std::string(32, '0'));
+    w.write_string(challenged ? challenge_proof("seat", host_challenge_, my_seat_token_) : std::string());
     w.finalize_header();
     send_packet_to_host(w.bytes());
 }
@@ -4551,6 +4574,14 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     legacy_pending_[peer_index].clear();
     legacy_overflow_[peer_index] = false;
 
+    if (role_ == NetworkRole::Host && !seats_[peer_index].token.empty()) {
+        seats_[peer_index].left_sec = elapsed_sec_;
+        left_seats_.push_back(std::move(seats_[peer_index]));
+        if (left_seats_.size() > 32) left_seats_.erase(left_seats_.begin());
+    }
+    seats_[peer_index] = {};
+    join_ids_[peer_index] = 0;
+
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
     np.connected = false;
@@ -5042,17 +5073,21 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
     //   peer_endpoints_[sender_global_index] matches dgram.from.
     auto& players = session_.network_players();
     if (role_ == NetworkRole::Client) {
-        const bool multi_nic_welcome = (!relay_enabled_ && !connected_ &&
-                                        (hdr.type == PacketType::HandshakeWelcome ||
+        const bool other_address = (!relay_enabled_ && !connected_ &&
+                                        (hdr.type == PacketType::HandshakeChallenge ||
                                          hdr.type == PacketType::HandshakeReject) &&
                                         hdr.sender_global_index == 0 &&
                                         dgram.from.port == host_endpoint_.port);
-        const bool ok_src = (dgram.from == host_endpoint_) || multi_nic_welcome;
+        const bool ok_src = (dgram.from == host_endpoint_) || other_address;
         if (!ok_src) {
             return;
         }
-        if (multi_nic_welcome && !(dgram.from == host_endpoint_)) {
-            // Multi-homed Host (e.g. Wi-Fi + Ethernet on same LAN) replied from its primary NIC IP
+        if (other_address && !(dgram.from == host_endpoint_)) {
+            // A host with Wi-Fi and Ethernet can answer from its other address. Whoever it is has to know
+            // the number we sent. It's at the end of a Reject and the start of a Challenge.
+            PacketReader peek = r;
+            if (hdr.type == PacketType::HandshakeReject) (void)peek.read_string();
+            if (peek.read_u32() != local_client_nonce_ || !peek.ok()) return;
             host_endpoint_ = dgram.from;
         }
         peer_last_heard_sec_[0] = elapsed_sec_;
@@ -5165,7 +5200,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ != NetworkRole::Client || connected_) return;
             const std::string reason = sanitize_printable_text(r.read_string(), 96);
             if (!r.ok()) return;
-            if (relay_enabled_ && r.remaining() >= 4 && local_client_nonce_ != 0) {
+            if (r.remaining() >= 4 && local_client_nonce_ != 0) {
                 const std::uint32_t target_nonce = r.read_u32();
                 if (r.ok() && target_nonce != 0 && target_nonce != local_client_nonce_) return;
             }
@@ -5185,6 +5220,16 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             return;
         }
 
+        case PacketType::HandshakeChallenge: {
+            if (role_ != NetworkRole::Client || connected_) return;
+            const std::uint32_t nonce = r.read_u32();
+            const std::string challenge = r.read_string();
+            if (!r.ok() || nonce != local_client_nonce_ || challenge.size() != 32 || challenge == host_challenge_) return;
+            host_challenge_ = challenge;
+            send_handshake_hello();
+            return;
+        }
+
         case PacketType::HandshakeHello: {
             if (role_ != NetworkRole::Host) return;
             const std::string raw_name = r.read_string();
@@ -5192,9 +5237,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const CharacterId character = static_cast<CharacterId>(r.read_u16());
             if (!r.ok()) return;
             // Optional password hash + client session nonce (backward-compatible with older clients)
-            std::string supplied_pw_hash;
+            std::string password_proof;
             if (r.remaining() >= 2) {
-                supplied_pw_hash = r.read_string();
+                password_proof = r.read_string();
             }
             std::uint32_t client_nonce = 0;
             if (r.remaining() >= 4) {
@@ -5204,21 +5249,38 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
                 if (players[i].connected && peer_endpoints_[i] == dgram.from && !within_flood_limit(i, kFloodHello)) return;
             }
-            auto send_reject = [&](const std::string& reason) {
+            const auto answer = [&](PacketWriter& aw) {
+                aw.finalize_header();
+                if (relay_enabled_) {
+                    psynet_.send(dgram.from, aw.bytes());
+                } else {
+                    transport_.send_to(dgram.from, aw.bytes());
+                }
+            };
+            const auto send_reject = [&](const std::string& reason) {
                 PacketWriter rw;
                 rw.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeReject, 0, 0});
                 rw.write_string(reason);
                 rw.write_u32(client_nonce);
-                rw.finalize_header();
-                if (relay_enabled_) {
-                    psynet_.send(dgram.from, rw.bytes());
-                } else {
-                    transport_.send_to(dgram.from, rw.bytes());
-                }
+                answer(rw);
             };
             // Versions up to 2.0 don't send theirs, and they show the reason too
             if (const std::uint16_t version = r.remaining() >= 2 ? r.read_u16() : std::uint16_t{1}; version != kProtocolVersion) {
                 send_reject(version_mismatch(version, kProtocolVersion));
+                return;
+            }
+            // Whoever asks has to be at the address the request came from, so nobody can take up places,
+            // or use up a player's password attempts, by making requests in someone else's name.
+            const std::string challenge = r.remaining() >= 2 ? r.read_string() : std::string();
+            const std::string seat_proof = r.remaining() >= 2 ? r.read_string() : std::string();
+            if (!r.ok()) return;
+            if (!constant_time_equals(challenge, join_challenge(dgram.from, client_nonce)) &&
+                !constant_time_equals(challenge, join_challenge(dgram.from, client_nonce, 1))) {
+                PacketWriter cw;
+                cw.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeChallenge, 0, 0});
+                cw.write_u32(client_nonce);
+                cw.write_string(join_challenge(dgram.from, client_nonce));
+                if (cw.bytes().size() <= dgram.payload.size()) answer(cw);
                 return;
             }
             if (!password_hash_.empty()) {
@@ -5239,20 +5301,23 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     send_reject("Too many failed password attempts - wait 30s");
                     return;
                 }
-                // Reconnecting gives a guesser a new id, so wrong passwords also count together.
+                // A new connection has new tries, so when many are wrong the room also checks fewer a second.
+                // It never stops checking, or one person could keep everyone else out.
                 if (elapsed_sec_ - wrong_passwords_.window_start_sec > 60.0) wrong_passwords_ = {0, elapsed_sec_};
-                if (wrong_passwords_.count >= 60) {
-                    send_reject("Too many failed password attempts - wait a minute");
-                    return;
-                }
-                if (!constant_time_equals(password_hash_, supplied_pw_hash)) {
-                    ++win.count;
-                    if (!supplied_pw_hash.empty()) ++wrong_passwords_.count;
-                    if (supplied_pw_hash.empty()) {
-                        send_reject("Password required to join this server");
-                    } else {
-                        send_reject("Incorrect server password");
+                password_checks_ = std::min(5.0, password_checks_ + (elapsed_sec_ - password_checks_at_) * 5.0);
+                password_checks_at_ = elapsed_sec_;
+                if (wrong_passwords_.count >= 60 && !password_proof.empty()) {
+                    if (win.count > 0) {
+                        send_reject("Too many failed password attempts - wait a minute");
+                        return;
                     }
+                    if (password_checks_ < 1.0) return;   // the joiner asks again by itself
+                    password_checks_ -= 1.0;
+                }
+                if (!constant_time_equals(challenge_proof("password", challenge, password_hash_), password_proof)) {
+                    ++win.count;
+                    if (!password_proof.empty()) ++wrong_passwords_.count;
+                    send_reject(password_proof.empty() ? "Password required to join this server" : "Incorrect server password");
                     return;
                 }
                 win.count = 0;
@@ -5285,7 +5350,23 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     return;
                 }
             }
-            if (lobby_locked_) {
+            // Someone who dropped out gets back in, also when the room is locked or their old place is still held
+            std::optional<Seat> seat;
+            if (!seat_proof.empty()) {
+                const auto theirs = [&](const Seat& s) {
+                    return !s.token.empty() && constant_time_equals(challenge_proof("seat", challenge, s.token), seat_proof);
+                };
+                for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+                    if (players[i].connected && !(peer_endpoints_[i] == dgram.from) && theirs(seats_[i])) {
+                        disconnect_peer(i, adapter, true);   // their old connection
+                    }
+                }
+                left_seats_.erase(std::remove_if(left_seats_.begin(), left_seats_.end(),
+                                                 [&](const Seat& s) { return elapsed_sec_ - s.left_sec > kSeatSec; }), left_seats_.end());
+                const auto it = std::find_if(left_seats_.begin(), left_seats_.end(), theirs);
+                if (it != left_seats_.end()) seat = *it;
+            }
+            if (lobby_locked_ && !seat) {
                 bool already_in = false;
                 for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
                     if (!players[i].connected) continue;
@@ -5309,6 +5390,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
 
             }
+            if (assigned == 0xFF && seat && !players[seat->slot].connected) assigned = seat->slot;
             if (assigned == 0xFF) {
                 for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
                     if (!players[i].connected) {
@@ -5328,6 +5410,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 latest_states_[assigned] = PlayerState{};
                 interpolators_[assigned].reset();
                 players[assigned].ping_ms = 0;
+                join_ids_[assigned] = next_join_id_++;
+                if (seat) {
+                    left_seats_.erase(std::remove_if(left_seats_.begin(), left_seats_.end(),
+                                                     [&](const Seat& s) { return s.id == seat->id; }), left_seats_.end());
+                }
+                seats_[assigned] = seat ? *seat : Seat{PsyNet::random_hex(16), next_seat_id_++, assigned, 0.0};
+                seats_[assigned].slot = assigned;
             }
             players[assigned].connected = true;
             players[assigned].global_index = assigned;
@@ -5377,6 +5466,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 w.write_u32(peer_client_nonces_[target]);
                 w.write_u8(channels_[target].active() ? kNetFeatureChannel : std::uint8_t{0});
                 w.write_u16(kProtocolVersion);
+                w.write_string(seats_[target].token);
                 w.finalize_header();
                 // The Welcome that answers a Hello opens the channel, so it can't go through it.
                 if (target == assigned) send_now_to_peer(target, w.bytes());
@@ -5433,10 +5523,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::uint8_t features = r.remaining() >= 1 ? r.read_u8() : std::uint8_t{0};
 
             const std::uint16_t host_version = r.remaining() >= 2 ? r.read_u16() : std::uint16_t{1};
+            const std::string seat_token = r.remaining() >= 2 ? r.read_string() : std::string();
+            if (!r.ok()) return;
 
             const bool was_connected = connected_;
             // Over relay, never adopt another peer's slot assignment during initial handshake!
-            if (relay_enabled_ && target_nonce != 0 && local_client_nonce_ != 0 && target_nonce != local_client_nonce_) {
+            if (target_nonce != 0 && local_client_nonce_ != 0 && target_nonce != local_client_nonce_) {
                 if (!was_connected) {
                     return;
                 }
@@ -5484,6 +5576,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 // Still update roster below without overwriting our own local_global_index_
             } else {
                 local_global_index_ = assigned;
+                if (seat_token.size() == 32) my_seat_token_ = seat_token;
             }
             if (relay_enabled_) psynet_.accept(host_endpoint_);
             connected_ = true;

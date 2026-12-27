@@ -180,6 +180,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_security` | Overlay, characters, emotes, untrusted input |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
+| `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel and cutscenes |
 | `test_peer_channel` | Message delivery on a bad connection |

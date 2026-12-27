@@ -4553,7 +4553,7 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
     const auto& players = net.session().network_players();
     const auto connected_name = [&](std::uint8_t i) { return mode_player(net, i) ? players[i].display_name : std::string(); };
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (present_[i].name.empty() || present_[i].name == connected_name(i)) continue;
+        if (present_[i].name.empty() || (present_[i].name == connected_name(i) && present_[i].join == net.join_id(i))) continue;
         left_.push_back(present_[i]);
         if (present_[i].in_round) team_left_score_[present_[i].team] += present_[i].score;
         if (left_.size() > 32) left_.erase(left_.begin());
@@ -4564,10 +4564,14 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
         if (name.empty()) continue;
         auto& pst = net.session().player_sync_table(i);
         if (present_[i].name.empty()) {
-            const auto it = std::find_if(left_.rbegin(), left_.rend(), [&](const Remembered& r) { return r.name == name; });
+            // By seat first, so a new name doesn't lose anything. By name for someone who restarted the game,
+            // and after a new host took over.
+            const std::uint32_t seat = net.seat_id(i);
+            auto it = std::find_if(left_.rbegin(), left_.rend(), [&](const Remembered& r) { return seat != 0 && r.seat == seat; });
+            if (it == left_.rend()) it = std::find_if(left_.rbegin(), left_.rend(), [&](const Remembered& r) { return r.name == name; });
             if (it != left_.rend()) {
                 const Remembered back = *it;
-                left_.erase(std::remove_if(left_.begin(), left_.end(), [&](const Remembered& r) { return r.name == name; }), left_.end());
+                left_.erase(std::remove_if(left_.begin(), left_.end(), [&](const Remembered& r) { return r.name == back.name; }), left_.end());
                 if (back.wins > 0) pst.set("wins", back.wins);
                 if (back.in_round && back.mode == mode_ && back.round == round_number_ && round_in_progress(net)) {
                     pst.set("score", back.score);
@@ -4587,7 +4591,8 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
         }
         present_[i] = Remembered{name, read_player_int(net, i, "score"), read_player_int(net, i, "wins"),
                                  read_player_int(net, i, "tags"), round_number_, mode_, round_in_progress(net),
-                                 is_player_caught(net, i), is_player_seeker(net, i), teams_on(net) ? team_of(net, i) : 0};
+                                 is_player_caught(net, i), is_player_seeker(net, i), teams_on(net) ? team_of(net, i) : 0,
+                                 net.seat_id(i), net.join_id(i)};
     }
 }
 

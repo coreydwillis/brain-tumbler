@@ -3612,17 +3612,23 @@ int main() {
         PSY_CHECK(host_peer.port != 0);
 
         auto send_hello_and_recv_reject = [&](std::uint32_t nonce, const std::string& pw) -> std::string {
-            PacketWriter w;
-            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
-            w.write_string("Attacker");
-            w.write_string("CAMA");
-            w.write_u16(static_cast<std::uint16_t>(CharacterId::Raz));
-            w.write_string(hash_lobby_password(pw));
-            w.write_u32(nonce);
-            w.write_u8(0);
-            w.write_u16(kProtocolVersion);
-            w.finalize_header();
-            att_link.send(host_peer, w.bytes());
+            std::string challenge;
+            const auto hello = [&] {
+                PacketWriter w;
+                w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
+                w.write_string("Attacker");
+                w.write_string("CAMA");
+                w.write_u16(static_cast<std::uint16_t>(CharacterId::Raz));
+                w.write_string(challenge.empty() ? "" : challenge_proof("password", challenge, hash_lobby_password(pw)));
+                w.write_u32(nonce);
+                w.write_u8(0);
+                w.write_u16(kProtocolVersion);
+                w.write_string(challenge.empty() ? std::string(32, '0') : challenge);
+                w.write_string("");
+                w.finalize_header();
+                att_link.send(host_peer, w.bytes());
+            };
+            hello();
 
             for (int i = 0; i < 200; ++i) {
                 pump();
@@ -3632,6 +3638,10 @@ int main() {
                     const PacketHeader hdr = r.read_header();
                     if (r.ok() && hdr.type == PacketType::HandshakeReject) {
                         return r.read_string();
+                    }
+                    if (r.ok() && hdr.type == PacketType::HandshakeChallenge && r.read_u32() == nonce) {
+                        challenge = r.read_string();
+                        hello();
                     }
                 }
             }

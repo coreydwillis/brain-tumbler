@@ -109,7 +109,6 @@ namespace BrainTumblerMultiplayer
     {
         public const int DiscoveryPort = 27778;
         public const string CommunityDirectoryFallback = "2.31.227.157:27779";
-        static readonly Random Rng = new Random();
 
         const string BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\nbrain tumbler staff\nbrain tumbler admin\nofficial brain tumbler\nsteam support\nsend password\nfree steam keys\nnig ger\nn i g g e r\nnigg er\nnigguh\nnig guh\nfag got\nf a g g o t\nfa ggot\nwhite p o w e r\ns i e g heil";
         static readonly object filterLock = new object();
@@ -273,12 +272,6 @@ namespace BrainTumblerMultiplayer
             int port = (Convert.ToInt32(clean.Substring(8, 2), 16) << 8) | Convert.ToInt32(clean.Substring(10, 2), 16);
             if (port < 1 || port > 65535) return null;
             return Tuple.Create(ip, port);
-        }
-
-        public static string NewRoomCode()
-        {
-            string[] prefixes = { "CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT" };
-            return prefixes[Rng.Next(prefixes.Length)] + "-" + Rng.Next(100, 1000);
         }
 
         public static Tuple<string, int> ParseRelayHostPort(string raw, int defaultPort = 27779)
