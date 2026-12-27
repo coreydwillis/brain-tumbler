@@ -37,5 +37,5 @@ mkdir "$scratch/home" "$scratch/saves"
 libs=
 [ "$(uname)" = Darwin ] || libs=-ldl
 ${CC:-cc} -std=gnu11 -Wall -Wextra -Isrc tests/test_recomp_library.c -o "$scratch/test" $libs
-HOME="$scratch/home" "$scratch/test" "$library" "$scratch/saves"
+BRAIN_TUMBLER_MODE=menu HOME="$scratch/home" "$scratch/test" "$library" "$scratch/saves"
 echo "Built $library"

@@ -7,6 +7,7 @@
 #include "adapter/recomp_plugin.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
 #include "core/log_tag.h"
@@ -471,6 +472,9 @@ int hides_file(const char* name) {
     return should_skip_bink_video(name, m.multiplayer, m.skip_intro, m.keep_cutscenes, m.show_story_intro);
 }
 
+// Each room loads as a new game, and the game saves by itself when a level starts
+int keeps_file(const char* name) { return rt().adapter.movies.multiplayer && is_autosave_path(name); }
+
 void on_keyboard(std::uint8_t down[256]) {
     static KeyboardStateFilter filter;
     filter.apply(overlay_mouse().capturing(), down);
@@ -499,7 +503,7 @@ void on_gamepad(std::uint32_t index, int connected, std::uint32_t* packet, Recom
 
 extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plugin(const RecompHost* host) {
     using namespace psycoop;
-    static const RecompPlugin plugin = {RECOMP_PLUGIN_VERSION, on_frame, on_stop, hides_file, on_keyboard, on_mouse, on_gamepad};
+    static const RecompPlugin plugin = {RECOMP_PLUGIN_VERSION, on_frame, on_stop, hides_file, keeps_file, on_keyboard, on_mouse, on_gamepad};
     if (host->version != RECOMP_PLUGIN_VERSION) return nullptr;
     g_host = host;
     g_hud.draw_with(TriangleRecorder::find);

@@ -61,6 +61,8 @@ int main(int argc, char **argv) {
     plugin->keyboard(down);
     CHECK(down[0x1E] == 0x80, "keys reach the game while no menu is open");
     CHECK(!plugin->hides_file("WorkResource\\Levels\\CAMA.lvl"), "it leaves other files alone");
+    CHECK(!plugin->keeps_file("Profiles\\Profile 1\\SavedGame1"), "it leaves other saves alone");
+    CHECK(plugin->keeps_file("C:\\Psychonauts\\Profiles\\Profile 1\\SavedGame0"), "it keeps the single player autosave");
     uint32_t packet = 1;
     RecompGamepad pad = {.buttons = 1};
     plugin->gamepad(0, 1, &packet, &pad);

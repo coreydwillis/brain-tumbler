@@ -57,7 +57,10 @@ typedef struct {
      * picture is from a video or the loading screen, or the plugin itself is running already. */
     void (*frame)(int can_call_game);
     void (*stop)(void);                     /* the game is closing */
-    int (*hides_file)(const char *name);    /* the game's name for a file or video. With 1, the game doesn't find it */
+
+    /* Files and videos, by the game's name for them. */
+    int (*hides_file)(const char *name);    /* with 1, the game doesn't find it, but it can make a new one */
+    int (*keeps_file)(const char *name);    /* with 1, it stays as it is, and what the game writes to it is lost */
 
     /* Input on its way to the game, to change in place. */
     void (*keyboard)(uint8_t down[256]);                                    /* 0x80 is down */
