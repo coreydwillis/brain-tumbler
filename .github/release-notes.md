@@ -2,9 +2,13 @@ This version keeps co-op players together through the story, plays leftover leve
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-**Older versions can't join these multiplayer games**, 2.1.3 included, and this version can't join theirs. Everyone in a game should use the same version.
+**Everyone you play with needs 2.1.4.** It can't play together with 2.1.3 or anything older: neither can join the other's games.
 
-This is a test version, and most of it hasn't been tried in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+**Known problem:** Joining or hosting a multiplayer room overwrites your single player autosave. Save to a numbered slot in the journal first.
+
+This is a test version, and most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+
+**If you have 2.1.3**, these are the main changes: the crash at story movies on Windows, players inside each other after a scene, effects of other players' moves, names in the wrong place, getting back in after a dropped connection, quitting leftover levels to the main menu, the museum, Original Meat Circus, and sound and movies in Recomp.
 
 ## What's new since 2.0.3
 
@@ -31,9 +35,9 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 
 ### Launcher
 
-- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them, with a progress bar while it converts. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them, with a progress bar while it converts. Quitting one from the pause menu goes to the normal main menu, with saving on again. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
 - **Original Meat Circus.** **Settings > Gameplay** and the host's rules can undo most of what the 2011 update made easier in Meat Circus. Off at first. [What changes](https://coreydwillis.github.io/brain-tumbler/docs/how-it-works.html#gameplay-options).
-- **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
+- **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. Each stand is a conversation with several pages, and more is hidden up on the beams. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
 - **Closing the game on Windows** after multiplayer no longer ends in a hidden crash.
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
 - **Saves on Windows.** **Journal > Save** in a leftover level no longer erases the slot you pick, as it did in 2.1.1 to 2.1.3.
@@ -42,10 +46,8 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Shorter Settings menu.**
 - **Settings on Windows.** Notes and descriptions are no longer cut off or covered by buttons, at any window size or display scaling. The gaps between settings are even.
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
-- **Leaving a PS2 level.** Quitting a leftover level or the museum from the pause menu goes to the normal main menu, with saving on again. Before, it started the level again.
-- **Museum talks and secrets.** Each stand is one conversation with several pages, and more is hidden up on the beams.
 - **Windows updates** remove files the new version no longer has.
-- **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
+- **Recomp on Linux and Mac.** The newer engine has sound (music, voices and effects, without reverb) and plays the game's movies. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
 
 ### Name and downloads
 
@@ -81,7 +83,11 @@ The `brain-tumbler-multiplayer-*.tar.gz` files are only for starting multiplayer
 
 ## What was tested
 
-All 11 leftover levels loaded in the real game on Windows with the GOG version, and no save file changed. They weren't played through. Early Lungfishopolis Arena crashed once in 28 starts, and the cause isn't known.
+In the real game on Windows with the GOG version, an earlier test build of 2.1.4 showed the picked character in cutscenes and no green rings. The museum opened and led back, campers kept to their paths, and saving and resuming a co-op story seemed right.
+
+Hosting a game and joining one with the launcher's settings worked there too, 5 times out of 5 each.
+
+All 11 leftover levels loaded there too, and no save file changed. They weren't played through. Early Lungfishopolis Arena crashed once in 28 starts, and the cause isn't known.
 
 GitHub's machines test the rest without the game. They install and open the app, and run multiplayer against a stand-in for the game.
 
@@ -89,15 +95,17 @@ GitHub's machines test the rest without the game. They install and open the app,
 
 No test in the real game has been recorded for these:
 
-- A co-op story with two players: following the host, puzzles, bosses, saving and the ending
+- A whole co-op story with two players: puzzles, bosses and the ending
+- The fix for the crash at movies on Windows, and following the host to the next area
 - Co-op players spreading out after a cutscene
-- My Character in Cutscenes, and other players' effects without the green rings
+- The effects of other players' moves
+- Getting back into a room after the connection drops, and hosting while the game is minimized
 - Opening multiplayer on a new install, and the Mac menu fix
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam
 - Original Meat Circus, alone or with other players
 - Controllers, rumble and graphics settings with Recomp
-- Recomp's sound on a Mac, or from an installed Linux package
+- Recomp's sound and movies on a Mac, or from an installed Linux package
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
 - Quitting a leftover level or the museum to the main menu, the museum's talks, and what's hidden on its beams
