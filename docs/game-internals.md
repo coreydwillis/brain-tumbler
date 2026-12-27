@@ -55,6 +55,8 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | `EnableAuras` / `SetEntityAuraColor` | `(0\|1)` / `(ent, r, g, b, a)` | Highlights Seekers & IT players with a red psychic aura in Hide & Seek and Tag |
 | `PausePlayerControls` | `(0\|1 [, arg2])` | Stops the player from moving during chat, menus, the emote wheel and some modes. See [Control Pause](#5-control-pause-and-input) |
 | `ControlsArePaused` | `() -> 1\|0` | Tells whether the game or Brain Tumbler has paused the player |
+| `CheckForCollision` | `(x1, y1, z1, x2, y2, z2 [, flags, radius, ignored entity]) -> hit, x, y, z, normal x, y, z, entity` | Finds floors and walls. `hit` is `1` or `0`. Flag `8` leaves out characters |
+| `GetControlHandler` | `() -> number` | `0` while Raz is on foot. Ladders, the levitation ball and others have their own numbers |
 | `CollectiblePickedUp` | `(entity)` | Native engine hook that updates `saved.<LEVEL>.Collectibles` / `GIOCollectibles` & figment textures; wrapped in Lua for real-time co-op collectible sync |
 | `EnablePower` / `IsPowerEnabled` | `(0..7, bQuiet)` / `(0..7)` | Reads and quietly enables the 8 PSI powers (`8` = `kPOWER_ALL`) |
 | `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |

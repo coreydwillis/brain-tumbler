@@ -81,6 +81,7 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `2`, `2b` | Your own character's model and animations, reading your position and state |
 | `3` | Other players: creating, moving, naming |
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
+| `Places` | A place for each player after a scene, a level change or a warp |
 | `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
 
@@ -113,6 +114,7 @@ For a move with one impact, remember the last state and play the effect when it 
 - Check that a game function exists before calling it: `if PausePlayerControls then`.
 - Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
 - Characters walk the way they face. Check `__psycoop_is_fighter(ent) == 1` before turning one or changing its target, or it leaves its path. `__psycoop_is_combat_enemy` only says that it reacts to hits, which campers do too.
+- A scene, a level or a warp can put several players on one spot. To warp someone to a player or a shared point, use `teleport_beside` and not `teleport_local_player`.
 - Escape any player text you put into a script. Use the existing escaping helpers.
 - Keep each chunk well under 32,768 characters. A test checks this, because Microsoft's compiler and the game both have limits.
 - Don't undo something you didn't do. The game uses the same flags, so remember what you found and put that back. `__psycoop_set_controls_paused` is an example.
@@ -183,7 +185,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
-| `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel and cutscenes |
+| `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
@@ -206,6 +208,7 @@ The loopback tests request each registered map using a stand-in game. Use two re
 4. Save with **Save the Story**, quit both games and resume the same slot. Join late from the second computer. Check the area, objectives, inventory, powers and collected objects against the previous session.
 5. Continue through each mental world, nightfall, the asylum and Meat Circus. Repeat the save check at chapter boundaries. Verify scripted travel, boss defeats, the final scene and return to the menu. Record the first divergent objective, level code, player role and last save if progression stalls.
 6. Start a separate Free-Roam game. Check the players can stay in different areas, then reopen the campaign and verify the party loadout stayed out of the story save.
+7. After every scene, check that the players end up beside each other and not on one spot. Try some that end near a wall or a ledge, and skip some on one computer only.
 
 ### The Real PsyNet Server
 

@@ -76,6 +76,8 @@ bool is_intro_or_menu_level(const std::string& level_code) {
            u == "START" || u == "MENU" || u == "DEMO" || u.rfind("ST", 0) == 0;
 }
 
+constexpr Vec3 kBesideHost{160.0f, 25.0f, 0.0f};   // the point /bring sends, from where the host is
+
 float vec3_dist(const Vec3& a, const Vec3& b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
@@ -2150,9 +2152,6 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             // so initial spawn voicelines never get cut off mid-sentence on macOS/Linux/Windows!
             pending_spawn_voice_cues_ = cdef.joined_spawn_cues();
             pending_spawn_voice_delay_sec_ = 0.45f;
-            if (local_global_index_ > 0) {
-                adapter.execute_game_lua("__psycoop_apply_spawn_offset(" + std::to_string(local_global_index_) + ")");
-            }
         }
     }
     if (!pending_spawn_voice_cues_.empty()) {
@@ -2453,10 +2452,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                    last_local_level_ == pending_arrival_level_ &&
                    tp.level_code == last_local_level_ &&
                    interpolators_[pending_arrival_target_].has_state()) {
-            Vec3 dest = latest_states_[pending_arrival_target_].position;
-            dest.x += 160.0f;
-            dest.y += 25.0f;
-            adapter.teleport_local_player(dest);
+            const PlayerState& there = latest_states_[pending_arrival_target_];
+            adapter.teleport_beside(there.position, there.rotation_deg.y, true);
             adapter.play_sound_cue("CensorPortalSwoosh");
             adapter.show_hud_message("[multiplayer] Arrived beside " + tp.display_name + "!");
             pending_arrival_target_ = 0xFF;
@@ -2828,10 +2825,7 @@ bool CoopNetworkManager::teleport_to_slot(std::uint8_t target, EngineAdapter& ad
         return true;
     }
     if (interpolators_[target].has_state()) {
-        Vec3 dest = latest_states_[target].position;
-        dest.x += 160.0f;
-        dest.y += 25.0f;
-        adapter.teleport_local_player(dest);
+        adapter.teleport_beside(latest_states_[target].position, latest_states_[target].rotation_deg.y, true);
         adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[multiplayer] Teleported to " + tp.display_name + "!");
         return true;
@@ -2856,8 +2850,8 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
         return false;
     }
     Vec3 dest = latest_states_[0].position;
-    dest.x += 160.0f;
-    dest.y += 25.0f;
+    dest.x += kBesideHost.x;
+    dest.y += kBesideHost.y;
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::WarpCommand, 0, 0});
@@ -2865,6 +2859,9 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
     w.write_bool(true);
     w.write_vec3(dest);
     w.write_u8(target);
+    // Which way the host looks, so the player's own game can pick a free place beside them. Older versions
+    // don't read this and go to the point itself.
+    w.write_f32(latest_states_[0].rotation_deg.y);
     w.finalize_header();
     send_packet_to_peer(target, w.bytes());
 
@@ -3235,9 +3232,7 @@ bool CoopNetworkManager::warp_to_team_checkpoint(EngineAdapter& adapter) {
                                  " (enter that map first or warp there).");
         return false;
     }
-    Vec3 dest = cp->position;
-    dest.y += 20.0f;
-    adapter.teleport_local_player(dest);
+    adapter.teleport_beside(cp->position, 0.0f, false);
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[multiplayer] Warped to " + cp->owner_name + "'s Team Checkpoint!");
     return true;
@@ -6210,6 +6205,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string level = r.read_string();
             if (!r.ok() || !is_safe_level_name(level)) return;
             bool has_pos = false;
+            std::optional<float> host_yaw;
             Vec3 dest{};
             std::uint8_t target_idx = 0xFF;
             if (r.remaining() >= 13) {
@@ -6218,6 +6214,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (!r.ok() || !is_sane_world_vec3(dest)) has_pos = false;
                 if (r.remaining() >= 1) {
                     target_idx = r.read_u8();
+                    if (r.remaining() >= 4) host_yaw = r.read_f32();
                     if (!r.ok()) return;
                 }
             }
@@ -6226,7 +6223,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             adapter.play_sound_cue("CensorPortalSwoosh");
             if (has_pos && level == last_local_level_) {
-                adapter.teleport_local_player(dest);
+                if (host_yaw) {
+                    adapter.teleport_beside(Vec3{dest.x - kBesideHost.x, dest.y - kBesideHost.y, dest.z}, *host_yaw, true);
+                } else {
+                    adapter.teleport_local_player(dest);
+                }
                 adapter.show_hud_message(is_teleport_blocked_by_mode() ? "[multiplayer] Moved to your starting place!"
                                                                        : "[multiplayer] Summoned beside Host!");
             } else {
