@@ -284,4 +284,25 @@ final class LauncherCoreTests: XCTestCase {
         defer { try? fm.removeItem(at: fakeApp) }
         XCTAssertEqual(CharacterPortraitExtractor.findPackfilesDirectory(gameAppURL: fakeApp)?.standardizedFileURL, packDir.standardizedFileURL)
     }
+
+    func testOnlyProfilesGetTheCameraSettings() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("Profiles-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let profile = folder.appendingPathComponent("Profile 1- Raz.ini")
+        let other = folder.appendingPathComponent("savegameprefs.ini")
+        try "[Global]\nMusicVolume=0.8\n".write(to: profile, atomically: true, encoding: .utf8)
+        try "LastSave=1\n".write(to: other, atomically: true, encoding: .utf8)
+
+        let settings = BrainTumblerSettings(
+            found: true, gameDir: "", extraArgs: "",
+            uninvertCamera: true, disableSmartCamera: false, fixControllerSpin: true,
+            macosDisableRetinaHiDPI: true, macosDisableSteamOverlay: true,
+            graphicsEnv: [:], graphicsDylibPath: nil, sdlControllerConfig: ""
+        )
+        BrainTumblerBridge.applyProfileFixes(settings, in: folder)
+        XCTAssertTrue(try String(contentsOf: profile, encoding: .utf8).contains("InvertCamVert=true"))
+        XCTAssertEqual(try String(contentsOf: other, encoding: .utf8), "LastSave=1\n")
+    }
 }

@@ -901,6 +901,30 @@ namespace BrainTumblerMultiplayer
                 return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
         }
 
+        // Settings files that can be beside the profiles. The launcher's FindProfileInis skips the same ones.
+        static readonly HashSet<string> NotProfiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "DisplaySettings.ini", "psygraphics.ini", "psycontroller.ini", "savegameprefs.ini", "brain-tumbler.ini",
+        };
+
+        // Adds the settings a profile lacks to its section, or to a new one at the end when it has none
+        static void AddMissing(List<string> lines, string header, IEnumerable<KeyValuePair<string, string>> missing)
+        {
+            var added = missing.Select(kv => kv.Key + "=" + kv.Value).ToList();
+            if (added.Count == 0) return;
+            int at = lines.FindIndex(l => l.Trim().Equals(header, StringComparison.OrdinalIgnoreCase));
+            if (at < 0)
+            {
+                lines.Add(header);
+                lines.AddRange(added);
+                return;
+            }
+            int end = lines.FindIndex(at + 1, l => l.Trim().StartsWith("[") && l.Trim().EndsWith("]"));
+            if (end < 0) end = lines.Count;
+            while (end > at + 1 && string.IsNullOrWhiteSpace(lines[end - 1])) end--;
+            lines.InsertRange(end, added);
+        }
+
         static void ApplyInheritedProfileFixes(string gameDir, IDictionary<string, object> plCfg)
         {
             if (plCfg == null) return;
@@ -935,7 +959,7 @@ namespace BrainTumblerMultiplayer
                 foreach (var ini in Directory.EnumerateFiles(root, "*.ini", SearchOption.AllDirectories))
                 {
                     var fn = Path.GetFileName(ini);
-                    if (fn.Equals("DisplaySettings.ini", StringComparison.OrdinalIgnoreCase) || fn.Equals("psygraphics.ini", StringComparison.OrdinalIgnoreCase))
+                    if (NotProfiles.Contains(fn))
                         continue;
                     try
                     {
@@ -972,18 +996,8 @@ namespace BrainTumblerMultiplayer
                             }
                             outLines.Add(line);
                         }
-                        var remG = globalUpdates.Where(kv => !doneG.Contains(kv.Key)).ToList();
-                        if (remG.Count > 0)
-                        {
-                            outLines.Add("[Global]");
-                            foreach (var kv in remG) outLines.Add(kv.Key + "=" + kv.Value);
-                        }
-                        var remI = inputUpdates.Where(kv => !doneI.Contains(kv.Key)).ToList();
-                        if (remI.Count > 0)
-                        {
-                            outLines.Add("[Input]");
-                            foreach (var kv in remI) outLines.Add(kv.Key + "=" + kv.Value);
-                        }
+                        AddMissing(outLines, "[Global]", globalUpdates.Where(kv => !doneG.Contains(kv.Key)));
+                        AddMissing(outLines, "[Input]", inputUpdates.Where(kv => !doneI.Contains(kv.Key)));
                         var updated = string.Join(nl, outLines) + nl;
                         if (updated != raw) File.WriteAllText(ini, updated, new UTF8Encoding(false));
                     }
