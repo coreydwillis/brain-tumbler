@@ -181,7 +181,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
-| `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel and cutscenes |
+| `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel and cutscenes |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_game_rules` | Reading the rules, and the rules pop-up |

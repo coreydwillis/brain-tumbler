@@ -10,7 +10,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 
 ### Multiplayer
 
-- **Co-op story.** A new story starts with the opening movie and the Kids' Cabins. The host leads the way between areas, and the others follow once their own scenes end. To explore separately, choose Free-Roam Hangout.
+- **Co-op story.** A new story starts with the opening movie and the Kids' Cabins. The host leads the way between areas, and the others follow once their own scenes end. When the host leaves, they see where it's going, and a player who gets there first is no longer sent back. To explore separately, choose Free-Roam Hangout.
 - **Your character in cutscenes.** Turn on **Profile > My Character in Cutscenes** to see your own character in scenes played live. Movies stay as they were. It's off at first.
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.

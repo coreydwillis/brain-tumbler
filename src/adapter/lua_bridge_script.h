@@ -8495,6 +8495,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
     if __psycoop_locked_map == nil then __psycoop_locked_map = "" end
     if __psycoop_own_warp == nil then __psycoop_own_warp = 0 end
     if __psycoop_trail == nil then __psycoop_trail = {} end
+    __psycoop_next_level = ""
 
     function __psycoop_norm_map(m)
         if type(m) ~= "string" then return "" end
@@ -8528,6 +8529,8 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
                 end
                 arg[1] = target
             end
+            -- The game draws one more frame before it loads. That frame tells the others where this player is going.
+            if type(arg[1]) == "string" then __psycoop_next_level = arg[1] end
             return __psycoop_call_exact(__psycoop_orig_load_level, arg)
         end
     end

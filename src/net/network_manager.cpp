@@ -1314,6 +1314,47 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     }
 }
 
+std::string CoopNetworkManager::host_next_level() const {
+    const auto next = session_.global_sync_table().get("nextLevel");
+    return next && std::holds_alternative<std::string>(*next) ? std::get<std::string>(*next) : std::string{};
+}
+
+void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::string& current_level,
+                                         const std::string& host_level, const std::string& host_name, float dt) {
+    if (role_ == NetworkRole::Host) {
+        if (dedicated_server() || !is_coop_gated()) return;
+        std::string next = adapter.get_next_level_code();
+        if (next != asked_level_) {
+            asked_level_ = next;
+            asked_level_sec_ = 0.0f;
+        }
+        // Arriving clears it. So does staying: the load comes with the next frame, or the game ignored it.
+        asked_level_sec_ += dt;
+        if (!is_safe_level_name(next) || is_intro_or_menu_level(next) || normalize_observed_level(next) == current_level ||
+            asked_level_sec_ >= 10.0f) next.clear();
+        if (host_next_level() != next) session_.global_sync_table().set("nextLevel", next);
+        return;
+    }
+    if (!follows_story_host() || !client_joined_host_level_ || story_waiting() || current_level.empty() ||
+        is_intro_or_menu_level(current_level)) return;
+    std::string next = host_next_level();
+    const bool there = next.empty();   // the host has arrived, or never said
+    if (there) next = host_level;
+    if (!is_safe_level_name(next) || normalize_observed_level(next) == current_level) {
+        told_next_level_.clear();
+        told_next_after_scene_ = false;
+        return;
+    }
+    const bool scene = adapter.is_in_cutscene();
+    if (there && !scene) return;       // following in a second, which says so itself
+    if (told_next_level_ == next && (told_next_after_scene_ || !scene)) return;
+    told_next_level_ = next;
+    told_next_after_scene_ = scene;
+    const std::string where = WorldRegistry::friendly_name(next);
+    adapter.show_hud_message("[multiplayer] " + host_name + (there ? " is in " : " is going to ") + where +
+                             (scene ? ". You'll follow after this scene." : ". You'll follow once they're there."));
+}
+
 void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std::string& level_code) {
     if (level_code.size() > 6 && level_code.compare(level_code.size() - 6, 6, "_NIGHT") == 0) {
         active_night_level_ = level_code;
@@ -1525,6 +1566,10 @@ void CoopNetworkManager::stop() {
     story_wait_sec_ = 0.0f;
     follow_story_level_.clear();
     follow_story_sec_ = 1.0f;
+    told_next_level_.clear();
+    told_next_after_scene_ = false;
+    asked_level_.clear();
+    asked_level_sec_ = 0.0f;
     story_was_waiting_ = false;
     story_begun_ = false;
     story_countdown_ = false;
@@ -1850,12 +1895,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
+    if (lua_ready) tick_next_level(adapter, current_level, host_has_gameplay_level ? host_lvl : std::string{}, host_name, dt);
+
     // Let natural exits run first. A guest can finish a local scene or loading screen
     // before following. Never use the waiting room or a dedicated server as a story leader.
     const bool away_from_story = client_joined_host_level_ && follows_story_host() && !world_entry_held_ && story_pending_level_.empty() &&
         !story_waiting() && story_start() != StoryStart::Starting && session_.network_players()[0].connected &&
         host_has_gameplay_level && is_safe_level_name(host_lvl) && !current_level.empty() &&
-        !is_intro_or_menu_level(current_level) && current_level != host_lvl;
+        !is_intro_or_menu_level(current_level) && current_level != host_lvl &&
+        normalize_observed_level(host_next_level()) != current_level;   // the host is on its way here, so wait for it
     if (!away_from_story || !lua_ready || adapter.is_in_cutscene()) {
         follow_story_level_.clear();
         follow_story_sec_ = 1.0f;
