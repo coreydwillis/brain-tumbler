@@ -53,34 +53,12 @@ if [ -f AppIcon.png ]; then
     rm -rf "$iconset"
 fi
 
-# Bundle self-contained arm64 innoextract + unar inside Brain Tumbler.app/Contents/Resources/tools
-# so users can unpack GOG offline backup installers (including RAR-packed .bin parts) with zero Homebrew or Terminal commands.
-# Pass all helpers to a single dylibbundler invocation so -od does not wipe previously bundled dylibs.
-tools_dir="$app/Contents/Resources/tools"
-set --
-for helper in innoextract unar; do
-    if command -v "$helper" >/dev/null 2>&1; then
-        mkdir -p "$tools_dir/libs"
-        cp "$(command -v "$helper")" "$tools_dir/$helper"
-        chmod +x "$tools_dir/$helper"
-        set -- "$@" -x "$tools_dir/$helper"
-    fi
-done
-if [ "$#" -gt 0 ] && command -v dylibbundler >/dev/null 2>&1; then
-    dylibbundler -od -b "$@" -d "$tools_dir/libs" -p "@executable_path/libs/"
-fi
+# Put innoextract and unar in the app, so it can unpack GOG's installers without Homebrew. Homebrew's
+# are for one processor each, so there's a folder for each. install-gog-tools.sh installs both.
+# Pass both helpers to a single dylibbundler invocation so -od does not wipe previously bundled dylibs.
+tools_root="$app/Contents/Resources/tools"
 
-# Ad-hoc sign embedded tools & dylibs first, then the app bundle (inside-out)
-if [ -d "$tools_dir/libs" ]; then
-    find "$tools_dir/libs" -type f -name '*.dylib' -exec codesign --force --sign - {} \;
-fi
-for helper in innoextract unar; do
-    if [ -f "$tools_dir/$helper" ]; then
-        codesign --force --sign - "$tools_dir/$helper"
-    fi
-done
-
-# Verify bundled tools and dylibs are completely self-contained (no Homebrew/local refs, no missing libs)
+# No Homebrew paths, and no missing libraries
 verify_macho_deps() {
     target="$1"
     if otool -L "$target" | tail -n +2 | grep -E "^[[:space:]]*(/opt/homebrew|/usr/local)/"; then
@@ -95,23 +73,44 @@ verify_macho_deps() {
         fi
     done
 }
-for helper in innoextract unar; do
-    if [ -f "$tools_dir/$helper" ]; then
-        verify_macho_deps "$tools_dir/$helper"
-    fi
-done
-if [ -d "$tools_dir/libs" ]; then
-    for lib in "$tools_dir/libs"/*.dylib; do
-        [ -f "$lib" ] || continue
-        verify_macho_deps "$lib"
+
+for tools_arch in arm64 x86_64; do
+    case "$tools_arch" in
+        arm64) homebrew=/opt/homebrew ;;
+        x86_64) homebrew=/usr/local ;;
+    esac
+    tools_dir="$tools_root/$tools_arch"
+    set --
+    for helper in innoextract unar; do
+        if [ -x "$homebrew/bin/$helper" ]; then
+            mkdir -p "$tools_dir/libs"
+            cp "$homebrew/bin/$helper" "$tools_dir/$helper"
+            chmod +wx "$tools_dir/$helper"
+            lipo "$tools_dir/$helper" -verify_arch "$tools_arch"
+            set -- "$@" -x "$tools_dir/$helper"
+        elif [ -n "${CI:-}" ]; then
+            echo "ERROR: $homebrew/bin/$helper is missing. Run install-gog-tools.sh first." >&2
+            exit 1
+        else
+            echo "Leaving out $helper for $tools_arch: it isn't in $homebrew/bin"
+        fi
     done
-fi
-if [ -f "$tools_dir/innoextract" ]; then
-    "$tools_dir/innoextract" --version >/dev/null
-fi
-if [ -f "$tools_dir/unar" ]; then
-    "$tools_dir/unar" -v >/dev/null
-fi
+    [ "$#" -gt 0 ] || continue
+    dylibbundler -od -b "$@" -s "$homebrew/lib" -d "$tools_dir/libs" -p "@executable_path/libs/"
+
+    # Sign the libraries first, then what loads them, then the app
+    find "$tools_dir/libs" -type f -name '*.dylib' -exec codesign --force --sign - {} \;
+    for helper in innoextract unar; do
+        [ -f "$tools_dir/$helper" ] || continue
+        codesign --force --sign - "$tools_dir/$helper"
+        verify_macho_deps "$tools_dir/$helper"
+    done
+    for lib in "$tools_dir/libs"/*.dylib; do
+        [ ! -f "$lib" ] || verify_macho_deps "$lib"
+    done
+    [ ! -f "$tools_dir/innoextract" ] || "$tools_dir/innoextract" --version >/dev/null
+    [ ! -f "$tools_dir/unar" ] || "$tools_dir/unar" -v >/dev/null
+done
 if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
     codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
 fi

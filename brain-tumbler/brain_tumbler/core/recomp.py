@@ -467,7 +467,7 @@ def build_recomp_local(
     assert proc.stdout is not None
     if job is not None:
         job.attach(proc)
-    progress = (0.02, "Starting Linux Recomp build...")
+    progress = (0.02, "Starting Recomp build...")
     if on_progress:
         on_progress(*progress)
     for line in proc.stdout:
@@ -488,7 +488,7 @@ def build_recomp_local(
         except OSError as error:
             return False, f"The build finished, but its version couldn't be saved: {error}"
         if on_progress:
-            on_progress(1.0, "Linux Recomp build complete!")
+            on_progress(1.0, "Recomp build complete!")
         return True, str(out_bin)
     return False, f"Build exited with status {rc}."
 
@@ -503,7 +503,7 @@ def launch_recomp(
 ) -> subprocess.Popen:
     bin_path = recomp_binary_path(cache_home)
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
-        raise FileNotFoundError("Build the Linux Recomp executable first before launching.")
+        raise FileNotFoundError("Build the Recomp executable first before launching.")
     kind, resolved = detect_source(source_path)
     if kind == SourceKind.INSTALLED_FOLDER and resolved is not None:
         runtime_game_dir = resolved

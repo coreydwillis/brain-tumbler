@@ -163,7 +163,7 @@ enum BrainTumblerMultiplayerMain {
         }
     }
 
-    /// The Psychonauts copy and engine (native macOS app or Apple Silicon recomp) to start.
+    /// The Psychonauts copy and engine (the original Mac version or Recomp) to start.
     /// Asks when it isn't known, or when `ask` is set, and remembers the answer.
     static func gameSelection(chosen: URL?, ask: Bool) -> GameSelection? {
         let defaults = UserDefaults.standard

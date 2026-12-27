@@ -54,7 +54,7 @@ Brain Tumbler sets up the original game for modern computers and adds online mul
 
 ## What You Need
 
-- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It's an Intel build, so it runs natively on Intel Macs and through Rosetta 2 on Apple Silicon.
+- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. Its Mac build was made for Intel, and runs through Rosetta 2 on Apple Silicon. Single player on Apple Silicon uses [Recomp](brain-tumbler/README.md#recomp-preview-for-mac-and-linux) instead, built from GOG's Windows installer.
 - **A Windows 10/11 PC, a Linux PC or Steam Deck, or a Mac.**
 - **For multiplayer, friends.** Everyone needs Brain Tumbler and their own copy of the game.
 

@@ -1,12 +1,17 @@
 import CryptoKit
 import Foundation
 
-/// Selects whether Brain Tumbler launches the native macOS Psychonauts.app or the locally built
-/// Apple Silicon (arm64 / Metal) static recompilation from an owned Windows Steam/GOG copy
-/// or GOG offline backup installer files.
+/// The version of the game that Single Player starts: the player's Psychonauts.app, which was made for
+/// Intel Macs, or Recomp, built on this Mac from the player's own Windows copy.
 enum RecompEngineKind: String, CaseIterable, Equatable, Hashable {
-    case native = "native"
+    /// Saved as "native", its name up to 2.1.4
+    case original = "native"
     case recomp = "recomp"
+
+    /// Used until the player picks one
+    static func recommended(appleSilicon: Bool) -> RecompEngineKind { appleSilicon ? .recomp : .original }
+
+    var title: String { self == .recomp ? "Recomp" : "Original Mac Version" }
 }
 
 enum RecompSourceKind: Equatable {
@@ -16,21 +21,64 @@ enum RecompSourceKind: Equatable {
     case gogMissingParts(URL)
 }
 
-/// Snapshot of local Apple Silicon recompilation readiness.
+/// What the Recomp build needs next, before any build that's running or has failed
+enum RecompStep: Equatable {
+    case ready
+    case updateAvailable
+    case readyToBuild
+    case needsTools
+    /// Nothing chosen and nothing found
+    case needsCopy
+    /// The chosen file or folder is gone, or has no Psychonauts in it
+    case notFound
+    case wrongVersion
+    /// GOG's installer without its .bin files
+    case missingParts(String)
+
+    var title: String {
+        switch self {
+        case .ready, .updateAvailable: return "Ready to play"
+        case .readyToBuild: return "Ready to build Recomp"
+        case .needsTools: return "Recomp needs Apple's developer tools"
+        case .needsCopy: return "Recomp needs the Windows version of Psychonauts"
+        case .notFound: return "Psychonauts wasn't found there"
+        case .wrongVersion: return "Recomp can't use this version of Psychonauts"
+        case .missingParts: return "The GOG installer isn't complete"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .ready: return "Recomp is built and up to date."
+        case .updateAvailable: return "A newer Recomp is available. Rebuild to get it, or keep playing this one."
+        case .readyToBuild: return "This takes a few minutes, and only has to be done once per version."
+        case .needsTools: return "They're free. Choose Install Tools, then come back here when they're installed."
+        case .needsCopy: return "Save GOG's Windows installer to Downloads, or choose a Windows game folder."
+        case .notFound: return "Choose GOG's Windows installer, or the folder with Psychonauts.exe."
+        case .wrongVersion: return "It needs the Psychonauts.exe that Steam and GOG sell now."
+        case .missingParts(let name): return "Put both .bin files in the same folder as \(name)."
+        }
+    }
+}
+
+/// What a Recomp build has and what it still needs
 struct RecompReadiness: Equatable {
+    /// Whether the player chose a Windows copy, or one was found
+    let hasChosenSource: Bool
     let sourceKind: RecompSourceKind
     let hasSupportedWindowsExe: Bool
     let hasCachedBinary: Bool
+    let hasUnpackedGame: Bool
     let missingSystemTools: [String]
-    let willAutoProvisionTools: [String]
-    let cachedBinaryURL: URL
-    let gameDataDirURL: URL
-    let saveDirURL: URL
     /// Built from another revision than `RecompBuilder.pinnedDecompCommit`
     let buildOutdated: Bool
 
-    var canBuild: Bool {
-        guard missingSystemTools.isEmpty else { return false }
+    /// Before the first check
+    static let unknown = RecompReadiness(
+        hasChosenSource: false, sourceKind: .none, hasSupportedWindowsExe: false, hasCachedBinary: false,
+        hasUnpackedGame: false, missingSystemTools: [], buildOutdated: false)
+
+    private var hasUsableSource: Bool {
         switch sourceKind {
         case .installedFolder: return hasSupportedWindowsExe
         case .gogOfflineInstaller: return true
@@ -38,18 +86,24 @@ struct RecompReadiness: Equatable {
         }
     }
 
+    var canBuild: Bool { missingSystemTools.isEmpty && hasUsableSource }
+
     var canLaunch: Bool {
         guard hasCachedBinary else { return false }
+        if case .gogOfflineInstaller = sourceKind { return hasUnpackedGame }
+        return hasUsableSource
+    }
+
+    /// Whether there's no build yet, or an older one
+    var wantsBuild: Bool { canBuild && (!canLaunch || buildOutdated) }
+
+    var step: RecompStep {
+        if canLaunch { return buildOutdated ? .updateAvailable : .ready }
         switch sourceKind {
-        case .installedFolder:
-            return hasSupportedWindowsExe
-        case .gogOfflineInstaller:
-            if let extracted = RecompBuilder.windowsExe(in: gameDataDirURL) {
-                return RecompBuilder.isSupportedWindowsExe(extracted)
-            }
-            return false
-        case .none, .gogMissingParts:
-            return false
+        case .none: return hasChosenSource ? .notFound : .needsCopy
+        case .gogMissingParts(let installer): return .missingParts(installer.lastPathComponent)
+        case .installedFolder where !hasSupportedWindowsExe: return .wrongVersion
+        case .installedFolder, .gogOfflineInstaller: return missingSystemTools.isEmpty ? .readyToBuild : .needsTools
         }
     }
 }
@@ -58,8 +112,10 @@ struct RecompBuildProgress: Equatable, Sendable {
     var fraction: Double
     var stage: String
 
+    var percent: Int { Int((fraction * 100).rounded()) }
+
     static let idle = RecompBuildProgress(fraction: 0.0, stage: "")
-    static let starting = RecompBuildProgress(fraction: 0.02, stage: "Starting Apple Silicon build…")
+    static let starting = RecompBuildProgress(fraction: 0.02, stage: "Starting…")
 
     /// Advances build progress from a single log line emitted by RecompBuilder / build_recomp.sh / CMake.
     static func advance(from line: String, current: RecompBuildProgress) -> RecompBuildProgress {
@@ -68,34 +124,34 @@ struct RecompBuildProgress: Equatable, Sendable {
 
         var next = current
         if trimmed.contains("Downloading portable CMake") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.05), stage: "Downloading portable CMake…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.05), stage: "Downloading build tools…")
         } else if trimmed.contains("Preparing psychonauts-decomp") || trimmed.contains("Fetching pinned psychonauts-decomp") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.10), stage: "Fetching psychonauts-decomp…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.10), stage: "Downloading the Recomp source…")
         } else if trimmed.contains("Extracting GOG offline installer") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.14), stage: "Extracting GOG offline installer…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.14), stage: "Unpacking the GOG installer…")
         } else if trimmed.contains("Using previously extracted GOG game data") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.35), stage: "Using extracted GOG game data…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.35), stage: "Checking the unpacked game…")
         } else if trimmed.hasSuffix("... OK.") || trimmed.hasPrefix("- \"") {
             if current.fraction >= 0.14 && current.fraction < 0.35 {
                 next = RecompBuildProgress(
                     fraction: min(0.35, current.fraction + 0.0008),
-                    stage: "Extracting GOG game files…"
+                    stage: "Unpacking the GOG installer…"
                 )
             }
         } else if trimmed.contains("Creating local Python virtual environment") || trimmed.contains("Installing translator dependencies") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.38), stage: "Installing Python dependencies…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.38), stage: "Setting up the translator…")
         } else if trimmed.hasPrefix("Translating ") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.42), stage: "Translating Psychonauts.exe into C…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.42), stage: "Translating the game…")
         } else if trimmed.hasPrefix("Translated "), trimmed.hasSuffix("%"),
                   let pct = Int(trimmed.dropFirst("Translated ".count).dropLast()), (0...100).contains(pct) {
             next = RecompBuildProgress(
                 fraction: max(current.fraction, 0.42 + 0.08 * (Double(pct) / 100.0)),
-                stage: "Translating Psychonauts.exe into C…"
+                stage: "Translating the game…"
             )
         } else if trimmed.contains("Configuring and building native binary") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.50), stage: "Configuring native CMake build (SDL3)…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.50), stage: "Preparing to compile…")
         } else if trimmed.contains("Built native recomp binary") {
-            next = RecompBuildProgress(fraction: max(current.fraction, 0.96), stage: "Verifying & signing native binary…")
+            next = RecompBuildProgress(fraction: max(current.fraction, 0.96), stage: "Finishing…")
         } else if trimmed.hasPrefix("["), let pctEnd = trimmed.range(of: "%]") {
             let numStr = trimmed[trimmed.index(after: trimmed.startIndex)..<pctEnd.lowerBound]
                 .trimmingCharacters(in: .whitespaces)
@@ -103,7 +159,7 @@ struct RecompBuildProgress: Equatable, Sendable {
                 let mapped = 0.50 + 0.45 * (Double(pct) / 100.0)
                 next = RecompBuildProgress(
                     fraction: max(current.fraction, mapped),
-                    stage: "Compiling native binary…"
+                    stage: "Compiling…"
                 )
             }
         }
@@ -137,13 +193,18 @@ final class RecompBuildJob: @unchecked Sendable {
         lock.unlock()
     }
 
-    func cancel() {
+    /// `wait` stops the programs before it returns, for when the launcher is closing
+    func cancel(wait: Bool = false) {
         lock.lock()
         cancelled = true
         let root = pid
         lock.unlock()
         guard root > 0 else { return }
-        DispatchQueue.global(qos: .userInitiated).async { Self.stopTree(root) }
+        if wait {
+            Self.stopTree(root)
+        } else {
+            DispatchQueue.global(qos: .userInitiated).async { Self.stopTree(root) }
+        }
     }
 
     /// Pauses each program before looking for what it started, so nothing new starts meanwhile.
@@ -174,8 +235,8 @@ final class RecompBuildJob: @unchecked Sendable {
 }
 
 /// Manages auto-detection, local verification, automatic tool provisioning (bundled innoextract +
-/// portable universal CMake), GOG offline installer unpacking, building, and launching of the
-/// Apple Silicon static recompilation.
+/// portable universal CMake), GOG offline installer unpacking, building, and launching of Recomp,
+/// for the processor this Mac has.
 enum RecompBuilder {
     /// Pinned Steam/GOG Windows Psychonauts.exe SHA-256 (byte-identical across both stores).
     static let expectedWindowsExeSHA256 =
@@ -189,6 +250,12 @@ enum RecompBuilder {
 
     static let engineDefaultsKey = "braintumbler.engineKind"
     static let windowsDirDefaultsKey = "braintumbler.windowsGameDir"
+    /// The revision whose build was cancelled or failed. It isn't started again without being asked.
+    static let skippedBuildDefaultsKey = "braintumbler.recompSkippedBuild"
+
+    /// Set while a build runs, so a second window doesn't start another. Main thread only.
+    static var isRunning = false
+    static var isQuitting = false
 
     static func defaultAppSupport() -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -208,7 +275,7 @@ enum RecompBuilder {
 
     static func bundledToolsDir() -> URL? {
         guard let res = Bundle.main.resourceURL else { return nil }
-        let dir = res.appendingPathComponent("tools", isDirectory: true)
+        let dir = res.appendingPathComponent("tools/\(hostArch)", isDirectory: true)
         return FileManager.default.fileExists(atPath: dir.path) ? dir : nil
     }
 
@@ -243,6 +310,23 @@ enum RecompBuilder {
         for item in [decompRepoURL(caches: caches), toolsRootURL(caches: caches), unfinished]
         where FileManager.default.fileExists(atPath: item.path) {
             try FileManager.default.removeItem(at: item)
+        }
+    }
+
+    /// Whether a build has unpacked GOG's installer completely
+    static func hasUnpackedGame(appSupport: URL = defaultAppSupport()) -> Bool {
+        let folder = extractedGameDataURL(appSupport: appSupport)
+        return FileManager.default.fileExists(atPath: folder.appendingPathComponent(".extract-complete").path)
+            && (windowsExe(in: folder).map(isSupportedWindowsExe) ?? false)
+    }
+
+    /// The copy to build from and play. If the chosen one is gone, that's the game a build unpacked
+    /// earlier, so GOG's installer can be deleted from Downloads.
+    static func usableSource(_ chosen: URL?, appSupport: URL = defaultAppSupport()) -> URL? {
+        switch detectSource(at: chosen) {
+        case .installedFolder, .gogOfflineInstaller: return chosen
+        case .none, .gogMissingParts:
+            return hasUnpackedGame(appSupport: appSupport) ? extractedGameDataURL(appSupport: appSupport) : chosen
         }
     }
 
@@ -287,31 +371,32 @@ enum RecompBuilder {
         appSupport.appendingPathComponent("BrainTumbler/saves", isDirectory: true)
     }
 
-    /// Auto-detects an installed Windows Psychonauts folder or GOG offline backup installer
-    /// in common user folders (Downloads, Desktop, Documents, Steam/GOG folders).
-    static func autoDetectWindowsSource() -> URL? {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidates = [
-            home.appendingPathComponent("Downloads", isDirectory: true),
-            home.appendingPathComponent("Desktop", isDirectory: true),
-            home.appendingPathComponent("Documents", isDirectory: true),
-            home.appendingPathComponent("Games/Psychonauts", isDirectory: true),
-            home.appendingPathComponent("GOG Games/Psychonauts", isDirectory: true),
-            home.appendingPathComponent("Library/Application Support/Steam/steamapps/common/Psychonauts", isDirectory: true),
-        ]
-        for dir in candidates {
-            switch detectSource(at: dir) {
-            case .gogOfflineInstaller(let exe):
-                return exe
-            case .installedFolder(let folder):
-                if let exe = windowsExe(in: folder), isSupportedWindowsExe(exe) {
-                    return folder
-                }
-            case .none, .gogMissingParts:
-                continue
+    /// Looks for a Windows copy of Psychonauts, or GOG's installer for it, where players usually have one.
+    /// If there's only an installer without its .bin files, it returns that.
+    static func autoDetectWindowsSource(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
+        var folders: [URL] = []
+        for name in ["Downloads", "Desktop", "Documents"] {
+            let folder = home.appendingPathComponent(name, isDirectory: true)
+            let inside = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            folders.append(folder)
+            folders += inside.sorted().filter { $0.lowercased().contains("psychonauts") }
+                .map { folder.appendingPathComponent($0, isDirectory: true) }
+        }
+        folders += ["Games/Psychonauts", "GOG Games/Psychonauts", "Games/Heroic/Psychonauts",
+                    "Library/Application Support/Steam/steamapps/common/Psychonauts"]
+            .map { home.appendingPathComponent($0, isDirectory: true) }
+
+        var incomplete: URL?
+        for folder in folders {
+            switch detectSource(at: folder) {
+            case .gogOfflineInstaller(let installer): return installer
+            case .gogMissingParts(let installer): incomplete = incomplete ?? installer
+            case .installedFolder(let game):
+                if let exe = windowsExe(in: game), isSupportedWindowsExe(exe) { return game }
+            case .none: continue
             }
         }
-        return nil
+        return incomplete
     }
 
     static func defaultToolSearchPaths() -> [String] {
@@ -408,8 +493,10 @@ enum RecompBuilder {
         let dir = installerExe.deletingLastPathComponent()
         let part1 = dir.appendingPathComponent("\(base)-1.bin")
         let part2 = dir.appendingPathComponent("\(base)-2.bin")
-        let fm = FileManager.default
-        return fm.fileExists(atPath: part1.path) && fm.fileExists(atPath: part2.path)
+        // Firefox puts an empty file here until the download is done
+        return [part1, part2].allSatisfy {
+            ((try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? Int ?? 0) > 0
+        }
     }
 
     static func detectSource(at url: URL?) -> RecompSourceKind {
@@ -422,6 +509,9 @@ enum RecompBuilder {
         }
         return .none
     }
+
+    /// Whether a found copy can be used as it is
+    static func isComplete(_ source: URL) -> Bool { isWorkingSource(source) }
 
     static func sha256(of file: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
@@ -442,98 +532,60 @@ enum RecompBuilder {
         sha256(of: file) == expectedWindowsExeSHA256
     }
 
-    static func isAppleSiliconHost() -> Bool {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/sysctl")
-        proc.arguments = ["-n", "hw.optional.arm64"]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return out == "1"
-        } catch {
-            #if arch(arm64)
-            return true
-            #else
-            return false
-            #endif
-        }
+    /// Also true when the launcher itself runs through Rosetta
+    static let isAppleSiliconHost: Bool = {
+        var value: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &value, &size, nil, 0) == 0 && value == 1
+    }()
+
+    static var hostArch: String { isAppleSiliconHost ? "arm64" : "x86_64" }
+
+    /// Whether a build is for this Mac's processor. One moved over from an older Mac may not be.
+    static func isBuilt(for arch: String, _ binary: URL) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: binary) else { return false }
+        defer { try? file.close() }
+        // A 64-bit Mach-O file starts with its magic number and then the processor type
+        guard let header = try? file.read(upToCount: 8), header.count == 8 else { return false }
+        let processor: UInt8 = arch == "arm64" ? 0x0c : 0x07
+        return Array(header) == [0xcf, 0xfa, 0xed, 0xfe, processor, 0, 0, 1]
     }
 
-    static func binaryHasArm64Slice(_ binary: URL) -> Bool {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/lipo")
-        proc.arguments = ["-archs", binary.path]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            guard proc.terminationStatus == 0 else { return false }
-            let archs = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-                .split(whereSeparator: \.isWhitespace).map(String.init) ?? []
-            return archs.contains("arm64")
-        } catch {
-            return false
-        }
+    /// Opens Apple's own installer for the Command Line Tools
+    static func installSystemTools() throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+        process.arguments = ["--install"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
     }
 
     static func readiness(windowsGameDir: URL?) -> RecompReadiness {
         let bin = cachedBinaryURL()
-        let gameData = extractedGameDataURL()
-        let saves = saveDirURL()
-        let hasBin = FileManager.default.isExecutableFile(atPath: bin.path)
-            && (!isAppleSiliconHost() || binaryHasArm64Slice(bin))
-        let source = detectSource(at: windowsGameDir)
-        let hasExe: Bool
-        let needsInnoextract: Bool
-        switch source {
-        case .installedFolder(let folder):
-            if let exe = windowsExe(in: folder) {
-                hasExe = isSupportedWindowsExe(exe)
-            } else {
-                hasExe = false
-            }
-            needsInnoextract = false
-        case .gogOfflineInstaller, .gogMissingParts:
-            hasExe = false
-            needsInnoextract = true
-        case .none:
-            hasExe = false
-            needsInnoextract = false
+        let hasBin = FileManager.default.isExecutableFile(atPath: bin.path) && isBuilt(for: hostArch, bin)
+        let source = detectSource(at: usableSource(windowsGameDir))
+        var hasExe = false
+        if case .installedFolder(let folder) = source {
+            hasExe = windowsExe(in: folder).map(isSupportedWindowsExe) ?? false
         }
         let paths = defaultToolSearchPaths()
-        let missingSys = systemTools.filter { !hasTool($0, searchPaths: paths) }
-        var autoProvision: [String] = []
-        if !hasTool("cmake", searchPaths: paths) {
-            autoProvision.append("cmake")
-        }
-        if needsInnoextract && !hasTool("innoextract", searchPaths: paths) {
-            autoProvision.append("innoextract")
-        }
         return RecompReadiness(
+            hasChosenSource: windowsGameDir != nil,
             sourceKind: source,
             hasSupportedWindowsExe: hasExe,
             hasCachedBinary: hasBin,
-            missingSystemTools: missingSys,
-            willAutoProvisionTools: autoProvision,
-            cachedBinaryURL: bin,
-            gameDataDirURL: gameData,
-            saveDirURL: saves,
+            hasUnpackedGame: hasUnpackedGame(),
+            missingSystemTools: systemTools.filter { !hasTool($0, searchPaths: paths) },
             buildOutdated: hasBin && builtCommit() != pinnedDecompCommit
         )
     }
 
-    /// Runs the local Apple Silicon recomp build off the main thread, automatically provisioning
+    /// Builds Recomp off the main thread, automatically provisioning
     /// portable CMake (and using bundled or Homebrew innoextract) so the user never has to run
     /// Terminal commands.
     static func build(
-        windowsSource: URL,
+        windowsSource chosen: URL,
         job: RecompBuildJob,
         onLog: @escaping @Sendable (String) -> Void,
         onProgress: @escaping @Sendable (RecompBuildProgress) -> Void = { _ in },
@@ -541,6 +593,8 @@ enum RecompBuilder {
     ) {
         let appSupport = defaultAppSupport()
         let caches = defaultCaches()
+        let windowsSource = usableSource(chosen, appSupport: appSupport) ?? chosen
+        let arch = hostArch
         let decompRepo = decompRepoURL(caches: caches)
         let outputBin = cachedBinaryURL(appSupport: appSupport)
         let gameData = extractedGameDataURL(appSupport: appSupport)
@@ -565,6 +619,7 @@ enum RecompBuilder {
             BUNDLED_DIR="$7"
             EXPECTED_SHA256="$8"
             IS_GOG_SOURCE="$9"
+            ARCH="${10}"
 
             export PATH="$TOOLS_DIR/cmake/CMake.app/Contents/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
             if [ -n "$BUNDLED_DIR" ] && [ -d "$BUNDLED_DIR" ]; then
@@ -572,11 +627,6 @@ enum RecompBuilder {
             fi
 
             mkdir -p "$(dirname "$DECOMP_DIR")" "$(dirname "$OUT_BIN")" "$EXTRACT_DIR" "$TOOLS_DIR"
-
-            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" != "1" ]; then
-                echo "Error: Apple Silicon Recomp requires an Apple Silicon (arm64) Mac." >&2
-                exit 1
-            fi
 
             # Automatically fetch official universal macOS CMake (verified against pinned SHA-256)
             if ! command -v cmake >/dev/null 2>&1; then
@@ -629,14 +679,22 @@ enum RecompBuilder {
             git -C "$DECOMP_DIR" fetch --depth 1 origin "$DECOMP_COMMIT"
             git -C "$DECOMP_DIR" checkout -q --force FETCH_HEAD
 
-            echo "Building native arm64 Apple Silicon binary..."
-            /usr/bin/arch -arm64 /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN.new" "$EXTRACT_DIR"
+            # Files compiled on an older Mac can be for another processor. Builds before this check were all arm64.
+            ARCH_FILE="$DECOMP_DIR/build/brain-tumbler-arch"
+            if [ -d "$DECOMP_DIR/build" ] && [ "$(cat "$ARCH_FILE" 2>/dev/null || echo arm64)" != "$ARCH" ]; then
+                rm -rf "$DECOMP_DIR/build" "$DECOMP_DIR/.venv"
+            fi
+            mkdir -p "$DECOMP_DIR/build"
+            echo "$ARCH" > "$ARCH_FILE"
+
+            echo "Building for $ARCH..."
+            /usr/bin/arch "-$ARCH" /bin/bash "$DECOMP_DIR/recomp/build_recomp.sh" "$SOURCE_PATH" "$OUT_BIN.new" "$EXTRACT_DIR"
             rm -rf "$EXTRACT_DIR/tmp"
             if [ "$IS_GOG_SOURCE" = "1" ]; then
                 touch "$EXTRACT_DIR/.extract-complete"
             fi
-            if ! lipo -archs "$OUT_BIN.new" 2>/dev/null | grep -qw arm64; then
-                echo "Error: expected arm64 binary at $OUT_BIN.new" >&2
+            if ! lipo -archs "$OUT_BIN.new" 2>/dev/null | grep -qw "$ARCH"; then
+                echo "Error: $OUT_BIN.new isn't built for $ARCH." >&2
                 exit 1
             fi
             codesign --force --sign - "$OUT_BIN.new"
@@ -649,7 +707,7 @@ enum RecompBuilder {
             process.arguments = [
                 "-c", script, "--",
                 decompRepo.path, windowsSource.path, outputBin.path, gameData.path,
-                pinnedDecompCommit, toolsDir.path, bundledDir, expectedWindowsExeSHA256, isGogSource
+                pinnedDecompCommit, toolsDir.path, bundledDir, expectedWindowsExeSHA256, isGogSource, arch
             ]
 
             let pipe = Pipe()
@@ -691,13 +749,13 @@ enum RecompBuilder {
                 job.finished()
                 let exitCode = process.terminationStatus
                 if job.isCancelled {
-                    onFinish("Build cancelled.")
+                    onFinish("The build was cancelled.")
                 } else if exitCode == 0 {
                     try Data(pinnedDecompCommit.utf8).write(to: buildCommitURL(appSupport: appSupport))
-                    onProgress(RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!"))
+                    onProgress(RecompBuildProgress(fraction: 1.0, stage: "Finished"))
                     onFinish(nil)
                 } else {
-                    onFinish("Build exited with status \(exitCode). Open the build log for details.")
+                    onFinish("The build stopped with an error (\(exitCode)). The build log says why.")
                 }
             } catch {
                 onFinish(error.localizedDescription)
@@ -717,11 +775,11 @@ enum RecompBuilder {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 10,
-                userInfo: [NSLocalizedDescriptionKey: "Build the Apple Silicon version first before launching."]
+                userInfo: [NSLocalizedDescriptionKey: "Build Recomp first."]
             )
         }
         let runtimeGameDir: URL
-        switch detectSource(at: windowsSource) {
+        switch detectSource(at: usableSource(windowsSource)) {
         case .installedFolder(let folder):
             runtimeGameDir = folder
         case .gogOfflineInstaller:
@@ -730,7 +788,7 @@ enum RecompBuilder {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 11,
-                userInfo: [NSLocalizedDescriptionKey: "Choose a valid Windows Psychonauts folder or GOG offline installer first."]
+                userInfo: [NSLocalizedDescriptionKey: "Choose your Windows copy of Psychonauts first."]
             )
         }
         try FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)

@@ -1,6 +1,6 @@
 """Linux static-recompilation (recomp) engine helpers for Brain Tumbler / multiplayer.
 
-Allows Linux users to choose between the native Linux build and a locally built
+Allows Linux users to choose between the original Linux version and a locally built
 static recompilation generated from their own Steam/GOG Windows Psychonauts.exe.
 """
 from __future__ import annotations
