@@ -1,20 +1,25 @@
 name: Launcher
 
+# The launcher's tests, and the Windows, macOS and Flatpak builds. CI Build (build.yml) runs this and says
+# which builds it needs. The tests without a condition always run.
 on:
-  push:
-    branches: [main]
-    paths: ['brain-tumbler/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
-  pull_request:
-    paths: ['brain-tumbler/**', 'shared/**', 'src/**', 'mods/**', 'platforms/**', 'launcher/**', 'packaging/**', 'CMakeLists.txt', 'scripts/already_tested.sh', 'scripts/flatpak_repo.py', '.github/workflows/launcher.yml']
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      linux:
+        type: boolean
+        required: true
+      windows:
+        type: boolean
+        required: true
+      macos:
+        type: boolean
+        required: true
+      flatpak:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
-
-# A new push to a pull request cancels the run it replaces. Runs on main always finish.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The commit that was pushed, not the merge that GitHub makes to test a pull request
@@ -25,31 +30,8 @@ defaults:
     working-directory: brain-tumbler
 
 jobs:
-  # A merge to main with exactly the files a pull request already passed with has
-  # nothing new to test. Anything else, like a direct push, gets the full build.
-  already-tested:
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-    outputs:
-      skip: ${{ steps.compare.outputs.skip }}
-    steps:
-      - uses: actions/checkout@v7
-        if: github.event_name == 'push'
-      - name: Compare with the merged pull request
-        id: compare
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # The workflow's default folder is the launcher's
-        working-directory: .
-        run: bash scripts/already_tested.sh launcher.yml
-
   windows:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+    if: inputs.windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -57,9 +39,30 @@ jobs:
         run: python ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Run shared core tests
         run: python -m unittest discover -s tests -v
+      # The installer below uses these files, so multiplayer is built once
+      - name: Build dinput8.dll, the relay and the tests
+        working-directory: .
+        run: |
+          cmake -B build-win32 -A Win32
+          cmake --build build-win32 --config Release --parallel
+      - name: Run the C++ tests
+        working-directory: .
+        run: ctest --test-dir build-win32 -C Release --output-on-failure --timeout 120 -j 4
+      - name: Check the Discord connection against a stand-in for Discord
+        shell: pwsh
+        working-directory: .
+        run: |
+          $exe = Get-ChildItem build-win32 -Recurse -Filter test_discord_presence.exe | Select-Object -First 1
+          $out = & $exe.FullName
+          $out
+          if ($LASTEXITCODE -ne 0 -or ($out -match "skipped")) { throw "The live Discord check didn't run" }
       - name: Build Windows Fluent launcher and Setup installer
         shell: pwsh
-        run: ./platforms/windows/build.ps1
+        run: |
+          ./platforms/windows/build.ps1
+          foreach ($req in "BrainTumblerMultiplayer.exe", "dinput8.dll", "brain_tumbler_relay.exe", "mods\character-select\main.lua") {
+            if (-not (Test-Path (Join-Path "$env:GITHUB_WORKSPACE\platforms\windows\out\obj\stage" $req))) { throw "Missing file: $req" }
+          }
       - name: Test the built converter for leftover levels
         run: python -m unittest -v tests.test_cut_levels
         env:
@@ -165,8 +168,6 @@ jobs:
           if-no-files-found: error
 
   feature-contract:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -179,11 +180,14 @@ jobs:
         run: python -m unittest discover -s parity/tests -v
 
   macos-native:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+    if: inputs.macos
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
+      - name: Reuse what main compiled
+        uses: ./.github/actions/ccache
+        with:
+          name: macos
       - name: Give this build its own version
         run: python3 ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Install innoextract, unar, and dylibbundler for self-contained GOG unpacking
@@ -202,6 +206,15 @@ jobs:
           test -x "$mod/MacOS/BrainTumblerMultiplayer"
           test -f "$mod/Resources/libbraintumbler.dylib"
           lipo "$mod/Resources/libbraintumbler_recomp.dylib" -verify_arch arm64 x86_64
+      - name: Check the clipboard time limit
+        shell: bash
+        working-directory: .
+        run: |
+          grep -qF "/usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbcopy" src/ui/clipboard.cpp
+          [ "$(printf hello | /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/cat)" = hello ]
+          start=$SECONDS
+          if /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/sleep 20; then exit 1; fi
+          [ $((SECONDS - start)) -lt 6 ]
       - name: Start a stand-in game from the app
         run: bash scripts/test_start_macos.sh "platforms/macos/out/Brain Tumbler.app"
       - name: Read a hosting setup with mistakes in it
@@ -237,8 +250,6 @@ jobs:
           if-no-files-found: error
 
   linux-sources:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -261,8 +272,7 @@ jobs:
         run: ./scripts/test_tweaks.sh decomp/src/lua
 
   linux-ui:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+    if: inputs.linux
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 10
@@ -288,8 +298,7 @@ jobs:
           if-no-files-found: warn
 
   flatpak-builder:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+    if: inputs.flatpak
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -318,8 +327,7 @@ jobs:
           if-no-files-found: error
 
   windows-native:
-    needs: already-tested
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+    if: inputs.windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

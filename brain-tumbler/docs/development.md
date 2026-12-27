@@ -149,7 +149,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 
 ## Continuous Integration
 
-`.github/workflows/launcher.yml`, at the top of the repository, runs when the launcher or `shared/` changes:
+`.github/workflows/launcher.yml`, at the top of the repository, is part of CI Build. Its tests run on every push to a pull request, and its builds [when you ask for them](../../docs/developer-guide.md#when-the-builds-run):
 
 - **Tests:** the unit tests on Windows and Linux, the gameplay script in Lua 4.0, and `scripts/check_parity.py`.
 - **Builds:** the Windows Setup, with an update from 2.0.0 and a silent uninstall, the macOS app, and the Flatpak manifest.

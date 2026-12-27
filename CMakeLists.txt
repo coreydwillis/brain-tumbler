@@ -112,6 +112,7 @@ endif()
 # Core platform-independent networking, sync, gamemode, Lua 5.4 mod host, and adapter interfaces
 add_library(brain_tumbler_core STATIC
     src/core/session.cpp
+    src/core/version.cpp
     src/mods/gamemode_manager.cpp
     src/mods/gamemode_scavenger_hunt.cpp
     src/mods/gamemode_team_modes.cpp

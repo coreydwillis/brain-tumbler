@@ -1,0 +1,28 @@
+name: Compiler cache
+description: Lets CMake reuse C and C++ files that main already compiled, so call it before CMake
+# ccache looks a file up by its contents, everything it includes, the options and the compiler itself, so an
+# old entry can't end up in a new build. Only the Caches workflow on main saves (caches.yml). Pull requests
+# only read, and release.yml doesn't use this at all.
+inputs:
+  name:
+    description: linux64, linux32 or macos
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ inputs.name }}-${{ github.sha }}
+        restore-keys: ccache-${{ inputs.name }}-
+    - name: Install ccache
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = macOS ]; then brew install ccache; else sudo apt-get update && sudo apt-get install -y ccache; fi
+        {
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+          echo "CCACHE_MAXSIZE=400M"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"

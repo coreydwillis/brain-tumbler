@@ -109,7 +109,7 @@ jobs:
         shell: pwsh
         run: ./brain-tumbler/platforms/windows/build.ps1
 
-      # The Launcher workflow installs and uninstalls the same build on every pull request.
+      # CI Build installs and uninstalls the same build for every pull request that can affect it.
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-windows

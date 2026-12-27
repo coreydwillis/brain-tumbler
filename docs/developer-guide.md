@@ -30,7 +30,7 @@ The opening movie plays inside step 1 and draws its own frames. Those only run `
 
 The game's scripts play movies too, and each script runs on a stack of its own with only 24 KB. Those movies draw their frames from there, so a tick would write over other memory or crash the game. [`src/core/frame_stack.h`](../src/core/frame_stack.h) notices such a frame, and only `net.tick_without_game` runs, on a short-lived thread with a full stack. Keep anything else that hooks the game small enough for 24 KB.
 
-On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the Launcher and Release workflows keep it for 90 days as `windows-symbols`.
+On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the CI Build and Release workflows keep it for 90 days as `windows-symbols`.
 
 **The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
 
@@ -48,7 +48,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
-| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows) |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
@@ -203,7 +203,7 @@ python scripts/sync_names.py --check
 python scripts/sync_tweaks.py --check
 ```
 
-Pull requests also build the game library and launcher on all three systems.
+Pull requests also run these, and build the game library and launcher on all three systems [when you ask for it](#when-the-builds-run).
 
 | Test | Covers |
 | :--- | :--- |
@@ -215,7 +215,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
-| `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
+| `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
@@ -243,7 +243,7 @@ The loopback tests request each registered map using a stand-in game. Use two re
 
 ### The Real PsyNet Server
 
-The tests above use their own server. Before a release, run the [PsyNet workflow](../.github/workflows/psynet.yml) by hand: **Actions > PsyNet > Run workflow**. It lists rooms on the public server from Windows, Linux and macOS, then hosts, finds and joins a room there from the built Linux Flatpak with a stand-in game, and checks that the room has a ping, that players in the menu see each other, and that 6 players can join from one connection. Give it the number of a Launcher run to test that build, or leave it empty for the newest release.
+The tests above use their own server. Before a release, run the [PsyNet workflow](../.github/workflows/psynet.yml) by hand: **Actions > PsyNet > Run workflow**. It lists rooms on the public server from Windows, Linux and macOS, then hosts, finds and joins a room there from the built Linux Flatpak with a stand-in game, and checks that the room has a ping, that players in the menu see each other, and that 6 players can join from one connection. Give it the number of a CI Build run to test that build, or leave it empty for the newest release.
 
 `python scripts/check_psynet.py` does the first part from your own computer, and says whether the server is new enough for room pings and other players in the menu. If it gets an answer and the game doesn't, look at the game's settings and which copy is installed.
 
@@ -290,7 +290,7 @@ Before publishing, the release workflow gives every file a GitHub attestation, w
 
 Between releases, main's version ends in `-alpha.0`, like `2.1.0-alpha.0`. `tag-release.yml` never publishes those. Once a version is released, move main to the next one.
 
-The Launcher and CI Build workflows run `scripts/label_build.py` first. It adds the workflow's run number and the commit, like `2.1.0-alpha.0+128.7120afe`. The launcher, the top left of the brain, the multiplayer log and the file names all show it. Each workflow counts its own runs, so compare the commit as well. Update checks ignore the part after the `+`.
+CI Build runs `scripts/label_build.py` first. It adds the workflow's run number and the commit, like `2.1.0-alpha.0+128.7120afe`. The launcher, the top left of the brain, the multiplayer log and the file names all show it. Update checks ignore the part after the `+`.
 
 To label a build you make yourself, run `python scripts/label_build.py <number> <commit>` on a clean checkout, and don't commit what it changes.
 
@@ -309,7 +309,7 @@ The updates are signed with the `FLATPAK_GPG_KEY` repository secret, made once w
 
 Bazaar, `flatpak update` and **Update Now** all use this source. Flatpak doesn't let an app update itself to a version with more sandbox permissions, so after such a change players have to update in their app store. Say so in the release notes.
 
-`brain-tumbler/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. The Launcher workflow runs it.
+`brain-tumbler/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. CI Build runs it when the packaging changes, which every release does.
 
 Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
 
@@ -321,7 +321,25 @@ The workflows in `.github/workflows` use GitHub's own actions, like `actions/che
 - `.github/dependabot.yml` checks the actions every week and opens one pull request when any of them has a newer release. Merge it once its checks pass.
 - When you add a workflow step, use the newest major version of the action. The action's own page on GitHub lists it.
 
-To keep checks fast:
+### When the builds run
 
-- A new push to a pull request cancels the CI Build, Platform Parity and Launcher runs it replaces.
-- CI Build and Launcher skip a merge to main when its files are identical to a pull request that already passed them (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.
+Every push to a pull request runs only the quick tests: the C++ tests on Linux, the Python tests, the gameplay script and the parity checks. The builds for Windows, macOS and Linux wait until you ask. To start them, do one of these:
+
+- Mark a draft **Ready for review**, or open the pull request ready.
+- Add the **`build`** label. It works on drafts too, builds the newest commit once, and takes itself off again. On a pull request from a fork, take it off yourself.
+
+A later push cancels builds that still run and doesn't start new ones, even when the pull request is ready. Add the label when you're done pushing.
+
+Main requires `build-core-linux`, `build-linux-preload-x86`, `build-macos-x86_64` and `build-win32`. The last job of `build.yml` reports all four, and only after everything that the change needs has passed. While the builds are held, that commit has none of them, so GitHub waits for them and doesn't allow the merge. Never give another job one of these names: GitHub counts a skipped required check as passed. An admin can merge without them, so look for all four before using that.
+
+`scripts/plan_checks.py` decides what a change needs:
+
+- Changes to text and the website build nothing and pass by themselves.
+- Files that only one system uses build only that system.
+- The build from the Flatpak manifest and its update test run when the packaging changes. A release changes the metainfo file, so it always runs them.
+- Anything it doesn't know builds everything.
+
+To keep builds fast:
+
+- The [Caches workflow](../.github/workflows/caches.yml) compiles main's C++ code with ccache, and pull requests on Linux and macOS reuse it. ccache compares the contents of a file, everything it includes, the options and the compiler, so it can't return an old result. Pull requests can't save to it, and releases don't use it.
+- CI Build skips a merge to main when its files are identical to a pull request that passed with its builds (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.

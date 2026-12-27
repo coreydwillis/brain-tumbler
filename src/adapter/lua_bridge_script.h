@@ -6,6 +6,7 @@
 
 #include "adapter/engine_adapter.h"
 #include "adapter/shared_tweaks_lua.h"
+#include "core/version.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
@@ -138,7 +139,7 @@ inline double read_sync_double(const SyncTable& tbl, const std::string& key, dou
 
 inline std::string build_coop_status_line(const CoopNetworkManager& net, const GameModeManager& gm) {
     if (net.role() == NetworkRole::Disconnected) {
-        return "BRAIN TUMBLER v" BRAIN_TUMBLER_VERSION " | STANDBY";
+        return std::string("BRAIN TUMBLER v") + app_version() + " | STANDBY";
     }
     int count = 0;
     for (const auto& p : net.session().network_players()) {

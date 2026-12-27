@@ -8,6 +8,7 @@
 #include "core/config.h"
 #include "core/menu_settings.h"
 #include "core/session_start.h"
+#include "core/version.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
@@ -2188,7 +2189,7 @@ private:
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
-            out_menu.subtitle = "Brain Tumbler v" BRAIN_TUMBLER_VERSION " | Multiplayer v" MULTIPLAYER_VERSION;
+            out_menu.subtitle = std::string("Brain Tumbler v") + app_version() + " | Multiplayer v" + multiplayer_version();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].title;
             out_menu.subtitle = "How to play, hotkeys, chat commands and modes";
