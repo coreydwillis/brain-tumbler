@@ -98,6 +98,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **Head start:** Taggers can't move for the first 8 seconds, and the round clock starts after that.
 - **Bigger groups get more Taggers:** at least one for every 5 players, even if the host's **Starting Seekers** is lower.
 - Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner is still free in the arena when the round timer expires.
+- Someone who joins during a round plays as a Runner. They share the Runners' win only if they were in the arena for at least half of the round.
 
 ### 10. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
 - One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
@@ -413,6 +414,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
 - `/regen [on|off]` / `/lives [on|off]` / `/ammo [on|off]` - Regenerate Health, Unlimited Lives, and Unlimited PSI Blast and Confusion (Host)
+- `/meatcircus [on|off]` - Original Meat Circus, closer to how hard it was in 2005 (Host)
 - `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in Brain Tumbler's settings (Host)
 - `/peaceful [on|off]` / `/enemiesattack [on|off]` (aliases `/noenemies`, `/pacifist`) - Toggle whether enemies & bosses attack or damage players (auto-Peaceful in Free-Roam Hangout; Host)
 - `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings

@@ -217,6 +217,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_party_modes PRIVATE brain_tumbler_core)
     add_test(NAME test_party_modes COMMAND test_party_modes)
 
+    add_executable(test_joining tests/test_joining.cpp)
+    target_link_libraries(test_joining PRIVATE brain_tumbler_core)
+    add_test(NAME test_joining COMMAND test_joining)
+
     add_executable(test_game_rules tests/test_game_rules.cpp)
     target_link_libraries(test_game_rules PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_game_rules COMMAND test_game_rules)

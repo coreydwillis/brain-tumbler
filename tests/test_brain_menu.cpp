@@ -258,6 +258,14 @@ void test_join_text() {
     PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
     const std::string code = random_room_code();
     PSY_CHECK(at(code)->room_code == code);
+    for (int i = 0; i < 50; ++i) {   // the code of a room that isn't listed
+        const std::string hidden = random_room_code(false);
+        PSY_CHECK(hidden.size() - hidden.find('-') == 9 && hidden != random_room_code(false));
+        std::string typed = hidden;
+        for (char& c : typed) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        PSY_CHECK(at(hidden)->room_code == hidden && at(typed)->room_code == hidden && clean_room_code(typed) == hidden);
+    }
+    PSY_CHECK(at("camp-official")->room_code == "camp-official");
 }
 
 void test_invite_with_password() {

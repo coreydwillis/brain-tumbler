@@ -77,7 +77,7 @@ namespace BrainTumbler
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
@@ -724,6 +724,7 @@ namespace BrainTumbler
             y = AddComboRow(page, y, "Enemy Speed", "How fast enemies move and attack",
                 new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out cbEnemySpeed);
             y = AddToggleRow(page, y, "One-Hit KO", "Any hit knocks Raz out", out tgOneHitKo);
+            y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, more knockback", out tgMeatCircus);
 
             y += 8;
             y = AddHeading(page, "Speed and Size", y);
@@ -915,6 +916,7 @@ namespace BrainTumbler
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
             tgOneHitKo.Checked = st.Gameplay.OneHitKo;
+            tgMeatCircus.Checked = st.Gameplay.OriginalMeatCircus;
             cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, st.Gameplay.DamageTaken);
             cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, st.Gameplay.EnemyHealth);
             cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, st.Gameplay.EnemySpeed);
@@ -976,6 +978,7 @@ namespace BrainTumbler
                 ProtectAnimals = tgProtectAnimals.Checked,
                 EnemiesAttack = tgEnemiesAttack.Checked,
                 OneHitKo = tgOneHitKo.Checked,
+                OriginalMeatCircus = tgMeatCircus.Checked,
                 DamageTaken = GameplayData.DamageTakenChoices[Math.Max(0, cbDamageTaken.SelectedIndex)],
                 EnemyHealth = GameplayData.EnemyHealthChoices[Math.Max(0, cbEnemyHealth.SelectedIndex)],
                 EnemySpeed = GameplayData.EnemySpeedChoices[Math.Max(0, cbEnemySpeed.SelectedIndex)],
@@ -1233,6 +1236,7 @@ namespace BrainTumbler
             tgProtectAnimals.Checked = false;
             tgEnemiesAttack.Checked = true;
             tgOneHitKo.Checked = false;
+            tgMeatCircus.Checked = false;
             cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 100);
             cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 100);
             cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, 100);

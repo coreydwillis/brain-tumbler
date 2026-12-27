@@ -30,6 +30,12 @@ How it works:
 
 What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the new host can pick **Save the Story** in the `F2` menu to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
+## Coming Back After Dropping Out
+
+The host and each player agree on a random token as the player joins (`PsyNet::make_token`). The token itself is never sent, so nobody on the same network can read it. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.
+
+What a player changes in a co-op story while their connection is gone is sent once they're back.
+
 ## Working with Other Versions
 
 Players can only play together when their games have the same `kProtocolVersion`, in `src/net/packet.h`. The host checks it when someone joins. A game with another version is refused and told who has to update.
@@ -39,6 +45,7 @@ Players can only play together when their games have the same `kProtocolVersion`
 | 2.0.0 to 2.0.2 | 2 |
 | 2.0.3 | 3 |
 | 2.1.0 to 2.1.3 | 4 |
+| 2.1.4 | 5 |
 
 [Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
 
@@ -53,11 +60,12 @@ A new message type is delivered reliably unless you add it to `PeerChannel::is_r
 A guest's game can be modified, so the host treats everything it sends as untrusted:
 
 - The sender must be the address that joined as that player.
-- Guests can't set scores, roles or who is out. They can only change their own table, with limits on its size.
+- A joiner gets a place, and any of the game's state, only after sending back the random value in the host's `HandshakeChallenge` (`join_challenge`). Their password goes into the answer, so what is sent differs each time.
+- Guests can't set scores, roles or who is out. In their own table they can change only the values in `src/sync/guest_values.h`, plus those a mod allows. Add a new one there.
 - Each kind of message has its own rate limit (`within_flood_limit`).
 - Names, levels, positions and text are checked before they are used or passed on.
 - Two players can't have the same name. The second becomes `Raz (2)`.
-- Wrong passwords are limited for each player and for the room as a whole.
+- Each player has 5 tries at the password in 30 seconds. When many people get it wrong, the room checks fewer a second, but it doesn't stop, so friends can still join.
 
 The host still trusts each guest's own position, level and health, because each game runs its own player.
 
