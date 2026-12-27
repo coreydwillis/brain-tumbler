@@ -1,10 +1,11 @@
-"""Checks the Flatpak's own build tools by building and running the Recomp engine's stack test, without the game.
+"""Checks the Flatpak's own build tools without the game, by building the Recomp engine and running two of its tests.
 
     flatpak run --command=python3 io.github.coreydwillis.brain-tumbler - < scripts/test_recomp_tools.py
 """
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 sys.path.insert(0, "/app/share/brain-tumbler")
 from brain_tumbler.core import recomp  # noqa: E402
@@ -26,4 +27,7 @@ with tempfile.TemporaryDirectory() as folder:
     run("cmake", "-S", "recomp", "-B", "out", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++")
     run("cmake", "--build", "out", "--parallel")
     run("out/test_stacks")
+    run("out/test_sound")
+    # SDL leaves out sound systems it wasn't built with, and the game is then silent
+    assert b"libpulse.so.0" in Path(folder, "out/test_sound").read_bytes(), "SDL was built without PulseAudio"
 print("The Flatpak can build the Recomp engine.")
