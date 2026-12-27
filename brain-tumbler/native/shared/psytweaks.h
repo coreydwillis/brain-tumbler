@@ -144,15 +144,17 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
         if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door())) rc = psytweaks_load_museum(lua, L);
     }
-    if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
-    lua->settop(L, top);
     if (rc == 0) {
-        rc = psytweaks_switch_saves(lua, L);
-    } else if (psytweaks_museum_door() && psytweaks_has(lua, L, "PsyMuseumTick")) {
-        /* The library stops running the script after an error. In the museum, that would leave saving off for the
-         * player's own story too, so there it goes on until saving is back. */
-        psytweaks_switch_saves(lua, L);
-        if (g_psy_saves_blocked) rc = 0;
+        rc = lua->dostring(L, "PsyLauncherTick()");
+        lua->settop(L, top);
+        if (rc == 0) {
+            rc = psytweaks_switch_saves(lua, L);
+        } else {
+            /* The library stops running the script after an error. During a visit, that would leave saving off for the
+             * player's own story too, so then it goes on until saving is back. */
+            psytweaks_switch_saves(lua, L);
+            if (g_psy_saves_blocked) rc = 0;
+        }
     }
     lua->settop(L, top);
     if (rc == 0 && psytweaks_cut_level()) {

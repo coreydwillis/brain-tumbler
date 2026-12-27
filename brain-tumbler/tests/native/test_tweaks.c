@@ -578,6 +578,12 @@ int main(void) {
     scenario("an error in the museum", "unlimited_lives", DOOR_GAME "works = GetCurrentLevelName GetCurrentLevelName = nil\n",
              "expect(PsyLauncherSavesBlocked and doors == 0, 'saving stays off') GetCurrentLevelName = works\n");
     expect_switches("leaving it after an error", 3, 0);
+    /* The same for a visit that Brain Tumbler started */
+    visit();
+    g_psy_level_reached = 1;
+    scenario("an error in a visit", "cut_level_museum", DOOR_GAME "works = GetCurrentLevelName GetCurrentLevelName = nil\n",
+             "expect(PsyLauncherSavesBlocked and not PsyLauncherLeft, 'the visit goes on') GetCurrentLevelName = works\n");
+    expect_visit("an error and the start menu", 0, 1, "", 0);
     /* After a visit that Brain Tumbler started, the start menu gets the door too */
     visit();
     g_psy_level_reached = 1;
