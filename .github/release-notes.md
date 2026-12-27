@@ -29,6 +29,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Game preferences.** Brain Tumbler no longer changes the game's `savegameprefs.ini`. On Windows, starting multiplayer no longer repeats sections in a profile's settings.
 - **Field of view.** The recommended setting is now 90 degrees, down from 115.
 - **Shorter Settings menu.**
+- **Settings on Windows.** Notes and descriptions are no longer cut off or covered by buttons, at any window size or display scaling. The gaps between settings are even.
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
 - **Windows updates** remove files the new version no longer has.
 - **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.

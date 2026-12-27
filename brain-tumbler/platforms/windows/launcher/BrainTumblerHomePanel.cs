@@ -51,7 +51,7 @@ namespace BrainTumbler
         readonly InfoBar updateBar = new InfoBar { Severity = Severity.Info, Visible = false };
         readonly FluentButton btnUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload);
         readonly FluentButton btnWhatsNew = Theme.Button("What's New");
-        bool updateShown;
+        bool updateShown, updateInstalls;
 
         public BrainTumblerHomePanel()
         {
@@ -144,7 +144,7 @@ namespace BrainTumbler
             btnUpdate.Text = button;
             btnUpdate.AccessibleName = button;
             btnUpdate.Enabled = enabled;
-            btnWhatsNew.Visible = installs;
+            btnWhatsNew.Visible = updateInstalls = installs;
             updateBar.Visible = true;
             updateBar.Invalidate();
             btnUpdate.Invalidate();
@@ -238,13 +238,15 @@ namespace BrainTumbler
             int availableTop = rectHeader.Bottom + Theme.S(24);
             if (updateShown)
             {
-                updateBar.Bounds = new Rectangle(padX, rectHeader.Bottom + Theme.S(16), innerW, Theme.S(48));
+                updateBar.SetBounds(padX, rectHeader.Bottom + Theme.S(16), innerW, updateBar.Height);
                 int buttonH = Theme.S(32);
-                int buttonY = (updateBar.Height - buttonH) / 2;
                 int updateW = Theme.S(btnUpdate.Fit(126).Width);
-                btnUpdate.Bounds = new Rectangle(updateBar.Width - updateW - Theme.S(10), buttonY, updateW, buttonH);
+                btnUpdate.Bounds = new Rectangle(updateBar.Width - updateW - Theme.S(10), btnUpdate.Top, updateW, buttonH);
                 int newsW = Theme.S(btnWhatsNew.Fit(104).Width);
-                btnWhatsNew.Bounds = new Rectangle(btnUpdate.Left - newsW - Theme.S(8), buttonY, newsW, buttonH);
+                // Hidden, it takes no room from the text
+                int newsLeft = updateInstalls ? btnUpdate.Left - newsW - Theme.S(8) : btnUpdate.Left;
+                btnWhatsNew.Bounds = new Rectangle(newsLeft, btnWhatsNew.Top, newsW, buttonH);
+                updateBar.Fit();
                 availableTop = updateBar.Bottom + Theme.S(16);
             }
             int availableH = Math.Max(Theme.S(260), Height - availableTop - bottomMargin);

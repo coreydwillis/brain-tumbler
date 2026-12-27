@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -274,8 +275,29 @@ namespace BrainTumbler
             }
         }
 
+        // Before the fonts, which use it
+        static readonly float ScreenScale = GetScreenScale();
+        public static readonly float Scale = GetScale();
+
+        static float GetScreenScale()
+        {
+            using (var g = Graphics.FromHwnd(IntPtr.Zero))
+                return g.DpiX / 96f;
+        }
+
+        // `/scale=1.5` draws everything as on a screen set to 150%, for tests and pictures
+        static float GetScale()
+        {
+            const string option = "/scale=";
+            float wanted;
+            var arg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith(option, StringComparison.OrdinalIgnoreCase));
+            return arg != null && float.TryParse(arg.Substring(option.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out wanted) && wanted >= 1 && wanted <= 4
+                ? wanted : ScreenScale;
+        }
+
         static Font Pick(float size, FontStyle style, params string[] names)
         {
+            size *= Scale / ScreenScale; // Windows already sizes fonts for the screen
             foreach (var name in names)
             {
                 using (var probe = new Font(name, size, style))
@@ -317,14 +339,6 @@ namespace BrainTumbler
             GlyphOpen = "\uE8A7", GlyphCompleted = "\uE930", GlyphWarning = "\uE7BA", GlyphError = "\uEA39",
             GlyphSync = "\uE895", GlyphGlobe = "\uE774", GlyphPeople = "\uE716", GlyphCopy = "\uE8C8",
             GlyphSparkle = "\uE734", GlyphSliders = "\uE9E9", GlyphDownload = "\uE896";
-
-        public static readonly float Scale = GetScale();
-
-        static float GetScale()
-        {
-            using (var g = Graphics.FromHwnd(IntPtr.Zero))
-                return g.DpiX / 96f;
-        }
 
         public static int Unscaled(int px) { return (int)Math.Ceiling(px / Scale); }
         public static int S(float v) { return (int)Math.Round(v * Scale); }
@@ -1309,11 +1323,24 @@ namespace BrainTumbler
 
         public Severity Severity { get { return severity; } set { severity = value; Invalidate(); } }
 
+        // Where the text goes: after the icon, and before any buttons
+        public Rectangle TextBounds
+        {
+            get
+            {
+                int left = Theme.S(46), top = Theme.S(14), right = Width - Theme.S(10);
+                foreach (Control button in Controls) right = Math.Min(right, button.Left - Theme.S(12));
+                return new Rectangle(left, top, Math.Max(10, right - left), Height - 2 * top);
+            }
+        }
+
+        // Makes the box high enough for its text
         public int Fit()
         {
-            int tw = Width - Theme.S(56);
-            var sz = TextRenderer.MeasureText(Text, Font, new Size(Math.Max(10, tw), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-            Height = Math.Max(Theme.S(48), sz.Height + Theme.S(28));
+            var room = TextBounds;
+            var sz = TextRenderer.MeasureText(Text, Font, new Size(room.Width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            Height = Math.Max(Theme.S(48), sz.Height + 2 * room.Top);
+            foreach (Control button in Controls) button.Top = (Height - button.Height) / 2;
             return Height;
         }
 
@@ -1331,8 +1358,7 @@ namespace BrainTumbler
             }
             Theme.Surface(g, ClientRectangle, Theme.ControlRadius, back, Theme.CardStroke);
             Theme.Glyph(g, glyph, Theme.Icon16, new Rectangle(Theme.S(16), Theme.S(14), Theme.S(18), Theme.S(20)), icon);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.S(46), Theme.S(14), Width - Theme.S(56), Height - Theme.S(20)),
-                Theme.Text, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, Text, Font, TextBounds, Theme.Text, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
     }
 
