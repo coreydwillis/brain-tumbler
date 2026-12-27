@@ -103,6 +103,10 @@ press "Host a Game" "Cut Content tab" "Play Level"
 has "setting PSY_TWEAKS=cut_level_actionland," "Play Level starts the level"
 has "save kept out" "A leftover level can't save"
 
+press "Host a Game" "Cut Content tab" "Visit"
+has "setting PSY_TWEAKS=cut_level_museum_doors," "Visit starts the museum"
+has "save kept out" "The museum can't save"
+
 press "Multiplayer"
 has "folder .*/Psychonauts.app/Contents$" "Multiplayer starts in the game's data folder"
 has "library .*libbraintumbler.dylib" "Multiplayer loads the mod"

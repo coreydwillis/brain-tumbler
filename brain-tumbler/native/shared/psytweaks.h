@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include "museum_lua.h"
 #include "tweaks_lua.h"
 
 typedef struct PsyLua {
@@ -78,6 +79,7 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         if (g_psy_saves_blocked) strcat(set, " PsyLauncherSavesBlocked = 1");
         rc = lua->dostring(L, set);
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
+        if (rc == 0 && strstr(g_psy_tweaks, ",cut_level_museum")) rc = lua->dostring(L, PSY_MUSEUM_LUA);
     }
     if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
     lua->settop(L, top);
