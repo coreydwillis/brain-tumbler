@@ -27,6 +27,13 @@ static char g_psy_tweaks[512] = "";
 /* Set by a library once the game can't write saves. A leftover level doesn't start without it. */
 static int g_psy_saves_blocked = 0;
 
+/* Set by the library. It writes what happened to the log, and lets the game write saves again when
+ * saving is 1. */
+static void (*g_psy_level_changed)(const char *what, int saving) = NULL;
+
+/* 1 once the player has been in the level that they started. */
+static int g_psy_level_reached = 0;
+
 /* Copies a "name,name" list. Only lowercase letters, digits, '_' and ',' are kept, so the
  * value can't close the Lua string that it is placed in. */
 static void psytweaks_configure(const char *list) {
@@ -57,6 +64,32 @@ static int psytweaks_cut_level(void) {
     return strstr(g_psy_tweaks, ",cut_level_") != NULL;
 }
 
+/* Takes the leftover level out of the list, so that the start menu works as usual. */
+static void psytweaks_leave_level(void) {
+    int reached = g_psy_level_reached;
+    char *from;
+    while ((from = strstr(g_psy_tweaks, ",cut_level_")) != NULL) {
+        char *to = strchr(from + 1, ',');
+        if (!to) to = from + strlen(from);
+        memmove(from, to, strlen(to) + 1);
+    }
+    if (strcmp(g_psy_tweaks, ",") == 0) g_psy_tweaks[0] = '\0';
+    g_psy_level_reached = 0;
+    g_psy_saves_blocked = 0;
+    if (g_psy_level_changed) {
+        g_psy_level_changed(reached ? "back in the start menu, so saving is on again"
+                                    : "the level didn't load, so saving is on again in the start menu", 1);
+    }
+}
+
+static int psytweaks_has(const PsyLua *lua, void *L, const char *name) {
+    int top = lua->gettop(L), found;
+    lua->getglobal(L, name);
+    found = lua->type(L, -1) != PSY_LUA_TNIL;
+    lua->settop(L, top);
+    return found;
+}
+
 /* Returns 1 after running the tick, 0 when there was nothing to do yet, and -1 when the
  * script did not load. */
 static int psytweaks_run(const PsyLua *lua, void *L) {
@@ -64,25 +97,30 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (!lua->gettop || !lua->settop || !lua->getglobal || !lua->type || !lua->dostring || !L) return 0;
 
     top = lua->gettop(L);
-    lua->getglobal(L, "Global");
-    ready = lua->type(L, -1) != PSY_LUA_TNIL;
-    lua->getglobal(L, "PsyLauncherTick");
-    loaded = lua->type(L, -1) != PSY_LUA_TNIL;
-    lua->settop(L, top);
+    ready = psytweaks_has(lua, L, "Global");
+    loaded = psytweaks_has(lua, L, "PsyLauncherTick");
     if (!ready) return 0;
 
     if (!loaded) {
-        char set[sizeof(g_psy_tweaks) + 64];
+        char set[sizeof(g_psy_tweaks) + 96];
         strcpy(set, "PsyLauncherTweaks = \"");
         strcat(set, g_psy_tweaks);
         strcat(set, "\"");
         if (g_psy_saves_blocked) strcat(set, " PsyLauncherSavesBlocked = 1");
+        if (g_psy_level_reached) strcat(set, " PsyLauncherReached = 1");
         rc = lua->dostring(L, set);
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
         if (rc == 0 && strstr(g_psy_tweaks, ",cut_level_museum")) rc = lua->dostring(L, PSY_MUSEUM_LUA);
     }
     if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
     lua->settop(L, top);
+    if (rc == 0 && psytweaks_cut_level()) {
+        if (!g_psy_level_reached && psytweaks_has(lua, L, "PsyLauncherReached")) {
+            g_psy_level_reached = 1;
+            if (g_psy_level_changed) g_psy_level_changed("the level started", 0);
+        }
+        if (psytweaks_has(lua, L, "PsyLauncherLeft")) psytweaks_leave_level();
+    }
     return rc == 0 ? 1 : -1;
 }
 
