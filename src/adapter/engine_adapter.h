@@ -35,6 +35,8 @@ public:
 
     // Local player inspection & control
     virtual std::string get_current_level_code() const = 0;
+    // The level the game is about to load, while it leaves the current one. Empty the rest of the time.
+    virtual std::string get_next_level_code() const { return {}; }
     virtual PlayerState read_local_player_state() const = 0;
 
     // Remote puppet management (only active when remote player shares local level_code).

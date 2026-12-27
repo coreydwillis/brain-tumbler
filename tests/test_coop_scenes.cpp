@@ -35,7 +35,7 @@ using namespace psycoop;
 namespace {
 
 struct Game final : EngineAdapter {
-    std::string level = "STMU";
+    std::string level = "STMU", next_level;
     std::vector<std::string> log; // what the game was asked to do, in order
     std::function<void()> movie;
     bool in_scene = false;
@@ -50,6 +50,7 @@ struct Game final : EngineAdapter {
     void show_hud_message(const std::string& text) override { hud.push_back(text); }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
+    std::string get_next_level_code() const override { return next_level; }
     PlayerState read_local_player_state() const override { return state; }
     SavedProgression earned{}, applied{};
     std::vector<std::string> remote_items, remote_collectibles;
@@ -65,6 +66,10 @@ struct Game final : EngineAdapter {
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression& p) override { applied = p; }
     void teleport_beside(const Vec3&, float, bool taken) override { teleports += taken ? 1 : 100; }
+    bool said(const std::string& part) const {
+        for (const auto& m : hud) if (m.find(part) != std::string::npos) return true;
+        return false;
+    }
     bool execute_game_lua(const std::string& code) override {
         if (code == "__psycoop_cutscene_character = 1") show_character = true;
         if (code.find("then __psycoop_set_places(") != std::string::npos) places = code.substr(code.rfind('('));
@@ -482,6 +487,74 @@ void check_destinations(std::size_t first) {
 void test_campaign_destinations() {
     // Simulated time runs faster than the real-time per-peer level change budget.
     for (std::size_t i = 0; i < WorldRegistry::builtins().size(); i += 8) check_destinations(i);
+}
+
+// The host's own load can take a while. The others see where it's going before that (#330).
+void test_host_going_ahead() {
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 4);
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAKC");
+    const auto loading = [&](int ticks) {   // the host's game draws nothing
+        for (int i = 0; i < ticks; ++i) {
+            host.net.tick_without_game(0.04f);
+            run({&guest}, 1);
+        }
+    };
+    guest.game.hud.clear();
+    host.game.next_level = "BBA1";
+    run({&host}, 1);                        // the last frame before the load
+    loading(100);
+    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("once they're there") && guest.game.hud.size() == 1);
+    REQUIRE(guest.game.level == "CAKC");    // the story's order stays the host's
+    guest.game.in_scene = true;
+    loading(50);
+    REQUIRE(guest.game.said("after this scene") && guest.game.hud.size() == 2);
+    guest.game.in_scene = false;
+    host.game.level = "BBA1", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "BBA1" && host.net.session().global_sync_table().get("nextLevel") == SyncValue{std::string()});
+
+    // A guest who gets there first waits for the host. Before, it was sent back to the level the host was leaving.
+    guest.game.log.clear();
+    host.game.next_level = "CAMA";
+    run({&host}, 1);
+    guest.game.level = "CAMA";
+    loading(100);
+    REQUIRE(guest.game.level == "CAMA" && guest.game.log.empty());
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA" && guest.game.log.empty());
+
+    // The host arrived during the guest's scene
+    guest.game.hud.clear();
+    guest.game.in_scene = true;
+    host.game.level = "CAJA";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.said("Raz is in ") && guest.game.said("after this scene") && guest.game.level == "CAMA");
+    guest.game.in_scene = false;
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAJA");
+
+    // The game ignored the load, so the host stays, and the guest comes back to it
+    host.game.next_level = "MMI1";
+    run({&host, &guest}, 5);
+    guest.game.level = "MMI1";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "MMI1");
+    run({&host, &guest}, 60, 0.2f);
+    REQUIRE(guest.game.level == "CAJA");
+
+    // The game calls a night level by its day name. Leaving one must not turn it into the day level for the others.
+    host.net.broadcast_warp("CAMA_NIGHT", &host.game);
+    host.game.level = "CAMA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAMA_NIGHT");
+    host.game.next_level = "BBA1";
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAMA_NIGHT" && guest.game.level == "CAMA_NIGHT");
 }
 
 void test_independent_travel() {
@@ -1180,6 +1253,7 @@ int main() {
     test_without_skip_intro();
     test_campaign_party();
     test_campaign_destinations();
+    test_host_going_ahead();
     test_independent_travel();
     test_scene_and_teleports();
     test_many_story_changes();
