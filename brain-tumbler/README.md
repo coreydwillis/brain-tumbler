@@ -111,7 +111,7 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 
 ## Recomp (Preview for Apple Silicon and Linux)
 
-Recomp builds a native version of the game on your own computer, from your own Windows Steam or GOG copy. It's for single player. It has no sound yet, and it skips videos.
+Recomp builds a native version of the game on your own computer, from your own Windows Steam or GOG copy. It's for single player. Version 2.1.3 has no sound in it, and it skips videos.
 
 To use it, open **Settings > Launch** and change **Runtime Engine**:
 - **Apple Silicon Macs (M1 and newer):** **Native macOS App** starts your installed `Psychonauts.app`. **Apple Silicon Recomp (Metal)** builds and starts a native `arm64` version.

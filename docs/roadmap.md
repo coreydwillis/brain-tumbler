@@ -8,7 +8,7 @@
 - **100 characters** on Windows, Linux and macOS, with portraits, animations and voice lines from the player's own game files.
 - **Always-on lobbies** with mode rotation and player voting. See the [Host Admin Guide](server-admin-guide.md).
 - **Straight into the game:** **Multiplayer** starts the game on its own [multiplayer menu](in-game-menu.md), where players host, join, pick a character and set their options.
-- **Recomp in single player,** as a [preview](../brain-tumbler/README.md#recomp-preview-for-apple-silicon-and-linux) on Apple Silicon and Linux. It has no sound yet, and it skips videos.
+- **Recomp in single player,** as a [preview](../brain-tumbler/README.md#recomp-preview-for-apple-silicon-and-linux) on Apple Silicon and Linux. Version 2.1.3 has no sound in it, and it skips videos.
 - **Lua mods,** which can add their own game modes. See the [Modding API](modding-api.md).
 
 What changed in each version is on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases).
@@ -28,7 +28,7 @@ The GOG Mac build is Intel-only and hasn't been updated in years. It runs native
 ## Next
 
 - **[Issue 192](https://github.com/coreydwillis/brain-tumbler/issues/192): multiplayer in Recomp.** Load multiplayer into the recomp build, and pass on the launcher's settings. The adapter in `src/adapter/decomp_engine_adapter.h` and its tests exist, but nothing uses them yet.
-- **[Issue 198](https://github.com/coreydwillis/brain-tumbler/issues/198): finish Recomp.** Add sound, and the rest of the display and graphics settings.
+- **[Issue 198](https://github.com/coreydwillis/brain-tumbler/issues/198): finish Recomp.** Get sound working on every system, and add the rest of the display and graphics settings.
 - **[Issue 147](https://github.com/coreydwillis/brain-tumbler/issues/147): play on every build.** Steam, GOG and recomp builds on all three systems.
 - **[Issue 148](https://github.com/coreydwillis/brain-tumbler/issues/148): starters and updates for each build.** Find the builds a player has, start the right one, and install the update files for it.
 
