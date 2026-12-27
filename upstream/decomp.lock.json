@@ -8,7 +8,7 @@
     },
     {
       "repo": "coreydwillis/psychonauts-decomp",
-      "branch": "recomp",
+      "branch": "main",
       "pinned_sha": "f260343666668283ccb63cb636b5212f55a33d69",
       "last_checked_utc": "2026-12-27T15:59:05Z",
       "sync_recomp_pins": true

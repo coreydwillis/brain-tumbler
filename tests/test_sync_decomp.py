@@ -56,7 +56,7 @@ class SyncDecompPinTests(unittest.TestCase):
             "repos": [
                 {
                     "repo": "coreydwillis/psychonauts-decomp",
-                    "branch": "recomp",
+                    "branch": "main",
                     "pinned_sha": "a" * 40,
                     "sync_recomp_pins": True,
                 }
