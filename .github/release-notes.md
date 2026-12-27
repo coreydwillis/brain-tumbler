@@ -1,13 +1,49 @@
-This release updates the Linux and macOS Recomp builds to the latest `psychonauts-decomp` `recomp` branch with SDL3 gamepad support, rumble, background shader compilation, and launcher display and texture filtering hooks.
+This version keeps co-op players together through the story, plays leftover levels from your own PS2 disc, and fixes starting GOG copies on Windows. These notes cover everything since 2.0.3.
 
-You need your own copy of Psychonauts from GOG or Steam.
+**Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-## What's new
+**2.0.3 and older can't join these multiplayer games**, and this version can't join theirs. Everyone in a game should use the same version.
 
-- **Updated Linux and macOS Recomp builds (#276).** Moved all launcher and CI pins from old pre-fork commits to the latest `coreydwillis/psychonauts-decomp` `recomp` branch (`52dd4253`), bringing async background shader and pipeline compilation plus prewarming in the SDL3 Metal and Vulkan renderer.
-- **SDL3 gamepad and rumble support on Recomp (#198).** Wired `SDL_Gamepad` events and `SDL_RumbleGamepad` into the Recomp runtime's `XInputGetState` and `XInputSetState` shims.
-- **Recomp display and texture filtering hooks (#198).** The Recomp runtime now honors Brain Tumbler's Fullscreen (`PSY_RECOMP_FULLSCREEN`), VSync (`PSY_RECOMP_VSYNC`), Anisotropic Filtering (`PSY_GFX_AF`), Trilinear Filtering (`PSY_GFX_TRILINEAR`), and Texture Sharpness (`PSY_GFX_MIP_BIAS`) settings.
-- **Automated Recomp pin tracking (#276).** Updated `scripts/sync_decomp.py` and the weekly watcher to track `coreydwillis/psychonauts-decomp` on `recomp` and keep all Linux and macOS launcher pins in sync when `recomp/` changes.
+This is a test version, and most of it hasn't been tried in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+
+## What's new since 2.0.3
+
+### Multiplayer
+
+- **Co-op story.** A new story starts with the opening movie and the Kids' Cabins. The host leads the way between areas, and the others follow once their own scenes end. To explore separately, choose Free-Roam Hangout.
+- **Your character in cutscenes.** Turn on **Profile > My Character in Cutscenes** to see your own character in scenes played live. Movies stay as they were. It's off at first.
+- **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
+- **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
+- **Green rings** no longer stay under other players.
+- **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
+- **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
+
+### Launcher
+
+- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
+- **Game preferences on Windows.** Brain Tumbler no longer changes the game's `savegameprefs.ini`.
+- **Field of view.** The recommended setting is now 90 degrees, down from 115.
+- **Shorter Settings menu.**
+- **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
+- **Windows updates** remove files the new version no longer has.
+- **Recomp on Linux and Mac.** The newer engine adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
+
+### Name and downloads
+
+- **One name everywhere.** Files, folders, settings and invite links now say Brain Tumbler. Invite links start with `braintumbler://`.
+- **Check your download.** Every file has a GitHub attestation that shows it was built by this project. [How to check it](https://coreydwillis.github.io/brain-tumbler/docs/code-signing.html).
+
+## Moving from 2.0.3 or older
+
+Don't update from inside the old app. Do this instead:
+
+- **Windows:** uninstall Brain Tumbler, then run the new Setup.
+- **Flatpak:** run `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher`, then install the new one as shown below.
+- **Mac:** replace the app in Applications.
+- **Ubuntu, Debian, Mint and Arch:** install the new package. It replaces the old one.
+
+Set your options again after that. Single-player saves belong to the game and stay where they are. Co-op stories have to be moved by hand: [how to keep them](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html#two-copies-of-brain-tumbler-or-settings-that-are-gone).
 
 ## Install
 
@@ -19,6 +55,31 @@ You need your own copy of Psychonauts from GOG or Steam.
 | Ubuntu, Debian, Mint | `Brain_Tumbler_..._Linux_amd64.deb` |
 | Arch | `brain-tumbler-...-x86_64.pkg.tar.zst` |
 
+On Flatpak systems, use the Linux page instead of the `.flatpak` file here. The file only gets updates once a version is official. The page can take a few minutes to show a new version.
+
 The Windows files aren't signed yet, so your browser or Windows may warn about them. [What to do about it](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html#your-browser-or-windows-warns-about-the-download).
+
+The `brain-tumbler-multiplayer-*.tar.gz` files are only for starting multiplayer from a terminal.
+
+## What was tested
+
+All 11 leftover levels loaded in the real game on Windows with the GOG version, and no save file changed. They weren't played through. Early Lungfishopolis Arena crashed once in 28 starts, and the cause isn't known.
+
+GitHub's machines test the rest without the game. They install and open the app, and run multiplayer against a stand-in for the game.
+
+## Not tried
+
+No test in the real game has been recorded for these:
+
+- A co-op story with two players: following the host, puzzles, bosses, saving and the ending
+- My Character in Cutscenes, and other players without the green rings
+- Opening multiplayer on a new install, and the Mac menu fix
+- The GOG fix on Windows
+- Leftover levels on Linux, Mac or Steam
+- Controllers, rumble and graphics settings with Recomp
+- Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
+- Installing or updating in Bazaar
+- The Party Playlist with real players
+- Several computers behind one internet connection in the same room
 
 If something goes wrong, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).
