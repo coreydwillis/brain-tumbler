@@ -27,7 +27,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Shorter Settings menu.**
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
 - **Windows updates** remove files the new version no longer has.
-- **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
+- **Recomp on Linux and Mac.** The newer engine has sound (music, voices and effects, without reverb) and plays the game's movies. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
 
 ### Name and downloads
 
@@ -77,7 +77,7 @@ No test in the real game has been recorded for these:
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam
 - Controllers, rumble and graphics settings with Recomp
-- Recomp's sound on a Mac, or from an installed Linux package
+- Recomp's sound and movies on a Mac, or from an installed Linux package
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
 - The Party Playlist with real players

@@ -120,7 +120,7 @@ To use it, open **Settings > Launch** and change **Runtime Engine**:
 **Requirements and local folders:**
 - On a Mac, building needs the Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
 - On Linux, building needs a compiler and a few libraries, plus `innoextract` and `unar` for a GOG installer. The Flatpak has them all. With the .deb or Arch package, the launcher gives you the command that installs what's missing. It finds a GOG installer in Downloads by itself. To pick one, choose `setup_psychonauts_*.exe` and keep its `.bin` files beside it.
-- Sound needs `isactwin.dll` and `AudioDrv.dll` beside `Psychonauts.exe`, where Steam and GOG put them. Without them the game runs silently. There's no reverb, and movies are skipped.
+- Sound needs `isactwin.dll` and `AudioDrv.dll` beside `Psychonauts.exe`, where Steam and GOG put them. Without them the game runs silently. There's no reverb.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
 - **Build Apple Silicon Version** (Mac) and **Build Linux Recomp** (Linux) fetch the pinned `coreydwillis/psychonauts-decomp` revision and compile it on your computer:
 
