@@ -1358,6 +1358,9 @@ void test_boss_rush_options(Lobby& lobby) {
     host.session().player_sync_table(2).set("isDowned", true);
     gm.tick(host, 0.1f);
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "NO ONE");
+    REQUIRE(build_mode_hud_panel(host, gm).center_alert.find("RUN OVER: 0 OF ") == 0);
+    host.session().global_sync_table().set("winner", std::string("TEAM (1:00)"));
+    REQUIRE(build_mode_hud_panel(host, gm).center_alert == "BOSS RUSH CLEARED! TEAM (1:00)");
     host.session().player_sync_table(2).set("isDowned", false);
     gm.set_mode(host, GameMode::Coop);
     std::filesystem::remove_all(file.parent_path());

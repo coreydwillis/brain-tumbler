@@ -37,8 +37,10 @@ struct Game final : EngineAdapter {
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
     std::vector<WorldEvent> events;
+    std::vector<std::string> hud;
 
     bool initialize() override { return true; }
+    void show_hud_message(const std::string& text) override { hud.push_back(text); }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
     PlayerState read_local_player_state() const override { return state; }
@@ -412,6 +414,44 @@ void test_campaign_party() {
     std::filesystem::remove_all(dir);
 }
 
+// Story changes reach everyone however many come at once, and old ones aren't announced as news.
+void test_many_story_changes() {
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 4);
+    for (int i = 0; i < 40; ++i) host.net.publish_world_event({WorldEventKind::GoalActivate, "", "OldGoal" + std::to_string(i), ""});
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 80);
+    const auto told = [&](const std::string& text) {
+        int n = 0;
+        for (const auto& line : guest.game.hud) n += line.find(text) != std::string::npos;
+        return n;
+    };
+    REQUIRE(guest.net.world_event_count() == 40 && told("Objective") == 0 && told("Caught up") == 1);
+    host.net.publish_world_event({WorldEventKind::GoalActivate, "", "BoydsMind_02", ""});
+    run({&host, &guest}, 20);
+    REQUIRE(told("Objective: Boyds Mind 02") == 1);
+
+    for (int i = 0; i < 100; ++i) {
+        guest.game.events.push_back({WorldEventKind::SavedVar, "CA", "bFlag" + std::to_string(i), "1", true});
+    }
+    for (int i = 0; i < 1500 && host.net.world_event_count() < 141; ++i) {
+        run({&host, &guest}, 1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10)); // the limit goes by the real clock
+    }
+    REQUIRE(host.net.world_event_count() == 141);
+
+    // With no room left, broken objects make way for the story
+    for (std::size_t i = 0; i < CoopSaveStore::kMaxWorldEvents; ++i) {
+        host.net.publish_world_event({WorldEventKind::EntityDestroy, "CAKC", "Crate" + std::to_string(i), ""});
+    }
+    REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bNew", "1", true}));
+    REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    guest.net.stop();
+    host.net.stop();
+}
+
 // Exercise the network handoff for every registered map, including night variants.
 // The stand-in checks level requests, not puzzles or the actual game assets.
 void check_destinations(std::size_t first) {
@@ -631,6 +671,7 @@ int main() {
     test_campaign_destinations();
     test_independent_travel();
     test_scene_and_teleports();
+    test_many_story_changes();
     test_scripts();
     std::puts("test_coop_scenes passed");
 }

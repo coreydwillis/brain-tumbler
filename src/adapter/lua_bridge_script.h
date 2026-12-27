@@ -199,7 +199,7 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
             mode_suffix = " | BOSS " + std::to_string(bstage) + "/" + std::to_string(btot) +
                           " " + format_mmss(read_sync_int(gst, "timer"));
         } else if (rs == RoundState::Ended) {
-            mode_suffix = " | BOSS:CLEAR!";
+            mode_suffix = read_sync_str(gst, "winner").rfind("TEAM", 0) == 0 ? " | BOSS:CLEAR!" : " | BOSS:OVER";
         } else {
             mode_suffix = " | BOSS RUSH:WAIT";
         }
@@ -748,11 +748,17 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
     if (net.is_reconnecting_to_host()) {
         panel.visible = true;
         panel.accent = ModeHudAccent::Red;
-        panel.title = "HOST CONNECTION LOST";
         const int secs = static_cast<int>(net.host_reconnect_seconds_left() + 0.9f);
-        panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s BEFORE MAIN MENU)";
-        panel.center_alert = "HOST DISCONNECTED - RECONNECTING (" + std::to_string(secs) + "s)";
-        panel.progress_fraction = std::max(0.0f, std::min(1.0f, net.host_reconnect_seconds_left() / 8.0f));
+        if (const std::string next = net.next_host_name(); !next.empty()) {
+            panel.title = "THE HOST LEFT";
+            panel.subtitle = "JOINING " + next + ", WHO'S HOSTING NOW (" + std::to_string(secs) + "s LEFT)";
+            panel.center_alert = "JOINING " + next + " (" + std::to_string(secs) + "s)";
+        } else {
+            panel.title = "HOST CONNECTION LOST";
+            panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s LEFT)";
+            panel.center_alert = "HOST DISCONNECTED - RECONNECTING (" + std::to_string(secs) + "s)";
+        }
+        panel.progress_fraction = std::max(0.0f, std::min(1.0f, net.host_reconnect_seconds_left() / net.host_reconnect_limit_sec()));
         panel.progress_label = "RETRY " + std::to_string(secs) + "s";
         return panel;
     }
@@ -1115,10 +1121,19 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 panel.progress_label = "CLEARED " + std::to_string(std::max<std::int64_t>(0, stage - 1)) + "/" + std::to_string(total_stages);
             }
         } else {
-            panel.accent = ModeHudAccent::Gold;
-            panel.subtitle = "GAUNTLET CLEARED!  |  RESET IN " + std::to_string(timer) + "s";
-            panel.role_banner = "VICTORY: " + (winner.empty() ? "TEAM" : winner);
-            panel.center_alert = "BOSS RUSH CLEARED! " + (winner.empty() ? "" : winner);
+            const std::string reset = "  |  RESET IN " + std::to_string(timer) + "s";
+            if (winner.rfind("TEAM", 0) == 0) {
+                panel.accent = ModeHudAccent::Gold;
+                panel.subtitle = "GAUNTLET CLEARED!" + reset;
+                panel.role_banner = "VICTORY: " + winner;
+                panel.center_alert = "BOSS RUSH CLEARED! " + winner;
+            } else {
+                panel.accent = ModeHudAccent::Red;
+                panel.subtitle = "RUN OVER" + reset;
+                panel.role_banner = stage_name.empty() ? "NO WIN THIS TIME" : "ENDED AT " + stage_name;
+                panel.center_alert = "RUN OVER: " + std::to_string(read_sync_int(gst, "bossesBeaten")) + " OF " +
+                                     std::to_string(total_stages) + (total_stages == 1 ? " BOSS" : " BOSSES");
+            }
         }
         const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
         for (std::size_t k = 0; k < limit; ++k) {
