@@ -1,47 +1,81 @@
 name: CI Build
 
+# The quick tests run on every push to a pull request. The builds run when it's opened ready or marked
+# Ready for review, or when someone adds the "build" label, and not when something is pushed.
+# See docs/developer-guide.md#when-the-builds-run.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+# A push or a new build of a pull request cancels the run it replaces. Other labels don't, and runs on main always finish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ (github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name != 'build')) && github.run_id || github.event.pull_request.number }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A merge to main with exactly the files a pull request already passed with has
-  # nothing new to test. Anything else, like a direct push, gets the full build.
-  already-tested:
+  plan:
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: read
       pull-requests: read
     outputs:
-      skip: ${{ steps.compare.outputs.skip }}
+      mode: ${{ steps.plan.outputs.mode }}
+      checks: ${{ steps.plan.outputs.checks }}
+      linux: ${{ steps.plan.outputs.linux }}
+      windows: ${{ steps.plan.outputs.windows }}
+      macos: ${{ steps.plan.outputs.macos }}
+      flatpak: ${{ steps.plan.outputs.flatpak }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+      # A merge to main with exactly the files a pull request already passed with has
+      # nothing new to test. Anything else, like a direct push, gets the full build.
       - name: Compare with the merged pull request
         id: compare
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/already_tested.sh build.yml
+      - name: Decide what to run
+        id: plan
+        env:
+          TESTED: ${{ steps.compare.outputs.skip }}
+        run: python3 scripts/plan_checks.py
 
-  build-core-linux:
-    needs: already-tested
-    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+  # Takes the label off again, so adding it starts another build. A pull request from a fork
+  # isn't allowed to, so take it off by hand there.
+  take-label-off:
+    if: github.event.action == 'labeled' && github.event.label.name == 'build'
     runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/build" --silent || true
+
+  linux-core:
+    needs: plan
+    if: needs.plan.outputs.mode != 'none' && needs.plan.outputs.linux == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CTEST_PARALLEL_LEVEL: 4
     steps:
       - uses: actions/checkout@v7
+      - name: Reuse what main compiled
+        uses: ./.github/actions/ccache
+        with:
+          name: linux64
       - name: Configure CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build core library and tests
@@ -54,13 +88,18 @@ jobs:
           name: psynet-linux-server
           path: build/brain_tumbler_relay
 
-  build-linux-preload-x86:
-    needs: already-tested
-    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
+  linux-packages:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' && needs.plan.outputs.linux == 'true'
     runs-on: ubuntu-24.04
+    env:
+      CTEST_PARALLEL_LEVEL: 4
     steps:
       - uses: actions/checkout@v7
+      - name: Reuse what main compiled
+        uses: ./.github/actions/ccache
+        with:
+          name: linux32
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
       - name: Give this build its own version
@@ -129,50 +168,44 @@ jobs:
             *.pkg.tar.zst
           if-no-files-found: error
 
-  build-win32:
-    needs: already-tested
-    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build dinput8.dll, the relay and the tests
-        run: |
-          cmake -B build -A Win32
-          cmake --build build --config Release --parallel
-      - name: Run the C++ tests
-        run: ctest --test-dir build -C Release --output-on-failure --timeout 120 -j 4
-      - name: Check the Discord connection against a stand-in for Discord
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem build -Recurse -Filter test_discord_presence.exe | Select-Object -First 1
-          $out = & $exe.FullName
-          $out
-          if ($LASTEXITCODE -ne 0 -or ($out -match "skipped")) { throw "The live Discord check didn't run" }
-      - name: Build BrainTumblerMultiplayer.exe (the starter)
-        shell: pwsh
-        run: |
-          ./platforms/windows/build.ps1 -BuildDir "$env:GITHUB_WORKSPACE\build"
-          foreach ($req in "BrainTumblerMultiplayer.exe", "dinput8.dll", "brain_tumbler_relay.exe", "mods\character-select\main.lua") {
-            if (-not (Test-Path (Join-Path "$env:GITHUB_WORKSPACE\platforms\windows\out\obj\stage" $req))) { throw "Missing file: $req" }
-          }
+  launcher:
+    needs: plan
+    if: needs.plan.outputs.mode != 'none'
+    uses: ./.github/workflows/launcher.yml
+    with:
+      linux: ${{ needs.plan.outputs.mode == 'full' && needs.plan.outputs.linux == 'true' }}
+      windows: ${{ needs.plan.outputs.mode == 'full' && needs.plan.outputs.windows == 'true' }}
+      macos: ${{ needs.plan.outputs.mode == 'full' && needs.plan.outputs.macos == 'true' }}
+      flatpak: ${{ needs.plan.outputs.mode == 'full' && needs.plan.outputs.flatpak == 'true' }}
 
-  build-macos-x86_64:
-    needs: already-tested
-    # Written so the build still runs if already-tested fails: GitHub counts a skipped required check as passed.
-    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
-    runs-on: macos-latest
+  # Reports the checks that main requires, once every build that the change needs has passed. GitHub counts a
+  # skipped required check as passed, so this always runs, and its names exist only when the builds weren't held.
+  report:
+    name: ${{ matrix.check }}
+    needs: [plan, linux-core, linux-packages, launcher]
+    if: always()
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.checks || '["Planning the checks failed"]') }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Build native macOS BrainTumblerMultiplayer.app, libbraintumbler.dylib, and run CTest + Swift tests
+      - name: Check that everything this change needs has passed
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          LINUX: ${{ needs.plan.outputs.linux }}
+          PLAN: ${{ needs.plan.result }}
+          CORE: ${{ needs.linux-core.result }}
+          PACKAGES: ${{ needs.linux-packages.result }}
+          LAUNCHER: ${{ needs.launcher.result }}
         run: |
-          chmod +x platforms/macos/build.sh
-          ./platforms/macos/build.sh
-      - name: Check the clipboard time limit
-        shell: bash
-        run: |
-          grep -qF "/usr/bin/perl -e 'alarm 1; exec @ARGV' /usr/bin/pbcopy" src/ui/clipboard.cpp
-          [ "$(printf hello | /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/cat)" = hello ]
-          start=$SECONDS
-          if /usr/bin/perl -e 'alarm 1; exec @ARGV' /bin/sleep 20; then exit 1; fi
-          [ $((SECONDS - start)) -lt 6 ]
+          echo "Mode: $MODE. Plan: $PLAN. Linux: $CORE and $PACKAGES. Launcher, Windows and Mac: $LAUNCHER."
+          [ "$PLAN" = success ]
+          if [ "$MODE" = none ] || [ "$MODE" = quick ]; then
+            echo "The builds didn't run. Mark the pull request Ready for review or add the build label to start them."
+            exit 0
+          fi
+          [ "$MODE" = full ]
+          [ "$LAUNCHER" = success ]
+          linux="$CORE $PACKAGES"
+          [ "$linux" = "success success" ] || { [ "$LINUX" = false ] && [ "$linux" = "skipped skipped" ]; }
