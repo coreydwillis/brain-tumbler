@@ -739,6 +739,38 @@
           "\"Cut Content\""
         ]
       ]
+    },
+    "museum": {
+      "linux": [
+        [
+          "brain_tumbler/ui/cut_content_page.py",
+          "Visit the Museum"
+        ],
+        [
+          "brain_tumbler/core/cut_content.py",
+          "museum_doors"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/CutContentTab.swift",
+          "Visit the Museum"
+        ],
+        [
+          "platforms/macos/Sources/CutContentTab.swift",
+          "museum_doors"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.CutContent.cs",
+          "Visit the Museum"
+        ],
+        [
+          "platforms/windows/launcher/CutContent.cs",
+          "museum_doors"
+        ]
+      ]
     }
   }
 }
