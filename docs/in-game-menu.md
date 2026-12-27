@@ -4,7 +4,7 @@ Host or join from Psychonauts' own main menu, the brain with four doors. **Multi
 
 ## Starting Multiplayer
 
-The multiplayer part of Brain Tumbler is a starter with no window of its own, apart from the setup window below. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
+The multiplayer part of Brain Tumbler is a starter with no window of its own, apart from the setup window below. It starts Psychonauts on the brain menu, with the settings you used last.
 
 Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the Brain Tumbler version you're running, the same one the launcher shows. **Options** shows the multiplayer part's version too.
 
@@ -34,8 +34,6 @@ To choose another copy later:
 
 Starting it with `--choose-game` does the same on every system.
 
-**This is an early version. The doors, the panels and joining have been tested outside the game only.**
-
 ## Doors
 
 From left to right:
@@ -54,13 +52,13 @@ From left to right:
   - **Who Can Join** and **Password** are here too, for all three.
 
   You can also host from [Brain Tumbler's Hosting tab](hosting-setups.md), which has the same settings.
-- In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), the save slot and story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
+- In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked), the save slot and story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
   - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
   - Picking **Free-Roam Hangout** makes the world peaceful: enemies don't attack, harmless animals can't be hurt, and bears, cougars and other dangerous animals leave you alone. Picking another mode puts back the rules you had before. To play Free-Roam differently, change those three in **Rules** after picking the mode; your choices are kept and used when the game starts.
-- **Rules**, in **Advanced**, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
+- **Rules**, in **Advanced**, has the rest of the match settings. Each mode shows only the rules it uses:
 
   | Group | Rules |
   | :--- | :--- |
@@ -160,7 +158,7 @@ The menu remembers your name, character, game mode, starting world, story cutsce
 | Linux | `$XDG_CONFIG_HOME/brain-tumbler-multiplayer`, or `~/.config/brain-tumbler-multiplayer` |
 | macOS | `~/Library/Application Support/BrainTumblerMultiplayer` |
 
-These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again. Its PsyNet server and LAN choice don't carry over.
+The password isn't saved. Delete the file to go back to the normal settings.
 
 ## Other Players in the Menu
 

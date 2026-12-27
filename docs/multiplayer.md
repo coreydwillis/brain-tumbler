@@ -4,7 +4,7 @@ Brain Tumbler adapts the core multiplayer model of `sm64coopdx` to *Psychonauts*
 
 ## Independent Levels
 Players are **not** tethered to the same map:
-- Each player's active level code (e.g., `CASA` for Whispering Rock, `MMI1` for Milkman Conspiracy, `BVES` for Black Velvetopia) is tracked in `gNetworkPlayers[]`.
+- Each player's active level code (e.g., `CAMA` for the Whispering Rock campgrounds, `MMI1` for Milkman Conspiracy, `BVES` for Black Velvetopia) is tracked in `gNetworkPlayers[]`.
 - Remote player puppets are spawned and updated at 30 Hz (smoothly interpolated on the client) **only** for peers currently in the same level as you.
 - When a peer leaves your level, their puppet is removed.
 

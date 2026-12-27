@@ -270,13 +270,14 @@ New installs start with these, and **Reset to Recommended** brings them back. **
 
 | Option | Recommended | Game default |
 | :--- | :--- | :--- |
-| Object detail | Ultra (3x) | 1x |
-| Draw distance | 3x | 1x |
-| Distance fog | 2x farther | 1x |
+| Object detail | Maximum (No Pop-In) | Default |
+| Draw distance | 4x | 1x |
+| Distance fog | 4x farther | Default |
 | Field of view | 90° | 104° |
 | Anisotropic filtering | 16x | Off |
 | Trilinear filtering, alpha-to-coverage | On | Off |
-| Character shadow resolution | 4x | 1x |
+| Anti-aliasing, MSAA (Windows, Linux) | 8x | Off |
+| Character shadow and blur resolution | 8x | 1x |
 | NPC shadow distance (Linux) | 4x | 1x |
 | Widescreen HUD fix (Linux) | On | Off |
 
@@ -351,7 +352,7 @@ Multiplayer is installed with the launcher and updated with it. Its files never 
 | macOS | `Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app` | `BrainTumblerMultiplayer.app` with `--game-dir <Psychonauts.app>` |
 | Linux | `share/brain-tumbler-multiplayer`, beside `share/brain-tumbler` | `brain-tumbler-multiplayer --game-dir <folder>` |
 
-It also opens `braintumbler://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.brain-tumbler.Multiplayer.desktop`. The `.deb` and Arch packages replace a separate Brain Tumbler package.
+It also opens `braintumbler://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.brain-tumbler.Multiplayer.desktop`. The `.deb` and Arch packages replace the separate PsyCoopDX package.
 
 **Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older multiplayer file in the game folder.
 

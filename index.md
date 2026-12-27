@@ -19,7 +19,7 @@ description: "Launcher and multiplayer for the original Psychonauts (2005) on Wi
   </div>
 </div>
 
-Versions marked **Pre-release** on the [downloads page]({{ site.releases_url }}) are newer, but less tested in the real game.
+Versions marked **Pre-release** on the [downloads page]({{ site.releases_url }}) are newer, but less tested in the real game. These pages describe the newest version, including test versions.
 
 ## Single Player
 
@@ -62,7 +62,7 @@ The [Code Signing Policy](docs/code-signing.md) says how releases are built, and
 
 The [In-Game Menu guide](docs/in-game-menu.md) covers every option.
 
-Everyone should be on the latest version. You don't need to forward any ports.
+Everyone in a game needs a matching version. You don't need to forward any ports.
 
 ## Handy Controls
 

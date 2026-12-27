@@ -19,7 +19,7 @@ When your room has a password, you choose whether invites carry it. **Invites In
 - **OFF** (normal): friends type the password, even with an invite.
 - **ON**: friends you invite join without typing it. **Join** disappears from your Discord profile, even for a public room, so only people you invite can use it. **Copy Invite** includes the password too. Anyone who gets the invite can join, so don't post it in public.
 
-The password is encoded in the invite, not encrypted. `/invite` in chat never includes it. If the password is too long for Discord's 128-byte limit, Discord invites leave it out and friends type it. Friends need Brain Tumbler, or BrainTumblerMultiplayer 1.9.6, to use an invite with a password in it.
+The password is encoded in the invite, not encrypted. `/invite` in chat never includes it. If the password is too long for Discord's 128-byte limit, Discord invites leave it out and friends type it. Friends need Brain Tumbler to use an invite with a password in it.
 
 ### Connection
 
@@ -43,7 +43,7 @@ A `braintumbler://` link or invite opened while the game runs does the same, ins
 
 Discord gets your room's normal invite (`braintumbler://server:port/ROOM#FINGERPRINT`, where the last part lets your friend's game check it reached you), never your own IP address. Your password is only in it if you turn on **Invites Include Password**. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
 
-To hide your game from Discord, turn off **Settings → Activity Privacy → Share your detected activities with others** in Discord, or set `discord_presence = false` in `brain-tumbler.ini`. To keep the status but drop the Join button, set `discord_invites = false`.
+To hide your game from Discord, turn off **Show My Game in Discord** in the game's **Options**. To keep the status but drop the Join button, turn off **Discord Invites** there.
 
 Discord invites need the Discord desktop app. The browser version of Discord can't see games. In Flatpak, the official Discord Flatpak and the native app both work.
 
