@@ -944,7 +944,7 @@ static void tick_from_macos_loop() {
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
-    g_autosave_guard.tick(mp_session_live || s.brain_menu.enabled(), [&s] { return s.adapter.get_current_level_code(); });
+    g_autosave_guard.tick(mp_session_live, [&s] { return s.adapter.get_current_level_code(); });
     s.adapter.set_no_pause_menu(mp_session_live);
     s.adapter.set_no_save(g_autosave_guard.kept());
     if (save_message_due(now)) g_hud().push_message(kSaveOffMessage);
@@ -1473,7 +1473,7 @@ static void psycoop_macos_on_unload() {
 }
 
 static bool keep_autosave(const char* path) {
-    return (g_mp_active.load(std::memory_order_relaxed) || g_autosave_guard.kept()) && is_autosave_path(path);
+    return g_autosave_guard.kept() && is_autosave_path(path);
 }
 
 } // namespace psycoop

@@ -31,7 +31,7 @@ The game's scripts play movies too, and each script runs on a stack of its own w
 
 On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the Launcher and Release workflows keep it for 90 days as `windows-symbols`.
 
-In multiplayer, the game can't save. `src/adapter/save_block.h` makes the game's own check before each save answer no, which also turns off **Journal > Save**. As a second guard, `src/core/autosave_path.h` and the launcher's `psysaves.h` and `psysaves_win.h` keep the files `SavedGame0` and `SavedGame6` from changing. The game writes those by itself. Both last until the player is back in the start menu, because a room's level goes on after the connection is lost.
+In a room, the game can't save. `src/adapter/save_block.h` makes the game's own check before each save answer no, which also turns off **Journal > Save**. As a second guard, `src/core/autosave_path.h` and the launcher's `psysaves.h` and `psysaves_win.h` keep the files `SavedGame0` and `SavedGame6` from changing. The game writes those by itself. Both last until the player is back in the start menu, because a room's level goes on after the connection is lost.
 
 **The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
 

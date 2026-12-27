@@ -1,6 +1,6 @@
 #pragma once
 
-// Turns the game's own saving off in multiplayer. Journal > Save would put the room's game in one of the player's
+// Turns the game's own saving off in a room. Journal > Save would put the room's game in one of the player's
 // single player slots, and Continue opens the newest save. The game asks ELoadSaveGame::CanSaveGameInSlot before
 // every save, by the player or by itself, and leaves everything as it is when the answer is no. So its code is
 // replaced with a jump to an answer that is always no, and put back in the start menu.
@@ -19,7 +19,7 @@
 namespace psycoop {
 
 inline constexpr char kSaveOffMessage[] =
-    "Save is off in multiplayer, so your single player saves stay as they are. A co-op story saves by itself.";
+    "Save is off in a room, so your single player saves stay as they are. A co-op story saves by itself.";
 inline constexpr char kSaveStillOnWarning[] =
     "[multiplayer] WARN: the game's save check wasn't found; Journal > Save still writes to single player slots";
 

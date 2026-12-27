@@ -550,7 +550,7 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
 }
 
 bool keep_autosave(const char* path) {
-    return (g_mp_active.load(std::memory_order_relaxed) || g_autosave_guard.kept()) && is_autosave_path(path);
+    return g_autosave_guard.kept() && is_autosave_path(path);
 }
 
 } // namespace
@@ -1307,7 +1307,7 @@ void tick_win32_game_frame() {
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
-    g_autosave_guard.tick(mp_session_live || s.brain_menu.enabled(), [&s] { return s.adapter.get_current_level_code(); });
+    g_autosave_guard.tick(mp_session_live, [&s] { return s.adapter.get_current_level_code(); });
     set_win_mp_no_pause_menu(mp_session_live);
     set_win_mp_no_save(g_autosave_guard.kept());
     if (save_message_due(std::chrono::steady_clock::now())) g_win_hud.push_message(kSaveOffMessage);
@@ -1528,9 +1528,17 @@ void set_win_mp_no_save(bool enable) {
                 if (const auto at = find_win32_save_check(img, nt->OptionalHeader.SizeOfImage)) s_check = img + *at;
             }
         }
-        if (!s_check) write_win_log(kSaveStillOnWarning);
     }
     s_block.set(enable, s_check, reinterpret_cast<const void*>(&win_can_save_in_slot), write_win_code);
+    static bool s_said = false;
+    if (enable && !s_block.blocked() && !s_said) {
+        s_said = true;
+        write_win_log(kSaveStillOnWarning);
+        if (!g_autosave_kept.load(std::memory_order_acquire)) {
+            write_win_log("[multiplayer] WARN: the game's file functions weren't found either; the autosave isn't protected");
+            g_win_hud.push_message("Multiplayer can't protect your autosave in this copy of the game. Save to a numbered slot before you play.", 30.0f);
+        }
+    }
 }
 
 void set_win_mp_no_pause_menu(bool enable) {

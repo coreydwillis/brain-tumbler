@@ -20,14 +20,14 @@ inline bool is_autosave_path(const char* path) {
     return false;
 }
 
-// Says for how long the autosaves are kept. A room's level goes on after the connection is lost, and the game would
-// still save it, so they're kept until the player is back in the start menu, where the game never saves.
+// Says for how long the autosaves are kept: from when a room opens until the player is back in the start menu, where the
+// game never saves. A room's level goes on after the connection is lost, and the game would still save it.
 class AutosaveGuard {
 public:
-    // Once a frame. `level` gives the current level's code, and is only asked after multiplayer has ended.
+    // Once a frame. `level` gives the current level's code, and is only asked after the room has ended.
     template <class Level>
-    void tick(bool multiplayer, Level&& level) {
-        if (multiplayer) {
+    void tick(bool in_room, Level&& level) {
+        if (in_room) {
             kept_.store(true, std::memory_order_relaxed);
         } else if (kept_.load(std::memory_order_relaxed) && level() == "STMU") {
             kept_.store(false, std::memory_order_relaxed);

@@ -1094,7 +1094,7 @@ static void init_from_config() {
 }
 
 static bool keep_autosave(const char* path) {
-    return (g_mp_active.load(std::memory_order_relaxed) || g_autosave_guard.kept()) && is_autosave_path(path);
+    return g_autosave_guard.kept() && is_autosave_path(path);
 }
 
 } // namespace psycoop
@@ -1159,8 +1159,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::log_tag().set(s.net.role());
     psycoop::g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
-    psycoop::g_autosave_guard.tick(mp_session_live || s.brain_menu.enabled(),
-                                   [&s] { return s.adapter.get_current_level_code(); });
+    psycoop::g_autosave_guard.tick(mp_session_live, [&s] { return s.adapter.get_current_level_code(); });
     psycoop::set_linux_mp_no_save(psycoop::g_autosave_guard.kept());
     if (psycoop::save_message_due(now)) psycoop::g_hud().push_message(psycoop::kSaveOffMessage);
     psycoop::set_linux_mp_no_pause_menu(mp_session_live);
