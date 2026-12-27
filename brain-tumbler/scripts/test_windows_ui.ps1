@@ -20,15 +20,21 @@ $source = @(Get-ChildItem (Join-Path $root "platforms/windows/common/*.cs"),
 $exe = Join-Path $OutputDirectory "LauncherTest.exe"
 & $csc /nologo /target:winexe /langversion:7.3 /warnaserror+ "/out:$exe" "/resource:$root/brain_tumbler/core/hosting-options.json,hosting-options.json" @refs @source $versionFile
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
-$p = Start-Process $exe -ArgumentList "--navigation-test" -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "Navigation test failed" }
-$captures = Join-Path $OutputDirectory "captures"
-foreach ($theme in "light", "dark") {
-    $p = Start-Process $exe -ArgumentList "/theme=$theme", "/snapshot=`"$captures`"" -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Snapshot failed: $theme" }
+# Every page, at each display scale that Windows offers: does the navigation work, and does all text fit?
+$problems = Join-Path $OutputDirectory "problems.txt"
+foreach ($scale in "1", "1.25", "1.5", "1.75", "2") {
+    $p = Start-Process $exe -ArgumentList "--navigation-test", "/scale=$scale" -Wait -PassThru -RedirectStandardError $problems
+    if ($p.ExitCode -ne 0) { throw "Navigation or layout test failed at scale ${scale}:`n$(Get-Content $problems -Raw)" }
 }
-python (Join-Path $PSScriptRoot "check_snapshots.py") $captures
-if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
+$captures = Join-Path $OutputDirectory "captures"
+foreach ($view in @($captures, "1"), @((Join-Path $captures "150-percent"), "1.5")) {
+    foreach ($theme in "light", "dark") {
+        $p = Start-Process $exe -ArgumentList "/theme=$theme", "/scale=$($view[1])", "/snapshot=`"$($view[0])`"" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "Snapshot failed: $theme at scale $($view[1])" }
+    }
+    python (Join-Path $PSScriptRoot "check_snapshots.py") $view[0]
+    if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
+}
 # The front page's player count, from a stand-in for the PsyNet server with 3 and 2 players in its games
 $assembly = [Reflection.Assembly]::LoadFrom($exe)
 $online = $assembly.GetType("BrainTumbler.OnlinePlayers")
