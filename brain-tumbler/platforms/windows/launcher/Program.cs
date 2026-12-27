@@ -46,7 +46,7 @@ namespace BrainTumbler
             {
                 form.Shown += (o, e) =>
                 {
-                    try { form.VerifyNavigation(); }
+                    try { form.VerifyNavigation(); form.VerifyLayout(); }
                     catch (Exception ex) { Console.Error.WriteLine(ex); exitCode = 1; }
                     form.Close();
                 };
