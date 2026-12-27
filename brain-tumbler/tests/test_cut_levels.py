@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import struct
 import subprocess
 import tempfile
@@ -309,6 +310,41 @@ class TestCutLevels(unittest.TestCase):
         self.assertEqual(len(cut_content.levels(self.game)), 11)
         cut_content.remove(self.game)
         self.assertEqual(self.contents(), self.before)
+
+    def test_goes_on_after_an_interrupted_conversion(self) -> None:
+        stage = self.packs / "brain-tumbler-cut-content.tmp"
+        for go_on in (lambda: cut_content.add(self.image, self.game, lambda text: None), lambda: cut_content.remove(self.game)):
+            stage.mkdir()
+            (stage / "lock").touch()
+            (stage / "ACTIONLAND.ppf").write_bytes(b"half a level")
+            (stage / "brain-tumbler-cut-content.txt").write_bytes(b"")
+            go_on()
+            self.assertFalse(stage.exists())
+        self.assertEqual(self.contents(), self.before)
+
+    def test_keeps_files_it_did_not_put_in_its_folder(self) -> None:
+        stage = self.packs / "brain-tumbler-cut-content.tmp"
+        stage.mkdir()
+        (stage / "notes.txt").write_bytes(b"someone's notes")
+        cut_content.add(self.image, self.game, lambda text: None)
+        self.assertEqual([f.name for f in stage.iterdir()], ["notes.txt"])
+
+    def test_one_conversion_at_a_time(self) -> None:
+        with subprocess.Popen([str(self.tool), "add", str(self.image), str(self.game)], stdout=subprocess.PIPE) as first:
+            assert first.stdout is not None
+            first.stdout.readline()  # it has started, and has the lock
+            if os.name != "nt":  # Windows can't pause a program
+                os.kill(first.pid, signal.SIGSTOP)
+                for command in ("add", "remove"):
+                    with self.subTest(command=command), self.assertRaisesRegex(cut_content.CutContentError, "still running"):
+                        if command == "add":
+                            cut_content.add(self.image, self.game, lambda text: None)
+                        else:
+                            cut_content.remove(self.game)
+            first.kill()  # as if the app was closed
+        cut_content.add(self.image, self.game, lambda text: None)
+        self.assertEqual(len(cut_content.levels(self.game)), 11)
+        self.assertFalse((self.packs / "brain-tumbler-cut-content.tmp").exists())
 
     def test_no_game(self) -> None:
         with self.assertRaisesRegex(cut_content.CutContentError, "level files weren't found"):

@@ -25,6 +25,17 @@
 #include <utility>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <io.h>
+#include <share.h>
+#else
+#include <cerrno>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
 using Bytes = std::string;
 
@@ -1078,8 +1089,68 @@ std::vector<std::string> added_files(const fs::path &folder, Bytes *verified = n
 
 const char STAGE_NAME[] = "brain-tumbler-cut-content.tmp";
 
+/* The folder that new files are made in, beside the levels. A locked file in it keeps a second copy of this
+ * program out. The system drops the lock when the program stops for any reason, so whatever is in an
+ * unlocked folder is left from an interrupted run and can go. */
+class Stage {
+public:
+    explicit Stage(const fs::path &folder) : path_(folder / STAGE_NAME), lock_file_(path_ / "lock") {
+        fs::create_directory(path_);
+        if (!fs::is_directory(fs::symlink_status(path_))) throw Error(std::string(STAGE_NAME) + " in the level folder is in the way");
+        if (!lock()) throw Error("another conversion is still running. Wait for it, then try again");
+        clear();
+    }
+    ~Stage() {
+        clear();
+#ifdef _WIN32
+        _close(lock_); /* removes the file too */
+#else
+        ::unlink(lock_file_.c_str());
+        ::close(lock_);
+#endif
+        std::error_code ignored;
+        fs::remove(path_, ignored);
+    }
+    Stage(const Stage &) = delete;
+    Stage &operator=(const Stage &) = delete;
+
+    fs::path operator/(const std::string &name) const { return path_ / name; }
+
+private:
+    bool lock() {
+#ifdef _WIN32
+        return _wsopen_s(&lock_, lock_file_.c_str(), _O_CREAT | _O_RDWR | _O_TEMPORARY | _O_NOINHERIT, _SH_DENYRW,
+                         _S_IREAD | _S_IWRITE) == 0;
+#else
+        lock_ = ::open(lock_file_.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
+        if (lock_ < 0) return false;
+        /* Some network drives have no locks. Then this can only trust that nothing else is running. */
+        bool taken = ::flock(lock_, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+        struct stat ours, named;
+        /* The other copy may have finished and removed the file between those two steps. */
+        if (!taken && ::fstat(lock_, &ours) == 0 && ::stat(lock_file_.c_str(), &named) == 0 && ours.st_ino == named.st_ino) return true;
+        ::close(lock_);
+        return false;
+#endif
+    }
+
+    /* Only what this program puts there */
+    void clear() {
+        std::error_code ignored;
+        for (const Source &s : sources()) {
+            for (const Level &l : s.levels) {
+                for (const char *end : {".ppf", ".apf"}) fs::remove(path_ / (std::string(l.code) + end), ignored);
+            }
+        }
+        fs::remove(path_ / LIST_NAME, ignored);
+    }
+
+    fs::path path_, lock_file_;
+    int lock_ = -1;
+};
+
 void remove_added(const fs::path &folder) {
-    if (fs::exists(folder / STAGE_NAME)) throw Error("Check brain-tumbler-cut-content.tmp before removing levels. A conversion may still be running.");
+    Stage stage(folder); /* keeps a conversion from adding files meanwhile */
     for (const std::string &name : added_files(folder)) fs::remove(folder / name);
     fs::remove(folder / LIST_NAME);
 }
@@ -1124,6 +1195,7 @@ void add(const fs::path &image, const fs::path &game) {
     };
 
     const std::vector<Level> &levels = disc.source().levels;
+    Stage stage(folder);
     const std::vector<std::string> before = added_files(folder);
     std::vector<std::string> names = before;
     for (const Level &l : levels) {
@@ -1134,53 +1206,39 @@ void add(const fs::path &image, const fs::path &game) {
             names.push_back(name);
         }
     }
-    fs::path stage = folder / STAGE_NAME;
-    if (!fs::create_directory(stage)) throw Error("A conversion is running or an earlier one was interrupted. Check brain-tumbler-cut-content.tmp in the level folder.");
     Bytes manifest = std::string(LIST_HEADER) + "\n";
     auto prepare = [&](const std::string &name, const Bytes &data) {
         write_file(stage / name, data);
         manifest += record(name, data) + "\n";
     };
-    auto cleanup = [&] {
-        std::error_code ignored;
-        for (const auto &name : names) fs::remove(stage / name, ignored);
-        fs::remove(stage / LIST_NAME, ignored);
-        fs::remove(stage, ignored);
-    };
-    try {
-        for (size_t i = 0; i < levels.size(); i++) {
-            const Level &l = levels[i];
-            say({"converting", std::to_string(i + 1), std::to_string(levels.size()), l.title});
-            Bytes pack;
-            try {
-                pack = build(disc, l, load, [&](const std::string &note) { say({"note", l.code, note}); });
-            } catch (const Error &e) {
-                throw Error(std::string(l.title) + " couldn't be converted: " + e.what());
-            }
-            prepare(std::string(l.code) + ".ppf", pack);
-            fs::path sounds = find_file(folder, std::string(l.base) + ".apf");
-            if (sounds.empty()) throw Error(std::string(l.base) + ".apf is missing from the game");
-            prepare(std::string(l.code) + ".apf", read_file(sounds));
+    for (size_t i = 0; i < levels.size(); i++) {
+        const Level &l = levels[i];
+        say({"converting", std::to_string(i + 1), std::to_string(levels.size()), l.title});
+        Bytes pack;
+        try {
+            pack = build(disc, l, load, [&](const std::string &note) { say({"note", l.code, note}); });
+        } catch (const Error &e) {
+            throw Error(std::string(l.title) + " couldn't be converted: " + e.what());
         }
-        // Keep both records until all renames succeed, so interrupted replacements remain removable.
-        Bytes pending = manifest;
-        if (added_files(folder, &pending) != before) throw Error("The installed levels changed during conversion. Try again.");
-        for (const auto &name : names) {
-            if (std::find(before.begin(), before.end(), name) == before.end() && !find_file(folder, name).empty())
-                throw Error(name + " appeared during conversion");
-        }
-        auto publish = [&](const Bytes &text) {
-            write_file(stage / LIST_NAME, text);
-            fs::rename(stage / LIST_NAME, folder / LIST_NAME);
-        };
-        publish(pending);
-        for (const auto &name : names) fs::rename(stage / name, folder / name);
-        if (!before.empty()) publish(manifest);
-    } catch (...) {
-        cleanup();
-        throw;
+        prepare(std::string(l.code) + ".ppf", pack);
+        fs::path sounds = find_file(folder, std::string(l.base) + ".apf");
+        if (sounds.empty()) throw Error(std::string(l.base) + ".apf is missing from the game");
+        prepare(std::string(l.code) + ".apf", read_file(sounds));
     }
-    cleanup();
+    // Keep both records until all renames succeed, so interrupted replacements remain removable.
+    Bytes pending = manifest;
+    if (added_files(folder, &pending) != before) throw Error("The installed levels changed during conversion. Try again.");
+    for (const auto &name : names) {
+        if (std::find(before.begin(), before.end(), name) == before.end() && !find_file(folder, name).empty())
+            throw Error(name + " appeared during conversion");
+    }
+    auto publish = [&](const Bytes &text) {
+        write_file(stage / LIST_NAME, text);
+        fs::rename(stage / LIST_NAME, folder / LIST_NAME);
+    };
+    publish(pending);
+    for (const auto &name : names) fs::rename(stage / name, folder / name);
+    if (!before.empty()) publish(manifest);
     say({"done", std::to_string(levels.size())});
 }
 
