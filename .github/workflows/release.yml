@@ -23,6 +23,9 @@ jobs:
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
 
+      - name: Mark this build as an official release
+        run: python3 scripts/mark_official.py
+
       - name: Configure and build libbraintumbler.so (Linux 32-bit)
         run: |
           cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON
@@ -101,6 +104,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Mark this build as an official release
+        run: python scripts/mark_official.py
+
       - name: Build the Brain Tumbler installer
         shell: pwsh
         run: ./brain-tumbler/platforms/windows/build.ps1
@@ -124,6 +130,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
+
+      - name: Mark this build as an official release
+        run: python3 scripts/mark_official.py
 
       - name: Install the GOG unpacking tools that go inside the app
         run: brew install innoextract unar dylibbundler

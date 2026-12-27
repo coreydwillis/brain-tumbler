@@ -547,6 +547,34 @@ void test_online_choices() {
     q.open_advanced();
     PSY_CHECK(q.list.items[5] == "Who Can Join: Anyone Online");
 
+    // A build that isn't an official release says so on the home server, and its room gets the long code
+    // of a room that isn't listed. Nothing listens on that port.
+    {
+        PublicListing& rules = public_listing_rules();
+        const PublicListing before = rules;
+        rules.home_game = std::string(kGameId);
+        rules.home_server = "127.0.0.1";
+        rules.home_port = 9;
+        CoopConfig home = online;
+        home.port = 27961;
+        home.relay_host = "127.0.0.1";
+        home.relay_port = 9;
+        const auto code_length = [&](bool official) {
+            rules.official = official;
+            Player copy(home);
+            copy.open_advanced();
+            for (int i = 0; i < 5; ++i) copy.press(&OverlayKeySnapshot::down);
+            PSY_CHECK((copy.list.subtitle == kNotOfficial) == !official);
+            for (int i = 0; i < 5; ++i) copy.press(&OverlayKeySnapshot::up);
+            copy.press(&OverlayKeySnapshot::enter);
+            PSY_CHECK(copy.started.size() == 1 && copy.started[0].public_listing);
+            const std::string code = copy.started[0].room_code;
+            return code.size() - code.find('-') - 1;
+        };
+        PSY_CHECK(code_length(false) == 8 && code_length(true) == 3);
+        rules = before;
+    }
+
     // Up to 2.0.0-rc.2, the old launcher's LAN choice was saved as the player's. Online wins once.
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_online.ini").string();
     std::ofstream(file) << "name = Raz\nplay_online = 0\npublic_listing = 1\n";
@@ -1708,7 +1736,7 @@ void test_join_browser() {
     const auto register_room = [&](const std::string& code, const std::string& public_flag, const std::string& name,
                                    unsigned version = kProtocolVersion) {
         const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|2|8|coop|CAMA|Raz|" + public_flag +
-                                "|0|" + name + "|psychonauts|" + std::to_string(version);
+                                "|0|" + name + "|" + std::string(kGameId) + "|" + std::to_string(version);
         PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
         relay.poll_once();
     };
@@ -1812,7 +1840,7 @@ void test_saved_rooms() {
     PSY_CHECK(host.bind(0));
     const auto room = [&](const std::string& code, int players, const std::string& name) {
         const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|" + std::to_string(players) +
-                                "|8|coop|CAMA|Raz|1|0|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+                                "|8|coop|CAMA|Raz|1|0|" + name + "|" + std::string(kGameId) + "|" + std::to_string(kProtocolVersion);
         PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
         relay.poll_once();
     };
@@ -1953,7 +1981,7 @@ void test_online_filter() {
     const auto room = [&](const std::string& code, int players, const std::string& mode, const std::string& level,
                           const std::string& password, const std::string& name) {
         const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|" + std::to_string(players) + "|8|" + mode + "|" + level +
-                                "|Raz|1|" + password + "|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+                                "|Raz|1|" + password + "|" + name + "|" + std::string(kGameId) + "|" + std::to_string(kProtocolVersion);
         PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
         relay.poll_once();
     };

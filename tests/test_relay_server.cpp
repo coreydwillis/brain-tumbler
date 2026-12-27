@@ -49,12 +49,12 @@ std::string recv_str(UdpTransport& rx, RelayServer& srv) {
 
 // A room as the game registers it
 std::string register_msg(const std::string& code, const std::string& fields) {
-    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|psychonauts|" + std::to_string(kProtocolVersion);
+    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|" + std::string(kGameId) + "|" + std::to_string(kProtocolVersion);
 }
 
 // Asks for the rooms, answers the challenge and returns the first reply
 std::string list_rooms(UdpTransport& tx, const Endpoint& to, RelayServer& srv) {
-    const std::string request = "PSYRELAY1|LIST3|psychonauts";
+    const std::string request = "PSYRELAY1|LIST3|" + std::string(kGameId);
     const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
     send_str(tx, to, request);
     const std::string challenge = recv_str(tx, srv);
@@ -109,7 +109,7 @@ int main() {
     PSY_CHECK(host_sock.bind(0));
     PSY_CHECK(client_sock.bind(0));
 
-    send_str(client_sock, relay_ep, "PSYRELAY1|PING|psychonauts");
+    send_str(client_sock, relay_ep, "PSYRELAY1|PING|" + std::string(kGameId));
     const std::string pong0 = recv_str(client_sock, relay);
     PSY_CHECK(pong0 == "PSYRELAY1|PONG|0|0|Camp Dedicated Relay");
 
@@ -121,7 +121,7 @@ int main() {
     PSY_CHECK(reg_reply.rfind("PSYRELAY1|REGISTERED|CAMP-42|127.0.0.1|", 0) == 0);
     PSY_CHECK(relay.active_room_count() == 1);
 
-    send_str(client_sock, relay_ep, "PSYRELAY1|PING|psychonauts");
+    send_str(client_sock, relay_ep, "PSYRELAY1|PING|" + std::string(kGameId));
     const std::string pong1 = recv_str(client_sock, relay);
     PSY_CHECK(pong1 == "PSYRELAY1|PONG|1|1|Camp Dedicated Relay");
 
@@ -133,7 +133,7 @@ int main() {
 
     // MOTD in PONG / STATS + atomic JSON status snapshot export (#68)
     relay.set_motd("Welcome to \"Whispering Rock\"!");
-    send_str(client_sock, relay_ep, "PSYRELAY1|PING|psychonauts");
+    send_str(client_sock, relay_ep, "PSYRELAY1|PING|" + std::string(kGameId));
     const std::string pong_motd = recv_str(client_sock, relay);
     PSY_CHECK(pong_motd == "PSYRELAY1|PONG|1|1|Camp Dedicated Relay|Welcome to \"Whispering Rock\"!");
     const std::string status_json = relay.build_status_json();
@@ -174,7 +174,7 @@ int main() {
         PSY_CHECK(probe.bind(0));
         bool saw_rate_limit = false;
         for (int k = 0; k < 6; ++k) {
-            send_str(probe, rl_ep, "PSYRELAY1|PING|psychonauts");
+            send_str(probe, rl_ep, "PSYRELAY1|PING|" + std::string(kGameId));
             const std::string rep = recv_str(probe, rl_relay);
             if (rep == "PSYRELAY1|RATE_LIMIT") {
                 saw_rate_limit = true;
@@ -194,13 +194,13 @@ int main() {
         PSY_CHECK(probe.bind(0));
 
         // Before ban: PING succeeds
-        send_str(probe, ban_ep, "PSYRELAY1|PING|psychonauts");
+        send_str(probe, ban_ep, "PSYRELAY1|PING|" + std::string(kGameId));
         PSY_CHECK(recv_str(probe, ban_relay).rfind("PSYRELAY1|PONG|", 0) == 0);
 
         // Ban 127.0.0.1: PING and REGISTER are silently dropped
         ban_relay.ban_ip("127.0.0.1");
         PSY_CHECK(ban_relay.banned_ip_count() == 1);
-        send_str(probe, ban_ep, "PSYRELAY1|PING|psychonauts");
+        send_str(probe, ban_ep, "PSYRELAY1|PING|" + std::string(kGameId));
         PSY_CHECK(recv_str(probe, ban_relay).empty());
         send_str(probe, ban_ep, register_msg("BANNED-1", "1|16|coop|CAMA|BadHost|1|0|Camp"));
         PSY_CHECK(recv_str(probe, ban_relay).empty());
@@ -209,20 +209,20 @@ int main() {
         // Unban 127.0.0.1: PING succeeds again
         ban_relay.unban_ip("127.0.0.1");
         PSY_CHECK(ban_relay.banned_ip_count() == 0);
-        send_str(probe, ban_ep, "PSYRELAY1|PING|psychonauts");
+        send_str(probe, ban_ep, "PSYRELAY1|PING|" + std::string(kGameId));
         PSY_CHECK(recv_str(probe, ban_relay).rfind("PSYRELAY1|PONG|", 0) == 0);
 
         // load_ip_banlist_text with comments and multiple IPs blocks 127.0.0.1 and exports banned_ips in JSON
         ban_relay.load_ip_banlist_text("# Banned IPs\n10.0.0.1 # spammer\n127.0.0.1\n\n");
         PSY_CHECK(ban_relay.banned_ip_count() == 2);
         PSY_CHECK(ban_relay.build_status_json().find("\"banned_ips\": 2") != std::string::npos);
-        send_str(probe, ban_ep, "PSYRELAY1|PING|psychonauts");
+        send_str(probe, ban_ep, "PSYRELAY1|PING|" + std::string(kGameId));
         PSY_CHECK(recv_str(probe, ban_relay).empty());
 
         // load_ip_banlist_text without 127.0.0.1 allows 127.0.0.1 while keeping other IPs banned
         ban_relay.load_ip_banlist_text("10.0.0.1\n192.168.1.99 # griefer\n");
         PSY_CHECK(ban_relay.banned_ip_count() == 2);
-        send_str(probe, ban_ep, "PSYRELAY1|PING|psychonauts");
+        send_str(probe, ban_ep, "PSYRELAY1|PING|" + std::string(kGameId));
         PSY_CHECK(recv_str(probe, ban_relay).rfind("PSYRELAY1|PONG|", 0) == 0);
 
         ban_relay.stop();

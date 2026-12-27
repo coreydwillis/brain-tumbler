@@ -29,9 +29,10 @@ class FakePsyNet:
                 data, sender = self.udp.recvfrom(1024)
             except (TimeoutError, ConnectionResetError):  # Windows resets when the app closed early
                 continue
-            if data == b"PSYRELAY1|LIST3|psychonauts":
+            game, _, token = data.partition(b"|LIST3|")[2].partition(b"|")
+            if game and not token:
                 self.udp.sendto(b"PSYRELAY1|LIST_CHALLENGE|12-34", sender)
-            elif data == b"PSYRELAY1|LIST3|psychonauts|12-34":
+            elif game and token == b"12-34":
                 for line in self.lists.pop(0) if len(self.lists) > 1 else self.lists[0]:
                     self.udp.sendto(line.encode(), sender)
 

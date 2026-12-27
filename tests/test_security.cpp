@@ -89,12 +89,12 @@ std::string recv_str(UdpTransport& rx, RelayServer& srv) {
 
 // A room as the game registers it
 std::string register_msg(const std::string& code, const std::string& fields) {
-    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|psychonauts|" + std::to_string(kProtocolVersion);
+    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|" + std::string(kGameId) + "|" + std::to_string(kProtocolVersion);
 }
 
 // Asks for the rooms, answers the challenge and returns the first reply
 std::string list_rooms(UdpTransport& tx, const Endpoint& to, RelayServer& srv) {
-    const std::string request = "PSYRELAY1|LIST3|psychonauts";
+    const std::string request = "PSYRELAY1|LIST3|" + std::string(kGameId);
     const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
     send_str(tx, to, request);
     const std::string challenge = recv_str(tx, srv);

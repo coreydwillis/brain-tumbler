@@ -122,6 +122,7 @@ add_library(brain_tumbler_core STATIC
     src/net/menu_players.cpp
     src/net/online_lobbies.cpp
     src/net/psynet.cpp
+    src/net/public_listing.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
 )
@@ -215,6 +216,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_relay_server tests/test_relay_server.cpp)
     target_link_libraries(test_relay_server PRIVATE brain_tumbler_core psynet::relay)
     add_test(NAME test_relay_server COMMAND test_relay_server)
+
+    add_executable(test_public_listing tests/test_public_listing.cpp)
+    target_link_libraries(test_public_listing PRIVATE brain_tumbler_core psynet::relay)
+    add_test(NAME test_public_listing COMMAND test_public_listing)
 
     add_executable(test_peer_channel tests/test_peer_channel.cpp)
     target_link_libraries(test_peer_channel PRIVATE brain_tumbler_core)

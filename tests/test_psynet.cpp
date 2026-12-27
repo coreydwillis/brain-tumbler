@@ -17,7 +17,7 @@ int main(int argc, char**) {
     UdpTransport sockets[3];
     PsyNet links[3];
     for (auto& socket:sockets) REQUIRE(socket.bind(0));
-    const std::string registration = "PSYRELAY1|REGISTER3|TEST|1|16|coop|CAMA|Raz|1|0|My camp|psychonauts|" + std::to_string(psycoop::kProtocolVersion);
+    const std::string registration = "PSYRELAY1|REGISTER3|TEST|1|16|coop|CAMA|Raz|1|0|My camp|" + std::string(psycoop::kGameId) + "|" + std::to_string(psycoop::kProtocolVersion);
     REQUIRE(sockets[0].send_to(ep,{registration.begin(),registration.end()}));
     REQUIRE(links[0].start(sockets[0],ep,"TEST",true));
     std::this_thread::sleep_for(10ms);
@@ -34,10 +34,10 @@ int main(int argc, char**) {
         }
         return std::string{};
     };
-    const std::string challenge = list("PSYRELAY1|LIST3|psychonauts");
+    const std::string challenge = list("PSYRELAY1|LIST3|" + std::string(psycoop::kGameId));
     const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
     REQUIRE(challenge.starts_with(prefix));
-    REQUIRE(list("PSYRELAY1|LIST3|psychonauts|" + challenge.substr(prefix.size()))
+    REQUIRE(list("PSYRELAY1|LIST3|" + std::string(psycoop::kGameId) + "|" + challenge.substr(prefix.size()))
             .starts_with("PSYRELAY1|LOBBY|TEST|0.0.0.0|27777|"));
     {
         ReceivedDatagram list_end;

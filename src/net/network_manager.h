@@ -463,6 +463,7 @@ private:
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
+    bool may_list_publicly() const; // on the server in use. See net/public_listing.h
     // Keep a hosted game findable, online and on the local network
     void tick_relay_room(EngineAdapter& adapter, float dt_seconds);
     void tick_lan_beacon(float dt_seconds);
