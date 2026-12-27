@@ -101,13 +101,13 @@ class ProductTests(unittest.TestCase):
             self.assertNotIn("abab", str(error.exception).lower())
 
     def test_the_key_stays_where_it_belongs(self) -> None:
-        secret = "cd" * 32  # made up
+        made_up = "cd" * 32
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
             mark, library, other = folder / "official_build.h", folder / "library", folder / "symbols"
 
             def finish(in_library: bytes, in_other: bytes) -> None:
-                mark.write_text(mark_official.header(mark_official.HOME, "refs/tags/v2.2.0", "1:" + secret), encoding="ascii")
+                mark.write_text(mark_official.header(mark_official.HOME, "refs/tags/v2.2.0", "1:" + made_up), encoding="ascii")
                 library.write_bytes(b"code" + in_library)
                 other.write_bytes(b"symbols" + in_other)
                 try:
@@ -115,12 +115,12 @@ class ProductTests(unittest.TestCase):
                 finally:
                     self.assertFalse(mark.exists())
 
-            finish(b"1:" + secret.encode(), b"")
+            finish(b"1:" + made_up.encode(), b"")
             with self.assertRaises(SystemExit):
                 finish(b"", b"")
-            for leak in (secret.encode(), bytes.fromhex(secret), secret.encode("utf-16-le")):
+            for leak in (made_up.encode(), bytes.fromhex(made_up), made_up.encode("utf-16-le")):
                 with self.assertRaises(SystemExit):
-                    finish(secret.encode(), leak)
+                    finish(made_up.encode(), leak)
             mark_official.finish(mark, [folder / "missing"], [])  # a build without a key has nothing to check
 
 
