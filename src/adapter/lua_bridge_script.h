@@ -3039,6 +3039,8 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_world_events_csv = ""
     __psycoop_remote_event = 0
     __psycoop_sent_world_events = {}
+    __psycoop_last_world_values = {}
+    __psycoop_repeated_world_events = {}
     __psycoop_sfx_cache = {}
     __psycoop_level = ""
     __psycoop_anim = ""
@@ -3194,6 +3196,13 @@ if __psycoop_helpers_loaded == 1 then return end
         return t
     end
 
+    -- Saved values and goals can change more than once. This names the one that an event is about.
+    function __psycoop_changing_event(kind, scope, key)
+        if kind == "S" then return "S|" .. scope .. "|" .. key end
+        if kind == "GA" or kind == "GD" then return "G|" .. key end
+        return nil
+    end
+
     function __psycoop_queue_world_event(kind, scope, key, val, isNum)
         if not key or key == "" then return end
         local cs = __psycoop_clean_field(scope)
@@ -3202,7 +3211,18 @@ if __psycoop_helpers_loaded == 1 then return end
         local numStr = "0"
         if isNum == 1 then numStr = "1" end
         local line = kind .. "|" .. cs .. "|" .. ck .. "|" .. cv .. "|" .. numStr
-        if kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
+        local id = __psycoop_changing_event(kind, cs, ck)
+        if id then
+            if __psycoop_last_world_values[id] == line then return end
+            -- A value can change back, but not forever: two games that each keep writing their own would never stop.
+            if __psycoop_sent_world_events[line] then
+                local again = (__psycoop_repeated_world_events[id] or 0) + 1
+                if again > 50 then return end
+                __psycoop_repeated_world_events[id] = again
+            end
+            __psycoop_last_world_values[id] = line
+            __psycoop_sent_world_events[line] = 1
+        elseif kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
             if __psycoop_sent_world_events[line] then return end
             __psycoop_sent_world_events[line] = 1
         end
@@ -3538,6 +3558,11 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
         if __psycoop_accept_remote_event and __psycoop_accept_remote_event(kind, key, val) ~= 1 then return end
         if (kind == "SM" or kind == "KILL" or kind == "INV") and __psycoop_hold_for_scene(kind, scope, key, val, isNum) == 1 then return end
         __psycoop_remote_event = 1
+        local id = __psycoop_changing_event(kind, __psycoop_clean_field(scope), __psycoop_clean_field(key))
+        if id then
+            __psycoop_last_world_values[id] = kind .. "|" .. __psycoop_clean_field(scope) .. "|" .. __psycoop_clean_field(key) ..
+                "|" .. __psycoop_clean_field(val) .. "|" .. ((isNum == 1 and "1") or "0")
+        end
         if kind == "S" then
             local v = val
             if isNum == 1 and tonumber then
@@ -4089,7 +4114,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             i = i - 1
         end
         __psycoop_hud_msgs[1] = text
-        __psycoop_hud_ticks[1] = 240
+        __psycoop_hud_ticks[1] = 120
         if GamePrint then
             GamePrint(text)
         end
@@ -4186,7 +4211,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_tick_items_and_cu then __psycoop_tick_items_and_cu() end
         if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
-            __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
+            __psycoop_emote_aura_ticks = __psycoop_countdown(__psycoop_emote_aura_ticks)
             if __psycoop_emote_aura_ticks == 0 then
                 local tgt = __psycoop_local_avatar or (Global and Global.player)
                 if tgt and SetEntityAuraColor then SetEntityAuraColor(tgt, 0.0, 0.0, 0.0, 0.0) end
@@ -4195,7 +4220,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         local k, t = next(__psycoop_ping_ticks, nil)
         while k ~= nil do
             if t and t > 0 then
-                __psycoop_ping_ticks[k] = t - 1
+                __psycoop_ping_ticks[k] = __psycoop_countdown(t)
                 local pp = __psycoop_ping_pos[k]
                 local lbl = __psycoop_ping_labels[k]
                 -- Gentle vertical bobbing triangle wave (+-18 cm) for 3D Thought Bubble beacons
@@ -4211,7 +4236,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
                 if DrawText and pp and lbl and (__psycoop_photo_mode or 0) ~= 1 then
                     DrawText(pp.x, pp.y + bob, pp.z, lbl, 1.0)
                 end
-                if t == 1 then
+                if __psycoop_ping_ticks[k] == 0 then
                     if ent then __psycoop_set_ent_visible(ent, 0) end
                 end
             end
@@ -4231,7 +4256,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             local m = __psycoop_hud_msgs[i]
             if t and t > 0 and m then
                 DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
-                __psycoop_hud_ticks[i] = t - 1
+                __psycoop_hud_ticks[i] = __psycoop_countdown(t)
             end
             i = i + 1
         end
@@ -5151,7 +5176,7 @@ R"lua(                            end
         __psycoop_set_ent_visible(ent, 1)
         if SetEntityAlpha then SetEntityAlpha(ent, 1, 0) end
         if SetEntityFlag and ENTITY_ALWAYS_POSE then SetEntityFlag(ent, ENTITY_ALWAYS_POSE, 1) end
-        __psycoop_npc_targets[name] = {ent = ent, x = x, y = y, z = z, ry = ry, ttl = 45}
+        __psycoop_npc_targets[name] = {ent = ent, x = x, y = y, z = z, ry = ry, ttl = 90} -- one that stands still is sent again every 1.3 seconds
         if GetPosition and SetPosition then
             local cx, cy, cz = GetPosition(ent)
             if cx then
@@ -5206,7 +5231,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                     if __psycoop_npc_last_client_anim then __psycoop_npc_last_client_anim[k] = nil end
                 end
             else
-                t.ttl = t.ttl - 1
+                t.ttl = __psycoop_countdown(t.ttl)
                 __psycoop_set_ent_visible(ent, 1)
                 if GetPosition then
                     local cx, cy, cz = GetPosition(ent)
@@ -5682,7 +5707,27 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         end
     end
 
+    -- This runs more than once a frame, so timers count in 30ths of a second by the game's clock.
+    -- __psycoop_steps is how many have passed since the last run, often 0.
+    function __psycoop_count_steps()
+        __psycoop_steps = 1
+        if not GetGameTimeSecs or not floor then return end
+        local now = GetGameTimeSecs()
+        local passed = (now - (__psycoop_steps_clock or now)) * 30 + (__psycoop_steps_left or 0)
+        __psycoop_steps_clock = now
+        if passed < 0 then passed = 0 elseif passed > 6 then passed = 6 end -- a new level or a long load
+        __psycoop_steps = floor(passed)
+        __psycoop_steps_left = passed - __psycoop_steps
+    end
+
+    function __psycoop_countdown(ticks)
+        ticks = (ticks or 0) - (__psycoop_steps or 1)
+        if ticks < 0 then return 0 end
+        return ticks
+    end
+
     function __psycoop_poll_local()
+        __psycoop_count_steps()
         __psycoop_remote_event = 0
         __psycoop_remote_collecting = 0
         __psycoop_install_cutscene_hooks()
@@ -5721,6 +5766,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_last_sfx_cue = ""
             __psycoop_last_sfx_age = -999
             __psycoop_sent_world_events = {}
+            __psycoop_last_world_values = {}
+            __psycoop_repeated_world_events = {}
             __psycoop_local_avatar = nil
             __psycoop_local_emote_ticks = 0
             __psycoop_local_emote_override = nil
@@ -6307,7 +6354,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
 
     function __psycoop_tick_player_collision()
         if __psycoop_ff_iframes and __psycoop_ff_iframes > 0 then
-            __psycoop_ff_iframes = __psycoop_ff_iframes - 1
+            __psycoop_ff_iframes = __psycoop_countdown(__psycoop_ff_iframes)
         end
         if __psycoop_player_collision ~= 1 or __psycoop_in_cutscene == 1 or (__psycoop_ghost_state or 0) ~= 0 then return end
         if not Global or not Global.player or not GetPosition or not SetPosition or not sqrt then return end
@@ -9274,7 +9321,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 
     function __psycoop_tick_coop_revive()
         if (__psycoop_team_heal_cd or 0) > 0 then
-            __psycoop_team_heal_cd = __psycoop_team_heal_cd - 1
+            __psycoop_team_heal_cd = __psycoop_countdown(__psycoop_team_heal_cd)
         end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
         local lx, ly, lz = GetPosition(Global.player)
@@ -9282,7 +9329,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 
         -- If local player is downed in Psychic Stasis, pulse distress aura and check teammate proximity
         if (__psycoop_local_downed or 0) == 1 then
-            __psycoop_downed_ticks = (__psycoop_downed_ticks or 1) - 1
+            __psycoop_downed_ticks = __psycoop_countdown(__psycoop_downed_ticks)
             local tgt = __psycoop_local_avatar or Global.player
             if tgt and SetEntityAuraColor then
                 if EnableAuras then EnableAuras(1) end
@@ -9420,7 +9467,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 
     function __psycoop_tick_boss_combat()
         if __psycoop_boss_hit_iframes and __psycoop_boss_hit_iframes > 0 then
-            __psycoop_boss_hit_iframes = __psycoop_boss_hit_iframes - 1
+            __psycoop_boss_hit_iframes = __psycoop_countdown(__psycoop_boss_hit_iframes)
         end
         __psycoop_hook_player_damage_scale()
         __psycoop_tick_shared_tweaks()
