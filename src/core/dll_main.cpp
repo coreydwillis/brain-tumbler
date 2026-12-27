@@ -14,6 +14,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/crash_note.h"
 #include "core/frame_stack.h"
@@ -546,6 +547,23 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
     return false;
 }
 
+bool keep_autosave(const char* path) {
+    return g_mp_active.load(std::memory_order_relaxed) && is_autosave_path(path);
+}
+
+} // namespace
+
+} // namespace psycoop
+
+#define PSYSAVES_IS_SAVE(path) psycoop::keep_autosave(path)
+#include "../../brain-tumbler/native/windows/psysaves_win.h"
+
+namespace psycoop {
+
+namespace {
+
+std::atomic<bool> g_autosave_kept{false};
+
 // Safe inside DllMain (no DLL loading, no CRT I/O, no locks): patches the main
 // executable's PE Import Address Table before WinMain -> InitRender() runs.
 void install_main_exe_iat_hooks() {
@@ -565,6 +583,7 @@ void install_main_exe_iat_hooks() {
                            reinterpret_cast<void**>(&g_real_d3d9_create))) {
         g_d3d9_iat_hooked.store(true, std::memory_order_release);
     }
+    g_autosave_kept.store(psysaves_block(GetModuleHandleA(nullptr)), std::memory_order_release);
 }
 
 void ensure_win_video_skip_hooks() {
@@ -1122,6 +1141,7 @@ void ensure_win_runtime_initialized() {
         write_win_log(std::string("[multiplayer] Win32 IAT hooks: d3d9=") +
                       (g_d3d9_iat_hooked.load() ? "1" : "0") +
                       ", bink=" + (g_real_bink_open ? "1" : "0") +
+                      ", autosave_kept=" + (g_autosave_kept.load() ? "1" : "0") +
                       ", file_attr=" + (g_real_get_file_attributes_a ? "1" : "0"));
 
         auto& s = win_rt();

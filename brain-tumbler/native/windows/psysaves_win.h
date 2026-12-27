@@ -5,6 +5,8 @@
  *
  * psysaves_allow ends that when the player goes back to the start menu.
  *
+ * Multiplayer uses it too, only for the autosave: it defines PSYSAVES_IS_SAVE(path) to say which files are kept.
+ *
  * The game's own functions run as usual. Only its imports of the file functions are replaced.
  */
 #ifndef PSYSAVES_WIN_H
@@ -39,8 +41,12 @@ static bool psysaves_contains(const char *text, const char *lowercase) {
 }
 
 static bool psysaves_is_save(const char *path) {
+#ifdef PSYSAVES_IS_SAVE
+    return psysaves_blocked && PSYSAVES_IS_SAVE(path);
+#else
     return path && psysaves_blocked && (psysaves_contains(path, "savedgame") || psysaves_contains(path, "profiles\\") ||
                     psysaves_contains(path, "profiles/"));
+#endif
 }
 
 static bool psysaves_exists(const char *path) {

@@ -5,6 +5,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/sdl2_pads.h"
 #include "adapter/video_skip_filter.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
 #include "core/log_tag.h"
@@ -1434,7 +1435,16 @@ static void psycoop_macos_on_unload() {
     s.adapter.shutdown();
 }
 
+static bool keep_autosave(const char* path) {
+    return g_mp_active.load(std::memory_order_relaxed) && is_autosave_path(path);
+}
+
 } // namespace psycoop
+
+// The rest of the functions that could change the autosave. open is below.
+#define PSYSAVES_IS_SAVE(path) psycoop::keep_autosave(path)
+#define PSYSAVES_OWN_OPEN
+#include "../../brain-tumbler/native/shared/psysaves.h"
 
 // Apple-sanctioned DYLD_INTERPOSE hooks for skipping opening logo & open-world .bik videos
 // cleanly across Intel and Apple Silicon (Rosetta 2) macOS without code-patching.
@@ -1460,6 +1470,10 @@ static int psycoop_macos_open(const char* path, int flags, ...) {
             psycoop::g_show_story_intro.load(std::memory_order_relaxed))) {
         errno = ENOENT;
         return -1;
+    }
+    if (psysaves_flags_write(flags) && psysaves_is_save(path)) {
+        // O_EXCL would refuse /dev/null, which already exists.
+        return ::open("/dev/null", flags & ~(O_CREAT | O_EXCL | O_TRUNC));
     }
     if (flags & O_CREAT) {
         va_list ap;
@@ -1487,5 +1501,16 @@ static const PsyCoopDyldInterposePair kPsyCoopInterposeOpen = {
     reinterpret_cast<const void*>(&psycoop_macos_open),
     reinterpret_cast<const void*>(&::open)
 };
+
+#define PSYCOOP_INTERPOSE(replacement, name) \
+    __attribute__((used, section("__DATA,__interpose"))) \
+    static const PsyCoopDyldInterposePair replacement##_pair = { \
+        reinterpret_cast<const void*>(&replacement), reinterpret_cast<const void*>(&::name) }
+
+PSYCOOP_INTERPOSE(psysaves_fopen, fopen);
+PSYCOOP_INTERPOSE(psysaves_creat, creat);
+PSYCOOP_INTERPOSE(psysaves_unlink, unlink);
+PSYCOOP_INTERPOSE(psysaves_remove, remove);
+PSYCOOP_INTERPOSE(psysaves_rename, rename);
 
 #endif // __APPLE__

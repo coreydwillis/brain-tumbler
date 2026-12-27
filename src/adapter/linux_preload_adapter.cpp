@@ -3,6 +3,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
 #include "core/log_tag.h"
@@ -1060,6 +1061,10 @@ static void init_from_config() {
     }
 }
 
+static bool keep_autosave(const char* path) {
+    return g_mp_active.load(std::memory_order_relaxed) && is_autosave_path(path);
+}
+
 } // namespace psycoop
 
 extern "C" void SDL_GL_SwapBuffers(void) {
@@ -1335,6 +1340,11 @@ extern "C" std::uint8_t SDL_JoystickGetHat(void* joystick, int hat) {
     return pad->hats[static_cast<std::size_t>(hat)].apply_hat(psycoop::overlay_mouse().capturing(), value);
 }
 
+// The rest of the functions that could change the autosave. open is below.
+#define PSYSAVES_IS_SAVE(path) psycoop::keep_autosave(path)
+#define PSYSAVES_OWN_OPEN
+#include "../../brain-tumbler/native/shared/psysaves.h"
+
 extern "C" int access(const char* pathname, int mode) noexcept {
     using AccessFn = int (*)(const char*, int);
     static AccessFn real_access = reinterpret_cast<AccessFn>(dlsym(RTLD_NEXT, "access"));
@@ -1365,6 +1375,10 @@ extern "C" int open(const char* pathname, int flags, ...) {
     if (!real_open) {
         errno = ENOSYS;
         return -1;
+    }
+    if (psysaves_flags_write(flags) && psysaves_is_save(pathname)) {
+        // O_EXCL would refuse /dev/null, which already exists.
+        return real_open("/dev/null", flags & ~(O_CREAT | O_EXCL | O_TRUNC));
     }
     if (flags & O_CREAT) {
         va_list ap;

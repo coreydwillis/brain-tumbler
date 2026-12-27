@@ -1,6 +1,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
+#include "core/autosave_path.h"
 #include "core/coop_save_store.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
@@ -357,6 +358,16 @@ int main() {
         PSY_CHECK(!should_skip_bink_video("WorkResource/Textures/UI/DFStartupLogo.tga", true, true, false));
         PSY_CHECK(!should_skip_bink_video("WorkResource/Levels/CAMA.ppf", true, true, false));
         PSY_CHECK(!should_skip_bink_video("brain-tumbler.ini", true, true, false));
+
+        // Multiplayer keeps the single player autosave, and nothing else
+        PSY_CHECK(is_autosave_path("Profiles/Profile 1/SavedGame0"));
+        PSY_CHECK(is_autosave_path("C:\\Game\\PROFILES\\Profile 1\\savedgame0.tmp"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/SavedGame1"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/SavedGame01"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/Profile 1- Raz.ini"));
+        PSY_CHECK(!is_autosave_path("WorkResource/SavedGames/savegameprefs.ini"));
+        PSY_CHECK(!is_autosave_path("Profiles/SavedGame"));
+        PSY_CHECK(!is_autosave_path(nullptr));
         // Opening logos MUST be skipped when skip_intro=true in BOTH Open-World AND Story Co-op
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, false));
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, true));

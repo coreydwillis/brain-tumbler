@@ -198,7 +198,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 | Test | Covers |
 | :--- | :--- |
-| `test_security` | Overlay, characters, emotes, untrusted input |
+| `test_security` | Overlay, characters, emotes, untrusted input, and which save multiplayer leaves alone |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |

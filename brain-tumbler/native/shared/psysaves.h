@@ -3,6 +3,9 @@
  * anything the game writes to a save goes to /dev/null, and saves can't be removed or renamed.
  * psysaves_allow ends that when the player goes back to the start menu.
  * Everything else goes straight to the system.
+ *
+ * Multiplayer uses it too, only for the autosave: it defines PSYSAVES_IS_SAVE(path) to say which files are kept.
+ * PSYSAVES_OWN_OPEN leaves out open(), for a library that already has one.
  */
 #ifndef PSYSAVES_H
 #define PSYSAVES_H
@@ -17,6 +20,8 @@
 #include <strings.h>
 #include <sys/types.h>
 #include <unistd.h>
+
+#ifndef PSYSAVES_IS_SAVE
 
 /* 1 while saves are blocked, 0 when they aren't, and -1 before that's known. */
 static volatile int psysaves_state = -1;
@@ -41,6 +46,14 @@ static int psysaves_is_save(const char *path) {
     return path && psysaves_blocked() &&
            (strcasestr(path, "SavedGame") || strcasestr(path, "Profiles/") || strcasestr(path, "Profiles\\"));
 }
+
+#else
+
+static int psysaves_is_save(const char *path) {
+    return PSYSAVES_IS_SAVE(path);
+}
+
+#endif
 
 static const char *psysaves_path(const char *path, int writing) {
     return writing && psysaves_is_save(path) ? "/dev/null" : path;
@@ -69,7 +82,9 @@ static int psysaves_flags_write(int flags) {
 
 FILE *psysaves_fopen(const char *path, const char *mode) __asm__("fopen");
 FILE *psysaves_fopen64(const char *path, const char *mode) __asm__("fopen64");
+#ifndef PSYSAVES_OWN_OPEN
 int psysaves_open(const char *path, int flags, ...) __asm__("open");
+#endif
 int psysaves_open64(const char *path, int flags, ...) __asm__("open64");
 int psysaves_creat(const char *path, mode_t mode) __asm__("creat");
 int psysaves_unlink(const char *path) __asm__("unlink");
@@ -117,7 +132,9 @@ typedef int (*psysaves_rename_fn)(const char *, const char *);
     }
 
 PSYSAVES_FOPEN(fopen)
+#ifndef PSYSAVES_OWN_OPEN
 PSYSAVES_OPEN(open)
+#endif
 PSYSAVES_PATH(unlink)
 PSYSAVES_PATH(remove)
 #ifndef __APPLE__
