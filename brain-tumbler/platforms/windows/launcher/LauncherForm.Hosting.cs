@@ -34,13 +34,15 @@ namespace BrainTumbler
             hostingPage = NewPage();
             hostingSave.Tick += (o, e) => SaveHosting();
 
+            var start = HostingButton("Start Hosting", true, StartHosting);
+            var export = HostingButton("Export", false, ExportHosting);
+            var import = HostingButton("Import", false, ImportHosting);
+            var reset = HostingButton("Reset", false, ResetHosting);
+            MatchWidths(start, export, import, reset);
             HostingHeading(() => "Host a Game", null);
-            HostingButtons("Start Hosting", "Starts Psychonauts and opens your room",
-                HostingButton("Start Hosting", true, StartHosting));
-            HostingButtons("Setup File", "Save this setup as a JSON file, or use one you have",
-                HostingButton("Export", false, ExportHosting), HostingButton("Import", false, ImportHosting));
-            HostingButtons("Reset Hosting", "Puts every setting on this page back to normal",
-                HostingButton("Reset", false, ResetHosting));
+            HostingButtons("Start Hosting", "Starts Psychonauts and opens your room", start);
+            HostingButtons("Setup File", "Save this setup as a JSON file, or use one you have", export, import);
+            HostingButtons("Reset Hosting", "Puts every setting on this page back to normal", reset);
 
             HostingHeading(() => "Game", null);
             HostingCombo("Game Mode", () => HostingModeHelp(), null,
@@ -120,24 +122,9 @@ namespace BrainTumbler
         // A card with a title and what it does. `controls` go on the right, last one first.
         InkLabel HostingCard(string title, string help, Func<bool> applies, out HostingLine line, params Control[] controls)
         {
-            var card = AddCard(hostingPage, 4, 58);
-            var name = Theme.Label(title, Theme.BodyStrong);
-            name.Location = new Point(16, help.Length > 0 ? 10 : 19);
-            card.Controls.Add(name);
-            var sub = Theme.Label(help, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 32);
-            card.Controls.Add(sub);
-            int right = card.Width - 16;
-            foreach (var control in controls)
-            {
-                control.Location = new Point(right - control.Width, 13);
-                control.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-                control.AccessibleName = control is FluentButton ? control.Text : title;
-                card.Controls.Add(control);
-                right -= control.Width + 8;
-            }
+            var card = AddRow(hostingPage, 4, title, help, controls);
             line = HostingAdd(card, applies);
-            return sub;
+            return card.Help;
         }
 
         static FluentButton HostingButton(string text, bool accent, Action run)
@@ -221,17 +208,10 @@ namespace BrainTumbler
         {
             showingHosting = true;
             hostingPage.SuspendLayout();
-            int y = Theme.S(4) + hostingPage.AutoScrollPosition.Y;
             foreach (var line in hostingLines)
             {
-                bool applies = line.Applies();
                 line.Show();
-                line.Control.Visible = applies;
-                if (!applies) continue;
-                bool heading = line.Control is InkLabel;
-                if (heading && line != hostingLines[0]) y += Theme.S(8);
-                line.Control.Top = y;
-                y += heading ? Theme.S(26) : line.Control.Height + Theme.S(6);
+                ShowRow(line.Control, line.Applies());
             }
             hostingPage.ResumeLayout(true);
             showingHosting = false;
