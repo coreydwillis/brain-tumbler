@@ -155,6 +155,126 @@ function PsyMuseumLevel(level, doors)
   end
 end
 
+-- The door on the start menu's brain is number 5, after the game's four. It's the Load door's model,
+-- turned around the middle of the brain, which is at 0, 0, 0. That puts it at -211, 419, -183.
+PsyMuseumDoorTurn = -40
+
+-- The game's texts are per door, so Options' text is borrowed while Raz is at this one.
+function PsyMuseumDoorText(show)
+  local text = Global.StringTable.Global
+  if show then
+    PsyMuseumOldText = text.GLZZ004TO
+    text.GLZZ004TO = "Press /AButton/ to Visit the Museum"
+    DrawMainMenuText(4)
+  elseif PsyMuseumOldText then
+    HideMainMenuText(4)
+    text.GLZZ004TO = PsyMuseumOldText
+    PsyMuseumOldText = nil
+  end
+end
+
+-- Flies into the door and fades out. The line suits the Load door, and is turned with this one.
+function PsyMuseumDoorCamera(menu)
+  local s, c = sin(PsyMuseumDoorTurn), cos(PsyMuseumDoorTurn)
+  local x, y, z = -624.5 * c - 408.4 * s, 408.4 * c - 624.5 * s, -199.4
+  local dx, dy, dz = 0.81 * c + 0.58 * s, 0.81 * s - 0.58 * c, 0.05
+  local ax, ay, az = VectorToEuler(dx, dy, dz)
+  local fov = GetCameraFieldOfView()
+  SetCamera(kCAMERA_SCRIPT)
+  local cx, cy, cz = GetCameraPosition()
+  local ox, oy, oz = GetCameraOrientation()
+  local path = {}
+  path[0] = {xpos = cx, ypos = cy, zpos = cz, xang = ox, yang = oy, zang = oz, field_of_view = fov}
+  for i, d in {-800, 0, 250} do
+    path[i] = {xpos = x + dx * d, ypos = y + dy * d, zpos = z + dz * d, xang = ax, yang = ay, zang = az, field_of_view = fov}
+  end
+  RunCameraPath(CreateCameraPath(path, 1.5, 0.25, 0.25, 1), 0)
+  menu:sleep(0.9)
+  FadeToColor(0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0.4)
+end
+
+-- A state of the menu's script. PsyMuseumDoorTick loads the lodge once saving is off.
+function PsyMuseumDoorEnter(menu)
+  PauseMenuControlHandler(1)
+  Global.player:doNothing()
+  LoadAnim(menu.playerDart, "Anims/DartNew/MainMenu_Jump.jan", 0, 0, 1)
+  menu:sleep(0.2)
+  LoadAnim(menu.Doors[5], menu.DoorOpenAnim[5], 0, 0, 1)
+  PlaySound(nil, menu.DoorOpen)
+  while IsPlayingAnim(menu.playerDart, "MainMenu_Jump.jan") == 1 do
+    Yield()
+  end
+  PsyMuseumDoorText(nil)
+  PsyMuseumEntering = 1
+  PsyMuseumDoorCamera(menu)
+  while 1 do
+    Yield()
+  end
+end
+
+-- A state of the door. Until Raz's opening walk is over, bDiableTriggers (the game's spelling) is 1,
+-- and changing the menu's state would stop the walk's script.
+function PsyMuseumDoorWatch(door)
+  local menu = Global.levelScript
+  local at
+  while 1 do
+    if menu.bStartPressed == 1 and menu.bDiableTriggers ~= 1 and not PsyMuseumEntering then
+      local x, y, z = Global.player:getPosition()
+      local near = GetDistance(x, y, z, -211, 419, -183) < 95
+      if near and not at then
+        at = 1
+        menu.currentDoor = 5
+        PsyMuseumDoorText(1)
+        PlaySound(nil, menu.TextUp)
+        menu:setState("CrackDoor")
+      elseif at and not near then
+        at = nil
+        PsyMuseumDoorText(nil)
+        if menu.currentDoor == 5 then
+          menu:setState("CloseCrackedDoor")
+        end
+      end
+    end
+    Yield()
+  end
+end
+
+-- Adds the door, once in each start menu.
+function PsyMuseumDoor()
+  local menu = Global.levelScript
+  if menu.PsyMuseumDoor or not Global.player or not menu.bDiableTriggers or not menu.DoorClosedIdleAnim then
+    return
+  end
+  menu.PsyMuseumDoor = 1
+  local door = SpawnScript("Global.Props.Geometry", "PsyMuseumMenuDoor",
+    "self.meshName='Levels/Menu/Props/Door1.plb' self.idleAnimation='Anims/MenuBrain/Door1ClosedIdle.jan'", 1)
+  if not door then
+    return
+  end
+  SetPhysicsFlag(door, PHYSICS_COLLIDEE, 0)
+  door:setOrientation(0, 0, PsyMuseumDoorTurn)
+  -- A little off the brain, which would show through the open door
+  door:setPosition(-7, 14, 0)
+  -- Sasha's door is laid out like the menu's doors, and the start menu already has its texture.
+  SetBaseTexture(door, "Textures/Characters/MindDoor/MindDoor_Sasha.dds")
+  menu.Doors[5] = door
+  -- The Load door is number 3.
+  for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
+    menu[list][5] = menu[list][3]
+  end
+  local pick = menu.onItemSelected
+  menu.onItemSelected = function(self, item)
+    if self.currentDoor == 5 then
+      self:setState("PsyMuseumEnter")
+    else
+      %pick(self, item)
+    end
+  end
+  menu.statePsyMuseumEnter = PsyMuseumDoorEnter
+  door.statePsyMuseumWatch = PsyMuseumDoorWatch
+  door:setState("PsyMuseumWatch")
+end
+
 -- True once the player has converted the PS2 levels.
 function PsyMuseumHasActionLand()
   local file = openfile and openfile("WorkResource/PCLevelPackFiles/ACTIONLAND.ppf", "rb")
@@ -202,6 +322,11 @@ function PsyMuseumTick()
     return
   end
   local level = strupper(GetCurrentLevelName() or "")
+  -- Between two levels, the name is empty while the game before it is still there. Saving stays as it is.
+  if level == "" then
+    PsyMuseumBlockSaves = PsyLauncherSavesBlocked
+    return 1
+  end
   -- Quit to Title keeps the Lua globals of the level before it.
   if level ~= PsyMuseumLast then
     PsyMuseumLast = level

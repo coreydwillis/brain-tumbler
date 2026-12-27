@@ -263,11 +263,19 @@ static const char CUT_BEFORE[] =
     "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n" \
     "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n"
 
-#define DOOR_GAME MUSEUM_GAME "doors = 0 function PsyMuseumDoor() doors = doors + 1 end function openfile() end\n"
+/* The start menu, with the game's four doors. Each visit has a new level script. */
+#define DOOR_GAME MUSEUM_GAME \
+    "function openfile() end PHYSICS_COLLIDEE = 1 function SetPhysicsFlag() end\n" \
+    "function menu() Global.levelScript = {bDiableTriggers = 1, DoorClosedIdleAnim = {1, 2, 3, 4}, DoorOpenAnim = {1, 2, 3, 4},\n" \
+    "  DoorCrackedAnim = {1, 2, 3, 4}, DoorCrackedIdleAnim = {1, 2, 3, 4}, DoorLight = {1, 2, 3, 4}, Doors = {},\n" \
+    "  onItemSelected = function(self) picked = self.currentDoor end, setState = function(self, name) self.state = name end} end\n" \
+    "menu() doors = 0 addStand = SpawnScript function SetBaseTexture() end\n" \
+    "function SpawnScript(kind, name, vars) local e = addStand(kind, name, vars)\n" \
+    "  if name == 'PsyMuseumMenuDoor' then doors = doors + 1 e.setState = function(self, state) self.state = state end end return e end\n"
 
 static const char MUSEUM_BEFORE[] = MUSEUM_GAME;
 static const char DOOR_BEFORE[] = DOOR_GAME;
-static const char DOOR_BEFORE_MULTIPLAYER[] = DOOR_GAME "doors = nil __psycoop_helpers_loaded = 1\n";
+static const char DOOR_BEFORE_MULTIPLAYER[] = DOOR_GAME "__psycoop_helpers_loaded = 1\n";
 static const char DOOR_ENTER[] = DOOR_GAME "PsyMuseumEntering = 1\n";
 
 
@@ -278,14 +286,18 @@ static void switch_saves(int blocked) { g_switches++; (void)blocked; }
  * with the library's part of each run in tick(). */
 static const char DOOR_CHECK[] =
     "function tick() PsyLauncherTick() PsyLauncherSavesBlocked = PsyMuseumBlockSaves end\n"
-    "function arrive(name) level = name tick() end\n"
-    "expect(doors == 3 and getn(log) == 0 and not PsyLauncherSavesBlocked, 'the menu has its door, and saving works')\n"
+    "function arrive(name) level = name if name == 'STMU' then menu() end tick() end\n"
+    "expect(doors == 1 and getn(log) == 0 and not PsyLauncherSavesBlocked, 'the menu has its door, and saving works')\n"
+    "local ls = Global.levelScript expect(ls.Doors[5] and stands.PsyMuseumMenuDoor.state == 'PsyMuseumWatch', 'the door waits for Raz')\n"
+    "for i = 1, 4 do ls.currentDoor = i ls:onItemSelected() expect(picked == i and not ls.state, 'the game has its own doors') end\n"
+    "ls.currentDoor = 5 ls:onItemSelected() expect(picked == 4 and ls.state == 'PsyMuseumEnter', 'the museum has its own')\n"
     "PsyMuseumEntering = 1 tick() expect(PsyLauncherSavesBlocked and count('load CALI') == 0, 'saving goes off first')\n"
     "tick() expect(count('load CALI') == 1 and Global.saved.Global.PsyMuseum, 'then the museum loads')\n"
     "arrive('CALI') expect(labels == 6 and PsyLauncherSavesBlocked and not PsyMuseumEntering, 'the museum is there')\n"
     "stands.PsyMuseumDoor:onItem('') expect(strfind(panel, 'disc image'), 'its door is closed without the PS2 levels')\n"
+    "level = '' PsyMuseumBlockSaves = nil tick() expect(not PsyMuseumEntering and PsyLauncherSavesBlocked, 'nothing happens between levels')\n"
     "arrive('STMU') expect(not PsyLauncherSavesBlocked and not Global.saved.Global.PsyMuseum, 'saving works at the menu again')\n"
-    "tick() expect(doors == 4 and count('load CALI') == 1, 'the menu stays')\n"
+    "tick() tick() expect(doors == 2 and count('load CALI') == 1, 'the menu stays, with one door')\n"
     "PsyMuseumEntering = 1 tick() tick() tick() tick() tick() tick() arrive('CALI')\n"
     "expect(labels == 12 and PsyLauncherSavesBlocked, 'it can be visited again')\n"
     "Global.saved = {Global = {}} level = 'CALI' inShop.Ford = {Name = 'Ford', killSelf = gone} tick()\n"
@@ -355,11 +367,11 @@ int main(void) {
 
     g_psy_saves_switch = switch_saves;
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
-    scenario("museum door in multiplayer", "unlimited_lives", DOOR_BEFORE_MULTIPLAYER, "expect(not doors, 'no door')\n");
+    scenario("museum door in multiplayer", "unlimited_lives", DOOR_BEFORE_MULTIPLAYER, "expect(doors == 0, 'no door')\n");
     if (g_switches != 0) g_failures++;
     scenario("saving goes off and on", "unlimited_lives", DOOR_ENTER, "expect(PsyLauncherSavesBlocked and count('load CALI') == 1, 'off, then in')\n");
     if (g_switches != 1 || !g_psy_saves_blocked) g_failures++;
-    scenario("saving back on", "unlimited_lives", DOOR_BEFORE, "expect(not PsyLauncherSavesBlocked and doors == 2, 'on, then the door')\n");
+    scenario("saving back on", "unlimited_lives", DOOR_BEFORE, "expect(not PsyLauncherSavesBlocked and doors == 1, 'on, then the door')\n");
     if (g_switches != 2 || g_psy_saves_blocked) g_failures++;
     g_psy_saves_switch = NULL;
 
