@@ -608,6 +608,10 @@ static void test_radar_place() {
     PSY_CHECK(radar_top(600, 150) + 150 < 600);
     PSY_CHECK(ability_icons_width(1280) == 256);
 
+    PSY_CHECK(card_reaches_radar(100, 250, 146, 200)); // a wide, tall card on a small screen
+    PSY_CHECK(!card_reaches_radar(300, 250, 146, 200)); // beside it
+    PSY_CHECK(!card_reaches_radar(100, 150, 146, 200)); // above it
+
     // At every screen and UI Scale, it ends above the portrait beside the game's dialogue (y = 320 of 480),
     // and there's still room above it for the status line (50) and a message
     const int screens[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 800}, {1920, 1080}, {2560, 1080}, {3440, 1440}, {3840, 2160}, {400, 300}};

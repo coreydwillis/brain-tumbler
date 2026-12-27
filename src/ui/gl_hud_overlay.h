@@ -267,6 +267,7 @@ public:
 
         // Pre-compute top-right Gamemode Card width so top-left pills & toasts NEVER collide on 720p..4K
         float right_card_w = 0.0f;
+        float right_card_h = 0.0f;
         if (mode_panel.visible && !mode_panel.title.empty()) {
             std::size_t mchars = mode_panel.title.size();
             mchars = std::max(mchars, mode_panel.subtitle.size());
@@ -278,6 +279,12 @@ public:
                 mchars = std::max(mchars, sline.size());
             }
             right_card_w = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.0f + 8.0f);
+            const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
+                                           (mode_panel.role_banner.empty() ? 0 : 1) +
+                                           mode_panel.scoreboard_lines.size();
+            right_card_h = line_h + pad * 2.55f + static_cast<float>(body_lines) * line_h +
+                           (mode_panel.progress_fraction >= 0.0f ? line_h * 0.92f + 6.0f : 0.0f) +
+                           (mode_panel.scoreboard_lines.empty() ? 0.0f : 6.0f);
         }
         const float left_max_w = (right_card_w > 0.0f)
                                      ? std::max(220.0f, vw - right_card_w - 42.0f)
@@ -357,7 +364,8 @@ public:
         const float r_footer_h = line_h + 6.0f;
         const float speech_top = speech_box_top(vh);
         const float ry0 = radar_top(chat_overlay.open ? std::min(chat_top, speech_top) : speech_top, r_size + r_footer_h);
-        const bool radar_drawn = radar_shown(mode_panel, quick_menu) && ry0 >= feed_y + static_cast<float>(kMessageRoom);
+        const bool radar_drawn = radar_shown(mode_panel, quick_menu) && ry0 >= feed_y + static_cast<float>(kMessageRoom) &&
+                                 !card_reaches_radar(vw - 14.0f - right_card_w, 14.0f + right_card_h, 14.0f + r_size, ry0);
 
         float toast_max_y = chat_overlay.open ? (vh * 0.52f) : (vh - 54.0f);
         if (radar_drawn) toast_max_y = std::min(toast_max_y, ry0 - 6.0f);
@@ -403,13 +411,10 @@ public:
                 const float header_h = line_h + pad * 1.15f;
                 const float bar_h = has_bar ? (line_h * 0.92f + 6.0f) : 0.0f;
                 const float div_h = has_board ? 6.0f : 0.0f;
-                const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
-                                               (mode_panel.role_banner.empty() ? 0 : 1) +
-                                               mode_panel.scoreboard_lines.size();
                 const float mw = std::min(vw - 28.0f,
                                           std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.0f + 8.0f));
                 const float mode_text_w = std::max(60.0f, mw - pad * 2.0f - 8.0f);
-                mh = header_h + static_cast<float>(body_lines) * line_h + bar_h + div_h + pad * 1.4f;
+                mh = right_card_h;
                 mx = std::max(x0, vw - mw - 14.0f);
 
                 draw_panel(mx, my, mw, mh, ar, ag, ab, 0.96f);

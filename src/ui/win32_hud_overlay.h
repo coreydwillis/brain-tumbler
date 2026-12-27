@@ -655,6 +655,7 @@ private:
 
         // Pre-compute Top-Right Gamemode Card width so Top-Left status/toasts never overlap it
         int mode_w = 0;
+        int mode_h = 0;
         if (mp.visible && !mp.title.empty()) {
             std::size_t mchars = mp.title.size();
             mchars = std::max(mchars, mp.subtitle.size());
@@ -662,6 +663,12 @@ private:
             if (mp.progress_fraction >= 0.0f) mchars = std::max(mchars, mp.progress_label.size() + 4);
             for (const auto& s : mp.scoreboard_lines) mchars = std::max(mchars, s.size());
             mode_w = std::min(w - kMargin * 2, std::max(260, static_cast<int>(mchars) * 9 + kPad * 2 + 18));
+            const int mlines = 1 +
+                               (mp.subtitle.empty() ? 0 : 1) +
+                               (mp.role_banner.empty() ? 0 : 1) +
+                               (mp.progress_fraction >= 0.0f ? 1 : 0) +
+                               static_cast<int>(mp.scoreboard_lines.size());
+            mode_h = mlines * kLineHeight + kPad * 2 + 6;
         }
         const int left_max_w = (mode_w > 0)
                                    ? std::max(260, w - mode_w - kMargin * 3)
@@ -706,7 +713,8 @@ private:
         const bool chat_in_way = chat.open && cx < kMargin + kRadarSize + 12;
         const int speech_top = speech_box_top(h);
         const int radar_y = radar_top(chat_in_way ? std::min(cy0, speech_top) : speech_top, kRadarCardHeight);
-        const bool has_radar = radar_shown(mp, qmenu) && radar_y >= left_y + kMessageRoom;
+        const bool has_radar = radar_shown(mp, qmenu) && radar_y >= left_y + kMessageRoom &&
+                               !card_reaches_radar(w - kMargin - mode_w, kMargin + mode_h, kMargin + kRadarSize + 4, radar_y);
         const int toast_max_y = has_radar ? radar_y - 6 : h - 54;
         for (const auto& l : lines) {
             if (left_y + kLineHeight + 4 > toast_max_y) break;
@@ -731,16 +739,10 @@ private:
         // 2. TOP-RIGHT QUADRANT: Gamemode Card (Title, Subtitle, Role, Progress Bar, Scoreboard)
         if (mp.visible && !mp.title.empty()) {
             const bool has_bar = mp.progress_fraction >= 0.0f;
-            const int mlines = 1 +
-                               (mp.subtitle.empty() ? 0 : 1) +
-                               (mp.role_banner.empty() ? 0 : 1) +
-                               (has_bar ? 1 : 0) +
-                               static_cast<int>(mp.scoreboard_lines.size());
-            const int mh = mlines * kLineHeight + kPad * 2 + 6;
             const int mx = std::max(kMargin, w - mode_w - kMargin);
             const int my = kMargin;
             const int mright = mx + mode_w - kPad;
-            draw_card(target_dc, mx, my, mode_w, mh, accent_rgb);
+            draw_card(target_dc, mx, my, mode_w, mode_h, accent_rgb);
 
             int cy = my + kPad;
             RECT tband{mx + 4, my + 1, mx + mode_w - 1, cy + kLineHeight + 2};

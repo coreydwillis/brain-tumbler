@@ -40,6 +40,12 @@ T radar_top(T top_of_below, T radar_h) {
 // The radar needs this much free above it too, so at least the newest message is always shown
 inline constexpr int kMessageRoom = 32;
 
+// On a small screen, the mode's card at the top right can reach as far as the radar. The radar gives way.
+template <typename T>
+bool card_reaches_radar(T card_left, T card_bottom, T radar_right, T radar_top) {
+    return card_left < radar_right + 8 && card_bottom + 8 > radar_top;
+}
+
 // A menu at the left edge needs the radar's place, so the radar makes way for it
 inline bool radar_shown(const ModeHudPanel& panel, const QuickMenuOverlayState& menu) {
     return panel.visible && panel.show_radar && !panel.radar_blips.empty() && !(menu.open && menu.dock_left);
