@@ -21,7 +21,7 @@ struct SharedOption {
     bool CoopConfig::*flag;
 };
 
-inline constexpr std::size_t kSharedOptionCount = 4;
+inline constexpr std::size_t kSharedOptionCount = 5;
 using SharedOptionValues = std::array<bool, kSharedOptionCount>;
 
 inline const std::array<SharedOption, kSharedOptionCount>& shared_options() {
@@ -32,6 +32,8 @@ inline const std::array<SharedOption, kSharedOptionCount>& shared_options() {
          "Nobody is thrown out of a mind for running out of lives.", &CoopConfig::unlimited_lives},
         {"Unlimited PSI Blast and Confusion", "unlimited_ammo", "unlimited_ammo", "/ammo",
          "Everyone's ammo refills by itself.", &CoopConfig::unlimited_ammo},
+        {"Original Meat Circus", "original_meat_circus", "original_meat_circus", "/meatcircus",
+         "Undoes most of what the 2011 update made easier: less health for Little Oly, faster knives, more knockback.", &CoopConfig::original_meat_circus},
         {"Fix Known Bugs", "fix_known_bugs", "fix_all", "/fixbugs",
          "Fixes mistakes in the original game.", &CoopConfig::fix_known_bugs},
     }};

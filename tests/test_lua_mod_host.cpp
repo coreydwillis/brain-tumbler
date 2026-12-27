@@ -76,6 +76,30 @@ int main() {
         assert(!mods.load_mod_string("infinite_loop", "while true do end"));
         assert(mods.last_error().find("instruction budget") != std::string::npos);
 
+        // The limit holds when the mod catches errors, and can't be got around in other ways
+        for (const char* loop : {"while true do pcall(function() while true do end end) end",
+                                 "while true do xpcall(function() while true do end end, function() while true do end end) end",
+                                 "local t = setmetatable({}, {__index = function() while true do end end}) while true do pcall(function() return t.x end) end",
+                                 "while true do pcall(string.gsub, 'aaa', 'a', function() while true do end end) end"}) {
+            assert(!mods.load_mod_string("caught_loop", loop));
+        }
+        assert(mods.load_mod_string("no_way_round", R"lua(
+            assert(coroutine == nil, "coroutines would each get a limit of their own")
+            assert(not pcall(setmetatable, {}, {__gc = function() end}), "__gc runs without a limit")
+            assert(getmetatable(setmetatable({}, {__index = {a = 1}})).__index.a == 1)
+            assert(getmetatable(setmetatable({}, nil)) == nil)
+            local ok, a, b = xpcall(function(x, y) return y, x end, error, 1, 2)
+            assert(ok and a == 2 and b == 1)
+            local bad, why = xpcall(function(x) error({x}) end, function(e) return e[1] + 1 end, 4)
+            assert(bad == false and why == 5)
+            local worse, last = xpcall(error, function() error("handler failed", 0) end, "first")
+            assert(worse == false and last == "handler failed")
+            for _, t in ipairs({gPlayerSyncTable, gGlobalSyncTable, gNetworkPlayers}) do
+                assert(not pcall(setmetatable, t, {}) and not getmetatable(t))
+            end
+            assert(not getmetatable(gPlayerSyncTable[0]) and not getmetatable(gNetworkPlayers[0]))
+        )lua"));
+
         // A mod can't use up the game's memory, and others still load afterwards
         assert(!mods.load_mod_string("memory_hog", "local t = {} for i = 1, 200 do t[i] = string.rep('x', 1048576 + i) end"));
         assert(mods.last_error().find("memory") != std::string::npos);
@@ -117,6 +141,18 @@ int main() {
         LuaModHost cli_mods;
         host_mods.initialize();
         cli_mods.initialize();
+
+        {   // A mod that keeps running into the limit is turned off, and the others go on
+            LuaModHost slow;
+            slow.initialize();
+            assert(slow.load_mod_string("slow", "-- name: Slow Mod\nhook_event(HOOK_UPDATE, function() slow_runs = (slow_runs or 0) + 1 "
+                                                "while true do pcall(function() while true do end end) end end)", &host, &host_ad));
+            assert(slow.load_mod_string("fine", "hook_event(HOOK_UPDATE, function() gGlobalSyncTable.slowRuns = slow_runs or 0 end)", &host, &host_ad));
+            for (int i = 0; i < 10; ++i) slow.tick(host, host_ad, 0.05f);
+            assert(std::get<std::int64_t>(*host.session().global_sync_table().get("slowRuns")) == LuaModHost::kMaxBudgetHits);
+            assert(!slow.loaded_mods()[0].loaded && slow.loaded_mods()[1].loaded);
+            assert(!host_ad.hud_messages.empty() && host_ad.hud_messages.back().find("Slow Mod was turned off") != std::string::npos);
+        }
 
         // Load custom mod verifying all hooks, sync tables, and slash commands
         assert(host_mods.load_mod_string("test_mod", R"lua(
@@ -355,6 +391,10 @@ int main() {
             gPlayerSyncTable[0].clientSpoof = "blocked"
             gPlayerSyncTable[network_local_index()].score = 9999
             gPlayerSyncTable[network_local_index()].isDowned = true
+            gPlayerSyncTable[network_local_index()].racePlace = 1
+            gPlayerSyncTable[network_local_index()].clientSecret = "blocked"
+            assert(psy_allow_guest_value("clientNote") == true)
+            assert(psy_allow_guest_value("score") == false and psy_allow_guest_value("meritTitle") == false)
             gPlayerSyncTable[network_local_index()].clientNote = "allowed"
         )lua", &cli, &cli_ad));
         assert(!cli.session().global_sync_table().get("clientSpoof").has_value());
@@ -365,6 +405,16 @@ int main() {
             auto note = cli.session().player_sync_table(cli.local_global_index()).get("clientNote");
             assert(note.has_value() && std::holds_alternative<std::string>(*note) &&
                    std::get<std::string>(*note) == "allowed");
+            const auto& mine = cli.session().player_sync_table(cli.local_global_index());
+            assert(!mine.get("racePlace").has_value() && !mine.get("clientSecret").has_value());
+            // The host keeps it only if its own copy of the mod allows it
+            pump(6);
+            const auto& there = host.session().player_sync_table(cli.local_global_index());
+            assert(!there.get("clientNote").has_value());
+            assert(host_mods.load_mod_string("allow-note", "psy_allow_guest_value('clientNote')", &host, &host_ad));
+            assert(cli_mods.load_mod_string("note-again", "gPlayerSyncTable[network_local_index()].clientNote = 'again'", &cli, &cli_ad));
+            pump(6);
+            assert(there.get("clientNote") == std::optional<SyncValue>(std::string("again")));
         }
 
         // Verify v0.9.67 Mod API v2 float/extreme/NaN clamping & nil countdown default

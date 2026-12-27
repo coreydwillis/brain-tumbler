@@ -160,6 +160,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Enemy Health** | 0.5x to 5x. Enemies that count hits instead of health take more or fewer hits. | `enemy_health_200` |
 | **Enemy Speed** | 0.75x to 2x, for movement and attacks. | `enemy_speed_150` |
 | **One-Hit KO** | Any hit knocks Raz out. | `one_hit_ko` |
+| **Original Meat Circus** | Undoes most of what the 2011 Steam update made easier in Meat Circus. Little Oly starts with 20 health instead of 60. Thrown knives fly at 4000 instead of 2500. Knives and fire knock Raz back and interrupt his powers. Raz's father has his second attack again. The rising water still stops at the newer height, and camera changes aren't undone. | `original_meat_circus` |
 | **Gravity** | Moon (50%) to Heavy (150%). Jumps change too, but by less. | `gravity_50` |
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |

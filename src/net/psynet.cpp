@@ -214,6 +214,72 @@ std::string PsyNet::prepare_host_key() {
     return fingerprint_of(next_key.data());
 }
 
+namespace {
+
+std::string to_hex(const std::uint8_t* data, std::size_t size) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string out;
+    for (std::size_t i = 0; i < size; ++i) {
+        out.push_back(kDigits[data[i] >> 4]);
+        out.push_back(kDigits[data[i] & 15]);
+    }
+    return out;
+}
+
+bool from_hex(const std::string& text, std::uint8_t* data, std::size_t size) {
+    if (text.size() != size * 2) return false;
+    const auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+    for (std::size_t i = 0; i < size; ++i) {
+        const int high = digit(text[i * 2]), low = digit(text[i * 2 + 1]);
+        if (high < 0 || low < 0) return false;
+        data[i] = static_cast<std::uint8_t>(high * 16 + low);
+    }
+    return true;
+}
+
+std::string token_from(const std::uint8_t* key, std::size_t size) {
+    std::uint8_t digest[16];
+    hydro_hash_hash(digest, sizeof digest, key, size, "BTSeatTk", nullptr);
+    return to_hex(digest, sizeof digest);
+}
+
+} // namespace
+
+std::string PsyNet::random_hex(std::size_t bytes) {
+    static const bool initialized = hydro_init() == 0;
+    if (!initialized) return {};
+    std::vector<std::uint8_t> raw(bytes);
+    hydro_random_buf(raw.data(), raw.size());
+    return to_hex(raw.data(), raw.size());
+}
+
+PsyNet::TokenKey PsyNet::new_token_key() {
+    static const bool initialized = hydro_init() == 0;
+    if (!initialized) return {};
+    hydro_kx_keypair key{};
+    hydro_kx_keygen(&key);
+    return {to_hex(key.pk, sizeof key.pk), to_hex(key.sk, sizeof key.sk)};
+}
+
+std::string PsyNet::make_token(const std::string& open, std::string& reply) {
+    static const bool initialized = hydro_init() == 0;
+    reply.clear();
+    std::uint8_t pk[hydro_kx_PUBLICKEYBYTES], packet[hydro_kx_N_PACKET1BYTES];
+    hydro_kx_session_keypair keys{};
+    if (!initialized || !from_hex(open, pk, sizeof pk) || hydro_kx_n_1(&keys, packet, nullptr, pk) != 0) return {};
+    reply = to_hex(packet, sizeof packet);
+    return token_from(keys.tx, sizeof keys.tx);
+}
+
+std::string PsyNet::read_token(const TokenKey& key, const std::string& reply) {
+    std::uint8_t packet[hydro_kx_N_PACKET1BYTES];
+    hydro_kx_keypair pair{};
+    hydro_kx_session_keypair keys{};
+    if (!from_hex(key.open, pair.pk, sizeof pair.pk) || !from_hex(key.secret, pair.sk, sizeof pair.sk) ||
+        !from_hex(reply, packet, sizeof packet) || hydro_kx_n_2(&keys, packet, nullptr, &pair) != 0) return {};
+    return token_from(keys.rx, sizeof keys.rx);
+}
+
 bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool host, const std::string& pin) {
     static const bool initialized = hydro_init() == 0;
     if (!initialized || room.empty() || room.size() > 32) return false;

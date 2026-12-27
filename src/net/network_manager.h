@@ -9,6 +9,7 @@
 #include "net/lan_discovery.h"
 #include "net/udp_transport.h"
 #include "sync/entity_sync.h"
+#include "sync/guest_values.h"
 #include "sync/interpolator.h"
 #include "sync/sync_types.h"
 
@@ -199,12 +200,29 @@ public:
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
     void set_host_reconnect_timeout_sec(float seconds) { host_reconnect_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
+    // Joins the next game as someone new
+    void forget_seat() { my_seat_token_.clear(); }
+
+    // Host only. The seat stays the same when a player drops out and comes back. The join is new each time.
+    std::uint32_t seat_id(std::uint8_t i) const { return i < kMaxPlayers ? seats_[i].id : 0; }
+    std::uint32_t join_id(std::uint8_t i) const { return i < kMaxPlayers ? join_ids_[i] : 0; }
+
+    // Guests can only change the player values listed in sync/guest_values.h, and those a mod here
+    // has allowed. False if the value is the host's, or there are too many.
+    bool guest_may_set(const std::string& key) const { return is_guest_value(key) || allowed_guest_values_.count(key) != 0; }
+    bool allow_guest_value(const std::string& key);
+    void clear_allowed_guest_values() { allowed_guest_values_.clear(); }
+
     bool is_reconnecting_to_host() const { return host_reconnecting_; }
     float host_reconnect_seconds_left() const {
         if (!host_reconnecting_) return 0.0f;
-        const float rem = host_reconnect_timeout_sec_ - host_reconnect_elapsed_sec_;
+        const float rem = host_reconnect_limit_sec() - host_reconnect_elapsed_sec_;
         return rem > 0.0f ? rem : 0.0f;
     }
+    // Joining the player who hosts next takes longer than trying the same host again
+    float host_reconnect_limit_sec() const { return following_host_ ? kFollowHostSec : host_reconnect_timeout_sec_; }
+    // Who this player is joining because the host left, or empty
+    std::string next_host_name() const { return following_host_ ? next_host_name_ : std::string(); }
     const std::string& last_disconnect_reason() const { return last_disconnect_reason_; }
     bool needs_password_prompt() const { return password_prompt_needed_; }
     const std::string& password_prompt_reason() const { return password_prompt_reason_; }
@@ -525,6 +543,8 @@ private:
     std::uint32_t takeovers_ = 0;
     std::vector<FormerPlayer> former_players_;
     float next_host_accum_ = 1.0f;
+    static constexpr float kFollowHostSec = 50.0f;
+    std::string next_host_name_;
     bool following_host_ = false;     // the host left, and this player is joining the next one
     float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
     bool coop_revive_ = true;
@@ -595,6 +615,29 @@ private:
     std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
     std::array<std::string, kMaxPlayers> peer_requested_names_{}; // before a "(2)" was added; bans check this
     std::uint32_t local_client_nonce_ = 0;
+    // A joiner gets a random value first, and has a place only once it sends it back.
+    std::string join_challenge(const Endpoint& from, std::uint32_t client_nonce, int periods_ago = 0);
+    std::string challenge_secret_;   // host
+    std::string host_challenge_;     // client: from the host it's joining
+    // A player who drops out proves with their token that a place was theirs. The host keeps it for a while.
+    // The token itself is never sent (PsyNet::make_token).
+    struct Seat {
+        std::string token;
+        std::string token_key, token_reply;   // the joiner's key, and the answer that gives it the token
+        std::uint32_t id = 0;        // the same when they come back
+        std::uint8_t slot = 0;
+        double left_sec = 0.0;
+    };
+    static constexpr double kSeatSec = 300.0;
+    std::array<Seat, kMaxPlayers> seats_{};
+    std::vector<Seat> left_seats_;
+    std::uint32_t next_seat_id_ = 1;
+    std::array<std::uint32_t, kMaxPlayers> join_ids_{};
+    std::uint32_t next_join_id_ = 1;
+    // Each challenge gives a place once. These are the used ones, for as long as they'd still be accepted.
+    std::deque<std::pair<std::string, double>> used_challenges_;
+    std::string my_seat_token_;
+    PsyNet::TokenKey my_token_key_;
     bool local_state_valid_for_level_ = false;
     bool pending_mid_round_notice_ = false;
     std::uint64_t next_chat_seq_ = 1;
@@ -606,6 +649,7 @@ private:
     std::array<double, kMaxPlayers> peer_last_heard_sec_{};
     std::array<float, kMaxPlayers> low_hp_alert_cooldown_{};
     std::array<double, kMaxPlayers> peer_chat_window_start_sec_{};
+    std::unordered_set<std::string> allowed_guest_values_;
     std::array<int, kMaxPlayers> peer_chat_window_count_{};
     std::array<double, kMaxPlayers> peer_ping_window_start_sec_{};
     std::array<int, kMaxPlayers> peer_ping_window_count_{};
@@ -641,6 +685,7 @@ private:
         double window_start_sec = 0.0;
     };
     std::unordered_map<std::string, AuthFailureWindow> auth_failures_;
+    double password_checks_ = 5.0, password_checks_at_ = 0.0;   // while there are many wrong ones
     AuthFailureWindow wrong_passwords_;   // from everyone together: a new connection has a new id
     std::vector<ChatEntry> chat_log_;
     std::vector<ActivePing> active_pings_;
@@ -675,6 +720,27 @@ private:
     static bool take_sender_budget(SenderBudget& b, float capacity, float per_sec);
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;
+    bool keep_world_event(const WorldEvent& ev);
+    // A guest's story changes that still have to go out: held back to stay under the host's limit, or made
+    // while the connection was gone. Only the last change to each thing is kept.
+    std::deque<WorldEvent> unsent_world_events_;
+    struct SentEvent { WorldEvent event; double at = 0.0; };
+    std::deque<SentEvent> sent_world_events_;   // the last few seconds, in case the host never got them
+    SenderBudget own_event_budget_{};
+    void queue_world_event(const WorldEvent& ev);
+    bool world_event_waiting(const std::string& dkey) const;
+    void drop_waiting_world_event(const std::string& dkey);
+    void send_waiting_world_events();
+    void requeue_lost_world_events();
+    bool story_full_told_ = false;
+    void tell_story_full(const std::string& text);
+    // Set from joining until everything that happened before has arrived
+    bool catching_up_ = false;
+    bool rejoined_ = false;   // the last join was back into the same game
+    float catch_up_sec_ = 0.0f;
+    int caught_up_with_ = 0;
+    bool story_received() const;
+    static std::string readable_name(const std::string& name);
     bool password_prompt_needed_ = false;
     std::string password_prompt_reason_;
     bool retry_via_relay_ = false;

@@ -11,6 +11,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace psycoop {
@@ -433,6 +434,8 @@ private:
                            const std::string& kind, const std::string& target);
     void capture_round_roster(CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
+    void answer_merit_requests(CoopNetworkManager& net);
+    void share_phase_length(CoopNetworkManager& net);
     void keep_players_on_map(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
     void replace_missing_seeker(CoopNetworkManager& net, float dt_seconds);
@@ -505,6 +508,7 @@ private:
         GameMode mode = GameMode::Coop;
         bool in_round = false, out = false, seeker = false;
         int team = 0;
+        std::uint32_t seat = 0, join = 0;
     };
     std::array<Remembered, kMaxPlayers> present_{};   // as of the last tick
     std::vector<Remembered> left_;
@@ -596,6 +600,9 @@ private:
     static constexpr float kMinFreezeSec = 1.5f;
     static constexpr float kFreezeHeadStartSec = 8.0f;
     float freeze_head_start_sec_ = 0.0f;   // Taggers wait while Runners spread out
+    // By seat_id, so nobody inherits another's time by taking their name. The whole round for those who
+    // were there at the start.
+    std::unordered_map<std::uint32_t, float> freeze_played_sec_;
     std::array<float, kMaxPlayers> freeze_lock_sec_{};   // until a frozen runner can be thawed
     float potato_base_fuse_sec_ = 15.0f;
     float potato_fuse_sec_ = 15.0f;
@@ -690,6 +697,8 @@ private:
     // Players connected when a round of Floor Is Lava, Hot Potato, Battle Royale or Hide & Seek
     // started. Anyone who joins during it sits it out, or joins the Seekers.
     std::uint32_t round_roster_mask_ = 0;
+    std::int64_t phase_left_seen_ = -1;   // share_phase_length
+    RoundState phase_state_seen_ = RoundState::Waiting;
     std::uint32_t late_join_handled_mask_ = 0;
     std::array<std::string, kMaxPlayers> round_roster_names_{};
     bool playlist_enabled_ = false;

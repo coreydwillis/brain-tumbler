@@ -199,7 +199,7 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
             mode_suffix = " | BOSS " + std::to_string(bstage) + "/" + std::to_string(btot) +
                           " " + format_mmss(read_sync_int(gst, "timer"));
         } else if (rs == RoundState::Ended) {
-            mode_suffix = " | BOSS:CLEAR!";
+            mode_suffix = read_sync_str(gst, "winner").rfind("TEAM", 0) == 0 ? " | BOSS:CLEAR!" : " | BOSS:OVER";
         } else {
             mode_suffix = " | BOSS RUSH:WAIT";
         }
@@ -748,11 +748,17 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
     if (net.is_reconnecting_to_host()) {
         panel.visible = true;
         panel.accent = ModeHudAccent::Red;
-        panel.title = "HOST CONNECTION LOST";
         const int secs = static_cast<int>(net.host_reconnect_seconds_left() + 0.9f);
-        panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s BEFORE MAIN MENU)";
-        panel.center_alert = "HOST DISCONNECTED - RECONNECTING (" + std::to_string(secs) + "s)";
-        panel.progress_fraction = std::max(0.0f, std::min(1.0f, net.host_reconnect_seconds_left() / 8.0f));
+        if (const std::string next = net.next_host_name(); !next.empty()) {
+            panel.title = "THE HOST LEFT";
+            panel.subtitle = "JOINING " + next + ", WHO'S HOSTING NOW (" + std::to_string(secs) + "s LEFT)";
+            panel.center_alert = "JOINING " + next + " (" + std::to_string(secs) + "s)";
+        } else {
+            panel.title = "HOST CONNECTION LOST";
+            panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s LEFT)";
+            panel.center_alert = "HOST DISCONNECTED - RECONNECTING (" + std::to_string(secs) + "s)";
+        }
+        panel.progress_fraction = std::max(0.0f, std::min(1.0f, net.host_reconnect_seconds_left() / net.host_reconnect_limit_sec()));
         panel.progress_label = "RETRY " + std::to_string(secs) + "s";
         return panel;
     }
@@ -872,6 +878,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
     const bool me_caught = read_sync_bool(net.session().player_sync_table(me_idx), "isCaught");
     // Someone who joined mid-round wasn't eliminated.
     const bool me_late = read_sync_bool(net.session().player_sync_table(me_idx), "joinedLate");
+    // How much of a phase is left. A host with an older version doesn't share its length.
+    const auto phase_share = [&](std::int64_t left, std::int64_t usual) {
+        const std::int64_t whole = std::max(left, read_sync_int(gst, "phaseSec", usual));
+        return whole > 0 ? std::clamp(static_cast<float>(left) / static_cast<float>(whole), 0.0f, 1.0f) : 0.0f;
+    };
     const auto out_banner = [me_late, timer](const char* eliminated) {
         if (!me_late) return std::string(eliminated);
         // Not every mode has a clock, and a round can end early
@@ -900,7 +911,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.center_alert = me_seeker
                                      ? ("SEEKER FROZEN! HIDERS SCATTERING (" + std::to_string(timer) + "s)")
                                      : ("HIDE NOW! SEEKER RELEASED IN " + std::to_string(timer) + "s");
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 20.0f));
+            panel.progress_fraction = phase_share(timer, 20);
             panel.progress_label = "HIDE " + format_mmss(timer);
         } else if (rs == RoundState::Active) {
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
@@ -909,7 +920,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                                     ? (read_sync_bool(gst, "seekerCensors") ? "ROLE: CENSOR - FIND HIDERS (+100)" : "ROLE: SEEKER - FIND HIDERS (+100)")
                                     : (me_caught ? out_banner("CAUGHT! FLY AROUND AS A FIGMENT, OR /spectate")
                                                  : std::string("ROLE: HIDER - SURVIVE (+250)"));
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
+            panel.progress_fraction = phase_share(timer, 180);
             panel.progress_label = "SEEK " + format_mmss(timer);
             if (hiders_left == 1 && rows.size() >= 3 && !me_caught) {
                 panel.center_alert = me_seeker ? "ONE HIDER LEFT!" : "YOU'RE THE LAST HIDER! HOLD OUT!";
@@ -1115,10 +1126,19 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 panel.progress_label = "CLEARED " + std::to_string(std::max<std::int64_t>(0, stage - 1)) + "/" + std::to_string(total_stages);
             }
         } else {
-            panel.accent = ModeHudAccent::Gold;
-            panel.subtitle = "GAUNTLET CLEARED!  |  RESET IN " + std::to_string(timer) + "s";
-            panel.role_banner = "VICTORY: " + (winner.empty() ? "TEAM" : winner);
-            panel.center_alert = "BOSS RUSH CLEARED! " + (winner.empty() ? "" : winner);
+            const std::string reset = "  |  RESET IN " + std::to_string(timer) + "s";
+            if (winner.rfind("TEAM", 0) == 0) {
+                panel.accent = ModeHudAccent::Gold;
+                panel.subtitle = "GAUNTLET CLEARED!" + reset;
+                panel.role_banner = "VICTORY: " + winner;
+                panel.center_alert = "BOSS RUSH CLEARED! " + winner;
+            } else {
+                panel.accent = ModeHudAccent::Red;
+                panel.subtitle = "RUN OVER" + reset;
+                panel.role_banner = stage_name.empty() ? "NO WIN THIS TIME" : "ENDED AT " + stage_name;
+                panel.center_alert = "RUN OVER: " + std::to_string(read_sync_int(gst, "bossesBeaten")) + " OF " +
+                                     std::to_string(total_stages) + (total_stages == 1 ? " BOSS" : " BOSSES");
+            }
         }
         const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
         for (std::size_t k = 0; k < limit; ++k) {
@@ -1262,7 +1282,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             } else if (!lava_on && below_lava && phase_sec <= 3) {
                 panel.center_alert = "LAVA ERUPTS IN " + std::to_string(phase_sec) + "s! GET OFF THE FLOOR!";
             }
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(phase_sec) / (lava_on ? 5.0f : 6.0f)));
+            panel.progress_fraction = phase_share(phase_sec, lava_on ? 5 : 6);
             panel.progress_label = lava_on ? ("LAVA " + std::to_string(phase_sec) + "s")
                                            : ("CLIMB " + std::to_string(phase_sec) + "s");
         } else {
@@ -1305,7 +1325,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Cyan : ModeHudAccent::Lime);
             panel.subtitle = "TIME " + format_mmss(timer) + "  |  FREE: " + std::to_string(unfrozen_cnt) +
                              "  |  FROZEN: " + std::to_string(frozen_cnt);
-            panel.progress_fraction = std::clamp(static_cast<float>(timer) / 150.0f, 0.0f, 1.0f);
+            panel.progress_fraction = phase_share(timer, 150);
             panel.progress_label = "TIME " + format_mmss(timer);
             const std::int64_t head_start = read_sync_int(gst, "headStart");
             if (head_start > 0) {
@@ -1365,7 +1385,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
             panel.subtitle = "WAVE " + std::to_string(wave) + "  |  FUSE: " + std::to_string(fuse) +
                              "s  |  ALIVE: " + std::to_string(alive_cnt);
-            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(fuse) / 15.0f));
+            panel.progress_fraction = phase_share(fuse, 15);
             panel.progress_label = "FUSE " + std::to_string(fuse) + "s";
             if (me_caught) {
                 panel.role_banner = out_banner("DETONATED! FLY AROUND AS A FIGMENT, OR /spectate");
@@ -1509,7 +1529,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.subtitle = "SKY DROP: " + std::to_string(timer) + "s  |  " + std::to_string(alive) + " DROPPING";
             panel.role_banner = "STEER WITH [WASD] TOWARD GOLDEN SAFE ZONE - PVP ON LANDING!";
             panel.center_alert = "SKY DROP! GLIDE INTO THE MAP (" + std::to_string(timer) + "s)";
-            panel.progress_fraction = std::clamp(static_cast<float>(timer) / 12.0f, 0.0f, 1.0f);
+            panel.progress_fraction = phase_share(timer, 12);
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
         } else if (rs == RoundState::Active) {
             bool outside_storm = false;
@@ -3039,6 +3059,8 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_world_events_csv = ""
     __psycoop_remote_event = 0
     __psycoop_sent_world_events = {}
+    __psycoop_last_world_values = {}
+    __psycoop_repeated_world_events = {}
     __psycoop_sfx_cache = {}
     __psycoop_level = ""
     __psycoop_anim = ""
@@ -3194,6 +3216,13 @@ if __psycoop_helpers_loaded == 1 then return end
         return t
     end
 
+    -- Saved values and goals can change more than once. This names the one that an event is about.
+    function __psycoop_changing_event(kind, scope, key)
+        if kind == "S" then return "S|" .. scope .. "|" .. key end
+        if kind == "GA" or kind == "GD" then return "G|" .. key end
+        return nil
+    end
+
     function __psycoop_queue_world_event(kind, scope, key, val, isNum)
         if not key or key == "" then return end
         local cs = __psycoop_clean_field(scope)
@@ -3202,7 +3231,18 @@ if __psycoop_helpers_loaded == 1 then return end
         local numStr = "0"
         if isNum == 1 then numStr = "1" end
         local line = kind .. "|" .. cs .. "|" .. ck .. "|" .. cv .. "|" .. numStr
-        if kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
+        local id = __psycoop_changing_event(kind, cs, ck)
+        if id then
+            if __psycoop_last_world_values[id] == line then return end
+            -- A value can change back, but not forever: two games that each keep writing their own would never stop.
+            if __psycoop_sent_world_events[line] then
+                local again = (__psycoop_repeated_world_events[id] or 0) + 1
+                if again > 50 then return end
+                __psycoop_repeated_world_events[id] = again
+            end
+            __psycoop_last_world_values[id] = line
+            __psycoop_sent_world_events[line] = 1
+        elseif kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
             if __psycoop_sent_world_events[line] then return end
             __psycoop_sent_world_events[line] = 1
         end
@@ -3241,10 +3281,11 @@ if __psycoop_helpers_loaded == 1 then return end
         return 0
     end
 
+    -- Only messages that say how things end up. Two of "Toggle" cancel out, but a late joiner gets the last one.
     function __psycoop_is_synced_world_msg(msg)
         if type(msg) ~= "string" then return 0 end
         if msg == "Open" or msg == "OpenDoor" or msg == "Close" or msg == "Unlock"
-           or msg == "Activate" or msg == "Deactivate" or msg == "Switch" or msg == "Toggle"
+           or msg == "Activate" or msg == "Deactivate"
            or msg == "LowerBridge" or msg == "RaiseBridge" or msg == "Die" or msg == "Death"
            or msg == "Kill" or msg == "Shatter" or msg == "Explode" or msg == "Break"
            or msg == "Destroyed" or msg == "Collected" or msg == "VaultOpened" then
@@ -3538,6 +3579,11 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
         if __psycoop_accept_remote_event and __psycoop_accept_remote_event(kind, key, val) ~= 1 then return end
         if (kind == "SM" or kind == "KILL" or kind == "INV") and __psycoop_hold_for_scene(kind, scope, key, val, isNum) == 1 then return end
         __psycoop_remote_event = 1
+        local id = __psycoop_changing_event(kind, __psycoop_clean_field(scope), __psycoop_clean_field(key))
+        if id then
+            __psycoop_last_world_values[id] = kind .. "|" .. __psycoop_clean_field(scope) .. "|" .. __psycoop_clean_field(key) ..
+                "|" .. __psycoop_clean_field(val) .. "|" .. ((isNum == 1 and "1") or "0")
+        end
         if kind == "S" then
             local v = val
             if isNum == 1 and tonumber then
@@ -4089,7 +4135,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             i = i - 1
         end
         __psycoop_hud_msgs[1] = text
-        __psycoop_hud_ticks[1] = 240
+        __psycoop_hud_ticks[1] = 120
         if GamePrint then
             GamePrint(text)
         end
@@ -4186,7 +4232,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_tick_items_and_cu then __psycoop_tick_items_and_cu() end
         if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
-            __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
+            __psycoop_emote_aura_ticks = __psycoop_countdown(__psycoop_emote_aura_ticks)
             if __psycoop_emote_aura_ticks == 0 then
                 local tgt = __psycoop_local_avatar or (Global and Global.player)
                 if tgt and SetEntityAuraColor then SetEntityAuraColor(tgt, 0.0, 0.0, 0.0, 0.0) end
@@ -4195,7 +4241,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         local k, t = next(__psycoop_ping_ticks, nil)
         while k ~= nil do
             if t and t > 0 then
-                __psycoop_ping_ticks[k] = t - 1
+                __psycoop_ping_ticks[k] = __psycoop_countdown(t)
                 local pp = __psycoop_ping_pos[k]
                 local lbl = __psycoop_ping_labels[k]
                 -- Gentle vertical bobbing triangle wave (+-18 cm) for 3D Thought Bubble beacons
@@ -4209,14 +4255,64 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
                     SetPosition(ent, pp.x, pp.y - 70 + bob, pp.z)
                 end
                 if DrawText and pp and lbl and (__psycoop_photo_mode or 0) ~= 1 then
-                    DrawText(pp.x, pp.y + bob, pp.z, lbl, 1.0)
+                    __psycoop_draw_text(pp.x, pp.y + bob, pp.z, lbl)
                 end
-                if t == 1 then
+                if __psycoop_ping_ticks[k] == 0 then
                     if ent then __psycoop_set_ent_visible(ent, 0) end
                 end
             end
             k, t = next(__psycoop_ping_ticks, k)
         end
+    end
+
+    -- The game's DrawText finds the point in pixels, but draws on a 640x480 screen, so on any larger
+    -- one its text is too far right and down. This moves the point sideways by the same amount.
+    -- WorldCoordsToScreen answers in pixels when y is 0 and for 640x480 otherwise, which gives the ratio.
+    function __psycoop_measure_screen()
+        local cx, cy, cz = GetCameraPosition()
+        local vx, vy, vz = GetCameraViewVector()
+        local rx, ry, rz = GetCameraRightVector()
+        if not cx or not vx or not rx then return end
+        local x, z = cx + vx * 1000 + rx * 300, cz + vz * 1000 + rz * 300
+        local pw, ph = WorldCoordsToScreen(x, 0, z)
+        local w, h = WorldCoordsToScreen(x, 0.001, z)
+        if not w or not h or abs(w) < 1 or abs(h) < 1 or abs(w) > 100000 or abs(h) > 100000 then return end
+        w = pw / w
+        h = ph / h
+        if w > 0.2 and w < 40 and h > 0.2 and h < 40 then
+            __psycoop_text_scale_x = w
+            __psycoop_text_scale_y = h
+        end
+    end
+
+    function __psycoop_draw_text(x, y, z, text)
+        if not DrawText then return end
+        if WorldCoordsToScreen and GetCameraPosition and GetCameraViewVector and GetCameraRightVector and abs then
+            __psycoop_text_measure = (__psycoop_text_measure or 0) - 1
+            if __psycoop_text_measure < 0 then
+                __psycoop_text_measure = 120
+                __psycoop_measure_screen()
+            end
+            local sx, sy = __psycoop_text_scale_x, __psycoop_text_scale_y
+            if sx and sy and (abs(sx - 1) > 0.01 or abs(sy - 1) > 0.01) then
+                if y == 0 then y = 0.01 end
+                local vx, vy, vz = GetCameraViewVector()
+                local rx, ry, rz = GetCameraRightVector()
+                local ux, uy, uz = ry * vz - rz * vy, rz * vx - rx * vz, rx * vy - ry * vx
+                -- How far 50 units to the right and up move the text
+                local px, py = WorldCoordsToScreen(x, y, z)
+                local ax, ay = WorldCoordsToScreen(x + rx * 50, y + ry * 50, z + rz * 50)
+                local bx, by = WorldCoordsToScreen(x + ux * 50, y + uy * 50, z + uz * 50)
+                if abs(ax - px) > 0.0001 and abs(by - py) > 0.0001 then
+                    local r = 50 * (px / sx - px) / (ax - px)
+                    local u = 50 * (py / sy - py) / (by - py)
+                    x = x + rx * r + ux * u
+                    y = y + ry * r + uy * u
+                    z = z + rz * r + uz * u
+                end
+            end
+        end
+        DrawText(x, y, z, text, 1.0)
     end
 
     function __psycoop_draw_hud()
@@ -4230,8 +4326,8 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             local t = __psycoop_hud_ticks[i]
             local m = __psycoop_hud_msgs[i]
             if t and t > 0 and m then
-                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
-                __psycoop_hud_ticks[i] = t - 1
+                __psycoop_draw_text(px, py + 220 - (i - 1) * 28, pz, m)
+                __psycoop_hud_ticks[i] = __psycoop_countdown(t)
             end
             i = i + 1
         end
@@ -4598,9 +4694,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
         if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
             if now_in == 1 then
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
+                __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!")
             else
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
+                __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world")
             end
         end
     end
@@ -4741,11 +4837,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 end
                 if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                     if __psycoop_follow_story == 1 then
-                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ FOLLOW HOST ] " .. wp.label, 1.0)
+                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ FOLLOW HOST ] " .. wp.label)
                     elseif near_this == 1 then
-                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
+                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label)
                     else
-                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
+                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label)
                     end
                 end
             else
@@ -5151,7 +5247,7 @@ R"lua(                            end
         __psycoop_set_ent_visible(ent, 1)
         if SetEntityAlpha then SetEntityAlpha(ent, 1, 0) end
         if SetEntityFlag and ENTITY_ALWAYS_POSE then SetEntityFlag(ent, ENTITY_ALWAYS_POSE, 1) end
-        __psycoop_npc_targets[name] = {ent = ent, x = x, y = y, z = z, ry = ry, ttl = 45}
+        __psycoop_npc_targets[name] = {ent = ent, x = x, y = y, z = z, ry = ry, ttl = 90} -- one that stands still is sent again every 1.3 seconds
         if GetPosition and SetPosition then
             local cx, cy, cz = GetPosition(ent)
             if cx then
@@ -5206,7 +5302,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                     if __psycoop_npc_last_client_anim then __psycoop_npc_last_client_anim[k] = nil end
                 end
             else
-                t.ttl = t.ttl - 1
+                t.ttl = __psycoop_countdown(t.ttl)
                 __psycoop_set_ent_visible(ent, 1)
                 if GetPosition then
                     local cx, cy, cz = GetPosition(ent)
@@ -5682,7 +5778,27 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         end
     end
 
+    -- This runs more than once a frame, so timers count in 30ths of a second by the game's clock.
+    -- __psycoop_steps is how many have passed since the last run, often 0.
+    function __psycoop_count_steps()
+        __psycoop_steps = 1
+        if not GetGameTimeSecs or not floor then return end
+        local now = GetGameTimeSecs()
+        local passed = (now - (__psycoop_steps_clock or now)) * 30 + (__psycoop_steps_left or 0)
+        __psycoop_steps_clock = now
+        if passed < 0 then passed = 0 elseif passed > 6 then passed = 6 end -- a new level or a long load
+        __psycoop_steps = floor(passed)
+        __psycoop_steps_left = passed - __psycoop_steps
+    end
+
+    function __psycoop_countdown(ticks)
+        ticks = (ticks or 0) - (__psycoop_steps or 1)
+        if ticks < 0 then return 0 end
+        return ticks
+    end
+
     function __psycoop_poll_local()
+        __psycoop_count_steps()
         __psycoop_remote_event = 0
         __psycoop_remote_collecting = 0
         __psycoop_install_cutscene_hooks()
@@ -5721,6 +5837,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_last_sfx_cue = ""
             __psycoop_last_sfx_age = -999
             __psycoop_sent_world_events = {}
+            __psycoop_last_world_values = {}
+            __psycoop_repeated_world_events = {}
             __psycoop_local_avatar = nil
             __psycoop_local_emote_ticks = 0
             __psycoop_local_emote_override = nil
@@ -6208,14 +6326,14 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                 end
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
-                DrawText(x, y + 185, z, disp, 1.0)
+                __psycoop_draw_text(x, y + 185, z, disp)
             end
             local cticks = __psycoop_puppet_callout_ticks[id] or 0
             if cticks > 0 then
                 __psycoop_puppet_callout_ticks[id] = cticks - 1
                 local cmsg = __psycoop_puppet_callout[id]
                 if cmsg and cmsg ~= "" and (__psycoop_photo_mode or 0) ~= 1 then
-                    DrawText(x, y + 218, z, "\"" .. cmsg .. "\"", 1.0)
+                    __psycoop_draw_text(x, y + 218, z, "\"" .. cmsg .. "\"")
                 end
                 if cticks <= 1 then
                     __psycoop_puppet_callout[id] = nil
@@ -6307,7 +6425,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
 
     function __psycoop_tick_player_collision()
         if __psycoop_ff_iframes and __psycoop_ff_iframes > 0 then
-            __psycoop_ff_iframes = __psycoop_ff_iframes - 1
+            __psycoop_ff_iframes = __psycoop_countdown(__psycoop_ff_iframes)
         end
         if __psycoop_player_collision ~= 1 or __psycoop_in_cutscene == 1 or (__psycoop_ghost_state or 0) ~= 0 then return end
         if not Global or not Global.player or not GetPosition or not SetPosition or not sqrt then return end
@@ -9295,7 +9413,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 
     function __psycoop_tick_coop_revive()
         if (__psycoop_team_heal_cd or 0) > 0 then
-            __psycoop_team_heal_cd = __psycoop_team_heal_cd - 1
+            __psycoop_team_heal_cd = __psycoop_countdown(__psycoop_team_heal_cd)
         end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
         local lx, ly, lz = GetPosition(Global.player)
@@ -9303,7 +9421,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 
         -- If local player is downed in Psychic Stasis, pulse distress aura and check teammate proximity
         if (__psycoop_local_downed or 0) == 1 then
-            __psycoop_downed_ticks = (__psycoop_downed_ticks or 1) - 1
+            __psycoop_downed_ticks = __psycoop_countdown(__psycoop_downed_ticks)
             local tgt = __psycoop_local_avatar or Global.player
             if tgt and SetEntityAuraColor then
                 if EnableAuras then EnableAuras(1) end
@@ -9311,7 +9429,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
             end
             if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                 local secs = floor and floor((__psycoop_downed_ticks + 29) / 30) or 1
-                DrawText(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]", 1.0)
+                __psycoop_draw_text(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]")
             end
             -- Check if any alive remote puppet walked within 240 cm -> revive!
             local k, pup = next(__psycoop_puppets, nil)
@@ -9362,7 +9480,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                 local pz = __psycoop_puppet_last_z[dk]
                 if px and py and pz then
                     if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
-                        DrawText(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]", 1.0)
+                        __psycoop_draw_text(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]")
                     end
                     local dx = lx - px
                     local dy = ly - py
@@ -9432,7 +9550,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         if not cp then return end
         if (__psycoop_level or "") ~= cp.lvl then return end
         if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
-            DrawText(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]", 1.0)
+            __psycoop_draw_text(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]")
         end
         if (__psycoop_phys_ticks or 0) == 0 and __psycoop_show_ping then
             __psycoop_show_ping(92, cp.x, cp.y, cp.z, "TEAM CP (" .. cp.owner .. ")")
@@ -9441,7 +9559,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
 
     function __psycoop_tick_boss_combat()
         if __psycoop_boss_hit_iframes and __psycoop_boss_hit_iframes > 0 then
-            __psycoop_boss_hit_iframes = __psycoop_boss_hit_iframes - 1
+            __psycoop_boss_hit_iframes = __psycoop_countdown(__psycoop_boss_hit_iframes)
         end
         __psycoop_hook_player_damage_scale()
         __psycoop_tick_shared_tweaks()

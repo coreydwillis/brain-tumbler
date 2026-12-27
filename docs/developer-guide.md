@@ -23,7 +23,7 @@ All three then do the same steps:
 5. `tick_gamemode_effects` applies the results to the game, including pausing the player.
 6. The overlay is drawn.
 
-The game can stop drawing, for example when its window is hidden. On macOS, timers keep running the steps. On Linux, a thread calls `net.tick_without_game` after 2 seconds without a frame, which keeps a hosted game listed and lets players join, without touching the game. Windows has neither.
+The game can stop drawing, for example when its window is hidden. On macOS, timers keep running the steps. On Windows and Linux, a thread calls `net.tick_without_game` after 2 seconds without a frame. That keeps everyone in a hosted game, keeps it listed and lets players join, without touching the game.
 
 The opening movie plays inside step 1 and draws its own frames. Those only run `net.tick_without_game`, so players can join meanwhile. The host shares where a new story is as `storyStart` (waiting, starting or started), and each player plays the movie and loads the first level on their own when it says starting.
 
@@ -108,6 +108,7 @@ For a move with one impact, remember the last state and play the effect when it 
 
 - **Use Lua 4.0 only.** No `#`, `string.`, `table.`, `for ... in pairs`, `true` or `false`. Use `strlen`, `strsub`, `strfind`, `while`, `next`, and `1` or `nil`.
 - **Zero is true.** Compare with `== 1`.
+- **Count time with `__psycoop_countdown`.** The script runs more than once a frame, so subtracting 1 each run makes a timer faster at a higher frame rate.
 - **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.
 - Check that a game function exists before calling it: `if PausePlayerControls then`.
 - Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
@@ -180,6 +181,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_security` | Overlay, characters, emotes, untrusted input |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
+| `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, independent travel and cutscenes |
 | `test_peer_channel` | Message delivery on a bad connection |

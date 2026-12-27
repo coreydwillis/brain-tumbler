@@ -31,7 +31,6 @@ from brain_tumbler_multiplayer.network_helpers import (
     PROTOCOL_VERSION,
     classify_join_target,
     explain_relay_error,
-    generate_room_code,
     parse_host_port,
     ping_relay_server,
     query_relay_lobbies_ex,
@@ -314,9 +313,6 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(parse_host_port("relay.example.com:27779"), ("relay.example.com", 27779))
         self.assertEqual(parse_host_port("udp://100.64.1.2"), ("100.64.1.2", 27779))
         self.assertIn("port number", explain_relay_error("27779").lower())
-
-        code = generate_room_code()
-        self.assertRegex(code, r"^[A-Z]+-\d{3}$")
 
         inv = classify_join_target("PSY-7F00-0001-6C81")
         self.assertEqual(inv.kind, "invite_code")

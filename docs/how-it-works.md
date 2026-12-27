@@ -126,7 +126,7 @@ An online game starts on the encrypted relay, so it works at once. It stays ther
 ### Security
 
 - Online game traffic is encrypted between players, so the relay can't read it. LAN and direct IP games aren't encrypted.
-- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `brain-tumbler.ini`.
+- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `brain-tumbler.ini`, and what is sent is different for each join.
 - The server limits requests and repeated password attempts.
 - The [name filter](../moderation/blocked-names.txt) checks player and server names locally.
 

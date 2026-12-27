@@ -61,6 +61,8 @@ inline std::optional<std::uint16_t> parse_menu_port(const std::string& text) {
     return static_cast<std::uint16_t>(port);
 }
 
+inline constexpr std::string_view kRoomCodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // none that look alike
+
 // Reads what a player can type to join: a room code (CAMP-482), an invite (CODE@server:port, with an
 // optional #FINGERPRINT), a direct invite (PSY-XXXX-XXXX-XXXX) or an address (IP or name, with an
 // optional port).
@@ -155,8 +157,10 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
     if (!valid_room(text) || relay_host.empty()) return std::nullopt;
     // Servers match room codes exactly. The ones we make are capitals, so "camp-482" means CAMP-482.
     const std::size_t dash = text.find('-');
-    const bool made_by_us = dash != std::string::npos && dash > 0 && text.size() - dash == 4 &&
-                            digits(text.substr(dash + 1)) &&
+    const std::string tail = dash != std::string::npos ? upper(text.substr(dash + 1)) : std::string();
+    const bool long_code = tail.size() == 8 && tail.find_first_not_of(kRoomCodeLetters) == std::string::npos &&
+                           tail.find_first_of("23456789") != std::string::npos;
+    const bool made_by_us = dash != std::string::npos && dash > 0 && ((tail.size() == 3 && digits(tail)) || long_code) &&
                             std::all_of(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(dash),
                                         [](unsigned char c) { return std::isalpha(c) != 0; });
     out.room_code = made_by_us ? upper(text) : text;
@@ -165,10 +169,20 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
     return out;
 }
 
-inline std::string random_room_code() {
+// Rooms in the public list get a short code that's easy to say. In the others the code is what keeps
+// strangers out, so theirs is too long to guess.
+inline std::string random_room_code(bool listed = true) {
     static constexpr const char* kWords[] = {"CAMP", "BRAIN", "GOGGLE", "RAZ", "MIND", "FORD", "LILI", "SASHA", "MILLA"};
     std::random_device rd;
-    return std::string(kWords[rd() % std::size(kWords)]) + "-" + std::to_string(100 + rd() % 900);
+    const std::string word = std::string(kWords[rd() % std::size(kWords)]) + "-";
+    if (listed) return word + std::to_string(100 + rd() % 900);
+    std::uniform_int_distribution<std::size_t> pick(0, kRoomCodeLetters.size() - 1);
+    std::string tail;
+    while (tail.find_first_of("23456789") == std::string::npos) {   // a digit tells it from a word
+        tail.clear();
+        for (int i = 0; i < 8; ++i) tail.push_back(kRoomCodeLetters[pick(rd)]);
+    }
+    return word + tail;
 }
 
 // A room code a host can pick: 4 to 32 letters, digits, - and _, that also reads back as a room code
@@ -1595,7 +1609,7 @@ private:
         if (!online_) {
             cfg.room_code.clear();
         } else if (cfg.room_code.empty()) {
-            cfg.room_code = random_room_code();
+            cfg.room_code = random_room_code(cfg.public_listing);
         }
         begin(cfg, room_name(),
               "Couldn't host. Is another game already using UDP port " + std::to_string(cfg.port) + "?", adapter);
@@ -2072,6 +2086,9 @@ private:
         case Action::CycleWho: return kWhoHelp[who()];
         case Action::EditRoomName: return "The name people see when they look for a game.";
         case Action::EditRoomCode:
+            if (!public_ && cfg_.lobby_password.empty() && !cfg_.room_code.empty() && cfg_.room_code.size() < 12) {
+                return "Your code is short enough to guess. Add a password to keep strangers out.";
+            }
             return "Friends can keep using your own code. Add a password if it's easy to guess.";
         case Action::OpenHelp: return "How to play, hotkeys, and what each mode is.";
         case Action::ToggleInvitePassword:
@@ -2109,7 +2126,7 @@ private:
             static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
                                                       "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE"};
             static constexpr const char* kHelp[] = {
-                "Room code, invite or address, such as CAMP-482",
+                "Room code, invite or address. Games joined by address aren't encrypted.",
                 "The name other players see, up to 32 letters",
                 "The name in the server list. Leave it empty to use your own name.",
                 "Players need this to join. Leave it empty for an open room.",
