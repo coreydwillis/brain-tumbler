@@ -32,6 +32,8 @@ The game's scripts play movies too, and each script runs on a stack of its own w
 
 On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the CI Build and Release workflows keep it for 90 days as `windows-symbols`.
 
+In a room, the game can't save. `src/adapter/save_block.h` makes the game's own check before each save answer no, which also turns off **Journal > Save**. As a second guard, `src/core/autosave_path.h` and the launcher's `psysaves.h` and `psysaves_win.h` keep the files `SavedGame0` and `SavedGame6` from changing. The game writes those by itself. Both last until the player is back in the start menu, because a room's level goes on after the connection is lost.
+
 **The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
 
 ### Recomp
@@ -39,6 +41,7 @@ On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`.
 Recomp is the Windows game translated to C. It loads the library named in `RECOMP_PLUGIN` and gives it the functions in [`recomp_plugin.h`](../src/adapter/recomp_plugin.h), a copy of `recomp/runtime/plugin.h` in psychonauts-decomp. Change both together.
 
 - The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
+- The game's code can't be patched, because it's compiled. Where the other files do that, Recomp asks: `choose` keeps the world running behind the pause menu, and `can_save` and `keeps_file` protect the player's saves.
 - Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
 - The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 
@@ -207,7 +210,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 
 | Test | Covers |
 | :--- | :--- |
-| `test_security` | Overlay, characters, emotes, untrusted input |
+| `test_security` | Overlay, characters, emotes, untrusted input, and which saves multiplayer leaves alone |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |

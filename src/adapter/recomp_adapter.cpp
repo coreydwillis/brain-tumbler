@@ -5,6 +5,7 @@
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/recomp_plugin.h"
+#include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
 #include "core/autosave_path.h"
@@ -186,6 +187,7 @@ struct Runtime {
     GameModeFxState gamemode_fx;
     LoadedProfileSettings profile_settings{};
     CoopConfig config;
+    AutosaveGuard autosaves;
     bool started = false;
     bool profile_loaded = false;
     bool profile_applied_in_level = false;
@@ -355,6 +357,8 @@ void tick(Runtime& s) {
     const bool live = s.net.role() != NetworkRole::Disconnected;
     log_tag().set(s.net.role());
     s.adapter.movies.multiplayer = live || s.brain_menu.enabled();
+    s.autosaves.tick(live, [&s] { return s.adapter.get_current_level_code(); });
+    if (save_message_due(now)) g_hud.push_message(kSaveOffMessage);
     g_host->choose(live ? RECOMP_MENU_KEEPS_WORLD_RUNNING | RECOMP_NO_AWAY_BOX : 0u);
 
     // The brain is a menu of its own, so only a menu opened during play counts
@@ -472,10 +476,9 @@ int hides_file(const char* name) {
     return should_skip_bink_video(name, m.multiplayer, m.skip_intro, m.keep_cutscenes, m.show_story_intro);
 }
 
-// Each room loads as a new game, and the game saves by itself when a level starts
-bool in_room() { return rt().net.role() != NetworkRole::Disconnected; }
-int keeps_file(const char* name) { return in_room() && is_autosave_path(name); }
-int can_save(int) { return !in_room(); }
+// The game doesn't save in a room, or in its level afterwards (save_block.h)
+int can_save(int slot) { return !rt().autosaves.kept() || refuse_save(slot); }
+int keeps_file(const char* name) { return rt().autosaves.kept() && is_autosave_path(name); }
 
 void on_keyboard(std::uint8_t down[256]) {
     static KeyboardStateFilter filter;

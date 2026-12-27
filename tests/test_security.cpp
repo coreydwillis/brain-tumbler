@@ -1,6 +1,8 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
+#include "core/autosave_path.h"
 #include "core/coop_save_store.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
@@ -16,11 +18,13 @@
 #include "net/udp_transport.h"
 #include "ui/ingame_overlay_controller.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include "net/packet.h"
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <istream>
@@ -29,6 +33,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if defined(__linux__) && defined(__x86_64__)
+#include <sys/mman.h>
+#endif
 
 #define PSY_CHECK(cond)                                                                      \
     do {                                                                                     \
@@ -105,6 +112,81 @@ std::string list_rooms(UdpTransport& tx, const Endpoint& to, RelayServer& srv) {
 
 
 } // namespace
+
+#if defined(__linux__) && defined(__x86_64__)
+// Stands in for the game's ELoadSaveGame::CanSaveGameInSlot
+extern "C" __attribute__((noinline, aligned(64))) bool game_can_save_in_slot(void* self, int slot, const char* name, bool) {
+    static volatile int calls = 0;
+    calls = calls + slot;
+    return self == nullptr && name != nullptr && calls >= 0;
+}
+#endif
+
+static bool answer_no(void*, int slot, const char*, bool) { return psycoop::refuse_save(slot); }
+
+// Journal > Save is off in multiplayer, and the player is told
+static void check_save_block() {
+    using namespace psycoop;
+    using namespace std::chrono_literals;
+    const auto now = std::chrono::steady_clock::now();
+    PSY_CHECK(!save_message_due(now));
+    PSY_CHECK(!answer_no(nullptr, 0, "Autosave", false) && !answer_no(nullptr, 6, "", true));
+    PSY_CHECK(!save_message_due(now)); // the game's own saves say nothing
+    PSY_CHECK(!answer_no(nullptr, 1, "", true) && save_message_due(now) && !save_message_due(now));
+    PSY_CHECK(!answer_no(nullptr, 5, "", true) && !save_message_due(now + 9s)); // the last message still shows
+    PSY_CHECK(!answer_no(nullptr, 5, "", true) && save_message_due(now + 11s));
+
+    // The Windows code is replaced only where it's found exactly once
+    const std::vector<std::uint8_t> code = {
+        0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x89, 0x4D, 0xF8, 0x8B, 0x45, 0x08, 0x50, 0x8B, 0x4D, 0xF8, 0xE8, 1, 2, 3, 4,
+        0x89, 0x45, 0xFC, 0x0F, 0xB6, 0x4D, 0x10, 0x51, 0x8B, 0x55, 0xFC, 0x52, 0x8B, 0x45, 0x0C, 0x50, 0x8B, 0x4D, 0xF8,
+        0xE8, 5, 6, 7, 8, 0x8B, 0xE5, 0x5D, 0xC2, 0x0C, 0x00};
+    std::vector<std::uint8_t> image(0x100, 0xCC);
+    PSY_CHECK(!find_win32_save_check(image.data(), image.size()));
+    std::copy(code.begin(), code.end(), image.begin() + 0x20);
+    PSY_CHECK(find_win32_save_check(image.data(), image.size()) == std::size_t{0x20});
+    std::copy(code.begin(), code.end(), image.begin() + 0x80);
+    PSY_CHECK(!find_win32_save_check(image.data(), image.size()));
+
+    const CodeJump back = make_code_jump(0x553C40, 0x401000, false);
+    PSY_CHECK(back.size == 5 && back.code[0] == 0xE9);
+    std::uint32_t distance = 0;
+    std::memcpy(&distance, back.code.data() + 1, 4);
+    PSY_CHECK(0x553C40u + 5u + distance == 0x401000u);
+
+    // It goes in, comes out as it was, and stays out when the code can't be written
+    std::vector<std::uint8_t> game(16, 0x90);
+    const auto before = game;
+    SaveBlock block;
+    const auto write = [](std::uint8_t* at, const std::uint8_t* bytes, std::size_t size) {
+        std::memcpy(at, bytes, size);
+        return true;
+    };
+    block.set(true, nullptr, nullptr, write);
+    PSY_CHECK(!block.blocked()); // not found in this game
+    block.set(true, game.data(), &game, [](std::uint8_t*, const std::uint8_t*, std::size_t) { return false; });
+    PSY_CHECK(!block.blocked() && game == before);
+    block.set(true, game.data(), &game, write);
+    block.set(true, game.data(), &game, write);
+    PSY_CHECK(block.blocked() && game != before);
+    block.set(false, game.data(), &game, write);
+    PSY_CHECK(!block.blocked() && game == before);
+
+#if defined(__linux__) && defined(__x86_64__)
+    bool (*volatile can_save)(void*, int, const char*, bool) = &game_can_save_in_slot;
+    const auto write_code = [](std::uint8_t* at, const std::uint8_t* bytes, std::size_t size) {
+        const auto start = reinterpret_cast<std::uintptr_t>(at) & ~std::uintptr_t{4095};
+        if (mprotect(reinterpret_cast<void*>(start), 8192, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) return false;
+        std::memcpy(at, bytes, size);
+        return true;
+    };
+    PSY_CHECK(can_save(nullptr, 2, "slot", true));
+    block.set(true, reinterpret_cast<std::uint8_t*>(can_save), reinterpret_cast<const void*>(&answer_no), write_code);
+    PSY_CHECK(!can_save(nullptr, 2, "slot", true) && save_message_due(now + 22s));
+    block.set(false, reinterpret_cast<std::uint8_t*>(can_save), reinterpret_cast<const void*>(&answer_no), write_code);
+    PSY_CHECK(can_save(nullptr, 2, "slot", true) && !save_message_due(now + 40s));
+#endif
+}
 
 int main() {
     using namespace psycoop;
@@ -357,6 +439,32 @@ int main() {
         PSY_CHECK(!should_skip_bink_video("WorkResource/Textures/UI/DFStartupLogo.tga", true, true, false));
         PSY_CHECK(!should_skip_bink_video("WorkResource/Levels/CAMA.ppf", true, true, false));
         PSY_CHECK(!should_skip_bink_video("brain-tumbler.ini", true, true, false));
+
+        // Multiplayer keeps the two saves that the game writes by itself, and nothing else
+        PSY_CHECK(is_autosave_path("Profiles/Profile 1/SavedGame0"));
+        PSY_CHECK(is_autosave_path("C:\\Game\\PROFILES\\Profile 1\\savedgame0.tmp"));
+        PSY_CHECK(is_autosave_path("Profiles\\Profile 1\\SavedGame6"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/SavedGame1"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/SavedGame5"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/SavedGame01"));
+        PSY_CHECK(!is_autosave_path("Profiles/Profile 1/Profile 1- Raz.ini"));
+        PSY_CHECK(!is_autosave_path("WorkResource/SavedGames/savegameprefs.ini"));
+        PSY_CHECK(!is_autosave_path("Profiles/SavedGame"));
+        PSY_CHECK(!is_autosave_path(nullptr));
+        {
+            // They stay kept in a room's level after the connection is lost, until the start menu
+            AutosaveGuard guard;
+            guard.tick(false, [] { return std::string("CAMA"); });
+            PSY_CHECK(!guard.kept()); // single player
+            guard.tick(true, []() -> std::string { throw 0; }); // asks for no level in multiplayer
+            PSY_CHECK(guard.kept());
+            guard.tick(false, [] { return std::string("CAMA"); });
+            guard.tick(false, [] { return std::string(); }); // loading
+            PSY_CHECK(guard.kept());
+            guard.tick(false, [] { return std::string("STMU"); });
+            PSY_CHECK(!guard.kept());
+        }
+        check_save_block();
         // Opening logos MUST be skipped when skip_intro=true in BOTH Open-World AND Story Co-op
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, false));
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, true));
