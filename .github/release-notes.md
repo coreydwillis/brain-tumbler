@@ -15,6 +15,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
 - **Green rings** no longer stay under other players.
+- **Names over players**, pings and portal labels were drawn too far right and down on any screen larger than 640x480. They should now be where they belong.
 - **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
 
@@ -80,6 +81,7 @@ No test in the real game has been recorded for these:
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
 - The Party Playlist with real players
+- The new place for names, pings and portal labels
 - Several computers behind one internet connection in the same room
 
 If something goes wrong, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).

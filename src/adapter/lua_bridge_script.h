@@ -4209,7 +4209,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
                     SetPosition(ent, pp.x, pp.y - 70 + bob, pp.z)
                 end
                 if DrawText and pp and lbl and (__psycoop_photo_mode or 0) ~= 1 then
-                    DrawText(pp.x, pp.y + bob, pp.z, lbl, 1.0)
+                    __psycoop_draw_text(pp.x, pp.y + bob, pp.z, lbl)
                 end
                 if t == 1 then
                     if ent then __psycoop_set_ent_visible(ent, 0) end
@@ -4217,6 +4217,56 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             end
             k, t = next(__psycoop_ping_ticks, k)
         end
+    end
+
+    -- The game's DrawText finds the point in pixels, but draws on a 640x480 screen, so on any larger
+    -- one its text is too far right and down. This moves the point sideways by the same amount.
+    -- WorldCoordsToScreen answers in pixels when y is 0 and for 640x480 otherwise, which gives the ratio.
+    function __psycoop_measure_screen()
+        local cx, cy, cz = GetCameraPosition()
+        local vx, vy, vz = GetCameraViewVector()
+        local rx, ry, rz = GetCameraRightVector()
+        if not cx or not vx or not rx then return end
+        local x, z = cx + vx * 1000 + rx * 300, cz + vz * 1000 + rz * 300
+        local pw, ph = WorldCoordsToScreen(x, 0, z)
+        local w, h = WorldCoordsToScreen(x, 0.001, z)
+        if not w or not h or abs(w) < 1 or abs(h) < 1 or abs(w) > 100000 or abs(h) > 100000 then return end
+        w = pw / w
+        h = ph / h
+        if w > 0.2 and w < 40 and h > 0.2 and h < 40 then
+            __psycoop_text_scale_x = w
+            __psycoop_text_scale_y = h
+        end
+    end
+
+    function __psycoop_draw_text(x, y, z, text)
+        if not DrawText then return end
+        if WorldCoordsToScreen and GetCameraPosition and GetCameraViewVector and GetCameraRightVector and abs then
+            __psycoop_text_measure = (__psycoop_text_measure or 0) - 1
+            if __psycoop_text_measure < 0 then
+                __psycoop_text_measure = 120
+                __psycoop_measure_screen()
+            end
+            local sx, sy = __psycoop_text_scale_x, __psycoop_text_scale_y
+            if sx and sy and (abs(sx - 1) > 0.01 or abs(sy - 1) > 0.01) then
+                if y == 0 then y = 0.01 end
+                local vx, vy, vz = GetCameraViewVector()
+                local rx, ry, rz = GetCameraRightVector()
+                local ux, uy, uz = ry * vz - rz * vy, rz * vx - rx * vz, rx * vy - ry * vx
+                -- How far 50 units to the right and up move the text
+                local px, py = WorldCoordsToScreen(x, y, z)
+                local ax, ay = WorldCoordsToScreen(x + rx * 50, y + ry * 50, z + rz * 50)
+                local bx, by = WorldCoordsToScreen(x + ux * 50, y + uy * 50, z + uz * 50)
+                if abs(ax - px) > 0.0001 and abs(by - py) > 0.0001 then
+                    local r = 50 * (px / sx - px) / (ax - px)
+                    local u = 50 * (py / sy - py) / (by - py)
+                    x = x + rx * r + ux * u
+                    y = y + ry * r + uy * u
+                    z = z + rz * r + uz * u
+                end
+            end
+        end
+        DrawText(x, y, z, text, 1.0)
     end
 
     function __psycoop_draw_hud()
@@ -4230,7 +4280,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             local t = __psycoop_hud_ticks[i]
             local m = __psycoop_hud_msgs[i]
             if t and t > 0 and m then
-                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
+                __psycoop_draw_text(px, py + 220 - (i - 1) * 28, pz, m)
                 __psycoop_hud_ticks[i] = t - 1
             end
             i = i + 1
@@ -4598,9 +4648,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
         if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
             if now_in == 1 then
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
+                __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!")
             else
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
+                __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world")
             end
         end
     end
@@ -4741,11 +4791,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 end
                 if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                     if __psycoop_follow_story == 1 then
-                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ FOLLOW HOST ] " .. wp.label, 1.0)
+                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ FOLLOW HOST ] " .. wp.label)
                     elseif near_this == 1 then
-                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
+                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label)
                     else
-                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
+                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label)
                     end
                 end
             else
@@ -6208,14 +6258,14 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                 end
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
-                DrawText(x, y + 185, z, disp, 1.0)
+                __psycoop_draw_text(x, y + 185, z, disp)
             end
             local cticks = __psycoop_puppet_callout_ticks[id] or 0
             if cticks > 0 then
                 __psycoop_puppet_callout_ticks[id] = cticks - 1
                 local cmsg = __psycoop_puppet_callout[id]
                 if cmsg and cmsg ~= "" and (__psycoop_photo_mode or 0) ~= 1 then
-                    DrawText(x, y + 218, z, "\"" .. cmsg .. "\"", 1.0)
+                    __psycoop_draw_text(x, y + 218, z, "\"" .. cmsg .. "\"")
                 end
                 if cticks <= 1 then
                     __psycoop_puppet_callout[id] = nil
@@ -9290,7 +9340,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
             end
             if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                 local secs = floor and floor((__psycoop_downed_ticks + 29) / 30) or 1
-                DrawText(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]", 1.0)
+                __psycoop_draw_text(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]")
             end
             -- Check if any alive remote puppet walked within 240 cm -> revive!
             local k, pup = next(__psycoop_puppets, nil)
@@ -9341,7 +9391,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                 local pz = __psycoop_puppet_last_z[dk]
                 if px and py and pz then
                     if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
-                        DrawText(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]", 1.0)
+                        __psycoop_draw_text(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]")
                     end
                     local dx = lx - px
                     local dy = ly - py
@@ -9411,7 +9461,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         if not cp then return end
         if (__psycoop_level or "") ~= cp.lvl then return end
         if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
-            DrawText(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]", 1.0)
+            __psycoop_draw_text(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]")
         end
         if (__psycoop_phys_ticks or 0) == 0 and __psycoop_show_ping then
             __psycoop_show_ping(92, cp.x, cp.y, cp.z, "TEAM CP (" .. cp.owner .. ")")
