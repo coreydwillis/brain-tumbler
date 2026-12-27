@@ -1699,7 +1699,8 @@ void test_join_browser() {
     relay.poll_once();
 
     wait_for_list("Public games on PsyNet");
-    // The host's 300 ms and however long the server took to answer, which is more on a busy computer
+    // The list shows the host's 300 ms plus the time that the server took to answer. On a busy computer that
+    // time can pass 100 ms, so any total from 300 ms up is right.
     const std::string row = "Online Camp - Co-op Campaign, Campgrounds, ";
     PSY_CHECK(p.list.items.size() == 8 && p.list.items[1].rfind(row, 0) == 0 && p.list.items[1].ends_with(" ms") &&
               std::atoi(p.list.items[1].c_str() + row.size()) >= 300 && p.list.shortcuts[1] == "2/8 PLAYERS");
