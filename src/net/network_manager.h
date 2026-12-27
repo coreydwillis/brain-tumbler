@@ -550,7 +550,7 @@ private:
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;
     bool status_announced_ = false;
-    bool cutscene_character_ = false;
+    bool cutscene_character_ = true;
     bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
     float client_join_wait_sec_ = 0.0f;
