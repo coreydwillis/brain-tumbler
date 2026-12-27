@@ -1134,7 +1134,8 @@ void tick_win32_game_frame() {
     if (dt < 0.004f) {
         return;
     }
-    const float net_dt = std::chrono::duration<float>(now - s.last_net_tick).count(); // shorter if the worker filled in
+    // Shorter than dt if the worker filled in. A round's clock stands still while the host's game draws nothing.
+    const float tick_dt = std::chrono::duration<float>(now - s.last_net_tick).count();
     s.last_frame = s.last_net_tick = now;
 
     if (!s.profile_loaded) {
@@ -1168,9 +1169,9 @@ void tick_win32_game_frame() {
             s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
         }
     }
-    s.net.tick(s.adapter, net_dt);
-    s.gamemode.tick(s.net, dt, &s.adapter);
-    s.console.tick(dt, s.net, s.gamemode, s.adapter);
+    s.net.tick(s.adapter, tick_dt);
+    s.gamemode.tick(s.net, tick_dt, &s.adapter);
+    s.console.tick(tick_dt, s.net, s.gamemode, s.adapter);
     take_discord_join(s, write_win_log);
     if (s.discord.due(dt)) {
         s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());

@@ -634,6 +634,8 @@ private:
     std::uint32_t next_seat_id_ = 1;
     std::array<std::uint32_t, kMaxPlayers> join_ids_{};
     std::uint32_t next_join_id_ = 1;
+    // Each challenge gives a place once. These are the used ones, for as long as they'd still be accepted.
+    std::deque<std::pair<std::string, double>> used_challenges_;
     std::string my_seat_token_;
     PsyNet::TokenKey my_token_key_;
     bool local_state_valid_for_level_ = false;
@@ -731,6 +733,7 @@ private:
     void send_waiting_world_events();
     void requeue_lost_world_events();
     bool story_full_told_ = false;
+    void tell_story_full(const std::string& text);
     // Set from joining until everything that happened before has arrived
     bool catching_up_ = false;
     bool rejoined_ = false;   // the last join was back into the same game
