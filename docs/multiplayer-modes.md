@@ -36,11 +36,12 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
 - **If the host leaves,** whoever hosts next goes on saving the story, in the first empty slot on their own computer. A message says which. If all three have a story, it goes in **Extra Slot 1**, which is in the list for as long as it has one. Their own stories stay as they are. The first host's save doesn't get what happened after they left.
 - **Earlier saves:** each time you play, the story is also kept as a copy, and each slot has the last five. To go back to one, pick **Earlier Saves** under the slots, then the save, and pick it again to confirm. What was in the slot moves to **Earlier Saves**.
-- **Save in the game's own pause menu** is for single player. It doesn't save the co-op story.
+- **Save in the game's own pause menu is off in a room.** It would put the room's game in one of your single player slots. If you choose it, a message says why and nothing is saved. Loading still works. Save works again once you're back in the start menu.
+- **Your single player saves stay as they are.** Multiplayer never writes to the autosave, or to the save that the game makes before its point of no return. The settings you change in the game are still saved.
 - **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.save` until you erase that slot again. To get it back, rename it to `slot1.save`.
 - A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it. Picking it shows its newest copy that can be read, if there is one. Going back to that keeps the damaged file as `slot1-damaged-<number>.save`.
 
-The copies are in the saves folder too, as `slot1-copy-<number>.save`. The number is when it was saved, in seconds since 1970.
+The copies are in the saves folder too, as `slot1-copy-<number>.save`. The number is when it was saved, in seconds since 1970, with `-2` after it for a second one from the same moment.
 
 In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the story played last, or starts your first one. Hosting from Brain Tumbler uses this setting too.
 
