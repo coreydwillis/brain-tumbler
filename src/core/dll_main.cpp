@@ -12,6 +12,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
 #include "core/autosave_path.h"
@@ -257,6 +258,7 @@ std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
 std::atomic<bool> g_mp_active{false};
+AutosaveGuard g_autosave_guard;
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_keep_cutscenes{true};
 std::atomic<bool> g_show_story_intro{false};
@@ -548,7 +550,7 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
 }
 
 bool keep_autosave(const char* path) {
-    return g_mp_active.load(std::memory_order_relaxed) && is_autosave_path(path);
+    return (g_mp_active.load(std::memory_order_relaxed) || g_autosave_guard.kept()) && is_autosave_path(path);
 }
 
 } // namespace
@@ -1204,6 +1206,7 @@ void ensure_win_runtime_initialized() {
 }
 
 void set_win_mp_no_pause_menu(bool enable);
+void set_win_mp_no_save(bool enable);
 void set_win_mp_no_away_box(bool enable);
 
 // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
@@ -1304,7 +1307,10 @@ void tick_win32_game_frame() {
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
+    g_autosave_guard.tick(mp_session_live || s.brain_menu.enabled(), [&s] { return s.adapter.get_current_level_code(); });
     set_win_mp_no_pause_menu(mp_session_live);
+    set_win_mp_no_save(g_autosave_guard.kept());
+    if (save_message_due(std::chrono::steady_clock::now())) g_win_hud.push_message(kSaveOffMessage);
     set_win_mp_no_away_box(mp_session_live);
     if (s.menu_sound_resume_ticks > 0) {
         --s.menu_sound_resume_ticks;
@@ -1433,6 +1439,7 @@ void worker_loop() {
     }
 
     set_win_mp_no_pause_menu(false);
+    set_win_mp_no_save(false);
     set_win_mp_no_away_box(false);
     g_win_hud.shutdown();
     if (g_win_runtime_ready.load(std::memory_order_acquire)) {
@@ -1491,6 +1498,39 @@ void set_win_mp_no_away_box(bool enable) {
         VirtualProtect(s_jump, 1, old_prot, &old_prot);
         s_patched = enable;
     }
+}
+
+bool write_win_code(std::uint8_t* at, const std::uint8_t* bytes, std::size_t size) {
+    DWORD old_prot = 0;
+    if (!VirtualProtect(at, size, PAGE_EXECUTE_READWRITE, &old_prot)) return false;
+    std::memcpy(at, bytes, size);
+    FlushInstructionCache(GetCurrentProcess(), at, size);
+    VirtualProtect(at, size, old_prot, &old_prot);
+    return true;
+}
+
+// The game calls this as a member function: the object is in ecx, and the function takes the rest off the stack.
+bool __fastcall win_can_save_in_slot(void*, void*, int slot, const char*, bool) { return refuse_save(slot); }
+
+void set_win_mp_no_save(bool enable) {
+    static std::mutex s_mutex; // the game's thread ticks, and the worker restores on the way out
+    const std::lock_guard<std::mutex> lock(s_mutex);
+    static bool s_scanned = false;
+    static std::uint8_t* s_check = nullptr;
+    static SaveBlock s_block;
+    if (enable && !s_scanned) {
+        s_scanned = true;
+        auto* img = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(img);
+        if (dos && dos->e_magic == IMAGE_DOS_SIGNATURE) {
+            const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(img + dos->e_lfanew);
+            if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                if (const auto at = find_win32_save_check(img, nt->OptionalHeader.SizeOfImage)) s_check = img + *at;
+            }
+        }
+        if (!s_check) write_win_log(kSaveStillOnWarning);
+    }
+    s_block.set(enable, s_check, reinterpret_cast<const void*>(&win_can_save_in_slot), write_win_code);
 }
 
 void set_win_mp_no_pause_menu(bool enable) {

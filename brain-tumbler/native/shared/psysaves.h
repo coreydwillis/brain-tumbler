@@ -4,7 +4,9 @@
  * psysaves_allow ends that when the player goes back to the start menu.
  * Everything else goes straight to the system.
  *
- * Multiplayer uses it too, only for the autosave: it defines PSYSAVES_IS_SAVE(path) to say which files are kept.
+ * Multiplayer uses it too, only for the autosaves: it defines PSYSAVES_IS_SAVE(path) to say which files are kept.
+ * The profile is still written then, and it lists the slots in use. So a slot without a story refuses to be written
+ * instead, or the profile would list a save that isn't there.
  * PSYSAVES_OWN_OPEN leaves out open(), for a library that already has one.
  */
 #ifndef PSYSAVES_H
@@ -36,6 +38,12 @@ static int psysaves_blocked(void) {
     return psysaves_state;
 }
 
+/* Profiles can't change either, so the game may think that it saved. */
+static int psysaves_refused(const char *path) {
+    (void)path;
+    return 0;
+}
+
 /* The player is back in the start menu, so the game may save again. */
 static void psysaves_allow(void) {
     psysaves_state = 0;
@@ -51,6 +59,29 @@ static int psysaves_is_save(const char *path) {
 
 static int psysaves_is_save(const char *path) {
     return PSYSAVES_IS_SAVE(path);
+}
+
+/* True for a kept save without a story. The game fills unused slots with zeros. */
+static int psysaves_refused(const char *path) {
+    char start[64];
+    size_t size = 0, i;
+    FILE *file;
+    if (!psysaves_is_save(path)) return 0;
+    file = fopen(path, "rb");
+    if (file) {
+        int failed;
+        size = fread(start, 1, sizeof(start), file);
+        failed = ferror(file);
+        fclose(file);
+        if (failed) return 0;
+    } else if (errno != ENOENT) {
+        return 0; /* it may hold a story */
+    }
+    for (i = 0; i < size; i++) {
+        if (start[i]) return 0;
+    }
+    errno = EACCES;
+    return 1;
 }
 
 #endif
@@ -102,6 +133,7 @@ typedef int (*psysaves_rename_fn)(const char *, const char *);
 #define PSYSAVES_FOPEN(name) \
     FILE *PSYSAVES_NAME(name)(const char *path, const char *mode) { \
         PSYSAVES_NEXT(psysaves_fopen_fn, name); \
+        if (psysaves_mode_writes(mode) && psysaves_refused(path)) return NULL; \
         return next(psysaves_path(path, psysaves_mode_writes(mode)), mode); \
     }
 
@@ -115,6 +147,7 @@ typedef int (*psysaves_rename_fn)(const char *, const char *);
             mode = va_arg(args, int); \
             va_end(args); \
         } \
+        if (psysaves_flags_write(flags) && psysaves_refused(path)) return -1; \
         /* O_EXCL would refuse /dev/null, which already exists. */ \
         if (psysaves_flags_write(flags) && psysaves_is_save(path)) \
             return next("/dev/null", flags & ~(O_CREAT | O_EXCL | O_TRUNC)); \
@@ -144,6 +177,7 @@ PSYSAVES_OPEN(open64)
 
 int PSYSAVES_NAME(creat)(const char *path, mode_t mode) {
     PSYSAVES_NEXT(psysaves_creat_fn, creat);
+    if (psysaves_refused(path)) return -1;
     return next(psysaves_path(path, 1), mode);
 }
 

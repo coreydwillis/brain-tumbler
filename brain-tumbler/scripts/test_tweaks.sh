@@ -15,3 +15,7 @@ gcc -std=gnu89 -O1 -w -I"$LUA" -o "$OUT/test_tweaks" "$ROOT/tests/native/test_tw
 
 gcc -O1 -Wall -Wextra -o "$OUT/test_psysaves" "$ROOT/tests/native/test_psysaves.c" -ldl
 (cd "$OUT" && ./test_psysaves)
+
+g++ -std=c++20 -O1 -Wall -Wextra -o "$OUT/test_autosave_files" "$ROOT/tests/native/test_autosave_files.cpp" -ldl
+mkdir "$OUT/autosave"
+(cd "$OUT/autosave" && ../test_autosave_files)
