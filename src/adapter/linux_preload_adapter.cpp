@@ -2,7 +2,9 @@
 
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
+#include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
 #include "core/log_tag.h"
@@ -108,6 +110,7 @@ struct LinuxSymbols {
     std::uintptr_t lua_type           = gog_linux_addr::kLuaType;
     std::uintptr_t is_debug_menu_active = 0;
     std::uintptr_t is_ingame_menu_active = 0;
+    std::uintptr_t can_save_in_slot   = 0;
     bool resolved_from_elf = false;
 };
 
@@ -151,6 +154,7 @@ static LinuxSymbols& linux_syms() {
             {"lua_type", 0},
             {"_ZN11EInGamePage17IsDebugMenuActiveEv", 0},
             {"_ZN7EUIMenu18IsInGameMenuActiveEv", 0},
+            {"_ZN13ELoadSaveGame17CanSaveGameInSlotEiPKcb", 0},
         };
 
         for (std::uint16_t i = 0; i < eh->e_shnum; ++i) {
@@ -206,6 +210,7 @@ static LinuxSymbols& linux_syms() {
         apply("lua_type", s->lua_type);
         apply("_ZN11EInGamePage17IsDebugMenuActiveEv", s->is_debug_menu_active);
         apply("_ZN7EUIMenu18IsInGameMenuActiveEv", s->is_ingame_menu_active);
+        apply("_ZN13ELoadSaveGame17CanSaveGameInSlotEiPKcb", s->can_save_in_slot);
         return s;
     }();
     return *syms;
@@ -257,6 +262,33 @@ static void set_linux_mp_no_pause_menu(bool enable) {
     __builtin___clear_cache(reinterpret_cast<char*>(s_fn), reinterpret_cast<char*>(s_fn + sizeof(s_orig_bytes)));
     ::mprotect(reinterpret_cast<void*>(page_start), span, PROT_READ | PROT_EXEC);
     s_patched = enable;
+}
+
+static bool write_linux_code(std::uint8_t* at, const std::uint8_t* bytes, std::size_t size) {
+    const long page = ::sysconf(_SC_PAGESIZE);
+    if (page <= 0) return false;
+    const auto start = reinterpret_cast<std::uintptr_t>(at) & ~static_cast<std::uintptr_t>(page - 1);
+    const std::size_t span = reinterpret_cast<std::uintptr_t>(at) + size - start;
+    if (::mprotect(reinterpret_cast<void*>(start), span, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) return false;
+    std::memcpy(at, bytes, size);
+    __builtin___clear_cache(reinterpret_cast<char*>(at), reinterpret_cast<char*>(at + size));
+    ::mprotect(reinterpret_cast<void*>(start), span, PROT_READ | PROT_EXEC);
+    return true;
+}
+
+static bool linux_can_save_in_slot(void*, int slot, const char*, bool) { return refuse_save(slot); }
+
+void write_linux_log(const std::string& msg);
+
+static void set_linux_mp_no_save(bool enable) {
+    static SaveBlock s_block;
+    s_block.set(enable, reinterpret_cast<std::uint8_t*>(linux_syms().can_save_in_slot),
+                reinterpret_cast<const void*>(&linux_can_save_in_slot), write_linux_code);
+    static bool s_said = false;
+    if (enable && !s_block.blocked() && !s_said) {
+        s_said = true;
+        write_linux_log(kSaveStillOnWarning);
+    }
 }
 
 // Controllers the game has opened, through SDL 1.2. The hooks at the end of this file fill it.
@@ -350,6 +382,7 @@ static std::string& g_log_role() {
     return *role;
 }
 static std::atomic<bool> g_mp_active{false};
+static AutosaveGuard g_autosave_guard;
 static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
 static std::atomic<bool> g_show_story_intro{false};
@@ -1060,6 +1093,10 @@ static void init_from_config() {
     }
 }
 
+static bool keep_autosave(const char* path) {
+    return g_autosave_guard.kept() && is_autosave_path(path);
+}
+
 } // namespace psycoop
 
 extern "C" void SDL_GL_SwapBuffers(void) {
@@ -1122,6 +1159,9 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::log_tag().set(s.net.role());
     psycoop::g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
+    psycoop::g_autosave_guard.tick(mp_session_live, [&s] { return s.adapter.get_current_level_code(); });
+    psycoop::set_linux_mp_no_save(psycoop::g_autosave_guard.kept());
+    if (psycoop::save_message_due(now)) psycoop::g_hud().push_message(psycoop::kSaveOffMessage);
     psycoop::set_linux_mp_no_pause_menu(mp_session_live);
     const bool native_menu_open = mp_session_live && s.adapter.is_lua_ready() && psycoop::is_linux_ingame_menu_open() &&
                                   s.adapter.get_current_level_code() != "STMU"; // the brain is a menu of its own
@@ -1335,6 +1375,11 @@ extern "C" std::uint8_t SDL_JoystickGetHat(void* joystick, int hat) {
     return pad->hats[static_cast<std::size_t>(hat)].apply_hat(psycoop::overlay_mouse().capturing(), value);
 }
 
+// The rest of the functions that could change the autosave. open is below.
+#define PSYSAVES_IS_SAVE(path) psycoop::keep_autosave(path)
+#define PSYSAVES_OWN_OPEN
+#include "../../brain-tumbler/native/shared/psysaves.h"
+
 extern "C" int access(const char* pathname, int mode) noexcept {
     using AccessFn = int (*)(const char*, int);
     static AccessFn real_access = reinterpret_cast<AccessFn>(dlsym(RTLD_NEXT, "access"));
@@ -1366,6 +1411,11 @@ extern "C" int open(const char* pathname, int flags, ...) {
         errno = ENOSYS;
         return -1;
     }
+    if (psysaves_flags_write(flags) && psysaves_is_save(pathname)) {
+        if (psysaves_refused(pathname)) return -1;
+        // O_EXCL would refuse /dev/null, which already exists.
+        return real_open("/dev/null", flags & ~(O_CREAT | O_EXCL | O_TRUNC));
+    }
     if (flags & O_CREAT) {
         va_list ap;
         va_start(ap, flags);
@@ -1385,6 +1435,7 @@ static void psycoop_linux_on_unload() {
     if (s.initialized) {
         psycoop::stop_net_thread(s);
         psycoop::set_linux_mp_no_pause_menu(false);
+        psycoop::set_linux_mp_no_save(false);
         s.net.stop();
         s.adapter.shutdown();
     }
