@@ -236,17 +236,22 @@ void test_signing() {
     rules = before;
 }
 
-// In a release build: the key has to be the one that servers know, or nobody's rooms would be listed
+// In a release build: the key has to be there, and be the one that servers know. Otherwise its rooms
+// would drop out of the list on every server that takes only official releases.
 void test_the_real_key() {
-    const auto& key = public_listing_rules().key;
-    if (!key) return;
+    const PublicListing& rules = public_listing_rules();
+    std::string known_numbers;
     for (const auto& known : psynet::kGameKeys) {
-        if (known.game != kGameId || known.number != key->number) continue;
-        if (known.public_key != hex(psynet::public_key_of(key->key))) {
-            std::cerr << "The secret PSYNET_RELEASE_KEY isn't the key " << key->number << " in psynet-server's games.json\n";
-            std::exit(1);
-        }
+        if (known.game != kGameId) continue;
+        known_numbers += " " + std::to_string(known.number);
+        if (rules.key && known.number == rules.key->number && known.public_key == hex(psynet::public_key_of(rules.key->key))) return;
     }
+    if (known_numbers.empty() || !(rules.official || rules.key)) return; // no keys yet, or not a release build
+    std::cerr << (rules.key ? "The secret PSYNET_RELEASE_KEY has key " + std::to_string(rules.key->number) +
+                                  ", which isn't one that psynet-server has for this game (number:" + known_numbers + ")"
+                            : std::string("This release has no key, because the secret PSYNET_RELEASE_KEY is missing"))
+              << ". See docs/release-key.md\n";
+    std::exit(1);
 }
 
 // Another game's room that kept our ID isn't shown, and doesn't slow the list down

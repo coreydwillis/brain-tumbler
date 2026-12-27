@@ -121,7 +121,7 @@ jobs:
       - name: Check where the release key went
         run: python scripts/mark_official.py --done --in build-win32/Release/dinput8.dll --not-in build-win32/Release/dinput8.pdb build-win32/Release/brain_tumbler_relay.exe
 
-      # The Launcher workflow installs and uninstalls the same build on every pull request.
+      # CI Build installs and uninstalls the same build for every pull request that can affect it.
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-windows

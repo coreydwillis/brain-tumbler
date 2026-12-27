@@ -42,8 +42,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/b19cd0f436f0728431d0e79b95e9f8cd81a5b157
-    URL_HASH SHA256=9e6810bd1737d80589e1b29933be77e5dfd4fd0a013da9b6f76033e26ec5fedf
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f1042d45047ace60efd081c7a9d2564cddb4ff2e
+    URL_HASH SHA256=9135ffec7faa7c74a62e0cfba871834ec9913aec32375ad3284ca5426a179d9c
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)
@@ -111,6 +111,7 @@ endif()
 # Core platform-independent networking, sync, gamemode, Lua 5.4 mod host, and adapter interfaces
 add_library(brain_tumbler_core STATIC
     src/core/session.cpp
+    src/core/version.cpp
     src/mods/gamemode_manager.cpp
     src/mods/gamemode_scavenger_hunt.cpp
     src/mods/gamemode_team_modes.cpp

@@ -9,7 +9,7 @@ The key only stops accidents. It's inside every release, and someone who wants i
 | Private key | The GitHub Actions secret `PSYNET_RELEASE_KEY` of this repository, and inside each release. Nowhere else |
 | Public key | [`games.json`](https://github.com/coreydwillis/psynet-server/blob/main/games.json) and `game_registry.h` in psynet-server |
 
-Without the secret, a release still builds and works. It just can't sign its rooms.
+A release doesn't build if the secret is missing or doesn't belong to the public key, so one that can't be listed is never published. Other builds don't have the key and don't need it.
 
 ## Make the Key
 
@@ -40,7 +40,7 @@ If anything goes wrong, run the script again. The new secret replaces the old on
 In this order, or players disappear from the list:
 
 1. **psynet-server:** merge the public key, and publish a new version of the server.
-2. **Brain Tumbler:** set the server's new commit in `CMakeLists.txt`, and publish a release. In its Release run, **Mark this build as an official release** says "with a release key". The build stops if the secret and the public key don't belong together.
+2. **Brain Tumbler:** set the server's new commit in `CMakeLists.txt`, and publish a release. In its Release run, **Mark this build as an official release** says "with a release key".
 3. **The server:** run `psynet update`. Nothing changes for players yet.
 4. **Try it:** open a public room with the new release. `docker compose logs directory` on the server says `A psychonauts room is from an official release (key 1)`.
 5. **Wait** until most players have that release. Older ones stay playable by code, but aren't in the list after the next step.

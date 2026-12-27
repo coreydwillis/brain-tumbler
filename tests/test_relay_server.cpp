@@ -40,7 +40,9 @@ std::string recv_str(UdpTransport& rx, RelayServer& srv) {
     for (int i = 0; i < 30; ++i) {
         srv.poll_once();
         if (rx.poll_receive(d)) {
-            return std::string(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
+            const std::string text(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
+            // A public room is also asked to sign itself. tests/test_public_listing.cpp covers that.
+            if (text.rfind("PSYRELAY1|SIGN_ROOM|", 0) != 0) return text;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }

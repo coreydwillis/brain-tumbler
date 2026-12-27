@@ -10,8 +10,9 @@ it's there. Every other build is unofficial by itself.
 - Only release tags of coreydwillis/brain-tumbler are official, so a copy's releases stay out of our
   public list until they have their own game ID or server.
 - The environment variable PSYNET_RELEASE_KEY holds the private key that official releases sign their
-  rooms with, as <number>:<64 hex digits>. Without it, the build is official but can't sign. A copy
-  with its own game can use its own key the same way.
+  rooms with, as <number>:<64 hex digits>. Without it, the build can't sign, and
+  tests/test_public_listing.cpp stops it when servers know a key for the game. A copy with its own game
+  can use its own key the same way.
 
 The second checks that the key is in the libraries that need it and in none of the other files, and
 removes the header again. Neither ever prints the key.
