@@ -699,6 +699,8 @@ private:
     std::uint32_t round_roster_mask_ = 0;
     std::int64_t phase_left_seen_ = -1;   // share_phase_length
     RoundState phase_state_seen_ = RoundState::Waiting;
+    GameMode phase_mode_seen_ = GameMode::Coop;
+    std::int64_t phase_round_seen_ = 0;
     std::uint32_t late_join_handled_mask_ = 0;
     std::array<std::string, kMaxPlayers> round_roster_names_{};
     bool playlist_enabled_ = false;
