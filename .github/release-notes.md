@@ -42,6 +42,8 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Shorter Settings menu.**
 - **Settings on Windows.** Notes and descriptions are no longer cut off or covered by buttons, at any window size or display scaling. The gaps between settings are even.
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
+- **Leaving a PS2 level.** Quitting a leftover level or the museum from the pause menu goes to the normal main menu, with saving on again. Before, it started the level again.
+- **Museum talks and secrets.** Each stand is one conversation with several pages, and more is hidden up on the beams.
 - **Windows updates** remove files the new version no longer has.
 - **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
 
@@ -98,6 +100,7 @@ No test in the real game has been recorded for these:
 - Recomp's sound on a Mac, or from an installed Linux package
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
+- Quitting a leftover level or the museum to the main menu, the museum's talks, and what's hidden on its beams
 - The Party Playlist with real players
 - The new place for names, pings and portal labels
 - Several computers behind one internet connection in the same room
