@@ -87,6 +87,9 @@ $lines = Start-Game "Settings", "Cut Content", "Play Level"
 Assert ([bool]($lines -like "setting PSY_TWEAKS=cut_level_actionland,*")) "Play Level starts the level" $lines
 Assert ($lines -contains $graphics) "Play Level loads the graphics library" $lines
 
+$lines = Start-Game "Settings", "Cut Content", "Visit"
+Assert ([bool]($lines -like "setting PSY_TWEAKS=cut_level_museum_doors,*")) "Visit starts the museum" $lines
+
 $lines = Start-Game "Multiplayer"
 Assert ($lines -contains $mod) "Multiplayer loads the mod" $lines
 Assert ($lines -contains $graphics) "Multiplayer loads the graphics library" $lines

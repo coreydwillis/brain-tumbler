@@ -21,6 +21,11 @@ enum CutContent {
             .map { CutLevel(id: $0[1], title: $0[2], about: $0[3]) }
     }
 
+    /// What to start for the museum. Its door to ActionLand is open when that level is ready
+    static func museum(_ ready: [CutLevel]) -> String {
+        ready.contains { $0.id == "actionland" } ? "museum_doors" : "museum"
+    }
+
     /// Converts every level on the disc image and puts them in the game folder
     static func add(image: String, gameDir: String, progress: @escaping (String) -> Void) throws {
         _ = try run(["add", image, gameDir]) { words in
@@ -79,6 +84,18 @@ struct CutContentSections: View {
     @State private var busy = false
 
     var body: some View {
+        Section {
+            row("Visit the Museum", "Starts single player in the museum.") {
+                Button("Visit") { play(CutContent.museum(levels)) }
+                    .accessibilityIdentifier("Visit")
+            }
+        } header: {
+            Text("Museum")
+        } footer: {
+            Text("Walk around the Main Lodge and read how Psychonauts changed between versions. Nothing is saved there. "
+                + "With the PS2 levels below, its door to ActionLand is open.")
+        }
+        .disabled(busy || changingFiles)
         Section {
             row("PS2 Disc Image", status.isEmpty ? "An .iso file of your own US copy. It's only read, never changed." : status) {
                 Button("Choose…", action: chooseDisc)

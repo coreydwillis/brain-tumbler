@@ -18,6 +18,12 @@ namespace BrainTumbler
     static class CutContent
     {
         // The levels that are ready to play
+        // What to start for the museum. Its door to ActionLand is open when that level is ready
+        public static string Museum(List<CutLevel> ready)
+        {
+            return ready.Any(l => l.Name == "actionland") ? "museum_doors" : "museum";
+        }
+
         public static List<CutLevel> Levels(string gameDir)
         {
             return Run(null, "list", gameDir).Where(w => w[0] == "level" && w.Length > 3)
