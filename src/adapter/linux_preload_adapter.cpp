@@ -447,6 +447,11 @@ public:
         return read_global_string(L, "__psycoop_level");
     }
 
+    std::string get_next_level_code() const override {
+        lua_State* L = active_lua_state();
+        return L ? read_global_string(L, "__psycoop_next_level") : std::string{};
+    }
+
     PlayerState read_local_player_state() const override {
         PlayerState state{};
         lua_State* L = active_lua_state();
