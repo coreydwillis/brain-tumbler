@@ -495,6 +495,7 @@ class LauncherConfig:
     regenerate_health: bool = False
     unlimited_lives: bool = False
     unlimited_ammo: bool = False
+    original_meat_circus: bool = False
     fix_known_bugs: bool = True
     enemies_attack: bool = True
     attack_passive_animals: bool = True
@@ -807,6 +808,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"regenerate_health = {'true' if cfg.regenerate_health else 'false'}\n"
         f"unlimited_lives = {'true' if cfg.unlimited_lives else 'false'}\n"
         f"unlimited_ammo = {'true' if cfg.unlimited_ammo else 'false'}\n"
+        f"original_meat_circus = {'true' if cfg.original_meat_circus else 'false'}\n"
         f"fix_known_bugs = {'true' if cfg.fix_known_bugs else 'false'}\n"
         f"coop_revive = {'true' if cfg.coop_revive else 'false'}\n"
         f"shared_healing = {'true' if cfg.shared_healing else 'false'}\n"
@@ -1045,6 +1047,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         f"BRAIN_TUMBLER_REGENERATE_HEALTH={'1' if cfg.regenerate_health else '0'}",
         f"BRAIN_TUMBLER_UNLIMITED_LIVES={'1' if cfg.unlimited_lives else '0'}",
         f"BRAIN_TUMBLER_UNLIMITED_AMMO={'1' if cfg.unlimited_ammo else '0'}",
+        f"BRAIN_TUMBLER_ORIGINAL_MEAT_CIRCUS={'1' if cfg.original_meat_circus else '0'}",
         f"BRAIN_TUMBLER_FIX_KNOWN_BUGS={'1' if cfg.fix_known_bugs else '0'}",
         *(f"BRAIN_TUMBLER_{key.upper()}={'1' if on else '0'}" for key, on in changed_world_rules(cfg)),
         f"BRAIN_TUMBLER_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",

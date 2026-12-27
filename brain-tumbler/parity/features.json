@@ -284,6 +284,10 @@
         ],
         [
           "brain_tumbler/ui/window.py",
+          "Original Meat Circus"
+        ],
+        [
+          "brain_tumbler/ui/window.py",
           "Damage Taken"
         ],
         [
@@ -346,6 +350,10 @@
         ],
         [
           "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Original Meat Circus"
+        ],
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
           "Damage Taken"
         ],
         [
@@ -405,6 +413,10 @@
         [
           "platforms/windows/launcher/LauncherForm.cs",
           "Protect Harmless Animals"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Original Meat Circus"
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",
