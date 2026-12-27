@@ -61,29 +61,6 @@ static int psysaves_is_save(const char *path) {
     return PSYSAVES_IS_SAVE(path);
 }
 
-/* True for a kept save without a story. The game fills unused slots with zeros. */
-static int psysaves_refused(const char *path) {
-    char start[64];
-    size_t size = 0, i;
-    FILE *file;
-    if (!psysaves_is_save(path)) return 0;
-    file = fopen(path, "rb");
-    if (file) {
-        int failed;
-        size = fread(start, 1, sizeof(start), file);
-        failed = ferror(file);
-        fclose(file);
-        if (failed) return 0;
-    } else if (errno != ENOENT) {
-        return 0; /* it may hold a story */
-    }
-    for (i = 0; i < size; i++) {
-        if (start[i]) return 0;
-    }
-    errno = EACCES;
-    return 1;
-}
-
 #endif
 
 static const char *psysaves_path(const char *path, int writing) {
@@ -129,6 +106,34 @@ typedef int (*psysaves_open_fn)(const char *, int, ...);
 typedef int (*psysaves_creat_fn)(const char *, mode_t);
 typedef int (*psysaves_path_fn)(const char *);
 typedef int (*psysaves_rename_fn)(const char *, const char *);
+
+#ifdef PSYSAVES_IS_SAVE
+
+/* True for a kept save without a story. The game fills unused slots with zeros. */
+static int psysaves_refused(const char *path) {
+    PSYSAVES_NEXT(psysaves_fopen_fn, fopen);
+    char start[64];
+    size_t size = 0, i;
+    FILE *file;
+    if (!psysaves_is_save(path)) return 0;
+    file = next(path, "rb");
+    if (file) {
+        int failed;
+        size = fread(start, 1, sizeof(start), file);
+        failed = ferror(file);
+        fclose(file);
+        if (failed) return 0;
+    } else if (errno != ENOENT) {
+        return 0; /* it may hold a story */
+    }
+    for (i = 0; i < size; i++) {
+        if (start[i]) return 0;
+    }
+    errno = EACCES;
+    return 1;
+}
+
+#endif
 
 #define PSYSAVES_FOPEN(name) \
     FILE *PSYSAVES_NAME(name)(const char *path, const char *mode) { \

@@ -125,6 +125,10 @@ static FILE *__cdecl psysaves_fopen(const char *path, const char *mode) {
 }
 
 static FILE *__cdecl psysaves_freopen(const char *path, const char *mode, FILE *file) {
+    if (psysaves_mode_writes(mode) && psysaves_refused(path)) {
+        if (file) fclose(file); /* freopen closes it also when it fails */
+        return nullptr;
+    }
     return psysaves_next_freopen(psysaves_mode_writes(mode) && psysaves_is_save(path) ? "NUL" : path, mode, file);
 }
 

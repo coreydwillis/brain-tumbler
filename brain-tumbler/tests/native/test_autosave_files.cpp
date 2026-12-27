@@ -75,6 +75,9 @@ int main() {
         g_multiplayer = true;
         CHECK(!save(number, story("room")) && get(slot(number)) == "none");
         CHECK(!fopen(slot(number).c_str(), "wb") && get(slot(number)) == "none");
+#ifdef _WIN32
+        CHECK(!freopen(slot(number).c_str(), "wb", fopen("other", "wb")) && get(slot(number)) == "none");
+#endif
 
         /* A story stays, and the game goes on as if it had saved, so that the profile still lists it */
         g_multiplayer = false;
