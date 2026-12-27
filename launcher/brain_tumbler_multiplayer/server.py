@@ -81,7 +81,10 @@ def parse_bool(value: str, default: bool) -> bool:
 def make_room_code() -> str:
     """A room code that's hard to guess (the launcher's short codes are meant to be typed)."""
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    return f"{secrets.choice(ROOM_CODE_PREFIXES)}-{''.join(secrets.choice(alphabet) for _ in range(8))}"
+    while True:
+        tail = "".join(secrets.choice(alphabet) for _ in range(8))
+        if any(c.isdigit() for c in tail):  # the game tells our codes from words by it, and then takes them in lowercase too
+            return f"{secrets.choice(ROOM_CODE_PREFIXES)}-{tail}"
 
 
 def load_settings(path: Path | None, overrides: dict) -> ServerSettings:

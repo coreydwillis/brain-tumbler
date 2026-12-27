@@ -150,6 +150,12 @@ jobs:
           name: brain-tumbler-windows-setup-${{ env.BRAIN_TUMBLER_VERSION }}
           path: brain-tumbler/platforms/windows/out/*_Windows_Setup.exe
           if-no-files-found: error
+      - name: Keep what turns the offset of a crash into a line of code
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-symbols-${{ env.BRAIN_TUMBLER_VERSION }}
+          path: build-win32/Release/dinput8.pdb
+          if-no-files-found: error
       - name: Upload native UI snapshots
         if: always()
         uses: actions/upload-artifact@v7

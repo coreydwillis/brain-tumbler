@@ -1862,7 +1862,7 @@ int main() {
         // Real Psychonauts native particle FX emitters & bitmask sync
         PSY_CHECK(all_lua.find("Global.Effects.PsiBlastFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.FireStartFX") != std::string::npos);
-        PSY_CHECK(all_lua.find("Global.Effects.ConfusionEmitterObject") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.ConfusionBombFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.invisibilityShockwaveFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.PsiBallRingsBounceFX") != std::string::npos);
         PSY_CHECK(all_lua.find("Global.Effects.DusterEndFX") != std::string::npos);

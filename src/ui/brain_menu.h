@@ -135,7 +135,11 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
         if (!valid_room(out.room_code) || !split_port(text.substr(at + 1), 27779)) return std::nullopt;
         return out;
     }
-    if (upper(text).rfind("PSY-", 0) == 0) {
+    // Windows and Mac servers up to 2.1.3 made room codes that start like a direct invite
+    const bool old_server_code = text.size() == 12 && upper(text).rfind("PSY-", 0) == 0 &&
+                                 upper(text.substr(4)).find_first_not_of(kRoomCodeLetters) == std::string::npos;
+    if (old_server_code) text = upper(text);
+    if (!old_server_code && upper(text).rfind("PSY-", 0) == 0) {
         std::string hex;
         for (char c : text.substr(4)) {
             if (c == '-' || c == ' ') continue;

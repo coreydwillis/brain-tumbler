@@ -139,6 +139,9 @@ enum PsiPowerFlags : std::uint32_t {
     kFxCobwebDuster   = 1u << 12,
     kFxDamaged        = 1u << 13,
     kFxEmoteSparkle   = 1u << 14,
+    kFxChargedSlam    = 1u << 15, // the slam was charged, so the game plays its bigger effect
+    kFxOnBall         = 1u << 16, // standing on the levitation ball, 100 units above the ground
+    kFxDowned         = 1u << 17, // never sent: each game adds it for a teammate it knows is downed
 };
 
 // Mirrors sm64coopdx gMarioStates[] - gameplay state for one player

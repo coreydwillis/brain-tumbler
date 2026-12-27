@@ -176,16 +176,21 @@ class TestCutLevels(unittest.TestCase):
 
     def fails(self, wanted: str, image: Path | None = None) -> None:
         with self.assertRaisesRegex(cut_content.CutContentError, wanted):
-            cut_content.add(image or self.image, self.game, lambda text: None)
+            cut_content.add(image or self.image, self.game, lambda text, done: None)
         self.assertEqual(self.contents(), self.before)
 
     def test_converts_and_removes(self) -> None:
         self.assertEqual(cut_content.levels(self.game), [])
-        steps: list[str] = []
+        steps: list[tuple[str, float | None]] = []
         for _ in range(2):  # the second time replaces them
-            cut_content.add(self.image, self.game, steps.append)
-        self.assertEqual(steps[0], "Converting 1 of 11: ActionLand")
-        self.assertEqual(len(steps), 22)
+            cut_content.add(self.image, self.game, lambda text, done: steps.append((text, done)))
+        self.assertEqual(len(steps), 28)
+        self.assertEqual(steps[:2], [("Reading the disc image…", None), ("Checking the levels you have…", None)])
+        self.assertEqual(steps[2][0], "Converting 1 of 11: ActionLand")
+        done = [part for _, part in steps[2:13] if part is not None]
+        self.assertEqual((len(done), done), (11, sorted(done)))
+        self.assertTrue(0 < done[0] and done[-1] < 1)
+        self.assertEqual(steps[13], ("Adding the levels to the game…", None))
         levels = cut_content.levels(self.game)
         self.assertEqual({level.name for level in levels}, {name.lower() for name in LEVELS})
         arena = next(level for level in levels if level.name == "loar")
@@ -200,7 +205,7 @@ class TestCutLevels(unittest.TestCase):
         cut_content.remove(self.game)  # nothing left to do
 
     def test_pack(self) -> None:
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         data = (self.packs / "ACTIONLAND.ppf").read_bytes()
         self.assertEqual(data[:4], b"PPAK")
         for name in (b"textures\\wall.dds\0", b"textures\\box.dds\0", b"props\\box.plb\0", b"global.props.ScriptSpawner\0",
@@ -241,7 +246,7 @@ class TestCutLevels(unittest.TestCase):
         self.assertEqual(mod.read_bytes(), b"another mod")
 
     def test_replaced_pack_survives_refresh_and_removal(self) -> None:
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         mod = self.packs / "ACTIONLAND.apf"
         mod.write_bytes(b"changed sounds")
         self.before = self.contents()
@@ -280,7 +285,7 @@ class TestCutLevels(unittest.TestCase):
                     self.assertIn(done.returncode, (0, 1), done.stderr)
 
     def test_failed_repeat_keeps_levels(self) -> None:
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         self.before = self.contents()
         bad = self.folder / "bad.iso"
         bad.write_bytes(disc(self.files | {"levels/mmtest.pl2": b""}))
@@ -292,7 +297,7 @@ class TestCutLevels(unittest.TestCase):
             moved = self.folder / place / "WorkResource"
             moved.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(self.packs.parent, moved)
-            cut_content.add(self.image, self.folder, lambda text: None)
+            cut_content.add(self.image, self.folder, lambda text, done: None)
             self.assertTrue((moved / "PCLevelPackFiles" / "ACTIONLAND.ppf").exists(), place)
 
     def test_start_fixture_and_interrupted_refresh(self) -> None:
@@ -302,7 +307,7 @@ class TestCutLevels(unittest.TestCase):
         for name in ("ACTIONLAND.ppf", "ACTIONLAND.apf"):
             (self.packs / name).write_bytes(b"x")
         self.assertEqual([level.name for level in cut_content.levels(self.game)], ["actionland"])
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         # During publication the manifest contains both generations. Simulate a stop
         # after one pack was replaced but the other still contains its original bytes.
         manifest.write_bytes(manifest.read_bytes() + fixture.split(b"\n", 1)[1])
@@ -313,7 +318,7 @@ class TestCutLevels(unittest.TestCase):
 
     def test_goes_on_after_an_interrupted_conversion(self) -> None:
         stage = self.packs / "brain-tumbler-cut-content.tmp"
-        for go_on in (lambda: cut_content.add(self.image, self.game, lambda text: None), lambda: cut_content.remove(self.game)):
+        for go_on in (lambda: cut_content.add(self.image, self.game, lambda text, done: None), lambda: cut_content.remove(self.game)):
             stage.mkdir()
             (stage / "lock").touch()
             (stage / "ACTIONLAND.ppf").write_bytes(b"half a level")
@@ -326,23 +331,24 @@ class TestCutLevels(unittest.TestCase):
         stage = self.packs / "brain-tumbler-cut-content.tmp"
         stage.mkdir()
         (stage / "notes.txt").write_bytes(b"someone's notes")
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         self.assertEqual([f.name for f in stage.iterdir()], ["notes.txt"])
 
     def test_one_conversion_at_a_time(self) -> None:
         with subprocess.Popen([str(self.tool), "add", str(self.image), str(self.game)], stdout=subprocess.PIPE) as first:
             assert first.stdout is not None
-            first.stdout.readline()  # it has started, and has the lock
+            first.stdout.readline()
+            self.assertIn(b"Checking", first.stdout.readline())  # it has the lock now
             if os.name != "nt":  # Windows can't pause a program
                 os.kill(first.pid, signal.SIGSTOP)
                 for command in ("add", "remove"):
                     with self.subTest(command=command), self.assertRaisesRegex(cut_content.CutContentError, "still running"):
                         if command == "add":
-                            cut_content.add(self.image, self.game, lambda text: None)
+                            cut_content.add(self.image, self.game, lambda text, done: None)
                         else:
                             cut_content.remove(self.game)
             first.kill()  # as if the app was closed
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         self.assertEqual(len(cut_content.levels(self.game)), 11)
         self.assertFalse((self.packs / "brain-tumbler-cut-content.tmp").exists())
 
@@ -351,10 +357,10 @@ class TestCutLevels(unittest.TestCase):
         stage = self.packs / "brain-tumbler-cut-content.tmp"
         stage.mkdir()
         with (stage / "lock").open("wb"):
-            for action in (lambda: cut_content.add(self.image, self.game, lambda text: None), lambda: cut_content.remove(self.game)):
+            for action in (lambda: cut_content.add(self.image, self.game, lambda text, done: None), lambda: cut_content.remove(self.game)):
                 with self.assertRaisesRegex(cut_content.CutContentError, "still running"):
                     action()
-        cut_content.add(self.image, self.game, lambda text: None)
+        cut_content.add(self.image, self.game, lambda text, done: None)
         self.assertFalse(stage.exists())
 
     def test_no_game(self) -> None:

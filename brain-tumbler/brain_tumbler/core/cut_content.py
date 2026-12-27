@@ -64,11 +64,15 @@ def museum(ready: list[CutLevel]) -> str:
     return "museum_doors" if any(level.name == "actionland" for level in ready) else "museum"
 
 
-def add(image: Path | str, game_dir: Path | str, progress: Callable[[str], None]) -> None:
-    """Converts every level on the disc image and puts them in the game folder."""
+def add(image: Path | str, game_dir: Path | str, progress: Callable[[str, float | None], None]) -> None:
+    """Converts every level on the disc image and puts them in the game folder.
+
+    `progress` gets what's happening and how much is done, or None while that isn't known."""
     def show(words: list[str]) -> None:
-        if words[0] == "converting":
-            progress(f"Converting {words[1]} of {words[2]}: {words[3]}")
+        if words[0] == "step":
+            progress(f"{words[1]}…", None)
+        elif words[0] == "converting":
+            progress(f"Converting {words[1]} of {words[2]}: {words[3]}", (int(words[1]) - 0.5) / int(words[2]))
 
     _run("add", image, game_dir, on_line=show)
 

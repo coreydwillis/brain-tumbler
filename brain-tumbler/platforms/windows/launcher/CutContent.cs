@@ -30,12 +30,16 @@ namespace BrainTumbler
                 .Select(w => new CutLevel { Name = w[1], Title = w[2], About = w[3] }).ToList();
         }
 
-        // Converts every level on the disc image and puts them in the game folder
-        public static void Add(string image, string gameDir, Action<string> progress)
+        // Converts every level on the disc image and puts them in the game folder. `progress` gets what's
+        // happening and how much is done, or null while that isn't known.
+        public static void Add(string image, string gameDir, Action<string, float?> progress)
         {
             Run(w =>
             {
-                if (w[0] == "converting" && w.Length > 3) progress("Converting " + w[1] + " of " + w[2] + ": " + w[3]);
+                int at, all;
+                if (w[0] == "step" && w.Length > 1) progress(w[1] + "...", null);
+                else if (w[0] == "converting" && w.Length > 3 && int.TryParse(w[1], out at) && int.TryParse(w[2], out all) && all > 0)
+                    progress("Converting " + w[1] + " of " + w[2] + ": " + w[3], (at - 0.5f) / all);
             }, "add", image, gameDir);
         }
 

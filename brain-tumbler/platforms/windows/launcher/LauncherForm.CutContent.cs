@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -18,6 +19,7 @@ namespace BrainTumbler
         InkLabel lblDisc, lblCutLevel;
         FluentCombo cbCutLevel;
         FluentButton btnMuseum, btnDisc, btnPlayCut, btnRemoveCut;
+        readonly WorkBar discBar = new WorkBar();
         bool cutContentBusy, changingCutLevels;
         string cutLevelGameDir;
 
@@ -92,9 +94,24 @@ namespace BrainTumbler
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 var image = dialog.FileName;
-                lblDisc.Text = "Reading the disc image...";
-                WorkOnCutLevels(gameDir => CutContent.Add(image, gameDir, text => OnUi(() => lblDisc.Text = text)), "The levels are ready to play.");
+                if (WorkOnCutLevels(gameDir => CutContent.Add(image, gameDir, (text, done) => OnUi(() => ShowDiscWork(text, done))),
+                    "The levels are ready to play."))
+                    ShowDiscWork("Reading the disc image...", null);
             }
+        }
+
+        // The bar is only in the row while it's working, so that the text has the whole width at other times
+        void ShowDiscWork(string text, float? done)
+        {
+            if (!changingCutLevels) return;
+            discBar.Done = done;
+            if (discBar.Parent == null)
+            {
+                discBar.Size = new Size(Theme.S(120), Theme.S(6));
+                discBar.Location = new Point(btnDisc.Left - Theme.S(12) - discBar.Width, btnDisc.Top + (btnDisc.Height - discBar.Height) / 2);
+                btnDisc.Parent.Controls.Add(discBar);
+            }
+            lblDisc.Text = text;
         }
 
         void RemoveCutLevels()
@@ -103,15 +120,15 @@ namespace BrainTumbler
         }
 
         // Runs a task beside the window, then shows the levels that are there. Without a `done` text it's silent.
-        void WorkOnCutLevels(Action<string> task, string done)
+        // False if it can't start now.
+        bool WorkOnCutLevels(Action<string> task, string done)
         {
             var gameDir = tbGameDir.Text.Trim();
-            if (cutContentBusy) return;
+            if (cutContentBusy) return false;
             if (done != null && (gameWatch.Enabled || GameRunning()))
             {
-                lblDisc.Text = DiscHelp;
                 MessageDialog.Show(this, "Cut Content", "Close Psychonauts first.", Severity.Info);
-                return;
+                return false;
             }
             changingCutLevels = done != null;
             SetCutContentBusy(true);
@@ -127,6 +144,7 @@ namespace BrainTumbler
                 {
                     changingCutLevels = false;
                     SetCutContentBusy(false);
+                    if (discBar.Parent != null) discBar.Parent.Controls.Remove(discBar);
                     lblDisc.Text = DiscHelp;
                     ShowCutLevels(levels);
                     if (done == null) return;
@@ -134,6 +152,7 @@ namespace BrainTumbler
                     else statusLabel.Text = done;
                 });
             });
+            return true;
         }
 
         void SetCutContentBusy(bool busy)
@@ -183,6 +202,53 @@ namespace BrainTumbler
                         "Could not clear the selected level. Start Single Player from Brain Tumbler before opening the game from Steam or GOG.\n\n" + ex.Message,
                         Severity.Error);
             }
+        }
+    }
+
+    // A thin bar that fills up, or moves from side to side while nobody knows how much is left
+    class WorkBar : Control
+    {
+        readonly Timer frames = new Timer { Interval = 30 };
+        float? done;
+
+        public WorkBar()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.Selectable, false);
+            BackColor = Color.Transparent;
+            Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            AccessibleRole = AccessibleRole.ProgressBar;
+            AccessibleName = "Converting the levels";
+            frames.Tick += (o, e) => Invalidate();
+        }
+
+        public float? Done
+        {
+            set { done = value; Invalidate(); }
+        }
+
+        protected override void OnParentChanged(EventArgs e)
+        {
+            frames.Enabled = Parent != null;
+            base.OnParentChanged(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) frames.Dispose();
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var track = new RectangleF(0, 0, Width - 1, Height - 1);
+            Theme.Surface(e.Graphics, track, track.Height / 2, Theme.SwitchOff, Theme.StrongStroke);
+            float width = track.Width * (done ?? 0.3f), left = 0;
+            if (done == null)
+                left = (track.Width - width) * (float)(0.5 - 0.5 * Math.Cos(Environment.TickCount % 2000 * Math.PI / 1000));
+            Theme.Surface(e.Graphics, new RectangleF(left, 0, Math.Max(width, track.Height), track.Height), track.Height / 2, Theme.Accent, null);
         }
     }
 }

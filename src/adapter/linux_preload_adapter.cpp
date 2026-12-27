@@ -4,6 +4,8 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "core/frame_stack.h"
+#include "core/log_tag.h"
 #include "core/session_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
@@ -395,7 +397,7 @@ void init_linux_log_files(const std::string& role) {
         }
         std::ofstream combined(dir + "brain-tumbler.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- multiplayer session (" << g_log_role() << ") ---\n";
+            combined << "\n--- multiplayer session (" << g_log_role() << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
         }
     }
 }
@@ -415,7 +417,7 @@ void write_linux_log(const std::string& msg) {
         {
             std::ofstream out(dir + "brain-tumbler.log", std::ios::app);
             if (out.is_open()) {
-                out << "[" << g_log_role() << "] " << msg << "\n";
+                out << log_tag().text(g_log_role(), std::time(nullptr)) << msg << "\n";
             }
         }
     }
@@ -445,6 +447,11 @@ public:
         ensure_helpers(L);
         do_string(L, "__psycoop_poll_local()");
         return read_global_string(L, "__psycoop_level");
+    }
+
+    std::string get_next_level_code() const override {
+        lua_State* L = active_lua_state();
+        return L ? read_global_string(L, "__psycoop_next_level") : std::string{};
     }
 
     PlayerState read_local_player_state() const override {
@@ -1074,6 +1081,26 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         if (real_swap) real_swap();
         return;
     }
+    // A script's own movie draws from that script's small stack, where a whole tick may not fit (#323)
+    const char here = 0;
+    static const psycoop::FirstFrameStack usual_stack(&here);
+    if (!usual_stack.is_here(&here)) {
+        static std::chrono::steady_clock::time_point last_try;
+        const auto now = std::chrono::steady_clock::now();
+        if (s.initialized && now - last_try >= std::chrono::duration<float>(psycoop::kScriptMovieTickSec)) {
+            last_try = now;
+            psycoop::with_room_to_run([&] {
+                const std::unique_lock<std::mutex> lock(s.mutex, std::try_to_lock);
+                if (!lock.owns_lock()) return;
+                const float dt = psycoop::seconds_between(s.last_net_tick, now);
+                if (dt < psycoop::kScriptMovieTickSec) return;   // the network's own thread just did it
+                s.last_frame = s.last_net_tick = now;
+                s.net.tick_without_game(dt);
+            });
+        }
+        if (real_swap) real_swap();
+        return;
+    }
     struct InFrame {
         InFrame() { in_frame = true; }
         ~InFrame() { in_frame = false; }
@@ -1093,6 +1120,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.last_net_tick = now;
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
+    psycoop::log_tag().set(s.net.role());
     psycoop::g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
     psycoop::set_linux_mp_no_pause_menu(mp_session_live);
     const bool native_menu_open = mp_session_live && s.adapter.is_lua_ready() && psycoop::is_linux_ingame_menu_open() &&

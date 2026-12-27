@@ -10,13 +10,15 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 
 ### Multiplayer
 
-- **Co-op story.** A new story starts with the opening movie and the Kids' Cabins. The host leads the way between areas, and the others follow once their own scenes end. To explore separately, choose Free-Roam Hangout.
+- **Co-op story.** A new story starts with the opening movie and the Kids' Cabins. The host leads the way between areas, and the others follow once their own scenes end. When the host leaves, they see where it's going, and a player who gets there first is no longer sent back. To explore separately, choose Free-Roam Hangout.
 - **Your character in cutscenes.** Scenes played live show the character you picked instead of Raz. Turn off **Profile > My Character in Cutscenes** to see Raz. Movies stay as they were. If you turned it off in 2.1.2 or 2.1.3, turn it off once more.
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
 - **Campers keep to their own paths.** In co-op, campers and other story characters no longer turn away and follow another player.
 - **Room after a cutscene.** Co-op players no longer end up inside each other after a scene, a level change or a respawn. Each one gets their own place beside the others, checked for walls, ledges and water. `/tp`, `/bring` and the Team Checkpoint do the same.
+- **Crash at movies on Windows.** Multiplayer no longer crashes the game when a story scene plays a movie, for example on the way to Basic Braining. In single player, Fix Known Bugs now waits for those movies to end too.
 - **Green rings** no longer stay under other players.
+- **Other players' moves** show their effects again, and for as long as in the game: slams, double jumps, the third melee hit, PSI powers and getting hit. Slams from the levitation ball, charged slams, being knocked out, coming back and climbing a ledge show theirs too.
 - **Names over players**, pings and portal labels were drawn too far right and down on any screen larger than 640x480. They should now be where they belong.
 - **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
@@ -29,7 +31,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 
 ### Launcher
 
-- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
+- **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them, with a progress bar while it converts. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
 - **Original Meat Circus.** **Settings > Gameplay** and the host's rules can undo most of what the 2011 update made easier in Meat Circus. Off at first. [What changes](https://coreydwillis.github.io/brain-tumbler/docs/how-it-works.html#gameplay-options).
 - **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
 - **Closing the game on Windows** after multiplayer no longer ends in a hidden crash.
@@ -89,7 +91,7 @@ No test in the real game has been recorded for these:
 
 - A co-op story with two players: following the host, puzzles, bosses, saving and the ending
 - Co-op players spreading out after a cutscene
-- My Character in Cutscenes, and other players without the green rings
+- My Character in Cutscenes, and other players' effects without the green rings
 - Opening multiplayer on a new install, and the Mac menu fix
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam

@@ -93,6 +93,7 @@ class SettingsTests(unittest.TestCase):
     def test_room_codes(self):
         for _ in range(50):
             code = server.make_room_code()
+            self.assertTrue(any(c.isdigit() for c in code))
             self.assertIsNotNone(parse_online_invite(f"{code}@psynet.example.com:27779"), code)
             self.assertEqual(len(code.split("-")[1]), 8)
         with tempfile.TemporaryDirectory() as td:
