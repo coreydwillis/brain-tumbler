@@ -34,8 +34,8 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Changing modes:** Switching away from Co-op saves the story in its current slot and disconnects that slot from the session. To continue with earned powers, return to the brain and pick the slot under **Play Co-op**. A live switch back from a party mode keeps that session's unlocks.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
-- **Save in the game's own pause menu** is for single player. It doesn't save the co-op story.
-- **Your single player autosave stays as it is.** Multiplayer never writes to it, so **Continue** still leads to your own story. The settings you change in the game are still saved.
+- **Save in the game's own pause menu** is for single player. It doesn't save the co-op story. In a room, it puts the room's game in the slot you pick, and **Continue** in single player opens the newest save.
+- **Your single player autosave stays as it is.** Multiplayer never writes to it. The settings you change in the game are still saved.
 - **To empty a slot,** highlight it and press `X` twice (`X` on a controller too). The old story stays in the saves folder as `slot1-erased.save` until you erase that slot again. To get it back, rename it to `slot1.save`.
 - A slot that says **Can't Be Read** has a story from another version or a damaged file. Nothing is saved over it.
 
