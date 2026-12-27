@@ -79,7 +79,7 @@ struct CoopConfig {
     bool rules_popup = true;          // Players see a short pop-up with the rules when they join, or when the mode or rules change
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
-    bool cutscene_character = false;  // Personal choice for real-time scenes using the player actor
+    bool cutscene_character = true;   // Personal choice: live scenes show your character, not Raz
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
     int ui_scale = 100;               // UI Scale in percent, on top of the automatic size for the screen (src/ui/ui_scale.h)
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
