@@ -9,6 +9,7 @@
 #include "net/lan_discovery.h"
 #include "net/udp_transport.h"
 #include "sync/entity_sync.h"
+#include "sync/guest_values.h"
 #include "sync/interpolator.h"
 #include "sync/sync_types.h"
 
@@ -199,6 +200,12 @@ public:
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
     void set_host_reconnect_timeout_sec(float seconds) { host_reconnect_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
+    // Guests can only change the player values listed in sync/guest_values.h, and those a mod here
+    // has allowed. False if the value is the host's, or there are too many.
+    bool guest_may_set(const std::string& key) const { return is_guest_value(key) || allowed_guest_values_.count(key) != 0; }
+    bool allow_guest_value(const std::string& key);
+    void clear_allowed_guest_values() { allowed_guest_values_.clear(); }
+
     bool is_reconnecting_to_host() const { return host_reconnecting_; }
     float host_reconnect_seconds_left() const {
         if (!host_reconnecting_) return 0.0f;
@@ -612,6 +619,7 @@ private:
     std::array<double, kMaxPlayers> peer_last_heard_sec_{};
     std::array<float, kMaxPlayers> low_hp_alert_cooldown_{};
     std::array<double, kMaxPlayers> peer_chat_window_start_sec_{};
+    std::unordered_set<std::string> allowed_guest_values_;
     std::array<int, kMaxPlayers> peer_chat_window_count_{};
     std::array<double, kMaxPlayers> peer_ping_window_start_sec_{};
     std::array<int, kMaxPlayers> peer_ping_window_count_{};

@@ -33,7 +33,8 @@ Place optional comment headers at the top of your `main.lua`:
 ## Global Sync Tables & Network State
 
 - **`gGlobalSyncTable.<key>`** - Replicated Host-to-Clients key-value store supporting `boolean`, `integer`, `number`, `string`, and `nil`.
-- **`gPlayerSyncTable[idx].<key>`** - Per-player (`0..15`) replicated key-value store.
+- **`gPlayerSyncTable[idx].<key>`** - Per-player (`0..15`) replicated key-value store. The host can write anyone's. A guest can write only their own, and only values the game uses for guests or that a mod has allowed with `psy_allow_guest_value`.
+- **`psy_allow_guest_value(key)`** - Lets guests set this value for themselves. Call it while the mod loads, on the host and the guests, so guests need the mod too. Returns `false` for the host's own values, such as `score`, and after 64 values.
 - Mods can read but not write the round's own keys: `gamemode`, `roundState`, `roundNumber`, `timer`, `winner`, `arenaLevel`, `modeName`, `customModes`, `matchWins`, `matchChampion`, `winnerSlots`, `ghostsBack` and `hostStarts`. During a built-in mode's round they also can't write `isSeeker` or `isCaught`. To run your own rounds, [add a game mode](#game-modes).
 - **`gNetworkPlayers[idx]`** - Read-only table for player slot `0..15` with fields:
   - `.connected`, `.playing` (false for a dedicated server, which fills a slot but doesn't play), `.name`, `.level`, `.character` (numeric ID), `.characterName` (short name), `.isServerHost`, `.isAreaHost`, `.pingMs`, `.x`, `.y`, `.z`, `.yaw`, `.hp`, `.globalIndex`.
@@ -118,13 +119,14 @@ Players take a few seconds to load when a round starts in another level, so chec
 - `psy_character_count()` / `psy_gamemode_count()` / `psy_merit_count()` -> returns `100`, `14`, and `10` respectively
 - `psy_map_spots()` -> a list of good places on the current map, as `{x, y, z}` tables: the ones the host saved with `/markspot`, or up to 10 found around the map's collectibles. Empty in menus and while a level loads.
 - `psy_get_merit_count([player_idx])` -> returns the number of Psychic Merit Badges unlocked by a player (defaults to local player)
-- `psy_award_merit(player_idx, merit_slug)` -> awards a Psychic Merit Badge (e.g. `"crown_thief"`, `"camp_legend"`) and returns `boolean` (Host can award any player; clients can award local merits)
+- `psy_award_merit(player_idx, merit_slug)` -> awards a Psychic Merit Badge (e.g. `"crown_thief"`, `"camp_legend"`) and returns `boolean` (the host can award any player; a guest can award themselves `camp_legend` and `psychic_medic`)
 
 ## Security Sandbox
 
 To keep multiplayer lobbies safe when sharing community mods:
 - `io`, `os`, `package`, `debug`, `dofile`, `loadfile`, `load`, and `collectgarbage` are completely disabled and never compiled into the embedded Lua 5.4 runtime.
 - Precompiled binary Lua bytecode is rejected (`text`-only loader).
-- Every mod load and hook callback runs under a **200,000 VM instruction budget** so infinite loops abort without freezing the game.
+- Every mod load and hook callback runs under a **200,000 VM instruction budget** so infinite loops abort without freezing the game. Catching the error with `pcall` doesn't help, because every further instruction raises it again. A mod that hits the limit 3 times is turned off until `/reloadmods`.
+- `setmetatable` refuses a `__gc` field, and there are no coroutines, because both would get around that limit.
 - A mod can use up to 64 MB of memory, and 16 game modes can be loaded at once.
 - Symlinks and mod files larger than 256 KB are skipped.

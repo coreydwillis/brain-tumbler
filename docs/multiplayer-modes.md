@@ -98,6 +98,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **Head start:** Taggers can't move for the first 8 seconds, and the round clock starts after that.
 - **Bigger groups get more Taggers:** at least one for every 5 players, even if the host's **Starting Seekers** is lower.
 - Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner is still free in the arena when the round timer expires.
+- Someone who joins during a round plays as a Runner. They share the Runners' win only if they were in the arena for at least half of the round.
 
 ### 10. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
 - One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
