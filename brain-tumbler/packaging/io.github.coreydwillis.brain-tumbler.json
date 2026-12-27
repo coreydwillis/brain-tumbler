@@ -127,7 +127,7 @@
         "cmake --build build-sdl12-compat --parallel",
         "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON -DBRAIN_TUMBLER_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
         "cmake --build build-linux32 --parallel",
-        "sh scripts/build_recomp_library.sh -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
+        "CC=gcc CXX=g++ PATH=/usr/bin:$PATH sh scripts/build_recomp_library.sh -DBRAIN_TUMBLER_STATIC_CXX=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
         "mkdir -p brain-tumbler/brain_tumbler/native",
         "$CC -shared -fPIC -O2 -o brain-tumbler/brain_tumbler/native/libpsygraphics.so brain-tumbler/native/linux/psygraphics.c -ldl -lm",
         "g++ -std=c++17 -O2 -o brain-tumbler/brain_tumbler/native/cut-levels brain-tumbler/native/levels/cut-levels.cpp",
