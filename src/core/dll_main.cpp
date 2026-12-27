@@ -981,6 +981,7 @@ struct WinRuntimeState {
     int menu_sound_resume_ticks = 0;
     bool prev_esc_or_j = false;
     std::chrono::steady_clock::time_point last_frame{};
+    std::chrono::steady_clock::time_point last_net_tick{}; // later than last_frame when the worker filled in
     std::mutex tick_mutex;
 };
 
@@ -1028,7 +1029,7 @@ void ensure_win_runtime_initialized() {
             }
         }
         s.adapter.initialize();
-        s.last_frame = std::chrono::steady_clock::now();
+        s.last_frame = s.last_net_tick = std::chrono::steady_clock::now();
 
         const auto tell = [](const std::string& line) {
             write_win_log(line);
@@ -1104,9 +1105,23 @@ void tick_win32_movie_frame() {
     auto& s = win_rt();
     if (!s.net.playing_movie()) return;
     const auto now = std::chrono::steady_clock::now();
-    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+    const float dt = std::chrono::duration<float>(now - s.last_net_tick).count();
     if (dt < 0.004f) return;
-    s.last_frame = now;
+    s.last_frame = s.last_net_tick = now;
+    s.net.tick_without_game(dt);
+}
+
+// The game stops drawing when it's minimized or loads for long. This keeps the network going until it
+// draws again. It never waits for the lock: the game can quit, or load a level, while a frame holds it.
+void run_win32_net_without_frames() {
+    if (!g_win_runtime_ready.load(std::memory_order_acquire)) return;
+    auto& s = win_rt();
+    std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return;
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - s.last_net_tick).count();
+    if (now - s.last_frame < std::chrono::seconds(2) || dt < 0.05f) return;
+    s.last_net_tick = now;
     s.net.tick_without_game(dt);
 }
 
@@ -1119,7 +1134,8 @@ void tick_win32_game_frame() {
     if (dt < 0.004f) {
         return;
     }
-    s.last_frame = now;
+    const float net_dt = std::chrono::duration<float>(now - s.last_net_tick).count(); // shorter if the worker filled in
+    s.last_frame = s.last_net_tick = now;
 
     if (!s.profile_loaded) {
         const std::string lvl = s.adapter.get_current_level_code();
@@ -1152,7 +1168,7 @@ void tick_win32_game_frame() {
             s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
         }
     }
-    s.net.tick(s.adapter, dt);
+    s.net.tick(s.adapter, net_dt);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
     take_discord_join(s, write_win_log);
@@ -1263,6 +1279,8 @@ void worker_loop() {
                                    g_d3d9_present_hooked.load(std::memory_order_acquire);
         if (!present_active && !d3d9_expected) {
             tick_win32_game_frame();
+        } else {
+            run_win32_net_without_frames();
         }
         // Always pump the Win32 layered HUD overlay window on the thread that created its HWND.
         g_win_hud.tick();
