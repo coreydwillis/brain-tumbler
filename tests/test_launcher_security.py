@@ -718,8 +718,8 @@ class LauncherSecurityTests(unittest.TestCase):
         # Verify Linux particle crash fix, combat audio, physics/scale/1-hit-KO fixes, and Lua 4.0 <32KB chunk limit
         self.assertIn("__psycoop_reap_fx", bridge_text)
         self.assertIn("__psycoop_fx_live", bridge_text)
-        self.assertIn("__psycoop_play_random_sfx(__psycoop_local_sfx_attack)", bridge_text)
-        self.assertIn("__psycoop_play_random_sfx(__psycoop_local_sfx_land)", bridge_text)
+        self.assertIn("__psycoop_play_move_sfx(__psycoop_local_sfx_attack, ", bridge_text)
+        self.assertIn("__psycoop_play_move_sfx(__psycoop_local_sfx_land, ", bridge_text)
         self.assertIn("SetPlayerMovementScale", bridge_text)
         self.assertIn("SetEntityAnimationMovementScale", bridge_text)
         self.assertIn("SetSkeletonScale", bridge_text)

@@ -200,7 +200,7 @@ Pull requests also build the game library and launcher on all three systems.
 
 The loopback tests request each registered map using a stand-in game. Use two real clients to check the story scripts and characters before signing off on a campaign playthrough.
 
-1. Pick different models. Enable **Profile > My Character in Cutscenes** on only one client. Host **Play Co-op** in an empty slot. Ready up and check that both see the opening movie and start at the Kids' Cabins with the normal starting inventory.
+1. Pick different models. Turn off **Profile > My Character in Cutscenes** on only one client. Host **Play Co-op** in an empty slot. Ready up and check that both see the opening movie and start at the Kids' Cabins with the normal starting inventory.
 2. Play through Basic Braining. Have the guest collect a figment and the host complete a goal. Check both journals, then check that each new PSI power works on both clients. In live player scenes, check the model on each screen and that control returns afterward.
 3. At a camp exit, let the guest leave first. They should return to the host. Then have the host move on while the guest finishes a scene. Check the guest follows, the next objective works and neither player is stuck behind a locked door.
 4. Save with **Save the Story**, quit both games and resume the same slot. Join late from the second computer. Check the area, objectives, inventory, powers and collected objects against the previous session.

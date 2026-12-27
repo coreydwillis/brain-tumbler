@@ -1827,6 +1827,7 @@ private:
         c.play_online = online_;
         c.public_listing = public_;
         const bool default_online = online_;
+        const bool default_cutscene_character = cfg_.cutscene_character;
         if (!load_menu_choices(settings_file_, c)) return;
         // A file from another version can name things this one doesn't have. Keep what's known.
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
@@ -1869,9 +1870,11 @@ private:
         }
         bool peaceful_known = false;
         bool online_known = false;
+        bool cutscene_character_known = false;
         for (const auto& [key, value] : c.rules) {
             if (key == "peaceful_hangout") peaceful_known = true;
             if (key == "online_chosen") online_known = true;
+            if (key == "cutscene_character_chosen") cutscene_character_known = true;
             for (const auto& rule : menu_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
             }
@@ -1887,6 +1890,8 @@ private:
         }
         // Earlier versions could save the old launcher's LAN choice as if the player had picked it here
         if (!online_known && default_online) online_ = true;
+        // It was off at first in 2.1.2 and 2.1.3, which saved that with every other choice. So their "off" isn't one.
+        if (!cutscene_character_known && !cfg_.cutscene_character) cfg_.cutscene_character = default_cutscene_character;
         // Saved before Free-Roam had peaceful defaults, so its rules are the normal ones, not a choice
         if (!peaceful_known && is_hangout_mode(cfg_.gamemode)) make_peaceful();
     }
@@ -1916,6 +1921,7 @@ private:
         c.rules.emplace_back("online_show", std::to_string(online_show_));
         c.rules.emplace_back("online_sort", std::to_string(online_sort_));
         c.rules.emplace_back("online_chosen", "1");    // play_online is what this menu showed, not an old launcher's
+        c.rules.emplace_back("cutscene_character_chosen", "1"); // it's on at first, so an "off" is the player's
         c.rules.emplace_back("peaceful_hangout", "1"); // the rules above were picked with Free-Roam's own defaults
         save_menu_choices(settings_file_, c);
         CoopConfig setup = cfg_;
@@ -2251,7 +2257,7 @@ private:
         const std::vector<Row> list = rows();
         if (selected_ >= 0 && static_cast<std::size_t>(selected_) < list.size() &&
             list[selected_].action == Action::ToggleCutsceneCharacter) {
-            out_menu.subtitle = "Use your character in live scenes. Movies stay unchanged.";
+            out_menu.subtitle = "On: live scenes show your character. Movies don't change.";
         }
         if (!error_.empty()) out_menu.subtitle = error_;
         for (const Row& r : list) {
