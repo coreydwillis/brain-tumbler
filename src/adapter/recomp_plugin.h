@@ -41,22 +41,23 @@ typedef struct {
     uint32_t (*allocate)(uint32_t size);
     void (*release)(uint32_t address);
 
-    /* Only during frame(). Triangles go over the finished picture. */
+    /* Only during frame(), on its thread. Triangles go over the picture which that frame() is about. */
     void (*picture_size)(int *width, int *height);
     void (*draw)(const RecompCorner *corners, uint32_t count);
     int (*focused)(void);
     void (*keys)(uint8_t down[256]);        /* by DirectInput scan code, before the filter below */
 } RecompHost;
 
-/* All are called on the game's threads, never two at a time, except that frame(0) can come while frame(1)
- * hasn't returned. Any of them may be NULL. */
+/* All are called on the game's threads. Only one of those runs at a time, and they take turns inside call() and
+ * call_number(). So while frame(1) waits for one of these to return, any of the others can come from another
+ * thread, frame(0) included. Otherwise each returns before the next one starts. Any of them may be NULL. */
 typedef struct {
     uint32_t version;                       /* RECOMP_PLUGIN_VERSION */
     /* The game is about to show a picture. With 0, the game must not be called and nothing may wait: the
      * picture is from a video or the loading screen, or the plugin itself is running already. */
     void (*frame)(int can_call_game);
     void (*stop)(void);                     /* the game is closing */
-    int (*hides_file)(const char *name);    /* the game's name for a file it looks for, or a video it opens */
+    int (*hides_file)(const char *name);    /* the game's name for a file or video. With 1, the game doesn't find it */
 
     /* Input on its way to the game, to change in place. */
     void (*keyboard)(uint8_t down[256]);                                    /* 0x80 is down */

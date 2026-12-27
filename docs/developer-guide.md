@@ -40,7 +40,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 
 - The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
 - Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
-- The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds and checks it.
+- The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 
 ## Where to Make a Change
 
@@ -225,6 +225,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_lua_mod_host` | Mods |
 | `test_decomp_adapter` | The future native adapter |
 | `test_triangle_recorder` | The overlay's shapes as Recomp draws them |
+| `test_recomp_library` | Loading Recomp's library, its frames, input and closing. `scripts/build_recomp_library.sh` runs it |
 | `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |
 | `test_recomp_launcher.py` | Starting multiplayer in Recomp on Linux |
 

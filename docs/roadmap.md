@@ -21,12 +21,13 @@ Multiplayer should work with every copy of *Psychonauts* players have: the Steam
 | :--- | :--- | :--- | :--- |
 | GOG | Works | Works | Works until macOS 28 (Intel natively, Apple Silicon through Rosetta 2) |
 | Steam | Works | Works | Not supported |
-| Recomp | Planned | Works | Works on Apple Silicon |
+| Recomp | Planned | Preview | Preview on Apple Silicon, not tried in the game yet |
 
 The GOG Mac build is Intel-only and hasn't been updated in years. It runs natively on Intel Macs and through Rosetta 2 on Apple Silicon, and it isn't expected to run on macOS 28. The native Apple Silicon recomp build is how Mac players keep playing after that.
 
 ## Next
 
+- **[Issue 192](https://github.com/coreydwillis/brain-tumbler/issues/192): finish multiplayer in Recomp.** Try it on a Mac, with players on the original game, and through a whole co-op story.
 - **[Issue 198](https://github.com/coreydwillis/brain-tumbler/issues/198): finish Recomp.** Get sound working on every system, and add the rest of the display and graphics settings.
 - **[Issue 147](https://github.com/coreydwillis/brain-tumbler/issues/147): play on every build.** Steam, GOG and recomp builds on all three systems.
 - **[Issue 148](https://github.com/coreydwillis/brain-tumbler/issues/148): starters and updates for each build.** Find the builds a player has, start the right one, and install the update files for it.

@@ -29,4 +29,13 @@ if [ "$(uname)" = Linux ] && objdump -T "$library" | grep -E 'GLIBC_2\.(4[3-9]|[
     echo "ERROR: $library needs a newer glibc than the Flatpak has" >&2
     exit 1
 fi
+
+# Load it the way Recomp does
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch/home" "$scratch/saves"
+libs=
+[ "$(uname)" = Darwin ] || libs=-ldl
+${CC:-cc} -std=gnu11 -Wall -Wextra -Isrc tests/test_recomp_library.c -o "$scratch/test" $libs
+HOME="$scratch/home" "$scratch/test" "$library" "$scratch/saves"
 echo "Built $library"
