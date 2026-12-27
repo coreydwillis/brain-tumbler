@@ -10036,3 +10036,5 @@ constexpr const char* kSharedLuaHelperChunks[] = {
 };
 
 } // namespace psycoop
+
+inline constexpr int kBuildRulesTest = 1; // not for merging

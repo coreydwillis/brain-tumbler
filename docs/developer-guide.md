@@ -331,5 +331,3 @@ To keep builds fast:
 
 - The [Caches workflow](../.github/workflows/caches.yml) compiles main's C++ code with ccache, and pull requests on Linux and macOS reuse it. ccache compares the contents of a file, everything it includes, the options and the compiler, so it can't return an old result. Pull requests can't save to it, and releases don't use it.
 - CI Build skips a merge to main when its files are identical to a pull request that passed with its builds (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.
-
-Test of the build rules, not for merging.
