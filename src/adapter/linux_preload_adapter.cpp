@@ -1087,7 +1087,8 @@ extern "C" void SDL_GL_SwapBuffers(void) {
 
     const auto now = std::chrono::steady_clock::now();
     const float dt = psycoop::seconds_between(s.last_frame, now);
-    const float net_dt = psycoop::seconds_between(s.last_net_tick, now); // shorter if the thread filled in
+    // Shorter than dt if the thread filled in. A round's clock stands still while the host's game draws nothing.
+    const float net_dt = psycoop::seconds_between(s.last_net_tick, now);
     s.last_frame = now;
     s.last_net_tick = now;
 
@@ -1110,8 +1111,8 @@ extern "C" void SDL_GL_SwapBuffers(void) {
 
     psycoop::sync_linux_user_profile(s);
     s.net.tick(s.adapter, net_dt);
-    s.gamemode.tick(s.net, dt, &s.adapter);
-    s.console.tick(dt, s.net, s.gamemode, s.adapter);
+    s.gamemode.tick(s.net, net_dt, &s.adapter);
+    s.console.tick(net_dt, s.net, s.gamemode, s.adapter);
     take_discord_join(s, psycoop::write_linux_log);
     if (s.discord.due(dt)) {
         s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());
