@@ -191,7 +191,7 @@ The [In-Game Menu](in-game-menu.md) guide covers the settings, and [`brain-tumbl
 Brain Tumbler uses a **two-phase architecture**:
 
 - **Phase 1 (today):** inject into the retail game, as described above.
-- **Phase 2 (future):** run inside a recompiled game, with no injection needed. The recomp build comes from [our fork](https://github.com/coreydwillis/psychonauts-decomp/tree/recomp) of [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), and it's a single-player preview today.
+- **Phase 2 (future):** run inside a recompiled game, with no injection needed. The recomp build comes from [our fork](https://github.com/coreydwillis/psychonauts-decomp) of [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), and it's a single-player preview today.
 
 All game-specific calls go through an **engine adapter** layer (`src/adapter/`), so the sync, networking, and mod code don't care which phase they're running on. A header-only `DecompEngineAdapter` with its own tests is already in place for Phase 2. See [Technical Architecture](architecture.md) and the [Roadmap](roadmap.md).
 
