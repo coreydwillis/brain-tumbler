@@ -117,11 +117,20 @@ To use it, open **Settings > Launch** and change **Runtime Engine**:
 - **Apple Silicon Macs (M1 and newer):** **Native macOS App** starts your installed `Psychonauts.app`. **Apple Silicon Recomp (Metal)** builds and starts a native `arm64` version.
 - **Linux:** **Native Linux** starts the store's Linux build. **Linux Recomp (Vulkan)** builds and starts the recompiled one.
 
-**Requirements & local paths:**
-- Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
-- On Linux, building needs a compiler and a few libraries, plus `innoextract` and `unar` for a GOG installer. The Flatpak has them all. With the .deb or Arch package, the launcher gives you the command that installs what's missing. It finds a GOG installer in Downloads by itself. To pick one, choose `setup_psychonauts_*.exe` and keep its `.bin` files beside it.
+**Requirements and local folders:**
+- **On a Mac:** Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
+- **On Linux:** building needs a compiler and a few libraries, plus `innoextract` and `unar` for a GOG installer. The Flatpak has them all. With the .deb or Arch package, the launcher gives you the command that installs what's missing. It finds a GOG installer in Downloads by itself. To pick one, choose `setup_psychonauts_*.exe` and keep its `.bin` files beside it.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
-- Clicking **Build Apple Silicon Version** fetches the pinned `coreydwillis/psychonauts-decomp` revision into `~/Library/Caches/BrainTumbler/decomp`, compiles the native `arm64` executable into `~/Library/Application Support/BrainTumbler/recomp/psychonauts`, and stores saves under `~/Library/Application Support/BrainTumbler/saves`.
+- **Build Apple Silicon Version** (Mac) and **Build Linux Recomp** (Linux) fetch the pinned `coreydwillis/psychonauts-decomp` revision and compile it on your computer:
+
+  | | Mac | Linux |
+  | :--- | :--- | :--- |
+  | Source | `~/Library/Caches/BrainTumbler/decomp` | `~/.cache/brain-tumbler/decomp` |
+  | Finished build | `~/Library/Application Support/BrainTumbler/recomp/psychonauts` | `~/.cache/brain-tumbler/recomp/psychonauts` |
+  | Saves | `~/Library/Application Support/BrainTumbler/saves` | `~/.local/share/brain-tumbler/saves` |
+
+  The Flatpak keeps its folders under `~/.var/app/io.github.coreydwillis.brain-tumbler`.
+
 - **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. When a launcher update brings a newer engine, the launcher tells you to rebuild.
 - Multiplayer needs the original game. [Issue 192](https://github.com/coreydwillis/brain-tumbler/issues/192) tracks multiplayer in Recomp.
 
