@@ -111,6 +111,7 @@ void write_win_log(const std::string& msg) {
 }
 
 LPTOP_LEVEL_EXCEPTION_FILTER g_prev_exception_filter = nullptr;
+PVOID g_first_exception_handler = nullptr;
 CrashNote g_crash_note;
 char g_crash_log_paths[2][MAX_PATH] = {};
 
@@ -233,8 +234,17 @@ void watch_for_crashes() {
     }
     ULONG spare = 32 * 1024; // room to write the line when the stack is what ran out
     SetThreadStackGuarantee(&spare);
-    AddVectoredExceptionHandler(1, psycoop_first_exception_handler);
+    g_first_exception_handler = AddVectoredExceptionHandler(1, psycoop_first_exception_handler);
     g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
+}
+
+// Before this library leaves a game that goes on, so Windows doesn't call what's no longer there
+void stop_watching_for_crashes() {
+    if (!g_first_exception_handler) return;
+    RemoveVectoredExceptionHandler(g_first_exception_handler);
+    g_first_exception_handler = nullptr;
+    const auto current = SetUnhandledExceptionFilter(g_prev_exception_filter);
+    if (current != psycoop_unhandled_exception_filter) SetUnhandledExceptionFilter(current);   // someone else's
 }
 
 HMODULE g_real_dinput8 = nullptr;
@@ -1551,6 +1561,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         psycoop::g_running.store(false, std::memory_order_release);
         // Per Windows loader-lock rules, never join threads or call FreeLibrary during ExitProcess (lpReserved != nullptr).
         if (lpReserved == nullptr) {
+            psycoop::stop_watching_for_crashes();
             if (psycoop::g_worker_thread.joinable()) {
                 psycoop::g_worker_thread.join();
             }
