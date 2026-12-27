@@ -14,10 +14,10 @@ labels: bug
 3.
 
 ## Environment
-- **Brain Tumbler version:** (e.g., `2.0.0`)
-- **Platform:** (Native Linux Flatpak / Native Linux tar.gz / Windows / macOS Whisky-CrossOver-Wine)
-- **Game Edition:** (GOG Linux / GOG Windows / Steam)
+- **Brain Tumbler version:** (e.g., `2.0.3`)
+- **Platform:** (Windows / Linux or Steam Deck, and Flatpak, .deb or Arch / Mac / Wine or CrossOver)
+- **Game Edition:** (GOG / Steam)
 - **Role:** (Host / Client)
 
 ## Logs / Screenshots
-<!-- Paste terminal output or relevant lines from brain-tumbler.ini. -->
+<!-- Attach the logs: Settings > Menu > Advanced > Open Multiplayer Logs. -->

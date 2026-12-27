@@ -157,6 +157,4 @@ See [Releases](../../docs/developer-guide.md#releases).
 | Variable | Purpose |
 | :--- | :--- |
 | `PSYCHONAUTS_INI_PATH` | Override the `DisplaySettings.ini` location (Linux) |
-| `BRAIN_TUMBLER_APP_BUNDLE` | Override the `.app` path used by the macOS self-updater |
-| `BRAIN_TUMBLER_APP_DIR` | Override the install folder used by the Windows self-updater |
 | `PSY_ALLOW_NO_SO` | Let `flatpak.sh` build without the Linux graphics library |
