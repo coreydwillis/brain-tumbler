@@ -59,6 +59,11 @@ def levels(game_dir: Path | str) -> list[CutLevel]:
     return [CutLevel(*words[1:4]) for words in _run("list", game_dir) if words[0] == "level"]
 
 
+def museum(ready: list[CutLevel]) -> str:
+    """What to start for the museum. Its door to ActionLand is open when that level is ready."""
+    return "museum_doors" if any(level.name == "actionland" for level in ready) else "museum"
+
+
 def add(image: Path | str, game_dir: Path | str, progress: Callable[[str], None]) -> None:
     """Converts every level on the disc image and puts them in the game folder."""
     def show(words: list[str]) -> None:

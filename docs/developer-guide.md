@@ -216,7 +216,7 @@ The tests above use their own server. Before a release, run the [PsyNet workflow
 
 ## Cheats, Tweaks and Fixes
 
-[The launcher](../brain-tumbler/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python brain-tumbler/scripts/embed_tweaks.py`.
+[The launcher](../brain-tumbler/README.md) and multiplayer have the same ones. The code is in [shared/tweaks](../shared/tweaks/README.md). After changing it, run `python scripts/sync_tweaks.py` and `python brain-tumbler/scripts/embed_tweaks.py`. The [museum](museum.md) has its own script, only in the launcher.
 
 For a new on/off option, add a line to `src/core/shared_options.h` and a field to `CoopConfig` and the three starters. The menus, chat commands and sync read that list. `tests/test_shared_options.py` fails when an option is missing.
 

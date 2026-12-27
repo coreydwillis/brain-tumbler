@@ -814,7 +814,10 @@ end
 function PsyLauncherTick()
   -- Multiplayer runs its own copy in multiplayer, with the host's rules.
   if not __psycoop_helpers_loaded then
-    PsyLauncherCutLevel()
+    -- The museum has its own script, native/shared/museum.lua in the launcher.
+    if not PsyMuseumTick or not PsyMuseumTick() then
+      PsyLauncherCutLevel()
+    end
     PsyLauncherRun()
   end
 end
