@@ -165,7 +165,7 @@ class TestControllerPrompts(unittest.TestCase):
                 "assets": [],
             },
         ]
-        upd = parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
+        upd = parse_latest_release(releases, "v1.0.0")
         self.assertIsNotNone(upd)
         assert upd is not None
         self.assertEqual(upd.tag, "v1.2.0")
