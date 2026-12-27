@@ -27,8 +27,9 @@ static char g_psy_tweaks[512] = "";
 /* Set by a library once the game can't write saves. A leftover level doesn't start without it. */
 static int g_psy_saves_blocked = 0;
 
-/* Set by a library that can let the game write saves again, once the player leaves the level. */
-static void (*g_psy_allow_saves)(void) = NULL;
+/* Set by the library. It writes what happened to the log, and lets the game write saves again when
+ * saving is 1. */
+static void (*g_psy_level_changed)(const char *what, int saving) = NULL;
 
 /* 1 once the player has been in the level that they started. */
 static int g_psy_level_reached = 0;
@@ -65,6 +66,7 @@ static int psytweaks_cut_level(void) {
 
 /* Takes the leftover level out of the list, so that the start menu works as usual. */
 static void psytweaks_leave_level(void) {
+    int reached = g_psy_level_reached;
     char *from;
     while ((from = strstr(g_psy_tweaks, ",cut_level_")) != NULL) {
         char *to = strchr(from + 1, ',');
@@ -74,7 +76,10 @@ static void psytweaks_leave_level(void) {
     if (strcmp(g_psy_tweaks, ",") == 0) g_psy_tweaks[0] = '\0';
     g_psy_level_reached = 0;
     g_psy_saves_blocked = 0;
-    if (g_psy_allow_saves) g_psy_allow_saves();
+    if (g_psy_level_changed) {
+        g_psy_level_changed(reached ? "back in the start menu, so saving is on again"
+                                    : "the level didn't load, so saving is on again in the start menu", 1);
+    }
 }
 
 static int psytweaks_has(const PsyLua *lua, void *L, const char *name) {
@@ -110,7 +115,10 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
     lua->settop(L, top);
     if (rc == 0 && psytweaks_cut_level()) {
-        if (psytweaks_has(lua, L, "PsyLauncherReached")) g_psy_level_reached = 1;
+        if (!g_psy_level_reached && psytweaks_has(lua, L, "PsyLauncherReached")) {
+            g_psy_level_reached = 1;
+            if (g_psy_level_changed) g_psy_level_changed("the level started", 0);
+        }
         if (psytweaks_has(lua, L, "PsyLauncherLeft")) psytweaks_leave_level();
     }
     return rc == 0 ? 1 : -1;

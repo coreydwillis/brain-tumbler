@@ -57,7 +57,7 @@ A new `.ppf` starts as a copy of a PC level's, which brings Raz's scripts, model
 
 ### Starting a Level
 
-The launcher puts `cut_level_<name>` first in `PSY_TWEAKS`. `PsyLauncherCutLevel` in [`tweaks.lua`](../shared/tweaks/tweaks.lua) then loads the level from the start menu, as a new game. The menu can ignore this at first, so it's tried up to 6 times in half a minute. If the level still doesn't load, the player stays in the menu with saving on.
+The launcher puts `cut_level_<name>` first in `PSY_TWEAKS`. `PsyLauncherCutLevel` in [`tweaks.lua`](../shared/tweaks/tweaks.lua) then loads the level from the start menu, as a new game. The menu can ignore this at first, so it's tried up to 6 times in half a minute. If the level still doesn't load, the player stays in the menu with saving on, and `psygraphics.log` [says so](../brain-tumbler/docs/how-it-works.md).
 
 The game saves by itself when a level starts, which would replace the player's story. So the graphics library keeps saves from changing, and the level doesn't start if it can't:
 

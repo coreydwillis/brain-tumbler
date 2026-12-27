@@ -262,25 +262,27 @@ static void scenario_next(const char *name, const char *before, const char *more
     run(name, before, more, check);
 }
 
-static int g_allowed = 0;
+static int g_allowed = 0, g_started = 0;
 
-static void allowed(void) {
-    g_allowed++;
+static void level_changed(const char *what, int saving) {
+    g_allowed += saving;
+    g_started += strcmp(what, "the level started") == 0;
 }
 
 /* Starts the game over, with saving off for a visit. */
 static void visit(void) {
     g_psy_saves_blocked = 1;
     g_psy_level_reached = 0;
-    g_psy_allow_saves = allowed;
-    g_allowed = 0;
+    g_psy_level_changed = level_changed;
+    g_allowed = g_started = 0;
 }
 
-/* Whether saving is still off, how often it was turned on, and which options are left */
-static void expect_visit(const char *name, int blocked, int times, const char *tweaks) {
-    if (g_psy_saves_blocked != blocked || g_allowed != times || strcmp(g_psy_tweaks, tweaks) != 0) {
+/* Whether saving is still off, how often it was turned on, which options are left, and whether the level started */
+static void expect_visit(const char *name, int blocked, int times, const char *tweaks, int started) {
+    if (g_psy_saves_blocked != blocked || g_allowed != times || g_started != started || strcmp(g_psy_tweaks, tweaks) != 0) {
         g_failures++;
-        printf("FAILED: after %s: blocked %d, allowed %d, tweaks %s\n", name, g_psy_saves_blocked, g_allowed, g_psy_tweaks);
+        printf("FAILED: after %s: blocked %d, allowed %d, tweaks %s, started %d\n", name, g_psy_saves_blocked, g_allowed,
+               g_psy_tweaks, g_started);
     }
 }
 
@@ -382,25 +384,26 @@ int main(void) {
              "expect(count('load TEST_CUBEGRAVITY') == 2, 'the start menu stays')\n"
              "expect(count('new game') == games + 1 and not Global.saved.Global, 'nothing from the level is left for a save')\n"
              "expect(PsyLauncherLeft and PsyLauncherTweaks == ',unlimited_lives,', 'the options stay')\n");
-    expect_visit("leaving", 0, 1, ",unlimited_lives,");
+    expect_visit("leaving", 0, 1, ",unlimited_lives,", 1);
     visit();
     scenario("leftover level that won't load", "cut_level_loar", CUT_BEFORE,
              "ticks(40) expect(count('load LOAR') == 6 and PsyLauncherLeft and PsyLauncherTweaks == ',', 'gives up in the start menu')\n");
+    expect_visit("giving up", 0, 1, "", 0);
     visit();
     scenario("leftover level started from a story", "cut_level_loar", CUT_BEFORE,
              "level = 'CAMA' ticks(40) expect(count('to menu') > 0 and not PsyLauncherLeft, 'saving stays off outside the start menu')\n");
-    expect_visit("a story", 1, 0, ",cut_level_loar,");
+    expect_visit("a story", 1, 0, ",cut_level_loar,", 0);
     /* Loading a level clears Lua, so the library remembers that the player was there */
     visit();
     scenario("in the leftover level", "cut_level_loar", "level = 'LOAR' function GetCurrentLevelName() return level end",
              "expect(PsyLauncherReached == 1 and Global.saved.Global.PsyLauncherVisit == 1, 'is there')\n");
-    expect_visit("being there", 1, 0, ",cut_level_loar,");
+    expect_visit("being there", 1, 0, ",cut_level_loar,", 1);
     scenario_next("then a way out of it", CUT_BEFORE, "level = 'CASA' ",
                   "expect(count('to menu') == 1 and count('load LOAR') == 0 and not PsyLauncherLeft, 'any other level leads to the start menu')\n");
-    expect_visit("another level", 1, 0, ",cut_level_loar,");
+    expect_visit("another level", 1, 0, ",cut_level_loar,", 1);
     scenario_next("then the start menu", CUT_BEFORE, "",
                   "expect(count('load LOAR') == 0 and count('new game') == 0 and PsyLauncherLeft, 'a save loaded or started since is left as it is')\n");
-    expect_visit("the start menu", 0, 1, "");
+    expect_visit("the start menu", 0, 1, "", 1);
     psytweaks_configure("cut_level_loar");
     psytweaks_leave_level();
     if (psytweaks_enabled()) g_failures++;
@@ -444,7 +447,7 @@ int main(void) {
              "local all = made ticks(5) expect(made == all, 'hidden once')\n"
              /* The way out */
              "level = 'STMU' local loads = count('load CALI') ticks(10) expect(count('load CALI') == loads and PsyLauncherLeft, 'the start menu stays')\n");
-    expect_visit("leaving the museum", 0, 1, "");
+    expect_visit("leaving the museum", 0, 1, "", 1);
     visit();
     scenario("museum without beams", "cut_level_museum", MUSEUM_BEFORE,
              "boxes = {boxes[1], boxes[2]} arrive('CALI') ticks(15) expect(made == 6 and getn(PsyMuseumStands[1].pages) == 4, 'no secrets and no hint')\n");

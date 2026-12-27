@@ -208,9 +208,11 @@ static void apply_kv(const char *key, const char *val) {
     }
 }
 
-static void allow_saves() {
-    psysaves_allow();
-    write_diag_log("[psygraphics-win] back in the start menu: saving is on again\n", false);
+static void level_changed(const char *what, int saving) {
+    char msg[128];
+    if (saving) psysaves_allow();
+    _snprintf_s(msg, sizeof(msg), _TRUNCATE, "[psygraphics-win] %s\n", what);
+    write_diag_log(msg, false);
 }
 
 static void load_config_once() {
@@ -279,7 +281,7 @@ static void load_config_once() {
     /* 4. The game makes its Direct3D object, which calls this, before it writes any save. */
     if (psytweaks_cut_level()) {
         g_psy_saves_blocked = psysaves_block(GetModuleHandleW(nullptr)) ? 1 : 0;
-        g_psy_allow_saves = allow_saves;
+        g_psy_level_changed = level_changed;
         write_diag_log(g_psy_saves_blocked ? "[psygraphics-win] saving is off for this level\n"
                                            : "[psygraphics-win] the level was not started: saving can't be turned off\n", false);
     }
