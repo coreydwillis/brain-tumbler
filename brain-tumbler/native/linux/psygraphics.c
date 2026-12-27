@@ -229,11 +229,17 @@ static void reset_diag_log(void) {
     fclose(fp);
 }
 
+static void allow_saves(void) {
+    psysaves_allow();
+    write_diag_log("[psygraphics] back in the start menu: saving is on again\n");
+}
+
 static void parse_env_config(void) {
     const char *v;
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
+    g_psy_allow_saves = allow_saves;
 
     v = getenv("PSY_GFX_LOD");
     if (v) {

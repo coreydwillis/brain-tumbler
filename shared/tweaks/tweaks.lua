@@ -682,30 +682,6 @@ function PsyLauncherRun()
   end
 end
 
--- "cut_level_actionland" keeps the game in one leftover level, which cut-levels made from the
--- player's own disc. It takes over from the start menu, and from a story save that's loaded later.
--- PsyLauncherSavesBlocked is set by the launcher's library once the game can't write saves.
-function PsyLauncherCutLevel()
-  local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
-  if not name or not PsyLauncherSavesBlocked or not Global.levelScript then
-    return
-  end
-  name = strupper(name)
-  -- The game only gives the first four letters of a level's name.
-  if strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4) then
-    PsyLauncherCutLoading = nil
-    return
-  end
-  if PsyLauncherCutLoading then
-    return
-  end
-  PsyLauncherCutLoading = 1
-  Global:prepareNewGame()
-  Global.saved.Global = Global.saved.Global or {}
-  Global.saved.Global.bLoadedFromMainMenu = 1
-  LoadNewLevel(name)
-end
-
 function PsyLauncherTick()
   -- Multiplayer runs its own copy in multiplayer, with the host's rules.
   if not __psycoop_helpers_loaded then
@@ -714,5 +690,74 @@ function PsyLauncherTick()
       PsyLauncherCutLevel()
     end
     PsyLauncherRun()
+  end
+end
+
+-- Everything below is for the leftover PS2 levels and the museum. sync_tweaks.py leaves it out of
+-- multiplayer.
+--
+-- The library sets PsyLauncherSavesBlocked once the game can't write saves. After a visit starts it
+-- also sets PsyLauncherReached in every level, because loading a level clears Lua's globals.
+
+-- Ends the visit in the start menu, before the player can pick a save. When it sees PsyLauncherLeft,
+-- the library lets the game save again and forgets the level, so this runs once.
+function PsyLauncherLeave()
+  -- Nothing from the visit may be left for a save. A game loaded or started since has none of it.
+  if Global.saved.Global and Global.saved.Global.PsyLauncherVisit then
+    Global:prepareNewGame()
+  end
+  PsyLauncherTweaks = gsub(PsyLauncherTweaks, "cut_level_[%w_]+,", "")
+  PsyLauncherSavesBlocked = nil
+  PsyLauncherLeft = 1
+end
+
+-- Takes the player from the start menu to a level, until they quit to the menu. there is 1 in the levels
+-- that belong to the visit. Returns 1 in those.
+function PsyLauncherVisit(name, there)
+  local level = strupper(GetCurrentLevelName() or "")
+  if level == "" then
+    return
+  end
+  Global.saved.Global = Global.saved.Global or {}
+  if there then
+    Global.saved.Global.PsyLauncherVisit = 1
+    PsyLauncherReached = 1
+    return 1
+  end
+  -- The bunkhouse is part of the menu: a new game and the save slots are picked there.
+  local menu = level == "STMU" or level == "CABU"
+  if menu and PsyLauncherReached then
+    PsyLauncherLeave()
+    return
+  end
+  -- The start menu ignores this for a moment after it appears, so it's tried again.
+  PsyLauncherWait = (PsyLauncherWait or 1) - 1
+  if PsyLauncherWait > 0 then
+    return
+  end
+  PsyLauncherWait = 5
+  PsyLauncherTries = (PsyLauncherTries or 0) + 1
+  if menu and PsyLauncherTries > 6 then
+    -- The level won't load.
+    PsyLauncherLeave()
+  elseif PsyLauncherReached or PsyLauncherTries > 6 then
+    -- A save loaded during a visit, or a way out of the level. Saving comes back in the start menu.
+    ReturnToStartMenu()
+  else
+    Global:prepareNewGame()
+    Global.saved.Global = Global.saved.Global or {}
+    Global.saved.Global.bLoadedFromMainMenu = 1
+    Global.saved.Global.PsyLauncherVisit = 1
+    LoadNewLevel(name)
+  end
+end
+
+-- "cut_level_actionland" starts a leftover level, which cut-levels made from the player's own disc.
+function PsyLauncherCutLevel()
+  local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
+  if name and PsyLauncherSavesBlocked and Global.levelScript then
+    name = strupper(name)
+    -- The game only gives the first four letters of a level's name.
+    PsyLauncherVisit(name, strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4))
   end
 end

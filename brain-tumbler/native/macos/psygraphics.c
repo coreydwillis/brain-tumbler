@@ -919,6 +919,11 @@ static void *psy_dlsym(void *handle, const char *symbol) {
     return fn;
 }
 
+static void allow_saves(void) {
+    psysaves_allow();
+    write_diag_log("[psygraphics-macos] back in the start menu: saving is on again\n", 0);
+}
+
 __attribute__((constructor))
 static void psygraphics_init(void) {
     if (g_initialized) return;
@@ -995,6 +1000,7 @@ static void psygraphics_init(void) {
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
+    g_psy_allow_saves = allow_saves;
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
     if (!sym_gGameApp && psytweaks_enabled()) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
