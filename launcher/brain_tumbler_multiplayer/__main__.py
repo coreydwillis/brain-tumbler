@@ -53,7 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     if discord_launch and not join and starter.give_to_running_game("braintumbler://menu"):
         return 0
 
-    game_dir = starter.known_game_dir(args.game_dir)
+    recomp_dir = None if args.choose_game else starter.recomp_game_dir()
+    game_dir = recomp_dir or starter.known_game_dir(args.game_dir)
     if game_dir is None or args.choose_game:
         from . import setup_window
 
@@ -62,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         starter.remember_game_dir(game_dir)
 
-    error = starter.start_game(game_dir, join)
+    error = starter.start_game(game_dir, join, in_recomp=recomp_dir is not None)
     if error is None:
         return 0
     from . import dialogs

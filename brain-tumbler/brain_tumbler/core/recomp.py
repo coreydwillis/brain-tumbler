@@ -7,6 +7,7 @@ Supports both:
 from __future__ import annotations
 
 import hashlib
+import mmap
 import os
 import shutil
 import signal
@@ -124,6 +125,16 @@ def is_build_outdated(cache_home: Path | None = None) -> bool:
         return build_commit_path(cache_home).read_text(encoding="utf-8").strip() != PINNED_DECOMP_COMMIT
     except OSError:
         return True
+
+
+def supports_multiplayer(cache_home: Path | None = None) -> bool:
+    """Whether there's a finished build that can load multiplayer. Older ones don't mention the setting that
+    names it."""
+    try:
+        with recomp_binary_path(cache_home).open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return data.find(b"RECOMP_PLUGIN\0") >= 0
+    except (OSError, ValueError):
+        return False
 
 
 def clear_build_cache(cache_home: Path | None = None) -> None:

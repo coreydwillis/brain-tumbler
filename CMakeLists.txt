@@ -175,6 +175,16 @@ if (BRAIN_TUMBLER_BUILD_MACOS_DYLIB AND APPLE)
     target_link_libraries(braintumbler PRIVATE brain_tumbler_core "-framework CoreFoundation" "-framework AppKit" objc)
 endif()
 
+# For Recomp, the build of the Windows game for 64-bit Linux and Macs. Recomp loads it.
+if (BRAIN_TUMBLER_BUILD_RECOMP AND UNIX)
+    add_library(braintumbler_recomp SHARED src/adapter/recomp_adapter.cpp)
+    set_target_properties(braintumbler_recomp PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    target_link_libraries(braintumbler_recomp PRIVATE brain_tumbler_core ${CMAKE_DL_LIBS})
+    if (NOT APPLE)
+        target_link_options(braintumbler_recomp PRIVATE -Wl,--exclude-libs,ALL -Wl,--no-undefined -static-libstdc++ -static-libgcc)
+    endif()
+endif()
+
 # The PsyNet server under the name the launchers start for Local Relay (#5)
 add_executable(brain_tumbler_relay "${psynet_server_SOURCE_DIR}/src/main.cpp")
 target_link_libraries(brain_tumbler_relay PRIVATE psynet::relay)

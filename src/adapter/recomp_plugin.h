@@ -1,0 +1,73 @@
+/* What a library that runs next to the game gets from it, and gives it. SPDX-License-Identifier: MIT
+ *
+ * RECOMP_PLUGIN=/path/to/library loads one. It exports recomp_plugin(), which is called once, after the
+ * game's data is in memory and before its code runs. Addresses are those of the Windows program.
+ *
+ * Any change here needs a new RECOMP_PLUGIN_VERSION: the two sides are built apart from each other. */
+#ifndef PSY_RECOMP_PLUGIN_H
+#define PSY_RECOMP_PLUGIN_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RECOMP_PLUGIN_VERSION 1
+
+/* A corner of a triangle, in pixels of the game's picture. */
+typedef struct { float x, y; uint8_t red, green, blue, alpha; } RecompCorner;
+
+/* XINPUT_GAMEPAD. */
+typedef struct { uint16_t buttons; uint8_t left_trigger, right_trigger; int16_t lx, ly, rx, ry; } RecompGamepad;
+
+/* Decisions the translated code asks about. All are off until the plugin turns them on. */
+enum {
+    RECOMP_MENU_KEEPS_WORLD_RUNNING = 1,    /* the pause menu and journal don't stop the game */
+    RECOMP_NO_AWAY_BOX = 2                  /* no "your game was automatically paused" box */
+};
+
+typedef struct {
+    uint32_t version;                       /* RECOMP_PLUGIN_VERSION */
+    uint32_t program;                       /* CRC-32 of the translated executable */
+    uint8_t *memory;                        /* the game's address 0 */
+    const char *game_folder, *save_folder;  /* files are looked for in the save folder first */
+    void (*log)(const char *line);
+    void (*choose)(uint32_t choices);       /* the ones above that are on */
+
+    /* The game's functions and heap. Only during frame(1). */
+    uint32_t (*call)(uint32_t address, int count, const uint32_t *arguments);
+    double (*call_number)(uint32_t address, int count, const uint32_t *arguments);  /* returns a float or double */
+    uint32_t (*allocate)(uint32_t size);
+    void (*release)(uint32_t address);
+
+    /* Only during frame(). Triangles go over the finished picture. */
+    void (*picture_size)(int *width, int *height);
+    void (*draw)(const RecompCorner *corners, uint32_t count);
+    int (*focused)(void);
+    void (*keys)(uint8_t down[256]);        /* by DirectInput scan code, before the filter below */
+} RecompHost;
+
+/* All are called on the game's threads, never two at a time, except that frame(0) can come while frame(1)
+ * hasn't returned. Any of them may be NULL. */
+typedef struct {
+    uint32_t version;                       /* RECOMP_PLUGIN_VERSION */
+    /* The game is about to show a picture. With 0, the game must not be called and nothing may wait: the
+     * picture is from a video or the loading screen, or the plugin itself is running already. */
+    void (*frame)(int can_call_game);
+    void (*stop)(void);                     /* the game is closing */
+    int (*hides_file)(const char *name);    /* the game's name for a file it looks for, or a video it opens */
+
+    /* Input on its way to the game, to change in place. */
+    void (*keyboard)(uint8_t down[256]);                                    /* 0x80 is down */
+    uint32_t (*mouse)(void *events, uint32_t size, uint32_t count);         /* DIDEVICEOBJECTDATA; returns how many stay */
+    void (*gamepad)(uint32_t index, int connected, uint32_t *packet, RecompGamepad *pad);
+} RecompPlugin;
+
+/* NULL if the plugin can't work with this host. */
+const RecompPlugin *recomp_plugin(const RecompHost *host);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

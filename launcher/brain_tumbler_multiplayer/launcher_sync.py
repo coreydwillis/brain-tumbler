@@ -41,6 +41,10 @@ class BrainTumblerSettings:
     # SDL button mappings for controllers, with the launcher's A/B and X/Y swap
     sdl_controller_config: str = ""
 
+    # Whether Brain Tumbler starts Recomp, and the Windows copy or GOG installer it was built from
+    engine_mode: str = "native"
+    recomp_source: str = ""
+
 
 def candidate_launcher_config_paths() -> list[Path]:
     """Returns native & Flatpak config.json locations for Brain Tumbler on Linux."""
@@ -132,6 +136,8 @@ def load_brain_tumbler_settings(
             graphics_env=gfx_env or None,
             graphics_lib_path=gfx_lib,
             sdl_controller_config=str(data.get("sdl_controller_config", "") or "").strip(),
+            engine_mode=str(data.get("engine_mode", "") or "native").strip(),
+            recomp_source=str(data.get("recomp_source", "") or "").strip(),
         )
     return BrainTumblerSettings(found=False)
 

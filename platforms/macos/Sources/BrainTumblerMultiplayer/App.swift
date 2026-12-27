@@ -72,20 +72,10 @@ enum BrainTumblerMultiplayerMain {
 
         // Holding Option while opening multiplayer asks again, like --choose-game
         let optionHeld = join == nil && !discordLaunch && NSEvent.modifierFlags.contains(.option)
-        guard let selection = gameSelection(chosen: chosenGame, ask: optionHeld || args.contains("--choose-game")) else { exit(1) }
+        guard let selection = gameSelection(chosen: chosenGame, chosenWindows: Starter.recompArgument(args),
+                                            ask: optionHeld || args.contains("--choose-game")) else { exit(1) }
 
-        let launched: Result<Process, Error> = {
-            switch selection.engine {
-            case .native:
-                return Starter.startGame(appURL: selection.url, join: join, host: host)
-            case .recomp where host != nil:
-                return .failure(NSError(domain: "BrainTumblerMultiplayer", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                    "Hosting needs the macOS version of the game. Choose it in Brain Tumbler."]))
-            case .recomp:
-                return Starter.startRecompGame(windowsGameDir: selection.url)
-            }
-        }()
-        switch launched {
+        switch Starter.startGame(selection, join: join, host: host) {
         case .failure(let error):
             alert("Couldn't start Psychonauts", error.localizedDescription)
             exit(1)
@@ -165,8 +155,14 @@ enum BrainTumblerMultiplayerMain {
 
     /// The Psychonauts copy and engine (native macOS app or Apple Silicon recomp) to start.
     /// Asks when it isn't known, or when `ask` is set, and remembers the answer.
-    static func gameSelection(chosen: URL?, ask: Bool) -> GameSelection? {
+    static func gameSelection(chosen: URL?, chosenWindows: URL?, ask: Bool) -> GameSelection? {
         let defaults = UserDefaults.standard
+        // Invite links start the same version as Brain Tumbler did last
+        func remember(_ picked: GameSelection) -> GameSelection {
+            defaults.set(picked.engine.rawValue, forKey: "multiplayer.engineKind")
+            defaults.set(picked.url.path, forKey: picked.engine == .native ? "multiplayer.appPath" : "multiplayer.windowsGameDir")
+            return picked
+        }
         let savedEngine = GameEngineKind(rawValue: defaults.string(forKey: "multiplayer.engineKind") ?? "") ?? .native
         let knownNative = GameFinder.known(given: chosen, saved: defaults.string(forKey: "multiplayer.appPath") ?? "")
         let savedWinPath = defaults.string(forKey: "multiplayer.windowsGameDir") ?? ""
@@ -174,27 +170,20 @@ enum BrainTumblerMultiplayerMain {
 
         if !ask {
             if let explicitNative = chosen.flatMap({ GameFinder.copy(at: $0)?.url }) {
-                return GameSelection(engine: .native, url: explicitNative)
+                return remember(GameSelection(engine: .native, url: explicitNative))
             }
-            if savedEngine == .recomp, let win = knownWin,
-               RecompEngine.readiness(windowsGameDir: win).canLaunch {
-                return GameSelection(engine: .recomp, url: win)
+            if let win = chosenWindows ?? (savedEngine == .recomp ? knownWin : nil),
+               RecompEngine.readiness(windowsGameDir: win).canLaunch, RecompEngine.supportsMultiplayer() {
+                return remember(GameSelection(engine: .recomp, url: win))
             }
-            if savedEngine == .native, let native = knownNative {
+            if let native = knownNative {
                 return GameSelection(engine: .native, url: native)
             }
         }
         guard let picked = MainActor.assumeIsolated({
             GameSetup.choose(currentEngine: savedEngine, currentNative: knownNative, currentWindowsDir: knownWin)
         }) else { return nil }
-        defaults.set(picked.engine.rawValue, forKey: "multiplayer.engineKind")
-        switch picked.engine {
-        case .native:
-            defaults.set(picked.url.path, forKey: "multiplayer.appPath")
-        case .recomp:
-            defaults.set(picked.url.path, forKey: "multiplayer.windowsGameDir")
-        }
-        return picked
+        return remember(picked)
     }
 
     static func gameIsRunning() -> Bool {

@@ -92,6 +92,29 @@ public enum RecompEngine {
         appSupport.appendingPathComponent("BrainTumbler/saves", isDirectory: true)
     }
 
+    /// Whether the finished build can load multiplayer. Older ones don't mention the setting that names it.
+    public static func supportsMultiplayer(appSupport: URL = defaultAppSupport()) -> Bool {
+        guard let program = try? Data(contentsOf: cachedBinaryURL(appSupport: appSupport), options: .mappedIfSafe) else { return false }
+        return program.range(of: Data("RECOMP_PLUGIN\0".utf8)) != nil
+    }
+
+    /// The settings in a DisplaySettings.ini that Recomp takes from the environment
+    public static func displayEnvironment(_ ini: String) -> [String: String] {
+        var env: [String: String] = [:]
+        for line in ini.components(separatedBy: .newlines) {
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces).lowercased()
+            let on = ["true", "1", "yes"].contains(value) ? "1" : "0"
+            switch line[..<eq].trimmingCharacters(in: .whitespaces).lowercased() {
+            case "fullscreen": env["PSY_RECOMP_FULLSCREEN"] = on
+            case "vsync": env["PSY_RECOMP_VSYNC"] = on
+            case "gammacorrection" where Double(value) != nil: env["PSY_RECOMP_GAMMA"] = value
+            default: break
+            }
+        }
+        return env
+    }
+
     /// Default search paths including Homebrew prefixes (which Finder-launched apps omit from PATH).
     public static func defaultToolSearchPaths() -> [String] {
         let envPaths = (ProcessInfo.processInfo.environment["PATH"] ?? "")

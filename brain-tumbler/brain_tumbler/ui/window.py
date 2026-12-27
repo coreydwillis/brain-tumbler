@@ -1394,15 +1394,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
-            # Multiplayer always uses the original Linux version, also when single player uses the Recomp
-            gdir = self.cfg.get("game_dir", "")
-            if not is_valid_game_dir(gdir):
+            # Multiplayer plays in the Recomp too, once it's built from a version that can load it. Until then it
+            # uses the original Linux version, if there is one.
+            in_recomp = mode == recomp.EngineMode.RECOMP and self._recomp_readiness.can_launch and recomp.supports_multiplayer()
+            gdir = None if in_recomp else self.cfg.get("game_dir", "")
+            if not in_recomp and not is_valid_game_dir(gdir):
                 self._show_settings(5)
-                self.toast_overlay.add_toast(
-                    Adw.Toast.new("Multiplayer needs the original Linux version of Psychonauts. Choose its folder here first.")
-                )
+                self.toast_overlay.add_toast(Adw.Toast.new(
+                    "Build Linux Recomp here first to play multiplayer in it." if mode == recomp.EngineMode.RECOMP
+                    else "Choose your Psychonauts folder here first."
+                ))
                 return
-            if not self._flatpak_is_complete():
+            if not in_recomp and not self._flatpak_is_complete():
                 return
             self._save_from_ui()
             self._save_launcher_opts()
@@ -2516,7 +2519,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if "hosting" not in self._debounced_saves:
             self.hosting_page.show(hosting.load())
 
-    def _play_multiplayer(self, game_dir: str, host: bool = False):
+    def _play_multiplayer(self, game_dir: str | None, host: bool = False):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(
