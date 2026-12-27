@@ -88,9 +88,9 @@ void test_both_kinds_are_raised() {
     PSY_CHECK(lua.find("SetPosition(__psycoop_local_avatar, x, y, z)") == std::string::npos);
 }
 
-// The door jump on the brain is a cutscene, but the chosen character stays on screen for it. Other
-// cutscenes use Raz unless the player opts in.
-void test_visible_during_door_jump() {
+// Live scenes show the chosen character unless the player turned that off. The door jump on the brain is a
+// cutscene too, and always shows them.
+void test_visible_in_scenes() {
     const std::string lua = all_helpers();
     const auto begin = lua.find("local in_cs = (");
     const auto end = lua.find("if SetVelocity then SetVelocity(__psycoop_local_avatar", begin);
@@ -105,18 +105,160 @@ void test_visible_during_door_jump() {
             Global = {cutsceneScript = {cutscenePlaying = playing}}
             )" + lua.substr(begin, end - begin) + R"(
         end
+        __psycoop_cutscene_character = 1
+        frame("CAMA", 1)
+        assert(seen.milkman == 1 and seen.raz == 0)
+        __psycoop_cutscene_character = 0
         frame("STMU", 0)
         assert(seen.milkman == 1 and seen.raz == 0)
         frame("STMU", 1) -- jumping through the door
         assert(seen.milkman == 1 and seen.raz == 0)
         frame("CAMA", 1)
         assert(seen.milkman == 0 and seen.raz == 1)
-        __psycoop_cutscene_character = 1
-        frame("CAMA", 1)
-        assert(seen.milkman == 1 and seen.raz == 0)
-        __psycoop_cutscene_character = 0
         frame("CAMA", 0)
         assert(seen.milkman == 1 and seen.raz == 0)
+        -- A scene that hides the player shows neither of them, whatever the setting
+        __psycoop_scene_hid_player = 1
+        frame("CAMA", 1)
+        assert(seen.milkman == 0 and seen.raz == 0)
+        __psycoop_cutscene_character = 1
+        frame("CAMA", 1)
+        assert(seen.milkman == 0 and seen.raz == 0)
+        frame("CAMA", 0) -- it's only for the scene
+        assert(seen.milkman == 1 and seen.raz == 0)
+        __psycoop_scene_hid_player = 0
+        frame("CAMA", 1)
+        assert(seen.milkman == 1 and seen.raz == 0)
+    )");
+    // It's on until the setting arrives, which is after a level's scripts load
+    PSY_CHECK(lua.find("if __psycoop_cutscene_character == nil then __psycoop_cutscene_character = 1 end") != std::string::npos);
+}
+
+// The game hiding the player is told apart from us hiding Raz behind the chosen character
+void test_who_hid_the_player() {
+    const std::string lua = all_helpers();
+    const auto hook = lua.find("if SetEntityVisible and not __psycoop_orig_set_visible then");
+    const auto hook_end = lua.find("if Global and Global.cutsceneScript and not", hook);
+    const auto show = lua.find("function __psycoop_set_ent_visible");
+    const auto show_end = lua.find("function __psycoop_make_visual_only", show);
+    PSY_CHECK(hook != std::string::npos && hook_end != std::string::npos && show != std::string::npos && show_end != std::string::npos);
+    run(R"(
+        local seen = {}
+        function SetEntityVisible(ent, vis) seen[ent] = vis end
+        local function actor()
+            return {makeVisible = function(self) SetEntityVisible(self, 1) end, makeInvisible = function(self) SetEntityVisible(self, 0) end}
+        end
+        local raz, lili = actor(), actor()
+        Global = {player = raz}
+        __psycoop_scene_hid_player, __psycoop_own_visible = 0, 0
+        )" + lua.substr(hook, hook_end - hook) + lua.substr(show, show_end - show) + R"(
+        __psycoop_set_ent_visible(raz, 0)
+        assert(seen[raz] == 0 and __psycoop_scene_hid_player == 0)
+        raz:makeInvisible() -- a scene
+        assert(__psycoop_scene_hid_player == 1)
+        __psycoop_set_ent_visible(raz, 1)
+        __psycoop_set_ent_visible(raz, 0)
+        assert(__psycoop_scene_hid_player == 1)
+        lili:makeVisible() -- someone else
+        assert(seen[lili] == 1 and __psycoop_scene_hid_player == 1)
+        raz:makeVisible()
+        assert(seen[raz] == 1 and __psycoop_scene_hid_player == 0)
+        __psycoop_set_ent_visible(nil, 0)
+        SetEntityVisible(raz, 0)
+        assert(__psycoop_scene_hid_player == 1)
+    )");
+}
+
+// Raz's animations in a scene move the chosen character, without their jump, attack and hurt sounds
+void test_quiet_in_scenes() {
+    const std::string lua = kSharedLuaHelperChunk2b;
+    const auto begin = lua.find("function __psycoop_in_live_scene");
+    const auto end = lua.find("function __psycoop_poll_player_stats", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos);
+    run(R"(
+        function __psycoop_scene_playing() return __psycoop_in_cutscene or 0 end
+        local sounds, playing = {}, ""
+        function LoadAnim(e, anim) playing = anim return 1 end
+        function __psycoop_play_random_sfx(s) sounds[#sounds + 1] = s end
+        local function is(word) return function(a) return a == word and 1 or 0 end end
+        __psycoop_is_hurt_anim, __psycoop_is_combat_or_psi_anim, __psycoop_is_jump_anim = is("hurt"), is("punch"), is("jump")
+        __psycoop_is_moving_anim, __psycoop_is_land_anim, __psycoop_is_levitate_ball_anim = is("walk"), is("land"), is("ball")
+        function __psycoop_anim_seq_tag() return "" end
+        __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_prev_px, __psycoop_prev_py, __psycoop_prev_pz = 0, 0, 0, 0, 0, 0
+        __psycoop_local_avatar, __psycoop_local_avatar_anim, __psycoop_local_avatar_action_seq = {}, "", ""
+        __psycoop_local_avatar_idle_anim, __psycoop_local_avatar_move_anim, __psycoop_local_avatar_jump_anim = "idle", "go", "hop"
+        __psycoop_local_avatar_action_anim, __psycoop_local_avatar_hurt_anim, __psycoop_local_avatar_land_anim = "hit", "ow", "thud"
+        __psycoop_local_avatar_emote_anim = ""
+        __psycoop_local_sfx_jump, __psycoop_local_sfx_attack, __psycoop_local_sfx_hurt, __psycoop_local_sfx_land = "j", "a", "h", "l"
+        __psycoop_local_sfx_cd, __psycoop_local_was_jumping, __psycoop_local_jump_hook_fired, __psycoop_local_last_act_sig = 0, 0, 0, ""
+        __psycoop_level, __psycoop_cutscene_character = "CAKC", 1
+        )" + lua.substr(begin, end - begin) + R"(
+        local function act(anim, frames)
+            __psycoop_anim = anim
+            for i = 1, frames do __psycoop_update_local_avatar() end
+            return playing
+        end
+        local function whole_scene()
+            assert(act("walk", 20) == "go" and act("jump", 20) == "hop" and act("land", 20) == "thud")
+            assert(act("punch", 20) == "hit" and act("hurt", 20) == "ow" and act("talk", 20) == "idle")
+        end
+        __psycoop_in_cutscene = 1
+        whole_scene()
+        assert(#sounds == 0)
+        act("punch", 1) act("talk", 1)
+        __psycoop_in_cutscene = 0
+        act("jump", 1) -- the first move after the scene is heard
+        assert(#sounds == 1 and sounds[1] == "j")
+        act("talk", 20)
+        __psycoop_in_cutscene, sounds = 1, {}
+        __psycoop_level = "STMU" -- the jump through a door on the brain keeps its sound
+        whole_scene()
+        assert(#sounds > 0)
+        __psycoop_level, __psycoop_in_cutscene, sounds = "CAKC", 0, {}
+        act("talk", 20)
+        whole_scene()
+        assert(#sounds > 0)
+        __psycoop_in_cutscene, __psycoop_cutscene_character = 1, 0
+        playing = "" act("walk", 5) assert(playing == "") -- Raz is the one on screen
+    )");
+}
+
+// In a scene Raz keeps his own jump sound and lines
+void test_player_voice_in_scenes() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_hook_player_vocals");
+    const auto end = lua.find("function __psycoop_set_local_char(", begin);
+    const auto scene = lua.find("function __psycoop_in_live_scene");
+    const auto scene_end = lua.find("function __psycoop_play_move_sfx", scene);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos && scene != std::string::npos && scene_end != std::string::npos);
+    run(R"(
+        function strfind(text, part) return text == part .. "RA" and 1 or nil end
+        function __psycoop_scene_playing() return __psycoop_in_cutscene or 0 end
+        __psycoop_sfx_cache = {}
+        function LoadSound(name) return name end
+        local own, theirs = 0, 0
+        function __psycoop_play_random_sfx() theirs = theirs + 1 end
+        local raz = {rJumpSoundHandle = "hup"}
+        function raz:onJumpSound() if self.rJumpSoundHandle == "hup" then own = own + 1 end end
+        function raz:sayLine() own = own + 1 end
+        Global = {player = raz}
+        __psycoop_local_sfx_jump, __psycoop_local_sfx_hurt, __psycoop_level = "j", "h", "CAKC"
+        )" + lua.substr(begin, end - begin) + lua.substr(scene, scene_end - scene) + R"(
+        __psycoop_hook_player_vocals(0)
+        local function both()
+            own, theirs, __psycoop_local_sfx_cd = 0, 0, 0
+            raz:onJumpSound() raz:sayLine("GLRA04RA")
+            return own * 10 + theirs
+        end
+        assert(both() == 2)
+        local muted = raz.rJumpSoundHandle
+        assert(muted == "Silence")
+        __psycoop_in_cutscene = 1
+        assert(both() == 20 and raz.rJumpSoundHandle == muted)
+        __psycoop_level = "STMU"
+        assert(both() == 2)
+        __psycoop_hook_player_vocals(1) -- Raz himself, anywhere
+        assert(both() == 20 and raz.rJumpSoundHandle == "hup")
     )");
 }
 
@@ -134,7 +276,10 @@ void test_sizes() {
 int main() {
     test_scale_and_lift();
     test_both_kinds_are_raised();
-    test_visible_during_door_jump();
+    test_visible_in_scenes();
+    test_who_hid_the_player();
+    test_quiet_in_scenes();
+    test_player_voice_in_scenes();
     test_sizes();
     std::cout << "test_character_fit: ok\n";
 }
