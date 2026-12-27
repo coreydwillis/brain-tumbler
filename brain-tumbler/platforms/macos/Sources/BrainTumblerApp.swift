@@ -1786,7 +1786,8 @@ struct PlayButtonPressStyle: ButtonStyle {
 
 struct ProminentPlayButton: View {
     let isEnabled: Bool
-    var title = "Play Psychonauts"
+    /// What Launch waits for while it's disabled
+    let waitingFor: String
     let action: () -> Void
     @State private var isHovered = false
 
@@ -1795,7 +1796,7 @@ struct ProminentPlayButton: View {
             HStack(spacing: 9) {
                 Image(systemName: "play.fill")
                     .font(.system(size: 14, weight: .bold))
-                Text(title)
+                Text("Launch")
                     .font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(isEnabled ? Color.white : Color.secondary)
@@ -1842,7 +1843,7 @@ struct ProminentPlayButton: View {
             }
         }
         .keyboardShortcut(.return, modifiers: .command)
-        .help(isEnabled ? "Launch Psychonauts (⌘Return)" : "Select a valid Psychonauts folder to launch")
+        .help(isEnabled ? "Launch Psychonauts (⌘Return)" : waitingFor)
     }
 }
 
@@ -1977,10 +1978,6 @@ struct ContentView: View {
         case .original: return validGame
         case .recomp: return recompReadiness.canLaunch && (!isBuildingRecomp || isUpdatingRecomp)
         }
-    }
-
-    private var playButtonTitle: String {
-        engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp ? "Building…" : "Play Single Player"
     }
 
     private var launchBarTitle: String {
@@ -2486,7 +2483,15 @@ struct ContentView: View {
 
             Spacer(minLength: 12)
 
-            ProminentPlayButton(isEnabled: canLaunchSelectedEngine, title: playButtonTitle) {
+            if engineKind == .recomp && isBuildingRecomp {
+                ProgressView(value: recompBuildProgress.fraction)
+                    .progressViewStyle(.linear)
+                    .frame(maxWidth: 220)
+                    .accessibilityLabel("Building Recomp")
+            }
+
+            // The same words for both versions, because it starts whichever is selected
+            ProminentPlayButton(isEnabled: canLaunchSelectedEngine, waitingFor: launchBarTitle) {
                 saveImmediate()
                 play()
             }

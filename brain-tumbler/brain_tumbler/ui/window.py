@@ -1110,7 +1110,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         words.append(self.status_detail)
         bar.append(words)
         self.play_content = Adw.ButtonContent(
-            icon_name="media-playback-start-symbolic", label="Play Psychonauts"
+            icon_name="media-playback-start-symbolic", label="Launch"
         )
         self.play_btn = Gtk.Button(
             child=self.play_content, valign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"]
