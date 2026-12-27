@@ -254,17 +254,23 @@ void test_unbundled_client() {
     REQUIRE(host.start_host(0, "Host"));
     UdpTransport old;
     REQUIRE(old.bind(0));
-    PacketWriter hello;
-    hello.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
-    hello.write_string("Old");
-    hello.write_string("CASA");
-    hello.write_u16(0);
-    hello.write_string("");
-    hello.write_u32(1234);
-    hello.write_u8(0);
-    hello.write_u16(kProtocolVersion);
-    hello.finalize_header();
-    old.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
+    std::string challenge;
+    const auto say_hello = [&](const std::string& name) {
+        PacketWriter hello;
+        hello.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
+        hello.write_string(name);
+        hello.write_string("CASA");
+        hello.write_u16(0);
+        hello.write_string("");
+        hello.write_u32(1234);
+        hello.write_u8(0);
+        hello.write_u16(kProtocolVersion);
+        hello.write_string(challenge.empty() ? std::string(32, '0') : challenge);
+        hello.write_string("");
+        hello.finalize_header();
+        old.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
+    };
+    say_hello("Old");
     int welcome = 0, bundles = 0, sync = 0;
     for (int i = 0; i < 40; ++i) {
         host.tick(host_ad, 0.035f);
@@ -275,22 +281,18 @@ void test_unbundled_client() {
             welcome += type == PacketType::HandshakeWelcome;
             sync += type == PacketType::SyncTableDelta;
             bundles += type == PacketType::Bundle;
+            if (type != PacketType::HandshakeChallenge) continue;
+            PacketReader r(d.payload.data(), d.payload.size());
+            (void)r.read_header();
+            REQUIRE(r.read_u32() == 1234);
+            challenge = r.read_string();
+            say_hello("Old");
         }
     }
     REQUIRE(welcome == 1 && sync > 5 && bundles == 0);
 
     // A joiner whose Welcome was lost asks again; it can't use that to change its name.
-    PacketWriter again;
-    again.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
-    again.write_string("Renamed");
-    again.write_string("CASA");
-    again.write_u16(0);
-    again.write_string("");
-    again.write_u32(1234);
-    again.write_u8(0);
-    again.write_u16(kProtocolVersion);
-    again.finalize_header();
-    old.send_to(Endpoint{"127.0.0.1", host.local_port()}, again.bytes());
+    say_hello("Renamed");
     for (int i = 0; i < 10; ++i) {
         host.tick(host_ad, 0.035f);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -308,6 +310,7 @@ void test_versions() {
     UdpTransport joiner;
     REQUIRE(joiner.bind(0));
     // What the host answers to a Hello with that version, where 1 sends none, as up to 2.0
+    std::string challenge;
     const auto answer = [&](std::uint16_t version) {
         PacketWriter hello;
         hello.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
@@ -318,6 +321,10 @@ void test_versions() {
         hello.write_u32(77);
         hello.write_u8(kNetFeatureChannel);
         if (version > 1) hello.write_u16(version);
+        if (version > 1) {
+            hello.write_string(challenge.empty() ? std::string(32, '0') : challenge);
+            hello.write_string("");
+        }
         hello.finalize_header();
         joiner.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
         std::string text;
@@ -327,7 +334,9 @@ void test_versions() {
             ReceivedDatagram d;
             while (joiner.poll_receive(d)) {
                 PacketReader r(d.payload.data(), d.payload.size());
-                if (r.read_header().type == PacketType::HandshakeReject) text = r.read_string();
+                const PacketType type = r.read_header().type;
+                if (type == PacketType::HandshakeReject) text = r.read_string();
+                if (type == PacketType::HandshakeChallenge && r.read_u32() == 77) challenge = r.read_string();
             }
         }
         REQUIRE(!host.session().network_players()[1].connected);
@@ -335,6 +344,7 @@ void test_versions() {
     };
     REQUIRE(answer(1).find("needs a newer version") != std::string::npos);
     REQUIRE(answer(kProtocolVersion + 1).find("older version") != std::string::npos);
+    REQUIRE(answer(kProtocolVersion).empty() && !challenge.empty());
     REQUIRE(answer(kProtocolVersion).find("Password required") != std::string::npos);
     host.stop();
 

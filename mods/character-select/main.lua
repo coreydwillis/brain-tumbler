@@ -16,8 +16,9 @@ local function on_char_command(msg)
     local query = string.lower(msg or "")
     for _, char in ipairs(BUILTIN_CHARACTERS) do
         if query == char.short then
-            gPlayerSyncTable[0].characterId = char.id
-            psy_chat_local("Switched character to " .. char.name .. "!")
+            if psy_set_character(char.short) then
+                psy_chat_local("Switched character to " .. char.name .. "!")
+            end
             return true
         end
     end

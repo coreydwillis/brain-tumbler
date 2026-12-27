@@ -49,7 +49,7 @@ Set your name and character (100 playable characters) at the middle door, **Prof
 2. Choose **Play Co-op** to pick a save slot and start or go on with a story, **Other Game Modes** to pick another mode, or **Advanced** for every setting. The modes are `Free-Roam Hangout`, `Co-op Campaign`, `Psychic Battle Royale`, `Hide & Seek`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, `Capture the Brain`, or `Scavenger Hunt`. **Start In** picks the world. In Free-Roam Hangout, people can gather, and you can switch to another mode at any time from the `F2` menu. It starts with peaceful enemies and animals, which you can change in **Rules**.
 3. Set **Who Can Join**:
    - **Anyone Online** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`, and shows it in the public list.
-   - **Friends I Invite**: online with a room code, but not in the public list.
+   - **Friends I Invite**: online, but not in the public list. The room code is longer, so nobody can guess it. Send your friends the invite instead of typing it.
    - **My Network Only**: a local game for your Wi-Fi, a direct IP address or Tailscale.
 
    To limit who can join an online game, set a **Password**. Once you're in the game, press `F2` (`⌥2` on macOS) and pick **Invite Friends** to invite people on Discord or copy an invite.
