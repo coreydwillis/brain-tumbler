@@ -23,12 +23,12 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
 - **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
-- **Game preferences on Windows.** Brain Tumbler no longer changes the game's `savegameprefs.ini`.
+- **Game preferences.** Brain Tumbler no longer changes the game's `savegameprefs.ini`. On Windows, starting multiplayer no longer repeats sections in a profile's settings.
 - **Field of view.** The recommended setting is now 90 degrees, down from 115.
 - **Shorter Settings menu.**
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
 - **Windows updates** remove files the new version no longer has.
-- **Recomp on Linux and Mac.** The newer engine adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
+- **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
 
 ### Name and downloads
 
@@ -78,6 +78,7 @@ No test in the real game has been recorded for these:
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam
 - Controllers, rumble and graphics settings with Recomp
+- Recomp's sound on a Mac, or from an installed Linux package
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
 - The Party Playlist with real players

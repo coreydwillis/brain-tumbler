@@ -28,21 +28,24 @@ jobs:
         run: |
           python3 scripts/sync_decomp.py --update-lock --update-recomp-pins --report-out /tmp/decomp_report.md
 
-      - name: Check if lockfile or recomp pins changed
-        id: diff
+      - name: Open or update a pull request with the changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: chore/sync-psychonauts-decomp
+          TITLE: "chore(upstream): sync psychonauts-decomp findings"
         run: |
           if git diff --quiet; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed."
+            exit 0
           fi
-
-      - name: Create Pull Request with findings
-        if: steps.diff.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v8
-        with:
-          commit-message: "chore(upstream): sync psychonauts-decomp findings"
-          title: "chore(upstream): sync psychonauts-decomp findings"
-          branch: "chore/sync-psychonauts-decomp"
-          body-path: /tmp/decomp_report.md
-          labels: upstream-sync
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit --all --message "$TITLE"
+          git push --force origin "$BRANCH"
+          open=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" -F body=@/tmp/decomp_report.md --silent
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file /tmp/decomp_report.md
+          fi

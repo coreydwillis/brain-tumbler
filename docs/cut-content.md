@@ -12,7 +12,8 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 
 **Remove** takes the levels out again. The disc image is only read, and none of the game's own files are changed.
 
-- **Nothing is saved** while you play a leftover level, so your story stays as it was. Settings you change in the game may not stay. Close the game to go back to your story.
+- **Nothing is saved** while you play a leftover level, so your story stays as it was. If you use **Journal > Save**, the menu shows the new save until you close the game, but your old one is still there. Settings you change in the game may not stay. Close the game to go back to your story.
+- **Don't use Journal > Save on Windows in versions 2.1.1 to 2.1.3.** It erases the slot you pick (#283).
 - They work in single player, with the original game. The Recomp engine and multiplayer don't have them.
 - Your gameplay options and cheats work in them.
 
@@ -47,7 +48,7 @@ cut-levels remove GAME        takes them out
 
 It prints one line for each step, with tabs between the words. `note` lines say what was left out of a level.
 
-For each level it writes `<LEVEL>.ppf` and `<LEVEL>.apf` beside the game's own. `brain-tumbler-cut-content.txt` in the same folder records the name, size and checksum of each converted file. If another mod replaces a file, Brain Tumbler leaves it alone when removing levels and stops before converting again. It prepares the new files in a temporary folder before replacing any levels. If a conversion is interrupted, make sure no converter is running before moving the leftover 'brain-tumbler-cut-content.tmp' folder out of the level folder.
+For each level it writes `<LEVEL>.ppf` and `<LEVEL>.apf` beside the game's own. `brain-tumbler-cut-content.txt` in the same folder records the name, size and checksum of each converted file. If another mod replaces a file, Brain Tumbler leaves it alone when removing levels and stops before converting again. It prepares the new files in a temporary folder before replacing any levels. If a conversion is interrupted, start it again: the next one clears what was left. Only one can run at a time.
 
 A new `.ppf` starts as a copy of a PC level's, which brings Raz's scripts, models and textures. The program then takes out that level's own script and adds the scene, models and textures from the disc. The `.apf` is a plain copy.
 
@@ -57,9 +58,9 @@ A new `.ppf` starts as a copy of a PC level's, which brings Raz's scripts, model
 
 The launcher puts `cut_level_<name>` first in `PSY_TWEAKS`. `PsyLauncherCutLevel` in [`tweaks.lua`](../shared/tweaks/tweaks.lua) then loads the level from the start menu.
 
-The game saves by itself when a level starts, which would replace the player's story. So the graphics library turns saving off first, and the level doesn't start if it can't:
+The game saves by itself when a level starts, which would replace the player's story. So the graphics library keeps saves from changing, and the level doesn't start if it can't:
 
-- **Windows:** `block_saves` in `d3d9_proxy.cpp` changes the game's save function to return at once.
+- **Windows:** `psysaves_win.h` replaces the file functions the game imports. Anything written to a save or profile goes to `NUL`, and those files can't be removed or renamed. The game's save function still runs, because the save menu clears the slot before calling it.
 - **Linux and macOS:** `psysaves.h` sends anything written to a save or profile to `/dev/null`, and saves can't be removed or renamed.
 
 ## The Disc

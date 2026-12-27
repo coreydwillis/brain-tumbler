@@ -36,7 +36,7 @@ from .settings import (
     save_launcher_config,
     sync_fixes_from_controls,
 )
-from .updater import ReleaseUpdate, can_self_install, check_for_update, install_update, wants_test_versions
+from .updater import can_self_install, check_for_update, wants_test_versions
 
 
 def _emit(ok: bool, data: Any = None, error: str = "") -> int:
@@ -201,24 +201,8 @@ def _cmd_check_update(_args: argparse.Namespace) -> Any:
         return {"available": False}
     data = upd.to_dict()
     data["available"] = True
-    data["can_self_install"] = can_self_install(upd)
+    data["can_self_install"] = can_self_install()
     return data
-
-
-def _cmd_install_update(args: argparse.Namespace) -> Any:
-    payload = json.loads(args.json_payload)
-    upd = ReleaseUpdate(
-        tag=str(payload.get("tag") or ""),
-        title=str(payload.get("title") or ""),
-        notes=str(payload.get("notes") or ""),
-        html_url=str(payload.get("html_url") or ""),
-        asset_name=str(payload.get("asset_name") or ""),
-        asset_url=str(payload.get("asset_url") or ""),
-        prerelease=bool(payload.get("prerelease", False)),
-        sha256=str(payload.get("sha256") or ""),
-    )
-    msg = install_update(upd)
-    return {"message": msg, "tag": upd.tag}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -231,9 +215,6 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("apply-fixes").set_defaults(fn=_cmd_apply_fixes)
     sub.add_parser("play").set_defaults(fn=_cmd_play)
     sub.add_parser("check-update").set_defaults(fn=_cmd_check_update)
-    p_upd = sub.add_parser("install-update")
-    p_upd.add_argument("json_payload")
-    p_upd.set_defaults(fn=_cmd_install_update)
 
     args = parser.parse_args(argv)
     try:

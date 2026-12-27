@@ -50,7 +50,11 @@ static void write_libraries(FILE *out)
     HANDLE list;
     /* The game loads these two. The mod and the graphics library go in beside it under their names. */
     LoadLibraryA("dinput8.dll");
-    LoadLibraryA("d3d9.dll");
+    HMODULE graphics = LoadLibraryA("d3d9.dll");
+    /* The graphics library reads its settings when the game makes its Direct3D object. */
+    typedef void *(WINAPI *create_fn)(UINT);
+    create_fn create = graphics ? (create_fn)GetProcAddress(graphics, "Direct3DCreate9") : 0;
+    if (create) create(32);
     list = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
     if (Module32First(list, &module))
         do fprintf(out, "library %s\n", module.szExePath); while (Module32Next(list, &module));
@@ -75,12 +79,24 @@ static void try_to_save(FILE *out)
     FILE *save;
     make_folder("Profiles");
     make_folder("Profiles/Stand-in");
+#ifdef _WIN32
+    /* The game's save menu removes the file and writes it again. */
+    DeleteFileA(path);
+    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    save = fopen(path, "a");
+    if (save) {
+        fputs("save", save);
+        save = freopen(path, "r", save);
+    }
+#else
     save = fopen(path, "w");
     if (save) {
         fputs("save", save);
         fclose(save);
     }
     save = fopen(path, "r");
+#endif
     fprintf(out, save ? "save written\n" : "save kept out\n");
     if (save) fclose(save);
     remove(path);
