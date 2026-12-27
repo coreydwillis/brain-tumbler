@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(brain-tumbler-multiplayer VERSION 1.12.0 LANGUAGES C CXX)
+project(brain-tumbler-multiplayer VERSION 1.13.0 LANGUAGES C CXX)
 
 # Shown on the brain, so players can see which version is running.
 # Brain Tumbler's version also has the build number in test builds. See scripts/label_build.py.
@@ -42,8 +42,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/0f83841050d3d96e7bc7b1f8ac81aa9cdb023aab
-    URL_HASH SHA256=1d5277f760df91beab5c967434cc0c122388cdffdbb1b038906f527022213669
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f5a818490b53f3dec4e8d5cfd1ed0c73562653e6
+    URL_HASH SHA256=28d7ad915623e67ef4ee2140a4bdc97d523b51087d0103c25f9968481de7696a
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)
