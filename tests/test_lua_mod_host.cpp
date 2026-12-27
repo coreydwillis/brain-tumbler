@@ -92,6 +92,8 @@ int main() {
             assert(ok and a == 2 and b == 1)
             local bad, why = xpcall(function(x) error({x}) end, function(e) return e[1] + 1 end, 4)
             assert(bad == false and why == 5)
+            local worse, last = xpcall(error, function() error("handler failed", 0) end, "first")
+            assert(worse == false and last == "handler failed")
             for _, t in ipairs({gPlayerSyncTable, gGlobalSyncTable, gNetworkPlayers}) do
                 assert(not pcall(setmetatable, t, {}) and not getmetatable(t))
             end

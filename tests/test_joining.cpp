@@ -3,6 +3,7 @@
 #include "adapter/engine_adapter.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
+#include "net/psynet.h"
 #include "net/security_utils.h"
 #include "net/serializer.h"
 
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -39,10 +41,12 @@ struct Game final : EngineAdapter {
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string&) override {}
     bool execute_game_lua(const std::string&) override { return true; }
+    std::vector<WorldEvent> applied;
+    void apply_remote_world_event(const WorldEvent& ev) override { applied.push_back(ev); }
 };
 
 std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, const std::string& challenge = "",
-                                const std::string& password = "", const std::string& token = "") {
+                                const std::string& password = "", const std::string& token = "", const std::string& token_key = "") {
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
     w.write_string(name);
@@ -54,6 +58,7 @@ std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, c
     w.write_u16(kProtocolVersion);
     w.write_string(challenge.empty() ? std::string(32, '0') : challenge);
     w.write_string(challenge.empty() ? "" : challenge_proof("seat", challenge, token));
+    w.write_string(challenge.empty() ? "" : token_key);
     w.finalize_header();
     return w.bytes();
 }
@@ -88,6 +93,8 @@ struct Host {
 struct Joiner {
     UdpTransport socket;
     std::string challenge, token, refused;
+    PsyNet::TokenKey key = PsyNet::new_token_key();
+    std::vector<std::uint8_t> welcome;
     int slot = 0;
     std::size_t received = 0;
 
@@ -108,7 +115,12 @@ struct Joiner {
                 }
                 if (type == PacketType::HandshakeWelcome) {
                     slot = r.read_u8();
-                    token.assign(d.payload.end() - 32, d.payload.end());
+                    welcome = d.payload;
+                    // The answer is 48 bytes in hex, or empty for someone who has a token already
+                    if (d.payload.size() > 96) {
+                        const std::string got = PsyNet::read_token(key, std::string(d.payload.end() - 96, d.payload.end()));
+                        if (!got.empty()) token = got;
+                    }
                 }
             }
         }
@@ -117,11 +129,12 @@ struct Joiner {
         challenge.clear();
         refused.clear();
         slot = 0;
+        token = old_token;
         const std::uint32_t number = socket.local_port();
         socket.send_to(host.address(), hello(name, number));
         read(host);
         REQUIRE(!challenge.empty() && slot == 0);
-        socket.send_to(host.address(), hello(name, number, challenge, password, old_token));
+        socket.send_to(host.address(), hello(name, number, challenge, password, old_token, key.open));
         read(host);
     }
 };
@@ -181,12 +194,17 @@ void test_wrong_passwords() {
     to.sin_port = htons(host.net.local_port());
     to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     int limited = 0;
+    std::map<int, in_port_t> ports;   // each address asks again from the port it had
     const auto guess = [&](int address) {
         const int s = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
         sockaddr_in from{};
         from.sin_family = AF_INET;
         from.sin_addr.s_addr = htonl(0x7F000100u + static_cast<unsigned>(address));
-        REQUIRE(::bind(s, reinterpret_cast<sockaddr*>(&from), sizeof from) == 0);
+        from.sin_port = ports[address];
+        socklen_t size = sizeof from;
+        REQUIRE(::bind(s, reinterpret_cast<sockaddr*>(&from), sizeof from) == 0 &&
+                ::getsockname(s, reinterpret_cast<sockaddr*>(&from), &size) == 0);
+        ports[address] = from.sin_port;
         std::string challenge;
         for (int round = 0; round < 2; ++round) {
             const auto bytes = hello("Guesser", 7, challenge, "wrong");
@@ -223,6 +241,16 @@ void test_wrong_passwords() {
     }
     REQUIRE(friend_net.is_connected());
     friend_net.stop();
+
+    // Two people behind one router: one's typo doesn't keep the other out
+    Joiner careless, careful;
+    host.run(1, 1.0f);
+    careless.join(host, "Dogen", "sercet");
+    REQUIRE(careless.slot == 0 && careless.refused.find("Incorrect") == 0);
+    careful.join(host, "Milka", "secret");
+    REQUIRE(careful.slot > 0);
+    careless.join(host, "Dogen", "sercet");
+    REQUIRE(careless.refused.find("Too many") == 0);
 #endif
 }
 
@@ -292,6 +320,77 @@ void test_coming_back() {
     guest.stop();
 }
 
+// Someone who only listens to a join can't take the place later
+void test_token_stays_secret() {
+    Host host;
+    Joiner player, listener;
+    player.join(host, "Lili");
+    REQUIRE(player.slot == 1 && player.token.size() == 32);
+    const std::string seen(player.welcome.begin(), player.welcome.end());
+    REQUIRE(seen.find(player.token) == std::string::npos);
+    const std::string reply = seen.substr(seen.size() - 96);
+    REQUIRE(PsyNet::read_token(listener.key, reply).empty());
+    host.net.set_lobby_locked(true, nullptr);
+    for (const std::string& guess : {reply, reply.substr(0, 32), player.key.open}) {
+        listener.join(host, "Lili", "", guess);
+        REQUIRE(listener.slot == 0 && host.guests() == 1);
+    }
+
+    // Bad keys get a place without a token, and don't match each other
+    host.net.set_lobby_locked(false, nullptr);
+    std::string answer;
+    for (const std::string& bad : {std::string(), std::string("zz"), std::string(64, 'g'), std::string(5000, 'a')}) {
+        REQUIRE(PsyNet::make_token(bad, answer).empty() && answer.empty());
+    }
+}
+
+// What a player does while the connection is gone reaches the others once they're back
+void test_changes_made_while_away() {
+    Host host;
+    CoopNetworkManager guest;
+    Game guest_game;
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            host.run(1);
+            guest.tick(guest_game, 0.035f);
+        }
+    };
+    const auto change = [](const std::string& key, const std::string& value) {
+        return WorldEvent{WorldEventKind::SavedVar, "CA", key, value, true};
+    };
+    REQUIRE(guest.start_client("127.0.0.1", host.net.local_port(), "Raz"));
+    for (int i = 0; i < 100 && !guest.is_connected(); ++i) run(1);
+    run(10);
+    REQUIRE(guest.publish_world_event(change("bDoor", "1")));
+    run(5);
+    REQUIRE(host.net.world_event_count() == 1);
+
+    // Cut off: some changes come before the game notices, some after
+    for (int i = 0; i < 12; ++i) host.run(1, 1.0f);
+    REQUIRE(host.guests() == 0);
+    for (int i = 0; i < 4; ++i) guest.tick(guest_game, 1.0f);
+    REQUIRE(guest.is_connected() && guest.publish_world_event(change("bDoor", "0")));
+    // The host's port is closed to this guest until it joins again, so that one is lost
+    host.run(2);
+    REQUIRE(host.net.world_event_count() == 1);
+    for (int i = 0; i < 5; ++i) guest.tick(guest_game, 1.0f);
+    REQUIRE(guest.is_reconnecting_to_host() && !guest.is_connected());
+    REQUIRE(guest.publish_world_event(change("bBridge", "1")));
+    guest_game.applied.clear();
+    host.game.applied.clear();
+    for (int i = 0; i < 200 && !guest.is_connected(); ++i) run(1);
+    run(20);
+    REQUIRE(guest.is_connected() && host.net.world_event_count() == 2 && guest.world_event_count() == 2);
+    const auto last = [](const Game& game, const std::string& key) {
+        std::string value;
+        for (const auto& ev : game.applied) if (ev.key == key) value = ev.value;
+        return value;
+    };
+    REQUIRE(last(host.game, "bDoor") == "0" && last(host.game, "bBridge") == "1");
+    REQUIRE(last(guest_game, "bDoor").empty());   // the host's older value didn't undo it
+    guest.stop();
+}
+
 // A new connection takes the place its old one still holds, also in a full room
 void test_old_connection() {
     Host host;
@@ -318,6 +417,8 @@ int main() {
     test_challenge();
     test_wrong_passwords();
     test_coming_back();
+    test_token_stays_secret();
+    test_changes_made_while_away();
     test_old_connection();
     std::printf("joining: OK\n");
 }

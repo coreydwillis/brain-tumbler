@@ -19,7 +19,15 @@ public:
     // The key this player hosts with if the host leaves. Returns its fingerprint, which the others
     // pin when they follow, so nobody else can take the room. The next start() as a host uses it.
     std::string prepare_host_key();
+    // Random bytes in hex, or nothing if the system can't make any
     static std::string random_hex(std::size_t bytes);
+
+    // Agrees on a token that's never sent, so someone who only listens to a LAN game can't learn it.
+    // The joiner sends key.open, the host answers with reply, and both work out the same token.
+    struct TokenKey { std::string open, secret; };
+    static TokenKey new_token_key();
+    static std::string make_token(const std::string& open, std::string& reply);
+    static std::string read_token(const TokenKey& key, const std::string& reply);
     void reset();
     void request();
     void input(const std::vector<uint8_t>&);

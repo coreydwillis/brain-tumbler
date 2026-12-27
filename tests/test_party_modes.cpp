@@ -785,6 +785,26 @@ void test_chasing_modes(Lobby& lobby) {
         lobby.run(20);
         lobby.spread_out();
     }
+    {   // Nor does someone who takes the name of a player who left. The one who really comes back does.
+        for (const bool same_player : {false, true}) {
+            GameModeManager gm;
+            gm.set_random_roles(false);
+            gm.start_freeze_tag(host, &lobby.game[0], "", 60.0f);
+            for (int s = 0; s < 47; ++s) gm.tick(host, 1.0f, &lobby.game[0]);
+            lobby.net[3].stop();
+            lobby.run(20);
+            gm.tick(host, 0.1f, &lobby.game[0]);
+            if (!same_player) lobby.net[3].forget_seat();
+            REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Player3"));
+            lobby.run(20);
+            gm.tick(host, 0.1f, &lobby.game[0]);
+            const auto wins = lobby.number(3, "wins");
+            for (int s = 0; s < 30 && gm.round_state(host) == RoundState::Active; ++s) gm.tick(host, 1.0f, &lobby.game[0]);
+            REQUIRE(lobby.text("winner") == "RUNNERS" && lobby.number(3, "wins") == wins + (same_player ? 1 : 0));
+            gm.stop_round(host, nullptr);
+            lobby.spread_out();
+        }
+    }
     {   // A guest's game can't give itself a place or a title. Merits only it can notice go through the host.
         GameModeManager gm;
         auto& mine = lobby.net[1].session().player_sync_table(1);

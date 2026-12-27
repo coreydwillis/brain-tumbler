@@ -4571,7 +4571,7 @@ void GameModeManager::track_players(CoopNetworkManager& net) {
             if (it == left_.rend()) it = std::find_if(left_.rbegin(), left_.rend(), [&](const Remembered& r) { return r.name == name; });
             if (it != left_.rend()) {
                 const Remembered back = *it;
-                left_.erase(std::remove_if(left_.begin(), left_.end(), [&](const Remembered& r) { return r.name == back.name; }), left_.end());
+                left_.erase(std::next(it).base());   // someone else may have had the same name
                 if (back.wins > 0) pst.set("wins", back.wins);
                 if (back.in_round && back.mode == mode_ && back.round == round_number_ && round_in_progress(net)) {
                     pst.set("score", back.score);
@@ -6307,7 +6307,7 @@ void GameModeManager::start_freeze_tag(CoopNetworkManager& net,
     last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
     freeze_grace_sec_.fill(0.0f);
     freeze_lock_sec_.fill(0.0f);
-    freeze_played_sec_.fill(0.0f);
+    freeze_played_sec_.clear();
     ++round_number_;
 
     const auto& players = net.session().network_players();
@@ -6330,8 +6330,7 @@ void GameModeManager::start_freeze_tag(CoopNetworkManager& net,
     std::string tagger_names;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
-        freeze_played_sec_[i] = freeze_round_duration_sec_;
-        freeze_played_name_[i] = players[i].display_name;
+        freeze_played_sec_[net.seat_id(i)] = freeze_round_duration_sec_;
         const bool is_tagger = std::find(taggers.begin(), taggers.end(), i) != taggers.end();
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", is_tagger);
@@ -6434,14 +6433,9 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds,
     }
 
     const std::string host_lvl = play_level(net);
-    // Someone new in a slot starts from nothing
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
-        if (freeze_played_name_[i] != players[i].display_name) {
-            freeze_played_name_[i] = players[i].display_name;
-            freeze_played_sec_[i] = 0.0f;
-        }
-        if (host_lvl.empty() || players[i].level_code == host_lvl) freeze_played_sec_[i] += dt_seconds;
+        if (host_lvl.empty() || players[i].level_code == host_lvl) freeze_played_sec_[net.seat_id(i)] += dt_seconds;
     }
     // 1. Taggers freeze unfrozen Runners (respecting post-thaw grace shield)
     for (std::uint8_t t = 0; t < kMaxPlayers; ++t) {
@@ -6528,7 +6522,7 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds,
             if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
             auto cv = net.session().player_sync_table(i).get("isCaught");
             const bool frozen = cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv);
-            if (!frozen && freeze_played_sec_[i] * 2.0f >= freeze_round_duration_sec_) {
+            if (!frozen && freeze_played_sec_[net.seat_id(i)] * 2.0f >= freeze_round_duration_sec_) {
                 add_player_int(net, i, "score", 100);
                 add_player_int(net, i, "wins", 1);
             }

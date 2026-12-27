@@ -170,7 +170,7 @@ int l_xpcall(lua_State* L) {
     lua_insert(L, 3);
     lua_pushvalue(L, 2);
     lua_insert(L, 4);
-    lua_call(L, 1, 1);
+    lua_pcall(L, 1, 1, 0);   // if the handler fails too, xpcall gives its error
     return 2;
 }
 
