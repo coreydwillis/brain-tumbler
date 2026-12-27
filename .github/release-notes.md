@@ -22,7 +22,7 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 
 - **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
-- **Game preferences on Windows.** Brain Tumbler no longer changes the game's `savegameprefs.ini`.
+- **Game preferences.** Brain Tumbler no longer changes the game's `savegameprefs.ini`. On Windows, starting multiplayer no longer repeats sections in a profile's settings.
 - **Field of view.** The recommended setting is now 90 degrees, down from 115.
 - **Shorter Settings menu.**
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.

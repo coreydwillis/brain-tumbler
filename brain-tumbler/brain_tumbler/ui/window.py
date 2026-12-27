@@ -2665,7 +2665,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if manual:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"{APP_NAME} {VERSION} is up to date."))
             return False
-        self._show_update(describe_update(upd), "Update Now" if can_self_install(upd) else "View Release")
+        self._show_update(describe_update(upd), "Update Now" if can_self_install() else "View Release")
         return False
 
     def _show_update(self, message: str, button: str | None = None) -> bool:
@@ -2676,7 +2676,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.update_banner.set_button_label(button)
             self.home_update_btn.set_label(button)
         self.home_update_btn.set_sensitive(not self._updating)
-        self.home_whats_new.set_visible(self._pending_update is not None and can_self_install(self._pending_update))
+        self.home_whats_new.set_visible(self._pending_update is not None and can_self_install())
         self.update_banner.set_revealed(True)
         self.home_update.set_visible(True)
         return False
@@ -2696,7 +2696,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         upd = self._pending_update
         if not upd or self._updating:
             return
-        if not can_self_install(upd):
+        if not can_self_install():
             self._open_release_page()
             return
 

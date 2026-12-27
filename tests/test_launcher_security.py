@@ -256,6 +256,20 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pulse")
             self.assertEqual(env_direct["BRAIN_TUMBLER_UNINVERT_CAMERA"], "1")
 
+    def test_only_profiles_get_the_camera_settings(self):
+        from brain_tumbler_multiplayer.launcher_sync import apply_inherited_profile_fixes
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profiles = Path(tmp) / "Profiles"
+            (profiles / "Profile 1").mkdir(parents=True)
+            (profiles / "Profile 1" / "Profile 1- Raz.ini").write_text("[Global]\nMusicVolume=0.8\n", encoding="utf-8")
+            others = [profiles / "savegameprefs.ini", profiles / "Profile 1" / "SaveGamePrefs.INI", profiles / "DisplaySettings.ini"]
+            for other in others:
+                other.write_text("LastSave=1\n", encoding="utf-8")
+            self.assertEqual(apply_inherited_profile_fixes(BrainTumblerSettings(found=True), data_dir=Path(tmp)), 1)
+            for other in others:
+                self.assertEqual(other.read_text(encoding="utf-8"), "LastSave=1\n")
+
     def test_brain_tumbler_camera_and_controller_settings_reach_multiplayer(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.json"
