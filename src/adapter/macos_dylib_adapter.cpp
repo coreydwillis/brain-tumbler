@@ -1036,12 +1036,15 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
         const char here = 0;
         static const FirstFrameStack usual_stack(&here);
         if (!usual_stack.is_here(&here)) {
+            static std::chrono::steady_clock::time_point last_try;
             const auto now = std::chrono::steady_clock::now();
-            const float dt = std::chrono::duration<float>(now - s.last_frame).count();
-            if (dt >= kScriptMovieTickSec) {
+            if (now - last_try >= std::chrono::duration<float>(kScriptMovieTickSec)) {
+                last_try = now;
                 with_room_to_run([&] {
                     const std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
                     if (!lock.owns_lock()) return;
+                    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+                    if (dt < kScriptMovieTickSec) return;
                     s.last_frame = now;
                     s.net.tick_without_game(dt);
                 });
