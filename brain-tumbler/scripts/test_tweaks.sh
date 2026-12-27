@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the in-game tweak script in Lua 4.0, the version that Psychonauts uses.
+# Runs the in-game tweak script in Lua 4.0, the version that Psychonauts uses, and checks the save protection.
 # Usage: scripts/test_tweaks.sh <folder with the Lua 4.0 source files>
 # psychonauts-decomp has them in src/lua.
 set -euo pipefail
@@ -12,3 +12,6 @@ trap 'rm -rf "$OUT"' EXIT
 python3 "$ROOT/scripts/embed_tweaks.py" --check
 gcc -std=gnu89 -O1 -w -I"$LUA" -o "$OUT/test_tweaks" "$ROOT/tests/native/test_tweaks.c" "$LUA"/*.c -lm
 "$OUT/test_tweaks"
+
+gcc -O1 -Wall -Wextra -o "$OUT/test_psysaves" "$ROOT/tests/native/test_psysaves.c" -ldl
+(cd "$OUT" && ./test_psysaves)

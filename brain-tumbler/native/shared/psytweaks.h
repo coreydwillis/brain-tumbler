@@ -27,9 +27,12 @@ static char g_psy_tweaks[512] = "";
 /* Set by a library once the game can't write saves. A leftover level doesn't start without it. */
 static int g_psy_saves_blocked = 0;
 
-/* Set by a library that can turn saving off and back on while the game runs. Without it, the start
- * menu doesn't get a museum door. */
-static void (*g_psy_saves_switch)(int blocked) = NULL;
+/* Set by the library. It writes what happened to the log, and lets the game write saves again when
+ * saving is 1. */
+static void (*g_psy_level_changed)(const char *what, int saving) = NULL;
+
+/* 1 once the player has been in the level that they started. */
+static int g_psy_level_reached = 0;
 
 /* Copies a "name,name" list. Only lowercase letters, digits, '_' and ',' are kept, so the
  * value can't close the Lua string that it is placed in. */
@@ -61,22 +64,30 @@ static int psytweaks_cut_level(void) {
     return strstr(g_psy_tweaks, ",cut_level_") != NULL;
 }
 
-/* True when the start menu should have a door to the museum: in any game that the script runs in,
- * unless it was started in a leftover level or the museum. */
-static int psytweaks_museum_door(void) {
-    return g_psy_saves_switch && psytweaks_enabled() && !psytweaks_cut_level();
+/* Takes the leftover level out of the list, so that the start menu works as usual. */
+static void psytweaks_leave_level(void) {
+    int reached = g_psy_level_reached;
+    char *from;
+    while ((from = strstr(g_psy_tweaks, ",cut_level_")) != NULL) {
+        char *to = strchr(from + 1, ',');
+        if (!to) to = from + strlen(from);
+        memmove(from, to, strlen(to) + 1);
+    }
+    if (strcmp(g_psy_tweaks, ",") == 0) g_psy_tweaks[0] = '\0';
+    g_psy_level_reached = 0;
+    g_psy_saves_blocked = 0;
+    if (g_psy_level_changed) {
+        g_psy_level_changed(reached ? "back in the start menu, so saving is on again"
+                                    : "the level didn't load, so saving is on again in the start menu", 1);
+    }
 }
 
-/* Turns saving off while the museum script asks for it, and tells the script once it's done. */
-static int psytweaks_switch_saves(const PsyLua *lua, void *L) {
-    int blocked;
-    if (!psytweaks_museum_door()) return 0;
-    lua->getglobal(L, "PsyMuseumBlockSaves");
-    blocked = lua->type(L, -1) != PSY_LUA_TNIL;
-    if (blocked == g_psy_saves_blocked) return 0;
-    g_psy_saves_switch(blocked);
-    g_psy_saves_blocked = blocked;
-    return lua->dostring(L, blocked ? "PsyLauncherSavesBlocked = 1" : "PsyLauncherSavesBlocked = nil");
+static int psytweaks_has(const PsyLua *lua, void *L, const char *name) {
+    int top = lua->gettop(L), found;
+    lua->getglobal(L, name);
+    found = lua->type(L, -1) != PSY_LUA_TNIL;
+    lua->settop(L, top);
+    return found;
 }
 
 /* Returns 1 after running the tick, 0 when there was nothing to do yet, and -1 when the
@@ -86,11 +97,8 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (!lua->gettop || !lua->settop || !lua->getglobal || !lua->type || !lua->dostring || !L) return 0;
 
     top = lua->gettop(L);
-    lua->getglobal(L, "Global");
-    ready = lua->type(L, -1) != PSY_LUA_TNIL;
-    lua->getglobal(L, "PsyLauncherTick");
-    loaded = lua->type(L, -1) != PSY_LUA_TNIL;
-    lua->settop(L, top);
+    ready = psytweaks_has(lua, L, "Global");
+    loaded = psytweaks_has(lua, L, "PsyLauncherTick");
     if (!ready) return 0;
 
     if (!loaded) {
@@ -99,15 +107,20 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         strcat(set, g_psy_tweaks);
         strcat(set, "\"");
         if (g_psy_saves_blocked) strcat(set, " PsyLauncherSavesBlocked = 1");
-        if (psytweaks_museum_door()) strcat(set, " PsyMuseumHasDoor = 1");
+        if (g_psy_level_reached) strcat(set, " PsyLauncherReached = 1");
         rc = lua->dostring(L, set);
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
-        if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door()))
-            rc = lua->dostring(L, PSY_MUSEUM_LUA);
+        if (rc == 0 && strstr(g_psy_tweaks, ",cut_level_museum")) rc = lua->dostring(L, PSY_MUSEUM_LUA);
     }
     if (rc == 0) rc = lua->dostring(L, "PsyLauncherTick()");
-    if (rc == 0) rc = psytweaks_switch_saves(lua, L);
     lua->settop(L, top);
+    if (rc == 0 && psytweaks_cut_level()) {
+        if (!g_psy_level_reached && psytweaks_has(lua, L, "PsyLauncherReached")) {
+            g_psy_level_reached = 1;
+            if (g_psy_level_changed) g_psy_level_changed("the level started", 0);
+        }
+        if (psytweaks_has(lua, L, "PsyLauncherLeft")) psytweaks_leave_level();
+    }
     return rc == 0 ? 1 : -1;
 }
 

@@ -229,12 +229,19 @@ static void reset_diag_log(void) {
     fclose(fp);
 }
 
+static void level_changed(const char *what, int saving) {
+    char msg[128];
+    if (saving) psysaves_allow();
+    snprintf(msg, sizeof(msg), "[psygraphics] %s\n", what);
+    write_diag_log(msg);
+}
+
 static void parse_env_config(void) {
     const char *v;
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
-    g_psy_saves_switch = psysaves_switch;
+    g_psy_level_changed = level_changed;
 
     v = getenv("PSY_GFX_LOD");
     if (v) {

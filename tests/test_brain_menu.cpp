@@ -258,6 +258,14 @@ void test_join_text() {
     PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
     const std::string code = random_room_code();
     PSY_CHECK(at(code)->room_code == code);
+    for (int i = 0; i < 50; ++i) {   // the code of a room that isn't listed
+        const std::string hidden = random_room_code(false);
+        PSY_CHECK(hidden.size() - hidden.find('-') == 9 && hidden != random_room_code(false));
+        std::string typed = hidden;
+        for (char& c : typed) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        PSY_CHECK(at(hidden)->room_code == hidden && at(typed)->room_code == hidden && clean_room_code(typed) == hidden);
+    }
+    PSY_CHECK(at("camp-official")->room_code == "camp-official");
 }
 
 void test_invite_with_password() {
@@ -1699,9 +1707,11 @@ void test_join_browser() {
     relay.poll_once();
 
     wait_for_list("Public games on PsyNet");
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[1].rfind("Online Camp - Co-op Campaign, Campgrounds, 3", 0) == 0 &&
-              p.list.items[1].ends_with(" ms") &&
-              p.list.shortcuts[1] == "2/8 PLAYERS");
+    // The list shows the host's 300 ms plus the time that the server took to answer. On a busy computer that
+    // time can pass 100 ms, so any total from 300 ms up is right.
+    const std::string row = "Online Camp - Co-op Campaign, Campgrounds, ";
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[1].rfind(row, 0) == 0 && p.list.items[1].ends_with(" ms") &&
+              std::atoi(p.list.items[1].c_str() + row.size()) >= 300 && p.list.shortcuts[1] == "2/8 PLAYERS");
     // Right after the switch, with lines around the games and before Help
     PSY_CHECK(p.list.items[0] == "Switch to Local Games" && p.list.items[2] == "Join by Code");
     PSY_CHECK(p.list.section_breaks == (std::vector<std::string>{"", "GAMES", "-", "", "", "", "-", ""}));

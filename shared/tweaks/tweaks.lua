@@ -376,6 +376,107 @@ function PsyLauncherCleaverFire(self, on)
   end
 end
 
+-- Meat Circus as it was in 2005, before the 2011 Steam update made it easier. The values are from the
+-- PS2 disc and an Xbox build of February 2005. Rising water still stops at the newer height.
+function PsyLauncherOlyHealth(oly, from, to)
+  if oly.DEFAULT_MAX_HP == from then
+    oly.DEFAULT_MAX_HP = to
+  end
+  -- The later parts of the escort set their own health, which never changed.
+  if oly.MAX_HP == from then
+    oly.MAX_HP = to
+    if type(oly.hp) == "number" and oly.hp > 0 then
+      oly.hp = max(1, floor(oly.hp * to / from + 0.5))
+    end
+  end
+end
+
+-- In the newer version, "FieryEmbrace" in the name keeps fire from knocking Raz back.
+function PsyLauncherFireDamage(fire)
+  local original = fire.damage
+  PsyLauncherSwap(fire, "damage", function(self, a, b)
+    local name = self.Name
+    self.Name = "Fire"
+    local result = %original(self, a, b)
+    self.Name = name
+    return result
+  end)
+end
+
+function PsyLauncherMeatCircus(e, kind)
+  local on = PsyLauncherOn("original_meat_circus")
+  if kind == "mc.characters.kidcoach" then
+    if on then
+      PsyLauncherOlyHealth(e, 60, 20)
+    else
+      PsyLauncherOlyHealth(e, 20, 60)
+    end
+  elseif kind == "global.enemies.knife" then
+    -- Knives in the Tunnel of Love have a speed of their own, the same in every version.
+    if on and not e.PsyLauncherOld then
+      if e.velocity == 2500 then
+        PsyLauncherSwap(e, "velocity", 4000)
+      end
+      PsyLauncherSwap(e, "damageModifiers", "")
+    elseif not on then
+      local velocity = e.velocity
+      PsyLauncherRestore(e)
+      if velocity ~= 4000 then
+        e.velocity = velocity
+      end
+    end
+  elseif kind == "global.props.damagetriggervolume" then
+    if not strfind(e.Name or "", "FieryEmbrace", 1, 1) or type(e.damage) ~= "function" then
+      return
+    end
+    if on and not e.PsyLauncherOld then
+      PsyLauncherFireDamage(e)
+    elseif not on then
+      PsyLauncherRestore(e)
+    end
+  elseif kind == "mc.characters.evildad" then
+    local attacks = e.tPhase2Attacks
+    if type(attacks) ~= "table" or type(attacks[2]) ~= "table" then
+      return
+    end
+    if on and getn(attacks[2]) == 0 then
+      attacks[2] = {{xOrEnt = Global.player, yOffSet = 100, bApplyGravity = 1, iPause = 1500, velocity = 1000, iArcUpDuration = 2}}
+      e.PsyLauncherAttack = 1
+    elseif not on and e.PsyLauncherAttack == 1 then
+      attacks[2] = {}
+      e.PsyLauncherAttack = nil
+    end
+  end
+end
+
+-- A knife can be made and thrown between two ticks, so each new one is changed as it's made.
+function PsyLauncherHookKnife()
+  if type(Knife) ~= "function" or Knife == PsyLauncherNewKnife then
+    return
+  end
+  local original = Knife
+  PsyLauncherNewKnife = function(a, b, c)
+    local knife = %original(a, b, c)
+    if type(knife) == "table" and PsyLauncherOn("original_meat_circus") then
+      PsyLauncherMeatCircus(knife, "global.enemies.knife")
+    end
+    return knife
+  end
+  Knife = PsyLauncherNewKnife
+end
+
+-- PsyLauncherMeat stays 1 for the rest of the level, so that everything is put back when it's turned off.
+function PsyLauncherMeatCircusLevel()
+  if PsyLauncherMeat ~= 1 and PsyLauncherOn("original_meat_circus") and GetCurrentLevelName and
+     strfind(strupper(GetCurrentLevelName() or ""), "^MC[TB][CB]") then
+    PsyLauncherMeat = 1
+  end
+  if PsyLauncherMeat == 1 then
+    PsyLauncherScan = 1
+    PsyLauncherHookKnife()
+  end
+end
+
 function PsyLauncherEntity(a, b)
   local e = b or a
   if type(e) ~= "table" or type(e.Type) ~= "string" then
@@ -384,6 +485,9 @@ function PsyLauncherEntity(a, b)
   local kind = strlower(e.Type)
   if PsyLauncherEnemies == 1 and PsyLauncherIsEnemy(e) then
     PsyLauncherEnemy(e)
+  end
+  if PsyLauncherMeat == 1 then
+    PsyLauncherMeatCircus(e, kind)
   end
   if PsyLauncherPredators[kind] then
     -- rAlertTrigger is set at the end of their setup.
@@ -677,33 +781,10 @@ function PsyLauncherRun()
   if PsyLauncherOn("unlock_items") then
     PsyLauncherUnlockItems(Global.levelScript)
   end
+  PsyLauncherMeatCircusLevel()
   if PsyLauncherScan == 1 and foreach_entity then
     foreach_entity(PsyLauncherEntity, 1)
   end
-end
-
--- "cut_level_actionland" keeps the game in one leftover level, which cut-levels made from the
--- player's own disc. It takes over from the start menu, and from a story save that's loaded later.
--- PsyLauncherSavesBlocked is set by the launcher's library once the game can't write saves.
-function PsyLauncherCutLevel()
-  local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
-  if not name or not PsyLauncherSavesBlocked or not Global.levelScript then
-    return
-  end
-  name = strupper(name)
-  -- The game only gives the first four letters of a level's name.
-  if strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4) then
-    PsyLauncherCutLoading = nil
-    return
-  end
-  if PsyLauncherCutLoading then
-    return
-  end
-  PsyLauncherCutLoading = 1
-  Global:prepareNewGame()
-  Global.saved.Global = Global.saved.Global or {}
-  Global.saved.Global.bLoadedFromMainMenu = 1
-  LoadNewLevel(name)
 end
 
 function PsyLauncherTick()
@@ -714,5 +795,83 @@ function PsyLauncherTick()
       PsyLauncherCutLevel()
     end
     PsyLauncherRun()
+  end
+end
+
+-- Everything below is for the leftover PS2 levels and the museum. sync_tweaks.py leaves it out of
+-- multiplayer.
+--
+-- The library sets PsyLauncherSavesBlocked once the game can't write saves. After a visit starts it
+-- also sets PsyLauncherReached in every level, because loading a level clears Lua's globals.
+
+-- 1 when the game in memory belongs to the visit. A game that's loaded or started later has no mark.
+function PsyLauncherVisitMark(add)
+  -- The game may not have made these yet.
+  Global.saved = Global.saved or {}
+  Global.saved.Global = Global.saved.Global or {}
+  if add then
+    Global.saved.Global.PsyLauncherVisit = 1
+  end
+  return Global.saved.Global.PsyLauncherVisit
+end
+
+-- Ends the visit in the start menu, before the player can pick a save. When it sees PsyLauncherLeft,
+-- the library lets the game save again and forgets the level, so this runs once.
+function PsyLauncherLeave()
+  -- Nothing from the visit may be left for a save.
+  if PsyLauncherVisitMark() then
+    Global:prepareNewGame()
+  end
+  PsyLauncherTweaks = gsub(PsyLauncherTweaks, "cut_level_[%w_]+,", "")
+  PsyLauncherSavesBlocked = nil
+  PsyLauncherLeft = 1
+end
+
+-- Takes the player from the start menu to a level, until they quit to the menu. there is 1 in the levels
+-- that belong to the visit. Returns 1 in those.
+function PsyLauncherVisit(name, there)
+  local level = strupper(GetCurrentLevelName() or "")
+  if level == "" then
+    return
+  end
+  if there then
+    PsyLauncherVisitMark(1)
+    PsyLauncherReached = 1
+    return 1
+  end
+  -- The bunkhouse is part of the menu: a new game and the save slots are picked there.
+  local menu = level == "STMU" or level == "CABU"
+  if menu and PsyLauncherReached then
+    PsyLauncherLeave()
+    return
+  end
+  -- The start menu ignores this for a moment after it appears, so it's tried again.
+  PsyLauncherWait = (PsyLauncherWait or 1) - 1
+  if PsyLauncherWait > 0 then
+    return
+  end
+  PsyLauncherWait = 5
+  PsyLauncherTries = (PsyLauncherTries or 0) + 1
+  if menu and PsyLauncherTries > 6 then
+    -- The level won't load.
+    PsyLauncherLeave()
+  elseif PsyLauncherReached or PsyLauncherTries > 6 then
+    -- A save loaded during a visit, or a way out of the level. Saving comes back in the start menu.
+    ReturnToStartMenu()
+  else
+    Global:prepareNewGame()
+    PsyLauncherVisitMark(1)
+    Global.saved.Global.bLoadedFromMainMenu = 1
+    LoadNewLevel(name)
+  end
+end
+
+-- "cut_level_actionland" starts a leftover level, which cut-levels made from the player's own disc.
+function PsyLauncherCutLevel()
+  local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
+  if name and PsyLauncherSavesBlocked and Global.levelScript then
+    name = strupper(name)
+    -- The game only gives the first four letters of a level's name.
+    PsyLauncherVisit(name, strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4))
   end
 end

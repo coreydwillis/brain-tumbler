@@ -2,7 +2,7 @@ This version keeps co-op players together through the story, plays leftover leve
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-**2.0.3 and older can't join these multiplayer games**, and this version can't join theirs. Everyone in a game should use the same version.
+**Older versions can't join these multiplayer games**, 2.1.3 included, and this version can't join theirs. Everyone in a game should use the same version.
 
 This is a test version, and most of it hasn't been tried in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
 
@@ -15,14 +15,24 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **New installs** with no saved game now open the multiplayer menu. Before, the game went straight into its opening.
 - **Mac menus.** Keyboard, mouse and controller work in the multiplayer menu without extra permissions.
 - **Campers keep to their own paths.** In co-op, campers and other story characters no longer turn away and follow another player.
+- **Room after a cutscene.** Co-op players no longer end up inside each other after a scene, a level change or a respawn. Each one gets their own place beside the others, checked for walls, ledges and water. `/tp`, `/bring` and the Team Checkpoint do the same.
 - **Green rings** no longer stay under other players.
+- **Names over players**, pings and portal labels were drawn too far right and down on any screen larger than 640x480. They should now be where they belong.
 - **Party Playlist.** Turning it on in Hangout starts the first mode once 2 players are there. In a playlist, a team has 10 minutes to beat a boss. In Co-op, the playlist waits for `/nextmode`.
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
+- **Dropping out.** If your connection drops, you get back into a locked or full room for 5 minutes, with your wins and score. The countdown shows the time really left and who is hosting now.
+- **Story progress.** Every change reaches everyone, once. Joining late no longer announces every old goal.
+- **Steady timers.** Being downed, healing and boss effects last as long at any frame rate. Hosting on Windows keeps going while the game draws nothing, such as during a long load.
+- **Unlisted rooms** (**Friends I Invite**) get longer codes that nobody can guess.
+- **Game modes.** Someone who joins a Freeze Tag round shares the win only after half of it. Progress bars follow the host's round times. Boss Rush says when a run was lost.
+- **Mods.** One that gets stuck is stopped, and turned off after 3 times. Guests' games can set only their own values, so mods that let them set more need `psy_allow_guest_value`.
 
 ### Launcher
 
 - **Leftover levels.** **Settings > Cut Content** converts 11 test levels and early maps from your own US PS2 disc image and starts them. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/cut-content.html).
-- **Museum.** A new door on the single player start menu, or **Settings > Cut Content > Visit**, opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
+- **Original Meat Circus.** **Settings > Gameplay** and the host's rules can undo most of what the 2011 update made easier in Meat Circus. Off at first. [What changes](https://coreydwillis.github.io/brain-tumbler/docs/how-it-works.html#gameplay-options).
+- **Museum.** **Settings > Cut Content > Visit** opens a room in the game about how Psychonauts changed between its early builds, Xbox, PS2 and PC. [How it works](https://coreydwillis.github.io/brain-tumbler/docs/museum.html).
+- **Closing the game on Windows** after multiplayer no longer ends in a hidden crash.
 - **GOG on Windows.** The game no longer fails to start with an error about administrator rights.
 - **Saves on Windows.** **Journal > Save** in a leftover level no longer erases the slot you pick, as it did in 2.1.1 to 2.1.3.
 - **Game preferences.** Brain Tumbler no longer changes the game's `savegameprefs.ini`. On Windows, starting multiplayer no longer repeats sections in a profile's settings.
@@ -30,6 +40,8 @@ This is a test version, and most of it hasn't been tried in the real game yet. S
 - **Shorter Settings menu.**
 - **Settings on Windows.** Notes and descriptions are no longer cut off or covered by buttons, at any window size or display scaling. The gaps between settings are even.
 - **Linux updates.** **Update Now** installs the new version and offers **Restart Now**, with no Terminal. Bazaar and other app stores can update it too.
+- **Leaving a PS2 level.** Quitting a leftover level or the museum from the pause menu goes to the normal main menu, with saving on again. Before, it started the level again.
+- **Museum talks and secrets.** Each stand is one conversation with several pages, and more is hidden up on the beams.
 - **Windows updates** remove files the new version no longer has.
 - **Recomp on Linux and Mac.** The newer engine has sound: music, voices and effects, without reverb. It adds controllers and rumble, prepares shaders in the background, and follows your fullscreen, VSync and texture settings.
 
@@ -76,15 +88,19 @@ GitHub's machines test the rest without the game. They install and open the app,
 No test in the real game has been recorded for these:
 
 - A co-op story with two players: following the host, puzzles, bosses, saving and the ending
+- Co-op players spreading out after a cutscene
 - My Character in Cutscenes, and other players without the green rings
 - Opening multiplayer on a new install, and the Mac menu fix
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam
+- Original Meat Circus, alone or with other players
 - Controllers, rumble and graphics settings with Recomp
 - Recomp's sound on a Mac, or from an installed Linux package
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
+- Quitting a leftover level or the museum to the main menu, the museum's talks, and what's hidden on its beams
 - The Party Playlist with real players
+- The new place for names, pings and portal labels
 - Several computers behind one internet connection in the same room
 
 If something goes wrong, [open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose).

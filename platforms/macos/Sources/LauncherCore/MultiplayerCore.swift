@@ -181,6 +181,7 @@ public struct CoopLaunchConfig: Sendable {
     public var regenerateHealth = false
     public var unlimitedLives = false
     public var unlimitedAmmo = false
+    public var originalMeatCircus = false
     public var fixKnownBugs = true
     public var enemiesAttack: Bool
     public var attackPassiveAnimals: Bool
@@ -700,14 +701,6 @@ public enum NetworkUtils {
         public var hostFingerprint: String = ""
     }
 
-    private static let roomCodePrefixes = ["CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT"]
-
-    public static func generateRoomCode() -> String {
-        let prefix = roomCodePrefixes.randomElement() ?? "CAMP"
-        let num = Int.random(in: 100...999)
-        return "\(prefix)-\(num)"
-    }
-
     public static func isValidHost(_ host: String) -> Bool {
         guard !host.isEmpty, host.count <= 253 else { return false }
         if host.allSatisfy(\.isNumber) { return false }
@@ -891,7 +884,7 @@ public enum NetworkUtils {
 
     // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
     public static let psyNetGame = "psychonauts"
-    public static let protocolVersion = 4
+    public static let protocolVersion = 5
 
     public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
         guard isValidHost(relayHost), relayPort > 0 else {
@@ -1484,6 +1477,7 @@ public enum GameLauncher {
         env["BRAIN_TUMBLER_REGENERATE_HEALTH"] = config.regenerateHealth ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_LIVES"] = config.unlimitedLives ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_AMMO"] = config.unlimitedAmmo ? "1" : "0"
+        env["BRAIN_TUMBLER_ORIGINAL_MEAT_CIRCUS"] = config.originalMeatCircus ? "1" : "0"
         env["BRAIN_TUMBLER_FIX_KNOWN_BUGS"] = config.fixKnownBugs ? "1" : "0"
         // The game treats these as the player's choice when they're set, and otherwise uses the mode's
         // defaults (Free-Roam is peaceful). So only pass the ones that differ from normal.

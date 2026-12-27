@@ -87,6 +87,12 @@ For each occupied level, the lowest-numbered connected player in that level beco
 
 The Area Host's game also shares out the attention of enemies and bosses, so they go for every player and not only for Raz. Campers and other story characters are left out of that: they keep their own paths and targets.
 
+### Places after a scene
+
+Each player's own game plays the scenes, and at the end it puts Raz on the same spot for everyone. So does a level when it loads. Players then find their own places without sending anything: every game goes through the same list of places beside that spot, in the same order, and keeps those that are safe. The first guest takes the first, the second guest the second, and so on. The host stays on the spot.
+
+A place is safe when the floor leads there without a gap or a step, it isn't at an edge, no wall or object is between, and it isn't on something that can move. Scripts can't ask the game what is water, so a level floor that's lower than the spot is left out too. Scripts can't list the places that start something in the story either. The nearest places are to the sides, and none are behind the spot, where the exit of a level often is.
+
 ### Shared progression
 
 Even when players are in different minds, progression is merged across the whole lobby through `SavedProgression` deltas. This includes:
@@ -126,7 +132,7 @@ An online game starts on the encrypted relay, so it works at once. It stays ther
 ### Security
 
 - Online game traffic is encrypted between players, so the relay can't read it. LAN and direct IP games aren't encrypted.
-- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `brain-tumbler.ini`.
+- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `brain-tumbler.ini`, and what is sent is different for each join.
 - The server limits requests and repeated password attempts.
 - The [name filter](../moderation/blocked-names.txt) checks player and server names locally.
 

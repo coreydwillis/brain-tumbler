@@ -130,8 +130,48 @@ std::optional<SyncValue> read_sync_value(lua_State* L, int idx) {
     return std::monostate{};
 }
 
+// A mod can catch this error with pcall, so from then on every instruction raises it again
+// until the call is back in the game. Mods have no coroutines, which would each get a limit of their own.
 void instruction_limit_hook(lua_State* L, lua_Debug* /*ar*/) {
+    if (auto* host = get_host(L)) host->budget_hit_ = true;
+    lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, 1);
     luaL_error(L, "mod execution aborted: instruction budget exceeded");
+}
+
+// Lua runs __gc functions with the instruction limit off, so mods can't have any.
+int l_setmetatable(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    if (!lua_isnoneornil(L, 2)) {
+        luaL_checktype(L, 2, LUA_TTABLE);
+        lua_pushliteral(L, "__gc");
+        if (lua_rawget(L, 2) != LUA_TNIL) return luaL_error(L, "__gc isn't available to mods");
+        lua_pop(L, 1);
+    }
+    lua_settop(L, 2);
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    lua_call(L, 2, 1);
+    return 1;
+}
+
+// Lua calls an xpcall handler before it leaves the limit's own hook, where nothing would stop it.
+// This one calls it afterwards.
+int l_xpcall(lua_State* L) {
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int args = lua_gettop(L) - 2;
+    lua_pushvalue(L, 1);
+    lua_insert(L, 3);
+    if (lua_pcall(L, args, LUA_MULTRET, 0) == LUA_OK) {
+        lua_pushboolean(L, 1);
+        lua_insert(L, 3);
+        return lua_gettop(L) - 2;
+    }
+    lua_pushboolean(L, 0);
+    lua_insert(L, 3);
+    lua_pushvalue(L, 2);
+    lua_insert(L, 4);
+    lua_pcall(L, 1, 1, 0);   // if the handler fails too, xpcall gives its error
+    return 2;
 }
 
 // Roles belong to the built-in mode while one of its rounds is on.
@@ -225,9 +265,8 @@ int l_player_sync_entry_newindex(lua_State* L) {
         if (idx != host->active_net_->local_global_index()) {
             return 0;
         }
-        if (k == "isSeeker" || k == "isCaught" || k == "score" ||
-            k == "wins" || k == "tags" || k == "items" ||
-            k == "checkpoint" || k == "streak" || k == "isDowned") {
+        if (!host->active_net_->guest_may_set(k)) {
+            host->last_error_ = "[" + k + "] can only be set by the host. A mod can call psy_allow_guest_value for its own values.";
             return 0;
         }
     }
@@ -792,6 +831,14 @@ int l_psy_set_mode_text(lua_State* L) {
     return 0;
 }
 
+// On the host this lets guests' games set the value. On a guest it lets the mod itself set it.
+int l_psy_allow_guest_value(lua_State* L) {
+    auto* host = get_host(L);
+    const std::string key = sanitize_text(luaL_checkstring(L, 1), 64);
+    lua_pushboolean(L, host && host->active_net_ && host->active_net_->allow_guest_value(key));
+    return 1;
+}
+
 int l_psy_end_round(lua_State* L) {
     auto* host = get_host(L);
     if (!host || !host->active_net_ || !host->gamemode_ || !host->gamemode_->custom_round_running(*host->active_net_)) return 0;
@@ -887,6 +934,7 @@ void LuaModHost::initialize() {
         return;
     }
     mod_memory_ = {};
+    budget_hits_.clear();
     lua_State* L = lua_newstate(limited_alloc, &mod_memory_);
     if (!L) {
         last_error_ = "Failed to allocate Lua 5.4 state";
@@ -912,12 +960,19 @@ void LuaModHost::initialize() {
         lua_setglobal(L, banned);
     }
 
+    lua_getglobal(L, "setmetatable");
+    lua_pushcclosure(L, l_setmetatable, 1);
+    lua_setglobal(L, "setmetatable");
+    lua_register(L, "xpcall", l_xpcall);
+
     // Store C++ host pointer in Lua registry
     lua_pushlightuserdata(L, this);
     lua_setfield(L, LUA_REGISTRYINDEX, kHostRegistryKey);
 
     // Register gGlobalSyncTable userdata + metatable
     luaL_newmetatable(L, kGlobalSyncMt);
+    lua_pushboolean(L, 0);
+    lua_setfield(L, -2, "__metatable");   // mods can't change it
     lua_pushcfunction(L, l_global_sync_index);
     lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, l_global_sync_newindex);
@@ -929,6 +984,8 @@ void LuaModHost::initialize() {
 
     // Register gPlayerSyncTable[0..15]
     luaL_newmetatable(L, kPlayerSyncMt);
+    lua_pushboolean(L, 0);
+    lua_setfield(L, -2, "__metatable");   // mods can't change it
     lua_pushcfunction(L, l_player_sync_entry_index);
     lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, l_player_sync_entry_newindex);
@@ -936,6 +993,8 @@ void LuaModHost::initialize() {
     lua_pop(L, 1);
 
     luaL_newmetatable(L, kPlayerSyncTblMt);
+    lua_pushboolean(L, 0);
+    lua_setfield(L, -2, "__metatable");   // mods can't change it
     lua_pushcfunction(L, l_player_sync_root_index);
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
@@ -945,11 +1004,15 @@ void LuaModHost::initialize() {
 
     // Register gNetworkPlayers[0..15]
     luaL_newmetatable(L, kNetPlayerMt);
+    lua_pushboolean(L, 0);
+    lua_setfield(L, -2, "__metatable");   // mods can't change it
     lua_pushcfunction(L, l_net_player_entry_index);
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
 
     luaL_newmetatable(L, kNetPlayersMt);
+    lua_pushboolean(L, 0);
+    lua_setfield(L, -2, "__metatable");   // mods can't change it
     lua_pushcfunction(L, l_net_players_root_index);
     lua_setfield(L, -2, "__index");
     lua_pop(L, 1);
@@ -1007,6 +1070,7 @@ void LuaModHost::initialize() {
     lua_register(L, "psy_add_score", l_psy_add_score);
     lua_register(L, "psy_set_role", l_psy_set_role);
     lua_register(L, "psy_set_mode_text", l_psy_set_mode_text);
+    lua_register(L, "psy_allow_guest_value", l_psy_allow_guest_value);
     lua_register(L, "psy_end_round", l_psy_end_round);
     lua_register(L, "psy_time_left", l_psy_time_left);
     lua_register(L, "psy_in_round", l_psy_in_round);
@@ -1275,10 +1339,15 @@ std::size_t LuaModHost::reload_mods(CoopNetworkManager* net, EngineAdapter* adap
     const std::filesystem::path saved_dir = mods_dir_;
     shutdown();
     initialize();
+    if (net) net->clear_allowed_guest_values();
     if (saved_dir.empty()) {
         return 0;
     }
     return load_mods_from_directory(saved_dir, net, adapter);
+}
+
+bool LuaModHost::turned_off(const std::string& mod_id) const {
+    return std::count(budget_hits_.begin(), budget_hits_.end(), mod_id) >= kMaxBudgetHits;
 }
 
 bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, std::string context, bool* out_bool) {
@@ -1287,11 +1356,16 @@ bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, std::string context, boo
         if (L && nargs > 0) lua_pop(L, nargs);
         return false;
     }
+    if (turned_off(context)) {
+        lua_pop(L, nargs);
+        return false;
+    }
     // Push function underneath the nargs already on stack
     lua_rawgeti(L, LUA_REGISTRYINDEX, lua_ref);
     if (nargs > 0) {
         lua_insert(L, -(nargs + 1));
     }
+    budget_hit_ = false;
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
     const int nresults = out_bool ? 1 : 0;
     mod_memory_.limited = true;
@@ -1303,8 +1377,22 @@ bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, std::string context, boo
         const char* err = lua_tostring(L, -1);
         last_error_ = "[" + context + "] " + (err ? err : "Lua error");
         lua_pop(L, 1);
-        return false;
     }
+    if (budget_hit_) {
+        budget_hits_.push_back(context);
+        if (turned_off(context)) {
+            const auto mod = std::find_if(mods_.begin(), mods_.end(), [&](const LuaModInfo& m) { return m.id == context; });
+            std::string name = context;
+            if (mod != mods_.end()) {
+                name = mod->name;
+                mod->loaded = false;
+                mod->error = "Turned off because it kept taking too long";
+            }
+            last_error_ = "[" + context + "] turned off because it kept taking too long";
+            if (active_adapter_) active_adapter_->show_hud_message("[multiplayer] The mod " + name + " was turned off because it kept taking too long.");
+        }
+    }
+    if (rc != LUA_OK) return false;
     if (out_bool) {
         *out_bool = lua_toboolean(L, -1) != 0;
         lua_pop(L, 1);

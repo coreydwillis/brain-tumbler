@@ -1,7 +1,9 @@
 /*
- * Keeps leftover levels and the museum from changing the player's saves on Windows, as ../shared/psysaves.h does
+ * Keeps a leftover level from changing the player's saves on Windows, as ../shared/psysaves.h does
  * on Linux and macOS. While one runs, anything the game writes to a save or profile goes to NUL, and
  * those files can't be removed or renamed. Reading them still works.
+ *
+ * psysaves_allow ends that when the player goes back to the start menu.
  *
  * The game's own functions run as usual. Only its imports of the file functions are replaced.
  */
@@ -26,13 +28,7 @@ static psysaves_fopen_fn psysaves_next_fopen;
 static psysaves_freopen_fn psysaves_next_freopen;
 static psysaves_remove_fn psysaves_next_remove;
 static psysaves_rename_fn psysaves_next_rename;
-
-/* Off until psysaves_switch turns it on. The replaced functions then only pass calls on. */
 static volatile LONG psysaves_blocked = 0;
-
-static void psysaves_switch(int blocked) {
-    InterlockedExchange(&psysaves_blocked, blocked ? 1 : 0);
-}
 
 static bool psysaves_contains(const char *text, const char *lowercase) {
     size_t n = strlen(lowercase);
@@ -169,14 +165,15 @@ static bool psysaves_find(HMODULE game) {
     return true;
 }
 
-/* Puts the replacements in place, with saving still on. When it returns false, nothing was changed. */
-static bool psysaves_install(HMODULE game) {
+/* Turns saving off, until psysaves_allow. When it returns false, nothing was changed. */
+static bool psysaves_block(HMODULE game) {
     const size_t count = sizeof(psysaves_hooks) / sizeof(psysaves_hooks[0]);
     DWORD old[count];
     if (!psysaves_find(game)) return false;
     size_t ready = 0;
     while (ready < count && VirtualProtect(psysaves_hooks[ready].slot, sizeof(void *), PAGE_READWRITE, &old[ready])) ready++;
     if (ready == count) {
+        InterlockedExchange(&psysaves_blocked, 1);
         for (PsySavesHook &hook : psysaves_hooks) {
             *hook.next = *hook.slot;
             *hook.slot = hook.replacement;
@@ -190,11 +187,10 @@ static bool psysaves_install(HMODULE game) {
     return ready == count;
 }
 
-/* Turns saving off for the rest of this run, or changes nothing and returns false. */
-static bool psysaves_block(HMODULE game) {
-    if (!psysaves_install(game)) return false;
-    psysaves_switch(1);
-    return true;
+/* The player is back in the start menu, so the game may save again. The replacements stay, and pass
+ * everything on. */
+static void psysaves_allow() {
+    InterlockedExchange(&psysaves_blocked, 0);
 }
 
 #endif

@@ -10,7 +10,7 @@ What Brain Tumbler relies on inside the game: its scripting engine, model rules,
 
 Psychonauts embeds a customized **Lua 4.0** interpreter (`lua_Number = float`):
 
-- **Type constants (`lua_type`):** `LUA_TNIL = 0`, `LUA_TUSERDATA = 1`, `LUA_TNUMBER = 2`, `LUA_TSTRING = 3`, `LUA_TTABLE = 4`, `LUA_TFUNCTION = 5`. (Lua 5.x constants `3`/`4` will silently fail type checks.)
+- **Type constants (`lua_type`):** `LUA_TUSERDATA = 0`, `LUA_TNIL = 1`, `LUA_TNUMBER = 2`, `LUA_TSTRING = 3`, `LUA_TTABLE = 4`, `LUA_TFUNCTION = 5`. (Lua 5.x constants `3`/`4` will silently fail type checks.)
 - **Language constraints:** No `#` length operator, no `string.find` module table (use `while` loops and global `strfind` if needed, or normalize strings in C++).
 - **Script packfiles:**
   - `WorkResource/Scripts/packfile/common.lpf` holds 32 core compiled Lua 4.0 chunks (`\x1bLua@`), including `ScriptBase`, `Actor`, `Dart`, `global.GlobalClass`, `global.otherentities.RankPowerManager`, `global.otherentities.GoalManager`, `global.props.Geometry`, `PsiBlast`, `TKClaw`, and `scripts/dbgcommands.lua`.
@@ -55,10 +55,12 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | `EnableAuras` / `SetEntityAuraColor` | `(0\|1)` / `(ent, r, g, b, a)` | Highlights Seekers & IT players with a red psychic aura in Hide & Seek and Tag |
 | `PausePlayerControls` | `(0\|1 [, arg2])` | Stops the player from moving during chat, menus, the emote wheel and some modes. See [Control Pause](#5-control-pause-and-input) |
 | `ControlsArePaused` | `() -> 1\|0` | Tells whether the game or Brain Tumbler has paused the player |
+| `CheckForCollision` | `(x1, y1, z1, x2, y2, z2 [, flags, radius, ignored entity]) -> hit, x, y, z, normal x, y, z, entity` | Finds floors and walls. `hit` is `1` or `0`. Flag `8` leaves out characters |
+| `GetControlHandler` | `() -> number` | `0` while Raz is on foot. Ladders, the levitation ball and others have their own numbers |
 | `CollectiblePickedUp` | `(entity)` | Native engine hook that updates `saved.<LEVEL>.Collectibles` / `GIOCollectibles` & figment textures; wrapped in Lua for real-time co-op collectible sync |
 | `EnablePower` / `IsPowerEnabled` | `(0..7, bQuiet)` / `(0..7)` | Reads and quietly enables the 8 PSI powers (`8` = `kPOWER_ALL`) |
 | `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |
-| `DrawText` | `(x, y, z, text, scale)` | Floating 3D nametags above remote players |
+| `DrawText` | `(x, y, z, text, scale)` | Floating labels above players and portals. It works out the place in pixels but draws on a 640x480 screen, so use `__psycoop_draw_text`, which corrects for that |
 
 ---
 

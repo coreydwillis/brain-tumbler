@@ -194,6 +194,31 @@ static const char CHANGE[] =
     "expect(count('changing global.enemies.Bear') == 2, 'the other app hears about changes')\n"
     "PsyLauncherTweaks = ',fix_all,' PsyLauncherRun() expect(mindBoyd.tDefaultResponse.HedgeTrimmers, 'every fix')\n";
 
+static const char MEAT_BEFORE[] =
+    "function GetCurrentLevelName() return 'mctc' end\n"
+    "function throw(speed) local k = Knife() k.velocity = speed or k.velocity return k end\n"
+    "function Knife(Ob) return {Type = 'global.enemies.Knife', velocity = 2500, damageModifiers = 'soft'} end\n"
+    "held = Knife() tinsert(ents, held)\n"
+    "oly = add('mc.characters.KidCoach', {DEFAULT_MAX_HP = 60, MAX_HP = 60, hp = 30})\n"
+    "later = add('mc.characters.KidCoach', {DEFAULT_MAX_HP = 60, MAX_HP = 28, hp = 28})\n"
+    "function burn(self, who) if strfind(self.Name, 'FieryEmbrace') then return 'soft' end return 'hard' end\n"
+    "flames = add('global.props.DamageTriggerVolume', {Name = 'FieryEmbrace3', damage = burn})\n"
+    "other = add('global.props.DamageTriggerVolume', {Name = 'Spikes', damage = burn})\n"
+    "dad = add('mc.characters.EvilDad', {tPhase2Attacks = {{1}, {}, {3}}})\n";
+
+static const char MEAT[] =
+    "expect(oly.MAX_HP == 20 and oly.hp == 10 and oly.DEFAULT_MAX_HP == 20, 'Oly starts with 20 health')\n"
+    "expect(later.MAX_HP == 28 and later.hp == 28, 'his health later on is unchanged')\n"
+    "expect(held.velocity == 4000 and held.damageModifiers == '', 'a knife that is there')\n"
+    "local new = throw() expect(new.velocity == 4000 and new.damageModifiers == '', 'a new knife')\n"
+    "fast = throw(8000) tinsert(ents, fast) PsyLauncherRun() expect(fast.velocity == 8000, 'the Tunnel of Love is unchanged')\n"
+    "expect(flames:damage(raz) == 'hard' and flames.Name == 'FieryEmbrace3' and other.damage == burn, 'fire knocks Raz back')\n"
+    "expect(getn(dad.tPhase2Attacks[2]) == 1 and dad.tPhase2Attacks[2][1].xOrEnt == raz and dad.tPhase2Attacks[1][1] == 1, 'the second attack')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun()\n"
+    "expect(oly.MAX_HP == 60 and oly.hp == 30 and oly.DEFAULT_MAX_HP == 60, 'Oly is put back')\n"
+    "expect(held.velocity == 2500 and held.damageModifiers == 'soft' and throw().velocity == 2500 and fast.velocity == 8000, 'knives are put back')\n"
+    "expect(flames:damage(raz) == 'soft' and getn(dad.tPhase2Attacks[2]) == 0, 'fire and attacks are put back')\n";
+
 static const char MULTIPLAYER_CHECK[] =
     "expect(raz.stats.dartLives == 2 and getn(log) == 0 and not scans, 'multiplayer is left alone')\n";
 
@@ -206,7 +231,8 @@ static void must(lua_State *L, const char *code) {
     }
 }
 
-static void scenario(const char *name, const char *tweaks, const char *before, const char *check) {
+/* Up to two pieces of Lua run in the game's stand-in before the first tick. */
+static void run(const char *name, const char *first, const char *second, const char *check) {
     static const PsyLua api = {
         (int (*)(void *))lua_gettop, (void (*)(void *, int))lua_settop,
         (void (*)(void *, const char *))lua_getglobal, (int (*)(void *, int))lua_type,
@@ -218,14 +244,14 @@ static void scenario(const char *name, const char *tweaks, const char *before, c
     lua_baselibopen(L);
     lua_strlibopen(L);
     lua_mathlibopen(L);
-    psytweaks_configure(tweaks);
     top = lua_gettop(L);
     if (psytweaks_run(&api, L) != 0) {
         g_failures++;
         printf("FAILED: ran before the game was ready\n");
     }
     must(L, WORLD);
-    if (before) must(L, before);
+    if (first) must(L, first);
+    if (second) must(L, second);
     for (i = 0; i < 3; i++) {
         if (psytweaks_run(&api, L) != 1) {
             g_failures++;
@@ -233,6 +259,11 @@ static void scenario(const char *name, const char *tweaks, const char *before, c
         }
     }
     must(L, check);
+    /* The library looks at the script again after a tick */
+    if (psytweaks_enabled() && psytweaks_run(&api, L) != 1) {
+        g_failures++;
+        printf("FAILED: last tick\n");
+    }
     if (lua_gettop(L) != top) {
         g_failures++;
         printf("FAILED: Lua stack changed\n");
@@ -242,68 +273,103 @@ static void scenario(const char *name, const char *tweaks, const char *before, c
     lua_close(L);
 }
 
+static void scenario_with(const char *name, const char *tweaks, const char *before, const char *more, const char *check) {
+    psytweaks_configure(tweaks);
+    run(name, before, more, check);
+}
+
+static void scenario(const char *name, const char *tweaks, const char *before, const char *check) {
+    scenario_with(name, tweaks, before, NULL, check);
+}
+
+/* The next level in the same run of the game: Lua starts over, and the library doesn't. */
+static void scenario_next(const char *name, const char *before, const char *more, const char *check) {
+    run(name, before, more, check);
+}
+
+static int g_allowed = 0, g_started = 0;
+
+static void level_changed(const char *what, int saving) {
+    g_allowed += saving;
+    g_started += strcmp(what, "the level started") == 0;
+}
+
+/* Starts the game over, with saving off for a visit. */
+static void visit(void) {
+    g_psy_saves_blocked = 1;
+    g_psy_level_reached = 0;
+    g_psy_level_changed = level_changed;
+    g_allowed = g_started = 0;
+}
+
+/* Whether saving is still off, how often it was turned on, which options are left, and whether the level started */
+static void expect_visit(const char *name, int blocked, int times, const char *tweaks, int started) {
+    if (g_psy_saves_blocked != blocked || g_allowed != times || g_started != started || strcmp(g_psy_tweaks, tweaks) != 0) {
+        g_failures++;
+        printf("FAILED: after %s: blocked %d, allowed %d, tweaks %s, started %d\n", name, g_psy_saves_blocked, g_allowed,
+               g_psy_tweaks, g_started);
+    }
+}
+
 static const char CUT_BEFORE[] =
     "level = 'STMU' function GetCurrentLevelName() return level end\n"
     "function LoadNewLevel(name) note('load ' .. name) end\n"
-    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n";
+    "function ReturnToStartMenu() note('to menu') end\n"
+    "function Global.prepareNewGame(self) self.saved = {} raz.stats.dartLives = 2 note('new game') end\n"
+    "function ticks(n) for i = 1, n do PsyLauncherTick() end end\n";
 
-#define MUSEUM_GAME \
-    "level = 'STMU' function GetCurrentLevelName() return level end\n" \
-    "function LoadNewLevel(name) note('load ' .. name) end\n" \
-    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n" \
-    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n" \
-    "function raz.getPosition(self) return 10, 20, 30 end\n" \
-    "stands = {} labels = 0 function DisplayText3() labels = labels + 1 end function AddTutorialBox(text) panel = text end\n" \
-    "function SpawnScript(kind, name, vars) local e = {Name = name, setOrientation = function() end}\n" \
-    "  e.setPosition = function(self, x, y, z) self.x = x end stands[name] = e return e end\n" \
-    "function DeletePrintMessages() note('messages gone') end\n" \
-    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n" \
-    "function gone(self) inShop[self.Name] = nil end\n" \
-    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n" \
-    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n" \
+/* The game's speech bubble: a line stays until Jump is pressed, and a new one is ignored while one is up.
+ * The lodge has a roof at 900 and beams at 400 to 440: two along x, one along z. A shelf at the same height has
+ * another right over it, one board is higher than the beams, and one is behind the wall. */
+static const char MUSEUM_BEFORE[] =
+    "level = 'STMU' function GetCurrentLevelName() return level end\n"
+    "function LoadNewLevel(name) note('load ' .. name) end\n"
+    "function ReturnToStartMenu() note('to menu') end\n"
+    "function Global.prepareNewGame(self) self.saved = {} note('new game') end\n"
+    "function Global.save(self, key, value, group) note(key .. ' ' .. value .. ' ' .. group) end\n"
+    "function ticks(n) for i = 1, n do PsyLauncherTick() end end\n"
+    "px, py, pz = 10, 20, 30 function raz.getPosition(self) return px, py, pz end\n"
+    "stands = {} made = 0 labels = 0 function DisplayText3() labels = labels + 1 end\n"
+    "bubble = nil bubbles = 0 away = 0\n"
+    "function sayLine(self, text) if not bubble then bubble = text speaker = self bubbles = bubbles + 1 end end\n"
+    "function RemoveSayline() bubble = nil end function IsSaylineDone(self) if bubble and speaker == self then return 0 end return 1 end\n"
+    "function GetPlayerDist() return away end\n"
+    "function setState(self, name) if name then talks = talks or {} talks[self] = name else self.ended = 1 end end\n"
+    "function SpawnScript(kind, name, vars) local e = {Name = name, vars = vars, sayLine = sayLine, setState = setState}\n"
+    "  e.setOrientation = function(self, x, y, z) self.facing = y end\n"
+    "  e.setPosition = function(self, x, y, z) self.x = x self.y = y self.z = z end stands[name] = e made = made + 1 return e end\n"
+    "function DeletePrintMessages() note('messages gone') end\n"
+    "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n"
+    "function gone(self) inShop[self.Name] = nil end\n"
+    "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n"
+    "inShop.CALItoCAMA1 = {disable = function() note('exit off') end, setState = function() end}\n"
     "function arrive(name) level = name PsyMuseumBuilt = nil PsyMuseumTicks = nil PsyLauncherTick() end\n"
+    "boxes = {{5000, 8300, -20, 0, -9200, -6000}, {5000, 8300, 900, 920, -9200, -6000},\n"
+    "  {5000, 8200, 400, 440, -8745, -8675}, {5000, 8200, 400, 440, -6830, -6770}, {6575, 6633, 400, 440, -9200, -6000},\n"
+    "  {5000, 5200, 400, 440, -7600, -7200}, {5000, 5200, 570, 610, -7600, -7200}, {5600, 5800, 640, 680, -8000, -7800},\n"
+    "  {8200, 8220, -20, 920, -9200, -6000}, {8240, 8300, 400, 440, -9200, -6000}}\n"
+    "function CheckForCollision(x1, y1, z1, x2, y2, z2) local best, ny\n"
+    "  for i = 1, getn(boxes) do local b = boxes[i]\n"
+    "    if x1 == x2 and z1 == z2 then\n"
+    "      if x1 >= b[1] and x1 <= b[2] and z1 >= b[5] and z1 <= b[6] then\n"
+    "        if y2 > y1 and b[3] >= y1 and b[3] <= y2 and (not best or b[3] < best) then best, ny = b[3], -1 end\n"
+    "        if y2 < y1 and b[4] <= y1 and b[4] >= y2 and (not best or b[4] > best) then best, ny = b[4], 1 end end\n"
+    "    elseif y1 >= b[3] and y1 <= b[4] and crosses(b, x1, z1, x2, z2) then return 1, 0, y1, 0, 1, 0, 0 end end\n"
+    "  if best then return 1, x1, best, z1, 0, ny, 0 end return 0, 0, 0, 0, 0, 0, 0 end\n"
+    "function crosses(b, x1, z1, x2, z2) local from, to = 0, 1\n"
+    "  for i, side in {{x1, x2 - x1, b[1], b[2]}, {z1, z2 - z1, b[5], b[6]}} do local at, d = side[1], side[2]\n"
+    "    if d == 0 then if at < side[3] or at > side[4] then return end\n"
+    "    else local p, q = (side[3] - at) / d, (side[4] - at) / d from = max(from, min(p, q)) to = min(to, max(p, q)) end end\n"
+    "  return from <= to end\n";
 
-/* The start menu, with the game's four doors. Each visit has a new level script. */
-#define DOOR_GAME MUSEUM_GAME \
-    "function openfile() end PHYSICS_COLLIDEE = 1 function SetPhysicsFlag() end\n" \
-    "function menu() Global.levelScript = {bDiableTriggers = 1, DoorClosedIdleAnim = {1, 2, 3, 4}, DoorOpenAnim = {1, 2, 3, 4},\n" \
-    "  DoorCrackedAnim = {1, 2, 3, 4}, DoorCrackedIdleAnim = {1, 2, 3, 4}, DoorLight = {1, 2, 3, 4}, Doors = {},\n" \
-    "  onItemSelected = function(self) picked = self.currentDoor end, setState = function(self, name) self.state = name end} end\n" \
-    "menu() doors = 0 addStand = SpawnScript function SetBaseTexture() end\n" \
-    "function SpawnScript(kind, name, vars) local e = addStand(kind, name, vars)\n" \
-    "  if name == 'PsyMuseumMenuDoor' then doors = doors + 1 e.setState = function(self, state) self.state = state end end return e end\n"
-
-static const char MUSEUM_BEFORE[] = MUSEUM_GAME;
-static const char DOOR_BEFORE[] = DOOR_GAME;
-static const char DOOR_BEFORE_MULTIPLAYER[] = DOOR_GAME "__psycoop_helpers_loaded = 1\n";
-static const char DOOR_ENTER[] = DOOR_GAME "PsyMuseumEntering = 1\n";
-
-
-static int g_switches = 0;
-static void switch_saves(int blocked) { g_switches++; (void)blocked; }
-
-/* The museum from the start menu's door. The scenario's three runs come before the check, which goes on by hand,
- * with the library's part of each run in tick(). */
-static const char DOOR_CHECK[] =
-    "function tick() PsyLauncherTick() PsyLauncherSavesBlocked = PsyMuseumBlockSaves end\n"
-    "function arrive(name) level = name if name == 'STMU' then menu() end tick() end\n"
-    "expect(doors == 1 and getn(log) == 0 and not PsyLauncherSavesBlocked, 'the menu has its door, and saving works')\n"
-    "local ls = Global.levelScript expect(ls.Doors[5] and stands.PsyMuseumMenuDoor.state == 'PsyMuseumWatch', 'the door waits for Raz')\n"
-    "for i = 1, 4 do ls.currentDoor = i ls:onItemSelected() expect(picked == i and not ls.state, 'the game has its own doors') end\n"
-    "ls.currentDoor = 5 ls:onItemSelected() expect(picked == 4 and ls.state == 'PsyMuseumEnter', 'the museum has its own')\n"
-    "PsyMuseumEntering = 1 tick() expect(PsyLauncherSavesBlocked and count('load CALI') == 0, 'saving goes off first')\n"
-    "tick() expect(count('load CALI') == 1 and Global.saved.Global.PsyMuseum, 'then the museum loads')\n"
-    "arrive('CALI') expect(labels == 6 and PsyLauncherSavesBlocked and not PsyMuseumEntering, 'the museum is there')\n"
-    "stands.PsyMuseumDoor:onItem('') expect(strfind(panel, 'disc image'), 'its door is closed without the PS2 levels')\n"
-    "level = '' PsyMuseumBlockSaves = nil tick() expect(not PsyMuseumEntering and PsyLauncherSavesBlocked, 'nothing happens between levels')\n"
-    "arrive('STMU') expect(not PsyLauncherSavesBlocked and not Global.saved.Global.PsyMuseum, 'saving works at the menu again')\n"
-    "tick() tick() expect(doors == 2 and count('load CALI') == 1, 'the menu stays, with one door')\n"
-    "PsyMuseumEntering = 1 tick() tick() tick() tick() tick() tick() arrive('CALI')\n"
-    "expect(labels == 12 and PsyLauncherSavesBlocked, 'it can be visited again')\n"
-    "Global.saved = {Global = {}} level = 'CALI' inShop.Ford = {Name = 'Ford', killSelf = gone} tick()\n"
-    "expect(not PsyLauncherSavesBlocked and inShop.Ford, 'a story loaded from the journal saves, and keeps its lodge')\n"
-    "function openfile() return 1 end function closefile() end Global.saved.Global.PsyMuseum = 1\n"
-    "arrive('ACTI') expect(stands.PsyMuseumReturn and PsyLauncherSavesBlocked, 'ActionLand is part of it')\n";
+/* Lua 4.0's coroutines are the game's own, so a talk runs here from start to end, and Yield plays the player. */
+static const char TALK[] =
+    "function Yield() steps = (steps or 0) + 1 expect(steps < 500, 'a talk ends') if steps >= 500 then PsyMuseumTalking = nil bubble = nil end\n"
+    "  if bubble then if seen[getn(seen)] ~= bubble then tinsert(seen, bubble) tinsert(hints, speaker.proximityLine) return end press() end end\n"
+    "function talk(e, how) seen, hints, steps, press, talks, e.ended = {}, {}, 0, how, {}, nil e:onItem('')\n"
+    "  expect(talks[e] == 'Talk', 'the talk starts') if talks[e] then e:stateTalk() end\n"
+    "  expect(e.ended == 1 and not PsyMuseumTalking and not bubble, 'the talk is over') return getn(seen) end\n"
+    "function jump() RemoveSayline() end function use() speaker:onItem('') end function leave() away = 900 end\n";
 
 int main(void) {
     static const char all[] =
@@ -326,54 +392,122 @@ int main(void) {
              "raz:adjustHealth(-1) raz:adjustHealth(-1) expect(raz.health == 9, 'one and a half each')\n");
     scenario("changes during a level", "peaceful_predators,protect_animals", NULL, CHANGE);
     scenario("body and enemies put back", "enemy_speed_150,gravity_50,player_speed_200,player_size_55", ENEMIES_BEFORE, PUT_BACK);
+    scenario("original Meat Circus", "original_meat_circus", MEAT_BEFORE, MEAT);
+    scenario("original Meat Circus elsewhere", "original_meat_circus", "function GetCurrentLevelName() return 'CAMA' end",
+             "expect(not scans, 'other levels are not looked at')\n");
     scenario("unlocks", "unlock_powers,unlock_items", UNLOCK_BEFORE, UNLOCK);
     scenario("unlocks in a mind", "unlock_powers,unlock_items", MIND_BEFORE, MIND);
     scenario("multiplayer", "unlock_powers,unlock_items,unlimited_lives,protect_animals", "__psycoop_helpers_loaded = 1", MULTIPLAYER_CHECK);
 
-    /* A leftover level starts once, only with saving off, and stays */
+    /* A leftover level starts only with saving off, and the player can leave it by the start menu */
     scenario("leftover level with saving on", "cut_level_test_cubegravity", CUT_BEFORE, "expect(count('new game') == 0, 'stays out')\n");
-    g_psy_saves_blocked = 1;
-    scenario("leftover level", "cut_level_test_cubegravity", CUT_BEFORE,
-             "expect(count('load TEST_CUBEGRAVITY') == 1 and count('new game') == 1, 'loads once')\n"
+    visit();
+    scenario("leftover level", "cut_level_test_cubegravity,unlimited_lives", CUT_BEFORE,
+             "expect(count('load TEST_CUBEGRAVITY') == 1 and count('new game') == 1, 'one try in three seconds')\n"
              "expect(Global.saved.Global.bLoadedFromMainMenu == 1, 'loads like a new game')\n"
-             "level = 'TEST' PsyLauncherCutLevel()\n"
-             "expect(count('load TEST_CUBEGRAVITY') == 1, 'stays in target level')\n"
-             "level = 'CABU' PsyLauncherCutLevel() PsyLauncherCutLevel()\n"
-             "expect(count('load TEST_CUBEGRAVITY') == 2, 'redirects a later story load once')\n");
-    scenario("leftover level is there", "cut_level_test_cubegravity,unlimited_lives", "function GetCurrentLevelName() return 'TEST' end",
-             "expect(raz.stats.dartLives == 5, 'the options still work')\n");
-    /* The museum opens in the lodge, and its door needs the PS2 levels */
-    scenario("museum", "cut_level_museum", MUSEUM_BEFORE,
+             "ticks(3) expect(count('load TEST_CUBEGRAVITY') == 2, 'tries again if the menu ignored it')\n"
+             "level = 'TEST' ticks(12) expect(count('load TEST_CUBEGRAVITY') == 2 and count('to menu') == 0, 'stays in the level')\n"
+             "expect(raz.stats.dartLives == 5, 'the options still work')\n"
+             "Global.saved.Global.junk = 1 local games = count('new game') level = 'STMU' ticks(20)\n"
+             "expect(count('load TEST_CUBEGRAVITY') == 2, 'the start menu stays')\n"
+             "expect(count('new game') == games + 1 and not Global.saved.Global, 'nothing from the level is left for a save')\n"
+             "expect(PsyLauncherLeft and PsyLauncherTweaks == ',unlimited_lives,', 'the options stay')\n");
+    expect_visit("leaving", 0, 1, ",unlimited_lives,", 1);
+    visit();
+    scenario("leftover level before the game has any state", "cut_level_loar", CUT_BEFORE,
+             "level = 'STMU' Global.saved = nil PsyLauncherWait = 1 PsyLauncherTick() expect(count('load LOAR') == 2, 'asks for the level')\n"
+             "Global.saved = nil level = 'LOAR' PsyLauncherTick() Global.saved = nil level = 'STMU' PsyLauncherTick() expect(PsyLauncherLeft, 'and leaves')\n");
+    visit();
+    scenario("leftover level that won't load", "cut_level_loar", CUT_BEFORE,
+             "ticks(40) expect(count('load LOAR') == 6 and PsyLauncherLeft and PsyLauncherTweaks == ',', 'gives up in the start menu')\n");
+    expect_visit("giving up", 0, 1, "", 0);
+    visit();
+    scenario("leftover level started from a story", "cut_level_loar", CUT_BEFORE,
+             "level = 'CAMA' ticks(40) expect(count('to menu') > 0 and not PsyLauncherLeft, 'saving stays off outside the start menu')\n");
+    expect_visit("a story", 1, 0, ",cut_level_loar,", 0);
+    /* Loading a level clears Lua, so the library remembers that the player was there */
+    visit();
+    scenario("in the leftover level", "cut_level_loar", "level = 'LOAR' function GetCurrentLevelName() return level end",
+             "expect(PsyLauncherReached == 1 and Global.saved.Global.PsyLauncherVisit == 1, 'is there')\n");
+    expect_visit("being there", 1, 0, ",cut_level_loar,", 1);
+    scenario_next("then a way out of it", CUT_BEFORE, "level = 'CASA' ",
+                  "expect(count('to menu') == 1 and count('load LOAR') == 0 and not PsyLauncherLeft, 'any other level leads to the start menu')\n");
+    expect_visit("another level", 1, 0, ",cut_level_loar,", 1);
+    scenario_next("then the start menu", CUT_BEFORE, "",
+                  "expect(count('load LOAR') == 0 and count('new game') == 0 and PsyLauncherLeft, 'a save loaded or started since is left as it is')\n");
+    expect_visit("the start menu", 0, 1, "", 1);
+    psytweaks_configure("cut_level_loar");
+    psytweaks_leave_level();
+    if (psytweaks_enabled()) g_failures++;
+
+    /* The museum opens in the lodge, and its doors need the PS2 levels */
+    visit();
+    scenario_with("museum", "cut_level_museum", MUSEUM_BEFORE, TALK,
              "expect(count('load CALI') == 1, 'one try in three seconds')\n"
              "for i = 1, 3 do PsyLauncherTick() end expect(count('load CALI') == 2, 'tries again if the menu ignored it')\n"
              "arrive('CALI') PsyLauncherTick()\n"
              "expect(labels == 6 and not inShop.Ford and count('exit off') == 1, 'the lodge is cleared once and has its stands')\n"
              "Global.cutsceneScript:runCutscene() expect(count('scene') == 0, 'scenes are off')\n"
-             "for i, s in PsyMuseumStands do for j, text in s.pages do expect(strlen(text) <= 340, 'a page fits: ' .. s.name) end end\n"
-             "local s = stands.PsyMuseumVersions s:onItem('') expect(strfind(panel, '(1 of 3)', 1, 1), 'first page')\n"
-             "s:onItem('') s:onItem('') expect(strfind(panel, '(3 of 3)', 1, 1), 'last page')\n"
-             "s:onItem('') expect(strfind(panel, '(1 of 3)', 1, 1), 'first page again')\n"
-             "stands.PsyMuseumDoor:onItem('') expect(strfind(panel, 'disc image') and count('load ACTIONLAND') == 0, 'the door is closed')\n"
-             "expect(count('load MUSEUM') == 0, 'the museum is not a level')\n");
-    scenario("museum with ActionLand", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE,
+             "for i, list in {PsyMuseumStands, PsyMuseumSecrets} do for j, s in list do for k, text in s.pages or {} do\n"
+             "  expect(strlen(text) <= 170 and not strfind(text, '/', 1, 1), 'a page fits: ' .. s.name) end end end\n"
+             "local s = stands.PsyMuseumVersions\n"
+             "expect(talk(s, jump) == 4 and s.proximityLine == 'Read about Versions', 'one talk has every page')\n"
+             "expect(seen[1] == PsyMuseumStands[1].pages[1] and seen[4] == PsyMuseumStands[1].pages[4], 'in order')\n"
+             "expect(hints[1] == 'Go on' and hints[4] == 'Finish', 'the prompt says what the button does')\n"
+             "expect(talk(s, use) == 4 and count('Talk') == 0, 'the Use button goes on too')\n"
+             "expect(talk(s, leave) == 1, 'walking away ends it') away = 0\n"
+             "expect(talk(s, function() stands.PsyMuseumFeb2005:onItem('') end) == 1, 'another stand ends it')\n"
+             "expect(talks[stands.PsyMuseumFeb2005] == 'Talk', 'and starts its own')\n"
+             "bubble = 'an older line' speaker = raz press = nil expect(talk(s, jump) == 5 and seen[2] == s.PsyMuseumPages[1], 'an older line does not eat the first page')\n"
+             "expect(talk(stands.PsyMuseumDoor, jump) == 2 and strfind(seen[2], 'disc image') and count('load ACTIONLAND') == 0, 'the door is closed')\n"
+             "expect(count('load MUSEUM') == 0, 'the museum is not a level')\n"
+             /* Secrets */
+             "expect(not PsyMuseumHidden, 'the search is spread out') ticks(15)\n"
+             "local n = 0 for i, s in PsyMuseumSecrets do local e = stands['PsyMuseum' .. s.name]\n"
+             "  if e then n = n + 1 expect(e.y == 441, 'on top of a beam: ' .. s.name)\n"
+             "    expect(e.x >= 5000 and e.x <= 8200 and (abs(e.z + 8710) <= 8 or abs(e.z + 6800) <= 8 or abs(e.x - 6604) <= 8), 'in the middle of it: ' .. e.x .. ' ' .. e.z)\n"
+             "    expect(not strfind(e.vars, 'collSphere'), 'Raz can get past')\n"
+             "    for j = i + 1, getn(PsyMuseumSecrets) do local o = stands['PsyMuseum' .. PsyMuseumSecrets[j].name]\n"
+             "      if o then expect((o.x - e.x) * (o.x - e.x) + (o.z - e.z) * (o.z - e.z) > 250 * 250, 'apart') end end end end\n"
+             "expect(PsyMuseumBeamAt(5100, -8700) == 440 and not PsyMuseumBeamAt(5100, -7400), 'Raz needs room to stand')\n"
+             "expect(PsyMuseumBeamAt(5700, -7900) == 680, 'the high board is a beam')\n"
+             "for i, b in PsyMuseumLevelBeams(PsyMuseumBeams) do if i ~= 'n' then expect(b.y == 440, 'only one height is used') end end\n"
+             "expect(n == getn(PsyMuseumSecrets) and labels == 6, 'every secret is hidden, with no label')\n"
+             "expect(talk(s, jump) == 5 and strfind(seen[5], 'beams'), 'a hint says to look up')\n"
+             "expect(talk(stands.PsyMuseumClimb, jump) == 2 and talk(stands.PsyMuseumCube, jump) == 2, 'secrets talk')\n"
+             "expect(count('load TEST_CUBEGRAVITY') == 0, 'a hidden door is closed too')\n"
+             "local all = made ticks(5) expect(made == all, 'hidden once')\n"
+             /* The way out */
+             "level = 'STMU' local loads = count('load CALI') ticks(10) expect(count('load CALI') == loads and PsyLauncherLeft, 'the start menu stays')\n");
+    expect_visit("leaving the museum", 0, 1, "", 1);
+    visit();
+    scenario("museum without beams", "cut_level_museum", MUSEUM_BEFORE,
+             "boxes = {boxes[1], boxes[2]} arrive('CALI') ticks(15) expect(made == 6 and getn(PsyMuseumStands[1].pages) == 4, 'no secrets and no hint')\n");
+    visit();
+    scenario("museum with one short beam", "cut_level_museum", MUSEUM_BEFORE,
+             "boxes = {boxes[1], boxes[2], {6000, 6500, 400, 440, -8030, -7970}} arrive('CALI') ticks(15)\n"
+             "expect(made == 8 and getn(PsyMuseumStands[1].pages) == 5, 'as many secrets as there is room for')\n");
+    visit();
+    scenario_with("museum with the PS2 levels", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE, TALK,
              "expect(raz.stats.dartLives == 5, 'the options still work')\n"
-             "arrive('CALI') stands.PsyMuseumDoor:onItem('') expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
-             "local loads = count('load CALI') arrive('ACTI') PsyLauncherTick()\n"
-             "expect(count('load CALI') == loads and labels == 7, 'stays in ActionLand')\n"
+             "arrive('CALI') ticks(15) stands.PsyMuseumDoor:onItem('') expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
+             "ticks(5) expect(talks[stands.PsyMuseumDoor] == 'Talk' and strfind(stands.PsyMuseumDoor.PsyMuseumPages[1], 'open'), 'says so when it does not')\n"
+             "for i, s in PsyMuseumSecrets do if s.level then stands['PsyMuseum' .. s.name]:onItem('')\n"
+             "  expect(count('load ' .. s.level) == 1, 'a hidden door opens') end end PsyMuseumGoing = nil\n"
+             "local loads = count('load CALI') labels = 0 arrive('ACTI') PsyLauncherTick()\n"
+             "expect(count('load CALI') == loads and labels == 1 and stands.PsyMuseumReturn.x == -1424, 'stays in ActionLand')\n"
              "stands.PsyMuseumReturn:onItem('')\n"
-             "expect(count('load CALI') == loads + 1 and count('teleport fromCAMA2 levelLoad') == 1, 'comes back to the side door')\n");
+             "expect(count('load CALI') == loads + 1 and count('teleport fromCAMA2 levelLoad') == 1, 'comes back to the side door')\n"
+             /* The other levels: beside where Raz lands, and not over a hole or behind a wall */
+             "boxes = {{-1000, 1000, -20, 0, -1000, 100}, {-1000, 1000, 0, 500, -200, -100}, {60, 90, 0, 500, -1000, 1000}}\n"
+             "px, py, pz = 0, 300, 0 PsyMuseumArrived = nil PsyMuseumLastY = nil stands.PsyMuseumReturn = nil arrive('NILA')\n"
+             "py = 0 PsyLauncherTick() expect(not stands.PsyMuseumReturn, 'waits until Raz has landed') PsyLauncherTick()\n"
+             "local r = stands.PsyMuseumReturn expect(r and r.x == -300 and r.y == 1 and r.z == 0 and r.facing == 90, 'the way back is beside Raz')\n"
+             "ticks(12) expect(count('to menu') == 0 and count('load CALI') == loads + 1, 'stays there')\n"
+             /* A story save that is loaded in the lodge isn't the museum */
+             "Global.saved = {} level = 'CALI' ticks(6) expect(count('to menu') > 0 and not PsyLauncherLeft, 'a loaded save leads to the start menu')\n");
     g_psy_saves_blocked = 0;
     scenario("museum with saving on", "cut_level_museum", MUSEUM_BEFORE, "expect(getn(log) == 0, 'stays out')\n");
-
-    g_psy_saves_switch = switch_saves;
-    scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
-    scenario("museum door in multiplayer", "unlimited_lives", DOOR_BEFORE_MULTIPLAYER, "expect(doors == 0, 'no door')\n");
-    if (g_switches != 0) g_failures++;
-    scenario("saving goes off and on", "unlimited_lives", DOOR_ENTER, "expect(PsyLauncherSavesBlocked and count('load CALI') == 1, 'off, then in')\n");
-    if (g_switches != 1 || !g_psy_saves_blocked) g_failures++;
-    scenario("saving back on", "unlimited_lives", DOOR_BEFORE, "expect(not PsyLauncherSavesBlocked and doors == 1, 'on, then the door')\n");
-    if (g_switches != 2 || g_psy_saves_blocked) g_failures++;
-    g_psy_saves_switch = NULL;
 
     if (g_failures) {
         printf("%d failed\n", g_failures);

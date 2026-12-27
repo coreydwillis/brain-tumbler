@@ -120,6 +120,58 @@ void test_scale_and_lift() {
     )");
 }
 
+// DrawText works out the place in pixels but draws on a 640x480 screen. The label has to end up over the player anyway.
+void test_labels_on_any_screen() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_measure_screen");
+    const auto end = lua.find("function __psycoop_draw_hud");
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
+    run(R"(
+        abs = function(n) return n < 0 and -n or n end
+        local cam = {120, 340, -800}
+        local view = {0.48, -0.36, 0.8}
+        local right = {0.8571673007, 0, -0.5143003804}
+        local up = {right[2] * view[3] - right[3] * view[2], right[3] * view[1] - right[1] * view[3], right[1] * view[2] - right[2] * view[1]}
+        if up[2] < 0 then up = {-up[1], -up[2], -up[3]} end
+        local width, height, labels
+        function GetCameraPosition() return cam[1], cam[2], cam[3] end
+        function GetCameraViewVector() return view[1], view[2], view[3] end
+        function GetCameraRightVector() return right[1], right[2], right[3] end
+        local function project(x, y, z)
+            local d = {x - cam[1], y - cam[2], z - cam[3]}
+            local function along(v) return d[1] * v[1] + d[2] * v[2] + d[3] * v[3] end
+            local depth = along(view)
+            return width / 2 * (1 + 1.2 * along(right) / depth), height / 2 * (1 - 1.6 * along(up) / depth), depth
+        end
+        function WorldCoordsToScreen(x, y, z)
+            local sx, sy = project(x, y, z)
+            if y ~= 0 then sx, sy = sx * 640 / width, sy * 480 / height end
+            return sx, sy
+        end
+        function DrawText(x, y, z, text) labels[text] = {project(x, y, z)} end
+        )" + lua.substr(begin, end - begin) + R"(
+        for _, size in ipairs({{640, 480}, {1280, 720}, {1920, 1080}, {3840, 2160}, {800, 600}}) do
+            width, height, labels, __psycoop_text_measure = size[1], size[2], {}, 0
+            for i = 0, 8 do
+                local x = cam[1] + view[1] * 900 + right[1] * (i - 4) * 120
+                local y = cam[2] + view[2] * 900 + (i - 4) * 30
+                local z = cam[3] + view[3] * 900 + right[3] * (i - 4) * 120
+                __psycoop_draw_text(x, y, z, i)
+                local wx, wy, depth = project(x, y, z)
+                assert(abs(labels[i][1] - wx * 640 / width) < 0.5, width)
+                assert(abs(labels[i][2] - wy * 480 / height) < 0.5, height)
+                assert(abs(labels[i][3] - depth) < 0.5)
+            end
+        end
+        -- Without the camera functions, the text is still drawn
+        GetCameraViewVector = nil
+        labels = {}
+        __psycoop_draw_text(cam[1] + 500, cam[2], cam[3] + 900, "plain")
+        assert(labels.plain)
+    )");
+    PSY_CHECK(lua.find(" DrawText(", 0) == lua.rfind(" DrawText("));
+}
+
 void test_both_kinds_are_raised() {
     const std::string lua = all_helpers();
     PSY_CHECK(lua.find("__psycoop_ground_lift(\"local\", __psycoop_local_avatar_anim, __psycoop_local_visual_scale)") != std::string::npos);
@@ -316,6 +368,7 @@ void test_sizes() {
 int main() {
     test_remote_power_particles();
     test_scale_and_lift();
+    test_labels_on_any_screen();
     test_both_kinds_are_raised();
     test_visible_in_scenes();
     test_who_hid_the_player();
