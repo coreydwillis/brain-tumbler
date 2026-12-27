@@ -214,6 +214,20 @@ std::string PsyNet::prepare_host_key() {
     return fingerprint_of(next_key.data());
 }
 
+std::string PsyNet::random_hex(std::size_t bytes) {
+    static const bool initialized = hydro_init() == 0;
+    if (!initialized) return {};
+    std::vector<std::uint8_t> raw(bytes);
+    hydro_random_buf(raw.data(), raw.size());
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string out;
+    for (const std::uint8_t b : raw) {
+        out.push_back(kDigits[b >> 4]);
+        out.push_back(kDigits[b & 15]);
+    }
+    return out;
+}
+
 bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool host, const std::string& pin) {
     static const bool initialized = hydro_init() == 0;
     if (!initialized || room.empty() || room.size() > 32) return false;

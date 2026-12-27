@@ -700,14 +700,6 @@ public enum NetworkUtils {
         public var hostFingerprint: String = ""
     }
 
-    private static let roomCodePrefixes = ["CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT"]
-
-    public static func generateRoomCode() -> String {
-        let prefix = roomCodePrefixes.randomElement() ?? "CAMP"
-        let num = Int.random(in: 100...999)
-        return "\(prefix)-\(num)"
-    }
-
     public static func isValidHost(_ host: String) -> Bool {
         guard !host.isEmpty, host.count <= 253 else { return false }
         if host.allSatisfy(\.isNumber) { return false }
@@ -891,7 +883,7 @@ public enum NetworkUtils {
 
     // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
     public static let psyNetGame = "psychonauts"
-    public static let protocolVersion = 4
+    public static let protocolVersion = 5
 
     public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
         guard isValidHost(relayHost), relayPort > 0 else {

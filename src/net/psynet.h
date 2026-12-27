@@ -19,6 +19,7 @@ public:
     // The key this player hosts with if the host leaves. Returns its fingerprint, which the others
     // pin when they follow, so nobody else can take the room. The next start() as a host uses it.
     std::string prepare_host_key();
+    static std::string random_hex(std::size_t bytes);
     void reset();
     void request();
     void input(const std::vector<uint8_t>&);

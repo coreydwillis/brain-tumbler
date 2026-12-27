@@ -37,8 +37,10 @@ struct Game final : EngineAdapter {
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
     std::vector<WorldEvent> events;
+    std::vector<std::string> hud;
 
     bool initialize() override { return true; }
+    void show_hud_message(const std::string& text) override { hud.push_back(text); }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
     PlayerState read_local_player_state() const override { return state; }
@@ -412,6 +414,44 @@ void test_campaign_party() {
     std::filesystem::remove_all(dir);
 }
 
+// Story changes reach everyone however many come at once, and old ones aren't announced as news.
+void test_many_story_changes() {
+    Player host, guest;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 4);
+    for (int i = 0; i < 40; ++i) host.net.publish_world_event({WorldEventKind::GoalActivate, "", "OldGoal" + std::to_string(i), ""});
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 80);
+    const auto told = [&](const std::string& text) {
+        int n = 0;
+        for (const auto& line : guest.game.hud) n += line.find(text) != std::string::npos;
+        return n;
+    };
+    REQUIRE(guest.net.world_event_count() == 40 && told("Objective") == 0 && told("Caught up") == 1);
+    host.net.publish_world_event({WorldEventKind::GoalActivate, "", "BoydsMind_02", ""});
+    run({&host, &guest}, 20);
+    REQUIRE(told("Objective: Boyds Mind 02") == 1);
+
+    for (int i = 0; i < 100; ++i) {
+        guest.game.events.push_back({WorldEventKind::SavedVar, "CA", "bFlag" + std::to_string(i), "1", true});
+    }
+    for (int i = 0; i < 1500 && host.net.world_event_count() < 141; ++i) {
+        run({&host, &guest}, 1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10)); // the limit goes by the real clock
+    }
+    REQUIRE(host.net.world_event_count() == 141);
+
+    // With no room left, broken objects make way for the story
+    for (std::size_t i = 0; i < CoopSaveStore::kMaxWorldEvents; ++i) {
+        host.net.publish_world_event({WorldEventKind::EntityDestroy, "CAKC", "Crate" + std::to_string(i), ""});
+    }
+    REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bNew", "1", true}));
+    REQUIRE(host.net.world_event_count() == CoopSaveStore::kMaxWorldEvents);
+    guest.net.stop();
+    host.net.stop();
+}
+
 // Exercise the network handoff for every registered map, including night variants.
 // The stand-in checks level requests, not puzzles or the actual game assets.
 void check_destinations(std::size_t first) {
@@ -542,6 +582,40 @@ void test_scripts() {
         scene.cutscenePlaying = 0 done = "" ticks(60) assert(done == "")                            -- another level
     )");
     run_lua(R"(
+        -- A saved value or goal that changes back is shared again, but the same value isn't sent twice
+        local function sent() local csv = __psycoop_world_events_csv __psycoop_world_events_csv = "" return csv end
+        local function set(v) __psycoop_queue_world_event("S", "CA", "bDoor", v, 1) end
+        set(1) set(1) set(0) set(1) assert(sent() == "S|CA|bDoor|1|1\nS|CA|bDoor|0|1\nS|CA|bDoor|1|1")
+        for _, kind in ipairs({"GA", "GD", "GA", "GA"}) do __psycoop_queue_world_event(kind, "", "Find", "", 0) end
+        assert(sent() == "GA||Find||0\nGD||Find||0\nGA||Find||0")
+        apply("S", "CA", "bDoor", "0", 1) set(0) assert(sent() == "")                                -- someone else changed it
+        set(1) assert(sent() == "S|CA|bDoor|1|1")
+        -- Two games that each keep writing their own value stop in the end
+        for i = 1, 500 do apply("S", "CA", "bDoor", "0", 1) set(1) end
+        local _, lines = string.gsub(sent(), "bDoor", "") assert(lines > 40 and lines <= 50, lines)
+        __psycoop_queue_world_event("KILL", "CAKC", "Crate", "", 0) __psycoop_queue_world_event("KILL", "CAKC", "Crate", "", 0)
+        assert(sent() == "KILL|CAKC|Crate||0")
+    )");
+    const std::string timers = kSharedLuaHelperChunk2b;
+    const auto timers_at = timers.find("function __psycoop_count_steps");
+    const auto timers_end = timers.find("function __psycoop_poll_local");
+    REQUIRE(timers_at < timers_end && timers_end != std::string::npos);
+    run_lua(timers.substr(timers_at, timers_end - timers_at) + R"(
+        -- 20 seconds are 20 seconds at any frame rate, with two runs a frame
+        floor = function(n) return n // 1 end
+        for _, fps in ipairs({20, 30, 60, 144}) do
+            local clock, left, frames = 0, 600, 0
+            function GetGameTimeSecs() return clock end
+            __psycoop_steps_clock, __psycoop_steps_left = nil, nil
+            while left > 0 do
+                clock, frames = clock + 1 / fps, frames + 1
+                for run = 1, 2 do __psycoop_count_steps() left = __psycoop_countdown(left) end
+            end
+            assert(frames / fps > 19.8 and frames / fps < 20.2, fps .. " " .. frames / fps)
+        end
+        clock = nil GetGameTimeSecs = nil __psycoop_count_steps() assert(__psycoop_countdown(5) == 4)
+    )");
+    run_lua(R"(
         -- A scene that was cut short gives the controls back, but nobody else's pause is undone
         __psycoop_ended_scene_ticks = 30 paused = 1 ticks(29) assert(paused == 1) ticks(1) assert(paused == 0)
         paused = 1 ticks(60) assert(paused == 1)
@@ -597,6 +671,7 @@ int main() {
     test_campaign_destinations();
     test_independent_travel();
     test_scene_and_teleports();
+    test_many_story_changes();
     test_scripts();
     std::puts("test_coop_scenes passed");
 }
