@@ -19,7 +19,7 @@ This version comes out as a test version first. Most of it hasn't been tried by 
 
 ## Known problem
 
-- **Purple ground in Recomp on a Mac.** Parts of the ground can turn purple with **Character Shadow Resolution** changed. Setting it to **Default (1x)** should avoid that. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
+- **Purple ground in Recomp on a Mac.** Parts of the ground turn purple with **Character Shadow Resolution** on anything but **Default (1x)**. New installs start at 8x, so set it to **Default (1x)** before you play. A fix isn't ready yet. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
 
 ## New in 2.1.5
 
