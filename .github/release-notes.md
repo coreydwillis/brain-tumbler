@@ -1,10 +1,10 @@
-Recomp, the newer engine for Linux and Mac, plays multiplayer now, and multiplayer leaves your single player saves alone. These notes cover everything since 2.0.3.
+Recomp, the newer engine, plays multiplayer on Linux and Apple Silicon Macs now, and multiplayer leaves your single player saves alone. These notes cover everything since 2.0.3.
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
 **Everyone you play with needs 2.1.4 or 2.1.5.** The two can play together. 2.1.3 and older can't join them.
 
-Most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+This version comes out as a test version first. Most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
 
 ## New since 2.1.4
 
