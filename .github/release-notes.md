@@ -28,6 +28,10 @@ This is a test version, and most of it hasn't been tried by two players in the r
 - **Full rooms.** If your internet connection has no place left in an online room, the game says so and joins when a place opens.
 - **Dropping out.** If your connection drops, you get back into a locked or full room for 5 minutes, with your wins and score. The countdown shows the time really left and who is hosting now.
 - **Story progress.** Every change reaches everyone, once. Joining late no longer announces every old goal.
+- **When the host leaves a co-op story,** the next host's game goes on saving it in a free slot by itself. Their own stories stay as they are.
+- **Earlier saves.** Each co-op slot keeps its last five saves. **Host a Game > Play Co-op > Earlier Saves** goes back to one, also when a slot can't be read.
+- **Losing your own connection on a LAN** no longer leaves you hosting a second copy of the game. You go back to the group's game when the connection returns.
+- **Scavenger Hunt** puts the items in different places each time.
 - **Steady timers.** Being downed, healing and boss effects last as long at any frame rate. Hosting on Windows keeps going while the game draws nothing, such as during a long load.
 - **Unlisted rooms** (**Friends I Invite**) get longer codes that nobody can guess.
 - **Game modes.** Someone who joins a Freeze Tag round shares the win only after half of it. Progress bars follow the host's round times. Boss Rush says when a run was lost.
@@ -100,6 +104,7 @@ No test in the real game has been recorded for these:
 - Co-op players spreading out after a cutscene
 - The effects of other players' moves
 - Getting back into a room after the connection drops, and hosting while the game is minimized
+- Saving a co-op story after the host leaves, going back to an earlier save, and going back to the host's game after losing a LAN connection
 - Opening multiplayer on a new install, and the Mac menu fix
 - The GOG fix on Windows
 - Leftover levels on Linux, Mac or Steam

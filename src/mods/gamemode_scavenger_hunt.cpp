@@ -4,6 +4,9 @@
 // a player who has already found one wouldn't see it again.
 #include "mods/gamemode_helpers.h"
 
+#include <functional>
+#include <random>
+
 namespace psycoop {
 
 namespace {
@@ -13,6 +16,8 @@ constexpr float kItemRadius = 170.0f;
 constexpr float kHuntLimitSec = 30.0f * 60.0f;   // so an abandoned hunt can't hold up a playlist
 
 std::string spots_key(int map) { return "huntSpots" + std::to_string(map); }
+
+std::string last_spots_key(int map) { return "huntLast" + std::to_string(map); }
 
 std::vector<Vec3> read_spots(const std::string& text) {
     std::vector<Vec3> out;
@@ -32,6 +37,43 @@ std::vector<Vec3> read_spots(const std::string& text) {
 std::string text_of(const SyncTable& table, const std::string& key) {
     const auto v = table.get(key);
     return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+}
+
+float apart(const Vec3& a, const Vec3& b) {
+    const float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+std::string spots_text(const Vec3& a, const Vec3& b) {
+    char out[128];
+    std::snprintf(out, sizeof(out), "%.1f,%.1f,%.1f;%.1f,%.1f,%.1f", a.x, a.y, a.z, b.x, b.y, b.z);
+    return out;
+}
+
+// Two spots that are well apart: at least 60% as far as any two on the map are. Of those, one of the pairs that
+// use the fewest places from the last hunt. The same pick each time in a round, so an offer doesn't keep changing.
+std::string pick_spots(const std::vector<Vec3>& found, const std::vector<Vec3>& last, std::int64_t round, int map) {
+    struct Pair { std::size_t a, b; float gap; int again; };
+    const auto again = [&](const Vec3& p) {
+        return std::any_of(last.begin(), last.end(), [&](const Vec3& q) { return apart(p, q) < kItemRadius; }) ? 1 : 0;
+    };
+    std::vector<Pair> pairs;
+    float widest = 0.0f;
+    for (std::size_t i = 0; i < found.size(); ++i) {
+        for (std::size_t j = i + 1; j < found.size(); ++j) {
+            pairs.push_back({i, j, apart(found[i], found[j]), again(found[i]) + again(found[j])});
+            widest = std::max(widest, pairs.back().gap);
+        }
+    }
+    pairs.erase(std::remove_if(pairs.begin(), pairs.end(), [&](const Pair& p) { return p.gap < widest * 0.6f; }), pairs.end());
+    int fewest = 2;
+    for (const Pair& p : pairs) fewest = std::min(fewest, p.again);
+    pairs.erase(std::remove_if(pairs.begin(), pairs.end(), [&](const Pair& p) { return p.again > fewest; }), pairs.end());
+    if (pairs.empty()) return {};
+    static const std::uint32_t salt = std::random_device{}();
+    const std::size_t pick = std::hash<std::string>{}(std::to_string(salt) + "|" + std::to_string(round) + "|" + std::to_string(map));
+    const Pair& chosen = pairs[pick % pairs.size()];
+    return spots_text(found[chosen.a], found[chosen.b]);
 }
 
 } // namespace
@@ -68,33 +110,27 @@ void GameModeManager::offer_hunt_spots(CoopNetworkManager& net, EngineAdapter& a
     if (map < 0 || seconds_on_map < 3.0f || !net.has_player_state(me) || !hunt_spots(net, map).empty()) return;
     const std::vector<Vec3> found = read_map_spots(&adapter);
     if (found.size() < 2 && seconds_on_map < 10.0f) return;   // the map's objects can take a moment to appear
-    // The two spots furthest from each other
-    const Vec3 here = net.latest_player_state(me).position;
-    Vec3 a = here, b{here.x + 600.0f, here.y, here.z};
-    float best = -1.0f;
-    for (std::size_t i = 0; i < found.size(); ++i) {
-        for (std::size_t j = i + 1; j < found.size(); ++j) {
-            const float d = distance_3d(found[i], found[j]);
-            if (d <= best) continue;
-            best = d;
-            a = found[i];
-            b = found[j];
-        }
-    }
-    const auto v = net.session().global_sync_table().get("roundNumber");
+    const auto& g = net.session().global_sync_table();
+    const auto v = g.get("roundNumber");
     const std::int64_t round = v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
-    char out[160];
-    std::snprintf(out, sizeof(out), "%lld %d %.1f,%.1f,%.1f;%.1f,%.1f,%.1f", static_cast<long long>(round), map,
-                  a.x, a.y, a.z, b.x, b.y, b.z);
+    std::string spots = pick_spots(found, read_spots(text_of(g, last_spots_key(map))), round, map);
+    if (spots.empty()) {
+        const Vec3 here = net.latest_player_state(me).position;
+        spots = spots_text(here, Vec3{here.x + 600.0f, here.y, here.z});
+    }
+    const std::string out = std::to_string(round) + " " + std::to_string(map) + " " + spots;
     auto& mine = net.session().player_sync_table(me);
-    if (text_of(mine, "huntOffer") != out) mine.set("huntOffer", std::string(out));
+    if (text_of(mine, "huntOffer") != out) mine.set("huntOffer", out);
 }
 
 void GameModeManager::clear_hunt(CoopNetworkManager& net) {
     auto& g = net.session().global_sync_table();
     if (text_of(g, "huntMaps").empty()) return;
     g.set("huntMaps", std::string());
-    for (int map = 0; map < kHuntMapCount; ++map) g.set(spots_key(map), std::string());
+    for (int map = 0; map < kHuntMapCount; ++map) {
+        if (const std::string spots = text_of(g, spots_key(map)); !spots.empty()) g.set(last_spots_key(map), spots);
+        g.set(spots_key(map), std::string());
+    }
 }
 
 void GameModeManager::start_scavenger_hunt(CoopNetworkManager& net, EngineAdapter* adapter) {
@@ -141,6 +177,14 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
         const int map = hunt_map_of(players[i].level_code);
         if (map < 0) continue;
         std::vector<Vec3> spots = hunt_spots(net, map);
+        if (spots.empty()) {
+            // Places the host marked with /markspot come first
+            if (const std::vector<Vec3> marked = marked_spots(players[i].level_code); marked.size() >= 2) {
+                const std::string at = pick_spots(marked, read_spots(text_of(g, last_spots_key(map))), round_number_, map);
+                g.set(spots_key(map), at);
+                spots = read_spots(at);
+            }
+        }
         if (spots.empty()) {
             // The first offer from someone who is there sets the items for everyone
             std::istringstream offer(text_of(net.session().player_sync_table(i), "huntOffer"));

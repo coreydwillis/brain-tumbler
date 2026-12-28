@@ -48,7 +48,7 @@ From left to right:
 Single player also has a fifth door, higher up the brain, to the [museum](museum.md).
 
 - **Host** opens a short list first:
-  - **Play Co-op** shows the three save slots and what's in each. Choose an empty slot for the opening movie and Kids' Cabins, or a saved slot to resume. The host leads the group between areas and the team earns items and powers together. `X` empties a slot, after asking. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story).
+  - **Play Co-op** shows the three save slots and what's in each. Choose an empty slot for the opening movie and Kids' Cabins, or a saved slot to resume. The host leads the group between areas and the team earns items and powers together. `X` empties a slot, after asking, and **Earlier Saves** goes back to an older save. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story).
   - **Other Game Modes** lists the modes. Pick one, and **Start Hosting** is next, with the few settings people change most and a way to **All Settings**. The mode starts with its normal rules.
   - **Advanced** has everything. It starts from the settings you used last, or in **Free-Roam Hangout** the first time.
   - **Who Can Join** and **Password** are here too, for all three.
