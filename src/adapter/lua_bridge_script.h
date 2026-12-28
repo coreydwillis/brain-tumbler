@@ -6012,6 +6012,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
                 __psycoop_hook_player_vocals(1)
             end
         end
+        __psycoop_pos_valid = 0
         __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player
@@ -6020,6 +6021,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
                 if x then
 )lua"
 R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
+                    __psycoop_pos_valid = 1
                     if __psycoop_local_avatar and SetPosition then
                         SetPosition(__psycoop_local_avatar, x, y + __psycoop_ground_lift("local", __psycoop_local_avatar_anim, __psycoop_local_visual_scale), z)
                     end
@@ -6227,14 +6229,14 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if (not af) or (__psycoop_puppet_anim_raw[id] ~= p_asig) then
             __psycoop_puppet_anim_raw[id] = p_asig
             af = {
-                hurt = (__psycoop_is_hurt_anim(animName) == 1),
-                act = (__psycoop_is_combat_or_psi_anim(animName) == 1),
-                djmp = (__psycoop_is_doublejump_anim(animName) == 1),
-                jmp = (__psycoop_is_jump_anim(animName) == 1),
-                land = (__psycoop_is_land_anim(animName) == 1),
-                mov = (__psycoop_is_moving_anim(animName) == 1),
-                ball = (__psycoop_is_levitate_ball_anim(animName) == 1),
-                seq = __psycoop_anim_seq_tag(animName),
+                hurt = (__psycoop_is_hurt_anim and __psycoop_is_hurt_anim(animName) == 1) or false,
+                act = (__psycoop_is_combat_or_psi_anim and __psycoop_is_combat_or_psi_anim(animName) == 1) or false,
+                djmp = (__psycoop_is_doublejump_anim and __psycoop_is_doublejump_anim(animName) == 1) or false,
+                jmp = (__psycoop_is_jump_anim and __psycoop_is_jump_anim(animName) == 1) or false,
+                land = (__psycoop_is_land_anim and __psycoop_is_land_anim(animName) == 1) or false,
+                mov = (__psycoop_is_moving_anim and __psycoop_is_moving_anim(animName) == 1) or false,
+                ball = (__psycoop_is_levitate_ball_anim and __psycoop_is_levitate_ball_anim(animName) == 1) or false,
+                seq = __psycoop_anim_seq_tag and __psycoop_anim_seq_tag(animName) or "",
             }
             __psycoop_puppet_anim_flags[id] = af
         end
@@ -6360,8 +6362,10 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         local p_djmp = af.djmp
         local p_jmp = af.jmp
         local p_land = af.land
-        local lx, ly, lz = __psycoop_px, __psycoop_py, __psycoop_pz
-        if not lx and Global and Global.player and GetPosition then
+        local lx, ly, lz = nil, nil, nil
+        if (__psycoop_pos_valid or 0) == 1 then
+            lx, ly, lz = __psycoop_px, __psycoop_py, __psycoop_pz
+        elseif Global and Global.player and GetPosition then
             lx, ly, lz = GetPosition(Global.player)
         end
         local dist2 = nil

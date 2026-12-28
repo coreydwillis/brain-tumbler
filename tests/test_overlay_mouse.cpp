@@ -1027,6 +1027,7 @@ void test_frame_poll_and_puppet_cache() {
     const char* setup = R"lua(
         __psycoop_level = "CAMA"
         __psycoop_px, __psycoop_py, __psycoop_pz = 0, 0, 0
+        __psycoop_pos_valid = 1
         __psycoop_puppets = { [1] = {} }
         __psycoop_puppet_raz_rig = { [1] = 1 }
         __psycoop_puppet_names = { [1] = "Raz" }
