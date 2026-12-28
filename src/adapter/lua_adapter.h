@@ -135,12 +135,19 @@ public:
         if (!find_lua()) return prog;
         ensure_helpers();
         prog.psi_rank = static_cast<std::uint16_t>(number("__psycoop_rank"));
-        prog.arrowheads = static_cast<std::uint16_t>(number("__psycoop_arrowheads"));
-        prog.psi_cards = static_cast<std::uint16_t>(number("__psycoop_cards"));
-        prog.psi_cores = static_cast<std::uint16_t>(number("__psycoop_cores"));
-        prog.cobwebs = static_cast<std::uint16_t>(number("__psycoop_webs"));
         prog.unlocked_powers = static_cast<std::uint32_t>(number("__psycoop_powers"));
         return prog;
+    }
+
+    Purse read_purse() const override {
+        Purse purse{};
+        if (!find_lua()) return purse;
+        ensure_helpers();
+        for (std::size_t i = 0; i < purse.count.size(); ++i) {
+            purse.count[i] = purse_count(number(kPurseGlobals[i]));
+        }
+        purse.placed = number("__psycoop_purse_placed") == 1.0f;
+        return purse;
     }
 
     void apply_saved_progression(const SavedProgression& progression) override {
@@ -150,10 +157,6 @@ public:
         oss << "if Global and Global.player and Global.player.stats then "
             << "local st = Global.player.stats "
             << "if st.rank and st.rank < " << progression.psi_rank << " then st.rank = " << progression.psi_rank << " end "
-            << "if st.arrowheads and st.arrowheads < " << progression.arrowheads << " then st.arrowheads = " << progression.arrowheads << " end "
-            << "if st.cardsInInv and st.cardsInInv < " << progression.psi_cards << " then st.cardsInInv = " << progression.psi_cards << " end "
-            << "if st.coresInInv and st.coresInInv < " << progression.psi_cores << " then st.coresInInv = " << progression.psi_cores << " end "
-            << "if st.websInInv and st.websInInv < " << progression.cobwebs << " then st.websInInv = " << progression.cobwebs << " end "
             << "end ";
         if (progression.unlocked_powers != kPsiNone) {
             oss << "if __psycoop_begin_silent_tutorial_window then __psycoop_begin_silent_tutorial_window(90) end ";

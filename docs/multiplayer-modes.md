@@ -7,7 +7,7 @@
 Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)
-**Host a Game > Play Co-op** starts or resumes one shared story. The host leads the group between areas. When the host leaves, the others see where it's going, and follow once it's there and their own scene has ended. Explore the current area together, collect items and unlock PSI powers as you play. Everyone shares story flags, goals, inventory pickups, collectibles and powers, including players who join later.
+**Host a Game > Play Co-op** starts or resumes one shared story. The host leads the group between areas. When the host leaves, the others load the next area at the same time. Someone who's still watching a scene sees where the host is going, and follows after it. Explore the current area together, collect items and unlock PSI powers as you play. Everyone shares story flags, goals, inventory pickups, collectibles and powers, including players who join later.
 
 - **Moving between areas:** Take the normal exits. If a guest is still in another area after a short wait, their game loads the host's area. A guest watching a scene finishes it first. If the group takes different exits, the host's destination wins. Use **Go to a Teammate** to meet up within the area.
 - **Independent travel:** Pick **Free-Roam Hangout** to explore different levels. The advanced Free-Roam Override and dedicated servers also allow independent travel.
@@ -31,6 +31,7 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 
 - **It saves by itself** when the host enters an area, every minute, and when the host leaves. A message says so in each new area, and also says if the story isn't being saved.
 - **To save it any time,** the host opens the quick menu with `F2` (`⌥2` on macOS) and picks **Save the Story**, or types `/save`. The row shows the slot, or **NOT SAVED**. Picking it for a story with no slot puts it in the first empty one.
+- **Arrowheads, PSI cards, PSI cores and cobwebs are shared.** Everyone sees the same number. What one player finds is there for all, and what one player spends is gone for all.
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Changing modes:** Switching away from Co-op saves the story in its current slot and disconnects that slot from the session. To continue with earned powers, return to the brain and pick the slot under **Play Co-op**. A live switch back from a party mode keeps that session's unlocks.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.
