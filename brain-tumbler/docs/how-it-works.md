@@ -76,6 +76,8 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 | Advanced Shading | `AdvancedShading` | on |
 | Shadows | `Shadows` | on |
 
+**Show Framerate**, off by default, is on the same page. The game has no such option, so [the graphics enhancer](#show-framerate) draws it.
+
 Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.
 
 On Linux, the launcher uses the screen it opens on and allows for desktop scaling, so a 4K screen at 145% is still 3840x2160. Versions up to 2.0.0-rc.3 rounded the scaling up and picked sizes such as 5296x2980. The launcher replaces a size like that once and keeps any you choose afterwards. The code is in `brain_tumbler/core/screen.py`.
@@ -265,6 +267,7 @@ Settings are passed as `PSY_GFX_*` environment variables, plus `PSY_TWEAKS` for 
 | Disable bloom and motion blur | ✓ | ✓ | ✓ | ✓ |
 | Disable screen distortion | ✓ | ✓ | | ✓ |
 | Disable Auto-Level Camera Pitch | ✓ | ✓ | ✓ | ✓ |
+| Show Framerate | ✓ | ✓ | ✓ | ✓ |
 
 Recomp can do all of them. On a Mac, the launcher has no setting for MSAA, shadow distance or the HUD, and **Anti-Aliasing** in the display settings uses the number of samples that the game picks.
 
@@ -294,6 +297,16 @@ If the game runs slowly, lower object detail and draw distance first.
 - **Recomp:** it draws the game itself, so anti-aliasing, filtering, texture sharpness, alpha-to-coverage and the larger shadows and blur are in its own code. The library changes the rest in the game's memory, at the same addresses as on Windows, and has Recomp skip bloom, motion blur and distortion. Single player and multiplayer use the same code. A build from before this was added ignores the library's part, so the launcher asks for a rebuild.
 - **Camera pitch:** turning **Auto-Level Camera Pitch** off is applied by the native graphics library on Linux, macOS, and Windows. Because that's the default, the library is active by default when needed and does nothing extra unless an option is enabled.
 - **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
+
+### Show Framerate
+
+**Show Framerate** on the **Display** tab shows how many frames per second the game draws, in the top left corner above Raz's health. It's the average of the last half second. Loading doesn't count.
+
+- In single player, the enhancer draws the number just before each frame is shown, and puts back every OpenGL or Direct3D setting it changed. The letters come from the public domain [stb_easy_font](https://github.com/nothings/stb). The code is in `native/shared/psyframerate.h`, with `psyframerate_gl.h` for Linux and macOS and `native/windows/psyframerate_d3d9.h` for Windows.
+- In Recomp, `src/adapter/recomp_options.cpp` gives Recomp the same shapes to draw. It isn't shown over videos.
+- In multiplayer, [its own overlay](../../docs/how-it-works.md#the-in-game-overlay) shows the number, and single player's is left out.
+
+The launcher saves it as `show_framerate` in `enhanced_graphics` and passes it on as `PSY_GFX_SHOW_FPS=1`. The reset buttons for **Enhanced Graphics** leave it as it is.
 
 ### Safety
 

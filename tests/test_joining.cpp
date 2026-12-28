@@ -621,6 +621,19 @@ void test_older_version() {
     REQUIRE(ask(kProtocolVersion).empty());   // nothing on this version joins without encryption
 }
 
+// Nobody's chat can look like our own "[multiplayer]" lines, also when the next name is taken
+void test_our_own_name() {
+    Host host;
+    Joiner a, b, c;
+    a.join(host, "multiplayer (2)");
+    b.join(host, "multiplayer");
+    c.join(host, "multiplayer");
+    const auto& players = host.net.session().network_players();
+    REQUIRE(a.slot > 0 && b.slot > 0 && c.slot > 0);
+    REQUIRE(players[a.slot].display_name == "multiplayer (2)" && players[b.slot].display_name == "multiplayer (2) (2)" &&
+            players[c.slot].display_name == "multiplayer (2) (3)");
+}
+
 // A guest's computer is busy for longer than the host waits, for example while it loads a level
 void test_told_when_dropped() {
     Host host;
@@ -683,6 +696,7 @@ int main() {
     test_someone_in_between();
     test_direct_link_requests();
     test_older_version();
+    test_our_own_name();
     test_told_when_dropped();
     test_challenge();
     test_wrong_passwords();

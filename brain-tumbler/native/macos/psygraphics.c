@@ -21,6 +21,7 @@
 #include <libkern/OSCacheControl.h>
 #include <limits.h>
 #include <mach/mach.h>
+#include <objc/runtime.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -32,6 +33,7 @@
 #include "../shared/psysymbols.h"
 #include "../shared/psytweaks.h"
 #include "../shared/psysaves.h"
+#include "../shared/psyframerate_gl.h"
 
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
@@ -119,6 +121,7 @@ static int   g_no_bloom = 0;
 static int   g_no_motion_blur = 0;
 static int   g_no_distortion = 0;
 static int   g_cam_no_auto_level = 0;
+static int   g_show_fps = 0;
 
 /* Resolved OpenGL functions captured via dlsym() */
 static fn_glEnable            real_glEnable = NULL;
@@ -926,6 +929,30 @@ static void level_changed(const char *what, int saving) {
     write_diag_log(msg, 0);
 }
 
+static void *find_gl(const char *name) {
+    return dlsym(RTLD_DEFAULT, name);
+}
+
+typedef void (*fn_flushBuffer)(id self, SEL cmd);
+static fn_flushBuffer orig_flushBuffer = NULL;
+
+/* The SDL 2 inside the game shows every frame with -[NSOpenGLContext flushBuffer] */
+static void hook_flushBuffer(id self, SEL cmd) {
+    psyfps_gl_frame(find_gl);
+    if (orig_flushBuffer) orig_flushBuffer(self, cmd);
+}
+
+static void hook_flush_buffer(void) {
+    SEL flush = sel_registerName("flushBuffer");
+    Class base = (Class)objc_getClass("NSOpenGLContext");
+    Class sdl = (Class)objc_getClass("SDLOpenGLContext");
+    Method method = base ? class_getInstanceMethod(base, flush) : NULL;
+    Method own = sdl ? class_getInstanceMethod(sdl, flush) : NULL;
+    if (own) method = own; /* SDL's own, or the one it inherits */
+    if (method) orig_flushBuffer = (fn_flushBuffer)method_setImplementation(method, (IMP)hook_flushBuffer);
+    else write_diag_log("[psygraphics-macos] no framerate: flushBuffer wasn't found\n", 0);
+}
+
 __attribute__((constructor))
 static void psygraphics_init(void) {
     if (g_initialized) return;
@@ -1000,13 +1027,18 @@ static void psygraphics_init(void) {
     v = getenv("PSY_CAM_NO_AUTO_LEVEL");
     if (v && *v) g_cam_no_auto_level = (atoi(v) != 0) ? 1 : 0;
 
+    v = getenv("PSY_GFX_SHOW_FPS");
+    if (v && *v) g_show_fps = (atoi(v) != 0) ? 1 : 0;
+    /* Multiplayer's own overlay shows it */
+    if (dlsym(RTLD_DEFAULT, "brain_tumbler_shows_framerate")) g_show_fps = 0;
+
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
     g_psy_saves_switch = psysaves_switch;
     g_psy_level_changed = level_changed;
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
-    if (!sym_gGameApp && psytweaks_enabled()) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
+    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps)) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
     if (!sym_gGameApp) {
         g_is_psychonauts = 0;
         return;
@@ -1025,6 +1057,7 @@ static void psygraphics_init(void) {
     sym_SetFieldOfView     = (fn_ECamera_SetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14SetFieldOfViewEffff");
 
     resolve_tweaks();
+    if (g_show_fps) hook_flush_buffer();
 
     /* Install engine hooks */
     void *p_rf = dlsym(RTLD_DEFAULT, "_ZN7GameApp11RenderFrameEv");
@@ -1120,11 +1153,11 @@ static void psygraphics_init(void) {
     char buf[1024];
     snprintf(
         buf, sizeof(buf),
-        "[psygraphics-macos] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d(%d) hooks[rf=%d cbt=%d lod=%d cull=%d frz=%d farz=%d fov=%d pfx=%d] tweaks=%s lua=%d\n",
+        "[psygraphics-macos] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d(%d) show_fps=%d hooks[rf=%d cbt=%d lod=%d cull=%d frz=%d farz=%d fov=%d pfx=%d] tweaks=%s lua=%d\n",
         (int)getpid(), g_lod_mode, g_draw_dist_scale, g_fog_mode, g_af_level, g_mip_bias,
         g_fov_override, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
         g_no_bloom, g_no_motion_blur, g_no_distortion,
-        g_cam_no_auto_level, g_cam_no_auto_level_patched,
+        g_cam_no_auto_level, g_cam_no_auto_level_patched, orig_flushBuffer != NULL ? 1 : 0,
         orig_RenderFrame != NULL ? 1 : 0,
         orig_CreateBitmapTexture != NULL ? 1 : 0,
         orig_GetLODForCamera != NULL ? 1 : 0,

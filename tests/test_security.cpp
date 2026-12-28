@@ -1044,6 +1044,22 @@ int main() {
             PSY_CHECK(all.size() == 4 && CoopSaveStore::slot_name(all[3].slot) == "Extra Slot 1" && all[3].psi_rank == 9);
             PSY_CHECK(CoopSaveStore::empty_or_extra_slot(save_tmp) == "extra2" && put("extra2", 9, 1) && put("extra3", 9, 1));
             PSY_CHECK(CoopSaveStore::empty_or_extra_slot(save_tmp).empty());
+
+            // Which story it is stays with the save and its copies. Anything that isn't an ID is left out.
+            const std::string id = CoopSaveStore::new_story_id();
+            CoopSaveData known{};
+            known.slot_id = "slot2";
+            known.story_id = id;
+            known.session = "../../etc/passwd";
+            known.with = "Li|li\nstory=0000000000000000";
+            known.saved_at_epoch = 5000;
+            PSY_CHECK(CoopSaveStore::is_story_id(id) && id != CoopSaveStore::new_story_id() && CoopSaveStore::save(save_tmp, known));
+            CoopSaveData read{};
+            PSY_CHECK(CoopSaveStore::load(save_tmp, "slot2", read) && read.story_id == id && read.session.empty() &&
+                      read.with.find_first_of("|\n") == std::string::npos);
+            PSY_CHECK(CoopSaveStore::story_with_id(save_tmp, id).slot == "slot2" && CoopSaveStore::story_with_id(save_tmp, "").slot.empty() &&
+                      CoopSaveStore::story_with_id(save_tmp, CoopSaveStore::new_story_id()).slot.empty());
+            PSY_CHECK(put("slot2", 6, 6000) && CoopSaveStore::story_with_id(save_tmp, id).slot.empty());
         }
         std::filesystem::remove_all(save_tmp, ec);
 
@@ -1756,6 +1772,15 @@ int main() {
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/gg"));
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revive off"));
         PSY_CHECK(!hnet.coop_revive());
+        PSY_CHECK(hnet.revive_sec() == 3 && cnet.revive_sec() == 3);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revivetime 5") && hnet.revive_sec() == 5);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revivetime 9") && hnet.revive_sec() == 5);
+        for (int i = 0; i < 40 && cnet.revive_sec() != 5; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.revive_sec() == 5);
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/sharedheal off"));
         PSY_CHECK(!hnet.shared_healing());
 
@@ -2962,8 +2987,8 @@ int main() {
         PSY_CHECK(host_saw("FindTheBrain") && !host_saw("Find the brain!"));
         PSY_CHECK(hnet.world_event_count() == 5);
 
-        // With the host in the same level: hits must be game-sized, and a revive must name a
-        // connected player in that level.
+        // With the host in the same level: hits must be game-sized, and a player speaks only for
+        // themselves about a rescue, by someone who is there.
         had.level = "CASA";
         pump(10);
         had.applied.clear();
@@ -2974,6 +2999,12 @@ int main() {
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor05", "nan", true}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor06", "melee", false}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "UP", "7", false}));
+        for (const char* value : {"0", "1:7", "1:1", "1:0:11", "1:0:5:5", "1:-1", ":0", "1:0x", "x"}) {
+            for (const char* key : {"HELP", "UP"}) cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", key, value, false});
+        }
+        for (const char* key : {"DOWN", "HURT", "BLEED"}) {
+            cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", key, "0", false});
+        }
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "WARP", "0", false}));
         pump(10);
         auto host_applied = [&](WorldEventKind kind, const std::string& key) {
@@ -2986,10 +3017,24 @@ int main() {
                   host_applied(WorldEventKind::EnemyDamage, "Censor06"));
         PSY_CHECK(!host_applied(WorldEventKind::EnemyDamage, "Censor02") && !host_applied(WorldEventKind::EnemyDamage, "Censor04") &&
                   !host_applied(WorldEventKind::EnemyDamage, "Censor05"));
-        PSY_CHECK(!host_applied(WorldEventKind::ReviveAction, "UP") && !host_applied(WorldEventKind::ReviveAction, "WARP"));
-        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "UP", "0", false}));
+        for (const char* key : {"DOWN", "HELP", "HURT", "UP", "BLEED", "WARP"}) PSY_CHECK(!host_applied(WorldEventKind::ReviveAction, key));
+        for (const auto& [key, value] : {std::pair{"DOWN", ""}, {"HELP", "1:0:10"}, {"HELP", "1::0"}, {"HURT", "1"}, {"UP", "1:0"}, {"BLEED", "1"}}) {
+            PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", key, value, false}));
+            pump(8);
+            PSY_CHECK(host_applied(WorldEventKind::ReviveAction, key));
+        }
+
+        // A Confusion cloud is the sender's own and near them.
+        for (const auto& [key, value] : {std::pair{"CLOUD", "0:0:0:0"}, {"CLOUD", "1:900000:0:0"}, {"CLOUD", "1:0:0"}, {"CLOUD", "1:0:0:0:0"},
+                                         {"CLOUD", "1:0:0:nan"}, {"OTHER", "1:0:0:0"}}) {
+            cnet.publish_world_event(WorldEvent{WorldEventKind::PowerLanded, "CASA", key, value, false});
+        }
+        pump(10);
+        PSY_CHECK(!host_applied(WorldEventKind::PowerLanded, "CLOUD") && !host_applied(WorldEventKind::PowerLanded, "OTHER"));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::PowerLanded, "CASA", "CLOUD", "1:1500:-40:300", false}));
         pump(8);
-        PSY_CHECK(host_applied(WorldEventKind::ReviveAction, "UP"));
+        PSY_CHECK(host_applied(WorldEventKind::PowerLanded, "CLOUD"));
+        PSY_CHECK(hnet.world_event_count() == 5);
 
         // A burst far beyond normal play is cut off.
         for (int i = 0; i < 120; ++i) {

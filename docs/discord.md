@@ -10,14 +10,14 @@ When you're in an online (PsyNet) room and the Discord desktop app is running:
 - To invite friends, press `F2` (`⌥2` on macOS), pick **Invite Friends**, then **Invite on Discord**. Discord opens a window where you pick friends and channels. If the game is full screen, switch to Discord to see it.
 - You can also invite from any Discord chat: press **+** next to the message box and choose **Invite to Join Brain Tumbler**.
 - Friends can press **Join** on your profile (public rooms only).
-- When a friend presses **Join**, Discord opens their Brain Tumbler, which starts the game and joins your room from its menu. If the room has a password, they type it, unless you include it in the invite (see below).
+- When a friend presses **Join**, Discord opens their Brain Tumbler, which starts the game and shows your room in its menu. They pick **Join** there. If the room has a password, they type it, unless you include it in the invite (see below).
 
 ### Rooms With a Password
 
 When your room has a password, you choose whether invites carry it. **Invites Include Password** is in the Host panel under the password, and on the `F2` menu's Invite tab.
 
 - **OFF** (normal): friends type the password, even with an invite.
-- **ON**: friends you invite join without typing it. **Join** disappears from your Discord profile, even for a public room, so only people you invite can use it. **Copy Invite** includes the password too. Anyone who gets the invite can join, so don't post it in public.
+- **ON**: friends you invite pick **Join** without typing it. **Join** disappears from your Discord profile, even for a public room, so only people you invite can use it. **Copy Invite** includes the password too. Anyone who gets the invite can join, so don't post it in public.
 
 The password is encoded in the invite, not encrypted. `/invite` in chat never includes it. If the password is too long for Discord's 128-byte limit, Discord invites leave it out and friends type it. Friends need Brain Tumbler to use an invite with a password in it.
 

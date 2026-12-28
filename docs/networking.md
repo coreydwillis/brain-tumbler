@@ -43,7 +43,15 @@ How it works:
 - On a LAN, the next host can be the one who lost their connection, while the others play on. So after taking over, they ask the last host every 2 seconds to prove that it's still there, for 5 minutes or until someone joins them. If it answers, they go back to it (`look_for_lost_host`). What they did alone doesn't reach the group's story. A computer with no network at all waits for one instead of taking over.
 - The new host moves to slot 0 and keeps what every guest already has: synced values, world events and collected items. `hostRules` holds the mode settings that only the host knows.
 
-What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving in a free slot on the new host's computer (`keep_story_after_takeover`), never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
+What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving on the new host's computer (`keep_story_after_takeover`), in the slot that has the same story or in a free one, never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
+
+## Which Story It Is
+
+Each co-op story has a random ID, which is in its save file as `story`. The host shares it as `story` in the global table, with a second random ID for this room and the time the story was last saved before it. A new host goes on with the same three.
+
+- A save with the same ID is the same story. It's newer when it's from another room and was saved more than 2 minutes after the host's (`copy_is_newer`). A guest with a newer one tells the host its area, rank and age as `storyCopy`.
+- A guest keeps a copy from what the host has shared (`write_kept_story`): the whole story when they join, with what was collected in every level (`CollectedList`), and each change after that. It stops when a party mode starts, before its unlocks arrive.
+- The IDs say nothing about a player or a computer. The name in **With Raz** is only in the save file.
 
 ## Loading the Next Level Together
 
@@ -60,6 +68,12 @@ The host and each player agree on a random token as the player joins (`PsyNet::m
 When nothing came from a player for a while, for example because their computer was busy loading a level, the host gives up their place. If they send again within 3 minutes, the host answers with `Dropped` and the number from their `Hello`, at most once a second. Their game then asks for its place back at once instead of waiting until it notices by itself. An address that had no place gets no answer.
 
 What a player changes in a co-op story while their connection is gone is sent once they're back.
+
+## Asking the PsyNet Server About a Room
+
+`query_online_room` in `src/net/online_lobbies.cpp` asks for one room by its code (`LOOKUP3`), listed or not, and the menu shows the answer before it joins. The server never gives the host's address. It answers 20 different codes a minute for each internet connection, so the menu asks once, when the code is entered, and not again while the room is shown. Without an answer in a second, the game joins as it would without asking.
+
+A host registers its room at once, and also asks for a proof of its address (`PROVE`). It registers again with that proof, which gives it a place when the server is full. The [protocol](https://github.com/coreydwillis/psynet-server/blob/main/docs/protocol.md) has both messages.
 
 ## The Shared Purse
 

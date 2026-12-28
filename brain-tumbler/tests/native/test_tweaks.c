@@ -329,6 +329,16 @@ static const char CUT_BEFORE[] =
     "function Global.prepareNewGame(self) self.saved = {} raz.stats.dartLives = 2 note('new game') end\n"
     "function ticks(n) for i = 1, n do PsyLauncherTick() end end\n";
 
+/* The start menu's text and doors */
+static const char TEXT[] =
+    "function DisplayText(text, x, y, ...) note('text') shown = text return 7 end\n"
+    "function RemoveText(id) expect(id == 7, 'its own text') note('text gone') shown = nil end\n"
+    "Global.levelScript.onItemSelected = function(self, item) note('picked ' .. item) end\n";
+#define TEXT_CHECK \
+    "expect(count('text') == 1, 'said once')\n" \
+    "Global.levelScript:onItemSelected(2) expect(not shown and count('text gone') == 1 and count('picked 2') == 1, 'a door takes it away and still opens')\n" \
+    "Global.levelScript:onItemSelected(4) ticks(5) expect(count('text') == 1 and count('text gone') == 1 and count('picked 4') == 1, 'and it stays away')\n"
+
 /* The game's speech bubble: a line stays until Jump is pressed, and a new one is ignored while one is up.
  * The lodge has a roof at 900 and beams at 400 to 440: two along x, one along z. A shelf at the same height has
  * another right over it, one board is higher than the beams, and one is behind the wall. */
@@ -496,6 +506,15 @@ int main(void) {
     scenario("leftover level that won't load", "cut_level_loar", CUT_BEFORE,
              "ticks(40) expect(count('load LOAR') == 6 and PsyLauncherLeft and PsyLauncherTweaks == ',', 'gives up in the start menu')\n");
     expect_visit("giving up", 0, 1, "", 0);
+    visit();
+    scenario_with("telling the player that it won't load", "cut_level_loar,unlimited_lives", CUT_BEFORE, TEXT,
+                  "ticks(20) expect(not shown, 'nothing while it still tries') ticks(20)\n"
+                  "expect(shown and strfind(shown, \"didn't load\", 1, 1), 'the player is told')\n" TEXT_CHECK);
+    g_psy_saves_blocked = 0;
+    scenario_with("telling the player that saving can't be turned off", "cut_level_loar", CUT_BEFORE, TEXT,
+                  "expect(shown and strfind(shown, 'saves safe', 1, 1), 'the player is told')\n" TEXT_CHECK);
+    scenario_with("the same for the museum", "cut_level_museum", CUT_BEFORE, TEXT,
+                  "expect(shown and strfind(shown, 'saves safe', 1, 1), 'the player is told')\n" TEXT_CHECK);
     visit();
     scenario("leftover level started from a story", "cut_level_loar", CUT_BEFORE,
              "level = 'CAMA' ticks(40) expect(count('to menu') > 0 and not PsyLauncherLeft, 'saving stays off outside the start menu')\n");

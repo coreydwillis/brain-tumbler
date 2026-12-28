@@ -19,6 +19,7 @@
 #include <cstring>
 #include <optional>
 #include <random>
+#include <map>
 #include <sstream>
 #include <utility>
 
@@ -158,6 +159,11 @@ bool is_lan_address(const std::string& ip) {
 }
 } // namespace
 
+// "[multiplayer] " starts our own lines on screen and in the log, so a player's chat can't look like one
+static std::string chat_name(const std::string& name) {
+    return name == "multiplayer" ? name + " (2)" : name;
+}
+
 bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& display_name) {
     stop();
     if (!transport_.bind(port)) {
@@ -172,13 +178,14 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     role_ = NetworkRole::Host;
     connected_ = true;
     local_global_index_ = 0;
-    local_name_ = display_name;
+    local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
+    log_names().add_player(local_name_);
 
     auto& np = session_.network_players()[0];
     np.connected = true;
     np.global_index = 0;
-    np.display_name = display_name;
+    np.display_name = local_name_;
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
@@ -192,6 +199,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     story_save_ours_ = false;
     last_story_save_ = told_story_save_ = StorySave::NotStarted;
     story_saved_at_ = 0;
+    story_id_.clear();
+    if (is_coop) start_new_story();
+    told_copy_.fill({});
     story_intro_played_ = false;
     set_story_start(StoryStart::None);
     session_.global_sync_table().set("storyLevel", std::string());
@@ -205,7 +215,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
                 loaded_from_save_ = true;
                 story_save_ours_ = true;
                 keep_story_copy();   // as it was before this session
-                story_saved_at_ = loaded.saved_at_epoch;
+                story_saved_at_ = story_base_ = loaded.saved_at_epoch;
+                if (!loaded.story_id.empty()) story_id_ = loaded.story_id;
+                story_with_ = loaded.with;
                 saved_ = loaded.progression;
                 purse_known_ = true;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
@@ -248,6 +260,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         keep_cutscenes_ = false;
     }
 
+    share_story_id();
     session_.global_sync_table().set("gamemode", gamemode_);
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
@@ -268,6 +281,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         session_.global_sync_table().set(shared_options()[i].key, shared_options_[i]);
     }
     session_.global_sync_table().set("coop_revive", coop_revive_);
+    session_.global_sync_table().set("revive_sec", static_cast<std::int64_t>(revive_sec_));
     session_.global_sync_table().set("host_migration", host_migration_);
     session_.global_sync_table().set("rulesPopup", rules_popup_);
     session_.global_sync_table().set("rulesShown", std::int64_t{0});
@@ -844,6 +858,8 @@ void CoopNetworkManager::adopt_host_rules() {
     for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
         shared_options_[i] = global_flag(session_, shared_options()[i].key, shared_options_[i]);
     }
+    percent("revive_sec", revive_sec_);
+    revive_sec_ = std::clamp(revive_sec_, 0, kMaxReviveSec);
     flag("coop_revive", coop_revive_);
     flag("shared_healing", shared_healing_);
     flag("free_roam_override", free_roam_override_);
@@ -865,6 +881,12 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
             former_players_.push_back({players[i].display_name, session_.player_sync_table(i)});
         }
     }
+    const SharedStory story = host_story();   // it's still the same one
+    story_id_ = story.id;
+    story_session_ = story.session;
+    story_base_ = story.base;
+    story_with_ = players[0].display_name;
+    told_copy_.fill({});
     NetworkPlayer me = players[old_slot];
     const SyncTable mine = session_.player_sync_table(old_slot);
     adopt_host_rules();
@@ -937,6 +959,8 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
         ice_active_ = false;
         relay_registered_ = false;
         host_link_ready_ = false;
+        relay_proving_ = false;
+        relay_proof_asked_.reset();
         psynet_.start(transport_, relay_endpoint_, relay_room_code_, true);
         relay_heartbeat_accum_ = 0.0f;
         send_relay_register();
@@ -1037,6 +1061,7 @@ bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
     adapter.show_hud_message("[multiplayer] Your connection is back. Rejoining the game you were in...");
     adapter.play_sound_cue("MenuPopup");
     // The story in the free slot stays as it was last saved. What happened since isn't part of the group's game.
+    keep_story_copy();
     coop_save_slot_.clear();
     const PurseAccount mine = purse_mine_;   // the host has counted the first part of it
     const std::string invited = std::exchange(host_pin_, lost_host_key_);
@@ -1073,8 +1098,8 @@ bool CoopNetworkManager::wait_for_network(EngineAdapter& adapter, float dt) {
     return no_network_sec_ > 0.0f;
 }
 
-// The last host's save stays on their computer, so the story goes on in a free slot here. It never goes in one that
-// has another story.
+// The last host's save stays on their computer, so the story goes on here: in the slot that has it already, or else in
+// a free one. It never goes in one that has another story.
 void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
     if (story_kept_) return;
     if (gamemode_ != "coop" || !coop_save_slot_.empty()) {
@@ -1085,8 +1110,15 @@ void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
     if (relay_enabled_ ? waiting_for_code() : lost_host_.port != 0 && took_over_for_sec_ < 60.0f) return;
     if (story_waiting() || !story_pending_level_.empty() || last_played_level_.empty()) return;   // nothing to keep yet
     story_kept_ = true;
-    const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
-    coop_save_slot_ = CoopSaveStore::empty_or_extra_slot(dir);
+    const auto dir = saves_dir();
+    const CoopStory mine = CoopSaveStore::story_with_id(dir, story_id_);
+    if (!mine.slot.empty() && CoopSaveStore::keep_copy(dir, mine.slot)) {
+        coop_save_slot_ = mine.slot;
+        story_with_ = mine.with;
+        story_save_ours_ = true;
+    } else {
+        coop_save_slot_ = CoopSaveStore::empty_or_extra_slot(dir);
+    }
     last_story_save_ = write_story(false);
     if (last_story_save_ == StorySave::Saved) {
         told_story_save_ = StorySave::Saved;
@@ -1094,6 +1126,173 @@ void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
         adapter.show_hud_message("[multiplayer] You're hosting now. Saving this story in " + CoopSaveStore::slot_name(coop_save_slot_) + ".");
     } else {
         tell_story_save(last_story_save_, adapter);
+    }
+}
+
+CoopNetworkManager::SharedStory CoopNetworkManager::host_story() const {
+    const auto v = session_.global_sync_table().get("story");
+    if (!v || !std::holds_alternative<std::string>(*v)) return {};
+    const std::string& text = std::get<std::string>(*v);   // "id session time"
+    if (text.size() < 35 || text.size() > 53 || text[16] != ' ' || text[33] != ' ') return {};
+    SharedStory out{text.substr(0, 16), text.substr(17, 16), std::strtoll(text.c_str() + 34, nullptr, 10)};
+    return CoopSaveStore::is_story_id(out.id) && CoopSaveStore::is_story_id(out.session) ? out : SharedStory{};
+}
+
+void CoopNetworkManager::start_new_story() {
+    story_id_ = CoopSaveStore::new_story_id();
+    story_session_ = CoopSaveStore::new_story_id();
+    story_base_ = 0;
+    story_with_.clear();
+}
+
+void CoopNetworkManager::share_story_id() {
+    session_.global_sync_table().set(
+        "story", story_id_.empty() ? std::string() : story_id_ + " " + story_session_ + " " + std::to_string(story_base_));
+}
+
+bool CoopNetworkManager::can_keep_story() const {
+    return role_ == NetworkRole::Client && connected_ && kept_story_whole_ && !host_story().id.empty() && !story_level_now().empty();
+}
+
+// The host's level. While the host is between levels, the last one this player was in.
+std::string CoopNetworkManager::story_level_now() const {
+    const std::string level = anchor_level();
+    return !level.empty() && !is_intro_or_menu_level(level) ? level : last_played_level_;
+}
+
+// This computer has the story from a later evening than the one the host goes on from
+bool CoopNetworkManager::copy_is_newer() const {
+    const SharedStory story = host_story();
+    return !my_copy_.slot.empty() && my_copy_.session != story.session && my_copy_.saved_at > story.base + 120;
+}
+
+void CoopNetworkManager::toggle_keep_story(EngineAdapter& adapter) {
+    // The newest message is on top
+    const auto say = [&](bool good, const std::string& message, const std::string& more = {}) {
+        adapter.play_sound_cue(good ? "MenuPopup" : "Negative_no_beep");
+        if (!more.empty()) adapter.show_hud_message("[multiplayer] " + more);
+        adapter.show_hud_message("[multiplayer] " + message);
+    };
+    if (keeping_story()) {
+        const bool saved = write_kept_story();
+        const std::string slot = CoopSaveStore::slot_name(my_copy_.slot);
+        kept_id_.clear();
+        say(saved, saved ? slot + " keeps the story as it is now." : "Couldn't save the story in " + slot + ".");
+        return;
+    }
+    if (!can_keep_story()) {
+        say(false, "There's no story to keep yet.");
+        return;
+    }
+    const auto dir = saves_dir();
+    my_copy_ = CoopSaveStore::story_with_id(dir, host_story().id);
+    if (copy_is_newer() && !replace_asked_) {
+        replace_asked_ = true;
+        say(false, "Your save of this story is newer than this game.", "To replace it anyway, pick it again. It stays in Earlier Saves.");
+        return;
+    }
+    replace_asked_ = false;
+    if (my_copy_.slot.empty()) {
+        my_copy_.slot = CoopSaveStore::empty_or_extra_slot(dir);
+        my_copy_.with = session_.network_players()[0].display_name;
+        if (my_copy_.slot.empty()) {
+            say(false, "Not saved. Every slot has a story.", "Erase one in the main menu: Host a Game, Play Co-op");
+            return;
+        }
+    } else if (!CoopSaveStore::keep_copy(dir, my_copy_.slot)) {
+        say(false, "Couldn't keep your older save, so nothing was changed.");
+        return;
+    }
+    kept_id_ = host_story().id;
+    if (write_kept_story()) {
+        say(true, "Keeping this story in " + CoopSaveStore::slot_name(my_copy_.slot) + " until you leave.");
+    } else {
+        say(false, "Couldn't save the story in " + CoopSaveStore::slot_name(my_copy_.slot) + ".");
+        kept_id_.clear();
+        my_copy_ = CoopSaveStore::story_with_id(dir, host_story().id);
+    }
+}
+
+bool CoopNetworkManager::write_kept_story() {
+    const SharedStory story = host_story();
+    const std::string level = story_level_now();
+    if (!kept_story_whole_ || kept_id_.empty() || kept_id_ != story.id || level.empty()) return false;
+    const auto dir = saves_dir();
+    // Never over anything else, also when another copy of the game changed the slot in the meantime
+    CoopSaveData there;
+    if (CoopSaveStore::exists(dir, my_copy_.slot) &&
+        (!CoopSaveStore::load(dir, my_copy_.slot, there) || there.story_id != story.id)) return false;
+    CoopSaveData data;
+    data.slot_id = my_copy_.slot;
+    data.story_id = story.id;
+    data.session = story.session;
+    data.with = my_copy_.with;
+    data.last_level = level;
+    fill_story(data);
+    if (!CoopSaveStore::save(dir, data)) return false;
+    my_copy_.state = CoopStory::State::Saved;
+    my_copy_.story_id = data.story_id;
+    my_copy_.session = data.session;
+    my_copy_.last_level = data.last_level;
+    my_copy_.psi_rank = data.progression.psi_rank;
+    my_copy_.saved_at = data.saved_at_epoch;
+    return true;
+}
+
+// A guest who has this story from another evening hears about it once everything has arrived
+void CoopNetworkManager::tick_kept_story(EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Client || !connected_) return;
+    if (!kept_story_whole_) kept_story_whole_ = !catching_up_ && story_received();
+    if (!can_keep_story()) return;
+    const SharedStory story = host_story();
+    const std::string key = story.id + story.session;
+    if (key == copy_checked_) return;
+    copy_checked_ = key;
+    replace_asked_ = false;
+    if (keeping_story()) return;
+    my_copy_ = CoopSaveStore::story_with_id(saves_dir(), story.id);
+    if (my_copy_.slot.empty()) return;
+    const std::string slot = CoopSaveStore::slot_name(my_copy_.slot);
+    const std::string when = CoopSaveStore::ago(my_copy_.saved_at, CoopSaveStore::now_epoch());
+    const std::string what = WorldRegistry::friendly_name(my_copy_.last_level) + ", Rank " + std::to_string(my_copy_.psi_rank) +
+                             (when.empty() ? "" : ", " + when);
+    adapter.play_sound_cue("MenuPopup");
+    if (copy_is_newer()) {
+        adapter.show_hud_message("[multiplayer] To go on from yours, host it instead.");
+        adapter.show_hud_message("[multiplayer] Your save of this story in " + slot + " is newer: " + what + ".");
+        session_.player_sync_table(local_global_index_)
+            .set("storyCopy", my_copy_.last_level + " " + std::to_string(my_copy_.psi_rank) + " " +
+                                  std::to_string(std::max<std::int64_t>(0, CoopSaveStore::now_epoch() - my_copy_.saved_at)));
+    } else {
+#if defined(__APPLE__)
+        adapter.show_hud_message("[multiplayer] To bring it up to date: OPT+2, Update My Save");
+#else
+        adapter.show_hud_message("[multiplayer] To bring it up to date: F2, Update My Save");
+#endif
+        adapter.show_hud_message("[multiplayer] You have this story in " + slot + ": " + what + ".");
+    }
+}
+
+// The host hears it too, before the group plays on from the older one
+void CoopNetworkManager::tick_newer_copies(EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Host || dedicated_server()) return;
+    for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+        const auto v = session_.player_sync_table(i).get("storyCopy");
+        const std::string text = session_.network_players()[i].connected && v && std::holds_alternative<std::string>(*v)
+                                     ? std::get<std::string>(*v) : std::string();
+        if (text == told_copy_[i]) continue;
+        told_copy_[i] = text;
+        std::istringstream in(text);
+        std::string level;
+        int rank = -1;
+        std::int64_t age = -1;
+        if (text.size() > 48 || !(in >> level >> rank >> age) || !is_safe_level_name(level) || rank < 0 || rank > 999 || age < 0) continue;
+        const std::string& name = session_.network_players()[i].display_name;
+        const std::int64_t now = CoopSaveStore::now_epoch();
+        adapter.play_sound_cue("MenuPopup");
+        adapter.show_hud_message("[multiplayer] To go on from it, let " + name + " host.");
+        adapter.show_hud_message("[multiplayer] " + name + " has a newer save of this story: " + WorldRegistry::friendly_name(level) +
+                                 ", Rank " + std::to_string(rank) + ", " + CoopSaveStore::ago(std::max<std::int64_t>(1, now - age), now) + ".");
     }
 }
 
@@ -1122,8 +1321,30 @@ void CoopNetworkManager::set_coop_revive(bool enabled, EngineAdapter* adapter) {
                                       ? "[multiplayer] Co-op Psychic Revive: ON (teammates can rescue downed players)"
                                       : "[multiplayer] Co-op Psychic Revive: OFF (standard respawn on KO)");
     }
-    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Walk near downed teammates to rescue them."
+    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Stay close to a downed teammate to rescue them."
                            : "Co-op Psychic Revive is now OFF.");
+}
+
+int CoopNetworkManager::revive_sec() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("revive_sec");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 0, kMaxReviveSec));
+        }
+    }
+    return revive_sec_;
+}
+
+void CoopNetworkManager::set_revive_sec(int seconds, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    revive_sec_ = std::clamp(seconds, 0, kMaxReviveSec);
+    session_.global_sync_table().set("revive_sec", static_cast<std::int64_t>(revive_sec_));
+    if (adapter) {
+        adapter->set_revive_sec(revive_sec_);
+        adapter->play_sound_cue("MenuPopup");
+    }
+    send_chat(revive_sec_ == 0 ? std::string("Reviving a teammate is instant now.")
+                               : "Reviving a teammate takes " + std::to_string(revive_sec_) + (revive_sec_ == 1 ? " second" : " seconds") + " now.");
 }
 
 bool CoopNetworkManager::shared_healing() const {
@@ -1235,22 +1456,20 @@ CoopNetworkManager::StorySave CoopNetworkManager::write_story(bool asked) {
     // or the file can't be read. Saving would wipe it.
     if (!story_save_ours_ && CoopSaveStore::exists(dir, coop_save_slot_)) return StorySave::SlotTaken;
     if (!asked && last_played_level_.empty() && !loaded_from_save_) return StorySave::NotStarted;
+    if (story_id_.empty()) {
+        start_new_story();
+        share_story_id();
+    }
     CoopSaveData data{};
     data.slot_id = coop_save_slot_;
-    data.saved_at_epoch = CoopSaveStore::now_epoch();
+    data.story_id = story_id_;
+    data.session = story_session_;
+    data.with = story_with_;
     // Not the menu: the host may be on the way out
     data.last_level = !last_played_level_.empty()
                           ? last_played_level_
                           : (start_level_.empty() ? std::string("CAMA") : start_level_);
-    data.progression = saved_;
-    data.collected_entities = entity_store_.list_all_collected();
-    data.world_events.reserve(world_event_order_.size());
-    for (const auto& dkey : world_event_order_) {
-        auto it = world_events_.find(dkey);
-        if (it != world_events_.end()) {
-            data.world_events.push_back(it->second);
-        }
-    }
+    fill_story(data);
     if (!CoopSaveStore::save(dir, data)) return StorySave::Failed;
     story_save_ours_ = true;
     story_saved_at_ = data.saved_at_epoch;
@@ -1400,6 +1619,8 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     log_names().add_room(room_code);
     relay_host_name_ = relay_host;
     relay_registered_ = false;
+    relay_proving_ = false;
+    relay_proof_asked_.reset();
     signature_required_ = false;
     told_not_listed_ = false;
     relay_answered_ = false;
@@ -1435,8 +1656,9 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     retry_room_code_ = room_code;
     retry_display_name_ = display_name;
     local_global_index_ = 0;
-    local_name_ = display_name;
+    local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
+    log_names().add_player(local_name_);
     new_client_nonce();
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
@@ -1501,6 +1723,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     }
     skip_intro_ = false;
     stop();
+    kept_id_.clear();
     if (!hud_message.empty()) {
         adapter.show_hud_message(hud_message);
     }
@@ -1647,8 +1870,9 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     retry_host_port_ = host_port;
     retry_display_name_ = display_name;
     local_global_index_ = 0;
-    local_name_ = display_name;
+    local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
+    log_names().add_player(local_name_);
     new_client_nonce();
     host_address_ = Endpoint{resolved_ip, host_port};
     link_pin_ = host_pin_;
@@ -1691,6 +1915,9 @@ void CoopNetworkManager::stop() {
         save_coop_progress(nullptr, true);
         keep_story_copy();
     }
+    if (role_ == NetworkRole::Client) write_kept_story();
+    kept_story_whole_ = false;
+    copy_checked_.clear();
     if (connected_ && role_ == NetworkRole::Host) {
         PacketWriter w;
         w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
@@ -1780,6 +2007,7 @@ void CoopNetworkManager::stop() {
         pending_spawn_voice_cues_.clear();
         pending_spawn_voice_delay_sec_ = 0.0f;
         coop_revive_ = true;
+        revive_sec_ = 3;
         shared_healing_ = true;
         free_roam_override_ = false;
         hub_warp_portal_ = true;
@@ -2020,6 +2248,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 if (loading_level_ == level + "_NIGHT") {
                     active_night_level_ = loading_level_;
                     active_night_base_ = level;
+                } else if (loading_level_ == level && active_night_base_ == level) {
+                    active_night_level_.clear();   // from the night level to the same one by day
+                    active_night_base_.clear();
                 }
                 loading_level_.clear();
             }
@@ -2398,9 +2629,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (own_events_count && !before_story) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            const bool passing = ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
-                                 ev.kind == WorldEventKind::ReviveAction;
-            if (own_events_count && (passing || !before_story)) publish_world_event(ev);
+            const bool passing = is_passing_event(ev.kind);
+            // Going down, being rescued and thrown powers aren't part of the story, so they count in any area
+            const bool any_area = ev.kind == WorldEventKind::ReviveAction || ev.kind == WorldEventKind::PowerLanded;
+            const bool counts = own_events_count || (any_area && !dedicated_server());
+            if (counts && (passing || !before_story)) publish_world_event(ev);
         }
     }
 
@@ -2456,7 +2689,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (role_ == NetworkRole::Host && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
             save_coop_progress(nullptr, true);
         }
+        if (role_ == NetworkRole::Client && connected_) write_kept_story();
     }
+    tick_kept_story(adapter);
+    tick_newer_copies(adapter);
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank
     // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
@@ -2773,6 +3009,18 @@ static void put_purse(SavedProgression& p, const std::array<std::int32_t, 4>& co
     p.cobwebs = static_cast<std::uint16_t>(count[3]);
 }
 
+void CoopNetworkManager::fill_story(CoopSaveData& data) const {
+    data.saved_at_epoch = CoopSaveStore::now_epoch();
+    data.progression = saved_;
+    if (role_ == NetworkRole::Client && purse_known_) put_purse(data.progression, shared_purse());
+    data.collected_entities = entity_store_.list_all_collected();
+    data.world_events.reserve(world_event_order_.size());
+    for (const auto& dkey : world_event_order_) {
+        const auto it = world_events_.find(dkey);
+        if (it != world_events_.end()) data.world_events.push_back(it->second);
+    }
+}
+
 // The purse after the part of a sum that isn't counted yet. It stops at 0, because the game has already sold
 // the second of two things bought at the same moment.
 static std::array<std::int32_t, 4> after_changes(std::array<std::int32_t, 4> purse, const std::array<std::int32_t, 4>& sum,
@@ -2994,7 +3242,7 @@ bool CoopNetworkManager::publish_collected_entity(const std::string& level_code,
 
     if (role_ == NetworkRole::Host) {
         pending_collected_records_.push_back(CollectedRecord{local_global_index_, level_code, entity_name});
-        broadcast_same_level_from_host(w.bytes(), level_code, local_global_index_);
+        broadcast_from_host(w.bytes());   // also to players elsewhere, who may have to go on with the story
     } else if (role_ == NetworkRole::Client) {
         send_packet_to_host(w.bytes());
     }
@@ -4654,6 +4902,8 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
             return "TH:" + ev.scope + ":" + ev.key;
         case WorldEventKind::ReviveAction:
             return "REV:" + ev.scope + ":" + ev.key;
+        case WorldEventKind::PowerLanded:
+            return "FX:" + ev.scope + ":" + ev.key;
     }
     return "U:" + ev.scope + ":" + ev.key;
 }
@@ -4763,12 +5013,39 @@ bool CoopNetworkManager::take_sender_budget(SenderBudget& b, float capacity, flo
     return true;
 }
 
+// What a ReviveAction says: the player it's about, who is rescuing them (-1 for nobody), and how full the bar is
+// from 0 to 10. Written as "2", "2:0" or "2:0:7", and "2::0" when nobody is there.
+struct ReviveNews {
+    int player = -1;
+    int rescuer = -1;
+    int step = 0;
+};
+
+static std::optional<ReviveNews> parse_revive_news(const std::string& value) {
+    ReviveNews news;
+    int* const fields[] = {&news.player, &news.rescuer, &news.step};
+    std::size_t at = 0;
+    for (int* field : fields) {
+        const std::size_t end = std::min(value.find(':', at), value.size());
+        if (end - at > 2) return std::nullopt;
+        if (end > at) {
+            *field = 0;
+            for (; at < end; ++at) {
+                if (value[at] < '0' || value[at] > '9') return std::nullopt;
+                *field = *field * 10 + (value[at] - '0');
+            }
+        }
+        if (end == value.size()) return news.player >= 0 && news.step <= 10 ? std::optional(news) : std::nullopt;
+        at = end + 1;
+    }
+    return std::nullopt;
+}
+
 // The host checks each client's world event before applying, saving or relaying it, because
 // every other player's game applies what the host relays.
 bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev) {
     const auto& players = session_.network_players();
-    const bool transient = (ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
-                            ev.kind == WorldEventKind::ReviveAction);
+    const bool transient = is_passing_event(ev.kind);
     if (!take_sender_budget(transient ? combat_event_budget_[sender] : world_event_budget_[sender],
                             transient ? 64.0f : 48.0f, transient ? 32.0f : 12.0f)) {
         return false;
@@ -4786,19 +5063,30 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
                    is_valid_enemy_hit(ev.value, ev.is_number);
         case WorldEventKind::TeamHeal:
             return ev.scope == players[sender].level_code;
-        case WorldEventKind::ReviveAction: {
-            if (ev.scope != players[sender].level_code) return false;
-            if (ev.key == "DOWN" || ev.key == "BLEED") return true;
-            if (ev.key != "UP") return false;
-            // A revive names the player it brought back, who must be connected and in the
-            // reviver's level.
-            char* end = nullptr;
-            const long tgt = std::strtol(ev.value.c_str(), &end, 10);
-            if (ev.value.empty() || !end || *end != '\0' || tgt < 0 || tgt >= static_cast<long>(kMaxPlayers)) {
+        case WorldEventKind::PowerLanded: {
+            // The player who threw it and the place, such as "2:1200:-40:350", which can't be far from that player
+            int slot = 0, x = 0, y = 0, z = 0;
+            char rest = 0;
+            if (ev.scope != players[sender].level_code || ev.key != "CLOUD" || ev.value.size() > 40 || !has_player_state(sender) ||
+                std::sscanf(ev.value.c_str(), "%2d:%7d:%7d:%7d%c", &slot, &x, &y, &z, &rest) != 4 || slot != sender) {
                 return false;
             }
-            const auto& target = players[static_cast<std::size_t>(tgt)];
-            return target.connected && target.level_code == players[sender].level_code;
+            const Vec3& from = latest_player_state(sender).position;
+            const float dx = static_cast<float>(x) - from.x, dy = static_cast<float>(y) - from.y, dz = static_cast<float>(z) - from.z;
+            return dx * dx + dy * dy + dz * dz <= 6000.0f * 6000.0f;
+        }
+        case WorldEventKind::ReviveAction: {
+            if (ev.scope != players[sender].level_code) return false;
+            // Each player's game speaks only for that player: who they are, and for a rescue who is helping them,
+            // who must be connected and in the same level.
+            const auto news = parse_revive_news(ev.value);
+            if (!news || news->player != sender) return false;
+            const bool rescue = ev.key == "HELP" || ev.key == "UP";
+            if (!rescue) return news->rescuer < 0 && (ev.key == "DOWN" || ev.key == "BLEED" || ev.key == "HURT");
+            if (news->rescuer < 0) return true;
+            if (news->rescuer == sender || news->rescuer >= static_cast<int>(kMaxPlayers)) return false;
+            const auto& rescuer = players[static_cast<std::size_t>(news->rescuer)];
+            return rescuer.connected && rescuer.level_code == players[sender].level_code;
         }
         case WorldEventKind::GoalActivate:
         case WorldEventKind::GoalDeactivate: {
@@ -4824,7 +5112,7 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
 bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     const std::uint8_t k = static_cast<std::uint8_t>(ev.kind);
     if (k < static_cast<std::uint8_t>(WorldEventKind::SavedVar) ||
-        k > static_cast<std::uint8_t>(WorldEventKind::ReviveAction)) {
+        k > static_cast<std::uint8_t>(WorldEventKind::PowerLanded)) {
         return false;
     }
     ev.scope = sanitize_printable_text(ev.scope, 32);
@@ -4832,7 +5120,7 @@ bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     ev.value = sanitize_printable_text(ev.value, 128);
     if (ev.key.empty()) return false;
     if ((ev.kind == WorldEventKind::EntityMessage || ev.kind == WorldEventKind::EnemyDamage ||
-         ev.kind == WorldEventKind::TeamHeal) &&
+         ev.kind == WorldEventKind::TeamHeal || ev.kind == WorldEventKind::PowerLanded) &&
         (ev.scope.empty() || ev.value.empty())) {
         return false;
     }
@@ -4871,19 +5159,11 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
         if (ev.key == "DOWN") {
             session_.player_sync_table(local_global_index_).set("isDowned", true);
             ++down_count_[local_global_index_];
-        } else if (ev.key == "UP") {
-            const int tgt_slot = std::atoi(ev.value.c_str());
-            if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
-                session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
-            }
-            session_.player_sync_table(local_global_index_).set("isDowned", false);
-        } else if (ev.key == "BLEED") {
+        } else if (ev.key == "UP" || ev.key == "BLEED") {
             session_.player_sync_table(local_global_index_).set("isDowned", false);
         }
     }
-    const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
-                                   ev.kind == WorldEventKind::TeamHeal ||
-                                   ev.kind == WorldEventKind::ReviveAction);
+    const bool transient_combat = is_passing_event(ev.kind);
     if (!transient_combat) {
         const std::string dkey = world_event_dedup_key(ev);
         auto it = world_events_.find(dkey);
@@ -5044,6 +5324,27 @@ void CoopNetworkManager::send_level_entities_to_peer(std::uint8_t target_index, 
         w.write_entity_state(ent);
         w.finalize_header();
         send_packet_to_peer(target_index, w.bytes());
+    }
+}
+
+// Everything collected in the whole story. A player who hosts next, or keeps a copy, needs all of it.
+void CoopNetworkManager::send_collected_to_peer(std::uint8_t target_index) {
+    // Many names in each message, because a finished story has thousands
+    std::map<std::string, std::vector<std::string>> levels;
+    for (auto& [level, name] : entity_store_.list_all_collected()) levels[level].push_back(std::move(name));
+    for (const auto& [level, names] : levels) {
+        for (std::size_t from = 0; from < names.size();) {
+            std::size_t to = from, bytes = 0;
+            while (to < names.size() && to - from < 250 && bytes + names[to].size() + 2 <= 1000) bytes += names[to++].size() + 2;
+            if (to == from) ++to;
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::CollectedList, 0, 0});
+            w.write_string(level);
+            w.write_u8(static_cast<std::uint8_t>(to - from));
+            for (; from < to; ++from) w.write_string(names[from]);
+            w.finalize_header();
+            send_packet_to_peer(target_index, w.bytes());
+        }
     }
 }
 
@@ -5363,7 +5664,8 @@ std::string CoopNetworkManager::unique_player_name(const std::string& name, std:
             return std::tolower(x) == std::tolower(y);
         });
     };
-    std::string candidate = name;
+    const std::string own = chat_name(name);
+    std::string candidate = own;
     for (int n = 2;; ++n) {
         bool taken = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -5371,7 +5673,7 @@ std::string CoopNetworkManager::unique_player_name(const std::string& name, std:
         }
         if (!taken) return candidate;
         const std::string suffix = " (" + std::to_string(n) + ")";
-        std::string base = name.substr(0, 32 - suffix.size());
+        std::string base = own.substr(0, 32 - suffix.size());
         while (!base.empty() && !valid_public_name(base, 32)) base.pop_back();   // don't cut a character in half
         candidate = base + suffix;
     }
@@ -5507,8 +5809,19 @@ bool CoopNetworkManager::may_list_publicly() const {
     return public_listing_rules().allows(relay_endpoint_.ip, relay_endpoint_.port);
 }
 
+// A new room also asks for a proof of this computer's address, and registers again with it. A full server gives
+// proven hosts a place before others, and the room stays proven, so later messages don't need it.
 void CoopNetworkManager::send_relay_register() {
     if (!relay_enabled_ || relay_room_code_.empty()) return;
+    register_room();
+    if (relay_registered_) return;
+    relay_proving_ = true;
+    if (!relay_proof_asked_) relay_proof_asked_ = std::chrono::steady_clock::now();
+    static constexpr std::string_view kAsk = "PSYRELAY1|PROVE";
+    transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(kAsk.begin(), kAsk.end()));
+}
+
+void CoopNetworkManager::register_room(const std::string& proof) {
     int count = 0;
     for (const auto& p : session_.network_players()) {
         if (p.connected) ++count;
@@ -5532,6 +5845,7 @@ void CoopNetworkManager::send_relay_register() {
         << listed_max << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
         << (public_listing_ && may_list_publicly() ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
         << "|" << kGameId << "|" << static_cast<unsigned>(kProtocolVersion);
+    if (!proof.empty()) oss << "|" << proof;
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
     relay_asked_ = std::chrono::steady_clock::now();
@@ -5576,6 +5890,12 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
                                      ". Press F2 to invite friends.");
 #endif
             if (!may_list_publicly()) tell_not_listed(kNotOfficial, adapter);
+        }
+    } else if (cmd == "LIST_CHALLENGE" && role_ == NetworkRole::Host && parts.size() == 3) {
+        const std::string& token = parts[2];
+        if (relay_proving_ && !token.empty() && token.size() <= 41 && token.find_first_not_of("0123456789-") == token.npos) {
+            relay_proving_ = false;
+            register_room(token);
         }
     } else if (cmd == "SIGN_ROOM" && role_ == NetworkRole::Host && parts.size() >= 5 && parts[2] == relay_room_code_) {
         // The server knows a key for this game, and asks again until the room is signed. Older servers don't.
@@ -5626,6 +5946,8 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     } else if (cmd == "BLOCKED_NAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[multiplayer] PsyNet rejected room or player name (blocked word).");
+    } else if (cmd == "FULL" && relay_proof_asked_ && std::chrono::steady_clock::now() - *relay_proof_asked_ < std::chrono::seconds(2)) {
+        // The proof can still get it a place. If it doesn't, the next answer says so.
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
         adapter.show_hud_message("[multiplayer] PsyNet relay busy (" + cmd + ") - try again shortly.");
     }
@@ -6085,6 +6407,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             send_purse(assigned);
             send_sync_snapshot_to_peer(assigned);
             send_world_events_to_peer(assigned);
+            send_collected_to_peer(assigned);
             if (!level.empty()) {
                 send_level_entities_to_peer(assigned, level);
             }
@@ -6164,6 +6487,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 world_events_.clear();
                 world_event_order_.clear();
                 sent_world_events_.clear();
+                kept_story_whole_ = false;
+                copy_checked_.clear();
                 // What this player did while the connection was gone still counts
                 rejoined_ = host_reconnecting_;
                 if (!rejoined_) unsent_world_events_.clear();
@@ -6436,7 +6761,26 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (role_ == NetworkRole::Host) {
-                broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
+                if (entity.flags & kEntityCollected) broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                else broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
+            }
+            break;
+        }
+
+        case PacketType::CollectedList: {
+            if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
+            const std::string level = r.read_string();
+            const std::uint8_t count = r.read_u8();
+            if (!r.ok() || !is_safe_level_name(level)) return;
+            for (std::uint8_t i = 0; i < count; ++i) {
+                EntityState item{};
+                item.entity_name = r.read_string();
+                if (!r.ok() || item.entity_name.empty() || item.entity_name.size() > 96) return;
+                item.level_code = level;
+                item.entity_id = hash_entity_name(item.entity_name);
+                item.flags = kEntityCollected;
+                item.revision = 1;
+                if (entity_store_.apply(item) && level == last_local_level_) adapter.mark_remote_entity_collected(item.entity_name);
             }
             break;
         }
@@ -6455,9 +6799,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 return;
             }
 
-            const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
-                                           ev.kind == WorldEventKind::TeamHeal ||
-                                           ev.kind == WorldEventKind::ReviveAction);
+            const bool transient_combat = is_passing_event(ev.kind);
             if (!transient_combat) {
                 const std::string dkey = world_event_dedup_key(ev);
                 if (role_ == NetworkRole::Client && world_event_waiting(dkey)) {
@@ -6484,22 +6826,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.key == "DOWN") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", true);
                     ++down_count_[hdr.sender_global_index];
-                } else if (ev.key == "UP") {
-                    const int tgt_slot = std::atoi(ev.value.c_str());
-                    if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
-                        session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
-                    }
-                    session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
-                } else if (ev.key == "BLEED") {
+                } else if (ev.key == "UP" || ev.key == "BLEED") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
                 }
             }
 
             const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
-                                       ev.kind == WorldEventKind::EntityDestroy ||
-                                       ev.kind == WorldEventKind::EnemyDamage ||
-                                       ev.kind == WorldEventKind::TeamHeal ||
-                                       ev.kind == WorldEventKind::ReviveAction);
+                                       ev.kind == WorldEventKind::EntityDestroy || transient_combat);
             if (hdr.sender_global_index != local_global_index_ &&
                 (!level_scoped || ev.scope == last_local_level_)) {
                 if (ev.kind == WorldEventKind::EnemyDamage) {
@@ -6508,10 +6841,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.kind == WorldEventKind::ReviveAction && ev.key == "DOWN") {
                     const std::string dn = players[hdr.sender_global_index].display_name;
                     adapter.play_sound_cue("AlertDefault");
-                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Walk close to revive them!");
+                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Stay close to revive them!");
                 } else if (ev.kind == WorldEventKind::ReviveAction && ev.key == "UP") {
-                    const std::string rn = players[hdr.sender_global_index].display_name;
-                    adapter.show_hud_message("[multiplayer] " + rn + " performed a Psychic Revive!");
+                    // The rescuer's own game tells them
+                    const auto news = parse_revive_news(ev.value);
+                    if (news && news->rescuer >= 0 && news->rescuer < static_cast<int>(kMaxPlayers) && news->rescuer != local_global_index_) {
+                        adapter.show_hud_message("[multiplayer] " + players[static_cast<std::size_t>(news->rescuer)].display_name + " revived " +
+                                                 players[hdr.sender_global_index].display_name + "!");
+                    }
                 }
                 adapter.apply_remote_world_event(ev);
             }

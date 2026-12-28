@@ -28,11 +28,11 @@
 
 *Psychonauts* came out in 2005, and it shows on modern computers. You might get a zoomed-in or cropped screen, a camera that spins on its own with a modern controller, mouse lag, inverted controls, crackling audio, or just no way to pick your monitor's resolution.
 
-**Brain Tumbler** fixes all of that in one simple window. Pick your settings, click **Play**, and the game starts the way it should.
+**Brain Tumbler** fixes all of that in one simple window. Pick your settings, click **Launch**, and the game starts the way it should.
 
 ### What it can do
 
-- **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness.
+- **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness, and show the framerate in the corner.
 - **Fix the camera.** Turn off inverted look controls, stop the camera from auto-swinging behind Raz, and fix the famous "camera spins forever" bug with modern controllers.
 - **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation (DualShock 4 and DualSense), Nintendo Switch, and Steam Deck controllers. Includes hot-plug and multi-slot support, optional Switch A/B and X/Y button swap, matching in-game button prompt packs, and full per-button rebinding.
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
@@ -75,7 +75,7 @@ Then open **Brain Tumbler** from your app menu. If you use [Nebula](https://gith
 ### Mac
 
 1. Download **`Brain_Tumbler_<version>_macOS.dmg`**, open it, and drag **Brain Tumbler** into **Applications**.
-2. Includes the native SwiftUI app and universal `libpsygraphics.dylib` graphics enhancer. Requires macOS 14 or later.
+2. Open it. On Apple Silicon, it sets up [Recomp](#recomp-preview-for-mac-and-linux) from GOG's Windows installer. Requires macOS 14 or later.
 
 ## How to Use It
 
@@ -110,20 +110,31 @@ Yes. Multiplayer is built in. See [Play Online](#play-online).
 **Something isn't working.**
 Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
 
-## Recomp (Preview for Apple Silicon and Linux)
+## Recomp (Preview for Mac and Linux)
 
-Recomp builds a native version of the game on your own computer, from your own Windows Steam or GOG copy. It plays single player and multiplayer, with the same graphics options, gameplay options, fixes and [leftover levels](../docs/cut-content.md) as the original game. Versions up to 2.1.3 have no sound in it and skip videos.
+Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It plays single player and multiplayer, with the same graphics options, gameplay options, fixes and [leftover levels](../docs/cut-content.md) as the original game. Versions up to 2.1.3 have no sound in it and skip videos.
 
-To use it, open **Settings > Launch** and change **Runtime Engine**:
-- **Apple Silicon Macs (M1 and newer):** **Native macOS App** starts your installed `Psychonauts.app`. **Apple Silicon Recomp (Metal)** builds and starts a native `arm64` version.
-- **Linux:** **Native Linux** starts the store's Linux build. **Linux Recomp (Vulkan)** builds and starts the recompiled one.
+| Computer | Brain Tumbler starts | You can also choose |
+| :--- | :--- | :--- |
+| Mac with Apple Silicon (M1 and newer) | Recomp | Original Mac Version, which was made for Intel Macs and runs through Rosetta |
+| Mac with Intel | Original Mac Version | Recomp, if the original has graphics problems |
+| Linux | Original Linux Version | Recomp |
+
+To change it, click **Choose Game** on a Mac, or **Change Game Copy** on Linux. Each version keeps its own saves, so a story you started in one doesn't show up in the other.
+
+**On a Mac, Recomp builds by itself:**
+1. Download the offline installer for Windows from your GOG library: one `.exe` and two `.bin` files. Keep them together in Downloads. A Psychonauts folder copied from a Windows PC works too, also from Steam.
+2. Open Brain Tumbler. It finds the installer and starts building. If yours is somewhere else, click **Set Up Recomp** and choose it.
+3. If Apple's Command Line Tools are missing, click **Install Tools** and come back when they're installed.
+
+macOS asks whether Brain Tumbler may look in Downloads, Desktop and Documents. If you say no, choose the installer yourself. After the build you can delete the installer: Brain Tumbler keeps the unpacked game. A new version of Recomp builds by itself too, and you can play the old one meanwhile. If you cancel a build, it waits until you click **Build Recomp**.
 
 **Requirements and local folders:**
-- On a Mac, building needs the Xcode Command Line Tools (`xcode-select --install`). Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
+- On a Mac, building needs Apple's Command Line Tools. Portable CMake is downloaded automatically into `~/Library/Caches/BrainTumbler/tools`, and `innoextract` + `unar` are bundled inside `Brain Tumbler.app`.
 - On Linux, building needs a compiler and a few libraries, plus `innoextract` and `unar` for a GOG installer. The Flatpak has them all. With the .deb or Arch package, the launcher gives you the command that installs what's missing. It finds a GOG installer in Downloads by itself. To pick one, choose `setup_psychonauts_*.exe` and keep its `.bin` files beside it.
 - Sound needs `isactwin.dll` and `AudioDrv.dll` beside `Psychonauts.exe`, where Steam and GOG put them. Without them the game runs silently. There's no reverb.
 - The launcher verifies `Psychonauts.exe` locally against its expected SHA-256 digest without modifying your Windows game folder.
-- **Build Apple Silicon Version** (Mac) and **Build Linux Recomp** (Linux) fetch the pinned `coreydwillis/psychonauts-decomp` revision and compile it on your computer:
+- A build fetches the pinned `coreydwillis/psychonauts-decomp` revision and compiles it on your computer:
 
   | | Mac | Linux |
   | :--- | :--- | :--- |
@@ -133,8 +144,8 @@ To use it, open **Settings > Launch** and change **Runtime Engine**:
 
   The Flatpak keeps its folders under `~/.var/app/io.github.coreydwillis.brain-tumbler`.
 
-- **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. When a launcher update brings a newer engine, the launcher tells you to rebuild.
-- **Multiplayer** plays in Recomp when that's the version you chose, and uses the same rooms as the original game. It's new: two copies on Linux have played together in it, and it hasn't been tried on a Mac or with someone on the original game yet. A build from an earlier launcher can't load it or use the graphics and gameplay options, so rebuild once. Until then, multiplayer starts the original game if you have it. The dedicated server always uses the original game.
+- **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. On Linux, the launcher tells you to rebuild when an update brings a newer Recomp.
+- **Multiplayer** plays in Recomp when that's the version you chose, and uses the same rooms as the original game. It's new: two copies on Linux have played together in it, and it hasn't been tried on a Mac or with someone on the original game yet. A build from an earlier launcher can't load it or use the graphics and gameplay options, so it has to be built again once. A Mac does that by itself. Until then, multiplayer starts the original game if you have it. The dedicated server always uses the original game.
 
 ## Documentation
 

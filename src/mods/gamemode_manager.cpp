@@ -3060,6 +3060,19 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/revivetime") {
+        std::string arg;
+        iss >> arg;
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change how long reviving takes.");
+        } else if (arg.size() == 1 && arg[0] >= '0' && arg[0] <= '0' + CoopNetworkManager::kMaxReviveSec) {
+            net.set_revive_sec(arg[0] - '0', adapter);
+        } else if (adapter) {
+            adapter->show_hud_message("[multiplayer] Usage: /revivetime <0-5>, in seconds. 0 is instant.");
+        }
+        return true;
+    }
+
     if (cmd == "/gravity" || cmd == "/grav") {
         std::string arg;
         if (!(iss >> arg)) {

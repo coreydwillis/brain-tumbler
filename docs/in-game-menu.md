@@ -9,7 +9,7 @@ The multiplayer part of Brain Tumbler is a starter with no window of its own, ap
 Brain Tumbler's updates include multiplayer, so the starter doesn't look for updates itself. The label at the top left of the brain shows the Brain Tumbler version you're running, the same one the launcher shows. **Options** shows the multiplayer part's version too.
 
 - [Brain Tumbler](../brain-tumbler/README.md) starts it with `--game-dir`, or with the link `braintumbler://menu` from its Flatpak. Both just open the menu.
-- A `braintumbler://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).
+- A `braintumbler://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu shows that [room](#before-you-join-a-room) as soon as it loads. If the game is already running, it joins from there. See [Discord Invites](discord.md).
 - If it doesn't know which Psychonauts to start, a setup window asks. See [Choosing Your Game](#choosing-your-game).
 - If the game still can't start, a message says why.
 
@@ -67,7 +67,7 @@ Single player also has a fifth door, higher up the brain, to the [museum](museum
   | Co-op Campaign only | Unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie, wait for everyone |
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, and target score |
   | Hot Potato, King of the Mind, Floor Is Lava, Battle Royale, Psychic Crown, Figment Hunt, Mental Race, Boss Rush, Hide & Seek, Capture the Brain, Scavenger Hunt | The mode's own [settings](multiplayer-modes.md#mode-settings), such as the first fuse, the laps or which bosses to fight |
-  | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
+  | Co-op Campaign and Boss Rush | Psychic revive, revive time, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, regenerate health, unlimited lives, unlimited PSI Blast and Confusion, original Meat Circus, fix known bugs (on by default), [new host when you leave](networking.md#when-the-host-leaves) (on by default), [rules pop-up](#reading-the-rules) (on by default), always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. The games come first, right after the switch between online and local, and everything else is below them. Up from the top row goes to the bottom of the list. Select a room to join it, choose **Switch to Local Games** for games on your network, or choose **Join by Code** to enter a room code, invite or address. An address can end in `#` and the host's code, and then your game only joins that host. If you copied an invite, Join by Code fills it in. **Switch to Online Games** takes you back to the public list.
   - Each room shows its name, mode and world, how many players it has and whether it has a password.
@@ -75,6 +75,7 @@ Single player also has a fifth door, higher up the brain, to the [museum](museum
   - On a room, Left and Right move ten rooms at a time. `F` (`Y` on a controller) marks it as a favorite, or takes the mark off. Favorites have a `*` and come first.
   - The top line shows the server's ping: how long it takes to answer. It isn't the ping to a room's host, which the server doesn't know.
   - **Favorite and Recent Rooms** shows once you have any: your favorites, then the last rooms you joined by code or from the list, up to eight. A room that says **NOT LISTED** may be closed or private, and you can still try it. This is most useful with friends who set their own room code, because other rooms get a new one each time.
+  - <a id="before-you-join-a-room"></a>A room code, an invite or a saved room shows the room first: its name, host, mode, world, players and ping. **Join** asks for the password if it needs one and the invite doesn't have it. The card says so when the room is full, on another version (and who has to update), in another game, or not there. A direct address joins at once, and so does a code when the server doesn't answer in time.
 - **Profile & Options** opens the Profile panel: **Choose a Character** (which shows your current one), Your Name, **Options**, **My Character in Cutscenes** and **Help**.
 - **My Character in Cutscenes** is on at first: live scenes that use the player show the character you picked. Turn it off to see Raz in them. It's saved on each computer and changes only your own screen. Movies stay as they are, and so does an actor that a scene uses in the player's place.
   - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, showing your game in Discord, Discord invites (the group title says whether Discord is connected), keep my IP private (connect through PsyNet only), [**Other Players in This Menu**](#other-players-in-the-menu), game port and **PsyNet Server**.

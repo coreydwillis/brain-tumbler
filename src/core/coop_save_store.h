@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -26,6 +27,9 @@ namespace psycoop {
 
 struct CoopSaveData {
     std::string slot_id;
+    std::string story_id;   // which story it is, the same on every computer. Random, or empty from an older version
+    std::string session;    // the room it was last saved in, also random
+    std::string with;       // whose story it was, when it came from another player's room
     std::int64_t saved_at_epoch = 0;
     std::string last_level = "CAMA";
     SavedProgression progression{};
@@ -41,6 +45,7 @@ struct CoopStory {
     std::string last_level;
     int psi_rank = 0;
     std::int64_t saved_at = 0;
+    std::string story_id, session, with;
 };
 
 class CoopSaveStore {
@@ -105,6 +110,26 @@ public:
         return slot;
     }
 
+    static bool is_story_id(const std::string& id) {
+        return id.size() == 16 && std::all_of(id.begin(), id.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+    }
+    static std::string new_story_id() {
+        std::random_device rd;
+        std::string id;
+        while (id.size() < 16) id += "0123456789abcdef"[rd() % 16];
+        return id;
+    }
+
+    // What's here of a story, the newest if two slots have it. Empty when there's nothing.
+    static CoopStory story_with_id(const std::filesystem::path& dir, const std::string& id) {
+        CoopStory best;
+        if (!is_story_id(id)) return best;
+        for (const CoopStory& story : stories(dir)) {
+            if (story.story_id == id && (best.slot.empty() || story.saved_at > best.saved_at)) best = story;
+        }
+        return best;
+    }
+
     // The slot of the story played last. With no story yet, the first empty slot.
     static std::string latest_slot(const std::vector<CoopStory>& all) {
         const CoopStory* best = nullptr;
@@ -156,7 +181,7 @@ public:
             CoopSaveData data;
             if (!load_file(it->path(), slot, data)) continue;
             if (text_in(it->path()) == now) continue;
-            out.push_back({{slot, CoopStory::State::Saved, data.last_level, data.progression.psi_rank, data.saved_at_epoch}, it->path()});
+            out.push_back({as_story(data), it->path()});
         }
         std::sort(out.begin(), out.end(), [](const Copy& a, const Copy& b) {
             if (a.story.saved_at != b.story.saved_at) return a.story.saved_at > b.story.saved_at;
@@ -273,6 +298,9 @@ public:
         oss << kHeader << "\n";
         oss << "slot=" << slot << "\n";
         oss << "saved_at=" << now_epoch << "\n";
+        if (is_story_id(data.story_id)) oss << "story=" << data.story_id << "\n";
+        if (is_story_id(data.session)) oss << "session=" << data.session << "\n";
+        if (!data.with.empty()) oss << "with=" << sanitize_field(data.with, 32) << "\n";
         oss << "last_level=" << sanitize_token(data.last_level.empty() ? "CAMA" : data.last_level, 16) << "\n";
         oss << "psi_rank=" << data.progression.psi_rank << "\n";
         oss << "arrowheads=" << data.progression.arrowheads << "\n";
@@ -397,6 +425,12 @@ private:
 
             if (key == "saved_at") {
                 data.saved_at_epoch = std::strtoll(val.c_str(), nullptr, 10);
+            } else if (key == "story") {
+                if (is_story_id(val)) data.story_id = val;
+            } else if (key == "session") {
+                if (is_story_id(val)) data.session = val;
+            } else if (key == "with") {
+                data.with = sanitize_field(val, 32);
             } else if (key == "last_level") {
                 const std::string lvl = sanitize_token(val, 16);
                 if (!lvl.empty()) data.last_level = lvl;
@@ -432,15 +466,17 @@ private:
         return true;
     }
 
+    static CoopStory as_story(const CoopSaveData& data) {
+        return {data.slot_id, CoopStory::State::Saved, data.last_level, data.progression.psi_rank, data.saved_at_epoch,
+                data.story_id, data.session, data.with};
+    }
+
     static CoopStory story_in(const std::filesystem::path& dir, const std::string& slot) {
         CoopStory story;
         story.slot = slot;
         CoopSaveData data;
         if (load(dir, slot, data)) {
-            story.state = CoopStory::State::Saved;
-            story.last_level = data.last_level;
-            story.psi_rank = data.progression.psi_rank;
-            story.saved_at = data.saved_at_epoch;
+            story = as_story(data);
         } else if (exists(dir, slot)) {
             story.state = CoopStory::State::Unreadable;
         }

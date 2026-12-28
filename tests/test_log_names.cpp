@@ -43,6 +43,9 @@ int main() {
     names.add_player("multiplayer");
     assert(names.clean("[multiplayer] Hosting") == "[multiplayer] Hosting");
 
+    names.add_player("Player 5551234567");
+    assert(names.clean("[multiplayer] Player 5551234567 left") == "[multiplayer] Player 8 left");
+
     // Chat
     assert(names.clean("[Corey] my number is 555") == "[Player 1] (left out)");
     assert(names.clean("[corey] my number is 555") == "[Player 1] (left out)");

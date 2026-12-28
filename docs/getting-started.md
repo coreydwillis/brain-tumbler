@@ -36,7 +36,7 @@ Open **Brain Tumbler** from your application menu and choose **Multiplayer**.
 
 Brain Tumbler starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
 
-- **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. Your game goes through the PsyNet server, encrypted. To connect directly when possible, turn off **Keep My IP Private** in Options. No port forwarding or VPN is needed.
+- **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. You see who is hosting and what they play before you join. Your game goes through the PsyNet server, encrypted. To connect directly when possible, turn off **Keep My IP Private** in Options. No port forwarding or VPN is needed.
 - **Switch to Local Games:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play. These games are encrypted too. To check that it's the right host, compare the code you see when you join with the one `/invite` shows the host, or add it to the address: `192.168.1.5:27777#ABCD-EFGH-JKMN-PQRS`.
 - **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options (middle door).
 

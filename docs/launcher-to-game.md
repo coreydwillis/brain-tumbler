@@ -39,7 +39,7 @@ Brain Tumbler's [Hosting tab](hosting-setups.md) has these too. In the game, eve
 | Co-op Save Slot | Host > Play Co-op, or Host > Advanced > Save Slot |
 | Unlock All 8 PSI Powers, Key Items, Free-Roam Override, Story Intro | Host > Rules |
 | Hub Warp Portals | Comes with Unlock All 48 Areas, and `/townportal` in a game |
-| Friendly Fire, Player Collision, One-Hit KO, Enemies Attack, animals, Revive, Shared Healing | Host > Rules |
+| Friendly Fire, Player Collision, One-Hit KO, Enemies Attack, animals, Revive, Revive Time, Shared Healing | Host > Rules |
 | Regenerate Health, Unlimited Lives, Unlimited PSI Blast and Confusion, Original Meat Circus, Fix Known Bugs | Host > Rules |
 | Enemy Damage, Health, Speed; Gravity; Player Speed; Character Scale | Host > Rules |
 | Round Length, Hiding Countdown, Starting Seekers, Caught Hiders Join Seekers, Seeker Starting Map, Tag Shield, Target Score | Host > Rules, for the modes they apply to |

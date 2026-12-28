@@ -498,7 +498,7 @@ def build_recomp_local(
     assert proc.stdout is not None
     if job is not None:
         job.attach(proc)
-    progress = (0.02, "Starting Linux Recomp build...")
+    progress = (0.02, "Starting Recomp build...")
     if on_progress:
         on_progress(*progress)
     for line in proc.stdout:
@@ -519,7 +519,7 @@ def build_recomp_local(
         except OSError as error:
             return False, f"The build finished, but its version couldn't be saved: {error}"
         if on_progress:
-            on_progress(1.0, "Linux Recomp build complete!")
+            on_progress(1.0, "Recomp build complete!")
         return True, str(out_bin)
     return False, f"Build exited with status {rc}."
 
@@ -569,7 +569,7 @@ def play(
     if supports_library(cache_home) and not find_library():
         raise RuntimeError("Part of Brain Tumbler is missing, so your options can't be used. Install it again.")
     if cut_level and not supports_library(cache_home):
-        raise RuntimeError("Rebuild Linux Recomp first. This build can't start the museum or leftover levels.")
+        raise RuntimeError("Rebuild Recomp first. This build can't start the museum or leftover levels.")
     saves = recomp_save_dir(data_home)
     saves.mkdir(parents=True, exist_ok=True)
     apply_profile_fixes(fixes, data_dir=saves, game_dir=None, controls=controls)
@@ -595,7 +595,7 @@ def launch_recomp(
 ) -> subprocess.Popen:
     bin_path = recomp_binary_path(cache_home)
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
-        raise FileNotFoundError("Build the Linux Recomp executable first before launching.")
+        raise FileNotFoundError("Build Recomp first.")
     runtime_game_dir = game_folder(source_path, data_home)
     if runtime_game_dir is None:
         raise ValueError("Choose a valid Windows Psychonauts folder or GOG offline installer first.")

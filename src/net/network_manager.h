@@ -254,9 +254,17 @@ public:
                 loaded_from_save_ = false;
             }
         }
+        const bool other_mode = gamemode_ != (gamemode.empty() ? "coop" : gamemode);
         gamemode_ = gamemode.empty() ? "coop" : gamemode;
         if (role_ == NetworkRole::Host) {
             session_.global_sync_table().set("gamemode", gamemode_);
+            if (other_mode) {
+                // What a party mode unlocks isn't part of the story, so guests stop keeping it before that arrives
+                story_id_.clear();
+                if (gamemode_ == "coop") start_new_story();
+                share_story_id();
+                flush_dirty_sync_tables();
+            }
         }
     }
     void configure_world_entry(bool skip_intro,
@@ -318,7 +326,8 @@ public:
         show_radar_ = show_radar;
         compact_hud_ = compact_hud;
     }
-    void configure_coop_support(bool coop_revive, bool shared_healing) {
+    void configure_coop_support(bool coop_revive, bool shared_healing, int revive_sec = 3) {
+        revive_sec_ = std::clamp(revive_sec, 0, kMaxReviveSec);
         coop_revive_ = coop_revive;
         shared_healing_ = shared_healing;
     }
@@ -347,6 +356,12 @@ public:
     bool story_has_slot() const {
         return !coop_save_slot_.empty() && last_story_save_ != StorySave::SlotTaken && last_story_save_ != StorySave::Failed;
     }
+    // A guest can keep a copy of the story, or bring their own older save of it up to date
+    bool can_keep_story() const;
+    bool keeping_story() const { return !kept_id_.empty() && kept_id_ == host_story().id; }
+    const CoopStory& my_copy() const { return my_copy_; }   // what this computer has of the story. No slot when it has nothing
+    std::string story_level_now() const;                    // where the group is
+    void toggle_keep_story(EngineAdapter& adapter);
     std::int64_t story_saved_at() const { return story_saved_at_; } // seconds since 1970, or 0 when it hasn't been saved
     bool hub_warp_portal() const { return hub_warp_portal_; }
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
@@ -402,6 +417,10 @@ public:
 
     bool coop_revive() const;
     void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
+    // How long a rescuer has to stay close to a downed player. 0 revives them at once.
+    static constexpr int kMaxReviveSec = 5;
+    int revive_sec() const;
+    void set_revive_sec(int seconds, EngineAdapter* adapter = nullptr);
     bool shared_healing() const;
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
@@ -472,6 +491,7 @@ private:
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
+    void register_room(const std::string& proof = "");
     void tell_not_listed(const char* why, EngineAdapter& adapter); // once for each room
     bool may_list_publicly() const; // on the server in use. See net/public_listing.h
     // Keep a hosted game findable, online and on the local network
@@ -491,6 +511,7 @@ private:
     void send_sync_snapshot_to_peer(std::uint8_t target_index);
     void send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code);
     void send_world_events_to_peer(std::uint8_t target_index);
+    void send_collected_to_peer(std::uint8_t target_index);
     static std::string world_event_dedup_key(const WorldEvent& ev);
     static bool sanitize_world_event(WorldEvent& ev);
     bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
@@ -514,6 +535,25 @@ private:
     bool wait_for_network(EngineAdapter& adapter, float dt);
     void keep_story_after_takeover(EngineAdapter& adapter);
     void keep_story_copy();
+    std::filesystem::path saves_dir() const { return coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_; }
+    // The host shares which story this is, the room it's played in, and when it was saved before that
+    struct SharedStory { std::string id, session; std::int64_t base = 0; };
+    SharedStory host_story() const;
+    void start_new_story();
+    void share_story_id();
+    void fill_story(CoopSaveData& data) const;
+    bool write_kept_story();
+    void tick_kept_story(EngineAdapter& adapter);
+    void tick_newer_copies(EngineAdapter& adapter);
+    bool copy_is_newer() const;
+    std::string story_id_, story_session_, story_with_;
+    std::int64_t story_base_ = 0;
+    std::string kept_id_;             // the story this guest keeps a copy of, until they leave
+    CoopStory my_copy_;
+    std::string copy_checked_;        // the shared story that my_copy_ was looked up for
+    bool kept_story_whole_ = false;   // everything from the host has arrived
+    bool replace_asked_ = false;
+    std::array<std::string, kMaxPlayers> told_copy_{};
     bool alone() const;
     void adopt_host_rules();
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
@@ -608,6 +648,7 @@ private:
     float network_check_accum_ = 0.0f;
     std::function<bool()> has_network_;
     bool coop_revive_ = true;
+    int revive_sec_ = 3;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
     std::string last_published_hit_by_;
@@ -650,6 +691,8 @@ private:
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
     std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
+    bool relay_proving_ = false;        // asked for a proof of this address, and has no answer yet
+    std::optional<std::chrono::steady_clock::time_point> relay_proof_asked_; // the first time for this room
     bool relay_registered_ = false;
     bool signature_required_ = false;   // the server lists only rooms that official releases signed
     bool told_not_listed_ = false;

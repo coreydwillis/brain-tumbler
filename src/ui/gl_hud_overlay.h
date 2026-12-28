@@ -7,6 +7,7 @@
 
 #if defined(__linux__) || defined(__APPLE__)
 
+#include "ui/framerate.h"
 #include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/ui_scale.h"
@@ -59,6 +60,9 @@ public:
         ui_scale_percent_ = valid_ui_scale(percent);
     }
 
+    // Show Framerate, which the launcher's switch sets first
+    void set_show_framerate(bool shown) { framerate_.set_shown(shown); }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
@@ -73,6 +77,7 @@ public:
     void draw_with(void* (*find)(const char* name)) { find_gl_ = find; }
 
     void render_if_available() {
+        int fps = framerate_.count_frame();
         if (!ensure_gl_loaded()) {
             return;
         }
@@ -127,6 +132,7 @@ public:
         }
 
         if (mode_panel.photo_mode) {
+            fps = 0;
             status.clear();
             active_msgs.clear();
             roster.clear();
@@ -146,7 +152,7 @@ public:
             mode_panel.hotkey_strip.clear();
         }
 
-        if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
+        if (fps <= 0 && status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
             !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open) {
             return;
         }
@@ -322,9 +328,24 @@ public:
 
         float status_right_edge = x0;
         float status_bottom_edge = y0;
+        float status_x = x0;
+        // First, so a wide mode panel can cover the end of the status but not this. It has room for 3 digits, so the
+        // status stays where it is.
+        if (fps > 0) {
+            const std::string fps_text = Framerate::text(fps);
+            const float fps_w = static_cast<float>(std::max<std::size_t>(fps_text.size(), 7)) * char_w + pad * 2.0f;
+            const float fps_h = line_h + pad * 1.6f;
+            draw_panel(x0, y0, fps_w, fps_h, 0.72f, 0.80f, 0.90f, 0.92f);
+            draw_string_shadow(x0 + pad + 2.0f, y0 + pad * 0.8f, px, fps_text, 0.95f, 0.97f, 1.0f, 1.0f);
+            status_right_edge = x0 + fps_w;
+            status_bottom_edge = y0 + fps_h;
+            feed_y = status_bottom_edge + 6.0f;
+            status_x = status_right_edge + 6.0f;
+        }
         if (!status.empty()) {
             const float dot_space = px * 4.5f;
-            const std::string fitted_status = fit_text(status, left_max_w - pad * 2.0f - dot_space, char_w);
+            const float status_max_w = left_max_w - (status_x - x0);
+            const std::string fitted_status = fit_text(status, status_max_w - pad * 2.0f - dot_space, char_w);
             const float sbox_w = static_cast<float>(fitted_status.size()) * char_w + pad * 2.0f + dot_space;
             const float sbox_h = line_h + pad * 1.6f;
 
@@ -336,14 +357,14 @@ public:
                 dr = 0.60f; dg = 0.68f; db = 0.78f;
             }
 
-            draw_panel(x0, y0, sbox_w, sbox_h, dr, dg, db, 0.92f);
+            draw_panel(status_x, y0, sbox_w, sbox_h, dr, dg, db, 0.92f);
             const float dot_r = std::max(3.0f, px * 1.35f);
-            const float dot_cx = x0 + pad + dot_r;
+            const float dot_cx = status_x + pad + dot_r;
             const float dot_cy = y0 + sbox_h * 0.5f;
             draw_filled_circle(dot_cx, dot_cy, dot_r * 1.45f, dr, dg, db, 0.25f * pulse, 14);
             draw_filled_circle(dot_cx, dot_cy, dot_r, dr, dg, db, 0.98f, 14);
-            draw_string_shadow(x0 + pad + dot_space, y0 + pad * 0.8f, px, fitted_status, dr, dg, db, 1.0f);
-            status_right_edge = x0 + sbox_w;
+            draw_string_shadow(status_x + pad + dot_space, y0 + pad * 0.8f, px, fitted_status, dr, dg, db, 1.0f);
+            status_right_edge = status_x + sbox_w;
             status_bottom_edge = y0 + sbox_h;
             feed_y = y0 + sbox_h + 6.0f;
         }
@@ -622,7 +643,7 @@ public:
                 const float ah = alh + apad * 1.9f;
                 const float ax = std::max(14.0f, (vw - aw) * 0.5f);
                 const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
-                const bool overlaps_left = (!status.empty() && ax < (status_right_edge + 12.0f));
+                const bool overlaps_left = (status_right_edge > x0 && ax < (status_right_edge + 12.0f));
                 float ay = std::max(18.0f, vh * 0.09f);
                 if (overlaps_card) {
                     ay = std::max(ay, my + mh + 12.0f);
@@ -1649,6 +1670,7 @@ private:
         glEnd_();
     }
 
+    Framerate framerate_;
     std::mutex mutex_;
     std::string status_line_;
     std::deque<HudMessage> messages_;

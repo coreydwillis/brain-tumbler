@@ -14,6 +14,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -168,6 +169,7 @@ struct Player {
         cfg.mode = "menu";
         game.run("new_level(" + std::to_string(saved_game) + ")");
         menu.set_clipboard_reader([] { return std::string(); });
+        menu.set_room_lookup([](auto&&...) { return OnlineRoom{}; }); // as from a server that can't say, so it joins at once
         menu.set_settings_file(settings);
         menu.set_hosting_file(hosting);
         menu.set_default_directory(directory);
@@ -182,6 +184,14 @@ struct Player {
         frames(3);
     }
     void frame(const OverlayKeySnapshot& keys = {}) {
+        one_frame(keys);
+        // The room is looked up on another thread. Tests that care about the wait use one_frame.
+        for (int i = 0; i < 2000 && menu.checking_room(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            one_frame();
+        }
+    }
+    void one_frame(const OverlayKeySnapshot& keys = {}) {
         chat = {};
         list = {};
         net.tick(game, 0.06f);
@@ -1879,6 +1889,206 @@ void test_join_browser() {
     PSY_CHECK(p.started.size() == 1 && p.list.subtitle.find("needs a newer version") != std::string::npos);
 }
 
+// A PsyNet server that answers on a thread of its own
+struct ServerThread {
+    RelayServer relay;
+    std::atomic<bool> done{false};
+    std::thread thread;
+    explicit ServerThread(const std::string& games = std::string(kGameId)) {
+        std::string error;
+        PSY_CHECK(relay.set_games(games, error) && relay.start(0));
+        thread = std::thread([this] {
+            while (!done) {
+                relay.poll_once();
+                relay.wait_readable(5);
+            }
+        });
+    }
+    ~ServerThread() { stop(); }
+    void stop() {
+        done = true;
+        if (thread.joinable()) thread.join();
+    }
+};
+
+// Typing a code shows the room before joining it
+void test_room_before_joining() {
+    ServerThread server; // for the list behind it
+    CoopConfig cfg = base_config(27973);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = server.relay.local_port();
+    const std::string here = "127.0.0.1:" + std::to_string(cfg.relay_port);
+    OnlineRoom answer;
+    std::string asked;
+    int times = 0;
+    const auto lookup = [&](const std::string& host, std::uint16_t port, const std::string& code) {
+        asked = host + ":" + std::to_string(port) + "/" + code;
+        ++times;
+        return answer;
+    };
+    const auto room = [](const std::string& name, unsigned players, bool password, unsigned version = kProtocolVersion) {
+        return OnlineRoom{RoomAnswer::Found, {"CAMP-482", name, players, 8, password, version, "coop", "CAMA", "Lili", 80}};
+    };
+    const auto to_code = [](Player& p) {
+        while (p.list.items[static_cast<std::size_t>(p.list.selected_index)] != "Join by Code") p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+    };
+    const auto type_code = [&](Player& p) {
+        p.menu.set_room_lookup(lookup);
+        p.open_door(kJoinDoor);
+        to_code(p);
+        p.type("camp-482");
+        p.press(&OverlayKeySnapshot::enter);
+    };
+
+    // Found: what's in it, then Join
+    answer = room("Private Camp", 2, false);
+    {
+        Player p(cfg);
+        type_code(p);
+        PSY_CHECK(asked == here + "/CAMP-482" && times == 1 && p.started.empty());
+        PSY_CHECK(p.list.title == "JOIN A GAME / CAMP-482");
+        PSY_CHECK(p.list.subtitle == "Private Camp, hosted by Lili - Co-op Campaign, Campgrounds, 80 ms");
+        PSY_CHECK(p.list.items == (std::vector<std::string>{"Join", "Back"}) && p.list.shortcuts[0] == "2/8 PLAYERS");
+        PSY_CHECK(p.list.section_breaks[0].empty());
+        // Back goes to the code, and from there to the list
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.chat.prompt_title == "JOIN BY CODE" && p.chat.input_text == "camp-482");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+        to_code(p);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(times == 2 && p.started.empty()); // it isn't asked every frame
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.started[0].lobby_password.empty());
+        PSY_CHECK(p.list.title == "JOINING" && p.list.subtitle == "Connecting to Private Camp");
+    }
+    // Full: says so, and can still be tried, because someone may have left
+    answer = room("Busy Camp", 8, false);
+    {
+        Player p(cfg);
+        type_code(p);
+        PSY_CHECK(p.list.shortcuts[0] == "FULL" && p.list.section_breaks[0] == "THIS ROOM IS FULL");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1);
+    }
+    // A password is asked for here, not after a failed try
+    answer = room("Secret Camp", 1, true);
+    {
+        Player p(cfg);
+        type_code(p);
+        PSY_CHECK(p.list.section_breaks[0] == "NEEDS A PASSWORD");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.prompt_title == "ROOM PASSWORD" && p.chat.mask_input && p.started.empty());
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.empty() && p.chat.recent_lines[0] == "Type the room's password.");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "JOIN A GAME / CAMP-482");
+        p.press(&OverlayKeySnapshot::enter);
+        p.type("raz");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].lobby_password == "raz" && times == 4);
+    }
+    // An invite shows the room too, and brings its password and fingerprint
+    {
+        Player p(cfg);
+        p.menu.set_room_lookup(lookup);
+        const std::string fp = "ABCDEFGHJKMNPQRS";
+        p.menu.request_join("braintumbler://127.0.0.1:4000/CAMP-482#" + fp + "." + encode_invite_password("camp #1"));
+        p.frames(2);
+        PSY_CHECK(asked == "127.0.0.1:4000/CAMP-482" && p.started.empty());
+        PSY_CHECK(p.list.items[0] == "Join" && p.list.section_breaks[0] == "THE INVITE HAS THE PASSWORD");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(!p.menu.is_open() && p.started.empty());
+        p.menu.request_join("braintumbler://127.0.0.1:4000/CAMP-482#" + fp + "." + encode_invite_password("camp #1"));
+        p.frames(2);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].lobby_password == "camp #1" && p.started[0].host_fingerprint == fp);
+    }
+    // Another version can't be joined, and says who has to update
+    for (const bool newer : {true, false}) {
+        answer = room("Other Camp", 1, false, newer ? kProtocolVersion + 1 : kProtocolVersion - 1);
+        Player p(cfg);
+        type_code(p);
+        PSY_CHECK(p.list.shortcuts[0] == "OTHER VERSION" &&
+                  p.list.section_breaks[0] == (newer ? "UPDATE BRAIN TUMBLER TO JOIN" : "THE HOST NEEDS TO UPDATE"));
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.empty() && p.list.subtitle == version_mismatch(kProtocolVersion, answer.lobby.version));
+    }
+    // No room to join
+    const std::pair<RoomAnswer, const char*> none[] = {{RoomAnswer::NotFound, "There's no room with this code"},
+                                                       {RoomAnswer::OtherGame, "This code is for a room in another game"},
+                                                       {RoomAnswer::TooMany, "Too many codes were tried"}};
+    for (const auto& [result, text] : none) {
+        answer = {result, {}};
+        Player p(cfg);
+        type_code(p);
+        PSY_CHECK(p.list.subtitle.rfind(text, 0) == 0 && p.list.items == (std::vector<std::string>{"Try Again", "Back"}));
+        answer = room("Back Again", 1, false);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[0] == "Join" && p.started.empty());
+    }
+    // A server that doesn't answer: it joins, as it did before. The wait can be left.
+    {
+        Player p(cfg);
+        p.menu.set_room_lookup([](auto&&...) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            return OnlineRoom{};
+        });
+        p.menu.request_join("braintumbler://127.0.0.1:4000/CAMP-482");
+        for (int i = 0; i < 3; ++i) p.one_frame();
+        PSY_CHECK(p.menu.checking_room() && p.list.subtitle == "Looking for this room..." && p.list.items.size() == 1);
+        OverlayKeySnapshot escape;
+        escape.escape = true;
+        p.one_frame(escape);
+        PSY_CHECK(!p.menu.is_open());
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        p.frames(3);
+        PSY_CHECK(p.started.empty()); // its answer comes too late to join
+        p.menu.request_join("braintumbler://127.0.0.1:4000/CAMP-483");
+        p.frames(3);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-483" && p.list.title == "JOINING");
+    }
+}
+
+// The same against a real server, with a real host
+void test_room_lookup() {
+    ServerThread server(std::string(kGameId) + ",othergame");
+    CoopConfig cfg = base_config(27974);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = server.relay.local_port();
+    MenuGame game;
+    CoopNetworkManager host;
+    host.configure_lobby_options("Private Camp", "camp", false);
+    host.configure_relay("127.0.0.1", cfg.relay_port, "CAMP-482");
+    PSY_CHECK(host.start_host(27974, "Lili"));
+    for (int i = 0; i < 500 && !host.relay_registered(); ++i) {
+        host.tick(game, 0.01f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    PSY_CHECK(host.relay_registered());
+    const auto ask = [&](const std::string& code) { return query_online_room("127.0.0.1", cfg.relay_port, code); };
+    const OnlineRoom found = ask("CAMP-482");
+    PSY_CHECK(found.answer == RoomAnswer::Found && found.lobby.name == "Private Camp" && found.lobby.host == "Lili" &&
+              found.lobby.has_password && found.lobby.compatible() && found.lobby.players == 1 && found.lobby.capacity == kMaxPlayers);
+    PSY_CHECK(ask("CAMP-483").answer == RoomAnswer::NotFound);
+    UdpTransport other;
+    PSY_CHECK(other.bind(0));
+    const std::string theirs = "PSYRELAY1|REGISTER3|HOUSE-1|1|8|coop|HOUSE|Ann|0|0|House|othergame|1";
+    PSY_CHECK(other.send_to({"127.0.0.1", cfg.relay_port}, {theirs.begin(), theirs.end()}));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    PSY_CHECK(ask("HOUSE-1").answer == RoomAnswer::OtherGame);
+    RoomAnswer last = RoomAnswer::NotFound;
+    for (int i = 0; i < 30 && last == RoomAnswer::NotFound; ++i) last = ask("GUESS-" + std::to_string(i)).answer;
+    PSY_CHECK(last == RoomAnswer::TooMany);
+    host.stop();
+    server.stop();
+    // Nobody there: it gives up after a second
+    const auto start = std::chrono::steady_clock::now();
+    PSY_CHECK(ask("CAMP-482").answer == RoomAnswer::None);
+    PSY_CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1400));
+}
+
 // Favorite rooms come first, are marked, and stay after a restart with the rooms played in before
 // A mod's mode is picked in Host like the built-in ones, and one that's gone is forgotten
 void test_mod_modes() {
@@ -2494,6 +2704,8 @@ int main() {
     test_players_in_the_menu();
     test_full_brain();
     test_join_browser();
+    test_room_before_joining();
+    test_room_lookup();
     test_room_label();
     test_online_filter();
     test_mod_modes();
