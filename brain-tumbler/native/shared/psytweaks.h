@@ -155,6 +155,10 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
             psytweaks_switch_saves(lua, L);
             if (g_psy_saves_blocked) rc = 0;
         }
+    } else if (g_psy_saves_blocked) {
+        /* The script didn't load, so it's loaded again next time, for the same reason. */
+        lua->dostring(L, "PsyLauncherTick = nil");
+        rc = 0;
     }
     lua->settop(L, top);
     if (rc == 0 && psytweaks_cut_level()) {

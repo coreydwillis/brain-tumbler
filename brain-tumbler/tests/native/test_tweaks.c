@@ -231,12 +231,23 @@ static void must(lua_State *L, const char *code) {
     }
 }
 
+/* How many times the museum's script won't load */
+static int g_museum_fails = 0;
+
+static int run_lua(void *L, const char *code) {
+    if (code == PSY_MUSEUM_LUA && g_museum_fails > 0) {
+        g_museum_fails--;
+        return 1;
+    }
+    return lua_dostring((lua_State *)L, code);
+}
+
 /* Up to two pieces of Lua run in the game's stand-in before the first tick. */
 static void run(const char *name, const char *first, const char *second, const char *check) {
     static const PsyLua api = {
         (int (*)(void *))lua_gettop, (void (*)(void *, int))lua_settop,
         (void (*)(void *, const char *))lua_getglobal, (int (*)(void *, int))lua_type,
-        (int (*)(void *, const char *))lua_dostring,
+        run_lua,
     };
     lua_State *L = lua_open(0);
     int i, top;
@@ -592,6 +603,11 @@ int main(void) {
     scenario("an error in the museum", "unlimited_lives", DOOR_GAME "works = GetCurrentLevelName GetCurrentLevelName = nil\n",
              "expect(PsyLauncherSavesBlocked and doors == 0, 'saving stays off') GetCurrentLevelName = works\n");
     expect_switches("leaving it after an error", 3, 0);
+    g_psy_saves_blocked = 1;
+    g_museum_fails = 2;
+    scenario("a script that loads late", "unlimited_lives", DOOR_GAME "level = 'CALI' Global.saved.Global = {PsyLauncherVisit = 1}\n",
+             "expect(PsyLauncherSavesBlocked and labels == 6, 'the museum is there') level = 'STMU'\n");
+    expect_switches("leaving it after a late script", 4, 0);
     /* The same for a visit that Brain Tumbler started */
     visit();
     g_psy_level_reached = 1;
