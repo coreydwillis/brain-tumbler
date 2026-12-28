@@ -72,7 +72,7 @@ namespace BrainTumbler
 
             btnMulti = new HeroCardButton(
                 "Launch",
-                "Choose what to play on the brain",
+                "Play single player, multiplayer or the museum",
                 MultiplayerBadge,
                 CyanTop, CyanBottom, CyanInk)
             {

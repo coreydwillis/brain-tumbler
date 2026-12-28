@@ -290,7 +290,7 @@ struct BrainTumblerHomeView: View {
                 HStack(spacing: 22) {
                     HeroLaunchCard(
                         title: "Launch",
-                        subtitle: "Choose what to play on the brain",
+                        subtitle: "Play single player, multiplayer or the museum",
                         badge: multiBadge,
                         topColor: Self.cyanTop,
                         bottomColor: Self.cyanBottom,

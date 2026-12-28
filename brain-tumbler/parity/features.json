@@ -252,7 +252,7 @@
       "linux": [
         [
           "brain_tumbler/ui/window.py",
-          "Choose what to play on the brain"
+          "Play single player, multiplayer or the museum"
         ],
         [
           "brain_tumbler/core/multiplayer.py",

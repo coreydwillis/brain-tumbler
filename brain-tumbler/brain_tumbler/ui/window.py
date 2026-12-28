@@ -1360,7 +1360,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # Hidden until the server has answered
         self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False)
         self.home_online.add_css_class("bt-card-badge")
-        self.home_multi = make_hero_card("Launch", "Choose what to play on the brain", "bt-card-multi",
+        self.home_multi = make_hero_card("Launch", "Play single player, multiplayer or the museum", "bt-card-multi",
                                          lambda: self._play_from_home(multiplayer_mode=not self.standard_brain.get_active()), self.home_online)
         cards.append(self.home_multi)
         center.append(cards)
