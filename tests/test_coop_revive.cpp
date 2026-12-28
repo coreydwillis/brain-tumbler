@@ -210,6 +210,18 @@ int main() {
         b.on = false wait(4) assert(c.e.__psycoop_puppet_downed[1] == 1) wait(1.5) assert(not c.e.__psycoop_puppet_downed[1])
         b.on = true wait(1.2) assert(c.e.__psycoop_puppet_downed[1] == 1)
     )");
+    run("saying you're down doesn't keep enemies away for long", R"(
+        local a = party(2, 5000)
+        local function say(what, seconds)
+            for i = 1, seconds do a.e.__psycoop_apply_revive_event("CAKC", what, "1") wait(1) end
+        end
+        local function spared() return a.e.__psycoop_enemies_spare(1) == 1 end
+        assert(not spared()) say("DOWN", 38) assert(spared()) say("DOWN", 4) assert(not spared())
+        assert(a.e.__psycoop_puppet_downed[1] == 1)   -- they can still be rescued
+        -- Getting up for a moment doesn't start it over, and time on their feet does
+        say("UP", 1) assert(not spared()) say("DOWN", 2) assert(not spared())
+        say("UP", 1) wait(60) say("DOWN", 20) assert(spared())
+    )");
     run("settings and menus", R"(
         local a, b = party(2, 5000)
         b:hurt(50) wait(0.2) b.e.__psycoop_set_coop_revive(0) wait(0.2)
