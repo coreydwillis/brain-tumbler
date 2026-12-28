@@ -65,7 +65,8 @@ private:
     // Names that players who didn't pick one have, which would only turn "Player 2" into "Player 1 2"
     static bool is_plain(const std::string& name) {
         if (name == "Host" || name == "Server") return true;
-        if (name.compare(0, 6, "Player") != 0) return false;
+        // Only as many digits as a player's place has: "Player 5551234567" is a name someone picked
+        if (name.compare(0, 6, "Player") != 0 || name.size() > 9) return false;
         return name.find_first_not_of(" 0123456789", 6) == std::string::npos;
     }
 
