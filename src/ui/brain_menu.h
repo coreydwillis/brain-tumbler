@@ -1808,9 +1808,9 @@ private:
             return room_.lobby.name + (room_.lobby.host.empty() ? "" : ", hosted by " + room_.lobby.host) +
                    (details.empty() ? "" : " - " + details);
         }
-        case RoomAnswer::NotFound: return "There's no room with this code. Check it, or ask the host if the room is still open.";
+        case RoomAnswer::NotFound: return "There's no room with this code. Check it, or ask the host.";
         case RoomAnswer::OtherGame: return "This code is for a room in another game, not Psychonauts.";
-        case RoomAnswer::TooMany: return "Too many codes were tried from your internet connection. Wait a minute and try again.";
+        case RoomAnswer::TooMany: return "Too many codes were tried from here. Wait a minute and try again.";
         case RoomAnswer::None: break;
         }
         return "The PsyNet server didn't answer.";
@@ -2430,6 +2430,7 @@ private:
         } else if (panel_ == Panel::Room) {
             out_menu.title = "JOIN A GAME / " + room_target_.room_code;
             out_menu.subtitle = room_text();
+            out_menu.steady = true;
         } else if (panel_ == Panel::JoinOnline) {
             out_menu.title = "JOIN A GAME / ONLINE";
             out_menu.footer_hint = selected_ >= kFirstGameRow && selected_ < kFirstGameRow + game_rows()

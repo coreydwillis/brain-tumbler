@@ -223,9 +223,9 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
-| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), save slots and earlier saves |
+| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), the room shown before joining, save slots and earlier saves |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
-| `test_public_listing` | Which builds are in the public list, and signing a room with the [release key](release-key.md) |
+| `test_public_listing` | Which builds are in the public list, signing a room with the [release key](release-key.md), and hosts proving their address |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |

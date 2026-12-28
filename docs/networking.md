@@ -37,6 +37,12 @@ The host and each player agree on a random token as the player joins (`PsyNet::m
 
 What a player changes in a co-op story while their connection is gone is sent once they're back.
 
+## Asking the PsyNet Server About a Room
+
+`query_online_room` in `src/net/online_lobbies.cpp` asks for one room by its code (`LOOKUP3`), listed or not, and the menu shows the answer before it joins. The server never gives the host's address. It answers 20 different codes a minute for each internet connection, so the menu asks once, when the code is entered, and not again while the room is shown. Without an answer in a second, the game joins as it would without asking.
+
+A host registers its room at once, and also asks for a proof of its address (`PROVE`). It registers again with that proof, which gives it a place when the server is full. The [protocol](https://github.com/coreydwillis/psynet-server/blob/main/docs/protocol.md) has both messages.
+
 ## Working with Other Versions
 
 Players can only play together when their games have the same `kProtocolVersion`, in `src/net/packet.h`. The host checks it when someone joins. A game with another version is refused and told who has to update.
