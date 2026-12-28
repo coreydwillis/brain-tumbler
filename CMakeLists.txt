@@ -374,4 +374,13 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
             target_compile_options(${test_target} PRIVATE -UNDEBUG)
         endif()
     endforeach()
+
+    # No test writes into the saves of whoever runs it
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(type ${target} TYPE)
+        if (target MATCHES "^test_" AND type STREQUAL "EXECUTABLE")
+            target_sources(${target} PRIVATE tests/own_saves.cpp)
+        endif()
+    endforeach()
 endif()
