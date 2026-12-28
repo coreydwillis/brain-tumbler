@@ -205,6 +205,7 @@ jobs:
           mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents"
           test -x "$mod/MacOS/BrainTumblerMultiplayer"
           test -f "$mod/Resources/libbraintumbler.dylib"
+          lipo "$mod/Resources/libbraintumbler_recomp.dylib" -verify_arch arm64 x86_64
       - name: Check the clipboard time limit
         shell: bash
         working-directory: .
@@ -264,7 +265,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: coreydwillis/psychonauts-decomp
-          ref: 64d8b512c1fa14719e36ef362b7f3bf7c019fde6
+          ref: d02d5cd86863b81e573ca206f908dc38661de88c
           sparse-checkout: src/lua
           path: brain-tumbler/decomp
       - name: Run the gameplay script in Lua 4.0
@@ -315,6 +316,7 @@ jobs:
           flatpak run --user --command=brain-tumbler-multiplayer io.github.coreydwillis.brain-tumbler --help
           flatpak run --user --command=python3 io.github.coreydwillis.brain-tumbler - < scripts/test_recomp_tools.py
           flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler.so
+          flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler_recomp.so
       - name: Install, update and restart it from an update source
         run: dbus-run-session bash scripts/test_flatpak_repo.sh "$RUNNER_TEMP"/Brain_Tumbler_*_Linux.flatpak
       - name: Upload Brain Tumbler Linux Flatpak

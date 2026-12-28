@@ -68,6 +68,10 @@ public:
         }
     }
 
+    // Draws through these functions instead of OpenGL's, by their OpenGL names (triangle_recorder.h).
+    // Set it before the first frame.
+    void draw_with(void* (*find)(const char* name)) { find_gl_ = find; }
+
     void render_if_available() {
         if (!ensure_gl_loaded()) {
             return;
@@ -1326,7 +1330,8 @@ private:
     using GlVertex2fFn = void (*)(float, float);
 
     template <typename T>
-    static T load_gl_sym(void* handle, const char* name) {
+    T load_gl_sym(void* handle, const char* name) const {
+        if (find_gl_) return reinterpret_cast<T>(find_gl_(name));
         void* p = dlsym(RTLD_DEFAULT, name);
         if (!p && handle) {
             p = dlsym(handle, name);
@@ -1338,14 +1343,16 @@ private:
         if (!gl_checked_) {
             gl_checked_ = true;
             void* handle = nullptr;
+            if (!find_gl_) {
 #ifdef __APPLE__
-            handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_NOLOAD);
-            if (!handle) {
-                handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
-            }
+                handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_NOLOAD);
+                if (!handle) {
+                    handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
+                }
 #else
-            handle = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
+                handle = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
 #endif
+            }
             glGetString_        = load_gl_sym<GlGetStringFn>(handle, "glGetString");
             glGetError_         = load_gl_sym<GlGetErrorFn>(handle, "glGetError");
             glIsEnabled_        = load_gl_sym<GlIsEnabledFn>(handle, "glIsEnabled");
@@ -1660,6 +1667,7 @@ private:
     std::chrono::steady_clock::time_point menu_open_at_{};
     std::chrono::steady_clock::time_point wheel_open_at_{};
 
+    void* (*find_gl_)(const char*) = nullptr;
     bool gl_checked_ = false;
     bool exts_checked_ = false;
     bool gl_ready_ = false;

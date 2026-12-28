@@ -52,6 +52,12 @@ enum Starter {
         return nil
     }
 
+    /// `--recomp-dir X`: play in Recomp, with the Windows copy in X. Brain Tumbler passes it.
+    static func recompArgument(_ arguments: [String]) -> URL? {
+        guard let i = arguments.firstIndex(of: "--recomp-dir"), i + 1 < arguments.count else { return nil }
+        return URL(fileURLWithPath: arguments[i + 1])
+    }
+
     /// `--host FILE` or `--host=FILE`: host with a setup exported from Brain Tumbler
     static func hostArgument(_ arguments: [String]) -> URL? {
         let args = Array(arguments.dropFirst())
@@ -140,7 +146,7 @@ enum Starter {
     /// Starts the game on its menu with the settings the old launcher saved, so its players keep
     /// their name and character. `join` is an invite or braintumbler:// link the game joins once
     /// the menu loads. Returns the running game process, or why it couldn't start.
-    static func startGame(appURL: URL, join: String?, host: URL?) -> Result<Process, Error> {
+    static func startGame(_ game: GameSelection, join: String?, host: URL?) -> Result<Process, Error> {
         let d = UserDefaults.standard
         let name = (d.string(forKey: "multiplayer.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(d.string(forKey: "multiplayer.hostPort") ?? "") ?? 27777
@@ -217,24 +223,10 @@ enum Starter {
         cfg.joinInvite = join ?? ""
         cfg.hostFile = host?.standardizedFileURL.path ?? ""
         do {
-            return .success(try GameLauncher.launch(appURL: appURL, config: cfg))
-        } catch {
-            return .failure(error)
-        }
-    }
-
-    /// Starts the locally built Apple Silicon static recompilation using the user's read-only
-    /// Windows game folder and a dedicated macOS save folder.
-    static func startRecompGame(windowsGameDir: URL) -> Result<Process, Error> {
-        let bin = RecompEngine.cachedBinaryURL()
-        let saves = RecompEngine.saveDirURL()
-        do {
-            try FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
-            let proc = Process()
-            proc.executableURL = bin
-            proc.arguments = RecompEngine.launchArguments(gameDir: windowsGameDir, saveDir: saves)
-            try proc.run()
-            return .success(proc)
+            switch game.engine {
+            case .native: return .success(try GameLauncher.launch(appURL: game.url, config: cfg))
+            case .recomp: return .success(try GameLauncher.launchRecomp(windowsGameDir: game.url, config: cfg))
+            }
         } catch {
             return .failure(error)
         }

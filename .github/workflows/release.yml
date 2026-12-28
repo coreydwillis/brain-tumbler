@@ -44,6 +44,9 @@ jobs:
           fi
           python3 -m unittest discover -s tests -v
 
+      - name: Build the library that Recomp loads
+        run: sh scripts/build_recomp_library.sh
+
       - name: Build 32-bit sdl12-compat (native Wayland support for Flatpak)
         run: |
           curl -sSL https://github.com/libsdl-org/SDL/releases/download/release-2.32.4/SDL2-2.32.4.tar.gz -o SDL2.tar.gz
@@ -91,6 +94,7 @@ jobs:
           brain-tumbler-multiplayer --help
           test -x /usr/bin/brain-tumbler
           test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler.so
+          test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler_recomp.so
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
 
       - name: Check where the release key went

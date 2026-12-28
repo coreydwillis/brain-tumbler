@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds "BrainTumblerMultiplayer.app" (universal Apple Silicon + Intel launcher bundling x86_64 libbraintumbler.dylib)
+# Builds "BrainTumblerMultiplayer.app" (universal Apple Silicon + Intel launcher bundling x86_64 libbraintumbler.dylib
+# for the original game, and universal libbraintumbler_recomp.dylib for Recomp)
 # The app goes in out/. Brain Tumbler's build.sh puts it inside its own app.
 # Modeled directly on coreydwillis/DCotE-Launcher/platforms/macos/build.sh.
 # Signed ad hoc (not notarized).
@@ -20,6 +21,9 @@ if nm -gU "$root/build-macos/libbraintumbler.dylib" | grep -E ' _lua'; then
 fi
 ctest --test-dir "$root/build-macos" --output-on-failure -j 4
 
+echo "== Building the library that Recomp loads"
+sh "$root/scripts/build_recomp_library.sh"
+
 echo "== Running SwiftPM LauncherCoreTests"
 swift test
 
@@ -32,7 +36,7 @@ rm -rf out
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Resources/licenses"
 
 cp "$bin/BrainTumblerMultiplayer" "$app/Contents/MacOS/BrainTumblerMultiplayer"
-cp "$root/build-macos/libbraintumbler.dylib" "$app/Contents/Resources/libbraintumbler.dylib"
+cp "$root/build-macos/libbraintumbler.dylib" "$root/build-recomp/libbraintumbler_recomp.dylib" "$app/Contents/Resources/"
 if [ -f "$root/build-macos/brain_tumbler_relay" ]; then
     cp "$root/build-macos/brain_tumbler_relay" "$app/Contents/Resources/brain_tumbler_relay"
     chmod +x "$app/Contents/Resources/brain_tumbler_relay"
@@ -83,6 +87,7 @@ rm -rf "$iconset"
 
 # Sign from the inside out, matching DCotE-Launcher
 codesign --force --sign - "$app/Contents/Resources/libbraintumbler.dylib"
+codesign --force --sign - "$app/Contents/Resources/libbraintumbler_recomp.dylib"
 if [ -f "$app/Contents/Resources/brain_tumbler_relay" ]; then
     codesign --force --sign - "$app/Contents/Resources/brain_tumbler_relay"
 fi
