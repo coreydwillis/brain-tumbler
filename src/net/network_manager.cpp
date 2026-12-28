@@ -19,6 +19,7 @@
 #include <cstring>
 #include <optional>
 #include <random>
+#include <map>
 #include <sstream>
 
 namespace psycoop {
@@ -196,6 +197,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     story_save_ours_ = false;
     last_story_save_ = told_story_save_ = StorySave::NotStarted;
     story_saved_at_ = 0;
+    story_id_.clear();
+    if (is_coop) start_new_story();
+    told_copy_.fill({});
     story_intro_played_ = false;
     set_story_start(StoryStart::None);
     session_.global_sync_table().set("storyLevel", std::string());
@@ -209,7 +213,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
                 loaded_from_save_ = true;
                 story_save_ours_ = true;
                 keep_story_copy();   // as it was before this session
-                story_saved_at_ = loaded.saved_at_epoch;
+                story_saved_at_ = story_base_ = loaded.saved_at_epoch;
+                if (!loaded.story_id.empty()) story_id_ = loaded.story_id;
+                story_with_ = loaded.with;
                 saved_ = loaded.progression;
                 purse_known_ = true;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
@@ -252,6 +258,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         keep_cutscenes_ = false;
     }
 
+    share_story_id();
     session_.global_sync_table().set("gamemode", gamemode_);
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
@@ -877,6 +884,12 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
             former_players_.push_back({players[i].display_name, session_.player_sync_table(i)});
         }
     }
+    const SharedStory story = host_story();   // it's still the same one
+    story_id_ = story.id;
+    story_session_ = story.session;
+    story_base_ = story.base;
+    story_with_ = players[0].display_name;
+    told_copy_.fill({});
     NetworkPlayer me = players[old_slot];
     const SyncTable mine = session_.player_sync_table(old_slot);
     adopt_host_rules();
@@ -989,6 +1002,7 @@ bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
     adapter.show_hud_message("[multiplayer] Your connection is back. Rejoining the game you were in...");
     adapter.play_sound_cue("MenuPopup");
     // The story in the free slot stays as it was last saved. What happened since isn't part of the group's game.
+    keep_story_copy();
     coop_save_slot_.clear();
     const PurseAccount mine = purse_mine_;   // the host has counted the first part of it
     if (!start_client(back.ip, back.port, name)) {
@@ -1022,8 +1036,8 @@ bool CoopNetworkManager::wait_for_network(EngineAdapter& adapter, float dt) {
     return no_network_sec_ > 0.0f;
 }
 
-// The last host's save stays on their computer, so the story goes on in a free slot here. It never goes in one that
-// has another story.
+// The last host's save stays on their computer, so the story goes on here: in the slot that has it already, or else in
+// a free one. It never goes in one that has another story.
 void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
     if (story_kept_) return;
     if (gamemode_ != "coop" || !coop_save_slot_.empty()) {
@@ -1034,8 +1048,15 @@ void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
     if (relay_enabled_ ? waiting_for_code() : lost_host_.port != 0 && took_over_for_sec_ < 60.0f) return;
     if (story_waiting() || !story_pending_level_.empty() || last_played_level_.empty()) return;   // nothing to keep yet
     story_kept_ = true;
-    const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
-    coop_save_slot_ = CoopSaveStore::empty_or_extra_slot(dir);
+    const auto dir = saves_dir();
+    const CoopStory mine = CoopSaveStore::story_with_id(dir, story_id_);
+    if (!mine.slot.empty() && CoopSaveStore::keep_copy(dir, mine.slot)) {
+        coop_save_slot_ = mine.slot;
+        story_with_ = mine.with;
+        story_save_ours_ = true;
+    } else {
+        coop_save_slot_ = CoopSaveStore::empty_or_extra_slot(dir);
+    }
     last_story_save_ = write_story(false);
     if (last_story_save_ == StorySave::Saved) {
         told_story_save_ = StorySave::Saved;
@@ -1043,6 +1064,173 @@ void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
         adapter.show_hud_message("[multiplayer] You're hosting now. Saving this story in " + CoopSaveStore::slot_name(coop_save_slot_) + ".");
     } else {
         tell_story_save(last_story_save_, adapter);
+    }
+}
+
+CoopNetworkManager::SharedStory CoopNetworkManager::host_story() const {
+    const auto v = session_.global_sync_table().get("story");
+    if (!v || !std::holds_alternative<std::string>(*v)) return {};
+    const std::string& text = std::get<std::string>(*v);   // "id session time"
+    if (text.size() < 35 || text.size() > 53 || text[16] != ' ' || text[33] != ' ') return {};
+    SharedStory out{text.substr(0, 16), text.substr(17, 16), std::strtoll(text.c_str() + 34, nullptr, 10)};
+    return CoopSaveStore::is_story_id(out.id) && CoopSaveStore::is_story_id(out.session) ? out : SharedStory{};
+}
+
+void CoopNetworkManager::start_new_story() {
+    story_id_ = CoopSaveStore::new_story_id();
+    story_session_ = CoopSaveStore::new_story_id();
+    story_base_ = 0;
+    story_with_.clear();
+}
+
+void CoopNetworkManager::share_story_id() {
+    session_.global_sync_table().set(
+        "story", story_id_.empty() ? std::string() : story_id_ + " " + story_session_ + " " + std::to_string(story_base_));
+}
+
+bool CoopNetworkManager::can_keep_story() const {
+    return role_ == NetworkRole::Client && connected_ && kept_story_whole_ && !host_story().id.empty() && !story_level_now().empty();
+}
+
+// The host's level. While the host is between levels, the last one this player was in.
+std::string CoopNetworkManager::story_level_now() const {
+    const std::string level = anchor_level();
+    return !level.empty() && !is_intro_or_menu_level(level) ? level : last_played_level_;
+}
+
+// This computer has the story from a later evening than the one the host goes on from
+bool CoopNetworkManager::copy_is_newer() const {
+    const SharedStory story = host_story();
+    return !my_copy_.slot.empty() && my_copy_.session != story.session && my_copy_.saved_at > story.base + 120;
+}
+
+void CoopNetworkManager::toggle_keep_story(EngineAdapter& adapter) {
+    // The newest message is on top
+    const auto say = [&](bool good, const std::string& message, const std::string& more = {}) {
+        adapter.play_sound_cue(good ? "MenuPopup" : "Negative_no_beep");
+        if (!more.empty()) adapter.show_hud_message("[multiplayer] " + more);
+        adapter.show_hud_message("[multiplayer] " + message);
+    };
+    if (keeping_story()) {
+        const bool saved = write_kept_story();
+        const std::string slot = CoopSaveStore::slot_name(my_copy_.slot);
+        kept_id_.clear();
+        say(saved, saved ? slot + " keeps the story as it is now." : "Couldn't save the story in " + slot + ".");
+        return;
+    }
+    if (!can_keep_story()) {
+        say(false, "There's no story to keep yet.");
+        return;
+    }
+    const auto dir = saves_dir();
+    my_copy_ = CoopSaveStore::story_with_id(dir, host_story().id);
+    if (copy_is_newer() && !replace_asked_) {
+        replace_asked_ = true;
+        say(false, "Your save of this story is newer than this game.", "To replace it anyway, pick it again. It stays in Earlier Saves.");
+        return;
+    }
+    replace_asked_ = false;
+    if (my_copy_.slot.empty()) {
+        my_copy_.slot = CoopSaveStore::empty_or_extra_slot(dir);
+        my_copy_.with = session_.network_players()[0].display_name;
+        if (my_copy_.slot.empty()) {
+            say(false, "Not saved. Every slot has a story.", "Erase one in the main menu: Host a Game, Play Co-op");
+            return;
+        }
+    } else if (!CoopSaveStore::keep_copy(dir, my_copy_.slot)) {
+        say(false, "Couldn't keep your older save, so nothing was changed.");
+        return;
+    }
+    kept_id_ = host_story().id;
+    if (write_kept_story()) {
+        say(true, "Keeping this story in " + CoopSaveStore::slot_name(my_copy_.slot) + " until you leave.");
+    } else {
+        say(false, "Couldn't save the story in " + CoopSaveStore::slot_name(my_copy_.slot) + ".");
+        kept_id_.clear();
+        my_copy_ = CoopSaveStore::story_with_id(dir, host_story().id);
+    }
+}
+
+bool CoopNetworkManager::write_kept_story() {
+    const SharedStory story = host_story();
+    const std::string level = story_level_now();
+    if (!kept_story_whole_ || kept_id_.empty() || kept_id_ != story.id || level.empty()) return false;
+    const auto dir = saves_dir();
+    // Never over anything else, also when another copy of the game changed the slot in the meantime
+    CoopSaveData there;
+    if (CoopSaveStore::exists(dir, my_copy_.slot) &&
+        (!CoopSaveStore::load(dir, my_copy_.slot, there) || there.story_id != story.id)) return false;
+    CoopSaveData data;
+    data.slot_id = my_copy_.slot;
+    data.story_id = story.id;
+    data.session = story.session;
+    data.with = my_copy_.with;
+    data.last_level = level;
+    fill_story(data);
+    if (!CoopSaveStore::save(dir, data)) return false;
+    my_copy_.state = CoopStory::State::Saved;
+    my_copy_.story_id = data.story_id;
+    my_copy_.session = data.session;
+    my_copy_.last_level = data.last_level;
+    my_copy_.psi_rank = data.progression.psi_rank;
+    my_copy_.saved_at = data.saved_at_epoch;
+    return true;
+}
+
+// A guest who has this story from another evening hears about it once everything has arrived
+void CoopNetworkManager::tick_kept_story(EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Client || !connected_) return;
+    if (!kept_story_whole_) kept_story_whole_ = !catching_up_ && story_received();
+    if (!can_keep_story()) return;
+    const SharedStory story = host_story();
+    const std::string key = story.id + story.session;
+    if (key == copy_checked_) return;
+    copy_checked_ = key;
+    replace_asked_ = false;
+    if (keeping_story()) return;
+    my_copy_ = CoopSaveStore::story_with_id(saves_dir(), story.id);
+    if (my_copy_.slot.empty()) return;
+    const std::string slot = CoopSaveStore::slot_name(my_copy_.slot);
+    const std::string when = CoopSaveStore::ago(my_copy_.saved_at, CoopSaveStore::now_epoch());
+    const std::string what = WorldRegistry::friendly_name(my_copy_.last_level) + ", Rank " + std::to_string(my_copy_.psi_rank) +
+                             (when.empty() ? "" : ", " + when);
+    adapter.play_sound_cue("MenuPopup");
+    if (copy_is_newer()) {
+        adapter.show_hud_message("[multiplayer] To go on from yours, host it instead.");
+        adapter.show_hud_message("[multiplayer] Your save of this story in " + slot + " is newer: " + what + ".");
+        session_.player_sync_table(local_global_index_)
+            .set("storyCopy", my_copy_.last_level + " " + std::to_string(my_copy_.psi_rank) + " " +
+                                  std::to_string(std::max<std::int64_t>(0, CoopSaveStore::now_epoch() - my_copy_.saved_at)));
+    } else {
+#if defined(__APPLE__)
+        adapter.show_hud_message("[multiplayer] To bring it up to date: OPT+2, Update My Save");
+#else
+        adapter.show_hud_message("[multiplayer] To bring it up to date: F2, Update My Save");
+#endif
+        adapter.show_hud_message("[multiplayer] You have this story in " + slot + ": " + what + ".");
+    }
+}
+
+// The host hears it too, before the group plays on from the older one
+void CoopNetworkManager::tick_newer_copies(EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Host || dedicated_server()) return;
+    for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+        const auto v = session_.player_sync_table(i).get("storyCopy");
+        const std::string text = session_.network_players()[i].connected && v && std::holds_alternative<std::string>(*v)
+                                     ? std::get<std::string>(*v) : std::string();
+        if (text == told_copy_[i]) continue;
+        told_copy_[i] = text;
+        std::istringstream in(text);
+        std::string level;
+        int rank = -1;
+        std::int64_t age = -1;
+        if (text.size() > 48 || !(in >> level >> rank >> age) || !is_safe_level_name(level) || rank < 0 || rank > 999 || age < 0) continue;
+        const std::string& name = session_.network_players()[i].display_name;
+        const std::int64_t now = CoopSaveStore::now_epoch();
+        adapter.play_sound_cue("MenuPopup");
+        adapter.show_hud_message("[multiplayer] To go on from it, let " + name + " host.");
+        adapter.show_hud_message("[multiplayer] " + name + " has a newer save of this story: " + WorldRegistry::friendly_name(level) +
+                                 ", Rank " + std::to_string(rank) + ", " + CoopSaveStore::ago(std::max<std::int64_t>(1, now - age), now) + ".");
     }
 }
 
@@ -1206,22 +1394,20 @@ CoopNetworkManager::StorySave CoopNetworkManager::write_story(bool asked) {
     // or the file can't be read. Saving would wipe it.
     if (!story_save_ours_ && CoopSaveStore::exists(dir, coop_save_slot_)) return StorySave::SlotTaken;
     if (!asked && last_played_level_.empty() && !loaded_from_save_) return StorySave::NotStarted;
+    if (story_id_.empty()) {
+        start_new_story();
+        share_story_id();
+    }
     CoopSaveData data{};
     data.slot_id = coop_save_slot_;
-    data.saved_at_epoch = CoopSaveStore::now_epoch();
+    data.story_id = story_id_;
+    data.session = story_session_;
+    data.with = story_with_;
     // Not the menu: the host may be on the way out
     data.last_level = !last_played_level_.empty()
                           ? last_played_level_
                           : (start_level_.empty() ? std::string("CAMA") : start_level_);
-    data.progression = saved_;
-    data.collected_entities = entity_store_.list_all_collected();
-    data.world_events.reserve(world_event_order_.size());
-    for (const auto& dkey : world_event_order_) {
-        auto it = world_events_.find(dkey);
-        if (it != world_events_.end()) {
-            data.world_events.push_back(it->second);
-        }
-    }
+    fill_story(data);
     if (!CoopSaveStore::save(dir, data)) return StorySave::Failed;
     story_save_ours_ = true;
     story_saved_at_ = data.saved_at_epoch;
@@ -1475,6 +1661,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     }
     skip_intro_ = false;
     stop();
+    kept_id_.clear();
     if (!hud_message.empty()) {
         adapter.show_hud_message(hud_message);
     }
@@ -1662,6 +1849,9 @@ void CoopNetworkManager::stop() {
         save_coop_progress(nullptr, true);
         keep_story_copy();
     }
+    if (role_ == NetworkRole::Client) write_kept_story();
+    kept_story_whole_ = false;
+    copy_checked_.clear();
     if (connected_ && role_ == NetworkRole::Host) {
         PacketWriter w;
         w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
@@ -1983,6 +2173,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 if (loading_level_ == level + "_NIGHT") {
                     active_night_level_ = loading_level_;
                     active_night_base_ = level;
+                } else if (loading_level_ == level && active_night_base_ == level) {
+                    active_night_level_.clear();   // from the night level to the same one by day
+                    active_night_base_.clear();
                 }
                 loading_level_.clear();
             }
@@ -2423,7 +2616,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (role_ == NetworkRole::Host && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
             save_coop_progress(nullptr, true);
         }
+        if (role_ == NetworkRole::Client && connected_) write_kept_story();
     }
+    tick_kept_story(adapter);
+    tick_newer_copies(adapter);
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank
     // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
@@ -2740,6 +2936,18 @@ static void put_purse(SavedProgression& p, const std::array<std::int32_t, 4>& co
     p.cobwebs = static_cast<std::uint16_t>(count[3]);
 }
 
+void CoopNetworkManager::fill_story(CoopSaveData& data) const {
+    data.saved_at_epoch = CoopSaveStore::now_epoch();
+    data.progression = saved_;
+    if (role_ == NetworkRole::Client && purse_known_) put_purse(data.progression, shared_purse());
+    data.collected_entities = entity_store_.list_all_collected();
+    data.world_events.reserve(world_event_order_.size());
+    for (const auto& dkey : world_event_order_) {
+        const auto it = world_events_.find(dkey);
+        if (it != world_events_.end()) data.world_events.push_back(it->second);
+    }
+}
+
 // The purse after the part of a sum that isn't counted yet. It stops at 0, because the game has already sold
 // the second of two things bought at the same moment.
 static std::array<std::int32_t, 4> after_changes(std::array<std::int32_t, 4> purse, const std::array<std::int32_t, 4>& sum,
@@ -2961,7 +3169,7 @@ bool CoopNetworkManager::publish_collected_entity(const std::string& level_code,
 
     if (role_ == NetworkRole::Host) {
         pending_collected_records_.push_back(CollectedRecord{local_global_index_, level_code, entity_name});
-        broadcast_same_level_from_host(w.bytes(), level_code, local_global_index_);
+        broadcast_from_host(w.bytes());   // also to players elsewhere, who may have to go on with the story
     } else if (role_ == NetworkRole::Client) {
         send_packet_to_host(w.bytes());
     }
@@ -5046,6 +5254,27 @@ void CoopNetworkManager::send_level_entities_to_peer(std::uint8_t target_index, 
     }
 }
 
+// Everything collected in the whole story. A player who hosts next, or keeps a copy, needs all of it.
+void CoopNetworkManager::send_collected_to_peer(std::uint8_t target_index) {
+    // Many names in each message, because a finished story has thousands
+    std::map<std::string, std::vector<std::string>> levels;
+    for (auto& [level, name] : entity_store_.list_all_collected()) levels[level].push_back(std::move(name));
+    for (const auto& [level, names] : levels) {
+        for (std::size_t from = 0; from < names.size();) {
+            std::size_t to = from, bytes = 0;
+            while (to < names.size() && to - from < 250 && bytes + names[to].size() + 2 <= 1000) bytes += names[to++].size() + 2;
+            if (to == from) ++to;
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::CollectedList, 0, 0});
+            w.write_string(level);
+            w.write_u8(static_cast<std::uint8_t>(to - from));
+            for (; from < to; ++from) w.write_string(names[from]);
+            w.finalize_header();
+            send_packet_to_peer(target_index, w.bytes());
+        }
+    }
+}
+
 void CoopNetworkManager::flush_dirty_sync_tables() {
     auto send_changes = [this](std::uint8_t table_id, const std::vector<SyncChange>& changes) {
         for (const auto& change : changes) {
@@ -6143,6 +6372,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             send_purse(assigned);
             send_sync_snapshot_to_peer(assigned);
             send_world_events_to_peer(assigned);
+            send_collected_to_peer(assigned);
             if (!level.empty()) {
                 send_level_entities_to_peer(assigned, level);
             }
@@ -6222,6 +6452,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 world_events_.clear();
                 world_event_order_.clear();
                 sent_world_events_.clear();
+                kept_story_whole_ = false;
+                copy_checked_.clear();
                 // What this player did while the connection was gone still counts
                 rejoined_ = host_reconnecting_;
                 if (!rejoined_) unsent_world_events_.clear();
@@ -6494,7 +6726,26 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (role_ == NetworkRole::Host) {
-                broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
+                if (entity.flags & kEntityCollected) broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                else broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
+            }
+            break;
+        }
+
+        case PacketType::CollectedList: {
+            if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
+            const std::string level = r.read_string();
+            const std::uint8_t count = r.read_u8();
+            if (!r.ok() || !is_safe_level_name(level)) return;
+            for (std::uint8_t i = 0; i < count; ++i) {
+                EntityState item{};
+                item.entity_name = r.read_string();
+                if (!r.ok() || item.entity_name.empty() || item.entity_name.size() > 96) return;
+                item.level_code = level;
+                item.entity_id = hash_entity_name(item.entity_name);
+                item.flags = kEntityCollected;
+                item.revision = 1;
+                if (entity_store_.apply(item) && level == last_local_level_) adapter.mark_remote_entity_collected(item.entity_name);
             }
             break;
         }

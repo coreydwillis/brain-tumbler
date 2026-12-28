@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -308,6 +310,166 @@ void test_story_alone() {
     std::filesystem::remove_all(room.saves());
 }
 
+std::multiset<std::string> content(const CoopSaveData& d) {
+    std::multiset<std::string> out{d.last_level, std::to_string(d.progression.psi_rank), std::to_string(d.progression.unlocked_powers),
+                                   std::to_string(d.progression.arrowheads), std::to_string(d.progression.psi_cards)};
+    for (const auto& [level, name] : d.collected_entities) out.insert(level + "/" + name);
+    for (const WorldEvent& ev : d.world_events) out.insert(ev.scope + "." + ev.key + "=" + ev.value);
+    return out;
+}
+
+// Three evenings of one story. The first host leaves early, joins the next evening and brings their save up to date.
+// The other keeps it in the same slot every time, and nothing else changes on either computer.
+void test_story_goes_around() {
+    const auto dir = [](int i) { return Room::saves(static_cast<std::size_t>(i)); };
+    std::filesystem::remove_all(Room::saves());
+    const auto put = [&](int who, const char* slot, const char* level, std::int64_t when) {
+        CoopSaveData own;
+        own.slot_id = slot;
+        own.story_id = CoopSaveStore::new_story_id();
+        own.last_level = level;
+        own.saved_at_epoch = when;
+        REQUIRE(CoopSaveStore::save(dir(who), own));
+    };
+    const auto read = [&](int who, const char* slot) {
+        CoopSaveData d;
+        REQUIRE(CoopSaveStore::load(dir(who), slot, d));
+        return d;
+    };
+    const auto age = [&](int who, const char* slot, std::int64_t sec) {   // as if it was saved some time ago
+        CoopSaveData d = read(who, slot);
+        d.saved_at_epoch -= sec;
+        REQUIRE(CoopSaveStore::save(dir(who), d));
+        return d;
+    };
+    const auto event = [](const char* key) {
+        WorldEvent ev;
+        ev.scope = "CA";
+        ev.key = key;
+        ev.value = "1";
+        ev.is_number = true;
+        return ev;
+    };
+    struct Two {
+        std::array<CoopNetworkManager, 2> net;
+        std::array<Game, 2> game;
+        Two(int host, const char* slot, const char* level) {
+            const int guest = 1 - host;
+            for (int i = 0; i < 2; ++i) {
+                net[i].set_lan_broadcast_enabled(false);
+                game[i].state.health = 10;
+                game[i].level = level;
+                net[i].configure_coop_options(false, false, i == host ? slot : "", Room::saves(static_cast<std::size_t>(i)));
+            }
+            REQUIRE(net[host].start_host(0, host == 0 ? "Raz" : "Lili"));
+            run(20);
+            REQUIRE(net[guest].start_client("127.0.0.1", net[host].local_port(), guest == 0 ? "Raz" : "Lili"));
+            REQUIRE(until([&] { return net[guest].can_keep_story(); }));
+            run(60);   // the host picks who's next once a second
+        }
+        void run(int ticks) {
+            for (int t = 0; t < ticks; ++t) {
+                for (int i = 0; i < 2; ++i) net[i].tick(game[i], 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+        bool until(const std::function<bool()>& done) {
+            for (int t = 0; t < 4000 && !done(); ++t) run(1);
+            return done();
+        }
+        bool heard(int i, const char* text) const { return game[i].hud.find(text) != std::string::npos; }
+    };
+
+    put(0, "slot1", "MMI1", 1000);
+    put(1, "slot1", "MMI1", 1001);
+    std::string id;
+    {   // The first evening: Raz hosts a new story and leaves
+        Two t(0, "slot2", "CAKC");
+        REQUIRE(!t.heard(1, "You have this story"));   // not the one Lili has
+        REQUIRE(t.net[0].publish_collected_entity("CAKC", "Arrowhead1") && t.net[0].publish_collected_entity("CAMA", "Figment9"));
+        t.net[0].publish_world_event(event("bOne"));
+        REQUIRE(t.until([&] { return t.net[1].world_event_count() == 1; }));
+        t.net[0].leave_multiplayer(t.game[0]);
+        REQUIRE(t.until([&] { return t.net[1].coop_save_slot() == "slot2"; }));
+        t.net[1].publish_world_event(event("bTwo"));
+        t.run(5);
+        t.net[1].leave_multiplayer(t.game[1]);
+        id = read(0, "slot2").story_id;
+        REQUIRE(CoopSaveStore::is_story_id(id) && read(1, "slot2").story_id == id);
+        REQUIRE(read(1, "slot2").with == "Raz" && read(0, "slot2").with.empty());
+        REQUIRE(read(1, "slot2").world_events.size() == 2 && read(1, "slot2").collected_entities.size() == 2);
+    }
+    age(0, "slot2", 90000);
+    age(1, "slot2", 80000);
+    {   // The second: Raz hosts the older save, and both hear that Lili's is newer. Picking it once replaces nothing.
+        Two t(0, "slot2", "CAKC");
+        REQUIRE(t.until([&] { return t.heard(1, "in Slot 2 is newer") && t.heard(0, "Lili has a newer save of this story"); }));
+        const auto before = content(read(1, "slot2"));
+        t.net[1].toggle_keep_story(t.game[1]);
+        REQUIRE(!t.net[1].keeping_story() && t.heard(1, "newer than this game") && content(read(1, "slot2")) == before);
+        t.net[1].leave_multiplayer(t.game[1]);
+        t.net[0].leave_multiplayer(t.game[0]);
+    }
+    age(0, "slot2", 90000);   // Raz played on for a moment, but Lili's is the one they go on from
+    {   // So Lili hosts, and Raz brings the older save up to date and goes on keeping it
+        Two t(1, "slot2", "MMI1");
+        REQUIRE(t.until([&] { return t.heard(0, "You have this story in Slot 2"); }) && !t.heard(1, "newer save"));
+        REQUIRE(read(0, "slot2").world_events.size() == 1);   // not without being asked
+        t.net[0].toggle_keep_story(t.game[0]);
+        REQUIRE(t.net[0].keeping_story() && read(0, "slot2").world_events.size() == 2);
+        t.net[1].publish_collected_entity("CALI", "Brain3");
+        t.net[0].publish_world_event(event("bThree"));
+        REQUIRE(t.until([&] { return t.net[1].world_event_count() == 3 && t.net[0].entity_store().list_all_collected().size() == 3; }));
+        t.run(20);
+        t.net[0].leave_multiplayer(t.game[0]);
+        t.run(5);
+        t.net[1].leave_multiplayer(t.game[1]);
+        REQUIRE(content(read(0, "slot2")) == content(read(1, "slot2")) && read(0, "slot2").collected_entities.size() == 3);
+        REQUIRE(read(0, "slot2").with.empty() && read(1, "slot2").with == "Raz" && read(0, "slot2").last_level == "MMI1");
+        REQUIRE(!CoopSaveStore::copies(dir(0), "slot2").empty());   // the older one is still there
+    }
+    {   // Raz can host it from that copy, and leaves again. Lili still has it in one slot.
+        Two t(0, "slot2", "MMI1");
+        REQUIRE(t.net[0].world_event_count() == 3 && !t.heard(0, "newer save"));
+        t.net[0].leave_multiplayer(t.game[0]);
+        REQUIRE(t.until([&] { return t.net[1].coop_save_slot() == "slot2"; }));
+        t.net[1].leave_multiplayer(t.game[1]);
+    }
+    for (int i = 0; i < 2; ++i) {
+        REQUIRE(CoopSaveStore::stories(dir(i)).size() == 3 && !CoopSaveStore::exists(dir(i), "slot3"));
+        REQUIRE(read(i, "slot1").saved_at_epoch == 1000 + i && read(i, "slot1").last_level == "MMI1" && read(i, "slot2").story_id == id);
+    }
+    std::filesystem::remove_all(Room::saves());
+}
+
+// A guest who has nothing of the story keeps a copy in an empty slot, and it stops when a party mode starts
+void test_guest_keeps_copy() {
+    Room room(false);
+    room.play_story(1);
+    auto& net = room.net[1];
+    // Someone who joins late gets everything the group has collected, in every level
+    room.net[3].leave_multiplayer(room.game[3]);
+    for (int i = 0; i < 7000; ++i) {
+        REQUIRE(room.net[0].publish_collected_entity(i % 2 ? "BBA1" : "SACU", "LongNameOfAFigmentInThisLevel" + std::to_string(i)));
+        if (i % 100 == 0) room.run(4);
+    }
+    REQUIRE(room.net[3].start_client("127.0.0.1", room.net[0].local_port(), "Late"));
+    WAIT_FOR(room, room.net[3].can_keep_story());
+    REQUIRE(room.net[3].entity_store().list_all_collected().size() == 7000);
+    WAIT_FOR(room, net.can_keep_story() && net.entity_store().list_all_collected().size() == 7000);
+    REQUIRE(net.my_copy().slot.empty() && !CoopSaveStore::exists(room.saves(1), "slot2"));
+    net.toggle_keep_story(room.game[1]);
+    CoopSaveData kept;
+    REQUIRE(CoopSaveStore::load(room.saves(1), "slot2", kept) && kept.with == "Player0" && kept.last_level == "CAKC");
+    room.modes[0].set_mode(room.net[0], GameMode::FreezeTag, &room.game[0]);
+    WAIT_FOR(room, !net.keeping_story() && !net.can_keep_story());
+    room.run(20);
+    net.leave_multiplayer(room.game[1]);
+    REQUIRE(CoopSaveStore::load(room.saves(1), "slot2", kept) && kept.progression.unlocked_powers == 0);
+    REQUIRE(!std::filesystem::exists(room.saves(2)));
+    std::filesystem::remove_all(room.saves());
+}
+
 void test_turned_off() {
     Room room(false, false);
     room.net[0].leave_multiplayer(room.game[0]);
@@ -348,6 +510,8 @@ int main() {
     test_story_kept(false, 0, true);
     test_story_kept(true, 1, false);
     test_story_alone();
+    test_story_goes_around();
+    test_guest_keeps_copy();
     test_host_leaves(false);
     test_host_crashes(false);
     test_host_leaves(true);
