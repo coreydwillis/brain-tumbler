@@ -148,6 +148,28 @@ def supports_library(cache_home: Path | None = None) -> bool:
         return False
 
 
+@dataclass(frozen=True)
+class UpdateOffer:
+    """What the launcher says before it starts an older build"""
+
+    text: str
+    play_label: str  # empty when what the player picked needs the newer Recomp
+
+
+def update_offer(*, supports_library: bool, multiplayer: bool = False, cut_level: bool = False,
+                 has_original: bool = False) -> UpdateOffer:
+    if supports_library:
+        return UpdateOffer("Brain Tumbler has a newer Recomp than the one you built.", "Play This Build")
+    if multiplayer:
+        if has_original:
+            return UpdateOffer("Your build is too old for multiplayer. Without a rebuild, it starts in the original game.",
+                               "Play the Original")
+        return UpdateOffer("Your build is too old for multiplayer.", "")
+    if cut_level:
+        return UpdateOffer("Your build is too old for leftover levels and the museum.", "")
+    return UpdateOffer("Your build is too old to use your gameplay options and fixes.", "Play This Build")
+
+
 def find_library(launcher_dir: Path = LAUNCHER_DIR) -> Path | None:
     """The library that Recomp loads: installed beside the launcher, or built in the source checkout."""
     for folder in ("brain-tumbler-multiplayer", "build-recomp"):

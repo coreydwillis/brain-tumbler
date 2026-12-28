@@ -113,6 +113,18 @@ final class RecompSetupTests: XCTestCase {
         XCTAssertNil(readiness(.none).gameFolder)
     }
 
+    func testWhatAnOlderBuildCanStillStart() {
+        func title(_ play: RecompPlay, library: Bool = false, original: Bool = false) -> String? {
+            RecompUpdateOffer.make(for: play, supportsLibrary: library, hasOriginal: original).playTitle
+        }
+        XCTAssertEqual(title(.multiplayer, library: true), "Play This Build")
+        XCTAssertEqual(title(.level, library: true), "Play This Build")
+        XCTAssertEqual(title(.story), "Play This Build")
+        XCTAssertNil(title(.level))
+        XCTAssertNil(title(.multiplayer))
+        XCTAssertEqual(title(.multiplayer, original: true), "Play the Original")
+    }
+
     func testBuildsOnlyWhenThereIsSomethingNew() {
         let folder = RecompSourceKind.installedFolder(home)
         XCTAssertTrue(readiness(folder, supported: true).wantsBuild)

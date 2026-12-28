@@ -135,6 +135,39 @@ _GP_PRESET_DESCS = (
 )
 
 
+class RecompWaitDialog(Adw.AlertDialog):
+    """A Recomp build that the game waits for. Answers "done" by itself when it's finished."""
+
+    def __init__(self, play_label: str, progress: Gtk.ProgressBar) -> None:
+        super().__init__(heading="Rebuilding Recomp", body="The game starts when it's done.")
+        self.play_label = play_label
+        self.bar = Gtk.ProgressBar(show_text=True, fraction=progress.get_fraction(), text=progress.get_text() or "")
+        self.set_extra_child(self.bar)
+        self.add_response("cancel", "Cancel Build")
+        self.add_response("close", "Hide")
+        if play_label:
+            self.add_response("play", play_label)
+        self.set_close_response("close")
+
+    def show_progress(self, fraction: float, text: str) -> None:
+        self.bar.set_fraction(max(0.0, min(1.0, fraction)))
+        self.bar.set_text(text)
+
+    def finish(self, error: str) -> None:
+        if not error:
+            self.set_close_response("done")
+            self.force_close()
+            return
+        self.set_heading("Recomp Wasn't Rebuilt")
+        self.set_body(f"{error}\n\nThe build log is in Settings > Launch." + (
+            " Your earlier build still works." if self.play_label == "Play This Build" else ""))
+        self.set_extra_child(None)
+        self.remove_response("cancel")
+        self.set_response_label("close", "Close")
+        self.add_response("retry", "Try Again")
+        self.set_response_appearance("retry", Adw.ResponseAppearance.SUGGESTED)
+
+
 class PsychonautsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, initial_game_dir: Path | None = None):
         super().__init__(application=app, title=APP_NAME)
@@ -198,6 +231,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.set_content(self.toast_overlay)
 
         self._recomp_building = False
+        self._recomp_wait: RecompWaitDialog | None = None  # shown while the game waits for a rebuild
+        self._recomp_keeps_build: set[str] = set()  # what the player already chose to start without a rebuild
         if not _can_offer_recomp():
             if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
                 self.cfg["engine_mode"] = recomp.EngineMode.NATIVE.value
@@ -1125,7 +1160,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.play_btn = Gtk.Button(
             child=self.play_content, valign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"]
         )
-        self.play_btn.connect("clicked", lambda *_: self._on_play())
+        self.play_btn.connect("clicked", lambda *_: self._play_from_settings())
         bar.append(self.play_btn)
         return bar
 
@@ -1399,8 +1434,93 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 else "Select your Psychonauts folder or switch to Recomp under Change Game Copy."
             )
 
-    def _play_from_home(self, multiplayer_mode: bool, host: bool = False) -> None:
+    def _play_from_settings(self) -> None:
+        if not self._ask_to_rebuild(self._on_play):
+            self._on_play()
+
+    def _ask_to_rebuild(self, play, *, multiplayer: bool = False, cut_level: bool = False) -> bool:
+        """Offers to rebuild an older Recomp before the game starts. Returns whether it asked. `play` runs once the
+        player has decided, and never if they close the question."""
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) != recomp.EngineMode.RECOMP or self._recomp_wait:
+            return bool(self._recomp_wait)
+        r = self._recomp_readiness
+        if not r.can_launch or not (r.build_outdated or self._recomp_building):
+            return False
+        what = "multiplayer" if multiplayer else "level" if cut_level else "story"
+        if what in self._recomp_keeps_build:
+            return False
+        offer = recomp.update_offer(
+            supports_library=recomp.supports_library(), multiplayer=multiplayer, cut_level=cut_level,
+            has_original=is_valid_game_dir(self.cfg.get("game_dir", "")),
+        )
+
+        def play_now() -> None:
+            self._recomp_keeps_build.add(what)
+            play()
+
+        if self._recomp_building:
+            self._wait_for_recomp(play, play_now, offer)
+            return True
+        command = recomp.install_command(r.missing_tools) if r.missing_tools else None
+        if r.can_build:
+            text = f"{offer.text}\n\nA rebuild takes a few minutes. The game starts when it's done."
+        elif command:
+            text = f"{offer.text}\n\nTo rebuild it, run this in a terminal first:\n{command}"
+        else:
+            text = f"{offer.text}\n\nTo rebuild it, install these first: {', '.join(r.missing_tools)}."
+        dlg = Adw.AlertDialog(heading="Rebuild Recomp First?", body=text)
+        dlg.add_response("close", "Not Now")
+        if offer.play_label:
+            dlg.add_response("play", offer.play_label)
+        if r.can_build:
+            dlg.add_response("rebuild", "Rebuild and Play")
+        elif command:
+            dlg.add_response("rebuild", "Copy Command")
+        if r.can_build or command:
+            dlg.set_response_appearance("rebuild", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("rebuild")
+        dlg.set_close_response("close")
+
+        def answered(_dialog, answer: str) -> None:
+            if answer == "play":
+                play_now()
+            elif answer == "rebuild" and r.can_build:
+                self._build_recomp()
+                self._wait_for_recomp(play, play_now, offer)
+            elif answer == "rebuild":
+                self._copy_recomp_command()
+
+        dlg.connect("response", answered)
+        dlg.present(self)
+        return True
+
+    def _wait_for_recomp(self, play, play_now, offer: recomp.UpdateOffer) -> None:
+        """Shows the build's progress and starts the game after it."""
+        dlg = self._recomp_wait = RecompWaitDialog(offer.play_label, self.recomp_progress_bar)
+
+        def answered(_dialog, answer: str) -> None:
+            self._recomp_wait = None
+            if answer == "done":
+                play()
+            elif answer == "play":
+                play_now()
+            elif answer == "retry":
+                self._build_recomp()
+                self._wait_for_recomp(play, play_now, offer)
+            elif answer == "cancel":
+                self._cancel_recomp_build()
+            elif self._recomp_building:
+                self.toast_overlay.add_toast(Adw.Toast.new("Recomp keeps building. Press play again when it's done."))
+
+        dlg.connect("response", answered)
+        dlg.present(self)
+
+    def _play_from_home(self, multiplayer_mode: bool, host: bool = False, asked: bool = False) -> None:
         if self._game_status:  # it's already starting or running, and the Hosting tab has its own button
+            return
+        if not asked and self._ask_to_rebuild(
+            lambda: self._play_from_home(multiplayer_mode, host, asked=True), multiplayer=multiplayer_mode
+        ):
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
@@ -1628,6 +1748,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.recomp_progress_bar.set_text(f"{stage} ({pct}%)")
             self.recomp_status_row.set_subtitle(stage)
             self.home_status_sub.set_label(f"{stage} ({pct}%)")
+            if self._recomp_wait:
+                self._recomp_wait.show_progress(frac, f"{stage} ({pct}%)")
             return False
 
         def add_log(line: str) -> bool:
@@ -1667,6 +1789,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 text = "Earlier build files deleted." if fresh == "delete" else "Recomp build finished!"
             else:
                 text = msg if job.cancelled else f"Build failed: {msg}"
+            if self._recomp_wait and not job.cancelled:
+                self._recomp_wait.finish("" if ok else msg)
+                return False
             self.toast_overlay.add_toast(Adw.Toast.new(text))
             return False
 
@@ -2462,7 +2587,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not self.home_cards.get_sensitive():
             self.toast_overlay.add_toast(Adw.Toast.new("Close Psychonauts first."))
             return
-        self._start_from_home(False, lambda: self._on_play(name))
+        def play() -> None:
+            self._start_from_home(False, lambda: self._on_play(name))
+
+        if not self._ask_to_rebuild(play, cut_level=True):
+            play()
 
     def _on_play(self, cut_level: str = ""):
         """Starts single player, in a leftover level if there's one. Returns its process, or None if it didn't start."""
