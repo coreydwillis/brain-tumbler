@@ -3523,7 +3523,10 @@ struct ContentView: View {
     /// Offers to rebuild an older Recomp before the game starts, or to wait for the build that's running. Returns
     /// whether it asked. `play` runs once the player has decided, and never if they close the question.
     private func askToRebuild(for what: RecompPlay, play: @escaping () -> Void, asked: Bool = false) -> Bool {
-        guard !asked, wantsRecompUpdate, !keepsRecompBuild.contains(what), !GameProcess.isRunning() else { return false }
+        // A newer build does everything, so one answer covers it all. An older one is missing different things.
+        let answered = keepsRecompBuild.contains(what)
+            || (recompReadiness.supportsLibrary && !keepsRecompBuild.isEmpty)
+        guard !asked, wantsRecompUpdate, !answered, !GameProcess.isRunning() else { return false }
         recompUpdate = RecompUpdateRequest(what: what, play: play, waiting: isBuildingRecomp)
         return true
     }

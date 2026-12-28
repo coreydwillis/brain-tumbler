@@ -1410,6 +1410,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.home_status_title.set_label(self._game_status)
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
+        if hasattr(self, "play_btn"):  # Launch in Settings
+            self.play_btn.set_sensitive(
+                self._recomp_readiness.can_launch if mode == recomp.EngineMode.RECOMP
+                else is_valid_game_dir(self.cfg.get("game_dir", "")))
         if mode == recomp.EngineMode.RECOMP:
             r = self._recomp_readiness
             if self._recomp_building:
@@ -1447,7 +1451,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not r.can_launch or not (r.build_outdated or self._recomp_building):
             return False
         what = "multiplayer" if multiplayer else "level" if cut_level else "story"
-        if what in self._recomp_keeps_build:
+        # A newer build does everything, so one answer covers it all. An older one is missing different things.
+        if what in self._recomp_keeps_build or (self._recomp_keeps_build and recomp.supports_library()):
             return False
         offer = recomp.update_offer(
             supports_library=recomp.supports_library(), multiplayer=multiplayer, cut_level=cut_level,
@@ -1962,7 +1967,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
             gdir = self.cfg.get("game_dir", "")
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
-            self.play_btn.set_sensitive(is_valid_game_dir(gdir))
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)
             self.driver_row.set_selected(driver_idx)
