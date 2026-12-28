@@ -1230,7 +1230,13 @@ namespace BrainTumblerMultiplayer
             psi.EnvironmentVariables["__COMPAT_LAYER"] = string.Join(" ", layers);
 
             // Password is passed ONLY via environment variable so plaintext is never written to brain-tumbler.ini.
-            psi.EnvironmentVariables["BRAIN_TUMBLER_MULTIPLAYER"] = "1";
+            string shared = Environment.GetEnvironmentVariable("BT_SHARED_BRAIN");
+            if (string.IsNullOrEmpty(shared)) psi.EnvironmentVariables["BRAIN_TUMBLER_MULTIPLAYER"] = "1";
+            else
+            {
+                psi.EnvironmentVariables["BRAIN_TUMBLER_MULTIPLAYER"] = "asleep";
+                psi.EnvironmentVariables["PSY_TWEAKS"] = shared;
+            }
             if (opts.RelayOnly) psi.EnvironmentVariables["BRAIN_TUMBLER_RELAY_ONLY"] = "1";
             if (opts.DedicatedHost) psi.EnvironmentVariables["BRAIN_TUMBLER_DEDICATED_HOST"] = "1";
             if (opts.DedicatedServer) psi.EnvironmentVariables["BRAIN_TUMBLER_DEDICATED_SERVER"] = "1";

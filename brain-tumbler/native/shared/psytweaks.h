@@ -148,7 +148,7 @@ static int psytweaks_has(const PsyLua *lua, void *L, const char *name) {
 /* True when the start menu should have a door to the museum: in any game that the script runs in,
  * except during a visit to a leftover level or the museum. */
 static int psytweaks_museum_door(void) {
-    return g_psy_saves_switch && psytweaks_enabled() && !psytweaks_cut_level();
+    return g_psy_saves_switch && psytweaks_enabled() && !psytweaks_cut_level() && !strstr(g_psy_tweaks, ",standard_brain,");
 }
 
 /* Turns saving off while the museum script asks for it, and tells the script once it's done. */
@@ -183,6 +183,7 @@ static int psytweaks_load_museum(const PsyLua *lua, void *L) {
         /* A new level clears Lua. Saving that's off stays off until the script knows where the player is. */
         rc = lua->dostring(L, g_psy_saves_blocked ? "PsyMuseumHasDoor = 1 PsyMuseumBlockSaves = 1" : "PsyMuseumHasDoor = 1");
     }
+    if (rc == 0 && psytweaks_multiplayer_asleep() && strstr(g_psy_tweaks, ",shared_brain,")) rc = lua->dostring(L, "PsySharedBrain = 1");
     return rc == 0 ? lua->dostring(L, PSY_MUSEUM_LUA) : rc;
 }
 

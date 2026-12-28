@@ -113,6 +113,7 @@ struct GameplayData: Equatable {
     /// The names are the ones that shared/tweaks/tweaks.lua checks.
     func tweakList(fixes: ModernizationFixesData) -> String {
         let options: [(String, Bool)] = [
+            ("standard_brain", UserDefaults.standard.bool(forKey: "standardBrain")),
             ("peaceful_predators", !hostile_camp_animals),
             ("protect_animals", protect_animals),
             ("peaceful_enemies", !enemies_attack),
@@ -1959,6 +1960,7 @@ struct ContentView: View {
     @State private var fixes = ModernizationFixesData()
     @State private var controls = ControlSettingsData()
     @State private var enhancedGraphics = EnhancedGraphicsData()
+    @AppStorage("standardBrain") private var standardBrain = false
     @State private var gameplay = GameplayData()
     @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1280"
@@ -2217,8 +2219,6 @@ struct ContentView: View {
             case .home:
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
-                    singleBadge: engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp
-                        ? "Building \(recompBuildProgress.percent)%" : engineKind.title,
                     multiBadge: multiplayerBadge,
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: launchBarTitle,
@@ -2227,16 +2227,13 @@ struct ContentView: View {
                     canCancelBuild: !isCancellingRecomp && recompBuildProgress.fraction > 0,
                     onCancelBuild: { cancelRecompBuild() },
                     statusAction: engineKind == .recomp ? homeRecompAction : nil,
-                    multiSubtitle: multiplayerSubtitle,
-                    canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: canPlayMultiplayer || wantsRecompUpdate,
+                    canPlayMulti: standardBrain ? canLaunchSelectedEngine : canPlayMultiplayer || wantsRecompUpdate,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
                     onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
-                    onSinglePlayer: { launchFromHome(multiplayerMode: false) },
-                    onMultiplayer: { launchFromHome(multiplayerMode: true) },
+                    onMultiplayer: { launchFromHome(multiplayerMode: !standardBrain) },
                     onHostGame: {
                         activeTab = .hosting
                         screen = .settings
@@ -2562,7 +2559,7 @@ struct ContentView: View {
             // The same words for both versions, because it starts whichever is selected
             ProminentPlayButton(isEnabled: canLaunchSelectedEngine, waitingFor: launchBarTitle) {
                 saveImmediate()
-                if !askToRebuild(for: .story, play: { play() }) { play() }
+                launchFromHome(multiplayerMode: !standardBrain)
             }
         }
         .padding(.horizontal, 20)
@@ -2802,6 +2799,7 @@ struct ContentView: View {
     @ViewBuilder
     private var gameplayTabSections: some View {
         Section {
+            toggle("Standard Brain", "Original start menu without multiplayer or the museum.", isOn: $standardBrain)
             toggle("Friendly Animals at Camp",
                    "Bears and cougars leave Raz alone, and he can't hurt them.",
                    isOn: Binding(
@@ -3193,6 +3191,7 @@ struct ContentView: View {
         fixes = ModernizationFixesData()
         enhancedGraphics = .recommended
         gameplay = GameplayData()
+        standardBrain = false
         controls = ControlSettingsData(
             keyboard_bindings: ControlPresets.modernKeyboard,
             gamepad_bindings: ControlPresets.modernGamepad
@@ -3227,6 +3226,7 @@ struct ContentView: View {
         )
         enhancedGraphics = EnhancedGraphicsData()
         gameplay = GameplayData()
+        standardBrain = false
         controls = ControlSettingsData(
             modern_cam_horiz: false,
             modern_cam_vert: false,
@@ -3640,7 +3640,7 @@ struct ContentView: View {
             }
         }
         Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir), recompDir: recompMultiplayerDir,
-                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password) { error in
+                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password, shared: host ? nil : "shared_brain," + gameplay.tweakList(fixes: fixes)) { error in
             if let error {
                 gameWatchTimer?.invalidate()
                 gameState = nil

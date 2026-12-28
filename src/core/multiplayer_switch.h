@@ -39,6 +39,23 @@ inline std::string multiplayer_variable() {
 
 inline bool starts_asleep() { return multiplayer_variable() == "asleep"; }
 
+inline bool starts_shared_brain() {
+    if (!starts_asleep()) return false;
+    auto has_shared_tweak = [](const char* name) {
+#if defined(_WIN32)
+        char buf[512] = {};
+        const DWORD n = GetEnvironmentVariableA(name, buf, sizeof(buf));
+        const std::string val = (n > 0 && n < sizeof(buf)) ? std::string(buf, n) : std::string();
+#else
+        const char* raw = std::getenv(name);
+        const std::string val = raw ? raw : "";
+#endif
+        const std::string wrapped = "," + val + ",";
+        return wrapped.find(",shared_brain,") != std::string::npos;
+    };
+    return has_shared_tweak("PSY_TWEAKS") || has_shared_tweak("BT_SHARED_BRAIN");
+}
+
 inline void set_multiplayer_variable(bool on) {
     const char* value = on ? "1" : "asleep";
 #if defined(_WIN32)
@@ -71,7 +88,9 @@ public:
             // is a menu of its own, so there it doesn't count.
             if (menu_open() && game.ask_game(kLevel, kAnswer) != "STMU") return;
             const std::string wanted = game.ask_game(kWanted, kAnswer);
-            if (state_ == State::Off && wanted == "1") {
+            if (state_ == State::Off && (wanted == "1" || wanted == "join" || wanted == "profile" || wanted == "host")) {
+                // Reloading STMU discards the script that made the request. Carry only a known panel across it.
+                entry_ = wanted == "join" ? 1 : wanted == "profile" ? 2 : wanted == "host" ? 3 : 0;
                 set_multiplayer_variable(true); // from here on, single player's options stay out of the new menu
                 state_ = State::Starting;
             } else if (state_ == State::On && wanted == "0") {
@@ -93,6 +112,11 @@ public:
         if (state_ == State::Starting) {
             state_ = State::On;
             start();
+            if (entry_) {
+                const char* select[] = {"", "BrainTumblerEntry = 1", "BrainTumblerEntry = 2", "BrainTumblerEntry = 3"};
+                game.ask_game(select[entry_], kAnswer);
+                entry_ = 0;
+            }
         } else {
             game.ask_game(kForgetRoom, kAnswer);
             set_multiplayer_variable(false);
@@ -130,6 +154,7 @@ private:
         game.ask_game(kLoadMenu, kAnswer);
     }
 
+    int entry_ = 0;
     State state_ = State::Off;
     float again_sec_ = 0.0f;
 };

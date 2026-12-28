@@ -51,6 +51,7 @@ namespace BrainTumbler
         public static readonly int[] PlayerSpeedChoices = { 75, 100, 125, 150, 200 };
         public static readonly int[] PlayerSizeChoices = { 55, 75, 100, 135, 165 };
 
+        public bool StandardBrain;
         public bool HostileCampAnimals = true;
         public bool ProtectAnimals = false;
         public bool EnemiesAttack = true;
@@ -73,6 +74,7 @@ namespace BrainTumbler
         public string TweakList(ModernizationFixesData fixes)
         {
             var on = new List<string>();
+            if (StandardBrain) on.Add("standard_brain");
             if (!HostileCampAnimals) on.Add("peaceful_predators");
             if (ProtectAnimals) on.Add("protect_animals");
             if (!EnemiesAttack) on.Add("peaceful_enemies");
@@ -1233,6 +1235,7 @@ namespace BrainTumbler
                         var g = MiniJson.Dict(root, "gameplay");
                         if (g != null)
                         {
+                            gameplay.StandardBrain = MiniJson.Bool(g, "standard_brain", false);
                             gameplay.HostileCampAnimals = MiniJson.Bool(g, "hostile_camp_animals", gameplay.HostileCampAnimals);
                             gameplay.ProtectAnimals = MiniJson.Bool(g, "protect_animals", gameplay.ProtectAnimals);
                             gameplay.EnemiesAttack = MiniJson.Bool(g, "enemies_attack", gameplay.EnemiesAttack);
@@ -1401,6 +1404,7 @@ namespace BrainTumbler
                 },
                 { "gameplay", new Dictionary<string, object>
                     {
+                        { "standard_brain", gameplay.StandardBrain },
                         { "hostile_camp_animals", gameplay.HostileCampAnimals },
                         { "protect_animals", gameplay.ProtectAnimals },
                         { "enemies_attack", gameplay.EnemiesAttack },
