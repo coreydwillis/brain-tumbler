@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths: ['src/**', 'tests/**', 'CMakeLists.txt', '.github/actions/ccache/**', '.github/workflows/caches.yml',
-            'brain-tumbler/native/**', 'brain-tumbler/packaging/**', 'brain-tumbler/scripts/ci_flatpak_build.sh']
+            'brain-tumbler/native/**', 'brain-tumbler/packaging/**', 'brain-tumbler/scripts/ci_flatpak_build.sh', 'scripts/build_recomp_library.sh']
   workflow_dispatch:
 
 permissions:
