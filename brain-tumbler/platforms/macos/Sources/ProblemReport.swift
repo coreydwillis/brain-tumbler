@@ -153,7 +153,10 @@ struct ProblemReport {
     static func store(_ gameDir: String) -> String {
         guard !gameDir.isEmpty, FileManager.default.fileExists(atPath: gameDir) else { return "Not found" }
         let path = gameDir.lowercased()
-        return path.contains("steamapps") ? "Steam" : path.contains("gog") ? "GOG" : "Unknown store"
+        if path.contains("steamapps") { return "Steam" }
+        // GOG's app has its number in a file name, wherever the app is
+        let resources = (try? FileManager.default.contentsOfDirectory(atPath: gameDir + "/Contents/Resources")) ?? []
+        return path.contains("gog") || resources.contains { $0.lowercased().hasPrefix("goggame-") } ? "GOG" : "Unknown store"
     }
 
     /// `saves` is Recomp's folder, which has its own log
