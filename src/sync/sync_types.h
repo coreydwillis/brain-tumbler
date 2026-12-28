@@ -195,7 +195,7 @@ enum class WorldEventKind : std::uint8_t {
     InventoryItem  = 6, // Global.player:addToInventory(item) shared tool/quest item in Co-op
     EnemyDamage    = 7, // Cooperative boss/enemy hit relay in scope (level_code); transient combat event
     TeamHeal       = 8, // Shared Co-op healing pulse in scope (level_code); transient support event
-    ReviveAction   = 9, // Co-op Psychic Revive state ("DOWN" / "UP") in scope (level_code); transient
+    ReviveAction   = 9, // Co-op rescue news in scope (level_code): "DOWN", "HELP", "HURT", "UP" or "BLEED"; transient
 };
 
 struct WorldEvent {

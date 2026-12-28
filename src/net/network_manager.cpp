@@ -263,6 +263,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         session_.global_sync_table().set(shared_options()[i].key, shared_options_[i]);
     }
     session_.global_sync_table().set("coop_revive", coop_revive_);
+    session_.global_sync_table().set("revive_sec", static_cast<std::int64_t>(revive_sec_));
     session_.global_sync_table().set("host_migration", host_migration_);
     session_.global_sync_table().set("rulesPopup", rules_popup_);
     session_.global_sync_table().set("rulesShown", std::int64_t{0});
@@ -844,6 +845,8 @@ void CoopNetworkManager::adopt_host_rules() {
     for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
         shared_options_[i] = global_flag(session_, shared_options()[i].key, shared_options_[i]);
     }
+    percent("revive_sec", revive_sec_);
+    revive_sec_ = std::clamp(revive_sec_, 0, kMaxReviveSec);
     flag("coop_revive", coop_revive_);
     flag("shared_healing", shared_healing_);
     flag("free_roam_override", free_roam_override_);
@@ -1055,8 +1058,30 @@ void CoopNetworkManager::set_coop_revive(bool enabled, EngineAdapter* adapter) {
                                       ? "[multiplayer] Co-op Psychic Revive: ON (teammates can rescue downed players)"
                                       : "[multiplayer] Co-op Psychic Revive: OFF (standard respawn on KO)");
     }
-    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Walk near downed teammates to rescue them."
+    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Stay close to a downed teammate to rescue them."
                            : "Co-op Psychic Revive is now OFF.");
+}
+
+int CoopNetworkManager::revive_sec() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("revive_sec");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 0, kMaxReviveSec));
+        }
+    }
+    return revive_sec_;
+}
+
+void CoopNetworkManager::set_revive_sec(int seconds, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    revive_sec_ = std::clamp(seconds, 0, kMaxReviveSec);
+    session_.global_sync_table().set("revive_sec", static_cast<std::int64_t>(revive_sec_));
+    if (adapter) {
+        adapter->set_revive_sec(revive_sec_);
+        adapter->play_sound_cue("MenuPopup");
+    }
+    send_chat(revive_sec_ == 0 ? std::string("Reviving a teammate is instant now.")
+                               : "Reviving a teammate takes " + std::to_string(revive_sec_) + (revive_sec_ == 1 ? " second" : " seconds") + " now.");
 }
 
 bool CoopNetworkManager::shared_healing() const {
@@ -1684,6 +1709,7 @@ void CoopNetworkManager::stop() {
         pending_spawn_voice_cues_.clear();
         pending_spawn_voice_delay_sec_ = 0.0f;
         coop_revive_ = true;
+        revive_sec_ = 3;
         shared_healing_ = true;
         free_roam_override_ = false;
         hub_warp_portal_ = true;
@@ -2301,7 +2327,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         for (const auto& ev : adapter.drain_local_world_events()) {
             const bool passing = ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
                                  ev.kind == WorldEventKind::ReviveAction;
-            if (own_events_count && (passing || !before_story)) publish_world_event(ev);
+            // Going down and being rescued aren't part of the story, so they count in any area
+            const bool counts = own_events_count || (ev.kind == WorldEventKind::ReviveAction && !dedicated_server());
+            if (counts && (passing || !before_story)) publish_world_event(ev);
         }
     }
 
@@ -4470,6 +4498,34 @@ bool CoopNetworkManager::take_sender_budget(SenderBudget& b, float capacity, flo
     return true;
 }
 
+// What a ReviveAction says: the player it's about, who is rescuing them (-1 for nobody), and how full the bar is
+// from 0 to 10. Written as "2", "2:0" or "2:0:7", and "2::0" when nobody is there.
+struct ReviveNews {
+    int player = -1;
+    int rescuer = -1;
+    int step = 0;
+};
+
+static std::optional<ReviveNews> parse_revive_news(const std::string& value) {
+    ReviveNews news;
+    int* const fields[] = {&news.player, &news.rescuer, &news.step};
+    std::size_t at = 0;
+    for (int* field : fields) {
+        const std::size_t end = std::min(value.find(':', at), value.size());
+        if (end - at > 2) return std::nullopt;
+        if (end > at) {
+            *field = 0;
+            for (; at < end; ++at) {
+                if (value[at] < '0' || value[at] > '9') return std::nullopt;
+                *field = *field * 10 + (value[at] - '0');
+            }
+        }
+        if (end == value.size()) return news.player >= 0 && news.step <= 10 ? std::optional(news) : std::nullopt;
+        at = end + 1;
+    }
+    return std::nullopt;
+}
+
 // The host checks each client's world event before applying, saving or relaying it, because
 // every other player's game applies what the host relays.
 bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev) {
@@ -4495,17 +4551,16 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
             return ev.scope == players[sender].level_code;
         case WorldEventKind::ReviveAction: {
             if (ev.scope != players[sender].level_code) return false;
-            if (ev.key == "DOWN" || ev.key == "BLEED") return true;
-            if (ev.key != "UP") return false;
-            // A revive names the player it brought back, who must be connected and in the
-            // reviver's level.
-            char* end = nullptr;
-            const long tgt = std::strtol(ev.value.c_str(), &end, 10);
-            if (ev.value.empty() || !end || *end != '\0' || tgt < 0 || tgt >= static_cast<long>(kMaxPlayers)) {
-                return false;
-            }
-            const auto& target = players[static_cast<std::size_t>(tgt)];
-            return target.connected && target.level_code == players[sender].level_code;
+            // Each player's game speaks only for that player: who they are, and for a rescue who is helping them,
+            // who must be connected and in the same level.
+            const auto news = parse_revive_news(ev.value);
+            if (!news || news->player != sender) return false;
+            const bool rescue = ev.key == "HELP" || ev.key == "UP";
+            if (!rescue) return news->rescuer < 0 && (ev.key == "DOWN" || ev.key == "BLEED" || ev.key == "HURT");
+            if (news->rescuer < 0) return true;
+            if (news->rescuer == sender || news->rescuer >= static_cast<int>(kMaxPlayers)) return false;
+            const auto& rescuer = players[static_cast<std::size_t>(news->rescuer)];
+            return rescuer.connected && rescuer.level_code == players[sender].level_code;
         }
         case WorldEventKind::GoalActivate:
         case WorldEventKind::GoalDeactivate: {
@@ -4578,13 +4633,7 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
         if (ev.key == "DOWN") {
             session_.player_sync_table(local_global_index_).set("isDowned", true);
             ++down_count_[local_global_index_];
-        } else if (ev.key == "UP") {
-            const int tgt_slot = std::atoi(ev.value.c_str());
-            if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
-                session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
-            }
-            session_.player_sync_table(local_global_index_).set("isDowned", false);
-        } else if (ev.key == "BLEED") {
+        } else if (ev.key == "UP" || ev.key == "BLEED") {
             session_.player_sync_table(local_global_index_).set("isDowned", false);
         }
     }
@@ -6153,13 +6202,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.key == "DOWN") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", true);
                     ++down_count_[hdr.sender_global_index];
-                } else if (ev.key == "UP") {
-                    const int tgt_slot = std::atoi(ev.value.c_str());
-                    if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
-                        session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
-                    }
-                    session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
-                } else if (ev.key == "BLEED") {
+                } else if (ev.key == "UP" || ev.key == "BLEED") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
                 }
             }
@@ -6177,10 +6220,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.kind == WorldEventKind::ReviveAction && ev.key == "DOWN") {
                     const std::string dn = players[hdr.sender_global_index].display_name;
                     adapter.play_sound_cue("AlertDefault");
-                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Walk close to revive them!");
+                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Stay close to revive them!");
                 } else if (ev.kind == WorldEventKind::ReviveAction && ev.key == "UP") {
-                    const std::string rn = players[hdr.sender_global_index].display_name;
-                    adapter.show_hud_message("[multiplayer] " + rn + " performed a Psychic Revive!");
+                    // The rescuer's own game tells them
+                    const auto news = parse_revive_news(ev.value);
+                    if (news && news->rescuer >= 0 && news->rescuer < static_cast<int>(kMaxPlayers) && news->rescuer != local_global_index_) {
+                        adapter.show_hud_message("[multiplayer] " + players[static_cast<std::size_t>(news->rescuer)].display_name + " revived " +
+                                                 players[hdr.sender_global_index].display_name + "!");
+                    }
                 }
                 adapter.apply_remote_world_event(ev);
             }

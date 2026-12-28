@@ -140,7 +140,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 
 ### Starting and Finishing Rounds
 - **Starting:** the host presses `F10` (`⌥0` on macOS) or picks **Start Round** in the `F2` menu. Rounds don't start just because someone joined. To have them start by themselves, set **Start a Round** to a number of players (`/autostart 4`). Once that many are in the game, the round starts 10 seconds later. A round also starts once everyone is ready (`/ready`). On a [dedicated server](dedicated-server.md) and with the Party Playlist on, rounds start by themselves with 2 players.
-- **Losing all your health:** it works the same way in every mode with rounds. Your character dies, turns into a glowing figment, and comes back after about 5 seconds with full health, where you last stood. Until then you can't tag, score or carry anything. It doesn't cost a life. In Battle Royale it puts you out of the round instead. In Boss Rush and Co-op a teammate can revive you. Drowning and falling out of the map still work the game's own way.
+- **Losing all your health:** it works the same way in every mode with rounds. Your character dies, turns into a glowing figment, and comes back after about 5 seconds with full health, where you last stood. Until then you can't tag, score or carry anything. It doesn't cost a life. In Battle Royale it puts you out of the round instead. In Boss Rush and Co-op a teammate can [revive you](#reviving-a-teammate). Drowning and falling out of the map still work the game's own way.
 - **Being out:** in modes that put players out (Floor Is Lava, Hot Potato, Battle Royale, classic Hide & Seek, and modes from mods that do), you die the same way, and then fly around as a figment until the round is over. Move as usual, and look up or down to climb or dive. You fly about as fast as you run. Nothing can hurt you, and you can't hurt anyone. `/spectate` still follows another player. A Seeker can't see figments, because one could give away a hiding place. In Freeze Tag, players who are caught stay frozen where they are, because teammates have to reach them.
 - **The winner:** whoever won cheers and then dances, and can move at any time to stop. Nobody can be hurt between rounds. Everyone who's out sees **BACK IN 7** count down, then returns with full health to the last place they stood. Teammates of the winners come back right away to celebrate.
 - **The break:** the next round starts 30 seconds after the last one. The host can change that with **Break Between Rounds** or `/roundbreak` (10 to 120 seconds), or choose to start each round by hand (`/roundbreak off`). After Boss Rush, the host always starts the next run.
@@ -149,6 +149,14 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **Ready early:** between rounds, the next one starts as soon as everyone is ready (`/ready`, or **I'm Ready** in the `F2` menu). Otherwise it starts when the time runs out.
 - **Matches:** `/firstto 5` plays until someone has won 5 rounds (2 to 10, or `off`). Turning it on sets everyone's wins to 0. After a match is won, the next round starts a new one.
 - **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found.
+
+### Reviving a Teammate
+In Co-op and Boss Rush, a player who loses all their health goes down instead of dying, as long as a teammate is still standing in the same area.
+- **The rescue:** stay within 2.4 meters for 3 seconds. Everyone sees how far along it is above the downed player. They get up with half their health.
+- **What stops it:** being hit, going down or walking away. Then it starts over.
+- **Enemies** leave downed players alone and go for whoever is standing, so protect the rescuer.
+- **Time:** a downed player waits 20 seconds, and that time stands still during a rescue. If nobody is left standing in the area, everyone who is down dies after about 2 seconds.
+- **Settings:** the host can change **Revive Time** from instant to 5 seconds, or turn **Psychic Revive** off. `/revivetime` and `/revive` do the same.
 
 ### Mode Settings
 The host can change these with `/modeset <name> <value>` or on the **Match** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back. Changes made in a game last until it ends.
@@ -379,7 +387,8 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/friendlyfire [on|off]` (alias `/ff`) - Toggle PvP Friendly Fire damage and knockback for melee combos, Palm Bombs, and PSI powers (Host; synced server-wide)
 - `/difficulty [easy|normal|hard|nightmare|raid]` (alias `/diff`) - View or set the server-wide Enemy & Boss Difficulty preset (Host; bosses target all players fairly via proximity, threat, and rotation, every player can damage bosses cooperatively, and a live Boss Health & Target HUD bar displays for everyone in the arena)
 - `/enemydmg <0-400>` / `/enemyhp <50-500>` / `/enemyspeed <50-250>` - Fine-tune Enemy & Boss Damage, Health, and Speed multipliers live (also accepts multiplier format like `1.5x`; Host)
-- `/revive [on|off]` - Toggle Co-op Psychic Revive so downed teammates enter 20-second stasis and can be rescued when any teammate walks close (Host; default ON in Co-op)
+- `/revive [on|off]` - Toggle Co-op Psychic Revive so downed teammates wait up to 20 seconds and can be rescued by any teammate who stays close (Host; default ON in Co-op)
+- `/revivetime <0-5>` - Seconds a rescue takes, 3 at first. 0 is instant (Host)
 - `/sharedheal [on|off]` - Toggle Shared Co-op Healing so grabbing health orbs shares `+1 HP` with teammates in the same map (Host; default ON in Co-op)
 - `/emote <wave|cheer|taunt|help|follow|boss|gg>` (shortcuts `/helpme`, `/followme`, `/gg`) - Trigger tactical Co-op callouts with synced overhead speech bubbles, character voices, psychic aura pulses, and automatic waypoint ping on `/helpme`
 - `/townportal` (alias `/tpportal`) - Drop a glowing cyan Diablo-style shared Town Portal right in front of you so any player in the map can press `E` to return to Main Hub (`CAMA`)

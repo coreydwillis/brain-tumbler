@@ -292,6 +292,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_coop_scenes PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_coop_scenes COMMAND test_coop_scenes)
 
+    add_executable(test_coop_revive tests/test_coop_revive.cpp)
+    target_link_libraries(test_coop_revive PRIVATE brain_tumbler_core brain_tumbler_lua54)
+    add_test(NAME test_coop_revive COMMAND test_coop_revive)
+
     add_executable(test_character_fit tests/test_character_fit.cpp)
     target_link_libraries(test_character_fit PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_character_fit COMMAND test_character_fit)

@@ -313,7 +313,8 @@ public:
         show_radar_ = show_radar;
         compact_hud_ = compact_hud;
     }
-    void configure_coop_support(bool coop_revive, bool shared_healing) {
+    void configure_coop_support(bool coop_revive, bool shared_healing, int revive_sec = 3) {
+        revive_sec_ = std::clamp(revive_sec, 0, kMaxReviveSec);
         coop_revive_ = coop_revive;
         shared_healing_ = shared_healing;
     }
@@ -397,6 +398,10 @@ public:
 
     bool coop_revive() const;
     void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
+    // How long a rescuer has to stay close to a downed player. 0 revives them at once.
+    static constexpr int kMaxReviveSec = 5;
+    int revive_sec() const;
+    void set_revive_sec(int seconds, EngineAdapter* adapter = nullptr);
     bool shared_healing() const;
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
@@ -572,6 +577,7 @@ private:
     float network_check_accum_ = 0.0f;
     std::function<bool()> has_network_;
     bool coop_revive_ = true;
+    int revive_sec_ = 3;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
     std::string last_published_hit_by_;

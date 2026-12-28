@@ -1756,6 +1756,15 @@ int main() {
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/gg"));
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revive off"));
         PSY_CHECK(!hnet.coop_revive());
+        PSY_CHECK(hnet.revive_sec() == 3 && cnet.revive_sec() == 3);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revivetime 5") && hnet.revive_sec() == 5);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revivetime 9") && hnet.revive_sec() == 5);
+        for (int i = 0; i < 40 && cnet.revive_sec() != 5; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.revive_sec() == 5);
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/sharedheal off"));
         PSY_CHECK(!hnet.shared_healing());
 
@@ -2962,8 +2971,8 @@ int main() {
         PSY_CHECK(host_saw("FindTheBrain") && !host_saw("Find the brain!"));
         PSY_CHECK(hnet.world_event_count() == 5);
 
-        // With the host in the same level: hits must be game-sized, and a revive must name a
-        // connected player in that level.
+        // With the host in the same level: hits must be game-sized, and a player speaks only for
+        // themselves about a rescue, by someone who is there.
         had.level = "CASA";
         pump(10);
         had.applied.clear();
@@ -2974,6 +2983,12 @@ int main() {
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor05", "nan", true}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor06", "melee", false}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "UP", "7", false}));
+        for (const char* value : {"0", "1:7", "1:1", "1:0:11", "1:0:5:5", "1:-1", ":0", "1:0x", "x"}) {
+            for (const char* key : {"HELP", "UP"}) cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", key, value, false});
+        }
+        for (const char* key : {"DOWN", "HURT", "BLEED"}) {
+            cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", key, "0", false});
+        }
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "WARP", "0", false}));
         pump(10);
         auto host_applied = [&](WorldEventKind kind, const std::string& key) {
@@ -2986,10 +3001,12 @@ int main() {
                   host_applied(WorldEventKind::EnemyDamage, "Censor06"));
         PSY_CHECK(!host_applied(WorldEventKind::EnemyDamage, "Censor02") && !host_applied(WorldEventKind::EnemyDamage, "Censor04") &&
                   !host_applied(WorldEventKind::EnemyDamage, "Censor05"));
-        PSY_CHECK(!host_applied(WorldEventKind::ReviveAction, "UP") && !host_applied(WorldEventKind::ReviveAction, "WARP"));
-        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "UP", "0", false}));
-        pump(8);
-        PSY_CHECK(host_applied(WorldEventKind::ReviveAction, "UP"));
+        for (const char* key : {"DOWN", "HELP", "HURT", "UP", "BLEED", "WARP"}) PSY_CHECK(!host_applied(WorldEventKind::ReviveAction, key));
+        for (const auto& [key, value] : {std::pair{"DOWN", ""}, {"HELP", "1:0:10"}, {"HELP", "1::0"}, {"HURT", "1"}, {"UP", "1:0"}, {"BLEED", "1"}}) {
+            PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", key, value, false}));
+            pump(8);
+            PSY_CHECK(host_applied(WorldEventKind::ReviveAction, key));
+        }
 
         // A burst far beyond normal play is cut off.
         for (int i = 0; i < 120; ++i) {
