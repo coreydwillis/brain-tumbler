@@ -330,7 +330,7 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "web_busters": (
         "WEB BUSTERS",
-        "Everyone carries the Cobweb Duster and sees through their own eyes. Dust off cobwebs all over the map. The most when time runs out wins, and on a tie, whoever got there first.",
+        "Everyone carries the Cobweb Duster and sees through their own eyes. Dust off purple cobwebs all over the map. The most when time runs out wins. If it's a tie, whoever reached that many first wins.",
     ),
 }
 

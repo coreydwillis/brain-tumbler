@@ -70,7 +70,7 @@ const std::array<GameModeInfo, GameModeManager::kBuiltinModes>& GameModeManager:
         {"freeroam", "Free-Roam Hangout", "Explore every map with all powers."},
         {"capture_brain", "Capture the Brain", "Steal the other team's brain and bring it home."},
         {"scavenger_hunt", "Scavenger Hunt", "Find every item around camp before anyone else."},
-        {"web_busters", "Web Busters", "Dust the most cobwebs, in first person."},
+        {"web_busters", "Web Busters", "Dust the most purple cobwebs, in first person."},
     }};
     return kModes;
 }
@@ -978,8 +978,8 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
                      " items are spread around camp, and everyone finds their own. First to find them all wins! Host presses F10!";
     } else if (mode == GameMode::WebBusters) {
         mode_name = "web_busters";
-        mode_brief = "Web Busters: In first person, with the Cobweb Duster. Aim at a web and hold the left mouse button or the right trigger. "
-                     "The most webs when time runs out wins! Host presses F10!";
+        mode_brief = "Web Busters: In first person, with the Cobweb Duster. Aim at a purple cobweb and hold the left mouse button or the right trigger. "
+                     "The most webs when time runs out wins. If it's a tie, whoever reached that many first wins! Host presses F10!";
     } else if (mode == GameMode::FreeRoam) {
         mode_name = "freeroam";
         mode_brief = "Free-Roam Hangout: All 8 PSI powers, key items & 48 maps unlocked! Drop portals (/townportal), emote (B), photo mode (/photo), or explore anywhere together!";

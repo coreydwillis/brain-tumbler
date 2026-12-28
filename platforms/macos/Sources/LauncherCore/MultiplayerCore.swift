@@ -451,7 +451,7 @@ public enum MultiplayerCatalog {
             id: "web_busters",
             displayName: "Web Busters (First-Person Cobweb Race)",
             badge: "WEB BUSTERS",
-            summary: "Everyone carries the Cobweb Duster and sees through their own eyes. Dust off cobwebs all over the map. The most when time runs out wins, and on a tie, whoever got there first."
+            summary: "Everyone carries the Cobweb Duster and sees through their own eyes. Dust off purple cobwebs all over the map. The most when time runs out wins. If it's a tie, whoever reached that many first wins."
         ),
     ]
 

@@ -255,11 +255,11 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "The panel shows which maps have more.",
                "First to find them all wins."};
     } else if (mode == "web_busters") {
-        out = {"Dust more cobwebs than anyone else.",
+        out = {"Dust more purple cobwebs than anyone else.",
                "Aim at a web and hold left click, or RT.",
                "New webs pop up as old ones go.",
                "Most webs after " + time + " wins.",
-               "Ties go to whoever got there first."};
+               "Tied? Whoever reached that many first wins."};
     }
     return out;
 }

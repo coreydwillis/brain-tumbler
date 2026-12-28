@@ -14,7 +14,7 @@
     {"id": "battle_royale", "name": "Psychic Battle Royale", "help": "Drop in and be the last one standing."},
     {"id": "capture_brain", "name": "Capture the Brain", "help": "Steal the other team's brain and bring it home."},
     {"id": "scavenger_hunt", "name": "Scavenger Hunt", "help": "Find every item around camp before anyone else."},
-    {"id": "web_busters", "name": "Web Busters", "help": "Dust the most cobwebs, in first person."}
+    {"id": "web_busters", "name": "Web Busters", "help": "Dust the most purple cobwebs, in first person."}
   ],
   "worlds": [
     {"id": "CAMA", "name": "Campgrounds", "group": "Campgrounds (Day)"},

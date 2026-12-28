@@ -278,7 +278,7 @@ void GameModeManager::finish_web_busters(CoopNetworkManager& net, EngineAdapter*
     add_player_int(net, winner, "wins", 1);
     const std::string& name = net.session().network_players()[winner].display_name;
     end_round(net, adapter, name, name + " wins with " + std::to_string(best) + (best == 1 ? " web" : " webs") +
-                                      (tied ? ", and got there first!" : "!"));
+                                      (tied ? ". It was a tie, and they reached that many first!" : "!"));
 }
 
 void GameModeManager::tick_web_busters(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {

@@ -1487,7 +1487,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         panel.accent = ModeHudAccent::Gold;
         if (rs == RoundState::Waiting) {
             panel.subtitle = mode == GameMode::CaptureBrain ? "STEAL THEIR BRAIN AND BRING IT TO YOUR JAR"
-                             : mode == GameMode::WebBusters ? "DUST THE MOST COBWEBS, IN FIRST PERSON"
+                             : mode == GameMode::WebBusters ? "DUST THE MOST PURPLE COBWEBS"
                                                            : "FIND EVERY ITEM AROUND CAMP FIRST";
             panel.role_banner = start_hint;
         } else if (rs == RoundState::Active) {
