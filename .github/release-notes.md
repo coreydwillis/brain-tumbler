@@ -131,6 +131,13 @@ The `brain-tumbler-multiplayer-*.tar.gz` files are only for starting multiplayer
 
 ## What was tested
 
+In the real game on Windows with the Steam version, a test build of 2.1.7:
+
+- The new start menu showed **Join**, **Profile**, **Host** and **Museum**, and each opened. New Game, Continue and Load showed their own prompts, and **Standard Brain** showed the original menu.
+- Two copies on one computer hosted and joined, and played Web Busters. Knocked out in Battle Royale, neither the host nor the guest crashed.
+- The rules pop-up, getting back in after leaving, a ban after a name change, `/banlist`, `/unban` and the Wave emote worked.
+- No save file changed.
+
 In the real game on Windows with the GOG version, a test build of 2.1.4 showed the picked character in cutscenes and no green rings. The museum opened and led back, campers kept to their paths, and saving and resuming a co-op story seemed right.
 
 Hosting a game and joining one with the launcher's settings worked there too, 5 times out of 5 each.
@@ -147,7 +154,8 @@ The museum's door, and keeping the autosave in a room, worked on Windows in earl
 
 Not tried in the real game, in what's new since 2.1.6:
 
-- The new start menu on Linux, Mac or Steam, in Recomp, or with a controller
+- The new start menu on the GOG version, Linux or Mac, in Recomp, or with a controller, and playing on from its New Game, Continue and Load doors
+- The other seven emotes, and leaving a museum level by holding Backspace
 - Web Busters on a Mac or the original Linux game, with a controller, on ladders, rails and ledges, joining mid-round, another player leaving mid-round, the duster's final place on the screen, the look settings, the maps BBA2, NIMP, MILL, WWMA, BVRB and MCTC, and the fix for jitter on a Mac
 
 Nothing that was new in 2.1.6 had been tried in the real game when it came out:
@@ -182,7 +190,7 @@ No test in the real game has been recorded for these either:
 - Recomp from an installed Linux package
 - Save being off in rooms, and the museum's door, in their finished versions
 - Saving a co-op story after the host leaves, going back to an earlier save, and going back to the host's game after losing a LAN connection
-- The museum's door on Linux, Mac or Steam, or with a controller
+- The museum on Linux or Mac, or with a controller
 - The radar's new place during dialogue and boss fights
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar
