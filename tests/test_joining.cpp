@@ -8,6 +8,8 @@
 #include "net/security_utils.h"
 #include "net/serializer.h"
 
+#include <hydrogen.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -575,6 +577,18 @@ void test_direct_link_requests() {
     REQUIRE(say(socket, packet('R', 2, reply)) == 'K');   // and one link
     REQUIRE(say(socket, packet('R', 1, reply)) == ' ');   // right, but there's no key exchange in it
     for (char type : {'K', 'D', 'P', 'X'}) REQUIRE(say(socket, packet(type, 1, std::vector<std::uint8_t>(80))) == ' ');
+    REQUIRE(got <= sent && host.guests() == 0);
+
+    // Once a link is open, only the whole request gets the answer again
+    REQUIRE(say(socket, packet('Q', 3, std::vector<std::uint8_t>(48))) == 'K');
+    std::vector<std::uint8_t> whole(answer.end() - 16, answer.end());
+    std::uint8_t exchange[hydro_kx_N_PACKET1BYTES];
+    hydro_kx_session_keypair keys;
+    REQUIRE(hydro_kx_n_1(&keys, exchange, nullptr, answer.data() + 22) == 0);
+    whole.insert(whole.end(), exchange, exchange + sizeof exchange);
+    REQUIRE(say(socket, packet('R', 3, whole)) == 'D');
+    REQUIRE(say(socket, packet('R', 3, {})) == ' ' && say(socket, packet('R', 3, std::vector<std::uint8_t>(63))) == ' ');
+    REQUIRE(say(socket, packet('R', 3, whole)) == 'D');
     REQUIRE(got <= sent && host.guests() == 0);
 
     // People who start and never finish don't keep a friend out

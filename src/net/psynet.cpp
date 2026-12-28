@@ -1,6 +1,7 @@
 #include "net/psynet.h"
 #include <hydrogen.h>
 #include <juice/juice.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -408,8 +409,8 @@ void PsyNet::request() {
 void PsyNet::input(const Bytes& p, const Endpoint& from) {
     if (!state || p.size() > 2176 || p.size() < 6+state->code.size()+idSize ||
         std::memcmp(p.data(),"PSY2",4) || p[5] != state->code.size() ||
-        std::memcmp(p.data()+6,state->code.data(),p[5])) return;
-    auto first = p.begin()+6+p[5];
+        std::memcmp(p.data()+6,state->code.data(),state->code.size())) return;
+    auto first = p.begin()+6+state->code.size();
     std::string id(first,first+idSize);
     Bytes data(first+idSize,p.end());
     auto& peers = state->peers;
@@ -473,7 +474,8 @@ void PsyNet::input(const Bytes& p, const Endpoint& from) {
         }
         request();
     } else if (state->host && state->direct && p[4]=='R') {
-        if (link.highest == 0 && from == link.at) state->route(link,'D',link.seal('P',{}));   // the first answer got lost
+        if (data.size() == cookieSize+hydro_kx_N_PACKET1BYTES && link.highest == 0 && from == link.at)
+            state->route(link,'D',link.seal('P',{}));   // the first answer got lost
     } else if (state->host && p[4]=='R' && data.size()==hydro_kx_N_PACKET1BYTES) {
         if (!link.ready) {
             if (hydro_kx_n_2(&link.keys,data.data(),nullptr,&state->host_key)) return;
