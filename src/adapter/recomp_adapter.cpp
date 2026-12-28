@@ -382,6 +382,7 @@ void tick(Runtime& s) {
         return;
     }
 
+    s.adapter.begin_frame();
     sync_profile(s);
     const bool live = s.net.role() != NetworkRole::Disconnected;
     log_tag().set(s.net.role());
