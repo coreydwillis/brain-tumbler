@@ -6,7 +6,9 @@ static recompilation generated from their own Steam/GOG Windows Psychonauts.exe.
 from __future__ import annotations
 
 import hashlib
+import mmap
 import os
+import re
 import shutil
 from dataclasses import dataclass
 from enum import Enum
@@ -98,6 +100,54 @@ def recomp_binary_path(cache_home: Path | None = None) -> Path:
 def recomp_save_dir(data_home: Path | None = None) -> Path:
     base = data_home if data_home is not None else default_data_home()
     return base / "brain-tumbler" / "saves"
+
+
+def extracted_game_data_dir(data_home: Path | None = None) -> Path:
+    """Where Brain Tumbler unpacks the game when Recomp is built from GOG's installer."""
+    base = data_home if data_home is not None else default_data_home()
+    return base / "brain-tumbler" / "game-data"
+
+
+def supports_multiplayer(binary: Path) -> bool:
+    """Builds from before Recomp could load plugins don't mention the setting that names one."""
+    try:
+        with binary.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return data.find(b"RECOMP_PLUGIN\0") >= 0
+    except (OSError, ValueError):
+        return False
+
+
+def multiplayer_game_dir(
+    engine_mode: str, source: str, cache_home: Path | None = None, data_home: Path | None = None
+) -> Path | None:
+    """The Windows copy to play multiplayer from in Recomp. None when Brain Tumbler isn't set to use
+    Recomp, or it hasn't been built since multiplayer was added to it."""
+    binary = recomp_binary_path(cache_home)
+    if EngineMode.parse(engine_mode) != EngineMode.RECOMP or not os.access(binary, os.X_OK):
+        return None
+    for folder in ([Path(source).expanduser()] if source else []) + [extracted_game_data_dir(data_home)]:
+        exe = find_windows_exe(folder)
+        if exe is not None and is_supported_windows_exe(exe):
+            return exe.parent if supports_multiplayer(binary) else None
+    return None
+
+
+def display_environment(ini: Path) -> dict[str, str]:
+    """The display settings that Recomp takes from the environment."""
+    settings: dict[str, str] = {}
+    try:
+        for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
+            key, _, value = line.partition("=")
+            settings[key.strip().lower()] = value.strip().lower()
+    except OSError:
+        return {}
+    env = {}
+    for key, name in (("fullscreen", "PSY_RECOMP_FULLSCREEN"), ("vsync", "PSY_RECOMP_VSYNC")):
+        if key in settings:
+            env[name] = "1" if settings[key] in ("true", "1", "yes") else "0"
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", settings.get("gammacorrection", "")):
+        env["PSY_RECOMP_GAMMA"] = settings["gammacorrection"]
+    return env
 
 
 def missing_toolchain_tools(search_path: str | None = None) -> tuple[str, ...]:

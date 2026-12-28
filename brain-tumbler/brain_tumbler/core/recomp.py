@@ -7,6 +7,7 @@ Supports both:
 from __future__ import annotations
 
 import hashlib
+import mmap
 import os
 import shutil
 import signal
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "64d8b512c1fa14719e36ef362b7f3bf7c019fde6"
+PINNED_DECOMP_COMMIT = "d02d5cd86863b81e573ca206f908dc38661de88c"
 REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "pkg-config", "clang", "clang++")
 # The Flatpak brings its own tools, because it can't use the computer's. packaging/recomp-tools.sh gathers them.
 FLATPAK_TOOLS = Path("/app/lib/recomp-tools")
@@ -124,6 +125,16 @@ def is_build_outdated(cache_home: Path | None = None) -> bool:
         return build_commit_path(cache_home).read_text(encoding="utf-8").strip() != PINNED_DECOMP_COMMIT
     except OSError:
         return True
+
+
+def supports_multiplayer(cache_home: Path | None = None) -> bool:
+    """Whether there's a finished build that can load multiplayer. Older ones don't mention the setting that
+    names it."""
+    try:
+        with recomp_binary_path(cache_home).open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return data.find(b"RECOMP_PLUGIN\0") >= 0
+    except (OSError, ValueError):
+        return False
 
 
 def clear_build_cache(cache_home: Path | None = None) -> None:

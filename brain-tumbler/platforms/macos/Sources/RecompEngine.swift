@@ -26,6 +26,8 @@ struct RecompReadiness: Equatable {
     let cachedBinaryURL: URL
     let gameDataDirURL: URL
     let saveDirURL: URL
+    /// The finished build can load multiplayer. Older ones can't.
+    let supportsMultiplayer: Bool
     /// Built from another revision than `RecompBuilder.pinnedDecompCommit`
     let buildOutdated: Bool
 
@@ -182,7 +184,7 @@ enum RecompBuilder {
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
     /// Pinned reviewed commit of coreydwillis/psychonauts-decomp.
-    static let pinnedDecompCommit = "64d8b512c1fa14719e36ef362b7f3bf7c019fde6"
+    static let pinnedDecompCommit = "d02d5cd86863b81e573ca206f908dc38661de88c"
 
     /// Core Apple Command Line Tools (auto-provisioned tools like cmake/innoextract are handled automatically).
     static let systemTools = ["git", "python3", "clang", "clang++"]
@@ -483,6 +485,21 @@ enum RecompBuilder {
         }
     }
 
+    /// A build that can load multiplayer has the name of the setting for it in the file
+    static func supportsMultiplayer(_ binary: URL) -> Bool {
+        guard let program = try? Data(contentsOf: binary, options: .mappedIfSafe) else { return false }
+        return program.range(of: Data("RECOMP_PLUGIN\0".utf8)) != nil
+    }
+
+    /// The folder with the Windows game's files: the chosen copy, or what was unpacked from its installer
+    static func runtimeGameDir(windowsSource: URL) -> URL? {
+        switch detectSource(at: windowsSource) {
+        case .installedFolder(let folder): return folder
+        case .gogOfflineInstaller: return extractedGameDataURL()
+        case .none, .gogMissingParts: return nil
+        }
+    }
+
     static func readiness(windowsGameDir: URL?) -> RecompReadiness {
         let bin = cachedBinaryURL()
         let gameData = extractedGameDataURL()
@@ -525,6 +542,7 @@ enum RecompBuilder {
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
             saveDirURL: saves,
+            supportsMultiplayer: hasBin && supportsMultiplayer(bin),
             buildOutdated: hasBin && builtCommit() != pinnedDecompCommit
         )
     }
@@ -720,13 +738,7 @@ enum RecompBuilder {
                 userInfo: [NSLocalizedDescriptionKey: "Build the Apple Silicon version first before launching."]
             )
         }
-        let runtimeGameDir: URL
-        switch detectSource(at: windowsSource) {
-        case .installedFolder(let folder):
-            runtimeGameDir = folder
-        case .gogOfflineInstaller:
-            runtimeGameDir = extractedGameDataURL()
-        case .none, .gogMissingParts:
+        guard let runtimeGameDir = runtimeGameDir(windowsSource: windowsSource) else {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 11,

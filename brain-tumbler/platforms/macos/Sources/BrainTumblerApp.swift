@@ -1970,6 +1970,14 @@ struct ContentView: View {
         }
     }
 
+    /// The Windows copy's folder when multiplayer plays in Recomp. Until Recomp is built from a version that can load
+    /// multiplayer, the original Mac version plays it, if there is one.
+    private var recompMultiplayerDir: URL? {
+        guard engineKind == .recomp, canLaunchSelectedEngine, recompReadiness.supportsMultiplayer else { return nil }
+        return RecompBuilder.runtimeGameDir(
+            windowsSource: URL(fileURLWithPath: windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
     private var playButtonTitle: String {
         if engineKind == .recomp {
             return isBuildingRecomp ? "Building…" : "Play Apple Silicon"
@@ -2016,12 +2024,12 @@ struct ContentView: View {
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
                     multiBadge: onlinePlayers.map(OnlinePlayers.label)
-                        ?? (engineKind == .recomp ? "Original Mac Version" : "Online & LAN"),
+                        ?? (engineKind == .recomp && recompMultiplayerDir == nil ? "Original Mac Version" : "Online & LAN"),
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
                     statusSubtitle: launchBarSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: validGame,
+                    canPlayMulti: validGame || recompMultiplayerDir != nil,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
@@ -2161,10 +2169,10 @@ struct ContentView: View {
     private func launchFromHome(multiplayerMode: Bool, host: Bool = false) {
         guard gameState == nil else { return }
         if multiplayerMode {
-            // Multiplayer always uses the original Mac version, also when single player uses the Recomp
-            guard validGame else {
+            guard validGame || recompMultiplayerDir != nil else {
                 screen = .chooseGame
-                showToast("Multiplayer needs the original Mac version of Psychonauts. Choose it here first.")
+                showToast(engineKind == .recomp ? "Build Recomp here first to play multiplayer in it."
+                          : "Choose your copy of Psychonauts here first.")
                 return
             }
             startFromHome(multiplayerMode: true) {
@@ -3428,7 +3436,7 @@ struct ContentView: View {
                 return false
             }
         }
-        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir),
+        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir), recompDir: recompMultiplayerDir,
                            hostFile: host ? Hosting.fileURL : nil, password: hosting.password) { error in
             if let error {
                 gameWatchTimer?.invalidate()
