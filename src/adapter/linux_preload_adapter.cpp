@@ -7,6 +7,7 @@
 #include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
+#include "core/log_names.h"
 #include "core/log_tag.h"
 #include "core/session_start.h"
 #include "core/server_console.h"
@@ -430,13 +431,14 @@ void init_linux_log_files(const std::string& role) {
         }
         std::ofstream combined(dir + "brain-tumbler.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- multiplayer session (" << g_log_role() << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
+            combined << "\n--- multiplayer session (" << g_log_role() << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << LogNames::kMark << " ---\n";
         }
     }
 }
 
 void write_linux_log(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
+    const std::string clean = log_names().clean(msg);
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/.local/share/brain-tumbler-multiplayer/";
         std::error_code ec;
@@ -444,13 +446,13 @@ void write_linux_log(const std::string& msg) {
         {
             std::ofstream out(dir + "brain-tumbler-" + g_log_role() + ".log", std::ios::app);
             if (out.is_open()) {
-                out << msg << "\n";
+                out << clean << "\n";
             }
         }
         {
             std::ofstream out(dir + "brain-tumbler.log", std::ios::app);
             if (out.is_open()) {
-                out << log_tag().text(g_log_role(), std::time(nullptr)) << msg << "\n";
+                out << log_tag().text(g_log_role(), std::time(nullptr)) << clean << "\n";
             }
         }
     }
@@ -576,12 +578,20 @@ public:
         if (!L) return prog;
         ensure_helpers(L);
         prog.psi_rank = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_rank"));
-        prog.arrowheads = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_arrowheads"));
-        prog.psi_cards = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_cards"));
-        prog.psi_cores = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_cores"));
-        prog.cobwebs = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_webs"));
         prog.unlocked_powers = static_cast<std::uint32_t>(read_global_float(L, "__psycoop_powers"));
         return prog;
+    }
+
+    Purse read_purse() const override {
+        Purse purse{};
+        lua_State* L = active_lua_state();
+        if (!L) return purse;
+        ensure_helpers(L);
+        for (std::size_t i = 0; i < purse.count.size(); ++i) {
+            purse.count[i] = purse_count(read_global_float(L, kPurseGlobals[i]));
+        }
+        purse.placed = read_global_float(L, "__psycoop_purse_placed") == 1.0f;
+        return purse;
     }
 
     void apply_saved_progression(const SavedProgression& progression) override {
@@ -592,10 +602,6 @@ public:
         oss << "if Global and Global.player and Global.player.stats then "
             << "local st = Global.player.stats "
             << "if st.rank and st.rank < " << progression.psi_rank << " then st.rank = " << progression.psi_rank << " end "
-            << "if st.arrowheads and st.arrowheads < " << progression.arrowheads << " then st.arrowheads = " << progression.arrowheads << " end "
-            << "if st.cardsInInv and st.cardsInInv < " << progression.psi_cards << " then st.cardsInInv = " << progression.psi_cards << " end "
-            << "if st.coresInInv and st.coresInInv < " << progression.psi_cores << " then st.coresInInv = " << progression.psi_cores << " end "
-            << "if st.websInInv and st.websInInv < " << progression.cobwebs << " then st.websInInv = " << progression.cobwebs << " end "
             << "end ";
         // Enable unlocked PSI powers via native EnablePower(id, 0).
         // Second arg is bTrainerActive: passing 1 causes DrawPowerLayout (pressing '2') to

@@ -53,7 +53,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import flatpak, hosting, multiplayer, online, recomp  # noqa: E402
+from ..core import flatpak, hosting, multiplayer, online, problem_report, recomp  # noqa: E402
 from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
@@ -234,6 +234,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         advanced.append("Open Settings Folder", "win.open-config")
         advanced.append("Open Multiplayer Mods Folder", "win.open-mods")
         advanced.append("Open Multiplayer Logs", "win.open-logs")
+        advanced.append("Make a Problem Report", "win.problem-report")
         menu.append_submenu("Advanced", advanced)
         menu.append(f"About {APP_NAME}", "win.about")
         header.pack_end(
@@ -1729,6 +1730,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             # Where the multiplayer mod keeps them (src/adapter/linux_preload_adapter.cpp)
             ("open-mods", lambda *_: self._open_folder(Path.home() / ".local/share/brain-tumbler-multiplayer/mods")),
             ("open-logs", lambda *_: self._open_folder(Path.home() / ".local/share/brain-tumbler-multiplayer")),
+            ("problem-report", lambda *_: self._make_problem_report()),
             ("about", lambda *_: self._open_about()),
         ):
             act = Gio.SimpleAction.new(name, None)
@@ -2412,6 +2414,31 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _open_folder(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
+
+    def _make_problem_report(self) -> None:
+        """Saves a report where the player says and opens it, so they can read it before they attach it to an issue.
+
+        The Flatpak can't write to the desktop by itself, only to a file that was chosen."""
+        def chosen(dialog, result) -> None:
+            try:
+                file = dialog.save_finish(result)
+            except GLib.Error:
+                return  # closed without choosing
+            try:
+                text = problem_report.make(VERSION, self.cfg, package="Flatpak" if is_flatpak() else "")
+                Path(file.get_path()).write_text(text, encoding="utf-8")
+            except (OSError, TypeError) as exc:
+                dlg = Adw.AlertDialog(heading="The Report Wasn't Saved", body=str(exc))
+                dlg.add_response("close", "Close")
+                dlg.present(self)
+                return
+            Gtk.FileLauncher.new(file).launch(self, None, None, None)
+
+        dialog = Gtk.FileDialog(title="Make a Problem Report", initial_name="brain-tumbler-report.txt")
+        desktop = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
+        if desktop:
+            dialog.set_initial_folder(Gio.File.new_for_path(desktop))
+        dialog.save(self, None, chosen)
 
     def _playing_folder(self) -> str:
         """The copy of the game that single player starts. Leftover levels go there."""

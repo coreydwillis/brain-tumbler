@@ -32,6 +32,8 @@ The game's scripts play movies too, and each script runs on a stack of its own w
 
 On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`. The game catches its own crashes and quits, so a vectored exception handler writes the line first. `CRASH seen` can also be an error that the game recovered from, so go by the last one. `CRASH unhandled` always ended the game. For an offset in `dinput8.dll`, open the `dinput8.pdb` from the same build: the CI Build and Release workflows keep it for 90 days as `windows-symbols`.
 
+The log has no names, chat or room codes in it. `src/core/log_names.h` puts "Player 1" and so on in their place when a line is written, and the screen still shows the names. When code learns a player's name in a new way, pass it to `log_names().add_player`.
+
 In a room, the game can't save. `src/adapter/save_block.h` makes the game's own check before each save answer no, which also turns off **Journal > Save**. As a second guard, `src/core/autosave_path.h` and the launcher's `psysaves.h` and `psysaves_win.h` keep the files `SavedGame0` and `SavedGame6` from changing. The game writes those by itself. Both last until the player is back in the start menu, because a room's level goes on after the connection is lost.
 
 **The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
@@ -102,7 +104,8 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `Places` | A place for each player after a scene, a level change or a warp |
 | `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
 | `Fx` | Starting, keeping and ending effects on other players |
-| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
+| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, checkpoints |
+| `Revive` | Going down in co-op, and being rescued |
 
 ### Effects on Other Players
 
@@ -123,7 +126,7 @@ Use the class the game uses for the same move, and play it as often as the game 
 | Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump |
 | PSI Blast | `PsiBlastFX`, `PsiRailFX` | Once per shot, every 0.57 seconds at most |
 | Pyrokinesis | `FireStartFX`, then `FireStartExplodeFX` | While it builds up, then when `firestart_end` starts |
-| Confusion | `ConfusionBombFX` | When the throw is over |
+| Confusion | `ConfusionBombFX` | When and where the grenade goes off, which the thrower's game tells the others |
 | Invisibility | `invisibilityShockwaveFX` | When it starts and ends |
 | Cobweb Duster | `DusterEndFX` | While it's in use |
 | Hit | `RazDamageFX` | Once per hit |
@@ -217,8 +220,10 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
+| `test_purse` | The [shared purse](networking.md#the-shared-purse): finding and spending at the same moment, new levels, dropping out, a new host and resuming a story |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, and where the story is saved |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
+| `test_coop_revive` | Going down and being rescued, with several games at once, and who enemies go for |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
@@ -231,6 +236,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_win32_scanner` | Finding the game's functions on Windows |
 | `test_lua_mod_host` | Mods |
 | `test_decomp_adapter` | The future native adapter |
+| `test_log_names` | Names, chat and room codes stay out of the log |
 | `test_triangle_recorder` | The overlay's shapes as Recomp draws them |
 | `test_recomp_library` | Loading Recomp's library, its frames, input and closing, and single player's options. `scripts/build_recomp_library.sh` runs it |
 | `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |

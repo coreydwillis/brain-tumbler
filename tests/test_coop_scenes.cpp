@@ -40,6 +40,11 @@ struct Game final : EngineAdapter {
     std::function<void()> movie;
     bool in_scene = false;
     PlayerState state{};
+    Purse has{{}, true};
+    Purse read_purse() const override { return has; }
+    void set_purse(const std::array<std::int32_t, 4>& count, bool add) override {
+        for (std::size_t i = 0; i < count.size(); ++i) has.count[i] = add ? has.count[i] + count[i] : count[i];
+    }
     int teleports = 0;
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
@@ -512,18 +517,33 @@ void test_host_going_ahead() {
             run({&guest}, 1);
         }
     };
+    const auto saves = [](const char* key, const char* area) { return WorldEvent{WorldEventKind::SavedVar, area, key, "1", true}; };
     guest.game.hud.clear();
-    host.game.next_level = "BBA1";
-    run({&host}, 1);                        // the last frame before the load
-    loading(100);
-    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("once they're there") && guest.game.hud.size() == 1);
-    REQUIRE(guest.game.level == "CAKC");    // the story's order stays the host's
+    guest.game.log.clear();
     guest.game.in_scene = true;
+    host.game.next_level = "BBA1";
+    host.game.events = {saves("bLastMoment", "CA")};
+    host.game.earned.unlocked_powers = kPsiLevitation;
+    host.game.has.count[0] = 12;
+    run({&host}, 1);                        // the last frame before the load
     loading(50);
-    REQUIRE(guest.game.said("after this scene") && guest.game.hud.size() == 2);
+    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("after this scene") && guest.game.hud.size() >= 1);
+    REQUIRE(guest.game.level == "CAKC");
     guest.game.in_scene = false;
+    loading(25);
+    // Loading at the same time, with everything from before
+    REQUIRE((guest.game.log == Log{"save bLastMoment", "load BBA1"}));
+    REQUIRE(guest.net.saved_progression().unlocked_powers == kPsiLevitation && guest.net.saved_progression().arrowheads == 12);
+    // The level's first scene is over here, and the host still has to see it
+    guest.game.events = {saves("bIntroPlayed", "BB")};
+    loading(75);
     host.game.level = "BBA1", host.game.next_level.clear();
+    REQUIRE(host.net.world_event_count() == 1);
+    run({&host}, 1);
+    REQUIRE(host.net.world_event_count() == 1);
     run({&host, &guest}, 60);
+    REQUIRE(host.net.world_event_count() == 2 && guest.net.world_event_count() == 2);
+    REQUIRE((guest.game.log == Log{"save bLastMoment", "load BBA1"}));
     REQUIRE(guest.game.level == "BBA1" && host.net.session().global_sync_table().get("nextLevel") == SyncValue{std::string()});
 
     // A guest who gets there first waits for the host. Before, it was sent back to the level the host was leaving.
@@ -547,10 +567,11 @@ void test_host_going_ahead() {
     run({&host, &guest}, 60);
     REQUIRE(guest.game.level == "CAJA");
 
-    // The game ignored the load, so the host stays, and the guest comes back to it
+    // The game ignored the load, so the host stays, and the guest with it
     host.game.next_level = "MMI1";
-    run({&host, &guest}, 5);
-    guest.game.level = "MMI1";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAJA");
+    guest.game.level = "MMI1";   // or comes back to it
     run({&host, &guest}, 60);
     REQUIRE(guest.game.level == "MMI1");
     run({&host, &guest}, 60, 0.2f);
@@ -564,6 +585,16 @@ void test_host_going_ahead() {
     host.game.next_level = "BBA1";
     run({&host, &guest}, 60);
     REQUIRE(host.net.session().network_players()[0].level_code == "CAMA_NIGHT" && guest.game.level == "CAMA_NIGHT");
+
+    // From one night level to another. The host is in the night one too, though its game doesn't say so.
+    host.game.next_level = "CAJA_NIGHT";
+    run({&host, &guest}, 5);
+    loading(25);
+    REQUIRE(guest.game.level == "CAJA_NIGHT");
+    guest.game.log.clear();
+    host.game.level = "CAJA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAJA_NIGHT" && guest.game.log.empty());
 }
 
 void test_independent_travel() {
@@ -672,6 +703,24 @@ void run_lua(const std::string& body, const std::vector<const char*>& more_chunk
 }
 
 void test_scripts() {
+    run_lua(R"(
+        -- What everyone shares: given to the game, changed by what others do, and left alone by their pickups
+        local st = {arrowheads = 850, cardsInInv = 2, coresInInv = 0}
+        __psycoop_set_purse(0, 5, 0, 0, 0) assert(__psycoop_purse_placed == 0)   -- no player yet
+        Global.player.stats = st
+        __psycoop_set_purse(1, 0, 0, 0, 0)
+        assert(__psycoop_purse_placed == 1 and st.arrowheads == 850 and __psycoop_arrowheads == 850 and st.websInInv == nil)
+        st.arrowheads = 50   -- spent since the last look
+        __psycoop_set_purse(1, 10, 1, 0, 3)
+        assert(st.arrowheads == 60 and __psycoop_arrowheads == 60 and st.cardsInInv == 3 and st.websInInv == 3)
+        __psycoop_set_purse(1, -100, 0, 0, 0) assert(st.arrowheads == 0)
+        __psycoop_set_purse(0, 7, 1, 1, 0) assert(st.arrowheads == 7 and st.cardsInInv == 1 and st.websInInv == 0)
+        function CollectiblePickedUp() st.cardsInInv = st.cardsInInv + 1 end
+        __psycoop_mark_collected("Crate") assert(st.cardsInInv == 1 and done == "killCrate ")
+        __psycoop_poll_player_stats(Global.player) assert(__psycoop_purse_placed == 1 and __psycoop_cards == 1)
+        Global.player.stats = {arrowheads = 0} __psycoop_poll_player_stats(Global.player)
+        assert(__psycoop_purse_placed == 0)                                       -- a new game
+    )", {kSharedLuaHelperChunk2b});
     run_lua(R"(
         -- Someone else's conversation stays theirs, and doors are still shared
         apply("SM", "CAKC", "Dogen", "Activate", 0) apply("SM", "CAKC", "Gate", "Activate", 0)
@@ -824,7 +873,7 @@ void run_combat(const std::string& body) {
             __psycoop_level, __psycoop_puppets, __psycoop_puppet_names = "CAKC", {[1] = guest}, {}
             __psycoop_puppet_last_x, __psycoop_puppet_last_y, __psycoop_puppet_last_z = {[1] = guest.x}, {[1] = 0}, {[1] = guest.z}
         )"), tweaks, std::string(kSharedLuaHelperChunk4), pack.substr(animals, end - animals), pack.substr(calm),
-        std::string(kSharedLuaHelperChunk4b), std::string("__psycoop_set_area_host(1)"), body}) {
+        std::string(kSharedLuaHelperChunkRevive), std::string(kSharedLuaHelperChunk4b), std::string("__psycoop_set_area_host(1)"), body}) {
         if (luaL_dostring(L, code.c_str()) != LUA_OK) {
             std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
             std::exit(1);

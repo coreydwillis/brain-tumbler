@@ -1,4 +1,5 @@
 #include "net/network_manager.h"
+#include "core/log_names.h"
 #include "core/product.h"
 #include "net/invite_password.h"
 #include "net/content_filter.h"
@@ -170,6 +171,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     connected_ = true;
     local_global_index_ = 0;
     local_name_ = display_name;
+    log_names().add_player(display_name);
 
     auto& np = session_.network_players()[0];
     np.connected = true;
@@ -203,6 +205,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
                 keep_story_copy();   // as it was before this session
                 story_saved_at_ = loaded.saved_at_epoch;
                 saved_ = loaded.progression;
+                purse_known_ = true;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
                     start_level_ = loaded.last_level;
                 }
@@ -263,6 +266,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         session_.global_sync_table().set(shared_options()[i].key, shared_options_[i]);
     }
     session_.global_sync_table().set("coop_revive", coop_revive_);
+    session_.global_sync_table().set("revive_sec", static_cast<std::int64_t>(revive_sec_));
     session_.global_sync_table().set("host_migration", host_migration_);
     session_.global_sync_table().set("rulesPopup", rules_popup_);
     session_.global_sync_table().set("rulesShown", std::int64_t{0});
@@ -791,7 +795,7 @@ bool CoopNetworkManager::move_to_next_host(EngineAdapter& adapter) {
         p.connected = false;
         p.is_area_host = false;
     }
-    if (connected_) requeue_lost_world_events();
+    if (connected_) requeue_lost_world_events(peer_last_heard_sec_[0] - 10.0);
     connected_ = false;
     following_host_ = true;
     next_host_name_ = name;
@@ -844,6 +848,8 @@ void CoopNetworkManager::adopt_host_rules() {
     for (std::size_t i = 0; i < kSharedOptionCount; ++i) {
         shared_options_[i] = global_flag(session_, shared_options()[i].key, shared_options_[i]);
     }
+    percent("revive_sec", revive_sec_);
+    revive_sec_ = std::clamp(revive_sec_, 0, kMaxReviveSec);
     flag("coop_revive", coop_revive_);
     flag("shared_healing", shared_healing_);
     flag("free_roam_override", free_roam_override_);
@@ -976,10 +982,12 @@ bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
     adapter.play_sound_cue("MenuPopup");
     // The story in the free slot stays as it was last saved. What happened since isn't part of the group's game.
     coop_save_slot_.clear();
+    const PurseAccount mine = purse_mine_;   // the host has counted the first part of it
     if (!start_client(back.ip, back.port, name)) {
         cleanup_to_main_menu(adapter, "[multiplayer] Lost connection to the host - returning to Main Menu", "AlertDefault");
         return true;
     }
+    purse_mine_ = mine;
     client_joined_host_level_ = true;   // so this player goes to the host's level from wherever they are
     return true;
 }
@@ -1055,8 +1063,30 @@ void CoopNetworkManager::set_coop_revive(bool enabled, EngineAdapter* adapter) {
                                       ? "[multiplayer] Co-op Psychic Revive: ON (teammates can rescue downed players)"
                                       : "[multiplayer] Co-op Psychic Revive: OFF (standard respawn on KO)");
     }
-    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Walk near downed teammates to rescue them."
+    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Stay close to a downed teammate to rescue them."
                            : "Co-op Psychic Revive is now OFF.");
+}
+
+int CoopNetworkManager::revive_sec() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("revive_sec");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 0, kMaxReviveSec));
+        }
+    }
+    return revive_sec_;
+}
+
+void CoopNetworkManager::set_revive_sec(int seconds, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    revive_sec_ = std::clamp(seconds, 0, kMaxReviveSec);
+    session_.global_sync_table().set("revive_sec", static_cast<std::int64_t>(revive_sec_));
+    if (adapter) {
+        adapter->set_revive_sec(revive_sec_);
+        adapter->play_sound_cue("MenuPopup");
+    }
+    send_chat(revive_sec_ == 0 ? std::string("Reviving a teammate is instant now.")
+                               : "Reviving a teammate takes " + std::to_string(revive_sec_) + (revive_sec_ == 1 ? " second" : " seconds") + " now.");
 }
 
 bool CoopNetworkManager::shared_healing() const {
@@ -1330,6 +1360,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_enabled_ = true;
     relay_endpoint_ = Endpoint{resolved_ip, relay_port};
     relay_room_code_ = room_code;
+    log_names().add_room(room_code);
     relay_host_name_ = relay_host;
     relay_registered_ = false;
     signature_required_ = false;
@@ -1368,6 +1399,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
+    log_names().add_player(display_name);
     new_client_nonce();
     host_endpoint_ = relay_endpoint_;
     handshake_retry_accum_ = 0.0f;
@@ -1463,7 +1495,12 @@ void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::stri
         asked_level_sec_ += dt;
         if (!is_safe_level_name(next) || is_intro_or_menu_level(next) || is_same_level(next, current_level) ||
             asked_level_sec_ >= 10.0f) next.clear();
-        if (host_next_level() != next) session_.global_sync_table().set("nextLevel", next);
+        if (host_next_level() != next) {
+            session_.global_sync_table().set("nextLevel", next);
+            // The others leave as soon as they read this. It's sent after everything else from this frame, so
+            // they have the whole story by then. These two would otherwise wait for their next turn.
+            progression_poll_accum_ = purse_send_sec_ = 1.0f;
+        }
         return;
     }
     if (!follows_story_host() || !client_joined_host_level_ || story_waiting() || current_level.empty() ||
@@ -1473,17 +1510,32 @@ void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::stri
     if (there) next = host_level;
     if (!is_safe_level_name(next) || is_same_level(next, current_level)) {
         told_next_level_.clear();
-        told_next_after_scene_ = false;
         return;
     }
     const bool scene = adapter.is_in_cutscene();
-    if (there && !scene) return;       // following in a second, which says so itself
-    if (told_next_level_ == next && (told_next_after_scene_ || !scene)) return;
+    if (!scene) return;                // following in a second, which says so itself
+    if (told_next_level_ == next) return;
     told_next_level_ = next;
-    told_next_after_scene_ = scene;
     const std::string where = WorldRegistry::friendly_name(next);
     adapter.show_hud_message("[multiplayer] " + host_name + (there ? " is in " : " is going to ") + where +
-                             (scene ? ". You'll follow after this scene." : ". You'll follow once they're there."));
+                             ". You'll follow after this scene.");
+}
+
+// Where the host's game is loading, or nothing. The host names the level in its last frame before the load, and
+// sends no more positions until it's there. If they go on, the game ignored the load.
+std::string CoopNetworkManager::host_loading_level() const {
+    const std::string next = host_next_level();
+    if (!is_safe_level_name(next) || is_intro_or_menu_level(next)) return {};
+    const std::string& host_level = session_.network_players()[0].level_code;
+    const bool sees_host = !host_level.empty() && is_same_level(host_level, last_local_level_);   // or gets no positions
+    return sees_host && elapsed_sec_ - host_moved_at_ < 0.4 ? std::string{} : next;
+}
+
+// This player is in the level that the host is still on its way to
+bool CoopNetworkManager::ahead_of_host() const {
+    const std::string next = host_next_level();
+    return role_ == NetworkRole::Client && connected_ && follows_story_host() && !next.empty() &&
+           is_same_level(next, last_local_level_) && !is_same_level(session_.network_players()[0].level_code, last_local_level_);
 }
 
 void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std::string& level_code) {
@@ -1559,6 +1611,7 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
+    log_names().add_player(display_name);
     new_client_nonce();
     host_endpoint_ = Endpoint{resolved_ip, host_port};
     handshake_retry_accum_ = 0.0f;
@@ -1638,6 +1691,7 @@ void CoopNetworkManager::stop() {
     story_full_told_ = false;
     catching_up_ = false;
     banned_peers_.clear();
+    dropped_.clear();
     seats_.fill({});
     left_seats_.clear();
     password_checks_ = 5.0;
@@ -1664,6 +1718,7 @@ void CoopNetworkManager::stop() {
     pending_arrival_level_.clear();
     pending_arrival_timeout_sec_ = 0.0f;
     saved_ = SavedProgression{};
+    reset_purse();
     if (tearing_down_session) {
         // Prevent previous lobby rules/relay state from leaking into a subsequent new session
         unlock_all_powers_ = false;
@@ -1684,6 +1739,7 @@ void CoopNetworkManager::stop() {
         pending_spawn_voice_cues_.clear();
         pending_spawn_voice_delay_sec_ = 0.0f;
         coop_revive_ = true;
+        revive_sec_ = 3;
         shared_healing_ = true;
         free_roam_override_ = false;
         hub_warp_portal_ = true;
@@ -1712,7 +1768,8 @@ void CoopNetworkManager::stop() {
     follow_story_level_.clear();
     follow_story_sec_ = 1.0f;
     told_next_level_.clear();
-    told_next_after_scene_ = false;
+    loading_level_.clear();
+    host_moved_at_ = 0.0;
     asked_level_.clear();
     asked_level_sec_ = 0.0f;
     story_was_waiting_ = false;
@@ -1777,11 +1834,7 @@ static bool adds_progress(const SavedProgression& candidate, const SavedProgress
         ((candidate.unlocked_minds_mask & ~current.unlocked_minds_mask) != 0) ||
         ((candidate.collected_brains_mask & ~current.collected_brains_mask) != 0) ||
         ((candidate.scavenger_items_mask & ~current.scavenger_items_mask) != 0) ||
-        (candidate.psi_rank > current.psi_rank) ||
-        (candidate.arrowheads > current.arrowheads) ||
-        (candidate.psi_cards > current.psi_cards) ||
-        (candidate.psi_cores > current.psi_cores) ||
-        (candidate.cobwebs > current.cobwebs);
+        (candidate.psi_rank > current.psi_rank);
 }
 
 void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
@@ -1905,6 +1958,22 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         saved_.unlocked_powers |= kPsiAll;
         if (lua_ready) {
             adapter.apply_saved_progression(saved_);
+        }
+    }
+    if (lua_ready) {
+        // The game calls a night level by its day name once it's there, so remember what was asked for
+        const std::string next = adapter.get_next_level_code();
+        if (!next.empty()) {
+            loading_level_ = next;
+        } else if (!loading_level_.empty()) {
+            const std::string level = adapter.get_current_level_code();
+            if (!level.empty()) {
+                if (loading_level_ == level + "_NIGHT") {
+                    active_night_level_ = loading_level_;
+                    active_night_base_ = level;
+                }
+                loading_level_.clear();
+            }
         }
     }
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
@@ -2063,12 +2132,20 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         host_has_gameplay_level && is_safe_level_name(host_lvl) && !current_level.empty() &&
         !is_intro_or_menu_level(current_level) && current_level != host_lvl &&
         !is_same_level(host_next_level(), current_level);   // the host is on its way here, so wait for it
-    if (!away_from_story || !lua_ready || adapter.is_in_cutscene()) {
+    // Loading at the same time as the host saves waiting for two loads in a row
+    std::string follow_to = away_from_story ? host_lvl : std::string{};
+    if (client_joined_host_level_ && follows_story_host() && !world_entry_held_ && story_pending_level_.empty() && !story_waiting() &&
+        story_start() != StoryStart::Starting && session_.network_players()[0].connected && connected_ && story_received() &&
+        !current_level.empty() && !is_intro_or_menu_level(current_level)) {
+        const std::string loading = host_loading_level();
+        if (!loading.empty() && !is_same_level(loading, current_level)) follow_to = loading;
+    }
+    if (follow_to.empty() || !lua_ready || adapter.is_in_cutscene()) {
         follow_story_level_.clear();
         follow_story_sec_ = 1.0f;
-    } else if (follow_story_level_ != host_lvl || current_level != last_local_level_) {
-        follow_story_level_ = host_lvl;
-        follow_story_sec_ = 1.0f;
+    } else if (follow_story_level_ != follow_to || current_level != last_local_level_) {
+        follow_story_level_ = follow_to;
+        follow_story_sec_ = follow_to == host_lvl ? 1.0f : 0.25f;
     } else {
         follow_story_sec_ -= dt;
         if (follow_story_sec_ <= 0.0f) {
@@ -2077,11 +2154,13 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             pending_arrival_target_ = 0xFF;
             pending_arrival_level_.clear();
             adapter.show_hud_message("[multiplayer] Following " + host_name + " to " +
-                                     WorldRegistry::friendly_name(host_lvl) + "...");
+                                     WorldRegistry::friendly_name(follow_to) + "...");
             stage_story(adapter);
-            warp_and_track_level(adapter, host_lvl);
+            warp_and_track_level(adapter, follow_to);
         }
     }
+
+    tick_purse(adapter, current_level, lua_ready && !dedicated_server() && !story_waiting() && story_pending_level_.empty(), dt);
 
     // 2. Retry handshake (and PsyNet relay resolution / symmetric-NAT fallback) if client isn't connected yet
     if (role_ == NetworkRole::Client && !connected_) {
@@ -2164,34 +2243,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     if (role_ == NetworkRole::Client && connected_) {
         // A full channel means the host stopped acknowledging messages. Later ones would be lost, so connect again.
         if ((elapsed_sec_ - peer_last_heard_sec_[0]) >= peer_timeout_sec_ || channels_[0].overflowed()) {
-            for (std::size_t i = 0; i < kMaxPlayers; ++i) {
-                if (spawned_puppets_[i]) {
-                    adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
-                    spawned_puppets_[i] = false;
-                }
-                interpolators_[i].reset();
-            }
-            for (auto& p : session_.network_players()) {
-                p.connected = false;
-                p.is_area_host = false;
-            }
-            requeue_lost_world_events();
-            connected_ = false;
-            host_reconnecting_ = true;
-            host_reconnect_elapsed_sec_ = 0.0f;
-            no_network_sec_ = 0.0f;
-            network_check_accum_ = 1.0f;
-            handshake_retry_accum_ = 0.0f;
-            new_client_nonce();
-            adapter.play_sound_cue("AlertDefault");
-            adapter.show_hud_message("[multiplayer] Lost connection to host - reconnecting (returning to menu in " +
-                                     std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
-            if (relay_enabled_) {
-                relay_peer_resolved_ = false;
-                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_);
-            } else {
-                send_handshake_hello();
-            }
+            rejoin_host(adapter, peer_last_heard_sec_[0] - 10.0);
             return;
         }
     }
@@ -2299,9 +2351,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (own_events_count && !before_story) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            const bool passing = ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
-                                 ev.kind == WorldEventKind::ReviveAction;
-            if (own_events_count && (passing || !before_story)) publish_world_event(ev);
+            const bool passing = is_passing_event(ev.kind);
+            // Going down, being rescued and thrown powers aren't part of the story, so they count in any area
+            const bool any_area = ev.kind == WorldEventKind::ReviveAction || ev.kind == WorldEventKind::PowerLanded;
+            const bool counts = own_events_count || (any_area && !dedicated_server());
+            if (counts && (passing || !before_story)) publish_world_event(ev);
         }
     }
 
@@ -2359,7 +2413,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
+    // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank
     // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
     if (lua_ready && !dedicated_server() && !away_from_story && !story_waiting() && story_pending_level_.empty() &&
         !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
@@ -2647,6 +2701,200 @@ void CoopNetworkManager::publish_saved_progression(const SavedProgression& delta
     } else if (role_ == NetworkRole::Client) {
         send_packet_to_host(w.bytes());
     }
+}
+
+void CoopNetworkManager::reset_purse() {
+    purse_accounts_.clear();
+    purse_ids_.fill(0);
+    std::random_device rd;
+    purse_mine_ = {};
+    while (purse_mine_.id == 0) purse_mine_.id = static_cast<std::uint32_t>(rd());
+    purse_seen_ = {};
+    purse_known_ = purse_asked_ = purse_placed_ = purse_changed_ = false;
+    purse_settle_sec_ = purse_send_sec_ = 0.0f;
+    purse_level_.clear();
+}
+
+static constexpr std::array<std::int32_t, 4> kPurseLimit = {9999, 999, 999, 999};
+
+static std::array<std::int32_t, 4> purse_of(const SavedProgression& p) {
+    return {p.arrowheads, p.psi_cards, p.psi_cores, p.cobwebs};
+}
+
+static void put_purse(SavedProgression& p, const std::array<std::int32_t, 4>& count) {
+    p.arrowheads = static_cast<std::uint16_t>(count[0]);
+    p.psi_cards = static_cast<std::uint16_t>(count[1]);
+    p.psi_cores = static_cast<std::uint16_t>(count[2]);
+    p.cobwebs = static_cast<std::uint16_t>(count[3]);
+}
+
+// The purse after the part of a sum that isn't counted yet. It stops at 0, because the game has already sold
+// the second of two things bought at the same moment.
+static std::array<std::int32_t, 4> after_changes(std::array<std::int32_t, 4> purse, const std::array<std::int32_t, 4>& sum,
+                                                 const std::array<std::int32_t, 4>& counted) {
+    for (std::size_t i = 0; i < purse.size(); ++i) {
+        const std::int64_t left = static_cast<std::int64_t>(purse[i]) + sum[i] - counted[i];
+        purse[i] = static_cast<std::int32_t>(std::clamp<std::int64_t>(left, 0, kPurseLimit[i]));
+    }
+    return purse;
+}
+
+// Adds what's new in a player's sum. Returns whether there was anything.
+bool CoopNetworkManager::count_purse(const PurseAccount& account) {
+    const auto it = std::find_if(purse_accounts_.begin(), purse_accounts_.end(),
+                                 [&](const PurseAccount& a) { return a.id == account.id; });
+    const PurseCount counted = it == purse_accounts_.end() ? PurseCount{} : it->sum;
+    if (counted == account.sum) return false;
+    put_purse(saved_, after_changes(purse_of(saved_), account.sum, counted));
+    if (it != purse_accounts_.end()) purse_accounts_.erase(it);
+    if (purse_accounts_.size() >= kMaxPurseAccounts) {
+        // Someone who left. There are fewer players than accounts.
+        const auto gone = std::find_if(purse_accounts_.begin(), purse_accounts_.end(), [&](const PurseAccount& a) {
+            return a.id != purse_mine_.id &&   // the host's own isn't in the list of players
+                   std::find(purse_ids_.begin(), purse_ids_.end(), a.id) == purse_ids_.end();
+        });
+        if (gone != purse_accounts_.end()) purse_accounts_.erase(gone);
+    }
+    purse_accounts_.push_back(account);
+    purse_changed_ = true;
+    // Something that was bought shouldn't come back after a crash, so don't wait a minute to save it
+    story_unsaved_sec_ = std::max(story_unsaved_sec_, kStoryAutosaveSec - 5.0f);
+    return true;
+}
+
+// The purse as this player should see it, with what the host hasn't counted yet
+CoopNetworkManager::PurseCount CoopNetworkManager::shared_purse() const {
+    const auto it = std::find_if(purse_accounts_.begin(), purse_accounts_.end(),
+                                 [&](const PurseAccount& a) { return a.id == purse_mine_.id; });
+    return after_changes(purse_of(saved_), purse_mine_.sum, it == purse_accounts_.end() ? PurseCount{} : it->sum);
+}
+
+void CoopNetworkManager::tick_purse(EngineAdapter& adapter, const std::string& level, bool playing, float dt) {
+    // Nobody plays on a dedicated server's own computer
+    if (dedicated_server()) purse_known_ = true;
+    playing = playing && !level.empty() && !is_intro_or_menu_level(level);
+    if (!playing || level != purse_level_) {
+        purse_level_ = playing ? level : std::string();
+        purse_asked_ = purse_placed_ = false;
+        purse_settle_sec_ = 1.0f;   // the game fills in its own numbers as a level starts
+    } else {
+        purse_settle_sec_ = std::max(0.0f, purse_settle_sec_ - dt);
+    }
+    if (playing && purse_settle_sec_ <= 0.0f) {
+        const Purse held = adapter.read_purse();
+        if (!held.placed) {
+            purse_placed_ = false;
+        } else if (purse_asked_ && !purse_placed_) {
+            purse_placed_ = true;
+            if (!purse_known_ && role_ == NetworkRole::Host) {   // a new game starts with what the host has
+                PurseCount start = held.count;
+                for (std::size_t i = 0; i < start.size(); ++i) start[i] = std::clamp(start[i], 0, kPurseLimit[i]);
+                put_purse(saved_, start);
+                purse_seen_ = held.count;
+                purse_known_ = purse_changed_ = true;
+            }
+        }
+        if (purse_placed_ && held.count != purse_seen_) {
+            for (std::size_t i = 0; i < held.count.size(); ++i) purse_mine_.sum[i] += held.count[i] - purse_seen_[i];
+            purse_seen_ = held.count;
+            if (role_ == NetworkRole::Client) purse_changed_ = true;
+        }
+    }
+    if (role_ == NetworkRole::Host && purse_known_) count_purse(purse_mine_);
+
+    if (playing && purse_settle_sec_ <= 0.0f) {
+        if (purse_known_) {
+            const PurseCount want = shared_purse();
+            if (!purse_placed_) {
+                adapter.set_purse(want, false);
+                purse_seen_ = want;
+                purse_asked_ = true;
+            } else if (want != purse_seen_) {
+                PurseCount change{};
+                for (std::size_t i = 0; i < want.size(); ++i) change[i] = want[i] - purse_seen_[i];
+                adapter.set_purse(change, true);
+                purse_seen_ = want;
+            }
+        } else if (role_ == NetworkRole::Host && !purse_placed_) {
+            adapter.set_purse({}, true);   // changes nothing, but tells whether the game has its numbers
+            purse_asked_ = true;
+        }
+    }
+
+    purse_send_sec_ += dt;
+    if (role_ == NetworkRole::Client && purse_known_ && purse_send_sec_ >= 2.0f) {
+        // The host hasn't answered, so it may have missed the last one
+        const auto it = std::find_if(purse_accounts_.begin(), purse_accounts_.end(),
+                                     [&](const PurseAccount& a) { return a.id == purse_mine_.id; });
+        if ((it == purse_accounts_.end() ? PurseCount{} : it->sum) != purse_mine_.sum) purse_changed_ = true;
+    }
+    if (purse_changed_ && purse_send_sec_ >= 0.25f && connected_) {
+        purse_changed_ = false;
+        purse_send_sec_ = 0.0f;
+        send_purse();
+    }
+}
+
+void CoopNetworkManager::send_purse(std::uint8_t to_player) {
+    if (!connected_ || (role_ == NetworkRole::Host && !purse_known_)) return;
+    const auto write_account = [](PacketWriter& w, const PurseAccount& account) {
+        w.write_u32(account.id);
+        for (const std::int32_t n : account.sum) w.write_u32(static_cast<std::uint32_t>(n));
+    };
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::Purse, local_global_index_, 0});
+    if (role_ == NetworkRole::Client) {
+        write_account(w, purse_mine_);
+        w.finalize_header();
+        send_packet_to_host(w.bytes());
+        return;
+    }
+    for (const std::int32_t n : purse_of(saved_)) w.write_u16(static_cast<std::uint16_t>(n));
+    w.write_u8(static_cast<std::uint8_t>(purse_accounts_.size()));
+    for (const PurseAccount& account : purse_accounts_) write_account(w, account);
+    w.finalize_header();
+    if (to_player < kMaxPlayers) send_packet_to_peer(to_player, w.bytes());
+    else broadcast_from_host(w.bytes());
+}
+
+void CoopNetworkManager::receive_purse(PacketReader& r, std::uint8_t sender) {
+    const auto read_account = [&r] {
+        PurseAccount account;
+        account.id = r.read_u32();
+        // Far more than anyone finds in a story, and too little to overflow
+        for (std::int32_t& n : account.sum) n = std::clamp(static_cast<std::int32_t>(r.read_u32()), -1000000, 1000000);
+        return account;
+    };
+    if (role_ == NetworkRole::Host) {
+        const PurseAccount account = read_account();
+        if (!r.ok() || account.id == 0 || account.id == purse_mine_.id || sender == 0 || sender >= kMaxPlayers) return;
+        if (!within_flood_limit(sender, kFloodPurse)) return;
+        // One account for each player, and nobody can use another's
+        if (purse_ids_[sender] == 0) {
+            const auto& players = session_.network_players();
+            for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+                if (i != sender && players[i].connected && purse_ids_[i] == account.id) return;
+            }
+            purse_ids_[sender] = account.id;
+        }
+        if (purse_ids_[sender] == account.id && purse_known_) count_purse(account);
+        return;
+    }
+    if (sender != 0) return;
+    SavedProgression incoming{};
+    incoming.arrowheads = r.read_u16();
+    incoming.psi_cards = r.read_u16();
+    incoming.psi_cores = r.read_u16();
+    incoming.cobwebs = r.read_u16();
+    const std::uint8_t count = r.read_u8();
+    if (!r.ok() || count > kMaxPurseAccounts) return;
+    std::vector<PurseAccount> accounts;
+    for (std::uint8_t i = 0; i < count; ++i) accounts.push_back(read_account());
+    if (!r.ok()) return;
+    clamp_saved_progression(incoming);
+    put_purse(saved_, purse_of(incoming));
+    purse_accounts_ = std::move(accounts);
+    purse_known_ = true;
 }
 
 bool CoopNetworkManager::publish_entity_state(const EntityState& state) {
@@ -4361,6 +4609,8 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
             return "TH:" + ev.scope + ":" + ev.key;
         case WorldEventKind::ReviveAction:
             return "REV:" + ev.scope + ":" + ev.key;
+        case WorldEventKind::PowerLanded:
+            return "FX:" + ev.scope + ":" + ev.key;
     }
     return "U:" + ev.scope + ":" + ev.key;
 }
@@ -4470,12 +4720,39 @@ bool CoopNetworkManager::take_sender_budget(SenderBudget& b, float capacity, flo
     return true;
 }
 
+// What a ReviveAction says: the player it's about, who is rescuing them (-1 for nobody), and how full the bar is
+// from 0 to 10. Written as "2", "2:0" or "2:0:7", and "2::0" when nobody is there.
+struct ReviveNews {
+    int player = -1;
+    int rescuer = -1;
+    int step = 0;
+};
+
+static std::optional<ReviveNews> parse_revive_news(const std::string& value) {
+    ReviveNews news;
+    int* const fields[] = {&news.player, &news.rescuer, &news.step};
+    std::size_t at = 0;
+    for (int* field : fields) {
+        const std::size_t end = std::min(value.find(':', at), value.size());
+        if (end - at > 2) return std::nullopt;
+        if (end > at) {
+            *field = 0;
+            for (; at < end; ++at) {
+                if (value[at] < '0' || value[at] > '9') return std::nullopt;
+                *field = *field * 10 + (value[at] - '0');
+            }
+        }
+        if (end == value.size()) return news.player >= 0 && news.step <= 10 ? std::optional(news) : std::nullopt;
+        at = end + 1;
+    }
+    return std::nullopt;
+}
+
 // The host checks each client's world event before applying, saving or relaying it, because
 // every other player's game applies what the host relays.
 bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev) {
     const auto& players = session_.network_players();
-    const bool transient = (ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
-                            ev.kind == WorldEventKind::ReviveAction);
+    const bool transient = is_passing_event(ev.kind);
     if (!take_sender_budget(transient ? combat_event_budget_[sender] : world_event_budget_[sender],
                             transient ? 64.0f : 48.0f, transient ? 32.0f : 12.0f)) {
         return false;
@@ -4493,19 +4770,30 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
                    is_valid_enemy_hit(ev.value, ev.is_number);
         case WorldEventKind::TeamHeal:
             return ev.scope == players[sender].level_code;
-        case WorldEventKind::ReviveAction: {
-            if (ev.scope != players[sender].level_code) return false;
-            if (ev.key == "DOWN" || ev.key == "BLEED") return true;
-            if (ev.key != "UP") return false;
-            // A revive names the player it brought back, who must be connected and in the
-            // reviver's level.
-            char* end = nullptr;
-            const long tgt = std::strtol(ev.value.c_str(), &end, 10);
-            if (ev.value.empty() || !end || *end != '\0' || tgt < 0 || tgt >= static_cast<long>(kMaxPlayers)) {
+        case WorldEventKind::PowerLanded: {
+            // The player who threw it and the place, such as "2:1200:-40:350", which can't be far from that player
+            int slot = 0, x = 0, y = 0, z = 0;
+            char rest = 0;
+            if (ev.scope != players[sender].level_code || ev.key != "CLOUD" || ev.value.size() > 40 || !has_player_state(sender) ||
+                std::sscanf(ev.value.c_str(), "%2d:%7d:%7d:%7d%c", &slot, &x, &y, &z, &rest) != 4 || slot != sender) {
                 return false;
             }
-            const auto& target = players[static_cast<std::size_t>(tgt)];
-            return target.connected && target.level_code == players[sender].level_code;
+            const Vec3& from = latest_player_state(sender).position;
+            const float dx = static_cast<float>(x) - from.x, dy = static_cast<float>(y) - from.y, dz = static_cast<float>(z) - from.z;
+            return dx * dx + dy * dy + dz * dz <= 6000.0f * 6000.0f;
+        }
+        case WorldEventKind::ReviveAction: {
+            if (ev.scope != players[sender].level_code) return false;
+            // Each player's game speaks only for that player: who they are, and for a rescue who is helping them,
+            // who must be connected and in the same level.
+            const auto news = parse_revive_news(ev.value);
+            if (!news || news->player != sender) return false;
+            const bool rescue = ev.key == "HELP" || ev.key == "UP";
+            if (!rescue) return news->rescuer < 0 && (ev.key == "DOWN" || ev.key == "BLEED" || ev.key == "HURT");
+            if (news->rescuer < 0) return true;
+            if (news->rescuer == sender || news->rescuer >= static_cast<int>(kMaxPlayers)) return false;
+            const auto& rescuer = players[static_cast<std::size_t>(news->rescuer)];
+            return rescuer.connected && rescuer.level_code == players[sender].level_code;
         }
         case WorldEventKind::GoalActivate:
         case WorldEventKind::GoalDeactivate: {
@@ -4531,7 +4819,7 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
 bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     const std::uint8_t k = static_cast<std::uint8_t>(ev.kind);
     if (k < static_cast<std::uint8_t>(WorldEventKind::SavedVar) ||
-        k > static_cast<std::uint8_t>(WorldEventKind::ReviveAction)) {
+        k > static_cast<std::uint8_t>(WorldEventKind::PowerLanded)) {
         return false;
     }
     ev.scope = sanitize_printable_text(ev.scope, 32);
@@ -4539,7 +4827,7 @@ bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     ev.value = sanitize_printable_text(ev.value, 128);
     if (ev.key.empty()) return false;
     if ((ev.kind == WorldEventKind::EntityMessage || ev.kind == WorldEventKind::EnemyDamage ||
-         ev.kind == WorldEventKind::TeamHeal) &&
+         ev.kind == WorldEventKind::TeamHeal || ev.kind == WorldEventKind::PowerLanded) &&
         (ev.scope.empty() || ev.value.empty())) {
         return false;
     }
@@ -4578,19 +4866,11 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
         if (ev.key == "DOWN") {
             session_.player_sync_table(local_global_index_).set("isDowned", true);
             ++down_count_[local_global_index_];
-        } else if (ev.key == "UP") {
-            const int tgt_slot = std::atoi(ev.value.c_str());
-            if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
-                session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
-            }
-            session_.player_sync_table(local_global_index_).set("isDowned", false);
-        } else if (ev.key == "BLEED") {
+        } else if (ev.key == "UP" || ev.key == "BLEED") {
             session_.player_sync_table(local_global_index_).set("isDowned", false);
         }
     }
-    const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
-                                   ev.kind == WorldEventKind::TeamHeal ||
-                                   ev.kind == WorldEventKind::ReviveAction);
+    const bool transient_combat = is_passing_event(ev.kind);
     if (!transient_combat) {
         const std::string dkey = world_event_dedup_key(ev);
         auto it = world_events_.find(dkey);
@@ -4662,6 +4942,9 @@ void CoopNetworkManager::queue_world_event(const WorldEvent& ev) {
 // would otherwise arrive later and undo them here.
 void CoopNetworkManager::send_waiting_world_events() {
     if (role_ != NetworkRole::Client || !connected_ || (catching_up_ && catch_up_sec_ < 30.0f)) return;
+    // What a level's script saves as it starts ("the first scene has played") must not reach the host before its own
+    // script has started, or the host would miss the scene
+    if (ahead_of_host()) return;
     while (!sent_world_events_.empty() && elapsed_sec_ - sent_world_events_.front().at > 30.0) sent_world_events_.pop_front();
     while (!unsent_world_events_.empty() && take_sender_budget(own_event_budget_, 40.0f, 10.0f)) {
         send_packet_to_host(world_event_packet(unsent_world_events_.front(), local_global_index_).bytes());
@@ -4672,11 +4955,11 @@ void CoopNetworkManager::send_waiting_world_events() {
 
 // Call this as the connection is lost. What went out shortly before may never have arrived, so it goes
 // out again after reconnecting. The host skips what it already has.
-void CoopNetworkManager::requeue_lost_world_events() {
+void CoopNetworkManager::requeue_lost_world_events(double unsure_since) {
     std::deque<WorldEvent> newer = std::move(unsent_world_events_);
     unsent_world_events_.clear();
     for (const SentEvent& sent : sent_world_events_) {
-        if (sent.at >= peer_last_heard_sec_[0] - 10.0) queue_world_event(sent.event);
+        if (sent.at >= unsure_since) queue_world_event(sent.event);
     }
     sent_world_events_.clear();
     for (const WorldEvent& ev : newer) queue_world_event(ev);
@@ -4780,10 +5063,68 @@ void CoopNetworkManager::flush_dirty_sync_tables() {
     }
 }
 
+// The connection to the host is gone. Asks for a place again, and gets the old one back if it's still free.
+void CoopNetworkManager::rejoin_host(EngineAdapter& adapter, double unsure_since) {
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (spawned_puppets_[i]) {
+            adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+            spawned_puppets_[i] = false;
+        }
+        interpolators_[i].reset();
+    }
+    for (auto& p : session_.network_players()) {
+        p.connected = false;
+        p.is_area_host = false;
+    }
+    requeue_lost_world_events(unsure_since);
+    connected_ = false;
+    host_reconnecting_ = true;
+    host_reconnect_elapsed_sec_ = 0.0f;
+    no_network_sec_ = 0.0f;
+    network_check_accum_ = 1.0f;
+    handshake_retry_accum_ = 0.0f;
+    new_client_nonce();
+    adapter.play_sound_cue("AlertDefault");
+    adapter.show_hud_message("[multiplayer] Lost connection to host - reconnecting (returning to menu in " +
+                             std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
+    if (relay_enabled_) {
+        relay_peer_resolved_ = false;
+        psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_);
+    } else {
+        send_handshake_hello();
+    }
+}
+
+// Called just before giving up on someone. If they turn out to be there, they're told at once.
+void CoopNetworkManager::remember_dropped(std::uint8_t slot) {
+    if (dropped_.size() >= 32) dropped_.erase(dropped_.begin());
+    dropped_.push_back({peer_endpoints_[slot], peer_client_nonces_[slot], elapsed_sec_, elapsed_sec_ - 1.0});
+}
+
+// Someone without a place still sends. Only an address that was dropped lately gets an answer, and only once a
+// second, so nobody can use the host to send traffic to others.
+void CoopNetworkManager::tell_dropped(const Endpoint& from) {
+    const auto it = std::find_if(dropped_.begin(), dropped_.end(), [&](const DroppedPeer& d) { return d.at == from; });
+    if (it == dropped_.end()) return;
+    if (elapsed_sec_ - it->since > 180.0) {
+        dropped_.erase(it);
+        return;
+    }
+    if (elapsed_sec_ - it->told < 1.0) return;
+    it->told = elapsed_sec_;
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::Dropped, 0, 0});
+    w.write_u32(it->nonce);   // only the player and the host know it
+    w.finalize_header();
+    if (relay_enabled_) psynet_.send(from, w.bytes());
+    else transport_.send_to(from, w.bytes());
+}
+
 void CoopNetworkManager::check_peer_timeouts(EngineAdapter& adapter) {
     const auto& players = session_.network_players();
     for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
         if (players[i].connected && (elapsed_sec_ - peer_last_heard_sec_[i]) >= peer_timeout_sec_) {
+            remember_dropped(i);
             disconnect_peer(i, adapter, true);
         }
     }
@@ -4970,6 +5311,7 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
         const auto slot = static_cast<std::uint8_t>(1 + (start - 1 + k) % (kMaxPlayers - 1));
         if (!players[slot].connected) continue;
         if (channels_[slot].overflowed() || legacy_overflow_[slot]) {
+            remember_dropped(slot);
             disconnect_peer(slot, adapter, true);   // this connection is no longer keeping up
             continue;
         }
@@ -5000,6 +5342,7 @@ bool CoopNetworkManager::within_flood_limit(std::uint8_t sender, FloodKind kind)
         {120.0f, 75.0f},  // positions (normally 30 a second)
         {180.0f, 120.0f}, // NPC batches
         {120.0f, 60.0f},  // entity states
+        {20.0f, 8.0f},    // arrowheads and cards (normally 4 a second at most)
     };
     if (role_ != NetworkRole::Host || sender == local_global_index_ || sender >= kMaxPlayers) return true;
     return take_sender_budget(flood_budget_[sender][kind], kLimits[kind].burst, kLimits[kind].per_sec);
@@ -5301,16 +5644,13 @@ void CoopNetworkManager::clamp_saved_progression(SavedProgression& p) {
     p.scavenger_items_mask &= (1u << 16) - 1u;   // 16 scavenger hunt items
 }
 
+// Everything that only goes up. What the group can spend is counted in tick_purse.
 void CoopNetworkManager::merge_saved(SavedProgression& dst, const SavedProgression& src) {
     dst.unlocked_powers |= src.unlocked_powers;
     dst.unlocked_minds_mask |= src.unlocked_minds_mask;
     dst.collected_brains_mask |= src.collected_brains_mask;
     dst.scavenger_items_mask |= src.scavenger_items_mask;
     dst.psi_rank = std::max(dst.psi_rank, src.psi_rank);
-    dst.arrowheads = std::max(dst.arrowheads, src.arrowheads);
-    dst.psi_cards = std::max(dst.psi_cards, src.psi_cards);
-    dst.psi_cores = std::max(dst.psi_cores, src.psi_cores);
-    dst.cobwebs = std::max(dst.cobwebs, src.cobwebs);
 }
 
 void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter) {
@@ -5353,11 +5693,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (hdr.sender_global_index == 0 || hdr.sender_global_index >= kMaxPlayers) {
                 return;
             }
-            if (!players[hdr.sender_global_index].connected) {
-                return;
-            }
-            const bool ok_src = (peer_endpoints_[hdr.sender_global_index] == dgram.from);
-            if (!ok_src) {
+            if (!players[hdr.sender_global_index].connected || !(peer_endpoints_[hdr.sender_global_index] == dgram.from)) {
+                tell_dropped(dgram.from);
                 return;
             }
             peer_last_heard_sec_[hdr.sender_global_index] = elapsed_sec_;
@@ -5452,6 +5789,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             disconnect_peer(peer_idx, adapter, role_ == NetworkRole::Host);
             break;
         }
+
+        case PacketType::Dropped:
+            // From an earlier connection, the number is another one
+            if (role_ == NetworkRole::Client && connected_ && r.read_u32() == local_client_nonce_ && r.ok()) {
+                rejoin_host(adapter, 0.0);   // all that's remembered: the host may have heard nothing for a while
+            }
+            break;
 
         case PacketType::HandshakeReject: {
             if (role_ != NetworkRole::Client || connected_) return;
@@ -5706,8 +6050,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             // Asking again is how a joiner copes with a lost Welcome; it isn't a way to be renamed.
             const bool same_connection = !is_new_join && client_nonce != 0 && client_nonce == peer_client_nonces_[assigned];
             if (!same_connection) {
+                purse_ids_[assigned] = 0;
                 players[assigned].display_name = unique_player_name(safe_name, assigned);
                 peer_requested_names_[assigned] = safe_name;
+                log_names().add_player(players[assigned].display_name);
+                log_names().add_player(safe_name);
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
                 legacy_pending_[assigned].clear();
                 legacy_overflow_[assigned] = false;
@@ -5719,6 +6066,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             players[assigned].is_server_host = false;
             if (relay_enabled_) psynet_.accept(dgram.from);
             peer_endpoints_[assigned] = dgram.from;
+            dropped_.erase(std::remove_if(dropped_.begin(), dropped_.end(), [&](const DroppedPeer& d) { return d.at == dgram.from; }),
+                           dropped_.end());
             peer_client_nonces_[assigned] = client_nonce;
             peer_last_heard_sec_[assigned] = elapsed_sec_;
             session_.recompute_area_hosts();
@@ -5758,6 +6107,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (same_connection && channels_[assigned].active()) break;   // the rest is already on its way
 
             // Catch up late-joining client with full SyncTable state, world events, and collected level entities
+            send_purse(assigned);
             send_sync_snapshot_to_peer(assigned);
             send_world_events_to_peer(assigned);
             if (!level.empty()) {
@@ -5888,6 +6238,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[entry.idx].character =
                     (entry.idx == local_global_index_) ? local_character_ : entry.character;
                 players[entry.idx].display_name = entry.name;
+                log_names().add_player(entry.name);
                 players[entry.idx].level_code = entry.level;
             }
             if (!last_local_level_.empty() && players[local_global_index_].connected) {
@@ -6015,6 +6366,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[hdr.sender_global_index].character = state.character;
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
                 latest_states_[hdr.sender_global_index] = state;
+                if (hdr.sender_global_index == 0) host_moved_at_ = elapsed_sec_;
                 if (state.health > 0 && state.health <= 3 &&
                     low_hp_alert_cooldown_[hdr.sender_global_index] <= 0.0f &&
                     players[hdr.sender_global_index].level_code == last_local_level_) {
@@ -6065,6 +6417,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             break;
         }
+
+        case PacketType::Purse:
+            receive_purse(r, hdr.sender_global_index);
+            break;
 
         case PacketType::EntitySnapshot: {
             const EntityState entity = r.read_entity_state();
@@ -6124,9 +6480,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 return;
             }
 
-            const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
-                                           ev.kind == WorldEventKind::TeamHeal ||
-                                           ev.kind == WorldEventKind::ReviveAction);
+            const bool transient_combat = is_passing_event(ev.kind);
             if (!transient_combat) {
                 const std::string dkey = world_event_dedup_key(ev);
                 if (role_ == NetworkRole::Client && world_event_waiting(dkey)) {
@@ -6153,22 +6507,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.key == "DOWN") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", true);
                     ++down_count_[hdr.sender_global_index];
-                } else if (ev.key == "UP") {
-                    const int tgt_slot = std::atoi(ev.value.c_str());
-                    if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
-                        session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
-                    }
-                    session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
-                } else if (ev.key == "BLEED") {
+                } else if (ev.key == "UP" || ev.key == "BLEED") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
                 }
             }
 
             const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
-                                       ev.kind == WorldEventKind::EntityDestroy ||
-                                       ev.kind == WorldEventKind::EnemyDamage ||
-                                       ev.kind == WorldEventKind::TeamHeal ||
-                                       ev.kind == WorldEventKind::ReviveAction);
+                                       ev.kind == WorldEventKind::EntityDestroy || transient_combat);
             if (hdr.sender_global_index != local_global_index_ &&
                 (!level_scoped || ev.scope == last_local_level_)) {
                 if (ev.kind == WorldEventKind::EnemyDamage) {
@@ -6177,10 +6522,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (ev.kind == WorldEventKind::ReviveAction && ev.key == "DOWN") {
                     const std::string dn = players[hdr.sender_global_index].display_name;
                     adapter.play_sound_cue("AlertDefault");
-                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Walk close to revive them!");
+                    adapter.show_hud_message("[multiplayer] " + dn + " is DOWNED! Stay close to revive them!");
                 } else if (ev.kind == WorldEventKind::ReviveAction && ev.key == "UP") {
-                    const std::string rn = players[hdr.sender_global_index].display_name;
-                    adapter.show_hud_message("[multiplayer] " + rn + " performed a Psychic Revive!");
+                    // The rescuer's own game tells them
+                    const auto news = parse_revive_news(ev.value);
+                    if (news && news->rescuer >= 0 && news->rescuer < static_cast<int>(kMaxPlayers) && news->rescuer != local_global_index_) {
+                        adapter.show_hud_message("[multiplayer] " + players[static_cast<std::size_t>(news->rescuer)].display_name + " revived " +
+                                                 players[hdr.sender_global_index].display_name + "!");
+                    }
                 }
                 adapter.apply_remote_world_event(ev);
             }

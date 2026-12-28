@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import GameController
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum LauncherTab: String, CaseIterable, Identifiable {
     case display = "Display"
@@ -2319,6 +2320,7 @@ struct ContentView: View {
                             NSWorkspace.shared.open(logs)
                         }
                     }
+                    Button("Make a Problem Report") { makeProblemReport() }
                 }
             }
             .fixedSize()
@@ -3000,6 +3002,36 @@ struct ContentView: View {
         if let swapped = swappedAction {
             let label = ControlPresets.actions.first(where: { $0.key == swapped })?.label ?? swapped
             showToast("Swapped binding with \(label).")
+        }
+    }
+
+    /// Saves a report where the player says and opens it, so they can read it before they attach it to an issue
+    private func makeProblemReport() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "brain-tumbler-report.txt"
+        panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            guard let rules = Bundle.main.url(forResource: "problem-report", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+            #if arch(arm64)
+            let chip = "Apple Silicon"
+            #else
+            let chip = "Intel"
+            #endif
+            let text = try ProblemReport(rules: Data(contentsOf: rules)).make(
+                version: MacLauncherCore.currentVersion,
+                system: "macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(chip)",
+                game: engineKind == .recomp ? "Recomp" : ProblemReport.store(gameDir),
+                config: MacLauncherCore.launcherConfigURL,
+                saves: RecompBuilder.saveDirURL())
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            NSWorkspace.shared.open(url)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "The Report Wasn't Saved"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
         }
     }
 

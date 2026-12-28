@@ -185,6 +185,13 @@ struct SavedProgression {
     std::uint32_t scavenger_items_mask = 0;   // 16 scavenger hunt items
 };
 
+// What the group spends: arrowheads, PSI cards, PSI cores and cobwebs. Everyone shares one amount of each.
+struct Purse {
+    std::array<std::int32_t, 4> count{};
+    // The game holds the shared amounts, so a different number means this player found or spent something
+    bool placed = false;
+};
+
 // Replicated game-world events (puzzles, doors, switches, goals, saved flags, destructibles, shared inventory)
 enum class WorldEventKind : std::uint8_t {
     SavedVar       = 1, // Global:save(key, val, scope) / Global:saveGlobal(key, val)
@@ -195,8 +202,15 @@ enum class WorldEventKind : std::uint8_t {
     InventoryItem  = 6, // Global.player:addToInventory(item) shared tool/quest item in Co-op
     EnemyDamage    = 7, // Cooperative boss/enemy hit relay in scope (level_code); transient combat event
     TeamHeal       = 8, // Shared Co-op healing pulse in scope (level_code); transient support event
-    ReviveAction   = 9, // Co-op Psychic Revive state ("DOWN" / "UP") in scope (level_code); transient
+    ReviveAction   = 9, // Co-op rescue news in scope (level_code): "DOWN", "HELP", "HURT", "UP" or "BLEED"; transient
+    PowerLanded    = 10, // Where a thrown power went off, "CLOUD" for Confusion, in scope (level_code); transient
 };
+
+// Things that happen in a moment. They're for whoever is in the level now, and aren't part of the story.
+inline bool is_passing_event(WorldEventKind kind) {
+    return kind == WorldEventKind::EnemyDamage || kind == WorldEventKind::TeamHeal || kind == WorldEventKind::ReviveAction ||
+           kind == WorldEventKind::PowerLanded;
+}
 
 struct WorldEvent {
     WorldEventKind kind = WorldEventKind::SavedVar;
