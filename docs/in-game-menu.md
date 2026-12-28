@@ -162,13 +162,13 @@ The password isn't saved. Delete the file to go back to the normal settings.
 
 ## Other Players in the Menu
 
-Up to 6 other people who are in the multiplayer menu right now stand on your brain, with their names and characters. They can't be hit or talked to, and they leave when they join a game. **Options > Other Players in This Menu** has three settings:
+Up to 8 other people who are in the multiplayer menu right now stand on your brain, with their names and characters. You walk through each other, and they can't be hit or talked to. They make no sound, only your own Raz opens the doors, and they leave when they join a game. **Options > Other Players in This Menu** has three settings:
 
 - **ON:** you see each other.
 - **HIDE ME:** you see them, and they don't see you.
 - **OFF:** nobody is shown, and nothing is sent.
 
-The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an older one you're alone. [PRIVACY.md](../PRIVACY.md) says what is sent.
+The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an older one you're alone, and up to 2.6 it's 6 people at most. [PRIVACY.md](../PRIVACY.md) says what is sent.
 
 ## Not Built Yet
 

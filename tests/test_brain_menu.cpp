@@ -1619,6 +1619,54 @@ void test_players_in_the_menu() {
     std::remove(file.c_str());
 }
 
+// Eight others fit on the brain, whatever the server sends
+void test_full_brain() {
+    UdpTransport server;
+    PSY_CHECK(server.bind(0));
+    MenuPlayers players;
+    std::string answer = "PSYRELAY1|MENU";
+    const auto fill = [&](int first, int count) {
+        answer = "PSYRELAY1|MENU";
+        for (int i = first; i < first + count; ++i) {
+            const std::string n = std::to_string(100 + i);
+            // As long as the server lets them be
+            answer += "|1234567" + n + "|" + std::string(29, 'N') + n + "|lili," + n + ",0,0,0,0,0," + std::string(70, 'a');
+        }
+    };
+    Player me(base_config(27958));
+    MenuCrowd crowd;
+    const auto settle = [&] {
+        for (int i = 0; i < 40; ++i) {
+            players.tick(0.1f, "127.0.0.1", server.local_port(), "Raz", "");
+            ReceivedDatagram d;
+            while (server.poll_receive(d)) PSY_CHECK(server.send_to(d.from, {answer.begin(), answer.end()}));
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        crowd.show(players.people(), 0.1f, me.game);
+    };
+    const auto here = [&](int i) {
+        return std::any_of(me.game.crowd_names.begin(), me.game.crowd_names.end(), [&](const auto& one) {
+            return one.second == std::string(29, 'N') + std::to_string(100 + i);
+        });
+    };
+    me.game.crowd.clear();
+    fill(0, 6); // a server up to 2.6
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 6);
+    fill(0, 8);
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 8 && me.game.crowd.begin()->first == 1 && me.game.crowd.rbegin()->first == 8);
+    for (int i = 0; i < 8; ++i) PSY_CHECK(here(i));
+    fill(2, 8); // two leave as two arrive
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 8 && me.game.crowd.rbegin()->first == 8 && !here(0) && !here(1) && here(8) && here(9));
+    fill(2, 12); // more than were asked for
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 8 && !here(10));
+    crowd.clear(me.game);
+    PSY_CHECK(me.game.crowd.empty());
+}
+
 void test_join_browser() {
     RelayServer relay;
     relay.set_control_rate_limit(100000);
@@ -2378,6 +2426,7 @@ int main() {
     test_ui_scale();
     test_menu_state();
     test_players_in_the_menu();
+    test_full_brain();
     test_join_browser();
     test_room_label();
     test_online_filter();
