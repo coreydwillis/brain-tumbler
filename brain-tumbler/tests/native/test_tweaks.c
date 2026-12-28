@@ -242,6 +242,25 @@ static int run_lua(void *L, const char *code) {
     return lua_dostring((lua_State *)L, code);
 }
 
+/* One frame with multiplayer on. The script stays out of it. */
+static void multiplayer_starts(const char *state) {
+    static const PsyLua api = {
+        (int (*)(void *))lua_gettop, (void (*)(void *, int))lua_settop,
+        (void (*)(void *, const char *))lua_getglobal, (int (*)(void *, int))lua_type,
+        run_lua,
+    };
+    lua_State *L = lua_open(0);
+    must(L, "Global = {}");
+    must(L, state);
+    setenv("BRAIN_TUMBLER_MULTIPLAYER", "1", 1);
+    if (psytweaks_run(&api, L) != 0 || psytweaks_has(&api, L, "PsyLauncherTick") || lua_gettop(L) != 0) {
+        g_failures++;
+        printf("FAILED: single player's script ran in multiplayer\n");
+    }
+    unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
+    lua_close(L);
+}
+
 /* Up to two pieces of Lua run in the game's stand-in before the first tick. */
 static void run(const char *name, const char *first, const char *second, const char *check) {
     static const PsyLua api = {
@@ -672,8 +691,24 @@ int main(void) {
     visit();
     g_psy_level_reached = 1;
     scenario("museum door after the museum, with no options on", "cut_level_museum", DOOR_BEFORE, "expect(doors == 0, 'no door')\n");
+    /* Multiplayer started during a visit: saving is back on in its own start menu, and the visit is over */
+    visit();
+    g_psy_level_reached = 1;
+    psytweaks_configure("cut_level_loar,unlimited_lives");
+    multiplayer_starts("BrainTumblerReloading = 1");
+    expect_visit("starting multiplayer in a leftover level", 1, 0, ",cut_level_loar,unlimited_lives,", 0);
+    multiplayer_starts("");
+    expect_visit("multiplayer's start menu", 0, 1, ",unlimited_lives,", 0);
     g_psy_level_changed = NULL;
     g_psy_level_reached = 0;
+    g_psy_saves_blocked = 1;
+    g_switches = 0;
+    multiplayer_starts("BrainTumblerReloading = 1");
+    expect_switches("starting multiplayer in the museum", 0, 1);
+    multiplayer_starts("");
+    expect_switches("multiplayer's start menu after the museum", 1, 0);
+    multiplayer_starts("");
+    expect_switches("a frame later", 1, 0);
     g_psy_saves_switch = NULL;
 
     if (g_failures) {

@@ -220,13 +220,9 @@ static void load_config_once() {
         }
     }
 
-    /* 3. The INI holds single-player options. In multiplayer the host picks the rules, and multiplayer applies them.
-     *    Its own overlay shows the framerate. */
-    char multiplayer[2] = {};
-    if (GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", multiplayer, sizeof(multiplayer)) == 1 && multiplayer[0] == '1') {
-        psytweaks_configure("");
-        g_show_fps = 0;
-    }
+    /* 3. The INI holds single-player options, which wait while multiplayer is on (psytweaks_run). A leftover level is
+     * only for a game that starts in single player. */
+    if (psytweaks_in_multiplayer()) psytweaks_leave_level();
 
     char msg[1024];
     _snprintf_s(
@@ -710,7 +706,7 @@ static HRESULT STDMETHODCALLTYPE hook_Present(
         );
         write_diag_log(msg, false);
     }
-    if (g_show_fps) show_framerate(dev);
+    if (g_show_fps && !psytweaks_in_multiplayer()) show_framerate(dev);   /* multiplayer's overlay shows it */
     return orig_Present(dev, src, dst, wnd, dirty);
 }
 

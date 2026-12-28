@@ -65,7 +65,7 @@ inline bool filter_sdl2_pad_event(bool hide, const std::uint8_t* event, StickPre
     std::uint32_t type = 0;
     std::memcpy(&type, event, sizeof(type));
     // After the type come a time and the controller, 4 bytes each, then the axis, hat or button
-    if (sticks.completes(type, event)) return true;
+    if (sticks.completes(type, event) && pad_input().listening()) return true;
     std::int16_t value = 0;
     std::memcpy(&value, event + 16, sizeof(value));
     if (look && type == 0x650 && sdl2_look_axis(event[12])) return !PadAxisFilter::at_rest(0, value);
@@ -161,7 +161,7 @@ private:
         auto& self = get();
         const std::uint8_t down = self.real_.controller_button(device, button);
         if (!device || button < 0 || button >= 32) return down;
-        const bool shortcut = (button == 7 || button == 8) && self.real_.controller_button(device, 7) &&
+        const bool shortcut = pad_input().listening() && (button == 7 || button == 8) && self.real_.controller_button(device, 7) &&
                               self.real_.controller_button(device, 8);
         return self.pad(device).buttons.apply_one(shortcut || hiding(), static_cast<unsigned>(button), down != 0) ? 1 : 0;
     }

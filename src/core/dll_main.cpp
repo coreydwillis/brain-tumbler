@@ -21,7 +21,7 @@
 #include "core/frame_stack.h"
 #include "core/log_names.h"
 #include "core/log_tag.h"
-#include "core/session_start.h"
+#include "core/multiplayer_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
 #include "core/win32_input_hook.h"
@@ -255,7 +255,7 @@ void stop_watching_for_crashes() {
 }
 
 HMODULE g_real_dinput8 = nullptr;
-bool multiplayer_requested = false;
+bool multiplayer_requested = false; // on, or asleep
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
@@ -591,16 +591,19 @@ void install_main_exe_iat_hooks() {
     g_autosave_kept.store(psysaves_block(GetModuleHandleA(nullptr)), std::memory_order_release);
 }
 
+void set_win_movie_rules(const CoopConfig& cfg) {
+    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                             std::memory_order_relaxed);
+}
+
 void ensure_win_video_skip_hooks() {
     install_main_exe_iat_hooks();
     std::call_once(g_config_flags_once, []() {
         const CoopConfig cfg = load_game_config(resolve_win_path("brain-tumbler.ini"));
-        const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
-        g_mp_active.store(mp_active, std::memory_order_relaxed);
-        g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
-        g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-        g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
-                                 std::memory_order_relaxed);
+        g_mp_active.store(!starts_asleep() && (is_session_mode(cfg) || is_menu_mode(cfg)), std::memory_order_relaxed);
+        set_win_movie_rules(cfg);
     });
 }
 
@@ -999,6 +1002,21 @@ public:
         do_string(L, cmd);
     }
 
+    std::string ask_game(const char* script, const char* global) override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        do_string(L, script);
+        return read_global_string(L, global);
+    }
+
+    void restore_game_settings() override {
+        if (preload_only_ == 0) return;
+        if (auto* game_app = *reinterpret_cast<std::uint8_t**>(offsets_.script_vm_singleton)) {
+            game_app[offsets_.game_app_preload_flag_offset] = preload_only_;
+        }
+        preload_only_ = 0;
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -1036,6 +1054,7 @@ private:
             if (game_app) {
                 std::uint8_t* flag = game_app + offsets_.game_app_preload_flag_offset;
                 if (*flag != 0) {
+                    preload_only_ = *flag;
                     *flag = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
                 }
             }
@@ -1090,6 +1109,7 @@ private:
     }
 
     Win32LuaOffsets offsets_{};
+    mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool keep_cutscenes_ = true;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
@@ -1104,6 +1124,7 @@ struct WinRuntimeState {
     InGameOverlayController overlay;
     BrainMenu brain_menu;
     LuaModHost mods;
+    MultiplayerSwitch power;
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
     LoadedProfileSettings profile_settings{};
@@ -1123,30 +1144,60 @@ WinRuntimeState& win_rt() {
 
 std::once_flag g_win_runtime_init_once;
 std::atomic<bool> g_win_runtime_ready{false};
+std::atomic<bool> g_win_started{false}; // multiplayer was on at least once, so the overlay has its window
+
+void set_win_mp_no_pause_menu(bool enable);
+void set_win_mp_no_save(bool enable);
+void set_win_mp_no_away_box(bool enable);
+
+// On the first frame, and again each time the player goes back to multiplayer
+void start_win_multiplayer(WinRuntimeState& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_win_movie_rules(cfg);
+    if (!g_win_started.load(std::memory_order_acquire)) {
+        watch_for_crashes();
+        const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
+        const auto wr = find_work_resource_dir(base_dir);
+        const auto cstats = ensure_character_assets_cached(wr);
+        if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
+            write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
+                          std::to_string(cstats.meshes_written) + " meshes, " +
+                          std::to_string(cstats.textures_written) + " textures, " +
+                          std::to_string(cstats.anims_written) + " anims");
+        }
+    }
+    std::filesystem::path mods_dir;
+    char env_buf[1024] = {};
+    const DWORD env_n = GetEnvironmentVariableA("BRAIN_TUMBLER_MODS_DIR", env_buf, sizeof(env_buf));
+    if (env_n > 0 && env_n < sizeof(env_buf)) {
+        mods_dir = env_buf;
+    } else if (!s.game_dir.empty()) {
+        mods_dir = s.game_dir / "brain_tumbler_mods";
+    }
+    start_multiplayer(s, cfg, mods_dir, write_win_log,
+                      [](const std::string& line) {
+                          write_win_log(line);
+                          g_win_hud.push_message(line);
+                      },
+                      set_win_movie_rules);
+    g_win_started.store(true, std::memory_order_release);
+}
+
+void stop_win_multiplayer(WinRuntimeState& s) {
+    stop_multiplayer(s, g_win_hud);
+    set_win_mp_no_pause_menu(false);
+    set_win_mp_no_away_box(false);
+    g_mp_active.store(false, std::memory_order_relaxed);
+    s.menu_sound_resume_ticks = 0;
+    s.prev_esc_or_j = false;
+}
 
 void ensure_win_runtime_initialized() {
     std::call_once(g_win_runtime_init_once, []() {
         const CoopConfig cfg = load_game_config(resolve_win_path("brain-tumbler.ini"));
+        const bool asleep = starts_asleep();
         ensure_win_video_skip_hooks();
-        g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
-        g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
-        g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-        g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
-                                 std::memory_order_relaxed);
-        init_win_log_files(cfg.mode);
-        watch_for_crashes();
-        {
-            const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
-            const auto wr = find_work_resource_dir(base_dir);
-            const auto cstats = ensure_character_assets_cached(wr);
-            if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
-                write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
-                              std::to_string(cstats.meshes_written) + " meshes, " +
-                              std::to_string(cstats.textures_written) + " textures, " +
-                              std::to_string(cstats.anims_written) + " anims");
-            }
-        }
-
+        init_win_log_files(asleep ? std::string() : cfg.mode);
         write_win_log(std::string("[multiplayer] Win32 IAT hooks: d3d9=") +
                       (g_d3d9_iat_hooked.load() ? "1" : "0") +
                       ", bink=" + (g_real_bink_open ? "1" : "0") +
@@ -1162,42 +1213,12 @@ void ensure_win_runtime_initialized() {
         }
         s.adapter.initialize();
         s.last_frame = s.last_net_tick = std::chrono::steady_clock::now();
-
-        const auto tell = [](const std::string& line) {
-            write_win_log(line);
-            g_win_hud.push_message(line);
-        };
-        apply_session_config(s, cfg);
-        if (is_session_mode(cfg) || is_menu_mode(cfg)) {
-            std::filesystem::path mods_dir;
-            char env_buf[1024] = {};
-            const DWORD env_n = GetEnvironmentVariableA("BRAIN_TUMBLER_MODS_DIR", env_buf, sizeof(env_buf));
-            if (env_n > 0 && env_n < sizeof(env_buf)) {
-                mods_dir = env_buf;
-            } else if (!s.game_dir.empty()) {
-                mods_dir = s.game_dir / "brain_tumbler_mods";
-            }
-            load_session_mods(s, mods_dir, write_win_log);
-        }
-        s.brain_menu.set_settings_file(menu_settings_path());
-        s.brain_menu.set_hosting_file(hosting_path());
-        s.brain_menu.set_join_request_file(join_request_path());
-        s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
-        s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });
-        s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
-            g_skip_intro.store(picked.skip_intro, std::memory_order_relaxed);
-            g_keep_cutscenes.store(picked.keep_cutscenes, std::memory_order_relaxed);
-            g_show_story_intro.store(picked.show_story_intro && (picked.gamemode.empty() || picked.gamemode == "coop"),
-                                     std::memory_order_relaxed);
-            apply_session_config(s, picked);
-            return start_session(s, picked, write_win_log, tell);
-        });
-        if (is_session_mode(cfg)) {
-            start_session(s, cfg, write_win_log, tell);
-        } else if (is_menu_mode(cfg)) {
-            tell("[multiplayer] Walk to a door to host or join");
+        s.power.begin(!asleep);
+        if (asleep) {
+            pad_input().set_listening(false);
+            write_win_log("[multiplayer] Asleep until a script starts it");
         } else {
-            tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
+            start_win_multiplayer(s, cfg);
         }
         g_win_runtime_ready.store(true, std::memory_order_release);
         std::atexit([]() {
@@ -1211,10 +1232,6 @@ void ensure_win_runtime_initialized() {
         });
     });
 }
-
-void set_win_mp_no_pause_menu(bool enable);
-void set_win_mp_no_save(bool enable);
-void set_win_mp_no_away_box(bool enable);
 
 // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
 bool is_win_game_menu_open() {
@@ -1291,6 +1308,19 @@ void tick_win32_game_frame() {
     // Shorter than dt if the worker filled in. A round's clock stands still while the host's game draws nothing.
     const float tick_dt = std::chrono::duration<float>(now - s.last_net_tick).count();
     s.last_frame = s.last_net_tick = now;
+
+    s.power.tick(s.adapter, dt, is_win_game_menu_open, [&s] {
+        write_win_log("[multiplayer] Started from single player");
+        start_win_multiplayer(s, config_for_later_start(load_game_config(resolve_win_path("brain-tumbler.ini"))));
+    }, [&s] {
+        write_win_log("[multiplayer] Stopping, back to single player");
+        stop_win_multiplayer(s);
+    });
+    if (!s.power.on()) {
+        if (s.power.off()) g_autosave_guard.let_go();
+        set_win_mp_no_save(g_autosave_guard.kept());
+        return;
+    }
 
     if (!s.profile_loaded) {
         const std::string lvl = s.adapter.get_current_level_code();
@@ -1443,7 +1473,7 @@ void worker_loop() {
             run_win32_net_without_frames();
         }
         // Always pump the Win32 layered HUD overlay window on the thread that created its HWND.
-        g_win_hud.tick();
+        if (g_win_started.load(std::memory_order_acquire)) g_win_hud.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
@@ -1652,11 +1682,12 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         DisableThreadLibraryCalls(hModule);
         psycoop::g_self_module = hModule;
         // Only patch PE IAT under loader lock (no thread spawn / DLL load / std::call_once here).
-        // An installed proxy is shared with single-player and direct launches.
-        char requested[2] = {};
+        // An installed proxy is shared with single-player and direct launches. Asleep needs the hooks too: the game
+        // makes its input devices and its picture once.
+        char requested[8] = {};
+        const DWORD size = GetEnvironmentVariableA(psycoop::kMultiplayerVariable, requested, sizeof(requested));
         psycoop::multiplayer_requested =
-            GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", requested, sizeof(requested)) == 1 &&
-            requested[0] == '1';
+            size > 0 && size < sizeof(requested) && (!std::strcmp(requested, "1") || !std::strcmp(requested, "asleep"));
         if (psycoop::multiplayer_requested) {
             psycoop::install_main_exe_iat_hooks();
         }

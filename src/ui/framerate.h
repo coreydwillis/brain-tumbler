@@ -4,6 +4,7 @@
 // count with the same code as single player (psyframerate.h), so the number is the same in both.
 
 #include "../../brain-tumbler/native/shared/psyframerate.h"
+#include "core/multiplayer_switch.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -18,7 +19,7 @@ public:
     // Call once for each frame that's shown. The number to show, or 0 for none.
     int count_frame() { return count_frame(std::chrono::steady_clock::now()); }
     int count_frame(std::chrono::steady_clock::time_point now) {
-        if (!shown_) return 0;
+        if (!shown_ || starts_asleep()) return 0;   // asleep, single player shows it
         return psyfps_frame(&rate_, std::chrono::duration<double>(now.time_since_epoch()).count());
     }
 

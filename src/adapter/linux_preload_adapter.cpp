@@ -9,7 +9,7 @@
 #include "core/frame_stack.h"
 #include "core/log_names.h"
 #include "core/log_tag.h"
-#include "core/session_start.h"
+#include "core/multiplayer_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
@@ -330,7 +330,7 @@ static std::uint8_t real_joy_hat(void* joystick, int hat) {
 
 // Both sticks pressed in, which opens the quick menu. Buttons 9 and 10 on the Linux Xbox driver.
 static bool both_sticks_in(void* joystick) {
-    return real_joy_button(joystick, 9) && real_joy_button(joystick, 10);
+    return pad_input().listening() && real_joy_button(joystick, 9) && real_joy_button(joystick, 10);
 }
 // The press that completes the shortcut is hidden from the game, even though the menu isn't open yet.
 static bool hide_stick_event(const std::uint8_t* event) {   // SDL_JOYBUTTONDOWN: type, which, button, state
@@ -817,6 +817,20 @@ public:
         do_string(L, cmd);
     }
 
+    std::string ask_game(const char* script, const char* global) override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        do_string(L, script);
+        return read_global_string(L, global);
+    }
+
+    void restore_game_settings() override {
+        GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
+        std::uint8_t* prefs = app && preload_only_ != 0 ? reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs)(app) : nullptr;
+        if (prefs) prefs[0x10] = preload_only_;
+        preload_only_ = 0;
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -862,6 +876,7 @@ private:
                 auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
                 std::uint8_t* prefs = get_prefs(app);
                 if (prefs && prefs[0x10] != 0) {
+                    preload_only_ = prefs[0x10];
                     prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
                 }
             }
@@ -911,6 +926,7 @@ private:
         return result;
     }
 
+    mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool keep_cutscenes_ = true;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
@@ -926,7 +942,9 @@ struct LinuxRuntime {
     InGameOverlayController overlay;
     BrainMenu brain_menu;
     LuaModHost mods;
+    MultiplayerSwitch power;
     bool initialized = false;
+    bool assets_cached = false;
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
     bool was_native_menu_open = false;
@@ -1041,21 +1059,19 @@ static LinuxRuntime& linux_rt() {
     return *rt;
 }
 
-static void init_from_config() {
-    auto& s = linux_rt();
-    const CoopConfig cfg = load_game_config(resolve_linux_ini_path());
-    const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
-    g_mp_active.store(mp_active, std::memory_order_relaxed);
+static void set_linux_movie_rules(const CoopConfig& cfg) {
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
                              std::memory_order_relaxed);
-    if (mp_active && cfg.skip_intro && is_psychonauts_linux_exe() &&
-        linux_syms().resolved_from_elf && linux_syms().main_page_seen_logos != 0) {
-        *reinterpret_cast<volatile std::uint8_t*>(linux_syms().main_page_seen_logos) = 1;
-    }
-    init_linux_log_files(cfg.mode);
-    {
+}
+
+// On the first frame, and again each time the player goes back to multiplayer
+static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_linux_movie_rules(cfg);
+    if (!s.assets_cached) {
+        s.assets_cached = true;
         const auto exe = resolve_linux_exe_path();
         const auto wr = find_work_resource_dir(exe.empty() ? std::filesystem::path{} : exe.parent_path());
         const auto cstats = ensure_character_assets_cached(wr);
@@ -1066,43 +1082,46 @@ static void init_from_config() {
                         std::to_string(cstats.textures_written) + "t/" +
                         std::to_string(cstats.anims_written) + "a");
     }
+    std::filesystem::path mods_dir;
+    if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
+        mods_dir = env_mods;
+    } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+        mods_dir = std::filesystem::path(home) / ".local/share/brain-tumbler-multiplayer/mods";
+    }
+    start_multiplayer(s, cfg, mods_dir, write_linux_log,
+                      [](const std::string& line) {
+                          write_linux_log(line);
+                          g_hud().push_message(line);
+                      },
+                      set_linux_movie_rules);
+}
+
+static void stop_linux_multiplayer(LinuxRuntime& s) {
+    stop_multiplayer(s, g_hud());
+    set_linux_mp_no_pause_menu(false);
+    g_mp_active.store(false, std::memory_order_relaxed);
+    s.was_native_menu_open = false;
+    s.menu_sound_resume_ticks = 0;
+}
+
+static void init_from_config() {
+    auto& s = linux_rt();
+    const CoopConfig cfg = load_game_config(resolve_linux_ini_path());
+    const bool asleep = starts_asleep();
+    if (!asleep && (is_session_mode(cfg) || is_menu_mode(cfg)) && cfg.skip_intro && is_psychonauts_linux_exe() &&
+        linux_syms().resolved_from_elf && linux_syms().main_page_seen_logos != 0) {
+        *reinterpret_cast<volatile std::uint8_t*>(linux_syms().main_page_seen_logos) = 1;
+    }
+    init_linux_log_files(asleep ? std::string() : cfg.mode);
     s.adapter.initialize();
     s.last_frame = std::chrono::steady_clock::now();
     s.last_net_tick = s.last_frame;
-
-    const auto tell = [](const std::string& line) {
-        write_linux_log(line);
-        g_hud().push_message(line);
-    };
-    apply_session_config(s, cfg);
-    if (is_session_mode(cfg) || is_menu_mode(cfg)) {
-        std::filesystem::path mods_dir;
-        if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
-            mods_dir = env_mods;
-        } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
-            mods_dir = std::filesystem::path(home) / ".local/share/brain-tumbler-multiplayer/mods";
-        }
-        load_session_mods(s, mods_dir, write_linux_log);
-    }
-    s.brain_menu.set_settings_file(menu_settings_path());
-    s.brain_menu.set_hosting_file(hosting_path());
-    s.brain_menu.set_join_request_file(join_request_path());
-    s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
-    s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });
-    s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
-        g_skip_intro.store(picked.skip_intro, std::memory_order_relaxed);
-        g_keep_cutscenes.store(picked.keep_cutscenes, std::memory_order_relaxed);
-        g_show_story_intro.store(picked.show_story_intro && (picked.gamemode.empty() || picked.gamemode == "coop"),
-                                 std::memory_order_relaxed);
-        apply_session_config(s, picked);
-        return start_session(s, picked, write_linux_log, tell);
-    });
-    if (is_session_mode(cfg)) {
-        start_session(s, cfg, write_linux_log, tell);
-    } else if (is_menu_mode(cfg)) {
-        tell("[multiplayer] Walk to a door to host or join");
+    s.power.begin(!asleep);
+    if (asleep) {
+        pad_input().set_listening(false);
+        write_linux_log("[multiplayer] Asleep until a script starts it");
     } else {
-        tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
+        start_linux_multiplayer(s, cfg);
     }
 }
 
@@ -1173,6 +1192,21 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const float net_dt = psycoop::seconds_between(s.last_net_tick, now);
     s.last_frame = now;
     s.last_net_tick = now;
+
+    s.power.tick(s.adapter, dt, psycoop::is_linux_ingame_menu_open, [&s] {
+        psycoop::write_linux_log("[multiplayer] Started from single player");
+        psycoop::start_linux_multiplayer(s, psycoop::config_for_later_start(psycoop::load_game_config(psycoop::resolve_linux_ini_path())));
+    }, [&s] {
+        psycoop::write_linux_log("[multiplayer] Stopping, back to single player");
+        psycoop::stop_linux_multiplayer(s);
+    });
+    if (!s.power.on()) {
+        if (s.power.off()) psycoop::g_autosave_guard.let_go();
+        psycoop::set_linux_mp_no_save(psycoop::g_autosave_guard.kept());
+        lock.unlock();
+        if (real_swap) real_swap();
+        return;
+    }
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::log_tag().set(s.net.role());
@@ -1302,12 +1336,9 @@ static void psycoop_linux_on_load() {
         return;
     }
     const psycoop::CoopConfig cfg = psycoop::load_game_config(psycoop::resolve_linux_ini_path());
-    const bool mp_active = psycoop::is_session_mode(cfg) || psycoop::is_menu_mode(cfg);
+    const bool mp_active = !psycoop::starts_asleep() && (psycoop::is_session_mode(cfg) || psycoop::is_menu_mode(cfg));
     psycoop::g_mp_active.store(mp_active, std::memory_order_relaxed);
-    psycoop::g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
-    psycoop::g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-    psycoop::g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
-                                      std::memory_order_relaxed);
+    psycoop::set_linux_movie_rules(cfg);
     // Skip C++ EMainPage::RenderMenu() opening Double Fine logo (dflogo.bik) BEFORE main() runs.
     if (mp_active && cfg.skip_intro &&
         psycoop::linux_syms().resolved_from_elf && psycoop::linux_syms().main_page_seen_logos != 0) {

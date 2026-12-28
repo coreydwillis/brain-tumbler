@@ -34,6 +34,9 @@ public:
         }
     }
 
+    // Multiplayer has stopped, which ends in the start menu
+    void let_go() { kept_.store(false, std::memory_order_relaxed); }
+
     bool kept() const { return kept_.load(std::memory_order_relaxed); }
 
 private:

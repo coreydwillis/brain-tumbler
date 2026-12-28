@@ -341,6 +341,12 @@ public:
         run(cmd);
     }
 
+    std::string ask_game(const char* script, const char* global) override {
+        if (!find_lua()) return {};
+        run(script);
+        return text(global);
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         if (!find_lua()) return false;
         ensure_helpers();

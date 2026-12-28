@@ -1,7 +1,8 @@
 /* Loads the library that Recomp loads, runs it for a second and closes it, with a stand-in for the game that has no Lua.
  * scripts/build_recomp_library.sh runs it: test_recomp_library LIBRARY EMPTY_FOLDER, with
  * BRAIN_TUMBLER_MULTIPLAYER=1 and BRAIN_TUMBLER_MODE set to menu, or to client for a room. Without those it's
- * single player, with every option of the launcher's that this library handles. */
+ * single player, with every option of the launcher's that this library handles. With BRAIN_TUMBLER_MULTIPLAYER=asleep
+ * it's the same, and multiplayer waits. */
 #include "adapter/recomp_plugin.h"
 
 #include <dlfcn.h>
@@ -108,7 +109,14 @@ static int single_player(const RecompPlugin *plugin) {
     const float *corner = number(SPRITE + 0x24), *screen = number(SPRITE + 72 + 0x24);
     CHECK(near(corner[0], 12) && near(corner[1], 10) && near(corner[4], 62) && near(corner[5], 60), "the HUD is half as large");
     CHECK(near(screen[4], 640) && near(screen[5], 480), "a fade still covers the screen");
-    CHECK(!pictures && !plugin->keyboard && !plugin->hides_file, "nothing of multiplayer's is there");
+    const char *multiplayer = getenv("BRAIN_TUMBLER_MULTIPLAYER");
+    if (multiplayer && !strcmp(multiplayer, "asleep")) {
+        uint8_t down[256] = {0x80, 0x80};
+        plugin->keyboard(down);
+        CHECK(!pictures && down[0] && down[1] && !plugin->hides_file("DFLogo.bik"), "asleep, multiplayer does nothing");
+    } else {
+        CHECK(!pictures && !plugin->keyboard && !plugin->hides_file, "nothing of multiplayer's is there");
+    }
     /* The framerate, once there's an average to show, and only over the game's own pictures */
     for (int i = 0; i < 60; i++) {
         plugin->frame(i % 5 != 0);

@@ -81,11 +81,15 @@ public:
         for (const auto& h : held_) all |= h.load(std::memory_order_relaxed);
         return all;
     }
+    // Off in single player, where pressing both sticks in is the game's own business
+    void set_listening(bool on) { listening_.store(on, std::memory_order_relaxed); }
+    bool listening() const { return listening_.load(std::memory_order_relaxed); }
 
 private:
     std::array<std::atomic<std::uint32_t>, kPads> held_{};
     static constexpr std::uint32_t kCentered = 0x80008000u;
     std::array<std::atomic<std::uint32_t>, kPads> look_{kCentered, kCentered, kCentered, kCentered};
+    std::atomic<bool> listening_{true};
 };
 
 inline PadInput& pad_input() {
@@ -152,7 +156,7 @@ public:
     void apply(bool hide, std::uint32_t& packet, Gamepad& pad, bool look = false) {
         const std::uint16_t before = pad.buttons;
         pad.buttons = static_cast<std::uint16_t>(
-            buttons_.apply(hide, pad.buttons, (pad.buttons & 0x00C0) == 0x00C0 ? 0x00C0u : 0u));   // the quick menu's shortcut
+            buttons_.apply(hide, pad.buttons, pad_input().listening() && (pad.buttons & 0x00C0) == 0x00C0 ? 0x00C0u : 0u));   // the quick menu's shortcut
         if (hide) {
             pad.left_trigger = pad.right_trigger = 0;
             pad.lx = pad.ly = pad.rx = pad.ry = 0;
