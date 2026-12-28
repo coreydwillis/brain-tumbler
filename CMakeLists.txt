@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(brain-tumbler-multiplayer VERSION 1.14.0 LANGUAGES C CXX)
+project(brain-tumbler-multiplayer VERSION 1.15.0 LANGUAGES C CXX)
 
 # Shown on the brain, so players can see which version is running.
 # Brain Tumbler's version also has the build number in test builds. See scripts/label_build.py.
@@ -258,7 +258,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_test(NAME test_party_modes COMMAND test_party_modes)
 
     add_executable(test_joining tests/test_joining.cpp)
-    target_link_libraries(test_joining PRIVATE brain_tumbler_core)
+    target_link_libraries(test_joining PRIVATE brain_tumbler_core psynet_crypto)
     add_test(NAME test_joining COMMAND test_joining)
 
     add_executable(test_game_rules tests/test_game_rules.cpp)
