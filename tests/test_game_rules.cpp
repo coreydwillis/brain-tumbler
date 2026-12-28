@@ -168,7 +168,7 @@ void test_guest_reads_the_rules() {
     // Both see the same pop-up, which leaves the player and the keys alone
     for (Player* p : {&room.host, &room.guest}) {
         REQUIRE(p->popup() && p->menu.title == "RULES: King of the Mind");
-        REQUIRE(p->menu.items.front() == "Stand in the golden beacon to score.");
+        REQUIRE(p->menu.items.front() == "Stand inside the gold ring to score.");
         REQUIRE(p->value("Beacon Moves Every") == "60s" && p->value("Round Length") == "4:00" && p->value("Target Score") == "150");
         REQUIRE(!p->overlay.locks_controls() && !p->overlay.hides_game_keys() && p->menu.selected_index == -1);
         for (const auto& row : p->menu.items) REQUIRE(row.size() <= kPopupWidth + 2);

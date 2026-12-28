@@ -67,7 +67,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 
 ### 4. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
-- Hold the beacon on your own (`<= 2.8m`) to score **+10 pts/s**. While players from different sides share it, nobody scores.
+- A gold ring on the ground shows how far the beacon reaches. It glows slowly while the spot is free, stays lit while someone holds it (red or blue with teams), and blinks white while rivals share it.
+- Hold the beacon on your own, inside the ring (`<= 2.8m`), to score **+10 pts/s**. While players from different sides share it, nobody scores.
 - **Shove them out:** punches, slams and PSI powers push other players without hurting them. The host's own PvP setting comes back after the round.
 - Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 

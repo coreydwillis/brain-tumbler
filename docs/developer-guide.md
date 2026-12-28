@@ -103,7 +103,7 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
 | `Places` | A place for each player after a scene, a level change or a warp |
 | `Aside` | Showing others beside each other on the brain and during a scene. Only the drawn model moves, so use a player's real position for anything else |
-| `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
+| `Lava`, `Ring`, `Exits`, `Ghost` | The lava's surface, the ring around the King of the Mind spot, keeping players on the round's map, and players who are out |
 | `Fx` | Starting, keeping and ending effects on other players |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
 

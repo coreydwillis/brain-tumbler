@@ -2004,6 +2004,7 @@ struct GameModeFxState {
     std::int64_t last_local_wins = 0;
     std::int64_t last_local_checkpoint = 0;
     std::int64_t last_koth_zone = -1;
+    std::int64_t last_koth_ring = -1;
     std::int64_t last_crown_holder = -1;
     std::string last_goals;                // the objective markers that are up
     std::int64_t last_sight_id = -1;
@@ -2289,6 +2290,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::int64_t wins = read_sync_int(me_pst, "wins");
     const std::int64_t checkpoint = read_sync_int(me_pst, "checkpoint");
     const std::int64_t koth_zone = read_sync_int(gst, "kothZoneIdx", -1);
+    const std::int64_t koth_ring = read_sync_int(gst, "kothRing", 0);
     const std::int64_t crown_holder = read_sync_int(gst, "crownHolderIdx", -1);
 
     // 1. Freeze Seeker during Hide & Seek Hiding phase, racers at the start line, Frozen Runners in Freeze Tag, Spectate, or Chat/Menu open
@@ -2637,14 +2639,15 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.active_beacon_slot == 91) {
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
         }
-        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || koth_zone != fx.last_koth_zone) {
-            char lua_buf[256];
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || koth_zone != fx.last_koth_zone || koth_ring != fx.last_koth_ring) {
+            const double x = read_sync_double(gst, "kothX"), y = read_sync_double(gst, "kothY"), z = read_sync_double(gst, "kothZ");
+            char lua_buf[384];
             std::snprintf(lua_buf, sizeof(lua_buf),
-                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'KING BEACON') end",
-                          read_sync_double(gst, "kothX"),
-                          read_sync_double(gst, "kothY"),
-                          read_sync_double(gst, "kothZ"));
+                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'KING BEACON') end "
+                          "if __psycoop_show_ring then __psycoop_show_ring(%.2f, %.2f, %.2f, %.2f, %d) end",
+                          x, y, z, x, y, z, read_sync_double(gst, "kothRadius"), static_cast<int>(koth_ring));
             adapter.execute_game_lua(lua_buf);
+            fx.last_koth_ring = koth_ring;
             fx.objective_beacon_active = true;
             fx.active_beacon_slot = 90;
         }
@@ -4208,6 +4211,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 
     function __psycoop_hide_ping(id)
         __psycoop_ping_ticks[id] = 0
+        if id == 90 and __psycoop_hide_ring then __psycoop_hide_ring() end
         local ent = __psycoop_ping_ents[id]
         if ent then __psycoop_set_ent_visible(ent, 0) end
     end
@@ -4272,6 +4276,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
+        if __psycoop_tick_ring then __psycoop_tick_ring() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_talk then __psycoop_tick_talk() end
@@ -5954,6 +5959,9 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_ping_ticks = {}
             __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
+            __psycoop_ring_ents = {}
+            __psycoop_ring = nil
+            __psycoop_ring_tries = 0
             __psycoop_trail = {}
             __psycoop_ghost_state = 0
             __psycoop_ghost_want = 0
@@ -9256,6 +9264,138 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     end
 )lua";
 
+// The gold ring on the ground around the King of the Mind spot, as big as the area that scores
+constexpr const char* kSharedLuaHelperChunkRing = R"lua(
+    if __psycoop_ring_ents == nil then __psycoop_ring_ents = {} end
+    if __psycoop_ring_tries == nil then __psycoop_ring_tries = 0 end
+    __psycoop_ring = nil
+
+    -- state: 0 free, 1 held, 2 shared by rivals, 3 held by red, 4 held by blue
+    function __psycoop_show_ring(x, y, z, r, state)
+        if not (r > 40 and r < 5000) then return end
+        local ring = __psycoop_ring
+        if not ring or ring.x ~= x or ring.y ~= y or ring.z ~= z or ring.r ~= r then
+            ring = {x = x, y = y, z = z, r = r, paint = -1}
+            __psycoop_ring = ring
+            __psycoop_ring_placed = {}
+        end
+        if ring.state ~= state then ring.paint = -1 end
+        ring.state = state
+        ring.ttl = 240
+    end
+
+    function __psycoop_hide_ring()
+        if not __psycoop_ring then return end
+        __psycoop_ring = nil
+        local i, ent = next(__psycoop_ring_ents, nil)
+        while i ~= nil do
+            if not IsDead or IsDead(ent) ~= 1 then __psycoop_set_ent_visible(ent, 0) end
+            i, ent = next(__psycoop_ring_ents, i)
+        end
+    end
+
+    -- One flat gold piece, 48 cm along the ring, 16 cm wide and 6 cm thick
+    function __psycoop_make_ring_piece(i)
+        local ent = __psycoop_spawn_fx_prop('PsyCoopRing_' .. i, 'characters/thoughtbubble.plb')
+        if not ent then return nil end
+        if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+        local ex, ey, ez
+        if GetBoundingBox then
+            local cx, cy, cz
+            cx, cy, cz, ex, ey, ez = GetBoundingBox(ent)
+        end
+        if not ex or ex < 5 or ex > 500 then ex = 60 end
+        if not ey or ey < 5 or ey > 500 then ey = 60 end
+        if not ez or ez < 5 or ez > 500 then ez = 60 end
+        SetScale(ent, 24 / ex, 3 / ey, 8 / ez)
+        return ent
+    end
+
+    -- The floor under a piece, starting near the height of the one before it, so that the ring follows a
+    -- slope or a step and doesn't jump to a roof. nil over a hole, or where nobody would score.
+    function __psycoop_ring_floor(x, z, near)
+        local y = __psycoop_ring.y
+        local hit, hx, hy = CheckForCollision(x, near + 90, z, x, near - 200, z, 8, 0, Global.player)
+        if hit ~= 1 or not hy then
+            hit, hx, hy = CheckForCollision(x, y + 380, z, x, y - 400, z, 8, 0, Global.player)
+        end
+        if hit ~= 1 or not hy or hy > y + 400 or hy < y - 400 then return nil end
+        return hy
+    end
+
+    function __psycoop_tick_ring()
+        local ring = __psycoop_ring
+        if not ring then return end
+        ring.ttl = __psycoop_countdown(ring.ttl)
+        if ring.ttl <= 0 then
+            __psycoop_hide_ring()
+            return
+        end
+        if not SetScale or not SetPosition or not CheckForCollision or not sin or not cos then return end
+        if not Global or not Global.player or (__psycoop_level_age or 0) < 30 then return end
+        local count = 32
+        local i = 1
+        local made = 0
+        local near = ring.y
+        while i <= count do
+            local ent = __psycoop_ring_ents[i]
+            if ent and IsDead and IsDead(ent) == 1 then
+                ent = nil
+                __psycoop_ring_ents[i] = nil
+                __psycoop_ring_placed[i] = nil
+            end
+            -- A few at a time, so making them doesn't hold up a frame
+            if not ent and made < 4 and __psycoop_ring_tries < 96 then
+                made = made + 1
+                __psycoop_ring_tries = __psycoop_ring_tries + 1
+                ent = __psycoop_make_ring_piece(i)
+                __psycoop_ring_ents[i] = ent
+                ring.paint = -1
+            end
+            local at = __psycoop_ring_placed[i]
+            if ent and not at then
+                -- The outer edge is where the scoring area ends
+                local turn = 360 * (i - 1) / count
+                local x = ring.x + sin(turn) * (ring.r - 8)
+                local z = ring.z + cos(turn) * (ring.r - 8)
+                local y = __psycoop_ring_floor(x, z, near)
+                at = {y = y or near, on = y and 1 or 0}
+                __psycoop_ring_placed[i] = at
+                SetPosition(ent, x, at.y + 4, z)
+                if SetOrientation then SetOrientation(ent, 0, turn, 0) end
+                __psycoop_set_ent_visible(ent, at.on)
+            end
+            if at then near = at.y end
+            i = i + 1
+        end
+        -- Free: gold that glows slowly. Held: steady, in the team's color with teams. Shared: blinks white.
+        local now = __psycoop_fx_now()
+        local step = ring.state == 2 and floor(now * 4) or floor(now * 8)
+        if step == ring.paint then return end
+        ring.paint = step
+        local red, green, blue, alpha = 1.0, 0.75, 0.1, 0.95
+        if ring.state == 0 then
+            alpha = 0.65 + 0.25 * sin(now * 180)
+        elseif ring.state == 2 then
+            if step - floor(step / 2) * 2 == 1 then green, blue = 1.0, 1.0 end
+        elseif ring.state == 3 then
+            red, green, blue = 1.0, 0.15, 0.1
+        elseif ring.state == 4 then
+            red, green, blue = 0.15, 0.4, 1.0
+        end
+        i = 1
+        while i <= count do
+            local ent = __psycoop_ring_ents[i]
+            local at = __psycoop_ring_placed[i]
+            if ent and at and at.on == 1 then
+                if SetEntityColor then SetEntityColor(ent, red, green, blue) end
+                if SetEntityAlpha then SetEntityAlpha(ent, alpha, 0) end
+            end
+            i = i + 1
+        end
+    end
+)lua";
+
 // Keeps players on the round's map. A script that leaves a map has often faded the screen and taken the
 // controls away by the time it asks for the next one, so ignoring it could leave the player stuck. It
 // gets the round's map instead, and the player goes back to where they were before the exit.
@@ -10284,6 +10424,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk4a,
     kSharedLuaHelperChunkMenu,
     kSharedLuaHelperChunkLava,
+    kSharedLuaHelperChunkRing,
     kSharedLuaHelperChunkExits,
     kSharedLuaHelperChunkGhost,
     kSharedLuaHelperChunk4b,
