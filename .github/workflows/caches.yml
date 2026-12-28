@@ -5,7 +5,8 @@ name: Caches
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'CMakeLists.txt', '.github/actions/ccache/**', '.github/workflows/caches.yml']
+    paths: ['src/**', 'tests/**', 'CMakeLists.txt', '.github/actions/ccache/**', '.github/workflows/caches.yml',
+            'brain-tumbler/native/**', 'brain-tumbler/packaging/**', 'brain-tumbler/scripts/ci_flatpak_build.sh']
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,11 @@ jobs:
             os: macos-15
             build: build-macos
             options: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          # The same folder and options as the Windows job in launcher.yml
+          - name: windows
+            os: windows-latest
+            build: build-win32
+            options: -A Win32
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/ccache
@@ -47,9 +53,46 @@ jobs:
       - name: Compile
         run: |
           cmake -S "$PWD" -B "$PWD/${{ matrix.build }}" -DCMAKE_BUILD_TYPE=Release ${{ matrix.options }}
-          cmake --build "$PWD/${{ matrix.build }}" --parallel
+          cmake --build "$PWD/${{ matrix.build }}" --config Release --parallel
           ccache --show-stats
       - uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-${{ matrix.name }}-${{ github.sha }}
+
+  flatpak:
+    name: Compile the Flatpak
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/builder/ccache
+          key: ccache-flatpak-${{ github.sha }}
+          restore-keys: ccache-flatpak-
+      - run: bash scripts/ci_flatpak_build.sh
+        working-directory: brain-tumbler
+      - uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/builder/ccache
+          key: ccache-flatpak-${{ github.sha }}
+
+  # GitHub keeps 10 GB of caches for the repository. Only the newest compiler cache of each kind is any use.
+  tidy:
+    name: Delete old compiler caches
+    needs: [compile, flatpak]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for name in linux64 linux32 macos windows flatpak; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=ccache-$name-&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" \
+              --jq '.actions_caches[1:][].id' |
+              while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" --silent || true; done
+          done

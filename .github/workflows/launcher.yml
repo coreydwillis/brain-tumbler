@@ -35,6 +35,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Reuse what main compiled
+        uses: ./.github/actions/ccache
+        with:
+          name: windows
       - name: Give this build its own version
         run: python ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Run shared core tests
@@ -317,17 +321,20 @@ jobs:
   flatpak-builder:
     if: inputs.flatpak
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+      - name: Reuse what main compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/builder/ccache
+          key: ccache-flatpak-${{ github.sha }}
+          restore-keys: ccache-flatpak-
       - name: Give this build its own version
         run: python3 ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Build from the Flatpak manifest
         run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder ostree xdg-desktop-portal dbus-x11
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.brain-tumbler.json
+          bash scripts/ci_flatpak_build.sh
           flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_${BRAIN_TUMBLER_VERSION}_Linux.flatpak" io.github.coreydwillis.brain-tumbler stable
           flatpak run --user io.github.coreydwillis.brain-tumbler --help
           flatpak run --user --command=brain-tumbler-multiplayer io.github.coreydwillis.brain-tumbler --help

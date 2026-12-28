@@ -216,11 +216,9 @@ jobs:
             gh release upload "$TAG_NAME" artifacts/* --clobber
           else
             # Every release waits as a pre-release until Corey makes it official.
-            # Corey asked for 2.1.7 to go out official. Remove this once it's published.
-            if [ "$TAG_NAME" = v2.1.7 ]; then kind=--latest; else kind=--prerelease; fi
             gh release create "$TAG_NAME" artifacts/* \
               --title "Brain Tumbler $TAG_NAME" \
-              "$kind" \
+              --prerelease \
               --notes-file .github/release-notes.md
           fi
 

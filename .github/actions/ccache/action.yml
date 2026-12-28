@@ -5,7 +5,7 @@ description: Lets CMake reuse C and C++ files that main already compiled, so cal
 # only read, and release.yml doesn't use this at all.
 inputs:
   name:
-    description: linux64, linux32 or macos
+    description: linux64, linux32, macos or windows
     required: true
 runs:
   using: composite
@@ -16,6 +16,7 @@ runs:
         key: ccache-${{ inputs.name }}-${{ github.sha }}
         restore-keys: ccache-${{ inputs.name }}-
     - name: Install ccache
+      if: runner.os != 'Windows'
       shell: bash
       run: |
         if [ "$RUNNER_OS" = macOS ]; then brew install ccache; else sudo apt-get update && sudo apt-get install -y ccache; fi
@@ -25,4 +26,27 @@ runs:
           echo "CCACHE_COMPILERCHECK=content"
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"
+    - name: Install ccache for Visual Studio
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -sSfL -o ccache.zip https://github.com/ccache/ccache/releases/download/v4.11.3/ccache-4.11.3-windows-x86_64.zip
+        echo "bfd031cad091b7db7e68c3303be542b0f7fee7a3e716d76ec6f7e6c7ef4b3526  ccache.zip" | sha256sum -c -
+        unzip -q -o ccache.zip
+        # Visual Studio runs a file named cl.exe, so ccache takes that name and finds the real compiler itself
+        mkdir -p ccache-cl
+        cp ccache-4.11.3-windows-x86_64/ccache.exe ccache-cl/cl.exe
+        tools=$(cygpath -m "$RUNNER_TEMP/ccache-cl")
+        cat > ccache-msvc.cmake <<END
+        set(CMAKE_VS_GLOBALS "CLToolExe=cl.exe" "CLToolPath=$tools" "TrackFileAccess=false" "UseMultiToolTask=true" "DebugInformationFormat=OldStyle")
+        # ccache can't store a file whose debug information goes to a separate .pdb
+        set(BRAIN_TUMBLER_DEBUG_FLAG /Z7)
+        END
+        {
+          echo "CCACHE_DIR=$(cygpath -m "$RUNNER_TEMP/ccache")"
+          echo "CCACHE_MAXSIZE=400M"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CMAKE_TOOLCHAIN_FILE=$(cygpath -m "$RUNNER_TEMP/ccache-msvc.cmake")"
         } >> "$GITHUB_ENV"
