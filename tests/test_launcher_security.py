@@ -835,6 +835,7 @@ class LauncherSecurityTests(unittest.TestCase):
         used = [(cue.partition("@")[0], cue.partition("@")[2]) for cue in shared]
         for name, (bank, slots) in rows.items():
             self.assertEqual(len(slots), 8, name)
+            self.assertTrue(all(slots), f"{name} would say someone's line for an emote")
             used += [(cue, bank) for cue in slots if cue]
         for cue, bank in used:
             # The files that say which sounds exist don't always share a name with the bank they play from

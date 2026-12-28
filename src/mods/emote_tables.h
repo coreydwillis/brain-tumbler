@@ -24,7 +24,7 @@ struct EmoteCueRow {
 struct EmoteSoundRow {
     std::string_view character;    // Short name in character_registry.h
     std::string_view bank;         // Banks holding the cues, separated by |, or "" when always loaded
-    std::string_view slots[8];     // "" = the shared sound for that emote
+    std::string_view slots[8];     // All eight, so nothing falls through to a line
 };
 
 inline constexpr EmoteAnimRow kEmoteAnimRows[] = {
@@ -182,7 +182,7 @@ inline constexpr EmoteSoundRow kEmoteSoundRows[] = {
     {"rabbit", "nifx", {"BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop"}},
     {"seagull", "cafx", {"SeagullIdle", "SeagullIdle", "SeagullWingFlap", "SeagullIdle", "SeagullIdle", "SeagullIdle", "SeagullWingFlap", "SeagullWingFlap"}},
     {"crow", "asfx", {"CrowAngry", "CrowsFlyaway", "CrowsFlyaway", "CrowAngry", "CrowAngry", "CrowAngry", "CrowsFlyaway", "CrowsFlyaway"}},
-    {"demonbunny", "mcfx", {"DemonBunnySpawn", "", "DemonBunnyTK", "DemonBunnyAttack", "", "", "", ""}},
+    {"demonbunny", "mcfx", {"DemonBunnySpawn", "DemonBunnyTK", "DemonBunnyTK", "DemonBunnyAttack", "DemonBunnySpawn", "DemonBunnyConfusion", "DemonBunnySpawn", "DemonBunnyTK"}},
 };
 
 // What anyone else plays for an emote they have no line for
