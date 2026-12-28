@@ -750,6 +750,10 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.title = "THE HOST LEFT";
             panel.subtitle = "JOINING " + next + ", WHO'S HOSTING NOW (" + std::to_string(secs) + "s LEFT)";
             panel.center_alert = "JOINING " + next + " (" + std::to_string(secs) + "s)";
+        } else if (net.has_no_network()) {
+            panel.title = "NO NETWORK CONNECTION";
+            panel.subtitle = "REJOINING WHEN THIS COMPUTER IS BACK ON THE NETWORK";
+            panel.center_alert = "NO NETWORK CONNECTION - WAITING FOR IT";
         } else {
             panel.title = "HOST CONNECTION LOST";
             panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s LEFT)";
