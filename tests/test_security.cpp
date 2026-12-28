@@ -1044,6 +1044,22 @@ int main() {
             PSY_CHECK(all.size() == 4 && CoopSaveStore::slot_name(all[3].slot) == "Extra Slot 1" && all[3].psi_rank == 9);
             PSY_CHECK(CoopSaveStore::empty_or_extra_slot(save_tmp) == "extra2" && put("extra2", 9, 1) && put("extra3", 9, 1));
             PSY_CHECK(CoopSaveStore::empty_or_extra_slot(save_tmp).empty());
+
+            // Which story it is stays with the save and its copies. Anything that isn't an ID is left out.
+            const std::string id = CoopSaveStore::new_story_id();
+            CoopSaveData known{};
+            known.slot_id = "slot2";
+            known.story_id = id;
+            known.session = "../../etc/passwd";
+            known.with = "Li|li\nstory=0000000000000000";
+            known.saved_at_epoch = 5000;
+            PSY_CHECK(CoopSaveStore::is_story_id(id) && id != CoopSaveStore::new_story_id() && CoopSaveStore::save(save_tmp, known));
+            CoopSaveData read{};
+            PSY_CHECK(CoopSaveStore::load(save_tmp, "slot2", read) && read.story_id == id && read.session.empty() &&
+                      read.with.find_first_of("|\n") == std::string::npos);
+            PSY_CHECK(CoopSaveStore::story_with_id(save_tmp, id).slot == "slot2" && CoopSaveStore::story_with_id(save_tmp, "").slot.empty() &&
+                      CoopSaveStore::story_with_id(save_tmp, CoopSaveStore::new_story_id()).slot.empty());
+            PSY_CHECK(put("slot2", 6, 6000) && CoopSaveStore::story_with_id(save_tmp, id).slot.empty());
         }
         std::filesystem::remove_all(save_tmp, ec);
 

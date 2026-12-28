@@ -251,9 +251,17 @@ public:
                 loaded_from_save_ = false;
             }
         }
+        const bool other_mode = gamemode_ != (gamemode.empty() ? "coop" : gamemode);
         gamemode_ = gamemode.empty() ? "coop" : gamemode;
         if (role_ == NetworkRole::Host) {
             session_.global_sync_table().set("gamemode", gamemode_);
+            if (other_mode) {
+                // What a party mode unlocks isn't part of the story, so guests stop keeping it before that arrives
+                story_id_.clear();
+                if (gamemode_ == "coop") start_new_story();
+                share_story_id();
+                flush_dirty_sync_tables();
+            }
         }
     }
     void configure_world_entry(bool skip_intro,
@@ -344,6 +352,12 @@ public:
     bool story_has_slot() const {
         return !coop_save_slot_.empty() && last_story_save_ != StorySave::SlotTaken && last_story_save_ != StorySave::Failed;
     }
+    // A guest can keep a copy of the story, or bring their own older save of it up to date
+    bool can_keep_story() const;
+    bool keeping_story() const { return !kept_id_.empty() && kept_id_ == host_story().id; }
+    const CoopStory& my_copy() const { return my_copy_; }   // what this computer has of the story. No slot when it has nothing
+    std::string story_level_now() const;                    // where the group is
+    void toggle_keep_story(EngineAdapter& adapter);
     std::int64_t story_saved_at() const { return story_saved_at_; } // seconds since 1970, or 0 when it hasn't been saved
     bool hub_warp_portal() const { return hub_warp_portal_; }
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
@@ -489,6 +503,7 @@ private:
     void send_sync_snapshot_to_peer(std::uint8_t target_index);
     void send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code);
     void send_world_events_to_peer(std::uint8_t target_index);
+    void send_collected_to_peer(std::uint8_t target_index);
     static std::string world_event_dedup_key(const WorldEvent& ev);
     static bool sanitize_world_event(WorldEvent& ev);
     bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
@@ -512,6 +527,25 @@ private:
     bool wait_for_network(EngineAdapter& adapter, float dt);
     void keep_story_after_takeover(EngineAdapter& adapter);
     void keep_story_copy();
+    std::filesystem::path saves_dir() const { return coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_; }
+    // The host shares which story this is, the room it's played in, and when it was saved before that
+    struct SharedStory { std::string id, session; std::int64_t base = 0; };
+    SharedStory host_story() const;
+    void start_new_story();
+    void share_story_id();
+    void fill_story(CoopSaveData& data) const;
+    bool write_kept_story();
+    void tick_kept_story(EngineAdapter& adapter);
+    void tick_newer_copies(EngineAdapter& adapter);
+    bool copy_is_newer() const;
+    std::string story_id_, story_session_, story_with_;
+    std::int64_t story_base_ = 0;
+    std::string kept_id_;             // the story this guest keeps a copy of, until they leave
+    CoopStory my_copy_;
+    std::string copy_checked_;        // the shared story that my_copy_ was looked up for
+    bool kept_story_whole_ = false;   // everything from the host has arrived
+    bool replace_asked_ = false;
+    std::array<std::string, kMaxPlayers> told_copy_{};
     bool alone() const;
     void adopt_host_rules();
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);

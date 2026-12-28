@@ -220,7 +220,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
 | `test_purse` | The [shared purse](networking.md#the-shared-purse): finding and spending at the same moment, new levels, dropping out, a new host and resuming a story |
-| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, and where the story is saved |
+| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, where the story is saved, and the copies that guests keep |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
