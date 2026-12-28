@@ -791,6 +791,38 @@
           "museum_doors"
         ]
       ]
+    },
+    "problem report": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "Make a Problem Report"
+        ],
+        [
+          "brain_tumbler/core/problem_report.py",
+          "problem-report.json"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Make a Problem Report"
+        ],
+        [
+          "platforms/macos/build.sh",
+          "problem-report.json"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Make a Problem Report"
+        ],
+        [
+          "platforms/windows/build.ps1",
+          "problem-report.json"
+        ]
+      ]
     }
   }
 }

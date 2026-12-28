@@ -208,6 +208,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_sync_table PRIVATE brain_tumbler_core)
     add_test(NAME test_sync_table COMMAND test_sync_table)
 
+    add_executable(test_log_names tests/test_log_names.cpp)
+    target_link_libraries(test_log_names PRIVATE brain_tumbler_core)
+    add_test(NAME test_log_names COMMAND test_log_names)
+
     add_executable(test_triangle_recorder tests/test_triangle_recorder.cpp)
     target_link_libraries(test_triangle_recorder PRIVATE brain_tumbler_core)
     add_test(NAME test_triangle_recorder COMMAND test_triangle_recorder)
@@ -260,6 +264,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_game_rules tests/test_game_rules.cpp)
     target_link_libraries(test_game_rules PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_game_rules COMMAND test_game_rules)
+
+    add_executable(test_purse tests/test_purse.cpp)
+    target_link_libraries(test_purse PRIVATE brain_tumbler_core)
+    add_test(NAME test_purse COMMAND test_purse)
 
     add_executable(test_host_migration tests/test_host_migration.cpp)
     target_link_libraries(test_host_migration PRIVATE brain_tumbler_core psynet::relay)
@@ -323,6 +331,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     # The network fixtures use assert for both setup and verification.
     # Keep them active on test targets only, without leaking into production targets.
     set(BRAIN_TUMBLER_TEST_TARGETS
+        test_log_names
         test_sync_table
         test_net_protocol
         test_loopback_session

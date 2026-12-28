@@ -18,7 +18,7 @@ $refs = @("System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows
 $source = @(Get-ChildItem (Join-Path $root "platforms/windows/common/*.cs"),
     (Join-Path $root "platforms/windows/launcher/*.cs") | ForEach-Object FullName)
 $exe = Join-Path $OutputDirectory "LauncherTest.exe"
-& $csc /nologo /target:winexe /langversion:7.3 /warnaserror+ "/out:$exe" "/resource:$root/brain_tumbler/core/hosting-options.json,hosting-options.json" @refs @source $versionFile
+& $csc /nologo /target:winexe /langversion:7.3 /warnaserror+ "/out:$exe" "/resource:$root/brain_tumbler/core/hosting-options.json,hosting-options.json" "/resource:$root/brain_tumbler/core/problem-report.json,problem-report.json" @refs @source $versionFile
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
 # Every page, at each display scale that Windows offers: does the navigation work, and does all text fit?
 $problems = Join-Path $OutputDirectory "problems.txt"
@@ -37,6 +37,9 @@ foreach ($view in @($captures, "1"), @((Join-Path $captures "150-percent"), "1.5
 }
 # The front page's player count, from a stand-in for the PsyNet server with 3 and 2 players in its games
 $assembly = [Reflection.Assembly]::LoadFrom($exe)
+# A problem report made on this computer has this computer's Windows and none of its user's name
+$made = $assembly.GetType("BrainTumbler.ProblemReport").GetMethod("Make").Invoke($null, [object[]]@($OutputDirectory))
+if ($made -notmatch "(?m)^System: Windows .*build \d+" -or $made -match "Couldn't be read" -or $made.Contains($env:USERPROFILE)) { throw "Wrong problem report:`n$made" }
 $online = $assembly.GetType("BrainTumbler.OnlinePlayers")
 $count = $online.GetMethod("Count", [Reflection.BindingFlags]"NonPublic,Static")
 $server = Start-Process python -ArgumentList "`"$(Join-Path $root "tests/fake_psynet.py")`"", "27790", "3", "2" -PassThru -NoNewWindow
