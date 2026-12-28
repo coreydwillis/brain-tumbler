@@ -541,12 +541,12 @@ function PsyMuseumAddMenuDoor()
   if menu.PsyMuseumHasDoor or not Global.player or not menu.bDiableTriggers or not menu.DoorClosedIdleAnim then
     return
   end
-  menu.PsyMuseumHasDoor = 1
   local door = SpawnScript("Global.Props.Geometry", "PsyMuseumMenuDoor",
     "self.meshName='Levels/Menu/Props/Door1.plb' self.idleAnimation='Anims/MenuBrain/Door1ClosedIdle.jan'", 1)
   if not door then
     return
   end
+  menu.PsyMuseumHasDoor = 1
   SetPhysicsFlag(door, PHYSICS_COLLIDEE, 0)
   door:setOrientation(0, 0, PsyMuseumDoorTurn)
   -- A little off the brain, which would show through the open door
