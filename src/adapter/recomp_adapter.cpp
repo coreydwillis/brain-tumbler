@@ -60,9 +60,10 @@ std::string g_role = "standby";
 std::filesystem::path save_file(const char* name) { return std::filesystem::path(g_host->save_folder) / name; }
 
 void write_log(const std::string& line) {
-    g_host->log(line.c_str());
+    const std::string clean = log_names().clean(line);
+    g_host->log(clean.c_str());   // Recomp may keep its own log
     std::ofstream out(save_file("brain-tumbler.log"), std::ios::app);
-    if (out.is_open()) out << log_tag().text(g_role, std::time(nullptr)) << log_names().clean(line) << "\n";
+    if (out.is_open()) out << log_tag().text(g_role, std::time(nullptr)) << clean << "\n";
 }
 
 float seconds_between(Clock::time_point from, Clock::time_point to) { return std::chrono::duration<float>(to - from).count(); }

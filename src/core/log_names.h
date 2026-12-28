@@ -34,6 +34,7 @@ public:
     std::string clean(const std::string& line) const {
         static constexpr std::string_view kOurs = "[multiplayer] ";
         const std::lock_guard<std::mutex> lock(mutex_);
+        if (full_) return "(left out, because there were too many names)";
         if (line.compare(0, kOurs.size(), kOurs) == 0) return std::string(kOurs) + replace(line.substr(kOurs.size()));
         // Chat, and what a server's admin types
         if (line.compare(0, 9, "[Whisper ") == 0) return "[Whisper] (left out)";
@@ -68,7 +69,11 @@ private:
     }
 
     void add(const std::string& text, std::string shown) {
-        if (words_.size() >= kMost) words_.erase(words_.begin());
+        // Forgetting one could let it into the log later, so nothing more is written instead
+        if (words_.size() >= kMost) {
+            full_ = true;
+            return;
+        }
         words_.push_back({text, std::move(shown)});
     }
 
@@ -98,10 +103,11 @@ private:
                !(end < line.size() && in_word(line[end]) && in_word(text.back()));
     }
 
-    static constexpr std::size_t kMost = 512;
+    static constexpr std::size_t kMost = 4096;
     mutable std::mutex mutex_;
     std::vector<Word> words_;
     int players_ = 0;
+    bool full_ = false;
 };
 
 inline LogNames& log_names() {
