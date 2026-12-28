@@ -269,6 +269,21 @@ void test_next_host() {
     REQUIRE(net.join(bobby, "MOVES", "Newer Name") == kBanned);
 }
 
+// The room keeps its key with a new host, so IDs stay the same also when nobody was banned before
+void test_next_host_without_bans() {
+    Online net;
+    Player host("host"), lili("lili"), dogen("dogen");
+    host.net.configure_host_migration(true);
+    net.host(host, "CLEAN");
+    REQUIRE(net.join(lili, "CLEAN", "Lili").empty());
+    REQUIRE(net.join(dogen, "CLEAN", "Dogen").empty());
+    net.run(40);
+    const std::string dogens_id = host.net.player_id(2);
+    host.net.leave_multiplayer(host.game);
+    REQUIRE(net.until([&] { return lili.net.role() == NetworkRole::Host && dogen.net.is_connected(); }));
+    REQUIRE(lili.net.ban_count() == 0 && lili.net.player_id(1) == dogens_id);
+}
+
 // A key file that was damaged is replaced, and one that can't be made doesn't keep anyone from playing
 void test_key_file() {
     std::ofstream(folder() / "damaged.key") << "not a key\n";
@@ -292,6 +307,7 @@ int main() {
     test_new_name();
     test_server_restart();
     test_next_host();
+    test_next_host_without_bans();
     test_key_file();
     std::filesystem::remove_all(folder());
     std::puts("bans ok");

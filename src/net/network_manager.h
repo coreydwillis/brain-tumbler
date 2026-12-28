@@ -729,7 +729,7 @@ private:
     std::array<std::string, kMaxPlayers> player_ids_{};   // host: empty for someone who sent none
     std::filesystem::path server_bans_file_;
     // The next host gets the bans again when they change, or when it's someone else's turn
-    std::uint32_t bans_version_ = 0;   // 0 while there's nothing to pass on
+    std::uint32_t bans_version_ = 1;
     std::uint32_t sent_bans_version_ = 0, sent_bans_to_ = 0;
     static constexpr std::size_t kMaxSentBans = 200;   // the newest
     RoomKey next_room_key_;            // guest: from the host, in case this player is next

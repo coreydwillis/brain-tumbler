@@ -945,7 +945,7 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     next_bans_.clear();
     room_key_ = next_room_key_.valid() ? next_room_key_ : new_room_key();
     next_room_key_ = {};
-    bans_version_ = bans_.size() > 0 ? 1 : 0;
+    bans_version_ = 1;
     sent_bans_version_ = sent_bans_to_ = 0;
     peer_last_heard_sec_.fill(elapsed_sec_);
     world_event_budget_.fill({});
@@ -1974,7 +1974,8 @@ void CoopNetworkManager::stop() {
     room_proof_for_.clear();
     player_ids_.fill({});
     player_check_budget_.clear();
-    bans_version_ = sent_bans_version_ = sent_bans_to_ = 0;
+    bans_version_ = 1;
+    sent_bans_version_ = sent_bans_to_ = 0;
     next_room_key_ = {};
     next_bans_.clear();
     host_room_.clear();
@@ -4261,7 +4262,7 @@ void CoopNetworkManager::bans_changed(EngineAdapter* adapter) {
 
 // Only the player who's next gets them, with the key that makes the IDs the same for the new host. Addresses stay here.
 void CoopNetworkManager::send_bans_to_next_host(std::uint8_t slot) {
-    if (bans_version_ == 0 || slot >= kMaxPlayers || (sent_bans_to_ == join_ids_[slot] && sent_bans_version_ == bans_version_)) return;
+    if (slot >= kMaxPlayers || (sent_bans_to_ == join_ids_[slot] && sent_bans_version_ == bans_version_)) return;
     sent_bans_to_ = join_ids_[slot];
     sent_bans_version_ = bans_version_;
     const auto& all = bans_.all();
