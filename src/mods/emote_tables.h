@@ -4,7 +4,8 @@
 // Slots: 0 Wave, 1 Cheer, 2 Dance, 3 Taunt, 4 Laugh, 5 Help, 6 Follow, 7 GG.
 //
 // Cue names were matched to slots by what the line says in the game's own English string
-// tables. "" means the character has no line that fits; see select_emote_voice_cue.
+// tables. "" means the character has no line that fits. Then a sound of their own plays, or the
+// one every character shares for that emote; see select_emote_voice.
 
 #include <string_view>
 
@@ -12,7 +13,7 @@ namespace psycoop {
 
 struct EmoteAnimRow {
     std::string_view rig_prefix;   // Animation folder that identifies the skeleton
-    std::string_view slots[8];     // "" = use the character's generic animation for that slot
+    std::string_view slots[8];     // Every slot needs one: a test fails when a character has a gap
 };
 
 struct EmoteCueRow {
@@ -20,48 +21,76 @@ struct EmoteCueRow {
     std::string_view slots[8];     // "CUE@bank"; the bank must be loaded for the cue to be heard
 };
 
+struct EmoteSoundRow {
+    std::string_view character;    // Short name in character_registry.h
+    std::string_view bank;         // Banks holding the cues, separated by |, or "" when always loaded
+    std::string_view slots[8];     // "" = the shared sound for that emote
+};
+
 inline constexpr EmoteAnimRow kEmoteAnimRows[] = {
     {"anims/dartnew/", {"anims/dartnew/idle_bowandwave.jan", "anims/dartnew/victory.jan", "anims/dartnew/dance01.jan", "anims/dartnew/rail_taunt_spineja_1.jan", "anims/dartnew/rail_taunt_spineja_1.jan", "anims/dartnew/cower.jan", "anims/dartnew/gesture02.jan", "anims/dartnew/victorydance.jan"}},
     {"anims/campkids/", {"anims/campkids/talk_hand_rt.jan", "anims/campkids/jumpjoy01.jan", "anims/campkids/dance01.jan", "anims/campkids/angry_phoebe.jan", "anims/campkids/laugh01.jan", "anims/campkids/cower01.jan", "anims/campkids/elka_comehere.jan", "anims/campkids/psycoop_yes.jan"}},
-    {"anims/lili/", {"anims/lili/lilia_talk01.jan", "", "", "", "anims/lili/lilia_talk01.jan", "", "anims/lili/lilia_talk01.jan", ""}},
-    {"anims/dogen/", {"", "", "", "", "anims/dogen/talk.jan", "anims/dogen/cower1.jan", "anims/dogen/talk_hand_rt.jan", "anims/dogen/hatadjust.jan"}},
-    {"anims/sasha/", {"", "anims/sasha/sashagesture2.jan", "anims/sasha/sashagesture3.jan", "", "anims/sasha/sasha_talk.jan", "anims/sasha/gesture_concerned.jan", "anims/sasha/sashagesture2.jan", "anims/sasha/sashagesture3.jan"}},
-    {"anims/milla/", {"anims/milla/milla_talk.jan", "anims/milla/milla_danceloop03.jan", "anims/milla/milla_danceloop01.jan", "", "anims/milla/milla_talk.jan", "", "anims/milla/milla_talk.jan", "anims/milla/milla_danceloop02.jan"}},
-    {"anims/janitor/", {"anims/janitor/talk1.jan", "anims/janitor/a_viola_scout.jan", "", "anims/janitor/talk_brandishfistrt.jan", "anims/janitor/talk_loop.jan", "", "anims/janitor/point_janitor.jan", "anims/janitor/a_headnod_scout.jan"}},
-    {"anims/coach/", {"anims/coach/coach_talk.jan", "anims/coach/yourlatesoldier.jan", "", "", "anims/coach/coach_talk.jan", "", "", "anims/coach/coach_talk.jan"}},
+    {"anims/lili/", {"anims/lili/lilia_talk01.jan", "anims/lili/psycoop_jump.jan", "anims/lili/psycoop_dance.jan", "anims/lili/psycoop_taunt.jan", "anims/lili/psycoop_laugh.jan", "anims/lili/psycoop_cower.jan", "anims/lili/lilia_talk01.jan", "anims/lili/smellflower.jan"}},
+    {"anims/dogen/", {"anims/dogen/talk_hand_lf.jan", "anims/dogen/celebrate.jan", "anims/dogen/treemad.jan", "anims/dogen/treemad.jan", "anims/dogen/talk.jan", "anims/dogen/cower1.jan", "anims/dogen/talk_hand_rt.jan", "anims/dogen/hatadjust.jan"}},
+    {"anims/sasha/", {"anims/sasha/sashagesture1.jan", "anims/sasha/sashagesture2.jan", "anims/sasha/sashagesture3.jan", "anims/sasha/sashapose2.jan", "anims/sasha/sasha_talk.jan", "anims/sasha/gesture_concerned.jan", "anims/sasha/sashagesture2.jan", "anims/sasha/sashagesture3.jan"}},
+    {"anims/milla/", {"anims/milla/milla_talk.jan", "anims/milla/milla_danceloop03.jan", "anims/milla/milla_danceloop01.jan", "anims/milla/milla_psi_move.jan", "anims/milla/milla_talk.jan", "anims/milla/milla_psi_confusion.jan", "anims/milla/milla_talk.jan", "anims/milla/milla_danceloop02.jan"}},
+    {"anims/janitor/", {"anims/janitor/talk1.jan", "anims/janitor/a_viola_scout.jan", "anims/janitor/flipburger_cook.jan", "anims/janitor/talk_brandishfistrt.jan", "anims/janitor/talk_loop.jan", "anims/janitor/a_startled_scout.jan", "anims/janitor/point_janitor.jan", "anims/janitor/a_headnod_scout.jan"}},
+    {"anims/coach/", {"anims/coach/coach_talk.jan", "anims/coach/yourlatesoldier.jan", "anims/coach/coach_jump_yell.jan", "anims/coach/coach_point_yell_l.jan", "anims/coach/coach_talk.jan", "anims/coach/coach_psi_confusion.jan", "anims/coach/coach_point_yell_r.jan", "anims/coach/coach_talk.jan"}},
     // The Milkman's crate gives him more joints than Boyd, so Boyd's rows must stay below this one
     {"anims/boyd/boydmilkcrate/", {"anims/boyd/boydmilkcrate/asmi_confusion.jan", "anims/boyd/boydmilkcrate/asmi_tk.jan", "anims/boyd/boydmilkcrate/asmi_firestarting.jan", "anims/boyd/boydmilkcrate/throwcocktail.jan", "anims/boyd/boydmilkcrate/asmi_confusion.jan", "anims/boyd/boydmilkcrate/asmi_boyd_freeze.jan", "anims/boyd/boydmilkcrate/asmi_boyd_bottlethrow.jan", "anims/boyd/boydmilkcrate/asmi_firestarting.jan"}},
-    {"anims/boyd/", {"", "", "", "anims/boyd/boydchalk_rant01.jan", "anims/boyd/boydchalk_talk01.jan", "", "anims/boyd/talk.jan", ""}},
+    {"anims/boyd/", {"anims/boyd/boydchalk_talk02.jan", "anims/boyd/boydchalk_rant02.jan", "anims/boyd/boydchalk_hypnoloop.jan", "anims/boyd/boydchalk_rant01.jan", "anims/boyd/boydchalk_talk01.jan", "anims/boyd/boydchalk_confused.jan", "anims/boyd/talk.jan", "anims/boyd/boydchalk_talk03.jan"}},
     {"anims/bobby/", {"anims/bobby/psycoop_point.jan", "anims/bobby/a_taunt02.jan", "anims/bobby/a_taunt02.jan", "anims/bobby/a_taunt01.jan", "anims/bobby/a_taunt01.jan", "anims/bobby/cower.jan", "anims/bobby/psycoop_point.jan", "anims/bobby/talk_loop.jan"}},
-    {"anims/shegore/", {"anims/shegore/poseb_talk1.jan", "", "", "", "", "", "anims/shegore/poseb_talk2.jan", ""}},
-    {"anims/gman/", {"anims/gman/signwave.jan", "", "anims/gman/flowersguitar.jan", "", "", "", "anims/gman/signwave.jan", "anims/gman/phonetalk.jan"}},
-    {"anims/gloria/", {"anims/gloria/gloriaidlewave.jan", "anims/gloria/gloriaidlebow.jan", "anims/gloria/gloriaidlebow.jan", "anims/gloria/talkangry2.jan", "anims/gloria/gloriatalka.jan", "", "anims/gloria/gloriatalkb.jan", "anims/gloria/gloriaidlebow.jan"}},
-    {"anims/fred_bonaparte/", {"anims/fred_bonaparte/fred_generictalk.jan", "anims/fred_bonaparte/fred_talkconfident.jan", "anims/fred_bonaparte/bona_beingfrench.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "", "anims/fred_bonaparte/fred_talkmeek.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "anims/fred_bonaparte/fred_talkconfident.jan"}},
-    {"anims/benny/", {"", "", "", "", "", "anims/benny/scared.jan", "anims/benny/talk.jan", ""}},
-    {"anims/napoleon/", {"anims/napoleon/talk1_loop.jan", "", "anims/napoleon/talk3_loop.jan", "", "anims/napoleon/talk2_loop.jan", "", "", "anims/napoleon/talk3_loop.jan"}},
-    {"anims/kid_coach/", {"anims/kid_coach/kidcoach_talka.jan", "", "", "", "", "anims/kid_coach/kidcoach_idle_scared.jan", "anims/kid_coach/kidcoach_talkb.jan", ""}},
-    {"anims/luchalibre/", {"anims/luchalibre/talk1.jan", "anims/luchalibre/victory_loop.jan", "anims/luchalibre/victory_loop2.jan", "", "anims/luchalibre/talk2.jan", "", "anims/luchalibre/talk3.jan", "anims/luchalibre/armsraised.jan"}},
-    {"anims/edgar_teglee/", {"anims/edgar_teglee/happylook_talk.jan", "anims/edgar_teglee/happylook.jan", "anims/edgar_teglee/happylook.jan", "", "anims/edgar_teglee/happylook_talk.jan", "anims/edgar_teglee/edgar_psiblast_reaction_standing.jan", "", "anims/edgar_teglee/happylook.jan"}},
-    {"anims/orderly/", {"anims/orderly/crispin_generic_talka.jan", "", "", "", "", "", "anims/orderly/crispin_generic_talkb.jan", "anims/orderly/crispin_generic_talka.jan"}},
-    {"anims/becky/", {"anims/becky/gesture01.jan", "anims/becky/gesture03.jan", "", "anims/becky/gesture04.jan", "anims/becky/gesture04.jan", "", "anims/becky/gesture02.jan", "anims/becky/gesture03.jan"}},
-    {"anims/jasper/", {"anims/jasper/talk_calm.jan", "", "", "", "", "", "anims/jasper/talk_calm.jan", "anims/jasper/talk_calm.jan"}},
-    {"anims/denmother/", {"anims/denmother/combat_talkidle.jan", "", "", "", "", "", "anims/denmother/combat_talkidle.jan", ""}},
-    {"anims/rainbow_squirts/", {"anims/rainbow_squirts/rnbwsqrt_talk.jan", "", "", "", "", "", "anims/rainbow_squirts/rnbwsqrt_talk.jan", "anims/rainbow_squirts/rnbwsqrt_talk.jan"}},
-    {"anims/ultracoach/", {"anims/ultracoach/ultracoachspeak1.jan", "anims/ultracoach/ultracoachpowerup_loop.jan", "", "", "anims/ultracoach/ultracoachspeak1.jan", "", "anims/ultracoach/ultracoachspeak1.jan", "anims/ultracoach/ultracoachspeak1.jan"}},
-    {"anims/razdad/", {"anims/razdad/evildad_talk.jan", "", "anims/razdad/evildadcartwheel_loop.jan", "", "anims/razdad/evildad_talka.jan", "", "anims/razdad/evildad_talka.jan", "anims/razdad/evildad_talkb.jan"}},
-    {"anims/streetpainters/", {"anims/streetpainters/gesture01.jan", "anims/streetpainters/gesture03.jan", "", "", "anims/streetpainters/gesture04.jan", "", "anims/streetpainters/gesture05.jan", "anims/streetpainters/gesture07.jan"}},
-    {"anims/ww_pieces/", {"anims/ww_pieces/talk1.jan", "", "", "", "anims/ww_pieces/talk.jan", "", "anims/ww_pieces/talk2.jan", "anims/ww_pieces/talk3.jan"}},
-    {"anims/phantom/", {"anims/phantom/blocklight_start.jan", "", "", "", "anims/phantom/blocklight_loop.jan", "", "anims/phantom/blocklight_start.jan", "anims/phantom/blocklight_end.jan"}},
-    {"anims/pokeylope/", {"", "", "anims/pokeylope/tk_fail.jan", "", "", "", "", ""}},
-    {"anims/lungfish_citizens/lfcmini", {"anims/lungfish_citizens/lfcmini_talk2.jan", "anims/lungfish_citizens/lfcmini_freedom.jan", "", "", "", "", "", "anims/lungfish_citizens/lfcmini_freedom.jan"}},
-    {"anims/megacensor/", {"", "anims/megacensor/laugh.jan", "", "", "", "", "", ""}},
-    {"anims/bull/", {"anims/bull/wave.jan", "", "", "", "", "", "", ""}},
-    {"anims/lungfish/", {"", "", "", "anims/lungfish/lungfishb_roar.jan", "", "", "", ""}},
-    {"anims/matador/", {"anims/matador/matador_talk.jan", "", "", "", "anims/matador/matador_talk.jan", "", "anims/matador/matador_talk.jan", "anims/matador/matador_talk.jan"}},
-    {"anims/milladancers/", {"anims/milladancers/dancer_cheering.jan", "anims/milladancers/dancer_cheering_extended.jan", "anims/milladancers/dancer_dee_lite_dance_loop.jan", "anims/milladancers/dancer_bubble_taunt.jan", "", "", "anims/milladancers/dancer_swinging_arms_loop.jan", "anims/milladancers/dancer_groovin.jan"}},
-    {"anims/flamencodancer/", {"anims/flamencodancer/fldancer_throwrose.jan", "anims/flamencodancer/cheerleader_cheer.jan", "anims/flamencodancer/fldancer_dance.jan", "", "", "anims/flamencodancer/lampita_cry.jan", "", "anims/flamencodancer/cheerleader_cheer.jan"}},
-    {"anims/thistles/", {"anims/thistles/thistletalk.jan", "anims/thistles/act2_loop.jan", "anims/thistles/act1_loop.jan", "anims/thistles/thistlebasicmelee.jan", "", "anims/thistles/thistledizzy.jan", "anims/thistles/thistletalk.jan", "anims/thistles/act3_loop.jan"}},
-    {"anims/flowers/", {"anims/flowers/flowtalk.jan", "anims/flowers/act2_loop.jan", "anims/flowers/flowdance2.jan", "", "anims/flowers/flowtalk2.jan", "", "anims/flowers/flowtalk.jan", "anims/flowers/act3_loop.jan"}},
+    {"anims/shegore/", {"anims/shegore/poseb_talk1.jan", "anims/shegore/inawe_yesnod.jan", "anims/shegore/kissingpokeylope.jan", "anims/shegore/shegortauntlobato.jan", "anims/shegore/inawe_yesnod.jan", "anims/shegore/posea_scream.jan", "anims/shegore/poseb_talk2.jan", "anims/shegore/inawe_yesnod.jan"}},
+    {"anims/gman/", {"anims/gman/signwave.jan", "anims/gman/plungertrumpet.jan", "anims/gman/flowersguitar.jan", "anims/gman/rollingpinwall.jan", "anims/gman/riflecuddle.jan", "anims/gman/flowersgrieve.jan", "anims/gman/signwave.jan", "anims/gman/phonetalk.jan"}},
+    {"anims/gloria/", {"anims/gloria/gloriaidlewave.jan", "anims/gloria/gloriaidlebow.jan", "anims/gloria/gloriaidlebow.jan", "anims/gloria/talkangry2.jan", "anims/gloria/gloriatalka.jan", "anims/gloria/asgtsurprise.jan", "anims/gloria/gloriatalkb.jan", "anims/gloria/gloriaidlebow.jan"}},
+    {"anims/fred_bonaparte/", {"anims/fred_bonaparte/fred_generictalk.jan", "anims/fred_bonaparte/fred_talkconfident.jan", "anims/fred_bonaparte/bona_beingfrench.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "anims/fred_bonaparte/fred_generictalk_b.jan", "anims/fred_bonaparte/fred_talkmeek.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "anims/fred_bonaparte/fred_talkconfident.jan"}},
+    {"anims/benny/", {"anims/benny/talk.jan", "anims/benny/netclimb_idle.jan", "anims/benny/tk_flail.jan", "anims/benny/punch.jan", "anims/benny/talk.jan", "anims/benny/scared.jan", "anims/benny/talk.jan", "anims/benny/talk.jan"}},
+    {"anims/napoleon/", {"anims/napoleon/talk1_loop.jan", "anims/napoleon/napoleon_shoutorders.jan", "anims/napoleon/talk3_loop.jan", "anims/napoleon/napoleon_shoutorders.jan", "anims/napoleon/talk2_loop.jan", "anims/napoleon/shocked.jan", "anims/napoleon/napoleon_shoutorders.jan", "anims/napoleon/talk3_loop.jan"}},
+    {"anims/kid_coach/", {"anims/kid_coach/kidcoach_talka.jan", "anims/kid_coach/fly_loop.jan", "anims/kid_coach/kidcoach_run.jan", "anims/kid_coach/kidcoach_chase_bunny.jan", "anims/kid_coach/kidcoach_talk.jan", "anims/kid_coach/kidcoach_idle_scared.jan", "anims/kid_coach/kidcoach_talkb.jan", "anims/kid_coach/kidcoach_talk.jan"}},
+    {"anims/luchalibre/", {"anims/luchalibre/talk1.jan", "anims/luchalibre/victory_loop.jan", "anims/luchalibre/victory_loop2.jan", "anims/luchalibre/berserker.jan", "anims/luchalibre/talk2.jan", "anims/luchalibre/luchalibretakedamage.jan", "anims/luchalibre/talk3.jan", "anims/luchalibre/armsraised.jan"}},
+    {"anims/edgar_teglee/", {"anims/edgar_teglee/happylook_talk.jan", "anims/edgar_teglee/happylook.jan", "anims/edgar_teglee/happylook.jan", "anims/edgar_teglee/edgarshakeheadloop.jan", "anims/edgar_teglee/happylook_talk.jan", "anims/edgar_teglee/edgar_psiblast_reaction_standing.jan", "anims/edgar_teglee/edgar_generictalk_standinga.jan", "anims/edgar_teglee/happylook.jan"}},
+    {"anims/orderly/", {"anims/orderly/crispin_generic_talka.jan", "anims/orderly/psycoop_jump.jan", "anims/orderly/ord_run.jan", "anims/orderly/ord_taunt.jan", "anims/orderly/crispin_generic_talkb.jan", "anims/orderly/crispin_psiblast_reaction.jan", "anims/orderly/crispin_generic_talkb.jan", "anims/orderly/crispin_generic_talka.jan"}},
+    {"anims/becky/", {"anims/becky/gesture01.jan", "anims/becky/gesture03.jan", "anims/becky/flail.jan", "anims/becky/gesture04.jan", "anims/becky/gesture04.jan", "anims/becky/breakdown.jan", "anims/becky/gesture02.jan", "anims/becky/gesture03.jan"}},
+    {"anims/jasper/", {"anims/jasper/talk_calm.jan", "anims/jasper/talk_calm.jan", "anims/jasper/flyidle.jan", "anims/jasper/talk_angry.jan", "anims/jasper/talk_calm.jan", "anims/jasper/injured.jan", "anims/jasper/talk_calm.jan", "anims/jasper/talk_calm.jan"}},
+    {"anims/denmother/", {"anims/denmother/combat_talkidle.jan", "anims/denmother/dm_backflip.jan", "anims/denmother/dm_leftflip.jan", "anims/denmother/talk1.jan", "anims/denmother/talk2.jan", "anims/denmother/dm_damage.jan", "anims/denmother/combat_talkidle.jan", "anims/denmother/talk2.jan"}},
+    {"anims/rainbow_squirts/", {"anims/rainbow_squirts/rnbwsqrt_talk.jan", "anims/rainbow_squirts/rnbwsqrt_jump_a.jan", "anims/rainbow_squirts/rnbwsqrt_skate.jan", "anims/rainbow_squirts/snipe.jan", "anims/rainbow_squirts/whisper.jan", "anims/rainbow_squirts/psireaction_combined.jan", "anims/rainbow_squirts/rnbwsqrt_talk.jan", "anims/rainbow_squirts/rnbwsqrt_talk.jan"}},
+    {"anims/ultracoach/", {"anims/ultracoach/ultracoachspeak1.jan", "anims/ultracoach/ultracoachpowerup_loop.jan", "anims/ultracoach/kungfuposea.jan", "anims/ultracoach/kungfuposeb.jan", "anims/ultracoach/ultracoachspeak1.jan", "anims/ultracoach/ultracoachdamaged.jan", "anims/ultracoach/ultracoachspeak1.jan", "anims/ultracoach/ultracoachspeak1.jan"}},
+    {"anims/razdad/", {"anims/razdad/evildad_talk.jan", "anims/razdad/evildad_juggle_loop.jan", "anims/razdad/evildadcartwheel_loop.jan", "anims/razdad/evildad_juggle_throw.jan", "anims/razdad/evildad_talka.jan", "anims/razdad/evildad_unfold.jan", "anims/razdad/evildad_talka.jan", "anims/razdad/evildad_talkb.jan"}},
+    {"anims/streetpainters/", {"anims/streetpainters/gesture01.jan", "anims/streetpainters/gesture03.jan", "anims/streetpainters/gesture08.jan", "anims/streetpainters/gesture06.jan", "anims/streetpainters/gesture04.jan", "anims/streetpainters/psiblast_reaction.jan", "anims/streetpainters/gesture05.jan", "anims/streetpainters/gesture07.jan"}},
+    {"anims/ww_pieces/", {"anims/ww_pieces/talk1.jan", "anims/ww_pieces/hop.jan", "anims/ww_pieces/hop.jan", "anims/ww_pieces/fight_loop.jan", "anims/ww_pieces/talk.jan", "anims/ww_pieces/wobble.jan", "anims/ww_pieces/talk2.jan", "anims/ww_pieces/talk3.jan"}},
+    {"anims/phantom/", {"anims/phantom/blocklight_start.jan", "anims/phantom/phantomactivate.jan", "anims/phantom/blocklight_loop.jan", "anims/phantom/phantomattack.jan", "anims/phantom/blocklight_loop.jan", "anims/phantom/deflect.jan", "anims/phantom/blocklight_start.jan", "anims/phantom/blocklight_end.jan"}},
+    {"anims/pokeylope/", {"anims/pokeylope/approach.jan", "anims/pokeylope/cake_reaction.jan", "anims/pokeylope/tk_fail.jan", "anims/pokeylope/pokeylope_chewing.jan", "anims/pokeylope/cake_reaction.jan", "anims/pokeylope/pokeylope_flail.jan", "anims/pokeylope/approach.jan", "anims/pokeylope/kissedbyshegor.jan"}},
+    {"anims/lungfish_citizens/lfcmini", {"anims/lungfish_citizens/lfcmini_talk2.jan", "anims/lungfish_citizens/lfcmini_freedom.jan", "anims/lungfish_citizens/lfcmini_run.jan", "anims/lungfish_citizens/lfcmini_talk.jan", "anims/lungfish_citizens/lfcmini_talk2.jan", "anims/lungfish_citizens/lfcmini_talk2.jan", "anims/lungfish_citizens/lfcmini_talk.jan", "anims/lungfish_citizens/lfcmini_freedom.jan"}},
+    {"anims/megacensor/", {"anims/megacensor/idle.jan", "anims/megacensor/laugh.jan", "anims/megacensor/rip.jan", "anims/megacensor/rage.jan", "anims/megacensor/laugh.jan", "anims/megacensor/rage.jan", "anims/megacensor/walk.jan", "anims/megacensor/laugh.jan"}},
+    {"anims/bull/", {"anims/bull/wave.jan", "anims/bull/rearup.jan", "anims/bull/hoofing.jan", "anims/bull/hoofing.jan", "anims/bull/hindlegstand.jan", "anims/bull/dazed.jan", "anims/bull/gettingspeared.jan", "anims/bull/hindlegstand.jan"}},
+    {"anims/lungfish/", {"anims/lungfish/blowair.jan", "anims/lungfish/lungfish_shake_out.jan", "anims/lungfish/swim.jan", "anims/lungfish/lungfishb_roar.jan", "anims/lungfish/blowair.jan", "anims/lungfish/lungfish_smdam.jan", "anims/lungfish/lungfishwalk.jan", "anims/lungfish/lungfish_shake_out.jan"}},
+    {"anims/matador/", {"anims/matador/matador_talk.jan", "anims/matador/capetwirl_appear.jan", "anims/matador/matador_a_sweepcape.jan", "anims/matador/matador_a_sweepcapeslash.jan", "anims/matador/matador_talk.jan", "anims/matador/confusion_loop.jan", "anims/matador/matador_talk.jan", "anims/matador/matador_talk.jan"}},
+    {"anims/milladancers/", {"anims/milladancers/dancer_cheering.jan", "anims/milladancers/dancer_cheering_extended.jan", "anims/milladancers/dancer_dee_lite_dance_loop.jan", "anims/milladancers/dancer_bubble_taunt.jan", "anims/milladancers/dancer_chillin.jan", "anims/milladancers/dancer_psi_react.jan", "anims/milladancers/dancer_swinging_arms_loop.jan", "anims/milladancers/dancer_groovin.jan"}},
+    {"anims/flamencodancer/", {"anims/flamencodancer/fldancer_throwrose.jan", "anims/flamencodancer/cheerleader_cheer.jan", "anims/flamencodancer/fldancer_dance.jan", "anims/flamencodancer/fldancer_dance.jan", "anims/flamencodancer/cheerleader_cheer.jan", "anims/flamencodancer/lampita_cry.jan", "anims/flamencodancer/fldancer_throwrose.jan", "anims/flamencodancer/cheerleader_cheer.jan"}},
+    {"anims/thistles/", {"anims/thistles/thistletalk.jan", "anims/thistles/act2_loop.jan", "anims/thistles/act1_loop.jan", "anims/thistles/thistlebasicmelee.jan", "anims/thistles/thistletalk.jan", "anims/thistles/thistledizzy.jan", "anims/thistles/thistletalk.jan", "anims/thistles/act3_loop.jan"}},
+    {"anims/flowers/", {"anims/flowers/flowtalk.jan", "anims/flowers/act2_loop.jan", "anims/flowers/flowdance2.jan", "anims/flowers/flowerfirestarting.jan", "anims/flowers/flowtalk2.jan", "anims/flowers/flowerflinch.jan", "anims/flowers/flowtalk.jan", "anims/flowers/act3_loop.jan"}},
+    {"anims/lobato/", {"anims/lobato/talk1.jan", "anims/lobato/talk2.jan", "anims/lobato/tinker.jan", "anims/lobato/lobatotauntedbyshegor.jan", "anims/lobato/talk2.jan", "anims/lobato/loboto_cringe.jan", "anims/lobato/talk1.jan", "anims/lobato/talk2.jan"}},
+    {"anims/butcher/", {"anims/butcher/talk.jan", "anims/butcher/butcher_bellylaugh.jan", "anims/butcher/benihana.jan", "anims/butcher/stomp.jan", "anims/butcher/butcher_bellylaugh.jan", "anims/butcher/kneebendpain_loop.jan", "anims/butcher/talk.jan", "anims/butcher/butcher_bellylaugh.jan"}},
+    {"anims/censor1l/", {"anims/censor1l/inspection_rt.jan", "anims/censor1l/jumpup_loop.jan", "anims/censor1l/kamikazespin.jan", "anims/censor1l/scold.jan", "anims/censor1l/inspection_lf.jan", "anims/censor1l/confusion.jan", "anims/censor1l/receiveorders.jan", "anims/censor1l/receiveorders.jan"}},
+    {"anims/censor2l/", {"anims/censor2l/giveordersinspect.jan", "anims/censor2l/inspection1.jan", "anims/censor2l/clipboardsweep.jan", "anims/censor2l/shoot_attack.jan", "anims/censor2l/inspection2.jan", "anims/censor2l/confused.jan", "anims/censor2l/giveordersattack.jan", "anims/censor2l/clipboardsweep.jan"}},
+    {"anims/knifethrower/", {"anims/knifethrower/scratch_head_idle.jan", "anims/knifethrower/kickattack.jan", "anims/knifethrower/tk.jan", "anims/knifethrower/attack.jan", "anims/knifethrower/scratch_head_idle.jan", "anims/knifethrower/confusion.jan", "anims/knifethrower/coughupsword.jan", "anims/knifethrower/coughupsword.jan"}},
+    {"anims/bunnydemon/", {"anims/bunnydemon/taunt.jan", "anims/bunnydemon/airspin_loop.jan", "anims/bunnydemon/airspin_loop.jan", "anims/bunnydemon/taunt.jan", "anims/bunnydemon/hityourself_loop.jan", "anims/bunnydemon/confusion.jan", "anims/bunnydemon/spawn.jan", "anims/bunnydemon/taunt.jan"}},
+    {"anims/bear/", {"anims/bear/swipeup.jan", "anims/bear/swipeup.jan", "anims/bear/tk_loop.jan", "anims/bear/meleeattack1.jan", "anims/bear/exhausted_loop.jan", "anims/bear/flinch.jan", "anims/bear/run.jan", "anims/bear/swipeup.jan"}},
+    {"anims/cougar/", {"anims/cougar/idle.jan", "anims/cougar/tk_loop.jan", "anims/cougar/confusion.jan", "anims/cougar/attack.jan", "anims/cougar/tk_loop.jan", "anims/cougar/damagefront.jan", "anims/cougar/walk.jan", "anims/cougar/idle.jan"}},
+    {"anims/squirrel/", {"anims/squirrel/sq_sit_to_stand.jan", "anims/squirrel/squirrel_admireacorn.jan", "anims/squirrel/treeclimb.jan", "anims/squirrel/punch_reaction.jan", "anims/squirrel/eatnut.jan", "anims/squirrel/sq_take_damage.jan", "anims/squirrel/sq_run.jan", "anims/squirrel/eatnut.jan"}},
+    {"anims/salamander/", {"anims/salamander/idle.jan", "anims/salamander/run.jan", "anims/salamander/swim.jan", "anims/salamander/run.jan", "anims/salamander/swim.jan", "anims/salamander/swim.jan", "anims/salamander/walk.jan", "anims/salamander/idle.jan"}},
+    {"anims/hounds/", {"anims/hounds/invisiblereaction.jan", "anims/hounds/tk.jan", "anims/hounds/attackself.jan", "anims/hounds/houndattack.jan", "anims/hounds/fireblast_loop.jan", "anims/hounds/hounddamagefront.jan", "anims/hounds/houndrun.jan", "anims/hounds/houndidle.jan"}},
+    {"anims/puppies/", {"anims/puppies/puppieslick.jan", "anims/puppies/jumpon.jan", "anims/puppies/puppiesprance.jan", "anims/puppies/firestarting.jan", "anims/puppies/tk.jan", "anims/puppies/flinch.jan", "anims/puppies/puppiesprance.jan", "anims/puppies/puppieslick.jan"}},
+    {"anims/harpies/", {"anims/harpies/harpiesscreamloop.jan", "anims/harpies/harpiesflying.jan", "anims/harpies/confusion.jan", "anims/harpies/harpiesflyingshreiking.jan", "anims/harpies/harpiesscreamloop.jan", "anims/harpies/harpiesdropdownprep.jan", "anims/harpies/harpyflying.jan", "anims/harpies/harpiesscreamloop.jan"}},
+    {"anims/birdies/", {"anims/birdies/flyingchirping.jan", "anims/birdies/flyingchirping.jan", "anims/birdies/flying.jan", "anims/birdies/firestarting.jan", "anims/birdies/flyingchirping.jan", "anims/birdies/flinch.jan", "anims/birdies/flying.jan", "anims/birdies/flyingchirping.jan"}},
+    {"anims/ww_walkingcannon/", {"anims/ww_walkingcannon/invisiblereaction.jan", "anims/ww_walkingcannon/shoot.jan", "anims/ww_walkingcannon/confusion.jan", "anims/ww_walkingcannon/standshoot.jan", "anims/ww_walkingcannon/tk_loop.jan", "anims/ww_walkingcannon/retreat.jan", "anims/ww_walkingcannon/walk.jan", "anims/ww_walkingcannon/shoot.jan"}},
+    {"anims/demon/", {"anims/demon/demon_arms_out.jan", "anims/demon/demon_rise.jan", "anims/demon/demon_shock.jan", "anims/demon/demon_attack_arms.jan", "anims/demon/demon_breathe_arms.jan", "anims/demon/censor_take_damage_arms.jan", "anims/demon/demon_walk_arms.jan", "anims/demon/demon_arms_out.jan"}},
+    {"anims/as_rat/", {"anims/as_rat/idle.jan", "anims/as_rat/tk.jan", "anims/as_rat/confusion.jan", "anims/as_rat/explode.jan", "anims/as_rat/tk.jan", "anims/as_rat/confusion.jan", "anims/as_rat/run.jan", "anims/as_rat/idle.jan"}},
+    {"anims/meatcircus_bunny/", {"anims/meatcircus_bunny/eartwitch_idle.jan", "anims/meatcircus_bunny/jump.jan", "anims/meatcircus_bunny/bunnyfly_loop.jan", "anims/meatcircus_bunny/alert_idle.jan", "anims/meatcircus_bunny/eartwitch_idle.jan", "anims/meatcircus_bunny/confusion.jan", "anims/meatcircus_bunny/jump.jan", "anims/meatcircus_bunny/eartwitch_idle.jan"}},
+    {"anims/seagull/", {"anims/seagull/lookaround02.jan", "anims/seagull/fly.jan", "anims/seagull/confusion_loop.jan", "anims/seagull/peckfish.jan", "anims/seagull/lookaround01.jan", "anims/seagull/tk.jan", "anims/seagull/walk.jan", "anims/seagull/lookaround02.jan"}},
+    {"anims/crows/", {"anims/crows/lookaround.jan", "anims/crows/stand_flap.jan", "anims/crows/hop.jan", "anims/crows/peckingground.jan", "anims/crows/jarfascination.jan", "anims/crows/alarmed.jan", "anims/crows/fly_loop.jan", "anims/crows/stand_flap.jan"}},
+    {"anims/lungfish_citizens/zealot", {"anims/lungfish_citizens/zealot_pointl.jan", "anims/lungfish_citizens/zealot_jump.jan", "anims/lungfish_citizens/zealot_levitate_flycycle.jan", "anims/lungfish_citizens/zealot_pointr.jan", "anims/lungfish_citizens/talkidle1_loop.jan", "anims/lungfish_citizens/heartattack.jan", "anims/lungfish_citizens/zealot_pointr.jan", "anims/lungfish_citizens/zealot_talk.jan"}},
+    {"anims/lungfish_citizens/psycoop_woman", {"anims/lungfish_citizens/psycoop_woman_point.jan", "anims/lungfish_citizens/psycoop_woman_jump.jan", "anims/lungfish_citizens/psycoop_woman_jump.jan", "anims/lungfish_citizens/psycoop_woman_point.jan", "anims/lungfish_citizens/psycoop_woman_talk.jan", "anims/lungfish_citizens/lfc_tumble_woman.jan", "anims/lungfish_citizens/psycoop_woman_point.jan", "anims/lungfish_citizens/psycoop_woman_talk.jan"}},
 };
 
 inline constexpr EmoteCueRow kEmoteCueRows[] = {
@@ -128,6 +157,41 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"CN", {"", "WWAX002CN@wwvoice", "", "WWAF001CN@wwvoice", "WWAR010CN@wwvoice", "WWAR004CN@wwvoice", "WWAK002CN@wwvoice", "WWAX002CN@wwvoice"}},
     {"MM", {"", "WWAS004MM@wwvoice", "", "", "", "", "WWAS001MM@wwvoice", ""}},
     {"SD", {"", "WWAW002SD@wwvoice", "", "WWBS005SD@wwvoice", "WWAV002SD@wwvoice", "WWBA004SD@wwvoice", "WWAW002SD@wwvoice", ""}},
+};
+
+// Sounds for characters who have no lines, and for emotes nobody recorded a line for
+inline constexpr EmoteSoundRow kEmoteSoundRows[] = {
+    {"censor", "commonmentalfx|commonmenfxmem", {"CensorPatrol", "censor_no2", "CensorGeronimo", "censor_no1", "CensorRecovery", "CensorConfused", "CensorAlert", "censor_no5"}},
+    {"burlycensor", "commonmentalfx|commonmenfxmem", {"BurlyCensorPatrol", "BurlyCensorJumpUp", "BurlyCensorLifted", "BurlyCensorNo", "BurlyCensorRecovery", "BurlyCensorConfused", "BurlyCensorPatrol", "BurlyCensorRecovery"}},
+    {"bigcensor", "commonmentalfx|commonmenfxmem", {"CensorAlert", "censor_no3", "CensorSonicAttack", "censor_no1", "CensorRecovery", "Censor2L_Damage", "CensorPatrol", "censor_no2"}},
+    {"bombcensor", "commonmentalfx|commonmenfxmem", {"SuicideCensorChase", "SuicideCensorScream", "SuicideCensorWindup", "SuicideCensorChase", "SuicideCensorScream", "SuicideCensorWindup", "SuicideCensorChase", "SuicideCensorScream"}},
+    {"bear", "cafx", {"BearIdle", "BearAlert", "BearTKWindup", "BearWindup", "BearIdle", "BearDamaged", "BearAlert", "BearIdle"}},
+    {"cougar", "cafx", {"CougarIdle", "CougarAlert", "CougarPKWindup", "CougarWindup", "CougarIdle", "CougarDamaged", "CougarAlert", "CougarIdle"}},
+    {"elodio", "bvfx", {"Bull_Grunting", "BullIn", "BullHoofScrape", "BullHoofScrape", "Bull_ConfusionRecover", "BullDamaged", "BullLaunch", "Bull_Grunting"}},
+    {"linda", "llfx", {"LungfishBreathing", "LungfishRoar", "LungfishSwimming", "LungfishBigRoar", "LungfishBlowing", "LungfishDazed", "LungfishSwimming", "LungfishRoar"}},
+    {"megacensor", "safx", {"MegaCensor_No", "MegaCensor_Laf", "MegaCensorStamp", "MegaCensor_No", "MegaCensor_Laf", "MegaCensorBoilPop", "MegaCensorFootFall", "MegaCensorStamp"}},
+    {"squirrel", "cafx", {"SquirrelIdle", "SquirrelContent", "SquirrelContent", "SquirrelPissed", "SquirrelContent", "SquirrelPissed", "SquirrelIdle", "SquirrelContent"}},
+    {"salamander", "", {"WaterSplash", "WaterSplashOut", "WaterSplash", "WaterSplashOut", "Bubble", "Bubble", "WaterSplash", "WaterSplashOut"}},
+    {"hellhound", "thfx", {"HellhoundAlert", "HellhoundAlert", "HellhoundCharge", "HellhoundCharge", "HellhoundAlert", "HellhoundDamage", "HellhoundCharge", "HellhoundAlert"}},
+    {"harpy", "thfx", {"HarpyScream", "HarpyScream", "HarpyWingFlap", "HarpySuck", "HarpyScream", "HarpyDamaged", "HarpyWingFlap", "HarpyWingFlap"}},
+    {"cannon", "wwfx", {"SnailCannonAlert", "SnailCannonShoot", "SnailCannonFreakOut", "SnailCannonFuse", "SnailCannonUp", "SnailCannonRetreat", "SnailCannonFS", "SnailCannonShoot"}},
+    {"nightmare", "commonmentalfx|commonmenfxmem", {"DemonIdle", "DemonSacrificeSuccess", "DemonArmSwipe", "DemonSwipe", "DemonIdle", "DemonDamage", "DemonIdle", "DemonSacrificeSuccess"}},
+    {"rat", "asfx", {"ConfusionRatIdle", "ConfusionRatIdle", "ConfusionRatGas", "ConfusionRatWindup", "ConfusionRatIdle", "ConfusionRatWindup", "ConfusionRatFS", "ConfusionRatIdle"}},
+    {"rabbit", "nifx", {"BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop", "BunnyHop"}},
+    {"seagull", "cafx", {"SeagullIdle", "SeagullIdle", "SeagullWingFlap", "SeagullIdle", "SeagullIdle", "SeagullIdle", "SeagullWingFlap", "SeagullWingFlap"}},
+    {"crow", "asfx", {"CrowAngry", "CrowsFlyaway", "CrowsFlyaway", "CrowAngry", "CrowAngry", "CrowAngry", "CrowsFlyaway", "CrowsFlyaway"}},
+    {"knifethrower", "mcfx", {"", "", "KnifethrowerThrow", "", "", "", "KnifethrowerCough", ""}},
+    {"demonbunny", "mcfx", {"DemonBunnySpawn", "", "DemonBunnyTK", "DemonBunnyAttack", "", "", "", ""}},
+    {"phoebe", "cafx", {"", "", "PhoebeDrums", "", "", "", "", ""}},
+    {"quentin", "cafx", {"", "", "QuentinTurntable", "", "", "", "", ""}},
+    {"chops", "cafx", {"", "", "ChopsGuitar", "", "", "", "", ""}},
+    {"jt", "cafx", {"", "", "JTHarmonica", "", "", "", "", ""}},
+};
+
+// What anyone else plays for an emote they have no line for
+inline constexpr std::string_view kSharedEmoteSounds[8] = {
+    "LungfishWhistle", "YouWin", "TambourineTrampoline@mifx", "Negative",
+    "LaughTrack@thfx", "AlertDefault", "LungfishWhistle", "Applause@thfx",
 };
 
 // Ticks an emote stays on screen. Most gestures fit in about two seconds. Raz's wave starts with

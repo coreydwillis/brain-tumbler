@@ -620,7 +620,8 @@ inline bool retarget_xajp_anim(const std::vector<std::uint8_t>& target_idle_byte
         !parse_xajp_anim(src_motion_bytes, src_motion)) {
         return false;
     }
-    if (src_motion.num_frames == 0 || src_motion.num_frames > 300) return false;
+    if (src_motion.num_frames == 0) return false;
+    src_motion.num_frames = std::min<std::uint16_t>(src_motion.num_frames, 300);
 
     const XajpQuat ident{0.0f, 0.0f, 0.0f, 1.0f};
     std::unordered_map<std::string, XajpQuat> src_w0;
@@ -1054,7 +1055,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v19";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v20";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1816,6 +1817,107 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"BVRB.apf", "anims/streetpainters/gesture04.jan"},
             {"LOCB.apf", "anims/ultracoach/kungfuposec_idle.jan"},
             {"WWMA.apf", "anims/ww_walkingcannon/tk_loop.jan"},
+            // Emote Wheel animations for the emotes that had none
+            {"CAGP.apf", "anims/bear/exhausted_loop.jan"},
+            {"CAGP.apf", "anims/bear/tk_loop.jan"},
+            {"", "anims/becky/flail.jan"},
+            {"BBA1.apf", "anims/benny/netclimb_idle.jan"},
+            {"CABH.apf", "anims/benny/tk_flail.jan"},
+            {"ASGR.apf", "anims/boyd/boydchalk_confused.jan"},
+            {"", "anims/boyd/boydchalk_hypnoloop.jan"},
+            {"ASGR.apf", "anims/boyd/boydchalk_talk02.jan"},
+            {"ASGR.apf", "anims/boyd/boydchalk_talk03.jan"},
+            {"", "anims/bull/dazed.jan"},
+            {"BVMA.apf", "anims/bull/gettingspeared.jan"},
+            {"BVES.apf", "anims/bull/hindlegstand.jan"},
+            {"BVES.apf", "anims/bull/rearup.jan"},
+            {"MCTC.apf", "anims/bunnydemon/confusion.jan"},
+            {"MCTC.apf", "anims/bunnydemon/hityourself_loop.jan"},
+            {"MCTC.apf", "anims/bunnydemon/spawn.jan"},
+            {"MCBB.apf", "anims/butcher/benihana.jan"},
+            {"MCBB.apf", "anims/butcher/kneebendpain_loop.jan"},
+            {"MCBB.apf", "anims/butcher/stomp.jan"},
+            {"", "anims/butcher/talk.jan"},
+            {"BVRB.apf", "anims/censor1l/confusion.jan"},
+            {"BVRB.apf", "anims/censor1l/inspection_lf.jan"},
+            {"", "anims/censor1l/inspection_rt.jan"},
+            {"BVRB.apf", "anims/censor1l/jumpup_loop.jan"},
+            {"", "anims/censor1l/kamikazespin.jan"},
+            {"BVRB.apf", "anims/censor1l/receiveorders.jan"},
+            {"BVRB.apf", "anims/censor2l/confused.jan"},
+            {"", "anims/censor2l/giveordersattack.jan"},
+            {"", "anims/censor2l/giveordersinspect.jan"},
+            {"BVRB.apf", "anims/censor2l/inspection1.jan"},
+            {"", "anims/censor2l/inspection2.jan"},
+            {"", "anims/coach/coach_jump_yell.jan"},
+            {"", "anims/coach/coach_point_yell_l.jan"},
+            {"", "anims/coach/coach_point_yell_r.jan"},
+            {"", "anims/coach/coach_psi_confusion.jan"},
+            {"", "anims/crows/jarfascination.jan"},
+            {"ASCO.apf", "anims/crows/stand_flap.jan"},
+            {"MIFL.apf", "anims/demon/demon_rise.jan"},
+            {"MIFL.apf", "anims/demon/demon_shock.jan"},
+            {"", "anims/demon/demon_walk_arms.jan"},
+            {"", "anims/denmother/dm_backflip.jan"},
+            {"", "anims/denmother/dm_leftflip.jan"},
+            {"", "anims/denmother/talk1.jan"},
+            {"", "anims/dogen/celebrate.jan"},
+            {"", "anims/dogen/talk_hand_lf.jan"},
+            {"CABH.apf", "anims/dogen/treemad.jan"},
+            {"BVES.apf", "anims/edgar_teglee/edgarshakeheadloop.jan"},
+            {"THMS.apf", "anims/flowers/flowerfirestarting.jan"},
+            {"", "anims/fred_bonaparte/fred_generictalk_b.jan"},
+            {"MMI1.apf", "anims/gman/flowersgrieve.jan"},
+            {"MMI1.apf", "anims/gman/plungertrumpet.jan"},
+            {"MMI2.apf", "anims/gman/riflecuddle.jan"},
+            {"MMI1.apf", "anims/gman/rollingpinwall.jan"},
+            {"THFB.apf", "anims/harpies/confusion.jan"},
+            {"", "anims/harpies/harpiesflyingshreiking.jan"},
+            {"", "anims/harpies/harpyflying.jan"},
+            {"THFB.apf", "anims/hounds/attackself.jan"},
+            {"THFB.apf", "anims/hounds/invisiblereaction.jan"},
+            {"CABH.apf", "anims/janitor/a_startled_scout.jan"},
+            {"CALI.apf", "anims/janitor/flipburger_cook.jan"},
+            {"THFB.apf", "anims/jasper/injured.jan"},
+            {"MCTC.apf", "anims/knifethrower/confusion.jan"},
+            {"MCTC.apf", "anims/knifethrower/tk.jan"},
+            {"", "anims/lobato/lobatotauntedbyshegor.jan"},
+            {"", "anims/lobato/tinker.jan"},
+            {"", "anims/lungfish/lungfish_shake_out.jan"},
+            {"", "anims/lungfish/lungfish_smdam.jan"},
+            {"LOCB.apf", "anims/lungfish_citizens/heartattack.jan"},
+            {"", "anims/lungfish_citizens/talkidle1_loop.jan"},
+            {"", "anims/lungfish_citizens/zealot_levitate_flycycle.jan"},
+            {"LOCB.apf", "anims/lungfish_citizens/zealot_pointl.jan"},
+            {"BVES.apf", "anims/matador/confusion_loop.jan"},
+            {"BVRB.apf", "anims/matador/matador_a_sweepcape.jan"},
+            {"", "anims/matador/matador_a_sweepcapeslash.jan"},
+            {"SACU.apf", "anims/megacensor/rip.jan"},
+            {"SACU.apf", "anims/megacensor/walk.jan"},
+            {"MIFL.apf", "anims/milla/milla_psi_confusion.jan"},
+            {"", "anims/milla/milla_psi_move.jan"},
+            {"WWMA.apf", "anims/napoleon/shocked.jan"},
+            {"", "anims/phantom/phantomactivate.jan"},
+            {"", "anims/pokeylope/approach.jan"},
+            {"ASCO.apf", "anims/pokeylope/cake_reaction.jan"},
+            {"", "anims/pokeylope/kissedbyshegor.jan"},
+            {"THMS.apf", "anims/puppies/firestarting.jan"},
+            {"THMS.apf", "anims/puppies/tk.jan"},
+            {"", "anims/rainbow_squirts/rnbwsqrt_jump_a.jan"},
+            {"", "anims/rainbow_squirts/rnbwsqrt_skate.jan"},
+            {"CAGP.apf", "anims/salamander/walk.jan"},
+            {"", "anims/sasha/sashapose2.jan"},
+            {"CABH.apf", "anims/seagull/tk.jan"},
+            {"ASCO.apf", "anims/shegore/kissingpokeylope.jan"},
+            {"", "anims/shegore/shegortauntlobato.jan"},
+            {"", "anims/squirrel/eatnut.jan"},
+            {"CAGP.apf", "anims/squirrel/squirrel_admireacorn.jan"},
+            {"", "anims/squirrel/treeclimb.jan"},
+            {"BVRB.apf", "anims/streetpainters/gesture06.jan"},
+            {"BVRB.apf", "anims/streetpainters/gesture08.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/confusion.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/invisiblereaction.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/standshoot.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -1908,6 +2010,10 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         static constexpr RetargetJob kRetargets[] = {
             {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan",      "anims/campkids/run01.jan",       "anims/lili/psycoop_walk.jan"},
             {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan",      "anims/campkids/jumpjoy01.jan",   "anims/lili/psycoop_jump.jan"},
+            {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan",      "anims/campkids/dance01.jan", "anims/lili/psycoop_dance.jan"},
+            {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan",      "anims/campkids/angry_phoebe.jan", "anims/lili/psycoop_taunt.jan"},
+            {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan",      "anims/campkids/laugh01.jan", "anims/lili/psycoop_laugh.jan"},
+            {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan",      "anims/campkids/cower01.jan", "anims/lili/psycoop_cower.jan"},
             {"anims/sasha/sasha_idle1.jan",   "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/sasha/psycoop_walk.jan"},
             {"anims/milla/idle01.jan",        "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/milla/psycoop_walk.jan"},
             {"anims/coach/coach_breathe.jan", "anims/kid_coach/kidcoach_idle.jan","anims/kid_coach/kidcoach_run.jan","anims/coach/psycoop_walk.jan"},
@@ -2051,7 +2157,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v19\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v20\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

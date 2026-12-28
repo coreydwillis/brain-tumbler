@@ -2151,14 +2151,22 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 3) == "BBAP008RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
+        // Without a line that fits, a character makes a sound instead of saying something else
+        const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
+        PSY_CHECK(squirrel && CharacterRegistry::select_emote_voice(*squirrel, 3).cue == "SquirrelPissed");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*squirrel, 3).bank == "cafx");
+        const auto milka = CharacterRegistry::find_by_short_name("milka");
+        PSY_CHECK(milka && CharacterRegistry::select_emote_voice(*milka, 2).cue == "TambourineTrampoline");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*milka, 2).bank == "mifx");
         PSY_CHECK(emote_anim_ticks("anims/dartnew/idle_bowandwave.jan") > emote_anim_ticks("anims/dartnew/dance01.jan"));
         for (const auto& c : CharacterRegistry::builtins()) {
             for (int slot = 0; slot < 8; ++slot) {
                 const auto voice = CharacterRegistry::select_emote_voice(c, slot);
                 PSY_CHECK(!voice.cue.empty() && voice.cue.find('@') == std::string::npos);
                 // A spoken emote is always in that character's own voice
-                if (!voice.bank.empty()) {
-                    PSY_CHECK(voice.cue.size() == 9 && c.sfx_emote.substr(7, 2) == voice.cue.substr(7));
+                if (voice.cue.size() == 9 && voice.cue.find_first_of("0123456789") == 4) {
+                    PSY_CHECK(!voice.bank.empty());
+                    PSY_CHECK(c.sfx_emote.substr(7, 2) == voice.cue.substr(7));
                 }
                 const std::string anim = CharacterRegistry::select_emote_anim(c, slot);
                 const bool raz_anim = anim.rfind("anims/dartnew/", 0) == 0;

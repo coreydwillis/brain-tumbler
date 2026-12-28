@@ -59,7 +59,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
-| Emote animations and voice lines | `src/mods/emote_tables.h` |
+| Emote animations, voice lines and sounds. Every character needs one for each emote, and tests check it | `src/mods/emote_tables.h` |
 | Levels | `src/mods/world_registry.h` |
 | Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `gamemode_team_modes.cpp` and `gamemode_scavenger_hunt.cpp` next to it, `src/net/network_manager.cpp` |
 | Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |

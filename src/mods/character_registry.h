@@ -1093,7 +1093,7 @@ public:
                 "", "anims/meatcircus_bunny/confusion.jan", "anims/meatcircus_bunny/eartwitch_idle.jan", "anims/meatcircus_bunny/fly_land.jan",
                 false, 0.95f, 0.72f, 0.74f,
                 "BunnyHop", "TightropeJump", "DoubleJumpBubble", "BunnyPunch|MeleeFistImpact",
-                "BunnyHop", "FS_Dirt_Land", "MeleeFistImpact", "BunnyHop", "mcfx", {"BunnyHop"}, 1.00f},
+                "BunnyHop", "FS_Dirt_Land", "MeleeFistImpact", "BunnyHop", "nifx", {"BunnyHop"}, 1.00f},
             {CharacterId::Seagull, "seagull", "Seagull", "characters/seagull.plb", "",
                 "anims/seagull/lookaround01.jan", "anims/seagull/walk.jan", "anims/seagull/fly.jan", "anims/seagull/peckfish.jan",
                 "", "anims/seagull/confusion_loop.jan", "anims/seagull/lookaround02.jan", "anims/seagull/land.jan",
@@ -1125,41 +1125,41 @@ public:
                 if (!row.slots[s].empty()) return std::string(row.slots[s]);
             }
         }
-        // No dedicated gesture: fall back to the character's verified generic animations
-        const std::string primary = !emote.empty() ? emote : cdef.npc_idle_anim;
-        switch (s) {
-            case 1: return !cdef.npc_jump_anim.empty() ? cdef.npc_jump_anim : primary;     // Cheer
-            case 3: return !cdef.npc_action_anim.empty() ? cdef.npc_action_anim : primary; // Taunt
-            case 5: return !cdef.npc_hurt_anim.empty() ? cdef.npc_hurt_anim : primary;     // Help
-            default: return primary;
-        }
+        // Every slot is filled, and a test keeps it so. A new character still gets a gesture of its own.
+        return !emote.empty() ? emote : cdef.npc_idle_anim;
     }
 
     struct EmoteVoice {
         std::string cue;
-        std::string bank; // Sound bank holding the cue, or "" when it is always loaded
+        std::string bank; // Sound banks holding the cue, separated by |, or "" when it is always loaded
     };
 
-    // Voice line for an Emote Wheel slot (0..7), chosen by what the character says in it.
+    // Line or sound for an Emote Wheel slot (0..7). A line that means something else is worse than
+    // none, so without one that fits, the character makes a sound.
     static EmoteVoice select_emote_voice(const CharacterDefinition& cdef, int slot) {
         const int s = ((slot % 8) + 8) % 8;
+        const auto split = [](std::string_view pick) {
+            const std::size_t at = pick.find('@');
+            return EmoteVoice{std::string(pick.substr(0, at)),
+                              at == std::string_view::npos ? std::string() : std::string(pick.substr(at + 1))};
+        };
         const std::string first = cdef.sfx_emote.substr(0, cdef.sfx_emote.find('|'));
         // Voice cues are named AAAA000XX, where XX is the speaker
-        const bool spoken = first.size() == 9 && first.find_first_of("0123456789") == 4;
-        if (!spoken) return {first.empty() ? std::string("MenuPopup") : first, ""};
-        const std::string speaker = first.substr(7);
-        for (const auto& row : kEmoteCueRows) {
-            if (row.speaker != speaker) continue;
-            std::string_view pick = row.slots[s];
-            // Dance, GG and Cheer may borrow another happy line. The rest stay neutral, because a
-            // line that means something else is worse than none.
-            if (pick.empty() && (s == 2 || s == 7)) pick = row.slots[1];
-            if (pick.empty() && (s == 1 || s == 2 || s == 7)) pick = row.slots[4];
-            if (pick.empty()) break;
-            const std::size_t at = pick.find('@');
-            return {std::string(pick.substr(0, at)), std::string(pick.substr(at + 1))};
+        if (first.size() == 9 && first.find_first_of("0123456789") == 4) {
+            for (const auto& row : kEmoteCueRows) {
+                if (row.speaker != first.substr(7)) continue;
+                // A happy line also says well done
+                const std::string_view pick = s == 7 && row.slots[s].empty() ? row.slots[1] : row.slots[s];
+                if (!pick.empty()) return split(pick);
+                break;
+            }
         }
-        return {"MenuPopup", ""};
+        for (const auto& row : kEmoteSoundRows) {
+            if (row.character == cdef.short_name && !row.slots[s].empty()) {
+                return {std::string(row.slots[s]), std::string(row.bank)};
+            }
+        }
+        return split(kSharedEmoteSounds[s]);
     }
 
     static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {
