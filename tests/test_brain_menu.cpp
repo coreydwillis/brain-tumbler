@@ -2613,7 +2613,7 @@ void test_ui_scale() {
     PSY_CHECK(ui_scale_factor(320, 200, 100) <= 200.0f / 420.0f + 0.001f); // a tiny window still fits the menu
     // Anything that isn't a choice is the automatic size
     PSY_CHECK(valid_ui_scale(0) == 100 && valid_ui_scale(1000) == 100 && valid_ui_scale(75) == 75);
-    PSY_CHECK(near(ui_scale_factor(1920, 1080, 37), 1.5f) && near(ui_scale_factor(0, 0, 100), 1.0f));
+    PSY_CHECK(approx(ui_scale_factor(1920, 1080, 37), 1.5f) && approx(ui_scale_factor(0, 0, 100), 1.0f));
     PSY_CHECK(ui_scale_text(100) == "100% (Auto)" && ui_scale_text(125) == "125%");
 
     // The ini file and the environment can set it too; a value that isn't a choice is ignored
