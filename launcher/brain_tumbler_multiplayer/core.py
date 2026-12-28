@@ -1000,7 +1000,9 @@ def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         if settings.sdl_controller_config:
             env["SDL_GAMECONTROLLERCONFIG"] = "\n".join(
                 filter(None, (env.get("SDL_GAMECONTROLLERCONFIG", "").strip(), settings.sdl_controller_config)))
-    display = Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"
+    # Where Brain Tumbler saves them (display_settings_path in its settings.py)
+    display = Path(os.environ.get("PSYCHONAUTS_INI_PATH")
+                   or Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini")
     if display.is_file():
         shutil.copyfile(display, saves / "DisplaySettings.ini")
     env.update(recomp.display_environment(saves / "DisplaySettings.ini"))

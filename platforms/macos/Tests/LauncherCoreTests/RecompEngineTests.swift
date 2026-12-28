@@ -94,4 +94,23 @@ final class RecompEngineTests: XCTestCase {
         XCTAssertFalse(status.canBuild)
         XCTAssertEqual(status.missingTools, RecompEngine.requiredTools)
     }
+
+    func testDisplaySettingsComeFromTheNewestCopy() throws {
+        let dir = try makeTempDir()
+        let shared = dir.appendingPathComponent("shared.ini")
+        XCTAssertEqual(BrainTumblerBridge.launcherDisplaySettings(gameDir: "", shared: shared), shared)
+
+        let app = dir.appendingPathComponent("Psychonauts.app", isDirectory: true)
+        let program = app.appendingPathComponent("Contents/MacOS/Psychonauts")
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("stub".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        try Data("VSync=true".utf8).write(to: app.appendingPathComponent("DisplaySettings.ini"))
+        let found = BrainTumblerBridge.launcherDisplaySettings(gameDir: dir.path, shared: shared)
+        XCTAssertEqual(try String(contentsOf: found, encoding: .utf8), "VSync=true")
+
+        try Data("VSync=false".utf8).write(to: shared)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: shared.path)
+        XCTAssertEqual(BrainTumblerBridge.launcherDisplaySettings(gameDir: dir.path, shared: shared), shared)
+    }
 }

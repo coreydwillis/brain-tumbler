@@ -9,7 +9,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "launcher"))
 
-from brain_tumbler_multiplayer import core, recomp
+from brain_tumbler_multiplayer import core, discord_join, recomp, starter
+from brain_tumbler_multiplayer.__main__ import main
 
 
 class RecompLauncherTests(unittest.TestCase):
@@ -116,7 +117,10 @@ class RecompLauncherTests(unittest.TestCase):
             base = Path(tmp)
             game = self.make_recomp(base)
             library = base / core.RECOMP_LIBRARY
-            home = {"HOME": str(base), "XDG_CACHE_HOME": str(base / "cache"), "XDG_DATA_HOME": str(base / "data")}
+            display = base / "elsewhere.ini"
+            display.write_text("VSync=false\n")
+            home = {"HOME": str(base), "XDG_CACHE_HOME": str(base / "cache"), "XDG_DATA_HOME": str(base / "data"),
+                    "PSYCHONAUTS_INI_PATH": str(display)}
             with mock.patch.dict(os.environ, home), \
                     mock.patch.object(core, "stage_so_for_host", return_value=library), \
                     mock.patch.object(core.subprocess, "Popen") as popen:
@@ -126,9 +130,21 @@ class RecompLauncherTests(unittest.TestCase):
             self.assertEqual(command[:3], [str(recomp.recomp_binary_path(base / "cache")), str(game), str(saves)])
             self.assertEqual(env["RECOMP_PLUGIN"], str(library))
             self.assertEqual(env["BRAIN_TUMBLER_MODE"], "host")
+            self.assertEqual((saves / "DisplaySettings.ini").read_text(), "VSync=false\n")
+            self.assertEqual(env["PSY_RECOMP_VSYNC"], "0")
             self.assertEqual(env["BRAIN_TUMBLER_PASSWORD"], "secret")
             self.assertNotIn("secret", " ".join(command))
             self.assertEqual([p.name for p in game.iterdir()], ["Psychonauts.exe"])
+
+    def test_a_folder_that_was_asked_for_wins(self):
+        asked, windows = Path("/games/asked for"), Path("/games/Windows copy")
+        with mock.patch.multiple(starter, recomp_game_dir=mock.Mock(return_value=windows),
+                                 known_game_dir=mock.Mock(return_value=asked), start_game=mock.Mock(return_value=None)), \
+                mock.patch.object(discord_join, "register_launch_handler"):
+            main([])
+            starter.start_game.assert_called_with(windows, None, in_recomp=True)
+            main(["--game-dir", str(asked)])
+            starter.start_game.assert_called_with(asked, None, in_recomp=False)
 
 
 if __name__ == "__main__":

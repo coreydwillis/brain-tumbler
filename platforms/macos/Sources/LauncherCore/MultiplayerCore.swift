@@ -1470,8 +1470,7 @@ public enum GameLauncher {
         let plSettings = BrainTumblerBridge.load()
         BrainTumblerBridge.applyProfileFixes(plSettings, in: saves.appendingPathComponent("Profiles", isDirectory: true))
 
-        // The launcher's display settings, in the original game's folder
-        let display = BrainTumblerBridge.displaySettingsURL
+        let display = BrainTumblerBridge.launcherDisplaySettings(gameDir: plSettings.gameDir)
         let copy = saves.appendingPathComponent("DisplaySettings.ini")
         if let ini = try? Data(contentsOf: display) { try? ini.write(to: copy, options: .atomic) }
 
@@ -1936,6 +1935,18 @@ public enum BrainTumblerBridge {
     static var displaySettingsURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Psychonauts/DisplaySettings.ini")
+    }
+
+    /// The display settings that Brain Tumbler saved last. With the Mac version chosen, it saves them in that app,
+    /// and in the shared folder only when there is one.
+    static func launcherDisplaySettings(gameDir: String, shared: URL = displaySettingsURL) -> URL {
+        let app = gameDir.isEmpty ? nil : GameFinder.copy(near: URL(fileURLWithPath: gameDir))?.url
+        guard let inApp = app?.appendingPathComponent("DisplaySettings.ini") else { return shared }
+        func saved(_ file: URL) -> Date {
+            let values = try? FileManager.default.attributesOfItem(atPath: file.path)
+            return (values?[.modificationDate] as? Date) ?? .distantPast
+        }
+        return saved(inApp) > saved(shared) ? inApp : shared
     }
 
     public static func readDisplayArgs() -> [String] {
