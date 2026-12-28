@@ -3,6 +3,7 @@
 #include "adapter/game_menu_probe.h"
 #include "adapter/recomp_input.h"
 #include "adapter/sdl2_pads.h"
+#include "ui/first_person_view.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
@@ -882,6 +883,99 @@ void test_sdl2_pads() {
     PSY_CHECK(next_button() == 7);
 }
 
+// First person: the mouse and stick turn the view, and the game gets neither
+void test_first_person() {
+    const FirstPersonOptions normal;
+    const auto close = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+    FirstPersonView view;
+    view.face(90.0f);
+    PSY_CHECK(close(view.body_yaw(), 90.0f) && view.pitch() == 0.0f && close(view.forward().x, 1.0f));   // facing +x
+    view.mouse(1000.0f, 0.0f, normal);
+    PSY_CHECK(close(view.body_yaw(), 24.0f));   // to the right, as far as it moved
+    FirstPersonView pieces;
+    pieces.face(90.0f);
+    for (int i = 0; i < 100; ++i) pieces.mouse(10.0f, 0.0f, normal);   // the same however it's cut up
+    PSY_CHECK(close(pieces.yaw(), view.yaw()));
+    view.mouse(0.0f, -100.0f, normal);
+    PSY_CHECK(view.pitch() > 6.0f && view.forward().y > 0.1f);   // up is up
+    view.mouse(0.0f, -100000.0f, normal);
+    PSY_CHECK(view.pitch() == FirstPersonView::kMaxPitch);
+    FirstPersonOptions other;
+    other.invert = true;
+    other.mouse_speed = 200;
+    view.face(0.0f);
+    view.mouse(0.0f, -100.0f, other);
+    PSY_CHECK(close(view.pitch(), -13.2f));
+
+    // A second of the stick turns as far at 30 pictures a second as at 144, and a resting one doesn't move it
+    float turned[2] = {};
+    const int rates[2] = {30, 144};
+    for (int r = 0; r < 2; ++r) {
+        view.face(0.0f);
+        for (int i = 0; i < rates[r]; ++i) view.stick(0.5f, 0.0f, 1.0f / static_cast<float>(rates[r]), normal);
+        turned[r] = view.yaw();
+        view.stick(0.12f, 0.1f, 1.0f, normal);
+        PSY_CHECK(view.yaw() == turned[r]);
+    }
+    PSY_CHECK(std::fabs(turned[0] - turned[1]) < 0.1f);
+
+    // The game's angles for a set of directions, put back together the way the game does: pitch, yaw, then roll
+    const auto spun = [](const Vec3& deg, Vec3 v) {
+        const float p = deg.x * 0.0174532925f, y = deg.y * 0.0174532925f, r = deg.z * 0.0174532925f;
+        v = {v.x, v.y * std::cos(p) - v.z * std::sin(p), v.y * std::sin(p) + v.z * std::cos(p)};
+        v = {v.x * std::cos(y) + v.z * std::sin(y), v.y, v.z * std::cos(y) - v.x * std::sin(y)};
+        return Vec3{v.x * std::cos(r) - v.y * std::sin(r), v.x * std::sin(r) + v.y * std::cos(r), v.z};
+    };
+    const auto same = [](const Vec3& a, const Vec3& b) {
+        return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.z - b.z) < 0.01f;
+    };
+    // On walls and ceilings the view stands on them, and turning and looking up work the same there
+    for (const Vec3 up : {Vec3{0, 0, 1}, Vec3{0, 0, -1}, Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, -1, 0}, Vec3{0.6f, 0.0f, 0.8f}, Vec3{0, 1, 0}}) {
+        for (const float facing : {0.0f, 40.0f, 90.0f, 200.0f, 270.0f}) {
+            FirstPersonView v;
+            v.face(facing);
+            v.set_up(up, 10.0f);
+            PSY_CHECK(same(v.up(), up));
+            PSY_CHECK(same(spun(v.camera_angles(), {0, 0, -1}), v.forward()) && same(spun(v.camera_angles(), {1, 0, 0}), v.right()));
+            const Vec3 before = v.ahead(), side = v.right();
+            v.mouse(90.0f / 0.066f, -30.0f / 0.066f, normal);
+            PSY_CHECK(same(v.ahead(), side) && same(v.right(), Vec3{-before.x, -before.y, -before.z}));
+            const Vec3 f = v.forward();
+            PSY_CHECK(std::fabs(f.x * up.x + f.y * up.y + f.z * up.z - 0.5f) < 0.01f);
+            PSY_CHECK(same(spun(v.camera_angles(), {0, 0, -1}), f) && same(spun(v.camera_angles(), {0, 1, 0}), v.above()));
+        }
+    }
+    // It rolls over in a moment, not at once, and coming back leaves nothing crooked
+    view.face(30.0f);
+    const Vec3 was = view.ahead();
+    view.set_up({0, 0, 1}, 0.1f);
+    PSY_CHECK(view.up().y > 0.5f && view.up().z > 0.5f);
+    view.set_up({0, 0, 1}, 1.0f);
+    view.set_up({0, 0, 0}, 1.0f);   // nothing to go by, so it stays
+    PSY_CHECK(same(view.up(), {0, 0, 1}));
+    view.set_up({0, 1, 0}, 1.0f);
+    PSY_CHECK(same(view.ahead(), was) && view.camera_angles().z == 0.0f && close(view.body_yaw(), 30.0f));
+    view.face_along({1.0f, 0.3f, 0.0f});
+    PSY_CHECK(close(view.body_yaw(), 90.0f));
+
+    OverlayMouse mouse;
+    std::uint8_t motion[12] = {4};
+    const std::int16_t rel[2] = {9, -4};
+    std::memcpy(motion + 8, rel, sizeof(rel));
+    const std::uint8_t down[8] = {5, 0, 1}, up[8] = {6, 0, 1}, right[8] = {5, 0, 3}, key[12] = {2, 0, 1, 0, 0, 0, 0, 0, 101};
+    mouse.set_looking(true);
+    PSY_CHECK(filter_sdl12_event(mouse, motion) && filter_sdl12_event(mouse, down));
+    LookInput in = mouse.take_look();
+    PSY_CHECK(in.dx == 9.0f && in.dy == -4.0f && in.held && mouse.take_look().dx == 0.0f);
+    PSY_CHECK(!filter_sdl12_event(mouse, up) && !mouse.take_look().held);
+    PSY_CHECK(!filter_sdl12_event(mouse, right) && !filter_sdl12_event(mouse, key));   // powers and keys still work
+    mouse.set_capturing(true);   // a menu takes the mouse, and the view stays put
+    PSY_CHECK(!mouse.looking() && filter_sdl12_event(mouse, motion) && mouse.take_look().dx == 0.0f);
+    mouse.set_capturing(false);
+    mouse.set_looking(false);
+    PSY_CHECK(!filter_sdl12_event(mouse, motion) && !filter_sdl12_event(mouse, down));
+}
+
 void test_recomp_option_hotkeys() {
     // Every F2..F12 hotkey must have a macOS Option alias (2..9, 0, -, Delete) and work with Left or Right Option.
     for (int f_num = 2; f_num <= 12; ++f_num) {
@@ -1110,6 +1204,7 @@ int main() {
     test_hint_device();
     test_hat_filter();
     test_sdl2_pads();
+    test_first_person();
     test_recomp_option_hotkeys();
     test_frame_poll_and_puppet_cache();
     std::cout << "test_overlay_mouse: ok\n";

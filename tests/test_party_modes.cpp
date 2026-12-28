@@ -426,12 +426,12 @@ void test_party_deck(Lobby& lobby) {
     GameModeManager gm;
     std::set<GameMode> seen;
     GameMode last = GameMode::Coop;
-    for (int i = 0; i < 11; ++i) {
+    for (int i = 0; i < 12; ++i) {
         const GameMode m = gm.pick_random_party_mode(lobby.net[0], nullptr);
         REQUIRE(m != last);
         seen.insert(last = m);
     }
-    REQUIRE(seen.size() == 11);   // every mode once before any repeats
+    REQUIRE(seen.size() == 12);   // every mode once before any repeats
 
     // The host can leave modes out of the playlist.
     auto& host = lobby.net[0];
@@ -441,8 +441,8 @@ void test_party_deck(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));   // and put them back
     seen.clear();
     for (int i = 0; i < 30; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
-    REQUIRE(seen.size() == 9 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
-    for (const char* m : {"hideseek", "hunt", "race", "crown", "lava", "freeze", "potato", "br", "brain"}) {
+    REQUIRE(seen.size() == 10 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
+    for (const char* m : {"hideseek", "hunt", "race", "crown", "lava", "freeze", "potato", "br", "brain", "webs"}) {
         gm.handle_chat_command(host, nullptr, std::string("/playlist skip ") + m);
     }
     seen.clear();
@@ -727,7 +727,12 @@ void test_chasing_modes(Lobby& lobby) {
         if (!join) {
             lobby.game[1].level = "CAMA";
             lobby.game[0].level = "MMI1";
-            lobby.run();
+            // The simulated countdown below does not pump the network. Wait until the
+            // host has received the returning hider's level before advancing it.
+            const auto& players = host.session().network_players();
+            for (int t = 0; t < 200 && (players[0].level_code != "MMI1" || players[1].level_code != "CAMA"); ++t)
+                lobby.run(1);
+            REQUIRE(players[0].level_code == "MMI1" && players[1].level_code == "CAMA");
             wait(gm, 50);
             REQUIRE(lobby.flag(1, "isSeeker") && !lobby.flag(2, "isSeeker"));
         }
@@ -1389,7 +1394,7 @@ void test_chaos(Lobby& lobby) {
     gm.handle_chat_command(host, nullptr, "/playlist twice potato");
     REQUIRE(gm.playlist_share("hot_potato") == 2 && gm.playlist_share("keep_away") == 1);
     int bombs = 0;
-    for (int i = 0; i < 24; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::HotPotato) ++bombs;
+    for (int i = 0; i < 26; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::HotPotato) ++bombs;
     REQUIRE(bombs == 4);
     gm.handle_chat_command(host, nullptr, "/playlist twice potato");
     REQUIRE(gm.playlist_share("hot_potato") == 1);
@@ -1759,6 +1764,101 @@ void test_royale_hits_and_teams(Lobby& lobby) {
     gm.stop_round(host, &lobby.game[0]);
     for (auto& g : lobby.game) g.hit_by = "";
     lobby.spread_out();
+}
+
+void test_web_busters(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    gm.handle_chat_command(host, nullptr, "/mode webs");
+    gm.handle_chat_command(host, nullptr, "/modeset web_count 4");
+    const auto tick = [&](float dt = 0.1f) {
+        lobby.run(12);
+        gm.tick(host, dt, &lobby.game[0]);
+    };
+    // The Campgrounds have no cobwebs, so it's on a map that does
+    gm.start_web_busters(host, &lobby.game[0], "", 60.0f);
+    REQUIRE(GameModeManager::is_web_map(lobby.text("arenaLevel")) && !GameModeManager::is_web_map("CAMA"));
+    for (int i = 0; i < 200 && !std::all_of(lobby.game.begin(), lobby.game.end(), [&](const Game& g) { return g.level == lobby.text("arenaLevel"); }); ++i) tick();
+    const std::string level = lobby.text("arenaLevel");
+    lobby.run(20);
+
+    // A player's game says where webs can be. Lists nobody could play with are left out.
+    const auto offer = [&](const std::string& list) {
+        lobby.net[2].session().player_sync_table(2).set("webOffer", std::to_string(lobby.global("roundNumber")) + " " + level + " " + list);
+        tick();
+        return GameModeManager::web_spots(host).size();
+    };
+    REQUIRE(offer("nan,0,0;0,0,0;5,5,5") == 0 && offer("1,2,3;4,5") == 0 && offer("900000,0,0;0,0,0;1,1,1") == 0 && offer("1,1,1") == 0);
+    std::vector<WebSpot> spots;
+    const Vec3 at = lobby.game[2].state.position;
+    for (int i = 0; i < 40; ++i) spots.push_back({Vec3{at.x + 1000.0f * static_cast<float>(i + 1), at.y, at.z}, Vec3{0.0f, 90.0f, 0.0f}, i % 2 == 0});
+    REQUIRE(GameModeManager::web_spots_text(spots).size() <= 960);
+    GameModeManager::offer_web_spots(lobby.net[2], spots);
+    for (int i = 0; i < 200 && (GameModeManager::web_spots(host).empty() || lobby.flag_of("raceHold")); ++i) tick();
+    spots = GameModeManager::web_spots(lobby.net[1]);
+    REQUIRE(spots.size() == GameModeManager::kMaxWebSpots && spots[0].on_wall && spots[0].turn.y == 90.0f && !spots[1].on_wall);
+    const auto up = [&] {
+        std::vector<int> out;
+        for (int i = 0; i < 32; ++i) if (GameModeManager::webs_up(host) >> i & 1u) out.push_back(i);
+        return out;
+    };
+    REQUIRE(up().size() == 4 && GameModeManager::webs_up(lobby.net[3]) == GameModeManager::webs_up(host));
+
+    // Two players dust the same web. It counts once, it's gone for everyone, and another comes up elsewhere.
+    const int web = up()[0];
+    for (std::uint8_t i = 1; i <= 2; ++i) put(lobby, i, spots[static_cast<std::size_t>(web)].pos);
+    lobby.run(20);
+    for (std::uint8_t i = 1; i <= 2; ++i) GameModeManager::claim_web(lobby.net[i], web);
+    tick();
+    tick();
+    REQUIRE(lobby.number(1, "score") + lobby.number(2, "score") == 1 && up().size() == 3);
+    lobby.run(12);
+    REQUIRE((GameModeManager::webs_up(lobby.net[3]) >> web & 1u) == 0);
+    for (int i = 0; i < 20; ++i) tick();
+    REQUIRE(up().size() == 4 && (GameModeManager::webs_up(host) >> web & 1u) == 0);
+    REQUIRE(lobby.number(1, "score") + lobby.number(2, "score") == 1);
+
+    // Not one that's far away, gone, or made up
+    host.session().player_sync_table(1).set("score", std::int64_t{0});
+    host.session().player_sync_table(2).set("score", std::int64_t{0});
+    put(lobby, 3, Vec3{-90000.0f, 0.0f, 0.0f});
+    lobby.run(20);
+    for (const int bad : {up()[0], web, 31, -5, 4000}) {
+        GameModeManager::claim_web(lobby.net[3], bad);
+        for (int i = 0; i < 4; ++i) tick();
+    }
+    REQUIRE(lobby.number(3, "score") == 0 && up().size() == 4);
+
+    // Three quick ones between two of the host's looks all count, one after the other
+    const auto three = up();
+    for (int i = 0; i < 3; ++i) {
+        put(lobby, 3, spots[static_cast<std::size_t>(three[static_cast<std::size_t>(i)])].pos);
+        GameModeManager::claim_web(lobby.net[3], three[static_cast<std::size_t>(i)]);
+    }
+    lobby.run(20);
+    for (int i = 0; i < 3; ++i) {
+        put(lobby, 3, spots[static_cast<std::size_t>(three[static_cast<std::size_t>(i)])].pos);
+        lobby.run(20);
+        gm.tick(host, 0.3f, &lobby.game[0]);
+    }
+    REQUIRE(lobby.number(3, "score") == 3);
+
+    // On a tie, whoever got there first
+    for (int i = 0; i < 20; ++i) tick();
+    host.session().player_sync_table(1).set("score", std::int64_t{2});
+    const int last = up()[0];
+    put(lobby, 1, spots[static_cast<std::size_t>(last)].pos);
+    lobby.run(20);
+    GameModeManager::claim_web(lobby.net[1], last);
+    tick();
+    REQUIRE(lobby.number(1, "score") == 3 && lobby.number(3, "score") == 3);
+    lobby.run(12);
+    const ModeHudPanel panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.title.rfind("WEB BUSTERS", 0) == 0 && panel.subtitle.find("YOUR WEBS: 3") != std::string::npos);
+    for (int i = 0; i < 90 && gm.round_state(host) == RoundState::Active; ++i) gm.tick(host, 1.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player3" && lobby.number(3, "wins") == 1);
+    REQUIRE(GameModeManager::web_spots(host).empty() && GameModeManager::webs_up(host) == 0);
 }
 
 void test_scavenger_hunt(Lobby& lobby) {
@@ -2419,7 +2519,12 @@ int main() {
     test_matches_and_results(lobby);
     test_mode_settings(lobby);
     test_coming_back(lobby);
-    test_chasing_modes(lobby);
+    // Earlier rounds can exhaust the per-peer map change allowance before the
+    // caught hider returns. Keep this scenario independent of wall-clock speed.
+    {
+        Lobby chasing;
+        test_chasing_modes(chasing);
+    }
     test_round_starts(lobby);
     test_hunt_maps(lobby);
     test_hunt_deck();
@@ -2434,6 +2539,7 @@ int main() {
     test_sight_and_floating_race(lobby);
     test_laps_and_late_joiners(lobby);
     test_scavenger_hunt(lobby);
+    test_web_busters(lobby);
     test_race_places(lobby);
     test_marked_spots(lobby);
     test_boss_rush_options(lobby);   // last: its many warps use up the host's limit on level changes

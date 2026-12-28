@@ -268,6 +268,7 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("battle_royale", "Psychic Battle Royale"),
     ("capture_brain", "Capture the Brain"),
     ("scavenger_hunt", "Scavenger Hunt"),
+    ("web_busters", "Web Busters"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -327,12 +328,16 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
         "SCAVENGER HUNT",
         "Everyone gets the same list of 16 items across eight maps around camp and Asylum Grounds. Finding one doesn't take it from anyone else, and the first with all of them wins.",
     ),
+    "web_busters": (
+        "WEB BUSTERS",
+        "Everyone carries the Cobweb Duster and sees through their own eyes. Dust off purple cobwebs all over the map. The most when time runs out wins. If it's a tie, whoever reached that many first wins.",
+    ),
 }
 
 TIMED_MODES = frozenset({
     "hide_and_seek", "figment_hunt", "king_of_the_mind",
     "mental_race", "keep_away", "floor_is_lava", "freeze_tag",
-    "battle_royale", "capture_brain",
+    "battle_royale", "capture_brain", "web_busters",
 })
 SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away"})
 # The game clamps these modes' round length and score goal to its own limits.

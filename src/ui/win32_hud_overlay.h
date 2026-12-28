@@ -947,6 +947,28 @@ private:
             }
         }
 
+        // First person's crosshair: four short lines around the middle, and a bar under it while dusting
+        if (mp.visible && mp.crosshair > 0 && !qmenu.open && !chat.open) {
+            const int mx = w / 2, my = h / 2;
+            const bool ready = mp.crosshair == 2;
+            const int gap = ready ? 3 : 4;
+            const auto bar = [&](int x, int y, int bw, int bh) {
+                const RECT edge{x - 1, y - 1, x + bw + 1, y + bh + 1};
+                HBRUSH dark = CreateSolidBrush(RGB(20, 20, 20));
+                FillRect(target_dc, &edge, dark);
+                DeleteObject(dark);
+                const RECT line{x, y, x + bw, y + bh};
+                HBRUSH light = CreateSolidBrush(ready ? RGB(255, 212, 62) : RGB(255, 255, 255));
+                FillRect(target_dc, &line, light);
+                DeleteObject(light);
+            };
+            bar(mx - gap - 5, my, 5, 1);
+            bar(mx + gap + 1, my, 5, 1);
+            bar(mx, my - gap - 5, 1, 5);
+            bar(mx, my + gap + 1, 1, 5);
+            if (mp.crosshair_fill > 0.0f) bar(mx - 16, my + 16, std::max(1, static_cast<int>(32.0f * mp.crosshair_fill)), 3);
+        }
+
         // 4. TOP-CENTER: Urgent Alert Banner
         if (mp.visible && !mp.center_alert.empty()) {
             SIZE asz{};
@@ -1115,7 +1137,7 @@ private:
             const std::size_t qmax = std::min<std::size_t>(qtotal, 14);
             std::size_t qchars = std::max(qmenu.title.size() + 4, qmenu.footer_hint.size() + 10);
             for (std::size_t idx = 0; idx < qtotal; ++idx) {
-                std::size_t rlen = qmenu.items[idx].size() + (qmenu.notice ? 2 : 10);
+                std::size_t rlen = qmenu.items[idx].size() + (qmenu.notice ? 3 : 10);
                 if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty()) {
                     rlen += qmenu.shortcuts[idx].size() + 4;
                 }
@@ -1137,7 +1159,11 @@ private:
             const int gaps_h = qmenu.section_gaps() * kGroupGap + qmenu.section_titles() * kTitleGap;
             const bool show_gaps = gaps_h > 0 && qtotal == qmax && (show_titles || titles_h == 0) &&
                                    rows_h + titles_h + gaps_h <= h - 64;
-            const int qh = rows_h + (show_titles ? titles_h : 0) + (show_gaps ? gaps_h : 0);
+            // The rules pop-up is read, not picked from: a mark and a little space for each sentence
+            constexpr int kNoteGap = kLineHeight / 3;
+            const int note_indent = qmenu.notice ? 16 : 0;
+            const int qh = rows_h + (show_titles ? titles_h : 0) + (show_gaps ? gaps_h : 0) +
+                           (qmenu.notice ? qmenu.notice_gaps() * kNoteGap : 0);
             const int qx = qmenu.dock_left ? std::max(kMargin * 2, w * 4 / 100) : (w - qw) / 2;
             const int qy0 = qmenu.steady ? std::max(56, std::min((h - qh) / 2, h / 6)) : std::max(56, (h - qh) / 2);
             const int qright = qx + qw - kPad;
@@ -1202,6 +1228,8 @@ private:
                 const bool new_group = idx < qmenu.section_breaks.size() && !qmenu.section_breaks[idx].empty();
                 const int gap = new_group && show_gaps && idx > 0 ? kGroupGap : 0;
                 y += gap;
+                const bool continued = qmenu.notice && qmenu.items[idx].rfind("  ", 0) == 0;
+                if (qmenu.notice && !continued && idx > qstart) y += kNoteGap;
                 if (new_group && show_titles && qmenu.section_breaks[idx].size() > 1) {
                     const std::string& group = qmenu.section_breaks[idx];
                     if (small_font_) SelectObject(target_dc, small_font_);
@@ -1231,7 +1259,7 @@ private:
                     HBRUSH hbar_br = CreateSolidBrush(is_confirm ? RGB(255, 86, 86) : accent_rgb);
                     FillRect(target_dc, &hbar, hbar_br);
                     DeleteObject(hbar_br);
-                } else if (idx % 2 == 1) {
+                } else if (idx % 2 == 1 && !qmenu.notice) {
                     RECT zhl{qx + kPad, y - 1, qtext_right, y + kLineHeight - 1};
                     HBRUSH zbr = CreateSolidBrush(RGB(15, 19, 32));
                     FillRect(target_dc, &zhl, zbr);
@@ -1286,8 +1314,14 @@ private:
                 const COLORREF col = is_confirm ? RGB(255, 96, 96)
                                                 : (sel ? RGB(255, 255, 255) : RGB(214, 228, 244));
                 const std::string num_pfx = (qmenu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "";
-                const std::string row = num_pfx + (pill_shown ? row_view.text : lbl);
-                draw_shadow_text(target_dc, qx + kPad + 10, y, row, col, row_right);
+                const std::string row = num_pfx + (pill_shown ? row_view.text : lbl).substr(continued ? 2 : 0);
+                if (qmenu.notice && !continued) {
+                    RECT mark{qx + kPad + 10, y + kLineHeight / 2 - 3, qx + kPad + 15, y + kLineHeight / 2 + 2};
+                    HBRUSH mark_br = CreateSolidBrush(accent_rgb);
+                    FillRect(target_dc, &mark, mark_br);
+                    DeleteObject(mark_br);
+                }
+                draw_shadow_text(target_dc, qx + kPad + 10 + note_indent, y, row, col, row_right);
                 y += kLineHeight;
             }
             if (qtotal > qmax) {

@@ -89,6 +89,7 @@ inline DWORD WINAPI hooked_xinput_get_state(DWORD user, void* state) {
     if (user >= PadInput::kPads) return result;
     if (result != ERROR_SUCCESS || !state) {
         pad_input().set(user, 0);
+        pad_input().set_look(user, 0, 0, false);
         filters[user] = {}; // a controller plugged in again starts fresh
         return result;
     }
@@ -99,7 +100,8 @@ inline DWORD WINAPI hooked_xinput_get_state(DWORD user, void* state) {
     std::memcpy(&packet, bytes, sizeof(packet));
     std::memcpy(&pad, bytes + sizeof(packet), sizeof(pad));
     pad_input().set(user, XInputFilter::read(pad));
-    filters[user].apply(overlay_mouse().capturing(), packet, pad);
+    XInputFilter::read_look(pad_input(), user, pad);
+    filters[user].apply(overlay_mouse().capturing(), packet, pad, overlay_mouse().looking());
     std::memcpy(bytes, &packet, sizeof(packet));
     std::memcpy(bytes + sizeof(packet), &pad, sizeof(pad));
     return result;

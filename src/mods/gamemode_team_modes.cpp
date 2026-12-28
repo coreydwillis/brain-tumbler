@@ -78,6 +78,7 @@ bool GameModeManager::between_rounds(CoopNetworkManager& net, float dt_seconds, 
     }
     const std::string level = play_level(net);
     if (mode_ == GameMode::CaptureBrain) start_capture_brain(net, adapter, level, brain_round_duration_sec_);
+    else if (mode_ == GameMode::WebBusters) start_web_busters(net, adapter, next_web_map(level, settings_[WebMaps] < 1.0f), web_round_duration_sec_);
     else start_scavenger_hunt(net, adapter);
     return true;
 }
@@ -89,6 +90,7 @@ bool GameModeManager::too_few_players(CoopNetworkManager& net, EngineAdapter* ad
     restore_friendly_fire(net, adapter);
     clear_brains(net);
     clear_hunt(net);
+    clear_webs(net);
     auto& g = net.session().global_sync_table();
     g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
     g.set("timer", std::int64_t{0});
