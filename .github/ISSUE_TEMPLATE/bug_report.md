@@ -20,4 +20,4 @@ labels: bug
 - **Role:** (Host / Client)
 
 ## Logs / Screenshots
-<!-- Attach the logs: Settings > Menu > Advanced > Open Multiplayer Logs. -->
+<!-- Attach a problem report: Settings > Menu > Advanced > Make a Problem Report. Private details are taken out, but read it first. -->

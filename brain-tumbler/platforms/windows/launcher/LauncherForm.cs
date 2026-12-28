@@ -205,12 +205,40 @@ namespace BrainTumbler
                 });
                 // brain-tumbler.log is in the game's folder
                 advanced.DropDownItems.Add("Open Multiplayer Logs", null, (o, e) => WindowsFiles.OpenFolder(gameDir));
+            }
+            advanced.DropDownItems.Add("Make a Problem Report", null, (o, e) => MakeProblemReport(gameDir));
+            if (LauncherCore.IsValidGameDir(gameDir))
+            {
                 advanced.DropDownItems.Add(new ToolStripSeparator());
                 advanced.DropDownItems.Add("Remove Multiplayer From the Game", null, (o, e) => RemoveMultiplayer(gameDir));
             }
             menu.Items.Add(advanced);
             FluentMenu.Apply(menu, this);
             menu.Show(anchor, new Point(0, anchor.Height + Theme.S(2)));
+        }
+
+        // Saves a report where the player says and opens it, so they can read it before they attach it to an issue
+        void MakeProblemReport(string gameDir)
+        {
+            using (var dialog = new SaveFileDialog
+            {
+                Title = "Make a Problem Report", Filter = "Text files (*.txt)|*.txt", FileName = "brain-tumbler-report.txt",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    File.WriteAllText(dialog.FileName, ProblemReport.Make(gameDir).Replace("\n", "\r\n"), new UTF8Encoding(false));
+                }
+                catch (Exception ex)
+                {
+                    MessageDialog.Show(this, "The Report Wasn't Saved", ex.Message, Severity.Warning);
+                    return;
+                }
+                try { Process.Start(dialog.FileName); }
+                catch (Exception) { WindowsFiles.OpenFolder(Path.GetDirectoryName(dialog.FileName)); }
+            }
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

@@ -81,6 +81,12 @@ The GOG Linux release is a 32-bit x86 binary. Make sure 32-bit compatibility lib
 - If your *Psychonauts* install is on an external drive or non-standard folder, grant Flatpak access, then choose it when it asks where Psychonauts is.
 
 ## Reporting a Bug
-Open an issue on [GitHub Issues](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) using the **Bug report** template and include your platform, game edition (GOG/Steam), Brain Tumbler version, and terminal/log output.
+Open an issue on [GitHub Issues](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) using the **Bug report** template, and attach a problem report:
 
-If the game closed by itself on Windows, `brain-tumbler.log` in the game's folder has a line with `CRASH` that says where. The log can also hold room codes and server addresses, so remove those before you post it.
+1. In Brain Tumbler, open **Settings > Menu > Advanced > Make a Problem Report**.
+2. Choose where to save it. It opens, so you can read it.
+3. Attach the file to the issue. Brain Tumbler doesn't send it anywhere.
+
+It has your Brain Tumbler version, system, store and changed settings, the end of the logs and, on Windows, the errors that Windows recorded for the game. Player names, chat, IP and server addresses, room codes, invites, passwords and the user name in folder paths are taken out. Text that a mod wrote to the log can still be in it.
+
+Multiplayer logs from 2.1.5 and older have names and chat in them, so the report leaves those sessions out. Play once with the newer version before you make one.
