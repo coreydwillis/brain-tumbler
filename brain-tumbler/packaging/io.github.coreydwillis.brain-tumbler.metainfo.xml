@@ -52,9 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.1.6-alpha.0" type="development" date="2026-12-28">
+    <release version="2.1.6" date="2026-12-28">
       <description>
-        <p>Test builds of the next version. Each one has its own build number.</p>
+        <p>Shares one purse between co-op players, makes co-op fights losable, loads the next area together, keeps a story in one save slot, shows a room before you join by code, encrypts LAN games, starts Apple Silicon Macs in Recomp, and makes problem reports without private details. Everyone in a group needs 2.1.6: it can't play with 2.1.5 or older.</p>
       </description>
     </release>
     <release version="2.1.5" date="2026-12-28">
