@@ -414,6 +414,18 @@ static const char DOOR_CHECK[] =
     "arrive('NILA') expect(PsyLauncherSavesBlocked and not PsyMuseumEntering, 'and so are the levels of the secrets')\n"
     "arrive('CAMA') expect(PsyLauncherSavesBlocked and PsyMuseumEntering, 'any other level leads back to the museum')\n";
 
+/* The lodge won't load, from the start menu and from a level that isn't part of the museum */
+static const char DOOR_FAILS[] =
+    "function tick() PsyLauncherTick() PsyLauncherSavesBlocked = PsyMuseumBlockSaves end\n"
+    "function ticks(n) for i = 1, n do tick() end end\n"
+    "PsyMuseumEntering = 1 ticks(27) expect(count('load CALI') == 6 and count('to menu') == 0 and PsyLauncherSavesBlocked, 'six tries')\n"
+    "ticks(10) expect(count('load CALI') == 6 and count('to menu') == 1, 'then the start menu starts over, once')\n"
+    "expect(not PsyMuseumEntering and not PsyLauncherSavesBlocked and not Global.saved.Global, 'with saving on, and nothing left for a save')\n"
+    "Global.saved = {Global = {PsyLauncherVisit = 1}} level = 'CAMA' ticks(40)\n"
+    "expect(count('load CALI') == 12 and count('to menu') > 1 and PsyLauncherSavesBlocked, 'the same from another level')\n"
+    "local before = count('to menu') level = 'STMU' menu() ticks(10)\n"
+    "expect(count('to menu') == before and not PsyMuseumEntering and not PsyLauncherSavesBlocked and doors == 2, 'and the menu stays')\n";
+
 /* Lua 4.0's coroutines are the game's own, so a talk runs here from start to end, and Yield plays the player. */
 static const char TALK[] =
     "function Yield() steps = (steps or 0) + 1 expect(steps < 500, 'a talk ends') if steps >= 500 then PsyMuseumTalking = nil bubble = nil end\n"
@@ -563,6 +575,8 @@ int main(void) {
 
     g_psy_saves_switch = switch_saves;
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
+    g_psy_saves_blocked = 0;
+    scenario("museum door, but the lodge won't load", "unlimited_lives", DOOR_BEFORE, DOOR_FAILS);
     g_psy_saves_blocked = g_switches = 0;
     scenario("museum door in multiplayer", "unlimited_lives", DOOR_BEFORE_MULTIPLAYER, "expect(doors == 0, 'no door')\n");
     expect_switches("multiplayer", 0, 0);

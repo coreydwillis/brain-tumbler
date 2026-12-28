@@ -581,11 +581,19 @@ function PsyMuseumHasActionLand()
 end
 
 -- Loads the lodge as a new game, with the visit's mark. The start menu ignores this for a moment after
--- it appears, so it's tried again.
-function PsyMuseumDoorLoad()
+-- it appears, so it's tried again. If the lodge won't load, the start menu starts over with saving on.
+function PsyMuseumDoorLoad(level)
   PsyMuseumWait = (PsyMuseumWait or 1) - 1
   if PsyMuseumWait <= 0 then
     PsyMuseumWait = 5
+    PsyMuseumTries = (PsyMuseumTries or 0) + 1
+    if PsyMuseumTries > 6 then
+      if level == "STMU" then
+        PsyMuseumEntering, PsyMuseumTries, PsyMuseumWait = nil, nil, nil
+      end
+      ReturnToStartMenu()
+      return
+    end
     Global:prepareNewGame()
     PsyLauncherVisitMark(1)
     Global.saved.Global.bLoadedFromMainMenu = 1
@@ -604,6 +612,9 @@ function PsyMuseumDoorTick()
   end
   -- Quit to Title keeps the Lua globals of the level before it.
   if level ~= PsyMuseumLast then
+    if PsyMuseumLast and level == "STMU" then
+      PsyMuseumEntering, PsyMuseumTries, PsyMuseumWait = nil, nil, nil
+    end
     PsyMuseumLast = level
     PsyMuseumBuilt, PsyMuseumTicks, PsyMuseumHidden, PsyMuseumBeams = nil, nil, nil, nil
     PsyMuseumArrived, PsyMuseumLastY = nil, nil
@@ -612,11 +623,11 @@ function PsyMuseumDoorTick()
     PsyMuseumBlockSaves = 1
     if level ~= "CALI" then
       if PsyLauncherSavesBlocked then
-        PsyMuseumDoorLoad()
+        PsyMuseumDoorLoad(level)
       end
       return 1
     end
-    PsyMuseumEntering = nil
+    PsyMuseumEntering, PsyMuseumTries, PsyMuseumWait = nil, nil, nil
   end
   local game = Global.saved and Global.saved.Global
   if game and game.PsyLauncherVisit then
