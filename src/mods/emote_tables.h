@@ -165,6 +165,7 @@ inline constexpr EmoteSoundRow kEmoteSoundRows[] = {
     {"burlycensor", "commonmentalfx|commonmenfxmem", {"BurlyCensorPatrol", "BurlyCensorJumpUp", "BurlyCensorLifted", "BurlyCensorNo", "BurlyCensorRecovery", "BurlyCensorConfused", "BurlyCensorPatrol", "BurlyCensorRecovery"}},
     {"bigcensor", "commonmentalfx|commonmenfxmem", {"CensorAlert", "censor_no3", "CensorSonicAttack", "censor_no1", "CensorRecovery", "Censor2L_Damage", "CensorPatrol", "censor_no2"}},
     {"bombcensor", "commonmentalfx|commonmenfxmem", {"SuicideCensorChase", "SuicideCensorScream", "SuicideCensorWindup", "SuicideCensorChase", "SuicideCensorScream", "SuicideCensorWindup", "SuicideCensorChase", "SuicideCensorScream"}},
+    {"elka", "", {"Kiss", "YouWin", "OneUp", "Negative", "Kiss", "AlertDefault", "LungfishWhistle", "RankUp"}},
     {"bear", "cafx", {"BearIdle", "BearAlert", "BearTKWindup", "BearWindup", "BearIdle", "BearDamaged", "BearAlert", "BearIdle"}},
     {"cougar", "cafx", {"CougarIdle", "CougarAlert", "CougarPKWindup", "CougarWindup", "CougarIdle", "CougarDamaged", "CougarAlert", "CougarIdle"}},
     {"elodio", "bvfx", {"Bull_Grunting", "BullIn", "BullHoofScrape", "BullHoofScrape", "Bull_ConfusionRecover", "BullDamaged", "BullLaunch", "Bull_Grunting"}},
