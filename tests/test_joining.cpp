@@ -420,7 +420,63 @@ void test_old_connection() {
 
 } // namespace
 
+// A guest's computer is busy for longer than the host waits, for example while it loads a level
+void test_told_when_dropped() {
+    Host host;
+    CoopNetworkManager guest;
+    Game guest_game;
+    REQUIRE(guest.start_client("127.0.0.1", host.net.local_port(), "Lili"));
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            host.run(1);
+            guest.tick(guest_game, 0.035f);
+        }
+    };
+    for (int i = 0; i < 200 && !guest.is_connected(); ++i) run(1);
+    run(30);
+    REQUIRE(guest.is_connected() && host.guests() == 1);
+    host.run(10, 1.0f);
+    REQUIRE(host.guests() == 0 && guest.is_connected());
+    WorldEvent door{WorldEventKind::SavedVar, "CA", "bDoorOpen", "1", true};
+    REQUIRE(guest.publish_world_event(door));   // the host doesn't take it, so it goes out again later
+    run(57);   // two seconds
+    REQUIRE(guest.is_connected() && host.guests() == 1 && guest.local_global_index() == 1);
+    for (int i = 0; i < 200 && host.net.world_event_count() == 0; ++i) run(1);
+    REQUIRE(host.net.world_event_count() == 1);
+    guest.stop();
+    host.run(10);
+
+    // The host answers once a second, and only someone who had a place
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::KeepAlive, 1, 0});
+    w.write_u8(0);
+    w.write_u32(0);
+    w.finalize_header();
+    const auto answers = [&](Joiner& who) {
+        int n = 0;
+        ReceivedDatagram d;
+        while (who.socket.poll_receive(d)) {}
+        for (int i = 0; i < 40; ++i) {   // 1.4 seconds
+            who.socket.send_to(host.address(), w.bytes());
+            host.run(1);
+            while (who.socket.poll_receive(d)) n += d.payload[3] == static_cast<std::uint8_t>(PacketType::Dropped) ? 1 : 0;
+        }
+        return n;
+    };
+    Joiner stranger, dropped, kicked;
+    REQUIRE(answers(stranger) == 0);
+    dropped.join(host, "Dogen");
+    REQUIRE(dropped.slot == 1);
+    host.run(10, 1.0f);
+    REQUIRE(host.guests() == 0 && answers(dropped) == 2 && answers(stranger) == 0);
+    kicked.join(host, "Milka");
+    REQUIRE(host.net.kick_player("Milka", "", host.game) && answers(kicked) == 0);
+    host.run(200, 1.0f);
+    REQUIRE(answers(dropped) == 0);
+}
+
 int main() {
+    test_told_when_dropped();
     test_challenge();
     test_wrong_passwords();
     test_coming_back();

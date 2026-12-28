@@ -494,6 +494,11 @@ private:
     bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
     void flush_dirty_sync_tables();
     void check_peer_timeouts(EngineAdapter& adapter);
+    void rejoin_host(EngineAdapter& adapter, double unsure_since);
+    struct DroppedPeer { Endpoint at; std::uint32_t nonce = 0; double since = 0.0, told = 0.0; };
+    std::vector<DroppedPeer> dropped_;
+    void remember_dropped(std::uint8_t slot);
+    void tell_dropped(const Endpoint& from);
     void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);
     void broadcast_from_host(const std::vector<std::uint8_t>& bytes, std::uint8_t exclude_index = 0xFF);
     void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
@@ -788,7 +793,7 @@ private:
     bool world_event_waiting(const std::string& dkey) const;
     void drop_waiting_world_event(const std::string& dkey);
     void send_waiting_world_events();
-    void requeue_lost_world_events();
+    void requeue_lost_world_events(double unsure_since);
     bool story_full_told_ = false;
     void tell_story_full(const std::string& text);
     // Set from joining until everything that happened before has arrived

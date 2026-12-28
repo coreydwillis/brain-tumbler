@@ -35,6 +35,8 @@ What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. 
 
 The host and each player agree on a random token as the player joins (`PsyNet::make_token`). The token itself is never sent, so nobody on the same network can read it. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.
 
+When nothing came from a player for a while, for example because their computer was busy loading a level, the host gives up their place. If they send again within 3 minutes, the host answers with `Dropped` and the number from their `Hello`, at most once a second. Their game then asks for its place back at once instead of waiting until it notices by itself. An address that had no place gets no answer.
+
 What a player changes in a co-op story while their connection is gone is sent once they're back.
 
 ## The Shared Purse

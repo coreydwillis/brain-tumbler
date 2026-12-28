@@ -792,7 +792,7 @@ bool CoopNetworkManager::move_to_next_host(EngineAdapter& adapter) {
         p.connected = false;
         p.is_area_host = false;
     }
-    if (connected_) requeue_lost_world_events();
+    if (connected_) requeue_lost_world_events(peer_last_heard_sec_[0] - 10.0);
     connected_ = false;
     following_host_ = true;
     next_host_name_ = name;
@@ -1641,6 +1641,7 @@ void CoopNetworkManager::stop() {
     story_full_told_ = false;
     catching_up_ = false;
     banned_peers_.clear();
+    dropped_.clear();
     seats_.fill({});
     left_seats_.clear();
     password_checks_ = 5.0;
@@ -2166,34 +2167,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     if (role_ == NetworkRole::Client && connected_) {
         // A full channel means the host stopped acknowledging messages. Later ones would be lost, so connect again.
         if ((elapsed_sec_ - peer_last_heard_sec_[0]) >= peer_timeout_sec_ || channels_[0].overflowed()) {
-            for (std::size_t i = 0; i < kMaxPlayers; ++i) {
-                if (spawned_puppets_[i]) {
-                    adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
-                    spawned_puppets_[i] = false;
-                }
-                interpolators_[i].reset();
-            }
-            for (auto& p : session_.network_players()) {
-                p.connected = false;
-                p.is_area_host = false;
-            }
-            requeue_lost_world_events();
-            connected_ = false;
-            host_reconnecting_ = true;
-            host_reconnect_elapsed_sec_ = 0.0f;
-            no_network_sec_ = 0.0f;
-            network_check_accum_ = 1.0f;
-            handshake_retry_accum_ = 0.0f;
-            new_client_nonce();
-            adapter.play_sound_cue("AlertDefault");
-            adapter.show_hud_message("[multiplayer] Lost connection to host - reconnecting (returning to menu in " +
-                                     std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
-            if (relay_enabled_) {
-                relay_peer_resolved_ = false;
-                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_);
-            } else {
-                send_handshake_hello();
-            }
+            rejoin_host(adapter, peer_last_heard_sec_[0] - 10.0);
             return;
         }
     }
@@ -4867,11 +4841,11 @@ void CoopNetworkManager::send_waiting_world_events() {
 
 // Call this as the connection is lost. What went out shortly before may never have arrived, so it goes
 // out again after reconnecting. The host skips what it already has.
-void CoopNetworkManager::requeue_lost_world_events() {
+void CoopNetworkManager::requeue_lost_world_events(double unsure_since) {
     std::deque<WorldEvent> newer = std::move(unsent_world_events_);
     unsent_world_events_.clear();
     for (const SentEvent& sent : sent_world_events_) {
-        if (sent.at >= peer_last_heard_sec_[0] - 10.0) queue_world_event(sent.event);
+        if (sent.at >= unsure_since) queue_world_event(sent.event);
     }
     sent_world_events_.clear();
     for (const WorldEvent& ev : newer) queue_world_event(ev);
@@ -4975,10 +4949,68 @@ void CoopNetworkManager::flush_dirty_sync_tables() {
     }
 }
 
+// The connection to the host is gone. Asks for a place again, and gets the old one back if it's still free.
+void CoopNetworkManager::rejoin_host(EngineAdapter& adapter, double unsure_since) {
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (spawned_puppets_[i]) {
+            adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+            spawned_puppets_[i] = false;
+        }
+        interpolators_[i].reset();
+    }
+    for (auto& p : session_.network_players()) {
+        p.connected = false;
+        p.is_area_host = false;
+    }
+    requeue_lost_world_events(unsure_since);
+    connected_ = false;
+    host_reconnecting_ = true;
+    host_reconnect_elapsed_sec_ = 0.0f;
+    no_network_sec_ = 0.0f;
+    network_check_accum_ = 1.0f;
+    handshake_retry_accum_ = 0.0f;
+    new_client_nonce();
+    adapter.play_sound_cue("AlertDefault");
+    adapter.show_hud_message("[multiplayer] Lost connection to host - reconnecting (returning to menu in " +
+                             std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
+    if (relay_enabled_) {
+        relay_peer_resolved_ = false;
+        psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_);
+    } else {
+        send_handshake_hello();
+    }
+}
+
+// Called just before giving up on someone. If they turn out to be there, they're told at once.
+void CoopNetworkManager::remember_dropped(std::uint8_t slot) {
+    if (dropped_.size() >= 32) dropped_.erase(dropped_.begin());
+    dropped_.push_back({peer_endpoints_[slot], peer_client_nonces_[slot], elapsed_sec_, elapsed_sec_ - 1.0});
+}
+
+// Someone without a place still sends. Only an address that was dropped lately gets an answer, and only once a
+// second, so nobody can use the host to send traffic to others.
+void CoopNetworkManager::tell_dropped(const Endpoint& from) {
+    const auto it = std::find_if(dropped_.begin(), dropped_.end(), [&](const DroppedPeer& d) { return d.at == from; });
+    if (it == dropped_.end()) return;
+    if (elapsed_sec_ - it->since > 180.0) {
+        dropped_.erase(it);
+        return;
+    }
+    if (elapsed_sec_ - it->told < 1.0) return;
+    it->told = elapsed_sec_;
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::Dropped, 0, 0});
+    w.write_u32(it->nonce);   // only the player and the host know it
+    w.finalize_header();
+    if (relay_enabled_) psynet_.send(from, w.bytes());
+    else transport_.send_to(from, w.bytes());
+}
+
 void CoopNetworkManager::check_peer_timeouts(EngineAdapter& adapter) {
     const auto& players = session_.network_players();
     for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
         if (players[i].connected && (elapsed_sec_ - peer_last_heard_sec_[i]) >= peer_timeout_sec_) {
+            remember_dropped(i);
             disconnect_peer(i, adapter, true);
         }
     }
@@ -5165,6 +5197,7 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
         const auto slot = static_cast<std::uint8_t>(1 + (start - 1 + k) % (kMaxPlayers - 1));
         if (!players[slot].connected) continue;
         if (channels_[slot].overflowed() || legacy_overflow_[slot]) {
+            remember_dropped(slot);
             disconnect_peer(slot, adapter, true);   // this connection is no longer keeping up
             continue;
         }
@@ -5546,11 +5579,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (hdr.sender_global_index == 0 || hdr.sender_global_index >= kMaxPlayers) {
                 return;
             }
-            if (!players[hdr.sender_global_index].connected) {
-                return;
-            }
-            const bool ok_src = (peer_endpoints_[hdr.sender_global_index] == dgram.from);
-            if (!ok_src) {
+            if (!players[hdr.sender_global_index].connected || !(peer_endpoints_[hdr.sender_global_index] == dgram.from)) {
+                tell_dropped(dgram.from);
                 return;
             }
             peer_last_heard_sec_[hdr.sender_global_index] = elapsed_sec_;
@@ -5645,6 +5675,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             disconnect_peer(peer_idx, adapter, role_ == NetworkRole::Host);
             break;
         }
+
+        case PacketType::Dropped:
+            // From an earlier connection, the number is another one
+            if (role_ == NetworkRole::Client && connected_ && r.read_u32() == local_client_nonce_ && r.ok()) {
+                rejoin_host(adapter, 0.0);   // all that's remembered: the host may have heard nothing for a while
+            }
+            break;
 
         case PacketType::HandshakeReject: {
             if (role_ != NetworkRole::Client || connected_) return;
@@ -5913,6 +5950,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             players[assigned].is_server_host = false;
             if (relay_enabled_) psynet_.accept(dgram.from);
             peer_endpoints_[assigned] = dgram.from;
+            dropped_.erase(std::remove_if(dropped_.begin(), dropped_.end(), [&](const DroppedPeer& d) { return d.at == dgram.from; }),
+                           dropped_.end());
             peer_client_nonces_[assigned] = client_nonce;
             peer_last_heard_sec_[assigned] = elapsed_sec_;
             session_.recompute_area_hosts();
