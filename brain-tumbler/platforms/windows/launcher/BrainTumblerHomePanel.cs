@@ -14,16 +14,12 @@ namespace BrainTumbler
     class BrainTumblerHomePanel : Panel
     {
         // Native Fluent palette following Windows Light & Dark Theme seamlessly
-        static readonly Color GoldTop = Color.FromArgb(0xf7, 0xc8, 0x4c);
-        static readonly Color GoldBottom = Color.FromArgb(0xe0, 0x99, 0x1d);
-        static readonly Color GoldInk = Color.FromArgb(0x1a, 0x12, 0x04);
         static readonly Color CyanTop = Color.FromArgb(0x62, 0xd6, 0xe8);
         static readonly Color CyanBottom = Color.FromArgb(0x2b, 0x9f, 0xb8);
         static readonly Color CyanInk = Color.FromArgb(0x05, 0x19, 0x1e);
         static readonly Color StatusGreen = Color.FromArgb(0x22, 0xc5, 0x5e);
         static readonly Color StatusAmber = Color.FromArgb(0xf5, 0x9e, 0x0b);
 
-        public event Action SinglePlayerClicked;
         public event Action MultiplayerClicked;
         public event Action SettingsClicked;
         public event Action HostClicked;
@@ -45,7 +41,6 @@ namespace BrainTumbler
 
         readonly FluentButton btnSettings;
         readonly FluentButton btnHost;
-        readonly HeroCardButton btnSingle;
         readonly HeroCardButton btnMulti;
         readonly FluentButton btnChangeCopy;
         readonly InfoBar updateBar = new InfoBar { Severity = Severity.Info, Visible = false };
@@ -75,17 +70,6 @@ namespace BrainTumbler
             btnHost.TabIndex = 0;
             btnHost.Click += (o, e) => { if (HostClicked != null) HostClicked(); };
 
-            btnSingle = new HeroCardButton(
-                "Single Player",
-                "Play the original story with your graphics, controls, and fixes",
-                "Original Windows Version",
-                GoldTop, GoldBottom, GoldInk, false)
-            {
-                AccessibleName = "Single Player - Play the original story",
-                TabIndex = 1,
-            };
-            btnSingle.Click += (o, e) => { if (SinglePlayerClicked != null) SinglePlayerClicked(); };
-
             btnMulti = new HeroCardButton(
                 "Launch",
                 "Choose what to play on the brain",
@@ -114,10 +98,9 @@ namespace BrainTumbler
             Controls.Add(btnHost);
             Controls.Add(btnSettings);
             Controls.Add(updateBar);
-            btnSingle.Visible = false;
             Controls.Add(btnMulti);
             Controls.Add(btnChangeCopy);
-            spinner.Tick += (o, e) => { btnSingle.Spin(); btnMulti.Spin(); };
+            spinner.Tick += (o, e) => { btnMulti.Spin(); };
             LayoutChildren();
         }
 
@@ -155,11 +138,9 @@ namespace BrainTumbler
         public void SetGameState(bool multiplayer, string badge, string status, bool spin)
         {
             gameStatus = status;
-            btnSingle.Busy = multiplayer ? null : badge;
-            btnMulti.Busy = multiplayer ? badge : null;
-            btnSingle.Spinning = spin && !multiplayer;
-            btnMulti.Spinning = spin && multiplayer;
-            btnSingle.Enabled = btnMulti.Enabled = false;
+            btnMulti.Busy = badge;
+            btnMulti.Spinning = spin;
+            btnMulti.Enabled = false;
             spinner.Enabled = spin;
             Refresh(); // now, because starting the game keeps this window busy for a moment
         }
@@ -167,9 +148,9 @@ namespace BrainTumbler
         public void ClearGameState()
         {
             gameStatus = null;
-            btnSingle.Busy = btnMulti.Busy = null;
-            btnSingle.Spinning = btnMulti.Spinning = false;
-            btnSingle.Enabled = btnMulti.Enabled = true;
+            btnMulti.Busy = null;
+            btnMulti.Spinning = false;
+            btnMulti.Enabled = true;
             spinner.Stop();
             Refresh();
         }
@@ -257,12 +238,9 @@ namespace BrainTumbler
             int blockH = cardH + gapBetweenCardAndStatus + statusH;
             int cardsTop = availableTop + Math.Max(0, (availableH - blockH) / 2);
 
-            int cardGap = Theme.S(22);
-            int cardW = (innerW - cardGap) / 2;
-            btnSingle.Bounds = new Rectangle(padX, cardsTop, cardW, cardH);
             btnMulti.Bounds = new Rectangle(padX, cardsTop, innerW, cardH);
 
-            int statusTop = btnSingle.Bottom + gapBetweenCardAndStatus;
+            int statusTop = btnMulti.Bottom + gapBetweenCardAndStatus;
             rectStatus = new Rectangle(padX, statusTop, innerW, statusH);
 
             int changeW = Theme.S(136);
