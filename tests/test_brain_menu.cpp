@@ -2596,20 +2596,20 @@ void test_other_modes() {
 
 // The HUD's size: automatic for the screen, times UI Scale, and never too big to fit
 void test_ui_scale() {
-    auto near = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
-    PSY_CHECK(near(ui_scale_factor(1280, 720, 100), 1.0f));
-    PSY_CHECK(near(ui_scale_factor(1920, 1080, 100), 1.5f));
-    PSY_CHECK(near(ui_scale_factor(2560, 1440, 100), 2.0f));
-    PSY_CHECK(near(ui_scale_factor(3840, 2160, 100), 3.0f));
-    PSY_CHECK(near(ui_scale_factor(3840, 2160, 50), 1.5f));
+    auto approx = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+    PSY_CHECK(approx(ui_scale_factor(1280, 720, 100), 1.0f));
+    PSY_CHECK(approx(ui_scale_factor(1920, 1080, 100), 1.5f));
+    PSY_CHECK(approx(ui_scale_factor(2560, 1440, 100), 2.0f));
+    PSY_CHECK(approx(ui_scale_factor(3840, 2160, 100), 3.0f));
+    PSY_CHECK(approx(ui_scale_factor(3840, 2160, 50), 1.5f));
     // Lower resolutions shrink, but not past readable
-    PSY_CHECK(near(ui_scale_factor(1024, 576, 100), 0.8f));
-    PSY_CHECK(near(ui_scale_factor(640, 480, 100), 0.75f));
+    PSY_CHECK(approx(ui_scale_factor(1024, 576, 100), 0.8f));
+    PSY_CHECK(approx(ui_scale_factor(640, 480, 100), 0.75f));
     // Big settings stop where the menu would no longer fit
-    PSY_CHECK(near(ui_scale_factor(1280, 720, 200), 720.0f / 420.0f));
-    PSY_CHECK(near(ui_scale_factor(1920, 1080, 200), 1080.0f / 420.0f));
+    PSY_CHECK(approx(ui_scale_factor(1280, 720, 200), 720.0f / 420.0f));
+    PSY_CHECK(approx(ui_scale_factor(1920, 1080, 200), 1080.0f / 420.0f));
     PSY_CHECK(ui_scale_factor(3440, 1440, 200) <= 1440.0f / 420.0f + 0.001f); // x87 floats round differently
-    PSY_CHECK(near(ui_scale_factor(1280, 1440, 100), 2.0f)); // a tall, narrow window is held by its width
+    PSY_CHECK(approx(ui_scale_factor(1280, 1440, 100), 2.0f)); // a tall, narrow window is held by its width
     PSY_CHECK(ui_scale_factor(320, 200, 100) <= 200.0f / 420.0f + 0.001f); // a tiny window still fits the menu
     // Anything that isn't a choice is the automatic size
     PSY_CHECK(valid_ui_scale(0) == 100 && valid_ui_scale(1000) == 100 && valid_ui_scale(75) == 75);
