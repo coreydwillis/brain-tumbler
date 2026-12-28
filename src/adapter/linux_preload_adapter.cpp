@@ -1099,6 +1099,11 @@ static bool keep_autosave(const char* path) {
 
 } // namespace psycoop
 
+// The launcher's graphics library asks for this, and leaves Show Framerate to the overlay here
+extern "C" __attribute__((visibility("default"), used)) int brain_tumbler_shows_framerate() {
+    return 1;
+}
+
 extern "C" void SDL_GL_SwapBuffers(void) {
     using SwapFn = void (*)(void);
     static SwapFn real_swap = reinterpret_cast<SwapFn>(dlsym(RTLD_NEXT, "SDL_GL_SwapBuffers"));

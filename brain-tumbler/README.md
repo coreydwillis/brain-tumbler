@@ -32,7 +32,7 @@
 
 ### What it can do
 
-- **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness.
+- **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness, and show the framerate in the corner.
 - **Fix the camera.** Turn off inverted look controls, stop the camera from auto-swinging behind Raz, and fix the famous "camera spins forever" bug with modern controllers.
 - **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation (DualShock 4 and DualSense), Nintendo Switch, and Steam Deck controllers. Includes hot-plug and multi-slot support, optional Switch A/B and X/Y button swap, matching in-game button prompt packs, and full per-button rebinding.
 - **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).

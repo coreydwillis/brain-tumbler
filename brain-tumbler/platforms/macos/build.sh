@@ -24,7 +24,7 @@ sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_VERSION@/$bundle_version/g" Info.p
 if [ -f ../../native/macos/psygraphics.c ]; then
     clang -dynamiclib -arch x86_64 -arch arm64 -O2 -Wall -Wextra \
         ../../native/macos/psygraphics.c \
-        -framework OpenGL -ldl -lm \
+        -framework OpenGL -lobjc -ldl -lm \
         -o "$app/Contents/Resources/libpsygraphics.dylib"
 fi
 

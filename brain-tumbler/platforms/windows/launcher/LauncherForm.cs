@@ -54,7 +54,7 @@ namespace BrainTumbler
         FluentCombo cbResolution;
         Surface customResCard;
         TextField tbWidth, tbHeight;
-        ToggleSwitch tgFullscreen, tgVSync, tgShadows, tgFsaa, tgFsfx, tgShading;
+        ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
         InkLabel lblGamma;
 
@@ -469,6 +469,7 @@ namespace BrainTumbler
 
             y = AddToggleRow(page, y, "Fullscreen", "Run Psychonauts in fullscreen mode", out tgFullscreen);
             y = AddToggleRow(page, y, "Vertical Sync (VSync)", "Off by default to avoid mouse input lag", out tgVSync);
+            y = AddToggleRow(page, y, "Show Framerate", "Frames per second, in the top left corner of the game", out tgFramerate);
             y = AddSliderRow(page, y, "Gamma Correction", "Adjust display brightness (0.50 to 2.00)", 50, 200, 100, out slGamma, out lblGamma);
             slGamma.ValueChanged += (o, e) =>
             {
@@ -1023,6 +1024,7 @@ namespace BrainTumbler
                 TrilinearFiltering = tgTrilinear.Checked,
                 NoBloom = tgNoBloom.Checked,
                 NoMotionBlur = tgNoMotionBlur.Checked,
+                ShowFramerate = tgFramerate.Checked,
             };
         }
 
@@ -1257,6 +1259,7 @@ namespace BrainTumbler
         void ResetGraphics(EnhancedGraphicsData eg)
         {
             loading = true;
+            eg.ShowFramerate = tgFramerate.Checked;
             ShowEnhancedGraphics(eg);
             loading = false;
             SaveImmediate();
@@ -1280,6 +1283,7 @@ namespace BrainTumbler
             tgTrilinear.Checked = eg.TrilinearFiltering;
             tgNoBloom.Checked = eg.NoBloom;
             tgNoMotionBlur.Checked = eg.NoMotionBlur;
+            tgFramerate.Checked = eg.ShowFramerate;
         }
 
         void SetHomeVisible(bool showHome)

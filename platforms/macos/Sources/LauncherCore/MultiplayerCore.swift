@@ -1806,13 +1806,14 @@ public enum BrainTumblerBridge {
         let noMotionBlur = (raw["disable_motion_blur"] as? Bool) ?? false
         let noVolFog = (raw["disable_volume_fog"] as? Bool) ?? false
         let noDistort = (raw["disable_screen_distortion"] as? Bool) ?? false
+        let showFps = (raw["show_framerate"] as? Bool) ?? false
 
         let isDefault = (
             lod == "default" && abs(drawDist - 1.0) < 0.001 && fog == "default" &&
             af == 0 && msaa == 0 && abs(mipBias) < 0.001 && fov == 0 &&
             abs(hudScale - 1.0) < 0.001 && !hudAspect && blurQ == 1 &&
             shadowRes == 1 && abs(shadowDist - 1.0) < 0.001 && !a2c &&
-            !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort
+            !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort && !showFps
         )
         if isDefault { return [:] }
         return [
@@ -1834,6 +1835,7 @@ public enum BrainTumblerBridge {
             "PSY_GFX_NO_MOTION_BLUR": noMotionBlur ? "1" : "0",
             "PSY_GFX_NO_VOLUME_FOG": noVolFog ? "1" : "0",
             "PSY_GFX_NO_DISTORTION": noDistort ? "1" : "0",
+            "PSY_GFX_SHOW_FPS": showFps ? "1" : "0",
         ]
     }
 

@@ -15,6 +15,7 @@
 #endif
 #include <windows.h>
 
+#include "ui/framerate.h"
 #include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/ui_scale.h"
@@ -90,6 +91,19 @@ public:
             ui_scale_percent_ = valid;
             dirty_ = true;
         }
+    }
+
+    // Show Framerate, which the launcher's switch sets first
+    void set_show_framerate(bool shown) { framerate_.set_shown(shown); }
+
+    // Call once for each frame the game shows, always on the game's own thread
+    void count_frame() {
+        const int fps = framerate_.count_frame();
+        if (fps == counted_fps_) return;
+        counted_fps_ = fps;
+        std::lock_guard<std::mutex> lock(mutex_);
+        fps_ = fps;
+        dirty_ = true;
     }
 
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
@@ -184,7 +198,7 @@ public:
             const int total_lines = status_lines + mode_lines +
                                     toast_lines + roster_count +
                                     chat_lines + menu_lines + (has_hotkeys ? 1 : 0);
-            has_content = total_lines > 0 || has_radar || has_wheel;
+            has_content = total_lines > 0 || has_radar || has_wheel || (fps_ > 0 && !photo_hide);
             std::size_t max_chars = photo_hide ? 0 : status_line_.size();
             if (keep_leave_alert) {
                 max_chars = std::max(max_chars, mode_panel_.center_alert.size());
@@ -555,8 +569,10 @@ private:
         ChatOverlayState chat;
         QuickMenuOverlayState qmenu;
         int ui_scale_percent = kUiScaleDefault;
+        int fps = 0;
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            fps = fps_;
             status = status_line_;
             mp = mode_panel_;
             chat = chat_overlay_;
@@ -570,6 +586,7 @@ private:
             }
         }
         if (mp.photo_mode) {
+            fps = 0;
             status.clear();
             lines.clear();
             roster.clear();
@@ -677,13 +694,20 @@ private:
         // 1. TOP-LEFT QUADRANT: Session Status Pill + Color-Coded Event Toast Feed
         int left_y = kMargin;
         int left_right = 0; // how far right the status and messages reach
+        const std::string fps_text = fps > 0 ? Framerate::text(fps) : std::string();
+        int fps_w = 0;
+        if (fps > 0) {
+            SIZE fsz{};
+            GetTextExtentPoint32A(target_dc, fps_text.c_str(), static_cast<int>(fps_text.size()), &fsz);
+            fps_w = static_cast<int>(fsz.cx) + kPad * 2 + 2;
+        }
         if (!status.empty()) {
             COLORREF scol = RGB(166, 255, 77);
             if (status.find("CONNECTING") != std::string::npos) scol = RGB(255, 200, 56);
             else if (status.find("STANDBY") != std::string::npos) scol = RGB(164, 180, 204);
             SIZE ssz{};
             GetTextExtentPoint32A(target_dc, status.c_str(), static_cast<int>(status.size()), &ssz);
-            const int sw = std::min(left_max_w, std::max(200, static_cast<int>(ssz.cx) + kPad * 2 + 24));
+            const int sw = std::min(left_max_w - (fps > 0 ? fps_w + 6 : 0), std::max(200, static_cast<int>(ssz.cx) + kPad * 2 + 24));
             const int sh = kLineHeight + 12;
             draw_card(target_dc, kMargin, left_y, sw, sh, scol);
             HBRUSH dot_br = CreateSolidBrush(scol);
@@ -698,6 +722,14 @@ private:
             draw_shadow_text(target_dc, kMargin + 28, left_y + 6, status, scol, kMargin + sw - 8);
             left_y += sh + 6;
             left_right = kMargin + sw;
+        }
+        if (fps > 0) {
+            const int fx = status.empty() ? kMargin : left_right + 6;
+            const int fh = kLineHeight + 12;
+            draw_card(target_dc, fx, kMargin, fps_w, fh, RGB(184, 204, 230));
+            draw_shadow_text(target_dc, fx + kPad + 2, kMargin + 6, fps_text, RGB(242, 247, 255), fx + fps_w);
+            left_y = kMargin + fh + 6;
+            left_right = fx + fps_w;
         }
         // The chat box, which the radar sits above when they would overlap
         const bool has_chips = !chat.mask_input && !chat.autocomplete_matches.empty();
@@ -1454,7 +1486,10 @@ private:
         EndPaint(hwnd, &ps);
     }
 
+    Framerate framerate_;
+    int counted_fps_ = 0; // only for count_frame()
     std::mutex mutex_;
+    int fps_ = 0;
     std::string status_line_;
     std::deque<HudMessage> messages_;
     std::vector<std::string> roster_lines_;

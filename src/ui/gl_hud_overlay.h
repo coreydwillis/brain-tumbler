@@ -7,6 +7,7 @@
 
 #if defined(__linux__) || defined(__APPLE__)
 
+#include "ui/framerate.h"
 #include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/ui_scale.h"
@@ -59,6 +60,9 @@ public:
         ui_scale_percent_ = valid_ui_scale(percent);
     }
 
+    // Show Framerate, which the launcher's switch sets first
+    void set_show_framerate(bool shown) { framerate_.set_shown(shown); }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
@@ -69,6 +73,7 @@ public:
     }
 
     void render_if_available() {
+        int fps = framerate_.count_frame();
         if (!ensure_gl_loaded()) {
             return;
         }
@@ -123,6 +128,7 @@ public:
         }
 
         if (mode_panel.photo_mode) {
+            fps = 0;
             status.clear();
             active_msgs.clear();
             roster.clear();
@@ -142,7 +148,7 @@ public:
             mode_panel.hotkey_strip.clear();
         }
 
-        if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
+        if (fps <= 0 && status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
             !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open) {
             return;
         }
@@ -318,9 +324,12 @@ public:
 
         float status_right_edge = x0;
         float status_bottom_edge = y0;
+        const std::string fps_text = fps > 0 ? Framerate::text(fps) : std::string();
+        const float fps_w = fps > 0 ? static_cast<float>(fps_text.size()) * char_w + pad * 2.0f : 0.0f;
         if (!status.empty()) {
             const float dot_space = px * 4.5f;
-            const std::string fitted_status = fit_text(status, left_max_w - pad * 2.0f - dot_space, char_w);
+            const float status_max_w = left_max_w - (fps > 0 ? fps_w + 6.0f : 0.0f);
+            const std::string fitted_status = fit_text(status, status_max_w - pad * 2.0f - dot_space, char_w);
             const float sbox_w = static_cast<float>(fitted_status.size()) * char_w + pad * 2.0f + dot_space;
             const float sbox_h = line_h + pad * 1.6f;
 
@@ -342,6 +351,15 @@ public:
             status_right_edge = x0 + sbox_w;
             status_bottom_edge = y0 + sbox_h;
             feed_y = y0 + sbox_h + 6.0f;
+        }
+        if (fps > 0) {
+            const float fps_x = status.empty() ? x0 : status_right_edge + 6.0f;
+            const float fps_h = line_h + pad * 1.6f;
+            draw_panel(fps_x, y0, fps_w, fps_h, 0.72f, 0.80f, 0.90f, 0.92f);
+            draw_string_shadow(fps_x + pad + 2.0f, y0 + pad * 0.8f, px, fps_text, 0.95f, 0.97f, 1.0f, 1.0f);
+            status_right_edge = fps_x + fps_w;
+            status_bottom_edge = y0 + fps_h;
+            feed_y = status_bottom_edge + 6.0f;
         }
 
         // The size of the chat box, which the radar moves up for while it's open
@@ -618,7 +636,7 @@ public:
                 const float ah = alh + apad * 1.9f;
                 const float ax = std::max(14.0f, (vw - aw) * 0.5f);
                 const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
-                const bool overlaps_left = (!status.empty() && ax < (status_right_edge + 12.0f));
+                const bool overlaps_left = (status_right_edge > x0 && ax < (status_right_edge + 12.0f));
                 float ay = std::max(18.0f, vh * 0.09f);
                 if (overlaps_card) {
                     ay = std::max(ay, my + mh + 12.0f);
@@ -1642,6 +1660,7 @@ private:
         glEnd_();
     }
 
+    Framerate framerate_;
     std::mutex mutex_;
     std::string status_line_;
     std::deque<HudMessage> messages_;

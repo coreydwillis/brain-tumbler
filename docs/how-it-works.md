@@ -169,6 +169,8 @@ The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by Brain T
 - **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
 - **Windows:** a double-buffered, layered Win32 GDI overlay window.
 
+With **Show Framerate** on in the launcher, the framerate is next to the status in the top left corner. Photo mode hides it.
+
 The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. The starting values of settings such as `show_radar` and `compact_hud` come from `brain-tumbler.ini`, and changes made in the menu are kept in [`in-game-menu.ini`](in-game-menu.md#saved-choices). Both overlays lay the HUD out for a 1280x720 screen and draw it scaled to the real one (the OpenGL one through its projection, the Windows one through a GDI world transform), times the **UI Scale** setting ([In-Game Menu](in-game-menu.md#ui-size)). The size comes from `src/ui/ui_scale.h`. While chat, a menu or the emote wheel is open, your character stays still.
 
 ## Starters and Packaging

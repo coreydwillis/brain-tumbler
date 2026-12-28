@@ -439,6 +439,7 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
     no_motion_blur = bool(raw.get("disable_motion_blur", False))
     no_vol_fog = bool(raw.get("disable_volume_fog", False))
     no_distort = bool(raw.get("disable_screen_distortion", False))
+    show_fps = bool(raw.get("show_framerate", False))
 
     is_default = (
         lod == "default"
@@ -459,6 +460,7 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
         and not no_motion_blur
         and not no_vol_fog
         and not no_distort
+        and not show_fps
     )
     if is_default:
         return {}
@@ -481,6 +483,7 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
         "PSY_GFX_NO_MOTION_BLUR": "1" if no_motion_blur else "0",
         "PSY_GFX_NO_VOLUME_FOG": "1" if no_vol_fog else "0",
         "PSY_GFX_NO_DISTORTION": "1" if no_distort else "0",
+        "PSY_GFX_SHOW_FPS": "1" if show_fps else "0",
     }
 
 

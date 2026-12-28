@@ -1523,6 +1523,11 @@ static int psycoop_macos_open(const char* path, int flags, ...) {
     return ::open(path, flags);
 }
 
+// The launcher's graphics library asks for this, and leaves Show Framerate to the overlay here
+extern "C" __attribute__((visibility("default"), used)) int brain_tumbler_shows_framerate() {
+    return 1;
+}
+
 struct PsyCoopDyldInterposePair {
     const void* replacement;
     const void* replacee;

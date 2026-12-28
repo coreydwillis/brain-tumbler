@@ -16,6 +16,7 @@
 
 #include "../../../src/core/frame_stack.h"
 #include "../shared/psytweaks.h"
+#include "psyframerate_d3d9.h"
 #include "psysaves_win.h"
 
 /* Marker inspected by Brain Tumbler before installing/removing d3d9.dll */
@@ -55,6 +56,7 @@ static int   g_trilinear = 0;
 static int   g_no_bloom = 0;
 static int   g_no_motion_blur = 0;
 static int   g_cam_no_auto_level = 0;
+static int   g_show_fps = 0;
 static int   g_cam_no_auto_level_patched = 0;
 
 /* Gameplay options and original-game fixes (shared/tweaks/tweaks.lua) */
@@ -204,6 +206,8 @@ static void apply_kv(const char *key, const char *val) {
         g_no_motion_blur = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_CAM_NO_AUTO_LEVEL") == 0) {
         g_cam_no_auto_level = (atoi(val) != 0) ? 1 : 0;
+    } else if (_stricmp(key, "PSY_GFX_SHOW_FPS") == 0) {
+        g_show_fps = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_TWEAKS") == 0) {
         psytweaks_configure(val);
     }
@@ -252,7 +256,7 @@ static void load_config_once() {
         "PSY_GFX_MSAA", "PSY_GFX_MIP_BIAS", "PSY_GFX_FOV", "PSY_GFX_BLUR_QUALITY",
         "PSY_GFX_SHADOW_RES", "PSY_GFX_ALPHA_TO_COV", "PSY_GFX_TRILINEAR",
         "PSY_GFX_NO_BLOOM", "PSY_GFX_NO_MOTION_BLUR", "PSY_CAM_NO_AUTO_LEVEL",
-        "PSY_TWEAKS",
+        "PSY_GFX_SHOW_FPS", "PSY_TWEAKS",
     };
     for (size_t i = 0; i < sizeof(env_keys) / sizeof(env_keys[0]); i++) {
         char buf[512];
@@ -262,19 +266,21 @@ static void load_config_once() {
         }
     }
 
-    /* 3. The INI holds single-player options. In multiplayer the host picks the rules, and multiplayer applies them. */
+    /* 3. The INI holds single-player options. In multiplayer the host picks the rules, and multiplayer applies them.
+     *    Its own overlay shows the framerate. */
     char multiplayer[2] = {};
     if (GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", multiplayer, sizeof(multiplayer)) == 1 && multiplayer[0] == '1') {
         psytweaks_configure("");
+        g_show_fps = 0;
     }
 
     char msg[1024];
     _snprintf_s(
         msg, sizeof(msg), _TRUNCATE,
-        "[psygraphics-win] loaded lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d cam_no_autolevel=%d tweaks=%s\n",
+        "[psygraphics-win] loaded lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d cam_no_autolevel=%d show_fps=%d tweaks=%s\n",
         g_lod_mode, g_draw_dist_scale, g_fog_mode, g_af_level, g_msaa_samples, g_mip_bias,
         g_fov_override, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
-        g_no_bloom, g_no_motion_blur, g_cam_no_auto_level,
+        g_no_bloom, g_no_motion_blur, g_cam_no_auto_level, g_show_fps,
         psytweaks_enabled() ? g_psy_tweaks : "off"
     );
     write_diag_log(msg, true);
@@ -793,6 +799,18 @@ static HRESULT STDMETHODCALLTYPE hook_Reset(IDirect3DDevice9 *dev, D3DPRESENT_PA
     return orig_Reset(dev, pp);
 }
 
+/* Counts the frame that's about to be shown, and draws the framerate on it */
+static void show_framerate(IDirect3DDevice9 *dev) {
+    static PsyFramerate rate;
+    LARGE_INTEGER now, per_second;
+    /* The loading screen comes from another thread, while this one uses the device for the level */
+    if (GetCurrentThreadId() != g_main_thread_id) return;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&per_second);
+    const int fps = psyfps_frame(&rate, (double)now.QuadPart / (double)per_second.QuadPart);
+    if (psycoop::on_this_threads_stack()) psyfps_d3d9_draw(dev, orig_SetRenderState, fps);
+}
+
 static HRESULT STDMETHODCALLTYPE hook_Present(
     IDirect3DDevice9 *dev, const RECT *src, const RECT *dst, HWND wnd, const RGNDATA *dirty
 ) {
@@ -813,6 +831,7 @@ static HRESULT STDMETHODCALLTYPE hook_Present(
         );
         write_diag_log(msg, false);
     }
+    if (g_show_fps) show_framerate(dev);
     return orig_Present(dev, src, dst, wnd, dirty);
 }
 

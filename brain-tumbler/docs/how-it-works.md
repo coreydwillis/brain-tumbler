@@ -76,6 +76,8 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 | Advanced Shading | `AdvancedShading` | on |
 | Shadows | `Shadows` | on |
 
+**Show Framerate**, off by default, is on the same page. The game has no such option, so [the graphics enhancer](#show-framerate) draws it.
+
 Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.
 
 On Linux, the launcher uses the screen it opens on and allows for desktop scaling, so a 4K screen at 145% is still 3840x2160. Versions up to 2.0.0-rc.3 rounded the scaling up and picked sizes such as 5296x2980. The launcher replaces a size like that once and keeps any you choose afterwards. The code is in `brain_tumbler/core/screen.py`.
@@ -264,6 +266,7 @@ Settings are passed as `PSY_GFX_*` environment variables, plus `PSY_TWEAKS` for 
 | Disable bloom and motion blur | ✓ | ✓ | ✓ |
 | Disable screen distortion | ✓ | ✓ | |
 | Disable Auto-Level Camera Pitch | ✓ | ✓ | ✓ |
+| Show Framerate | ✓ | ✓ | ✓ |
 
 ### Recommended graphics
 
@@ -290,6 +293,15 @@ If the game runs slowly, lower object detail and draw distance first.
 - **Windows:** `d3d9.dll` combines Direct3D 9 device hooks (`CreateDevice`, `Reset`, `Present`, `CreateTexture`, `SetTransform`, `SetRenderState`, `SetSamplerState`) with dynamic runtime scanning of `Psychonauts.exe` (no hardcoded addresses). Through those engine hooks it reaches engine-level parity for Object Detail/LOD, Far Clip, Detail Culling, Prop Freeze Distance, Gameplay FOV, Distance Fog, Disable Bloom, Disable Motion Blur, and `AutoLevelCameraPitch` disable, while the D3D9 hooks handle anisotropic and trilinear filtering, mip LOD bias, MSAA, alpha-to-coverage, and upscaled shadow and blur render targets.
 - **Camera pitch:** turning **Auto-Level Camera Pitch** off is applied by the native graphics library on Linux, macOS, and Windows. Because that's the default, the library is active by default when needed and does nothing extra unless an option is enabled.
 - **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
+
+### Show Framerate
+
+**Show Framerate** on the **Display** tab shows how many frames per second the game draws, in the top left corner above Raz's health. It's the average of the last half second. Loading doesn't count.
+
+- In single player, the enhancer draws the number just before each frame is shown, and puts back every OpenGL or Direct3D setting it changed. The letters come from the public domain [stb_easy_font](https://github.com/nothings/stb). The code is in `native/shared/psyframerate.h`, with `psyframerate_gl.h` for Linux and macOS and `native/windows/psyframerate_d3d9.h` for Windows.
+- In multiplayer, [its own overlay](../../docs/how-it-works.md#the-in-game-overlay) shows the number, and the enhancer leaves it out.
+
+The launcher saves it as `show_framerate` in `enhanced_graphics` and passes it on as `PSY_GFX_SHOW_FPS=1`. The reset buttons for **Enhanced Graphics** leave it as it is.
 
 ### Safety
 
