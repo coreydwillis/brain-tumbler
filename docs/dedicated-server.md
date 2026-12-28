@@ -80,7 +80,7 @@ Command-line flags (`--hosting`, `--name`, `--password`, `--gamemode`, `--direct
 
 ### Bans
 
-The server keeps its bans in `server-bans.txt`, next to the co-op saves, so they still count after a restart. Use `/ban`, `/banlist` and `/unban` to change them. The file also has the key that the server recognizes players by, so don't share it. If you delete it, the bans are gone. Servers that run under the same account share the file, and see each other's changes after a restart.
+The server keeps its bans in `server-bans.txt`, next to the co-op saves, so they still count after a restart. Use `/ban`, `/banlist` and `/unban` to change them. The file also has the key that the server recognizes players by, so don't share it. If you delete it, the bans are gone. Servers that run under the same account share the file, so a ban on one counts on all of them, and a player has the same ID on each. They see each other's changes after a restart. For separate bans and IDs, give each server its own saves folder with `BRAIN_TUMBLER_SAVES_DIR`.
 
 ### Use a Hosting Setup
 
