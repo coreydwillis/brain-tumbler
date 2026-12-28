@@ -3008,6 +3008,18 @@ int main() {
             PSY_CHECK(host_applied(WorldEventKind::ReviveAction, key));
         }
 
+        // A Confusion cloud is the sender's own and near them.
+        for (const auto& [key, value] : {std::pair{"CLOUD", "0:0:0:0"}, {"CLOUD", "1:900000:0:0"}, {"CLOUD", "1:0:0"}, {"CLOUD", "1:0:0:0:0"},
+                                         {"CLOUD", "1:0:0:nan"}, {"OTHER", "1:0:0:0"}}) {
+            cnet.publish_world_event(WorldEvent{WorldEventKind::PowerLanded, "CASA", key, value, false});
+        }
+        pump(10);
+        PSY_CHECK(!host_applied(WorldEventKind::PowerLanded, "CLOUD") && !host_applied(WorldEventKind::PowerLanded, "OTHER"));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::PowerLanded, "CASA", "CLOUD", "1:1500:-40:300", false}));
+        pump(8);
+        PSY_CHECK(host_applied(WorldEventKind::PowerLanded, "CLOUD"));
+        PSY_CHECK(hnet.world_event_count() == 5);
+
         // A burst far beyond normal play is cut off.
         for (int i = 0; i < 120; ++i) {
             cnet.publish_world_event(WorldEvent{WorldEventKind::GoalActivate, "", "FloodGoal" + std::to_string(i), "", false});

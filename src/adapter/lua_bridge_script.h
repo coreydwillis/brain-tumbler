@@ -1887,6 +1887,7 @@ inline std::vector<WorldEvent> parse_world_events_wire(const std::string& wire) 
                 else if (parts[0] == "ED") ev.kind = WorldEventKind::EnemyDamage;
                 else if (parts[0] == "TH") ev.kind = WorldEventKind::TeamHeal;
                 else if (parts[0] == "REV") ev.kind = WorldEventKind::ReviveAction;
+                else if (parts[0] == "FX") ev.kind = WorldEventKind::PowerLanded;
                 else {
                     if (nl == std::string::npos) break;
                     pos = nl + 1;
@@ -1917,6 +1918,7 @@ inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
     else if (ev.kind == WorldEventKind::EnemyDamage) kind_code = "ED";
     else if (ev.kind == WorldEventKind::TeamHeal) kind_code = "TH";
     else if (ev.kind == WorldEventKind::ReviveAction) kind_code = "REV";
+    else if (ev.kind == WorldEventKind::PowerLanded) kind_code = "FX";
     return std::string("__psycoop_apply_world_event('") + kind_code + "', '" +
            escape_lua_single_quoted_str(ev.scope, 32) + "', '" +
            escape_lua_single_quoted_str(ev.key, 96) + "', '" +
@@ -3286,7 +3288,7 @@ if __psycoop_helpers_loaded == 1 then return end
             end
             __psycoop_last_world_values[id] = line
             __psycoop_sent_world_events[line] = 1
-        elseif kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
+        elseif kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" and kind ~= "FX" then
             if __psycoop_sent_world_events[line] then return end
             __psycoop_sent_world_events[line] = 1
         end
@@ -3725,6 +3727,8 @@ R"lua(                Global.goalManager:deactivate(key)
             if __psycoop_apply_revive_event then
                 __psycoop_apply_revive_event(scope, key, val)
             end
+        elseif kind == "FX" then
+            if __psycoop_show_cloud then __psycoop_show_cloud(scope, val) end
         end
         __psycoop_remote_event = 0
     end
@@ -5950,6 +5954,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_fx_moves = {}
             __psycoop_fx_clock = {}
             __psycoop_fx_shock = {}
+            __psycoop_own_throw = nil
             __psycoop_fx_live = {} -- the old level took its effects with it, so don't touch them
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
@@ -7093,6 +7098,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if strfind and (strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1)) then
             f = f + 64
         end
+        if __psycoop_watch_own_throw then __psycoop_watch_own_throw(p, a) end
         if strfind and (strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)) then
             f = f + 128
         end
@@ -7154,13 +7160,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if __psycoop_fx_starts(key, "fire", strfind(a, "firestart_end", 1, 1), seq) == 1 then
             __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry, key)
         end
-        -- Confusion: the cloud, once the throw is over. Where the grenade lands isn't shared, so it's in front of the player.
-        local confusing = hb(f, 128) == 1 or strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)
         local hurt = hb(f, 8192) == 1 or strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)
-        if not confusing and not hurt and __psycoop_fx_going(key, "conf") == 1 then
-            __psycoop_burst_fx('Global.Effects.ConfusionBombFX', x + fxv * 400, y + 40, z + fzv * 400, ry, key)
-        end
-        __psycoop_fx_starts(key, "conf", confusing, seq)
         -- Double jump. The rings that follow a rolling ball are left out: they stayed behind under other players.
         local djump = hb(f, 512) == 1 or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
         if __psycoop_fx_starts(key, "djump", djump and not bubble_slam, seq) == 1 then
@@ -7971,11 +7971,6 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         return step
     end
 
-    function __psycoop_fx_going(key, move)
-        local moves = __psycoop_fx_moves[key]
-        return (moves and moves[move]) and 1 or 0
-    end
-
     -- 1 when a move starts, however often this is asked while it lasts. seq is the number that the player's game
     -- gives some moves, so the next punch counts even if it follows at once. With a gap, a long move counts again
     -- after that many seconds.
@@ -8152,6 +8147,66 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         if SetPosition then SetPosition(wave, x, y, z) end
         if SetOrientation then SetOrientation(wave, 0, ry or 0, 0) end
         if wave.explode then wave:explode() end
+    end
+
+    -- Confusion: the others see the cloud where the grenade goes off, which this player's game tells them.
+    function __psycoop_share_cloud(x, y, z)
+        if not x or not __psycoop_queue_world_event or (__psycoop_level or "") == "" then return end
+        __psycoop_queue_world_event("FX", __psycoop_level, "CLOUD",
+            (__psycoop_local_slot or 0) .. ":" .. floor(x) .. ":" .. floor(y) .. ":" .. floor(z), 0)
+    end
+
+    -- The game keeps its grenades and uses them again, so each one is changed only once
+    function __psycoop_find_grenade_cb(ent)
+        local throw = __psycoop_own_throw
+        if not throw or not ent or type(ent.Type) ~= "string" or not ent.explode then return end
+        if not strfind(strlower(ent.Type), "confusiongrenade", 1, 1) then return end
+        throw.found = 1
+        if ent.explode == ent.__psycoop_cloud_explode then return end
+        ent.__psycoop_orig_explode = ent.explode
+        ent.__psycoop_cloud_explode = function(self, a, b, c)
+            -- An enemy's grenade isn't this player's
+            if __psycoop_fx_now() < (__psycoop_own_clouds_until or 0) then __psycoop_share_cloud(GetPosition(self)) end
+            return self:__psycoop_orig_explode(a, b, c)
+        end
+        ent.explode = ent.__psycoop_cloud_explode
+    end
+
+    -- Called all the time with this player's animation. Looks for the grenade from the start of a throw.
+    function __psycoop_watch_own_throw(p, a)
+        if not p or not GetPosition or not strfind then return end
+        local throw = __psycoop_own_throw
+        local now = __psycoop_fx_now()
+        if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then
+            if not throw then
+                throw = {look_at = now}
+                __psycoop_own_throw = throw
+            end
+            __psycoop_own_clouds_until = now + 10
+        elseif not throw then
+            return
+        end
+        local x, y, z = GetPosition(p)
+        if not x then return end
+        if not throw.found and now >= throw.look_at and ForEachEntityInRadius then
+            throw.look_at = now + 0.1
+            ForEachEntityInRadius(x, y, z, 1000, __psycoop_find_grenade_cb)
+        end
+        if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then return end
+        -- The throw is over. Without a grenade to follow, the cloud is shown in front, unless a hit cut the throw short.
+        __psycoop_own_throw = nil
+        if not throw.found and not strfind(a, "damage", 1, 1) and not strfind(a, "flinch", 1, 1) and sin and cos then
+            local rx, ry = 0, 0
+            if GetOrientation then rx, ry = GetOrientation(p) end
+            __psycoop_share_cloud(x + sin(ry or 0) * 400, y + 40, z + cos(ry or 0) * 400)
+        end
+    end
+
+    function __psycoop_show_cloud(lvl, val)
+        if lvl ~= (__psycoop_level or "") then return end
+        local a, b, slot, x, y, z = strfind(val or "", "^(%d+):(%-?%d+):(%-?%d+):(%-?%d+)$")
+        if not a or tonumber(slot) == __psycoop_local_slot then return end
+        __psycoop_burst_fx('Global.Effects.ConfusionBombFX', tonumber(x), tonumber(y), tonumber(z), 0, "p" .. slot)
     end
 
     -- A revived teammate glows as they do on their own screen
