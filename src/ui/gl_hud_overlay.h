@@ -902,7 +902,7 @@ public:
             const std::size_t footer_extra = (quick_menu.items.size() > 16) ? 12u : 0u;
             qchars = std::max(qchars, quick_menu.footer_hint.size() + footer_extra);
             for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
-                std::size_t row_len = quick_menu.items[idx].size() + (quick_menu.notice ? 1 : 14); // "> 1. " + state pill room
+                std::size_t row_len = quick_menu.items[idx].size() + (quick_menu.notice ? 3 : 14); // "> 1. " + state pill room
                 if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
                     row_len += quick_menu.shortcuts[idx].size() + 5;
                 }
@@ -949,7 +949,11 @@ public:
             const bool show_gaps = gaps_h > 0.0f && total_items == max_vis && (show_titles || titles_h <= 0.0f) &&
                                    static_cast<float>(max_vis) * qlh + titles_h + gaps_h <= static_cast<float>(avail_rows) * qlh;
             const float title_h = title_text_h + (show_gaps ? title_gap : 0.0f);
-            const float qh = header_h + static_cast<float>(max_vis) * qlh + (show_titles ? titles_h : 0.0f) +
+            // The rules pop-up is read, not picked from: a mark and a little space for each sentence
+            const float note_gap = quick_menu.notice ? qlh * 0.35f : 0.0f;
+            const float note_indent = quick_menu.notice ? qcw * 1.7f : 0.0f;
+            const float notes_h = static_cast<float>(quick_menu.notice_gaps()) * note_gap;
+            const float qh = notes_h + header_h + static_cast<float>(max_vis) * qlh + (show_titles ? titles_h : 0.0f) +
                              (show_gaps ? gaps_h : 0.0f) + footer_h + qpad * 1.1f;
             const float qx = quick_menu.dock_left ? std::max(14.0f, vw * 0.04f) : std::max(14.0f, (vw - qw) * 0.5f);
             const float middle = (vh - qh) * 0.5f;
@@ -993,6 +997,8 @@ public:
                 const bool new_group = idx < quick_menu.section_breaks.size() && !quick_menu.section_breaks[idx].empty();
                 const float gap = new_group && show_gaps && idx > 0 ? group_gap : 0.0f;
                 cy += gap;
+                const bool continued = quick_menu.notice && quick_menu.items[idx].rfind("  ", 0) == 0;
+                if (quick_menu.notice && !continued && idx > win_start) cy += note_gap;
                 if (new_group && show_titles && quick_menu.section_breaks[idx].size() > 1) {
                     const std::string& group = quick_menu.section_breaks[idx];
                     draw_string_shadow(qx + qpad, cy + title_text_h - 8.0f * bpx - 1.0f, bpx, group, ar, ag, ab, 0.80f * menu_ease);
@@ -1012,7 +1018,7 @@ public:
                     const float hb = is_confirm ? 0.30f : ab;
                     draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f - sb_reserve, qlh - 1.0f, hr, hg, hb, 0.24f * menu_ease);
                     draw_rect(qx + 5.0f, cy - 2.0f, 3.0f, qlh - 1.0f, hr, hg, hb, 0.98f * menu_ease);
-                } else if (idx % 2 == 1) {
+                } else if (idx % 2 == 1 && !quick_menu.notice) {
                     draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f - sb_reserve, qlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.03f * menu_ease);
                 }
 
@@ -1058,15 +1064,19 @@ public:
                 }
 
                 const std::string num_pfx = (quick_menu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "";
-                const std::string row_text = num_pfx + (pill_shown ? row.text : lbl);
+                const std::string row_text = num_pfx + (pill_shown ? row.text : lbl).substr(continued ? 2 : 0);
+                if (quick_menu.notice && !continued) {
+                    const float mark = std::max(3.0f, qpx * 2.0f);
+                    draw_rect(qx + qpad + 1.0f, cy + 3.5f * qpx - mark * 0.5f, mark, mark, ar, ag, ab, 0.95f * menu_ease);
+                }
                 float tr = 0.88f, tg = 0.93f, tb = 1.0f;
                 if (is_confirm) {
                     tr = 1.0f; tg = 0.38f; tb = 0.38f;
                 } else if (sel) {
                     tr = 1.0f; tg = 1.0f; tb = 1.0f;
                 }
-                draw_string_shadow(qx + qpad, cy, qpx,
-                                   fit_text(row_text, std::max(80.0f, row_max_w - badge_reserve), qcw),
+                draw_string_shadow(qx + qpad + note_indent, cy, qpx,
+                                   fit_text(row_text, std::max(80.0f, row_max_w - badge_reserve - note_indent), qcw),
                                    tr, tg, tb, 1.0f * menu_ease);
                 cy += qlh;
             }

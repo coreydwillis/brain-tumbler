@@ -133,11 +133,12 @@ inline CoopConfig normal_rules(const CoopConfig& in_use) {
 
 inline std::string play_time(int sec) {
     if (sec < 60) return std::to_string(sec) + " seconds";
+    if (sec % 60 == 0) return sec == 60 ? std::string("1 minute") : std::to_string(sec / 60) + " minutes";
     return std::to_string(sec / 60) + (sec % 60 < 10 ? ":0" : ":") + std::to_string(sec % 60);
 }
 
 // How the mode works with the rules in use, a sentence a line. Empty for a mode without any, whose
-// one-line description is shown instead.
+// one-line description is shown instead. Write it the way you'd explain the game to a friend.
 inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
     const std::string& mode = cfg.gamemode;
     const auto set = [&](const char* key) {
@@ -146,21 +147,20 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
     };
     const auto num = [&](const char* key) { return mode_setting_text(set(key)); };
     const std::string time = play_time(cfg.round_time_sec);
-    const std::string goal = "First to " + std::to_string(cfg.score_goal) + " points wins, or the most after " + time + ".";
-    const char* teams = "Red plays against blue. A team's points count together.";
-    const std::string revive = cfg.revive_sec <= 0 ? std::string("If you go down, a teammate who walks up to you revives you.")
-        : "If you go down, a teammate has to stay close for " + std::to_string(cfg.revive_sec) +
-          (cfg.revive_sec == 1 ? " second." : " seconds.");
+    const std::string goal = "First to " + std::to_string(cfg.score_goal) + " points wins. After " + time + ", most points wins.";
+    const char* teams = "It's red against blue. Teams share points.";
+    const char* revive = "If you go down, a teammate can revive you.";
     std::vector<std::string> out;
 
     if (mode == "coop") {
-        out = {"Play the story together. Progress and items are shared.",
-               "You can split up, or go to a teammate from the F2 menu."};
+        out = {"Play through the story together.",
+               "You all share progress and items.",
+               "Split up, or join a teammate from F2."};
         if (cfg.coop_revive) out.push_back(revive);
     } else if (mode == "freeroam") {
-        out = {"There's nothing to win. Explore any map with every power.",
-               "Anyone can vote for a mode, and the host can start one."};
-        if (!cfg.enemies_attack) out.push_back("Enemies leave you alone.");
+        out = {"There's no goal. Explore any map you like.",
+               "Anyone can call a vote to play a mode."};
+        if (!cfg.enemies_attack) out.push_back("Enemies won't attack you.");
     } else if (mode == "boss_rush") {
         int picked = 0;
         for (const auto& def : GameModeManager::mode_settings()) {
@@ -170,100 +170,96 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
         if (picked == 0) picked = GameModeManager::kBossRushStageCount; // none picked plays them all
         const int count = static_cast<int>(set("boss_count"));
         const int lives = static_cast<int>(set("boss_lives"));
-        out = {"Beat the bosses as a team, one after another."};
-        out.push_back(count < picked ? "Each run picks " + std::to_string(count) + " of " + std::to_string(picked) + " bosses at random."
-                      : picked == 1  ? std::string("A run is one boss.")
+        out = {"Fight the bosses back to back as a team."};
+        out.push_back(count < picked ? "Each run has " + std::to_string(count) + " random bosses out of " + std::to_string(picked) + "."
+                      : picked == 1  ? std::string("A run is a single boss.")
                                      : "A run is " + std::to_string(picked) + " bosses.");
-        out.push_back(lives == 0   ? std::string("There's no limit on how often you can be knocked out.")
-                      : lives == 1 ? std::string("The team has one life. A knockout ends the run.")
-                                   : "The team shares " + std::to_string(lives) + " lives. Each knockout takes one.");
+        out.push_back(lives == 0   ? std::string("Get knocked out as often as you like.")
+                      : lives == 1 ? std::string("One knockout ends the run.")
+                                   : "Your team has " + std::to_string(lives) + " lives between you.");
         if (cfg.coop_revive) out.push_back(revive);
     } else if (mode == "hide_and_seek") {
-        out = {"Hiders get " + play_time(cfg.hide_time_sec) + " to hide while Seekers wait.",
+        out = {"Hiders get " + play_time(cfg.hide_time_sec) + " to hide.",
                "Seekers catch hiders by touching them.",
-               cfg.caught_join_seekers ? "Caught hiders become Seekers." : "Caught hiders are out until the next round.",
-               "Seekers win by catching everyone within " + time + "."};
-        if (set("hide_censors") > 0.5f) out.push_back("Seekers look like Censors.");
+               cfg.caught_join_seekers ? "If you're caught, you become a Seeker." : "If you're caught, you're out this round.",
+               "Seekers have " + time + " to catch everyone."};
+        if (set("hide_censors") > 0.5f) out.push_back("Seekers are dressed as Censors.");
         if (set("hide_sight") > 0.0f) {
-            out.push_back("Every " + num("hide_sight") + " seconds, Seekers see where a random hider is.");
+            out.push_back("Seekers glimpse a hider every " + num("hide_sight") + " seconds.");
         }
     } else if (mode == "figment_hunt") {
-        out = {"Everyone starts together after the countdown.",
-               "Pick up figments and other collectibles for points.",
-               "Rarer things, like baggage and vaults, are worth more.", goal};
-        if (set("hunt_maps") > 0.5f) out.push_back("Each new round moves to a random map.");
+        out = {"Grab figments and other goodies for points.",
+               "Baggage, vaults and rare finds pay more.", goal};
+        if (set("hunt_maps") > 0.5f) out.push_back("Every round is on a new map.");
     } else if (mode == "king_of_the_mind") {
         out = {"Stand in the golden beacon to score.",
-               "If a rival stands in it too, nobody scores.",
-               "Hits push other players but don't hurt, so shove them out.",
-               "It moves every " + num("koth_move") + " seconds. Follow the radar.", goal};
+               "Nobody scores while you're sharing it.",
+               "Hit rivals to shove them out. It won't hurt.",
+               "It moves every " + num("koth_move") + " seconds, so watch the radar.", goal};
         if (set("koth_teams") > 0.5f) out.push_back(teams);
     } else if (mode == "mental_race") {
         const int laps = std::max(1, static_cast<int>(set("race_laps")));
-        out = {"Everyone starts together after the countdown.",
-               "Go through the checkpoints in order. Follow the radar.",
-               laps == 1 ? std::string("First through the last checkpoint wins.") : "First to finish " + std::to_string(laps) + " laps wins.",
-               "Then the others have 20 seconds to finish for a place.",
-               "After " + play_time(cfg.round_time_sec * laps) + ", the best score wins."};
-        if (set("race_air") >= 1.0f) out.push_back("The checkpoints float. Levitation helps you reach them.");
+        out = {"Hit the checkpoints in order.",
+               "The radar points to the next one.",
+               laps == 1 ? std::string("First to the finish wins.") : "First to finish " + std::to_string(laps) + " laps wins.",
+               "Everyone else then has 20 seconds left.",
+               "After " + play_time(cfg.round_time_sec * laps) + ", whoever's furthest wins."};
+        if (set("race_air") >= 1.0f) out.push_back("Checkpoints float, so use Levitation.");
     } else if (mode == "keep_away") {
-        out = {"Touch the crown to take it. You score while you hold it.",
-               "Touch whoever has it to steal it, or knock them out.",
-               "Right after a steal, it's safe for a moment."};
-        if (set("crown_step") > 0.0f) out.push_back("Stealing it pays more the longer they've had it.");
+        out = {"Grab the crown. Holding it scores points.",
+               "Touch or knock out the holder to steal it."};
+        if (set("crown_step") > 0.0f) out.push_back("The longer they've had it, the more you get.");
         out.push_back(goal);
         if (set("crown_teams") > 0.5f) out.push_back(teams);
     } else if (mode == "floor_is_lava") {
-        out = {"Lava rises in waves. Get up high before each one.",
-               "If you're below the lava when it's bright, you're out.",
-               "Hits push other players, so you can knock them in.",
-               "The last one standing wins."};
+        out = {"Lava rises in waves, so get up high.",
+               "Be above it when it glows, or you're out.",
+               "Hit other players to knock them in.",
+               "Last one standing wins."};
     } else if (mode == "freeze_tag") {
-        out = {cfg.initial_seekers == 1 ? std::string("One Tagger freezes the others by touching them.")
-                                        : std::to_string(cfg.initial_seekers) + " Taggers freeze the others by touching them.",
-               "With more than " + std::to_string(5 * std::max(1, cfg.initial_seekers)) + " players, there are more Taggers.",
-               "Taggers wait 8 seconds while the others run.",
+        out = {cfg.initial_seekers == 1 ? std::string("One Tagger freezes people by touching them.")
+                                        : std::to_string(cfg.initial_seekers) + " Taggers freeze people by touching them.",
+               "Over " + std::to_string(5 * std::max(1, cfg.initial_seekers)) + " players means more Taggers.",
+               "You get 8 seconds to run before they start.",
                "Touch a frozen teammate to thaw them.",
-               "Taggers win when everyone is frozen at once.",
-               "The others win if someone is still free after " + time + "."};
+               "Taggers win by freezing everyone at once.",
+               "Stay free for " + time + " and runners win."};
     } else if (mode == "hot_potato") {
-        out = {"One player has a bomb. Run into someone to pass it on.",
-               "Whoever has it when it goes off is out.",
-               "The first fuse is " + num("potato_fuse") + " seconds" + (set("potato_shrink") > 0.0f ? ", and they get shorter." : "."),
-               "The last one standing wins."};
+        out = {"Got the bomb? Run into someone to pass it.",
+               "Whoever has it when it blows is out.",
+               "The fuse starts at " + num("potato_fuse") + " seconds" + (set("potato_shrink") > 0.0f ? " and shrinks." : "."),
+               "Last one standing wins."};
     } else if (mode == "battle_royale") {
         const int hits = static_cast<int>(set("br_hits"));
-        out = {"You drop in from the sky. Steer to where you want to land.",
-               hits == 0   ? std::string("Fight the others. If you're knocked out, you're out.")
-               : hits == 1 ? std::string("One hit puts you out. Hits don't hurt.")
-                           : std::to_string(hits) + " hits put you out. Hits don't hurt.",
-               "Stay in the golden zone. It shrinks, and outside it hurts."};
+        out = {"You drop from the sky, so pick a spot.",
+               hits == 0   ? std::string("Fight it out. A knockout puts you out.")
+               : hits == 1 ? std::string("One hit and you're out.")
+                           : std::to_string(hits) + " hits and you're out.",
+               "Stay in the golden zone. It keeps shrinking."};
         if (set("br_teams") > 0.5f) {
-            out.push_back("Red plays against blue. The last team standing wins.");
+            out.push_back("Red against blue. Last team standing wins.");
         } else {
-            out.push_back("The last one standing wins.");
+            out.push_back("Last one standing wins.");
         }
     } else if (mode == "capture_brain") {
         const int brains = static_cast<int>(set("brain_goal"));
-        out = {"Red plays against blue. Each team has a brain in a jar.",
-               "Take the other team's brain and carry it to your jar.",
+        out = {"Red against blue, each with a brain in a jar.",
+               "Steal theirs and carry it back to your jar.",
                "Touch a thief to send your brain home.",
-               (brains == 1 ? std::string("One brain wins") : "First to " + std::to_string(brains) + " brains wins") +
-                   (brains == 1 ? "." : ", or the most after " + time + "."),
-               "If it's a tie, the next brain wins."};
+               brains == 1 ? std::string("The first capture wins.")
+                           : "First to " + std::to_string(brains) + " brains, or most after " + time + ".",
+               "If it's tied, the next brain wins."};
     } else if (mode == "scavenger_hunt") {
-        out = {num("scav_items") + " items are spread over the maps around camp.",
-               "Everyone starts at the Campgrounds after the countdown.",
-               "Everyone finds their own, so nobody can take yours.",
-               "The panel shows which maps you haven't finished.",
+        out = {"Find " + num("scav_items") + " items hidden around camp.",
+               "Everyone has their own set to find.",
+               "The panel shows which maps have more.",
                "First to find them all wins."};
     } else if (mode == "web_busters") {
-        out = {"It's in first person, and everyone has the Cobweb Duster.",
-               "Aim at a cobweb and hold the left mouse button.",
-               "With a controller, look with the right stick and dust with RT.",
-               "Each web counts once. New ones turn up somewhere else.",
-               "The most webs after " + time + " wins.",
-               "On a tie, it's whoever got to that number first."};
+        out = {"Dust more cobwebs than anyone else.",
+               "Aim at a web and hold left click, or RT.",
+               "New webs pop up as old ones go.",
+               "Most webs after " + time + " wins.",
+               "Ties go to whoever got there first."};
     }
     return out;
 }
@@ -275,8 +271,8 @@ inline std::vector<std::string> how_to_play(const CoopNetworkManager& net, const
     const auto full = net.session().global_sync_table().get("bossFullRun");
     const bool full_run = gm.round_state(net) != RoundState::Waiting && full && std::holds_alternative<bool>(*full) && std::get<bool>(*full);
     if (cfg.gamemode == "boss_rush" && !rules_text(net, "playlistMode").empty() && !full_run) {
-        out[0] = "Beat the boss as a team.";
-        out[1] = "In the Party Playlist it's one random boss, with 10 minutes to beat it.";
+        out[0] = "Beat one random boss as a team.";
+        out[1] = "You have 10 minutes.";
     }
     if (!out.empty()) return out;
     if (cfg.gamemode.rfind("mod_", 0) == 0) { // "Name: what to do", from the host
@@ -377,8 +373,8 @@ inline std::vector<std::string> wrap_rules_text(const std::string& text, std::si
     return out;
 }
 
-inline constexpr std::size_t kPopupWidth = 40;       // characters
-inline constexpr std::size_t kPopupHowRows = 9;
+inline constexpr std::size_t kPopupWidth = 44;       // characters
+inline constexpr std::size_t kPopupHowRows = 10;
 inline constexpr std::size_t kPopupChangedRows = 4;
 
 // The pop-up's rows: how the mode works, then what the host changed. Kept short.

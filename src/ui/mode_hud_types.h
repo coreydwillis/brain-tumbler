@@ -190,6 +190,13 @@ struct QuickMenuOverlayState {
         return n;
     }
 
+    // In a notice, how many sentences have another above them. A sentence's later lines start with two spaces.
+    int notice_gaps() const {
+        int n = 0;
+        for (std::size_t i = 1; notice && i < items.size(); ++i) n += items[i].rfind("  ", 0) == 0 ? 0 : 1;
+        return n;
+    }
+
     bool operator==(const QuickMenuOverlayState& o) const {
         return open == o.open && title == o.title && subtitle == o.subtitle &&
                footer_hint == o.footer_hint &&

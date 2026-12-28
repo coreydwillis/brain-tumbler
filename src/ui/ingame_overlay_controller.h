@@ -610,11 +610,12 @@ private:
         st.notice = true;
         st.show_row_numbers = false;
         st.selected_index = -1;
-        st.title = "RULES: " + gm.mode_label(net);
+        st.title = gm.mode_label(net);
+        st.subtitle = "How to play";
 #ifdef __APPLE__
-        st.footer_hint = (hints_.pad() ? std::string("L3+R3") : std::string("OPT+2")) + ": MENU, THEN READ THE RULES";
+        st.footer_hint = "All rules: " + (hints_.pad() ? std::string("L3+R3") : std::string("OPT+2")) + " > Read the Rules";
 #else
-        st.footer_hint = (hints_.pad() ? std::string("L3+R3") : std::string("F2")) + ": MENU, THEN READ THE RULES";
+        st.footer_hint = "All rules: " + (hints_.pad() ? std::string("L3+R3") : std::string("F2")) + " > Read the Rules";
 #endif
         for (const auto& r : popup_rows(net, gm)) {
             st.items.push_back(r.text);

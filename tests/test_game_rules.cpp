@@ -109,6 +109,14 @@ void test_text() {
         cfg.gamemode = m.id;
         for (const auto& def : GameModeManager::mode_settings()) cfg.mode_settings[def.key] = def.standard;
         REQUIRE(how_to_play(cfg).size() >= 2);
+        // With the usual settings the pop-up shows every sentence
+        cfg.round_time_sec = 300;
+        cfg.score_goal = 100;
+        cfg.initial_seekers = 1;
+        std::size_t rows = 0;
+        for (const auto& line : how_to_play(cfg)) rows += wrap_rules_text(line, kPopupWidth).size();
+        if (rows > kPopupHowRows) std::fprintf(stderr, "%s: %zu rows\n", std::string(m.id).c_str(), rows);
+        REQUIRE(rows <= kPopupHowRows);
         // Also with every setting at its ends, as the longest lines come from there
         for (const bool most : {false, true}) {
             for (const auto& def : GameModeManager::mode_settings()) cfg.mode_settings[def.key] = most ? def.max : def.min;
@@ -132,8 +140,8 @@ void test_text() {
     cfg.mode_settings = {{"koth_move", 45.0f}, {"koth_teams", 1.0f}};
     std::string all;
     for (const auto& line : how_to_play(cfg)) all += line + "\n";
-    REQUIRE(all.find("First to 300 points wins, or the most after 1:30.") != std::string::npos);
-    REQUIRE(all.find("every 45 seconds") != std::string::npos && all.find("Red plays against blue") != std::string::npos);
+    REQUIRE(all.find("First to 300 points wins. After 1:30, most points wins.") != std::string::npos);
+    REQUIRE(all.find("every 45 seconds") != std::string::npos && all.find("red against blue") != std::string::npos);
     cfg.mode_settings["koth_teams"] = 0.0f;
     REQUIRE(how_to_play(cfg).size() == 5);
 
@@ -168,7 +176,7 @@ void test_guest_reads_the_rules() {
     room.run(2.5f);
     // Both see the same pop-up, which leaves the player and the keys alone
     for (Player* p : {&room.host, &room.guest}) {
-        REQUIRE(p->popup() && p->menu.title == "RULES: King of the Mind");
+        REQUIRE(p->popup() && p->menu.title == "King of the Mind");
         REQUIRE(p->menu.items.front() == "Stand in the golden beacon to score.");
         REQUIRE(p->value("Beacon Moves Every") == "60s" && p->value("Round Length") == "4:00" && p->value("Target Score") == "150");
         REQUIRE(!p->overlay.locks_controls() && !p->overlay.hides_game_keys() && p->menu.selected_index == -1);
@@ -290,10 +298,10 @@ void test_playlist_boss() {
     Room room;
     REQUIRE(room.host.gm.set_mode_by_id(room.host.net, "boss_rush", &room.host.game));
     const auto read = [&] { return how_to_play(room.host.net, room.host.gm, rules_in_use(room.host.net, room.host.gm)); };
-    REQUIRE(read()[0] == "Beat the bosses as a team, one after another.");
+    REQUIRE(read()[0] == "Fight the bosses back to back as a team.");
     room.host.gm.set_party_playlist(room.host.net, &room.host.game, true, false);
     const auto lines = read();
-    REQUIRE(lines[0] == "Beat the boss as a team." && lines[1].find("10 minutes") != std::string::npos);
+    REQUIRE(lines[0] == "Beat one random boss as a team." && lines[1].find("10 minutes") != std::string::npos);
     room.host.gm.handle_chat_command(room.host.net, nullptr, "/modeset boss_count 1");   // still a run with no time limit
     room.host.gm.start_boss_rush(room.host.net, &room.host.game);   // a full run, started by hand
     REQUIRE(read()[1].find("10 minutes") == std::string::npos);
@@ -309,7 +317,7 @@ void test_mod_mode() {
     REQUIRE(room.host.gm.add_custom_mode(mode));
     REQUIRE(room.host.gm.set_mode_by_id(room.host.net, "mod_snipe", &room.host.game));
     room.run(2.5f);
-    REQUIRE(room.guest.popup() && room.guest.menu.title == "RULES: Sniper");
+    REQUIRE(room.guest.popup() && room.guest.menu.title == "Sniper");
     REQUIRE(room.guest.menu.items.front() == "Hit people from far away.");
 
     // A mod doesn't have to describe its mode
@@ -319,7 +327,7 @@ void test_mod_mode() {
     REQUIRE(room.host.gm.add_custom_mode(mode));
     REQUIRE(room.host.gm.set_mode_by_id(room.host.net, "mod_plain", &room.host.game));
     room.run(2.5f);
-    REQUIRE(room.guest.popup() && room.guest.menu.title == "RULES: Plain");
+    REQUIRE(room.guest.popup() && room.guest.menu.title == "Plain");
     REQUIRE(room.guest.menu.items.front() == "This mod doesn't say how to play.");
 }
 
