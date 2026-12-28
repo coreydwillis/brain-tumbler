@@ -611,6 +611,26 @@ public:
                                    ar, ag, ab, 0.98f);
             }
 
+            // First person's crosshair: four short lines around the middle, and a bar under it while dusting
+            if (mode_panel.crosshair > 0 && !quick_menu.open && !chat_overlay.open) {
+                const float cx = vw * 0.5f, cy = vh * 0.5f;
+                const bool ready = mode_panel.crosshair == 2;
+                const float cr = 1.0f, cg = ready ? 0.82f : 1.0f, cb = ready ? 0.22f : 1.0f;
+                const float gap = ready ? 3.0f : 4.0f, len = 5.0f, half = 0.75f;
+                const auto bar = [&](float x, float y, float bw, float bh) {
+                    draw_rect(x - 0.75f, y - 0.75f, bw + 1.5f, bh + 1.5f, 0.0f, 0.0f, 0.0f, 0.55f);
+                    draw_rect(x, y, bw, bh, cr, cg, cb, 0.95f);
+                };
+                bar(cx - gap - len, cy - half, len, half * 2.0f);
+                bar(cx + gap, cy - half, len, half * 2.0f);
+                bar(cx - half, cy - gap - len, half * 2.0f, len);
+                bar(cx - half, cy + gap, half * 2.0f, len);
+                if (mode_panel.crosshair_fill > 0.0f) {
+                    draw_rect(cx - 16.0f, cy + 16.0f, 32.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.55f);
+                    draw_rect(cx - 16.0f, cy + 16.0f, 32.0f * mode_panel.crosshair_fill, 3.0f, cr, cg, cb, 0.95f);
+                }
+            }
+
             // Urgent Top-Center Action Banner, over the radar if they meet (pulsing glow border for Seeker freeze, IT, Contested, Winner)
             if (!mode_panel.center_alert.empty()) {
                 const float apx = std::min(5.0f, px * 1.25f);

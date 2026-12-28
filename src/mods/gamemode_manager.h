@@ -31,7 +31,15 @@ enum class GameMode : std::uint8_t {
     FreeRoam = 11,
     CaptureBrain = 12,
     ScavengerHunt = 13,
-    Custom = 14,   // last; registered by a mod; the synced mode name is "mod_<id>"
+    WebBusters = 14,
+    Custom = 15,   // last; registered by a mod; the synced mode name is "mod_<id>"
+};
+
+// A place for a cobweb in Web Busters
+struct WebSpot {
+    Vec3 pos{};
+    Vec3 turn{};            // how one on a wall is turned
+    bool on_wall = false;   // the others turn to whoever looks at them
 };
 
 struct GameModeInfo {
@@ -143,7 +151,7 @@ public:
                            ZoneStart, ZoneEnd, CrownStep, HuntMaps, PotatoPass, RaceLaps,
                            BossCount, BossLives, BossPick, KothTeams = BossPick + kBossRushStageCount,
                            CrownTeams, BrainGoal, ScavItems, RoyaleHits, RoyaleTeams, HideCensors,
-                           HideSight, RaceAir, kSettingCount };
+                           HideSight, RaceAir, WebCount, WebMaps, kSettingCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
     // Clamped to the setting's range. Changes the next round, or the current one where it can.
@@ -265,6 +273,25 @@ public:
     static std::vector<Vec3> hunt_spots(const CoopNetworkManager& net, int map);
     // Runs on every player's game: the first one on a map tells the host where items can go.
     static void offer_hunt_spots(CoopNetworkManager& net, EngineAdapter& adapter, float seconds_on_map);
+
+    // A race to dust the most cobwebs, in first person
+    void start_web_busters(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level = "",
+                           float round_seconds = 180.0f);
+    static constexpr std::size_t kWebMapCount = 13;
+    static constexpr std::size_t kMaxWebSpots = 30;
+    static constexpr float kWebReach = 600.0f;   // how far away a web can be dusted
+    static const std::array<const char*, kWebMapCount>& web_maps();
+    static bool is_web_map(const std::string& level);
+    // Where webs can be this round, and a bit for each that has one now. Empty until someone's game has
+    // found places. Works on guests too.
+    static std::vector<WebSpot> web_spots(const CoopNetworkManager& net);
+    static std::uint32_t webs_up(const CoopNetworkManager& net);
+    static std::vector<WebSpot> read_web_spots(const std::string& text);
+    static std::string web_spots_text(const std::vector<WebSpot>& spots);
+    // From each player's own game: places it found, and a web it dusted. The host decides.
+    static void offer_web_spots(CoopNetworkManager& net, const std::vector<WebSpot>& spots);
+    static void claim_web(CoopNetworkManager& net, int spot);
+
     static ModePowerLoadout recommended_loadout(GameMode mode, bool is_special_role = false);
     static const char* power_name(PsiPowerId power);
     bool start_ready_check(CoopNetworkManager& net,
@@ -398,6 +425,14 @@ private:
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_capture_brain(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_scavenger_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_web_busters(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    std::string next_web_map(const std::string& here, bool stay);
+    void find_web_spots(CoopNetworkManager& net, float dt_seconds, const std::string& arena);
+    void use_web_spots(CoopNetworkManager& net, const std::vector<WebSpot>& spots);
+    bool put_up_web(const CoopNetworkManager& net, int not_here);
+    void take_claimed_webs(CoopNetworkManager& net, float dt_seconds, const std::string& arena);
+    void finish_web_busters(CoopNetworkManager& net, EngineAdapter* adapter);
+    void clear_webs(CoopNetworkManager& net);
     // What the newer modes' rounds have in common
     void begin_round(CoopNetworkManager& net, GameMode mode, const std::string& level, float seconds, std::int64_t goal);
     void end_round(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& winner, const std::string& chat);
@@ -626,6 +661,21 @@ private:
     float brain_round_duration_sec_ = 180.0f;
     std::array<float, kMaxPlayers> br_hit_safe_sec_{};     // one blast can't count twice
     float hunt_elapsed_sec_ = 0.0f;
+
+    struct Webs {
+        std::vector<WebSpot> spots;
+        std::uint32_t up = 0;                              // a bit for each spot with a web
+        std::vector<std::pair<float, int>> coming;         // seconds until a new web, and the spot the last one left
+        std::array<std::int64_t, kMaxPlayers> seen{};      // each player's claims so far
+        std::array<float, kMaxPlayers> wait{};             // before their next one counts
+        std::array<float, kMaxPlayers> reached{};          // when they got their latest web
+    };
+    Webs webs_;
+    bool web_waiting_ = false;                             // for places to put webs
+    float web_wait_sec_ = 0.0f;
+    float web_elapsed_sec_ = 0.0f;
+    float web_round_duration_sec_ = 180.0f;
+    std::vector<std::string> web_deck_;                    // maps not played yet
     float sight_wait_sec_ = 0.0f;
     float sight_busy_sec_ = 0.0f;
     std::int64_t sight_id_ = 0;

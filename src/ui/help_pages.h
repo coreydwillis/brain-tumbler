@@ -65,6 +65,7 @@ inline const std::vector<HelpPage>& help_pages() {
               {"/w <player> <message>, /players", "PLAYERS", ""},
               {"/invite", "SHARE", ""},
               {"/radar, /compacthud, /photo", "HUD", ""},
+              {"/look mouse 120, /look invert", "FIRST PERSON", ""},
               {"/save, /kick, /ban, /lock (host)", "HOST", ""}}},
         };
         HelpPage modes{"What Each Mode Is", "MODES", {}};

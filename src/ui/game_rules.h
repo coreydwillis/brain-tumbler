@@ -254,6 +254,12 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "Everyone finds their own, so nobody can take yours.",
                "The panel shows which maps you haven't finished.",
                "First to find them all wins."};
+    } else if (mode == "web_busters") {
+        out = {"Everyone sees through their own eyes and has the Cobweb Duster.",
+               "Aim at a cobweb and hold the left mouse button.",
+               "On a controller, the right stick looks and the right trigger dusts.",
+               "A web can only be dusted once. New ones turn up elsewhere.",
+               "The most webs after " + time + " wins. On a tie, it's whoever got there first."};
     }
     return out;
 }

@@ -2823,6 +2823,10 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         }
         return true;
     }
+    if (mode == "web_busters") {
+        if (out_mode_label) *out_mode_label = "Web Busters";
+        return true;
+    }
     return false;
 }
 

@@ -1,5 +1,6 @@
 #include "mods/gamemode_manager.h"
 #include "mods/gamemode_helpers.h"
+#include "ui/first_person_view.h"
 #include "mods/character_registry.h"
 #include "mods/world_registry.h"
 
@@ -69,6 +70,7 @@ const std::array<GameModeInfo, GameModeManager::kBuiltinModes>& GameModeManager:
         {"freeroam", "Free-Roam Hangout", "Explore every map with all powers."},
         {"capture_brain", "Capture the Brain", "Steal the other team's brain and bring it home."},
         {"scavenger_hunt", "Scavenger Hunt", "Find every item around camp before anyone else."},
+        {"web_busters", "Web Busters", "Dust the most cobwebs, in first person."},
     }};
     return kModes;
 }
@@ -144,6 +146,8 @@ const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::
         {"hide_censors", GameMode::HideAndSeek, "Seekers Look Like Censors", "", 0, 1, 1, 0},
         {"hide_sight", GameMode::HideAndSeek, "Seekers See Through a Hider's Eyes Every (0 Is Never)", "s", 0, 120, 10, 0},
         {"race_air", GameMode::MentalRace, "Checkpoints Float This High", " units", 0, 600, 50, 0},
+        {"web_count", GameMode::WebBusters, "Webs Out at Once", " webs", 2, 20, 1, 10},
+        {"web_maps", GameMode::WebBusters, "New Map Each Round", "", 0, 1, 1, 1},
     }};
     return kSettings;
 }
@@ -714,6 +718,7 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
     // Same limits as start_battle_royale().
     br_round_duration_sec_ = std::clamp(rules_.round_time_sec, 60.0f, 360.0f);
     brain_round_duration_sec_ = std::max(60.0f, rules_.round_time_sec);
+    web_round_duration_sec_ = rules_.round_time_sec;
 }
 
 void GameModeManager::reset_session() {
@@ -740,6 +745,7 @@ void GameModeManager::reset_session() {
     had_health_.fill(false);
     knocked_down_.fill(false);
     hunt_deck_.clear();
+    web_deck_.clear();
     playlist_skipped_.clear();
     playlist_doubled_.clear();
     second_chaos_mutator_ = 0;
@@ -970,6 +976,10 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         mode_name = "scavenger_hunt";
         mode_brief = "Scavenger Hunt: " + std::to_string(static_cast<int>(settings_[ScavItems])) +
                      " items are spread around camp, and everyone finds their own. First to find them all wins! Host presses F10!";
+    } else if (mode == GameMode::WebBusters) {
+        mode_name = "web_busters";
+        mode_brief = "Web Busters: In first person, with the Cobweb Duster. Aim at a web and hold the left mouse button or the right trigger. "
+                     "The most webs when time runs out wins! Host presses F10!";
     } else if (mode == GameMode::FreeRoam) {
         mode_name = "freeroam";
         mode_brief = "Free-Roam Hangout: All 8 PSI powers, key items & 48 maps unlocked! Drop portals (/townportal), emote (B), photo mode (/photo), or explore anywhere together!";
@@ -1042,6 +1052,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("brAliveCount", static_cast<std::int64_t>(0));
     clear_brains(net);
     clear_hunt(net);
+    clear_webs(net);
 
     // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
@@ -1486,7 +1497,7 @@ void GameModeManager::send_to_start_line(CoopNetworkManager& net, std::uint8_t p
 // Modes where everyone waits at the start line. They count down themselves, once everyone has loaded.
 bool GameModeManager::has_shared_start(GameMode mode) {
     return mode == GameMode::MentalRace || mode == GameMode::FloorIsLava || mode == GameMode::FigmentHunt ||
-           mode == GameMode::ScavengerHunt;
+           mode == GameMode::ScavengerHunt || mode == GameMode::WebBusters;
 }
 
 void GameModeManager::begin_start_hold(CoopNetworkManager& net) {
@@ -1813,6 +1824,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_scavenger_hunt(net, adapter);
         return true;
     }
+    if (active == GameMode::WebBusters) {
+        start_web_busters(net, adapter, lvl, web_round_duration_sec_);
+        return true;
+    }
     if (active == GameMode::Custom) return start_custom_mode(net, adapter, lvl);
     return false;
 }
@@ -1890,6 +1905,7 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("brAliveCount", static_cast<std::int64_t>(0));
     clear_brains(net);
     clear_hunt(net);
+    clear_webs(net);
     if (adapter) adapter->set_sky_drop_mode(false);
 
     const auto& players = net.session().network_players();
@@ -2037,8 +2053,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
-    if (cmd == "/brainstart" || cmd == "/scavengerstart") {
-        const GameMode mode = cmd == "/brainstart" ? GameMode::CaptureBrain : GameMode::ScavengerHunt;
+    if (cmd == "/brainstart" || cmd == "/scavengerstart" || cmd == "/webstart") {
+        const GameMode mode = cmd == "/brainstart" ? GameMode::CaptureBrain
+                            : cmd == "/webstart" ? GameMode::WebBusters : GameMode::ScavengerHunt;
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can start " + builtin_modes()[static_cast<std::size_t>(mode)].name + ".");
             return true;
@@ -2047,6 +2064,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (mode != GameMode::ScavengerHunt && !resolve_optional_arena(arena)) return true;
         if (current_mode(net) != mode) set_mode(net, mode, adapter);
         if (mode == GameMode::CaptureBrain) start_capture_brain(net, adapter, arena, brain_round_duration_sec_);
+        else if (mode == GameMode::WebBusters) start_web_busters(net, adapter, arena, web_round_duration_sec_);
         else start_scavenger_hunt(net, adapter);
         return true;
     }
@@ -2712,6 +2730,17 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/look") {
+        std::string what, value;
+        iss >> what >> value;
+        const bool done = change_look(to_lower_ascii(what), to_lower_ascii(value));
+        if (adapter) {
+            adapter->show_hud_message("[multiplayer] First person: " + look_text(live_look().now) + "." +
+                                      (done ? "" : " Change it with /look mouse, controller or fov and a number, or /look invert."));
+        }
+        return true;
+    }
+
     if (cmd == "/compacthud" || cmd == "/compact" || cmd == "/hudcompact") {
         std::string arg;
         iss >> arg;
@@ -3302,14 +3331,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (iss >> m) {
             const std::string id = resolve_mode(net, m);
             if (id.empty()) {
-                if (adapter) adapter->show_hud_message("[multiplayer] Modes: coop, freeroam, hideseek, hunt, koth, race, bossrush, crown, lava, freeze, potato, br, brain, scavenger. F2 lists them all.");
+                if (adapter) adapter->show_hud_message("[multiplayer] Modes: coop, freeroam, hideseek, hunt, koth, race, bossrush, crown, lava, freeze, potato, br, brain, scavenger, webs. F2 lists them all.");
                 return true;
             }
             set_mode_by_id(net, id, adapter);
             const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
             net.send_chat("Mode switched to " + mode_label(net) + "!" + (rounds ? " It starts when everyone is ready, or when the Host presses F10." : ""));
         } else if (adapter) {
-            adapter->show_hud_message("[multiplayer] Usage: /mode <coop|freeroam|hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain|scavenger>");
+            adapter->show_hud_message("[multiplayer] Usage: /mode <coop|freeroam|hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain|scavenger|webs>");
         }
         return true;
     }
@@ -3858,6 +3887,7 @@ std::optional<GameMode> GameModeManager::mode_from_name(const std::string& m) {
     if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") return GameMode::BattleRoyale;
     if (m == "capture_brain" || m == "capturethebrain" || m == "brain" || m == "ctb") return GameMode::CaptureBrain;
     if (m == "scavenger_hunt" || m == "scavengerhunt" || m == "scavenger") return GameMode::ScavengerHunt;
+    if (m == "web_busters" || m == "webbusters" || m == "webs" || m == "web") return GameMode::WebBusters;
     if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") return GameMode::FreeRoam;
     return std::nullopt;
 }
@@ -4015,6 +4045,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_capture_brain(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::ScavengerHunt) {
         tick_scavenger_hunt(net, dt_seconds, adapter);
+    } else if (mode_ == GameMode::WebBusters) {
+        tick_web_busters(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::Custom) {
         tick_custom_mode(net, dt_seconds, adapter);
     }
@@ -7019,6 +7051,7 @@ GameMode GameModeManager::pick_random_party_mode(CoopNetworkManager& net, Engine
         GameMode::HotPotato,
         GameMode::BattleRoyale,
         GameMode::CaptureBrain,
+        GameMode::WebBusters,
     };
     const GameMode cur = current_mode(net);
     // Deal from a shuffled deck, so every mode comes up once before any repeats.
@@ -7076,6 +7109,7 @@ std::vector<std::string> GameModeManager::playlist_modes() const {
         GameMode::HotPotato,
         GameMode::BattleRoyale,
         GameMode::CaptureBrain,
+        GameMode::WebBusters,
         GameMode::BossRush,
     };
     std::vector<std::string> out;
@@ -7090,7 +7124,7 @@ void GameModeManager::set_playlist_share(CoopNetworkManager& net, EngineAdapter*
     const std::string id = resolve_mode(net, name);
     const auto modes = playlist_modes();
     if (id.empty() || std::find(modes.begin(), modes.end(), id) == modes.end()) {
-        if (adapter) adapter->show_hud_message("[multiplayer] Usage: /playlist skip or /playlist twice <hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain>, or a mod's mode with a time limit");
+        if (adapter) adapter->show_hud_message("[multiplayer] Usage: /playlist skip or /playlist twice <hideseek|hunt|koth|race|bossrush|crown|lava|freeze|potato|br|brain|webs>, or a mod's mode with a time limit");
         return;
     }
     // Mods' modes don't count: they can need more players than there are, or go away with their mod
@@ -7742,6 +7776,8 @@ ModePowerLoadout GameModeManager::recommended_loadout(GameMode mode, bool is_spe
             return {PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Shield, "Brain Thief"};
         case GameMode::ScavengerHunt:
             return {PsiPowerId::Levitation, PsiPowerId::Invisibility, PsiPowerId::Telekinesis, "Scavenger"};
+        case GameMode::WebBusters:
+            return {PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Invisibility, "Web Buster"};
         default:
             return {PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Telekinesis, "Default"};
     }

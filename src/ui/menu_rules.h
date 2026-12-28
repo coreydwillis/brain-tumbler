@@ -64,7 +64,7 @@ inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<std::string> kTeam = {"coop", "boss_rush"};
     static const std::vector<std::string> kTimed = {"hide_and_seek", "figment_hunt", "king_of_the_mind",
                                                     "mental_race", "keep_away", "floor_is_lava",
-                                                    "freeze_tag", "battle_royale", "capture_brain"};
+                                                    "freeze_tag", "battle_royale", "capture_brain", "web_busters"};
     static const std::vector<std::string> kRounds = [] {
         std::vector<std::string> out = kTimed;
         for (const char* id : {"hot_potato", "scavenger_hunt"}) out.push_back(id);
@@ -161,6 +161,10 @@ inline const std::vector<MenuRule>& menu_option_rules() {
         {"Discord Join Buttons", "discord_invites", &CoopConfig::discord_invites, nullptr, nullptr, {}, {}},
         {"Invites Include Password", "invite_password", &CoopConfig::invite_password, nullptr, nullptr, {}, {}},
         {"UI Scale", "ui_scale", nullptr, &CoopConfig::ui_scale, nullptr, ui_scale_choices(), {}},
+        {"Mouse Speed", "look_mouse_speed", nullptr, &CoopConfig::look_mouse_speed, nullptr, look_speed_choices(), {}},
+        {"Controller Speed", "look_pad_speed", nullptr, &CoopConfig::look_pad_speed, nullptr, look_speed_choices(), {}},
+        {"Field of View", "look_fov", nullptr, &CoopConfig::look_fov, nullptr, look_fov_choices(), {}},
+        {"Invert Up and Down", "look_invert", &CoopConfig::look_invert, nullptr, nullptr, {}, {}},
     };
     return kOptions;
 }

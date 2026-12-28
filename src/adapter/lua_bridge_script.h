@@ -5,6 +5,8 @@
 // Windows (dinput8.dll) adapters.
 
 #include "adapter/engine_adapter.h"
+#include "adapter/first_person.h"
+#include "adapter/first_person_script.h"
 #include "adapter/shared_tweaks_lua.h"
 #include "core/version.h"
 #include "mods/character_registry.h"
@@ -240,9 +242,9 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | BOMB:WAIT";
         }
-    } else if (mode == "capture_brain" || mode == "scavenger_hunt") {
+    } else if (mode == "capture_brain" || mode == "scavenger_hunt" || mode == "web_busters") {
         const RoundState rs = gm.round_state(net);
-        const std::string tag = mode == "capture_brain" ? "BRAIN" : "HUNT";
+        const std::string tag = mode == "capture_brain" ? "BRAIN" : mode == "web_busters" ? "WEBS" : "HUNT";
         mode_suffix = " | " + tag + (rs == RoundState::Active ? " " + format_mmss(read_sync_int(gst, "timer"))
                                      : rs == RoundState::Ended ? ":OVER" : ":WAIT");
     } else if (mode == "battle_royale" || mode == "battleroyale" || mode == "br" || mode == "royale") {
@@ -395,6 +397,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             panel.hotkey_strip = "[LMB] ATTACK  [TOUCH] TAKE THE CROWN  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::FreezeTag || mode == GameMode::HotPotato) {
             panel.hotkey_strip = "[RMB/E/Q] MODE POWERS  [TOUCH] TAG/PASS  |  " + panel.hotkey_strip;
+        } else if (mode == GameMode::WebBusters) {
+            panel.hotkey_strip = "[HOLD LMB / RIGHT TRIGGER] DUST  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::MentalRace || mode == GameMode::KingOfTheMind || mode == GameMode::FigmentHunt ||
                    mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt) {
             panel.hotkey_strip = "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  " + panel.hotkey_strip;
@@ -484,7 +488,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     const PlayerState& my_state = net.latest_player_state(me_idx);
     // Psychonauts yaw is in degrees around Y; rotate world (dx, dz) into local forward/right radar space
     constexpr float kDegToRad = 0.0174532925f;
-    const float yaw_rad = my_state.rotation_deg.y * kDegToRad;
+    // In first person the radar turns with the view, since the body goes its own way
+    const float yaw_rad = (first_person().on ? first_person().view.body_yaw() : my_state.rotation_deg.y) * kDegToRad;
     const float sin_y = std::sin(yaw_rad);
     const float cos_y = std::cos(yaw_rad);
     constexpr float kRadarRange = 2400.0f; // ~24m radius before clamping to edge
@@ -644,6 +649,32 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             objective_footer = obuf;
         }
         panel.radar_blips.push_back(std::move(blip));
+    }
+
+    // The nearest cobwebs in Web Busters
+    if (mode == GameMode::WebBusters && rs == RoundState::Active && read_sync_str(gst, "arenaLevel") == my_lvl) {
+        const auto spots = GameModeManager::web_spots(net);
+        const std::uint32_t up = GameModeManager::webs_up(net);
+        std::vector<std::pair<float, std::size_t>> near;
+        for (std::size_t i = 0; i < spots.size(); ++i) {
+            if (up >> i & 1u) near.emplace_back(std::hypot(spots[i].pos.x - my_state.position.x, spots[i].pos.z - my_state.position.z), i);
+        }
+        std::sort(near.begin(), near.end());
+        for (std::size_t n = 0; n < near.size() && n < 5; ++n) {
+            RadarBlip blip{};
+            const Vec3& at = spots[near[n].second].pos;
+            project_point(at, blip.rel_x, blip.rel_y, blip.dist_meters);
+            blip.is_ping = n == 0;
+            blip.r = 0.85f; blip.g = 0.95f; blip.b = 1.0f;
+            if (n == 0) {
+                blip.label = "WEB";
+                const float higher = at.y - my_state.position.y;
+                char text[64];
+                std::snprintf(text, sizeof(text), "WEB %.0fm%s", blip.dist_meters, higher > 250.0f ? ", ABOVE" : higher < -250.0f ? ", BELOW" : "");
+                objective_footer = text;
+            }
+            panel.radar_blips.push_back(std::move(blip));
+        }
     }
 
     for (const auto& ping : net.active_pings()) {
@@ -1439,11 +1470,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         return panel;
     }
 
-    if (mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt) {
+    if (mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt || mode == GameMode::WebBusters) {
         const auto& mine = net.session().player_sync_table(me_idx);
         const std::int64_t goal = read_sync_int(gst, "scoreGoal");
         const std::string start_hint = net.role() == NetworkRole::Host ? kStartRoundHint : "WAIT FOR HOST TO START";
-        const char* name = mode == GameMode::CaptureBrain ? "CAPTURE THE BRAIN" : "SCAVENGER HUNT";
+        const char* name = mode == GameMode::CaptureBrain ? "CAPTURE THE BRAIN" : mode == GameMode::WebBusters ? "WEB BUSTERS" : "SCAVENGER HUNT";
         const auto found = [&](std::uint8_t player, int map) {
             const std::int64_t mask = read_sync_int(net.session().player_sync_table(player), "huntMask");
             int n = 0;
@@ -1454,11 +1485,34 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         panel.accent = ModeHudAccent::Gold;
         if (rs == RoundState::Waiting) {
             panel.subtitle = mode == GameMode::CaptureBrain ? "STEAL THEIR BRAIN AND BRING IT TO YOUR JAR"
+                             : mode == GameMode::WebBusters ? "DUST THE MOST COBWEBS, IN FIRST PERSON"
                                                            : "FIND EVERY ITEM AROUND CAMP FIRST";
             panel.role_banner = start_hint;
         } else if (rs == RoundState::Active) {
             panel.subtitle = "TIME: " + format_mmss(timer);
-            if (mode == GameMode::ScavengerHunt) {
+            if (mode == GameMode::WebBusters) {
+                const std::int64_t have = read_sync_int(mine, "score");
+                std::int64_t most = 0;
+                std::string leader;
+                for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                    if (i == me_idx || !players[i].connected || !net.is_mode_player(i)) continue;
+                    const std::int64_t webs = read_sync_int(net.session().player_sync_table(i), "score");
+                    if (webs <= most) continue;
+                    most = webs;
+                    leader = players[i].display_name;
+                }
+                panel.subtitle += "  |  YOUR WEBS: " + std::to_string(have);
+                panel.role_banner = have == 0 && most == 0 ? "NO WEBS DUSTED YET"
+                                  : have > most ? "YOU'RE IN THE LEAD"
+                                  : have == most ? "TIED WITH " + leader : leader + " LEADS WITH " + std::to_string(most);
+                panel.accent = have >= most ? ModeHudAccent::Lime : ModeHudAccent::Gold;
+                if (read_sync_bool(gst, "raceHold")) panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
+                const FirstPersonState& fp = first_person();
+                if (fp.on) {
+                    panel.crosshair = fp.target >= 0 ? 2 : 1;
+                    panel.crosshair_fill = std::min(1.0f, fp.held_sec / kDustSec);
+                }
+            } else if (mode == GameMode::ScavengerHunt) {
                 const std::int64_t have = read_sync_int(mine, "score");
                 panel.progress_fraction = goal > 0 ? std::clamp(static_cast<float>(have) / static_cast<float>(goal), 0.0f, 1.0f) : 0.0f;
                 panel.progress_label = "ITEMS " + std::to_string(have) + "/" + std::to_string(goal);
@@ -2186,8 +2240,11 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                   const GameModeManager& gm,
                                   EngineAdapter& adapter,
                                   GameModeFxState& fx,
-                                  bool force_pause_controls = false) {
+                                  bool force_pause_controls = false,
+                                  const FirstPersonOptions& look = {},
+                                  bool game_menu_open = false) {
     if (!net.is_connected()) {
+        stop_first_person(adapter, first_person());
         if (fx.controls_paused != force_pause_controls) {
             // Don't let go during a cutscene. Try again each frame until it ends.
             if (force_pause_controls || !adapter.is_in_cutscene()) {
@@ -2300,7 +2357,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                 (rs == RoundState::Hiding) &&
                                 me_seeker) ||
                                ((mode == GameMode::MentalRace || mode == GameMode::FloorIsLava || mode == GameMode::FigmentHunt ||
-                                 mode == GameMode::ScavengerHunt) &&
+                                 mode == GameMode::ScavengerHunt || mode == GameMode::WebBusters) &&
                                 (rs == RoundState::Active) &&
                                 read_sync_bool(gst, "raceHold")) ||
                                ((mode == GameMode::FreezeTag) &&
@@ -2771,6 +2828,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         adapter.execute_game_lua("__psycoop_locked_map = '" + locked_map + "'");
         fx.last_locked_map = locked_map;
     }
+
+    tick_first_person(net, adapter, mode, rs, force_pause_controls || game_menu_open, look);
 
     // 1f. Players who are out, and the winner
     tick_round_ghosts(net, adapter, fx, mode, rs, round_num, fx.resync_tick_counter == 0);
@@ -5985,7 +6044,7 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                     __psycoop_set_ent_visible(__psycoop_local_avatar, 0)
                     __psycoop_set_ent_visible(p, shown)
                 elseif (__psycoop_spectating or 0) ~= 1 then
-                    __psycoop_set_ent_visible(__psycoop_local_avatar, shown)
+                    __psycoop_set_ent_visible(__psycoop_local_avatar, (__psycoop_fp_on == 1) and 0 or shown)
                     __psycoop_set_ent_visible(p, 0)
                     if SetEntityFlag and ENTITY_ALWAYS_POSE then
                         SetEntityFlag(p, ENTITY_ALWAYS_POSE, 1)
@@ -7076,7 +7135,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
                 duster_on = 1
             end
         end
-        if duster_on == 1 then f = f + 4096 end
+        if duster_on == 1 or __psycoop_fp_dust == 1 then f = f + 4096 end
         if strfind and (strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1)) then
             f = f + 8192
         end
@@ -10037,6 +10096,8 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunkLava,
     kSharedLuaHelperChunkExits,
     kSharedLuaHelperChunkGhost,
+    kFirstPersonLua,
+    kWebBustersLua,
     kSharedLuaHelperChunk4b,
 };
 

@@ -996,6 +996,7 @@ static void hide_macos_pads_from_game() {
                    in_segment("__TEXT", *entry);
         },
         [] { return overlay_mouse().capturing(); });
+    Sdl2PadHider::get().set_looking([] { return overlay_mouse().looking(); });
     write_log_line(count == 6 ? std::string("[multiplayer] Panels hide controller presses from the game")
                               : "[multiplayer] WARN: the game can also get controller presses made in panels (" +
                                     std::to_string(count) + " of 6 ways hidden)");
@@ -1055,7 +1056,11 @@ static std::uint32_t read_macos_pads() {
             if (sdl.is_controller(i)) pad = sdl.open(i);
         }
     }
-    if (!pad) return 0;
+    if (!pad) {
+        pad_input().set_look(0, 0, 0, false);
+        return 0;
+    }
+    pad_input().set_look(0, sdl.axis(pad, 2), sdl.axis(pad, 3), sdl.axis(pad, 5) > 8000);   // the right stick and trigger
     std::uint32_t out = pad_stick(sdl.axis(pad, 0), sdl.axis(pad, 1));
     static constexpr std::pair<int, std::uint32_t> kButtons[] = {
         {0, kPadA}, {1, kPadB}, {2, kPadX}, {3, kPadY}, {11, kPadUp}, {12, kPadDown}, {13, kPadLeft}, {14, kPadRight}};
@@ -1219,7 +1224,8 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 }
             }
             overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
-            tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+            tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls(),
+                                  s.brain_menu.first_person(), game_menu);
             ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
             if (s.hotkeys.leave_confirm_sec > 0.0f) {
                 panel.visible = true;

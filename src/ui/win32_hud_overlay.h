@@ -914,6 +914,28 @@ private:
             }
         }
 
+        // First person's crosshair: four short lines around the middle, and a bar under it while dusting
+        if (mp.visible && mp.crosshair > 0 && !qmenu.open && !chat.open) {
+            const int mx = w / 2, my = h / 2;
+            const bool ready = mp.crosshair == 2;
+            const int gap = ready ? 3 : 4;
+            const auto bar = [&](int x, int y, int bw, int bh) {
+                const RECT edge{x - 1, y - 1, x + bw + 1, y + bh + 1};
+                HBRUSH dark = CreateSolidBrush(RGB(20, 20, 20));
+                FillRect(target_dc, &edge, dark);
+                DeleteObject(dark);
+                const RECT line{x, y, x + bw, y + bh};
+                HBRUSH light = CreateSolidBrush(ready ? RGB(255, 212, 62) : RGB(255, 255, 255));
+                FillRect(target_dc, &line, light);
+                DeleteObject(light);
+            };
+            bar(mx - gap - 5, my, 5, 1);
+            bar(mx + gap + 1, my, 5, 1);
+            bar(mx, my - gap - 5, 1, 5);
+            bar(mx, my + gap + 1, 1, 5);
+            if (mp.crosshair_fill > 0.0f) bar(mx - 16, my + 16, std::max(1, static_cast<int>(32.0f * mp.crosshair_fill)), 3);
+        }
+
         // 4. TOP-CENTER: Urgent Alert Banner
         if (mp.visible && !mp.center_alert.empty()) {
             SIZE asz{};

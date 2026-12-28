@@ -7,6 +7,9 @@
 // position. Each platform hook passes the game's own mouse events through here instead. While
 // the wheel or a panel is open, the hook also hides new presses and movement from the game. Releases always
 // reach the game, so it never thinks a button or key is still held.
+//
+// First person is the other use. While it's on, movement turns the view and the left button is the mode's,
+// so those two are hidden and everything else still reaches the game. An open panel comes first.
 
 #include <array>
 #include <atomic>
@@ -28,6 +31,13 @@ struct MouseInput {
     bool held = false;      // left button is down now
 };
 
+// What first person takes from the mouse
+struct LookInput {
+    float dx = 0.0f;
+    float dy = 0.0f;   // down is positive
+    bool held = false; // left button
+};
+
 class OverlayMouse {
 public:
     // Called every frame with whether the wheel is open.
@@ -42,7 +52,38 @@ public:
                now_ms() - last_frame_ms_.load(std::memory_order_relaxed) < 500;
     }
 
+    // Called every frame with whether first person is on.
+    void set_looking(bool looking) {
+        if (looking) last_look_ms_.store(now_ms(), std::memory_order_relaxed);
+        if (looking_.exchange(looking, std::memory_order_acq_rel) != looking) (void)take_look();
+    }
+
+    // Turns itself off like capturing()
+    bool looking() const {
+        return looking_.load(std::memory_order_acquire) && !capturing() &&
+               now_ms() - last_look_ms_.load(std::memory_order_relaxed) < 500;
+    }
+
+    // Movement since the last call
+    LookInput take_look() {
+        LookInput in;
+        in.dx = static_cast<float>(look_dx_.exchange(0, std::memory_order_relaxed));
+        in.dy = static_cast<float>(look_dy_.exchange(0, std::memory_order_relaxed));
+        in.held = held_.load(std::memory_order_relaxed);
+        return in;
+    }
+
+    // Linux can give the same movement twice, as an event and when the game asks for the total. The view
+    // takes the total when the game asks for it.
+    void note_relative() { last_relative_ms_.store(now_ms(), std::memory_order_relaxed); }
+    bool relative_in_use() const { return now_ms() - last_relative_ms_.load(std::memory_order_relaxed) < 500; }
+
     void move(int dx, int dy) {
+        if (looking()) {
+            look_dx_.fetch_add(dx, std::memory_order_relaxed);
+            look_dy_.fetch_add(dy, std::memory_order_relaxed);
+            return;
+        }
         if (!capturing()) return;
         dx_.fetch_add(dx, std::memory_order_relaxed);
         dy_.fetch_add(dy, std::memory_order_relaxed);
@@ -162,6 +203,11 @@ private:
     }
 
     std::atomic<bool> capturing_{false};
+    std::atomic<bool> looking_{false};
+    std::atomic<std::int64_t> last_look_ms_{0};
+    std::atomic<std::int64_t> last_relative_ms_{-1000};
+    std::atomic<int> look_dx_{0};
+    std::atomic<int> look_dy_{0};
     std::atomic<bool> focused_{true};
     std::atomic<std::int64_t> last_frame_ms_{0};
     std::atomic<int> dx_{0};
@@ -224,6 +270,7 @@ private:
 inline std::uint32_t filter_dinput_mouse_events(OverlayMouse& mouse, std::uint8_t* events, std::size_t size,
                                                 std::uint32_t count) {
     const bool hide = mouse.capturing();
+    const bool look = mouse.looking();
     std::uint32_t kept = 0;
     for (std::uint32_t i = 0; i < count; ++i) {
         std::uint32_t offset = 0;
@@ -238,6 +285,7 @@ inline std::uint32_t filter_dinput_mouse_events(OverlayMouse& mouse, std::uint8_
         else if (offset == 12) mouse.left_button(down);
         else if (offset == 13) mouse.right_button(down);
         if (hide && (!button || down)) continue;
+        if (look && (offset == 0 || offset == 4 || (offset == 12 && down))) continue;
         if (kept != i) std::memmove(events + kept * size, events + i * size, size);
         ++kept;
     }
@@ -286,15 +334,16 @@ inline bool filter_sdl12_event(OverlayMouse& mouse, const std::uint8_t* event) {
     case 4: { // SDL_MOUSEMOTION: type, which, state, pad, x, y, xrel, yrel
         std::int16_t rel[2];
         std::memcpy(rel, event + 8, sizeof(rel));
-        mouse.move(rel[0], rel[1]);
-        return hide;
+        const bool look = mouse.looking();
+        if (!look || !mouse.relative_in_use()) mouse.move(rel[0], rel[1]);
+        return hide || look;
     }
     case 5: // SDL_MOUSEBUTTONDOWN: type, which, button
     case 6: // SDL_MOUSEBUTTONUP
         if (event[2] == 1) mouse.left_button(event[0] == 5);
         if (event[2] == 3) mouse.right_button(event[0] == 5);
         if (event[0] == 5 && (event[2] == 4 || event[2] == 5)) mouse.scroll(event[2] == 4 ? -1 : 1); // the wheel
-        return hide && event[0] == 5;
+        return event[0] == 5 && (hide || (event[2] == 1 && mouse.looking()));
     default:
         return false;
     }
@@ -305,13 +354,13 @@ inline bool filter_ns_event(OverlayMouse& mouse, std::uint64_t type, double dx, 
                             bool repeat, std::size_t key = 0, bool shift_held = false, bool option_held = false) {
     const bool hide = mouse.capturing();
     switch (type) {
-    case 1: mouse.note_ns_input(); mouse.left_button(true); return hide;   // left down
+    case 1: mouse.note_ns_input(); mouse.left_button(true); return hide || mouse.looking();   // left down
     case 2: mouse.note_ns_input(); mouse.left_button(false); return false; // left up
     case 3: mouse.note_ns_input(); mouse.right_button(true); return hide;  // right down
     case 5: case 6: case 7: case 27:                // moved, or dragged with any button
         mouse.note_ns_input();
         mouse.move(static_cast<int>(std::lround(dx)), static_cast<int>(std::lround(dy)));
-        return hide;
+        return hide || mouse.looking();
     case 22: // scroll wheel, with the distance in dy. Trackpads send many small ones.
         mouse.note_ns_input();
         if (dy >= 0.5 || dy <= -0.5) mouse.scroll(dy > 0 ? -1 : 1);

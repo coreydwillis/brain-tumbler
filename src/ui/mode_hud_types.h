@@ -48,6 +48,8 @@ struct ModeHudPanel {
     std::string hotkey_strip;
     bool show_radar = false;
     bool photo_mode = false;
+    int crosshair = 0;               // in first person: 1 is on nothing, 2 is on something to use
+    float crosshair_fill = 0.0f;     // how far along using it is, 0 to 1
     std::string radar_footer;
     std::vector<RadarBlip> radar_blips;
 
@@ -61,7 +63,8 @@ struct ModeHudPanel {
                scoreboard_lines == o.scoreboard_lines &&
                hotkey_strip == o.hotkey_strip &&
                show_radar == o.show_radar && photo_mode == o.photo_mode &&
-               radar_footer == o.radar_footer &&
+               radar_footer == o.radar_footer && crosshair == o.crosshair &&
+               static_cast<int>(crosshair_fill * 20.0f) == static_cast<int>(o.crosshair_fill * 20.0f) &&
                radar_blips == o.radar_blips;
     }
     bool operator!=(const ModeHudPanel& o) const { return !(*this == o); }

@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace psycoop {
 
@@ -45,6 +46,36 @@ public:
     void set(std::size_t pad, std::uint32_t buttons) {
         if (pad < kPads) held_[pad].store(buttons, std::memory_order_relaxed);
     }
+    // The right stick and right trigger, for first person. Up is negative, and the trigger rests at 0.
+    struct Look {
+        std::int16_t x = 0, y = 0;
+        bool trigger = false;
+    };
+    void set_look(std::size_t pad, int x, int y, bool trigger) {
+        if (pad >= kPads) return;
+        const auto part = [](int v) { return static_cast<std::uint32_t>((v < -32767 ? -32767 : v > 32767 ? 32767 : v) + 32768); };
+        look_[pad].store(part(x) << 16 | (part(y) & 0xFFFEu) | (trigger ? 1u : 0u), std::memory_order_relaxed);
+    }
+    // The controller whose stick is pushed furthest. Any controller's trigger counts.
+    Look look() const {
+        Look best;
+        long far = -1;
+        bool trigger = false;
+        for (const auto& l : look_) {
+            const std::uint32_t v = l.load(std::memory_order_relaxed);
+            const long x = static_cast<long>(v >> 16) - 32768;
+            const long y = static_cast<long>(v & 0xFFFEu) - 32768;
+            trigger = trigger || (v & 1u) != 0;
+            const long push = (x < 0 ? -x : x) + (y < 0 ? -y : y);
+            if (push <= far) continue;
+            far = push;
+            best.x = static_cast<std::int16_t>(x);
+            best.y = static_cast<std::int16_t>(y);
+        }
+        best.trigger = trigger;
+        return best;
+    }
+
     std::uint32_t held() const {
         std::uint32_t all = 0;
         for (const auto& h : held_) all |= h.load(std::memory_order_relaxed);
@@ -53,6 +84,8 @@ public:
 
 private:
     std::array<std::atomic<std::uint32_t>, kPads> held_{};
+    static constexpr std::uint32_t kCentered = 0x80008000u;
+    std::array<std::atomic<std::uint32_t>, kPads> look_{kCentered, kCentered, kCentered, kCentered};
 };
 
 inline PadInput& pad_input() {
@@ -110,7 +143,13 @@ public:
         if ((pad.buttons & 0x00C0) == 0x00C0) out |= kPadSticks;
         return out;
     }
-    void apply(bool hide, std::uint32_t& packet, Gamepad& pad) {
+    // How far a trigger must be pulled to count, out of 255
+    static constexpr int kTriggerPull = 60;
+    static void read_look(PadInput& out, std::size_t index, const Gamepad& pad) {
+        out.set_look(index, pad.rx, -static_cast<int>(pad.ry), pad.right_trigger >= kTriggerPull);
+    }
+    // look is first person, which has the right stick and trigger to itself
+    void apply(bool hide, std::uint32_t& packet, Gamepad& pad, bool look = false) {
         const std::uint16_t before = pad.buttons;
         pad.buttons = static_cast<std::uint16_t>(
             buttons_.apply(hide, pad.buttons, (pad.buttons & 0x00C0) == 0x00C0 ? 0x00C0u : 0u));   // the quick menu's shortcut
@@ -118,7 +157,11 @@ public:
             pad.left_trigger = pad.right_trigger = 0;
             pad.lx = pad.ly = pad.rx = pad.ry = 0;
         }
-        const bool changing = hide || before != pad.buttons;
+        if (look) {
+            pad.right_trigger = 0;
+            pad.rx = pad.ry = 0;
+        }
+        const bool changing = hide || look || before != pad.buttons;
         if (changing != changing_) ++shift_;
         changing_ = changing;
         packet += shift_;
@@ -129,6 +172,13 @@ private:
     bool changing_ = false;
     std::uint32_t shift_ = 0;
 };
+
+// Linux: an Xbox controller's axes in SDL 1.2, which the game expects. First person has these to itself.
+constexpr int kLinuxLookX = 3, kLinuxLookY = 4, kLinuxLookTrigger = 5;
+inline bool linux_look_axis(int axis) { return axis >= kLinuxLookX && axis <= kLinuxLookTrigger; }
+inline std::int16_t linux_axis_at_rest(int axis) {
+    return axis == kLinuxLookTrigger ? static_cast<std::int16_t>(-32768) : static_cast<std::int16_t>(0);
+}
 
 // Linux: SDL 1.2 joystick axes the game asks for. While a panel is open it keeps getting the value
 // from before, except that letting go of a stick or trigger always gets through. Triggers rest at
@@ -149,7 +199,12 @@ private:
 };
 
 // Linux: one SDL 1.2 joystick event. Returns whether to hide it. Letting go always gets through.
-inline bool filter_sdl12_pad_event(bool hide, const std::uint8_t* event) {
+inline bool filter_sdl12_pad_event(bool hide, const std::uint8_t* event, bool look = false) {
+    if (look && event[0] == 7 && linux_look_axis(event[2])) {
+        std::int16_t value = 0;
+        std::memcpy(&value, event + 4, sizeof(value));
+        return !PadAxisFilter::at_rest(event[2], value);
+    }
     if (!hide) return false;
     switch (event[0]) {
     case 7: { // SDL_JOYAXISMOTION: type, which, axis, pad, value

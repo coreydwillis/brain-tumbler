@@ -116,6 +116,7 @@ add_library(brain_tumbler_core STATIC
     src/core/version.cpp
     src/mods/gamemode_manager.cpp
     src/mods/gamemode_scavenger_hunt.cpp
+    src/mods/gamemode_web_busters.cpp
     src/mods/gamemode_team_modes.cpp
     src/mods/lua_mod_host.cpp
     src/net/discord_presence.cpp

@@ -415,7 +415,7 @@ void tick(Runtime& s) {
         if (s.overlay.locks_controls() || game_menu) show_roster = false;
     }
     overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || game_menu);
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || game_menu, s.brain_menu.first_person());
 
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     const bool leaving = s.hotkeys.leave_confirm_sec > 0.0f;
@@ -499,12 +499,14 @@ void on_gamepad(std::uint32_t index, int connected, std::uint32_t* packet, Recom
     if (index >= PadInput::kPads) return;
     if (!connected) {
         pad_input().set(index, 0);
+        pad_input().set_look(index, 0, 0, false);
         filters[index] = {};   // a controller plugged in again starts fresh
         return;
     }
     XInputFilter::Gamepad g{pad->buttons, pad->left_trigger, pad->right_trigger, pad->lx, pad->ly, pad->rx, pad->ry};
     pad_input().set(index, XInputFilter::read(g));
-    filters[index].apply(overlay_mouse().capturing(), *packet, g);
+    XInputFilter::read_look(pad_input(), index, g);
+    filters[index].apply(overlay_mouse().capturing(), *packet, g, overlay_mouse().looking());
     *pad = {g.buttons, g.left_trigger, g.right_trigger, g.lx, g.ly, g.rx, g.ry};
 }
 

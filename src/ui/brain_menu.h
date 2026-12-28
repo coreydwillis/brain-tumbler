@@ -316,6 +316,21 @@ public:
     bool enabled() const { return enabled_; }
     // UI Scale in percent, for the HUD to draw with (src/ui/ui_scale.h)
     int ui_scale() const { return valid_ui_scale(cfg_.ui_scale); }
+    // The first-person settings, with what /look changed
+    FirstPersonOptions first_person() {
+        LiveLook& live = live_look();
+        if (live.changed) {
+            live.changed = false;
+            cfg_.look_mouse_speed = live.now.mouse_speed;
+            cfg_.look_pad_speed = live.now.pad_speed;
+            cfg_.look_invert = live.now.invert;
+            cfg_.look_fov = live.now.fov;
+            save_choices();
+        }
+        live.now = {valid_look_speed(cfg_.look_mouse_speed), valid_look_speed(cfg_.look_pad_speed), cfg_.look_invert,
+                    valid_look_fov(cfg_.look_fov)};
+        return live.now;
+    }
 
     // How an online room is shown in Join: "Name - Mode, World", then "(password)"
     static std::string room_details(const OnlineLobby& room) {
@@ -525,7 +540,7 @@ private:
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
     enum class Action {
         QuickCoop, PickStory, OpenCopies, PickCopy, OpenStories, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
-        EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleCutsceneCharacter, ToggleOption, StepMenuPlayers, StepUiScale, EditPort, EditServer,
+        EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleCutsceneCharacter, ToggleOption, StepMenuPlayers, StepUiScale, StepLook, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
         OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
@@ -745,6 +760,10 @@ private:
                 out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
             }
             out.push_back({"Other Players in This Menu", kMenuPlayersLabels[show_menu_players_], Action::StepMenuPlayers});
+            for (std::size_t i = 0; i < menu_option_rules().size(); ++i) {
+                const MenuRule& rule = menu_option_rules()[i];
+                if (std::string(rule.key).rfind("look_", 0) == 0) out.push_back({rule.label, rule_shown(rule, cfg_), Action::StepLook, i});
+            }
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::OpenServers});
             out.push_back({"Back", "", Action::Back});
@@ -906,6 +925,8 @@ private:
             step(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
             step_ui_scale(right ? 1 : -1, adapter);
+        } else if ((left || right) && row.action == Action::StepLook) {
+            step_look(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepMenuPlayers) {
             step_menu_players(right ? 1 : -1, adapter);
         } else if (confirm) {
@@ -1080,6 +1101,12 @@ private:
             if (kUiScaleChoices[i] == valid_ui_scale(cfg_.ui_scale)) at = i;
         }
         cfg_.ui_scale = kUiScaleChoices[((at + by) % n + n) % n];
+        save_choices();
+        adapter.play_sound_cue("MenuLetterToggle");
+    }
+
+    void step_look(std::size_t option, int by, EngineAdapter& adapter) {
+        step_rule(menu_option_rules()[option], cfg_, by);
         save_choices();
         adapter.play_sound_cue("MenuLetterToggle");
     }
@@ -1361,6 +1388,9 @@ private:
             break;
         case Action::StepUiScale:
             step_ui_scale(1, adapter);
+            break;
+        case Action::StepLook:
+            step_look(row.index, 1, adapter);
             break;
         case Action::EditPort:
             start_typing(Field::Port, std::to_string(cfg_.port));
@@ -2182,6 +2212,7 @@ private:
             std::string group = "-";
             if (r.action == Action::StepRule) group = rule_group(menu_rules()[r.index]);
             else if (r.action == Action::StepUiScale || (r.action == Action::ToggleOption && r.index < 2)) group = "SCREEN";
+            else if (r.action == Action::StepLook) group = "FIRST PERSON";
             else if (r.action == Action::ToggleOption && r.index < 4) group = discord_title();
             else if (r.action == Action::ToggleOption || r.action == Action::StepMenuPlayers || r.action == Action::EditPort || r.action == Action::OpenServers) group = "NETWORK";
             if (group != last) out[i] = group;

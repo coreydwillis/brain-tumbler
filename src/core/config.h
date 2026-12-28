@@ -2,6 +2,7 @@
 
 #include "core/product.h"
 #include "sync/sync_types.h"
+#include "ui/first_person_view.h"
 #include "ui/ui_scale.h"
 #include <algorithm>
 #include <array>
@@ -83,6 +84,11 @@ struct CoopConfig {
     bool cutscene_character = true;   // Personal choice: live scenes show your character, not Raz
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
     int ui_scale = 100;               // UI Scale in percent, on top of the automatic size for the screen (src/ui/ui_scale.h)
+    // First person, in the modes that have it (src/ui/first_person_view.h). Personal choices.
+    int look_mouse_speed = kLookSpeedDefault;
+    int look_pad_speed = kLookSpeedDefault;
+    bool look_invert = false;
+    int look_fov = kLookFovDefault;
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
     bool dedicated_server = false;    // Dedicated server: host is the authority but not a player (implies dedicated_host)
     std::filesystem::path hosting_file; // A hosting setup to use (ui/hosting_file.h). In menu mode the menu hosts with it by itself
@@ -212,6 +218,10 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "cutscene_character") cfg.cutscene_character = parse_bool_str(val, cfg.cutscene_character);
     else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
     else if (key == "ui_scale") cfg.ui_scale = valid_ui_scale(std::atoi(val.c_str()));
+    else if (key == "look_mouse_speed") cfg.look_mouse_speed = valid_look_speed(std::atoi(val.c_str()));
+    else if (key == "look_pad_speed") cfg.look_pad_speed = valid_look_speed(std::atoi(val.c_str()));
+    else if (key == "look_invert") cfg.look_invert = parse_bool_str(val, cfg.look_invert);
+    else if (key == "look_fov") cfg.look_fov = valid_look_fov(std::atoi(val.c_str()));
     else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
     else if (key == "dedicated_server") cfg.dedicated_server = parse_bool_str(val, cfg.dedicated_server);
     else if (key == "server_console") cfg.server_console = val;
@@ -384,6 +394,10 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.
     if (const char* v = std::getenv("BRAIN_TUMBLER_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
     if (const char* v = std::getenv("BRAIN_TUMBLER_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
     if (const char* v = std::getenv("BRAIN_TUMBLER_UI_SCALE")) cfg.ui_scale = valid_ui_scale(std::atoi(v));
+    if (const char* v = std::getenv("BRAIN_TUMBLER_LOOK_MOUSE_SPEED")) cfg.look_mouse_speed = valid_look_speed(std::atoi(v));
+    if (const char* v = std::getenv("BRAIN_TUMBLER_LOOK_PAD_SPEED")) cfg.look_pad_speed = valid_look_speed(std::atoi(v));
+    if (const char* v = std::getenv("BRAIN_TUMBLER_LOOK_INVERT")) cfg.look_invert = parse_bool_str(v, cfg.look_invert);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_LOOK_FOV")) cfg.look_fov = valid_look_fov(std::atoi(v));
     if (const char* v = std::getenv("BRAIN_TUMBLER_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
     if (const char* v = std::getenv("BRAIN_TUMBLER_DEDICATED_SERVER")) cfg.dedicated_server = parse_bool_str(v, cfg.dedicated_server);
     if (const char* v = std::getenv("BRAIN_TUMBLER_SERVER_CONSOLE")) cfg.server_console = v;
