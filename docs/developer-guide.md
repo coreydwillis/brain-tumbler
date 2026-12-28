@@ -204,6 +204,7 @@ python -m unittest tests.test_launcher_security tests.test_label_build
 python scripts/check_parity.py
 python scripts/sync_names.py --check
 python scripts/sync_tweaks.py --check
+python scripts/sync_product.py --check
 ```
 
 Pull requests also run these, and build the game library and launcher on all three systems [when you ask for it](#when-the-builds-run).
@@ -222,6 +223,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), save slots and earlier saves |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
+| `test_public_listing` | Which builds are in the public list, and signing a room with the [release key](release-key.md) |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |
@@ -276,6 +278,8 @@ The in-game menu's rules are the only list. The launcher's Hosting tab reads a c
 | `check_parity.py` | Checks that every starter has every feature in `parity/features.json` |
 | `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
 | `sync_tweaks.py` | Puts `shared/tweaks/tweaks.lua` into the game library |
+| `sync_product.py` | Puts the game ID, server, repository and Discord application from `product.json` into every file that has them |
+| `mark_official.py` | Marks a release build as official, and gives it the [release key](release-key.md). Only the Release workflow runs it |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
 | `label_build.py` | Gives a test build its own version. See [Test builds](#test-builds) |
 | `generate_icons.py` | Makes every icon from the SVG |
@@ -314,7 +318,7 @@ Bazaar, `flatpak update` and **Update Now** all use this source. Flatpak doesn't
 
 `brain-tumbler/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. CI Build runs it when the packaging changes, which every release does.
 
-Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
+Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions: choose the tag under **Use workflow from**, and give its name too.
 
 ## Build Workflows
 

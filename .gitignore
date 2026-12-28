@@ -47,3 +47,6 @@ upstream/psychonauts-decomp/
 
 # Operator-local data can contain player IPs and private notes.
 /deploy/admin/
+
+# Made by the Release workflow for official builds. See scripts/mark_official.py.
+/src/official_build.h

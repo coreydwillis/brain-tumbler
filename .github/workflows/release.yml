@@ -23,6 +23,12 @@ jobs:
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
 
+      - name: Mark this build as an official release
+        env:
+          PSYNET_RELEASE_KEY: ${{ secrets.PSYNET_RELEASE_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python3 scripts/mark_official.py
+
       - name: Configure and build libbraintumbler.so (Linux 32-bit)
         run: |
           cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON
@@ -91,6 +97,9 @@ jobs:
           test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler_recomp.so
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
 
+      - name: Check where the release key went
+        run: python3 scripts/mark_official.py --done --in build-linux32/libbraintumbler.so build-recomp/libbraintumbler_recomp.so --not-in build-linux32/brain_tumbler_relay
+
       - uses: actions/upload-artifact@v7
         with:
           name: brain-tumbler-linux
@@ -105,9 +114,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Mark this build as an official release
+        env:
+          PSYNET_RELEASE_KEY: ${{ secrets.PSYNET_RELEASE_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python scripts/mark_official.py
+
       - name: Build the Brain Tumbler installer
         shell: pwsh
         run: ./brain-tumbler/platforms/windows/build.ps1
+
+      - name: Check where the release key went
+        run: python scripts/mark_official.py --done --in build-win32/Release/dinput8.dll --not-in build-win32/Release/dinput8.pdb build-win32/Release/brain_tumbler_relay.exe
 
       # CI Build installs and uninstalls the same build for every pull request that can affect it.
       - uses: actions/upload-artifact@v7
@@ -129,12 +147,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Mark this build as an official release
+        env:
+          PSYNET_RELEASE_KEY: ${{ secrets.PSYNET_RELEASE_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python3 scripts/mark_official.py
+
       - name: Install the GOG unpacking tools that go inside the app
         run: brew install innoextract unar dylibbundler
       - name: Build the Brain Tumbler app and disk image
         run: |
           ./brain-tumbler/platforms/macos/build.sh
           mv brain-tumbler/platforms/macos/out/*.dmg .
+
+      - name: Check where the release key went
+        run: python3 scripts/mark_official.py --done --in build-macos/libbraintumbler.dylib build-recomp/libbraintumbler_recomp.dylib --not-in build-macos/brain_tumbler_relay
 
       - name: Package macOS CLI archive (optional)
         run: |

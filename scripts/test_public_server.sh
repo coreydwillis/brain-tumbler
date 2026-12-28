@@ -4,6 +4,9 @@
 #
 # scripts/test_public_server.sh <folder for the logs>
 #
+# A test build isn't listed unless it's asked for, so this asks. When the server lists only official
+# releases, this works only with one of those.
+#
 # It puts files in ~/Games, so run it on a test machine. .github/workflows/psynet.yml does.
 set -eu
 out=${1:?folder for the logs}
@@ -20,7 +23,7 @@ gcc -m32 -no-pie -rdynamic -o "$game/Psychonauts" tests/menu_game.c -L"$game" -l
 play() { # name door keys frames
     local home=$HOME/Games/PsyNetTest/$1
     mkdir -p "$home"
-    timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=HOME="$home" \
+    timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=HOME="$home" --env=BRAIN_TUMBLER_LIST_TEST_BUILD=1 \
         --command=brain-tumbler-multiplayer "$app" --game-dir "$game" > "$out/$1.txt" 2>&1 || echo "$1 stopped with an error"
     cat "$home/.local/share/brain-tumbler-multiplayer/game-standby.log" >> "$out/$1.txt" || true
 }

@@ -1,6 +1,8 @@
 #include "net/network_manager.h"
+#include "core/product.h"
 #include "net/invite_password.h"
 #include "net/content_filter.h"
+#include "net/public_listing.h"
 #include "net/public_name.h"
 #include "mods/character_registry.h"
 #include "mods/world_registry.h"
@@ -1330,6 +1332,8 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_room_code_ = room_code;
     relay_host_name_ = relay_host;
     relay_registered_ = false;
+    signature_required_ = false;
+    told_not_listed_ = false;
     relay_answered_ = false;
     relay_unanswered_sec_ = 0.0f;
     relay_peer_resolved_ = false;
@@ -5151,6 +5155,10 @@ void CoopNetworkManager::tick_without_game(float dt_seconds) {
     }
 }
 
+bool CoopNetworkManager::may_list_publicly() const {
+    return public_listing_rules().allows(relay_endpoint_.ip, relay_endpoint_.port);
+}
+
 void CoopNetworkManager::send_relay_register() {
     if (!relay_enabled_ || relay_room_code_.empty()) return;
     int count = 0;
@@ -5174,11 +5182,17 @@ void CoopNetworkManager::send_relay_register() {
     const int listed_max = static_cast<int>(kMaxPlayers) - (dedicated_server() ? 1 : 0);
     oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << listed_players << "|"
         << listed_max << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
-        << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
-        << "|psychonauts|" << static_cast<unsigned>(kProtocolVersion);
+        << (public_listing_ && may_list_publicly() ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
+        << "|" << kGameId << "|" << static_cast<unsigned>(kProtocolVersion);
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
     relay_asked_ = std::chrono::steady_clock::now();
+}
+
+void CoopNetworkManager::tell_not_listed(const char* why, EngineAdapter& adapter) {
+    if (!public_listing_ || told_not_listed_) return;
+    told_not_listed_ = true;
+    adapter.show_hud_message(std::string("[multiplayer] ") + why);
 }
 
 void CoopNetworkManager::send_relay_join() {
@@ -5218,7 +5232,22 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
 #else
                                      ". Press F2 to invite friends.");
 #endif
+            if (!may_list_publicly()) tell_not_listed(kNotOfficial, adapter);
         }
+    } else if (cmd == "SIGN_ROOM" && role_ == NetworkRole::Host && parts.size() >= 5 && parts[2] == relay_room_code_) {
+        // The server knows a key for this game, and asks again until the room is signed. Older servers don't.
+        const std::string& token = parts[3];
+        signature_required_ = parts[4] == "1";
+        const auto& key = public_listing_rules().key;
+        if (key && !token.empty() && token.size() <= 41 && token.find_first_not_of("0123456789-") == token.npos) {
+            const std::string answer = "PSYRELAY1|SIGNATURE|" + relay_room_code_ + "|" + std::to_string(key->number) + "|" + token + "|" +
+                                       psynet::sign_room(key->key, kGameId, key->number, relay_room_code_, token);
+            transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(answer.begin(), answer.end()));
+        } else if (!key && signature_required_) {
+            tell_not_listed(kNotOfficial, adapter);
+        }
+    } else if (cmd == "BAD_SIGNATURE" && role_ == NetworkRole::Host && signature_required_) {
+        tell_not_listed(kKeyReplaced, adapter);
     } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client && !connected_) {
         if (!host_reconnecting_) {
             const std::string room = relay_room_code_;

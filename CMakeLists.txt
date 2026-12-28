@@ -44,8 +44,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f5a818490b53f3dec4e8d5cfd1ed0c73562653e6
-    URL_HASH SHA256=28d7ad915623e67ef4ee2140a4bdc97d523b51087d0103c25f9968481de7696a
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f1042d45047ace60efd081c7a9d2564cddb4ff2e
+    URL_HASH SHA256=9135ffec7faa7c74a62e0cfba871834ec9913aec32375ad3284ca5426a179d9c
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)
@@ -125,6 +125,7 @@ add_library(brain_tumbler_core STATIC
     src/net/menu_players.cpp
     src/net/online_lobbies.cpp
     src/net/psynet.cpp
+    src/net/public_listing.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
 )
@@ -132,7 +133,7 @@ set_target_properties(brain_tumbler_core PROPERTIES POSITION_INDEPENDENT_CODE ON
 target_include_directories(brain_tumbler_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
-target_link_libraries(brain_tumbler_core PRIVATE brain_tumbler_lua54 juice-static psynet_crypto)
+target_link_libraries(brain_tumbler_core PUBLIC psynet::signature PRIVATE brain_tumbler_lua54 juice-static psynet_crypto)
 
 if (WIN32)
     target_compile_definitions(brain_tumbler_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -240,6 +241,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_relay_server tests/test_relay_server.cpp)
     target_link_libraries(test_relay_server PRIVATE brain_tumbler_core psynet::relay)
     add_test(NAME test_relay_server COMMAND test_relay_server)
+
+    add_executable(test_public_listing tests/test_public_listing.cpp)
+    target_link_libraries(test_public_listing PRIVATE brain_tumbler_core psynet::relay)
+    add_test(NAME test_public_listing COMMAND test_public_listing)
 
     add_executable(test_peer_channel tests/test_peer_channel.cpp)
     target_link_libraries(test_peer_channel PRIVATE brain_tumbler_core)

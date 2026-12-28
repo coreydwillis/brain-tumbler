@@ -233,7 +233,7 @@ class DiscordAppIdConsistencyTests(unittest.TestCase):
 
     def test_all_copies_match(self):
         ids = {
-            "game": self._extract("src/net/discord_presence.h", r'kDefaultDiscordAppId\s*=\s*"(\d*)"'),
+            "game": self._extract("src/core/product.h", r'kDiscordAppId\s*=\s*"(\d*)"'),
             "linux": discord_join.DISCORD_APP_ID,
             "windows": self._extract("platforms/windows/launcher/DiscordJoin.cs", r'AppId\s*=\s*"(\d*)"'),
             "macos": self._extract("platforms/macos/Sources/LauncherCore/DiscordJoin.swift", r'appId\s*=\s*"(\d*)"'),

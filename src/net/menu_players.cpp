@@ -1,5 +1,6 @@
 #include "net/menu_players.h"
 
+#include "core/product.h"
 #include "net/content_filter.h"
 #include "net/packet.h"
 #include "net/public_name.h"
@@ -96,7 +97,7 @@ void MenuPlayers::tick(float dt, const std::string& host, std::uint16_t port, co
     if (endpoint_.ip.empty()) return;
     if (!udp_.is_open() && !udp_.bind(0)) return;
 
-    const std::string hello = std::string(kPrefix) + "MENU|psychonauts|" + std::to_string(kProtocolVersion) + "|" + name + "|" + state;
+    const std::string hello = std::string(kPrefix) + "MENU|" + std::string(kGameId) + "|" + std::to_string(kProtocolVersion) + "|" + name + "|" + state;
     const auto send = [&](const std::string& text) { udp_.send_to(endpoint_, {text.begin(), text.end()}); };
     silent_sec_ += dt;
     ReceivedDatagram d;

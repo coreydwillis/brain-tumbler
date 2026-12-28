@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <optional>
 #include <string>
@@ -180,6 +181,16 @@ public:
             if (all_alnum) return up;
         }
         return std::nullopt;
+    }
+
+    // Whether this can be a level of Psychonauts, by its name: four capitals or digits that start with a
+    // letter, such as CAMA or MMI1, and _NIGHT for a camp map by night. The game has more of them than builtins().
+    static bool is_level(const std::string& name) {
+        const std::string code = to_upper_ascii(name);
+        const std::string base = base_code(code);
+        if (code != base && code != base + "_NIGHT") return false;
+        return base.size() == 4 && base[0] >= 'A' && base[0] <= 'Z' &&
+               std::all_of(base.begin(), base.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); });
     }
 
     static std::string friendly_name(const std::string& code) {

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from brain_tumbler.core.updater import (
+    LAUNCHER_REPO,
     ReleaseUpdate,
     can_self_install,
     check_for_update,
@@ -57,7 +58,7 @@ class TestUpdater(unittest.TestCase):
         releases[1]["html_url"] = "https://evil.example.com/releases"
         found = parse_latest_release(releases, "v0.2.0")
         assert found is not None
-        self.assertEqual(found.html_url, "https://github.com/coreydwillis/brain-tumbler/releases")
+        self.assertEqual(found.html_url, f"https://github.com/{LAUNCHER_REPO}/releases")
 
         # Up-to-date returns None
         self.assertIsNone(parse_latest_release(releases, "v0.3.0"))
