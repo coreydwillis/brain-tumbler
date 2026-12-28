@@ -1,0 +1,193 @@
+{
+  "about": "Made-up logs with one of everything that a problem report leaves out, and what has to be left. No name, address or code here is real. tests/test_problem_report.py runs them on all three launchers.",
+  "home": "/opt/players/sam",
+  "clean": [
+    [
+      "Loaded 2 Lua 5.4 mod(s) from 'C:\\Users\\Corey Example\\Games\\mods'",
+      "Loaded 2 Lua 5.4 mod(s) from 'C:\\Users\\(user)\\Games\\mods'"
+    ],
+    [
+      "mod=d:/users/sam/Psychonauts/dinput8.dll offset=0x12",
+      "mod=d:/users/(user)/Psychonauts/dinput8.dll offset=0x12"
+    ],
+    [
+      "WorkResource='/home/sam/Games/WorkResource' writable=1",
+      "WorkResource='/home/(user)/Games/WorkResource' writable=1"
+    ],
+    [
+      "/Users/sam/Library and /var/home/sam/x",
+      "/Users/(user)/Library and /var/home/(user)/x"
+    ],
+    [
+      "/run/media/sam/Disk/Psychonauts",
+      "/run/media/(user)/Disk/Psychonauts"
+    ],
+    [
+      "/opt/players/sam/x /opt/players/samantha/y",
+      "(home)/x /opt/players/samantha/y"
+    ],
+    [
+      "Join: braintumbler://play.example.org:27779/CAMP-482#ABCD.x now",
+      "Join: (invite) now"
+    ],
+    [
+      "CAMP-482@203.0.113.7:27779#0123456789ABCDEF",
+      "(invite)"
+    ],
+    [
+      "my-own_code@relay.example.org:27779",
+      "(invite)"
+    ],
+    [
+      "Send this instead: PSY-C0A8-012A-6C81",
+      "Send this instead: (invite)"
+    ],
+    [
+      "https://discord.gg/abc123 discord.com/invite/xyz discord-1234://join/x",
+      "(invite) (invite) (invite)"
+    ],
+    [
+      "lobby_password = open sesame",
+      "lobby_password = (password)"
+    ],
+    [
+      "PASSWORD: hunter2",
+      "PASSWORD: (password)"
+    ],
+    [
+      "room CAMP-482, code brain-abcd2efg",
+      "room (room code), code (room code)"
+    ],
+    [
+      "brain-tumbler.log brain-tumblers UTF-8",
+      "brain-tumbler.log brain-tumblers UTF-8"
+    ],
+    [
+      "Connecting to PsyNet 2 room SAMS-PLACE",
+      "Connecting to PsyNet 2 room (room code)"
+    ],
+    [
+      "PsyNet online room ready: SAMS_PLACE. Press F2 to invite friends.",
+      "PsyNet online room ready: (room code). Press F2 to invite friends."
+    ],
+    [
+      "PsyNet room not found: SAMS-PLACE - returning to Main Menu",
+      "PsyNet room not found: (room code) - returning to Main Menu"
+    ],
+    [
+      "PsyNet room code already in use: SAMS-PLACE",
+      "PsyNet room code already in use: (room code)"
+    ],
+    [
+      "Connecting to PsyNet 2 room (room code)",
+      "Connecting to PsyNet 2 room (room code)"
+    ],
+    [
+      "Player not found: sam example (use /players)",
+      "Player not found: (name) (use /players)"
+    ],
+    [
+      "Player 'sam' is not in your current level.",
+      "Player '(name)' is not in your current level."
+    ],
+    [
+      "mail sam.example+x@mail.example.org now",
+      "mail (email) now"
+    ],
+    [
+      "Connecting to 192.168.1.42:27777 as Player 1",
+      "Connecting to (address) as Player 1"
+    ],
+    [
+      "announced to 192.168.1.255 10.0.0.255.",
+      "announced to (address) (address)."
+    ],
+    [
+      "Windows 10.0.22631.1 build, driver 31.0.101.4502",
+      "Windows 10.0.22631.1 build, driver 31.0.101.4502"
+    ],
+    [
+      "from fe80::1c2:3 and [2001:db8:1:2:3:4:5:6]:27777 and ::1",
+      "from (address) and [(address)]:27777 and (address)"
+    ],
+    [
+      "[12:34:56 host] std::string at 0x00401000",
+      "[12:34:56 host] std::string at 0x00401000"
+    ],
+    [
+      "PsyNet at myserver:27779 isn't answering",
+      "PsyNet at (address) isn't answering"
+    ],
+    [
+      "Online, through PsyNet at play.example.org:27779 (invite only)",
+      "Online, through PsyNet at (address) (invite only)"
+    ],
+    [
+      "relay.example.org:27779 down",
+      "(address) down"
+    ],
+    [
+      "mods/tag.lua:12: attempt to index nil",
+      "mods/tag.lua:12: attempt to index nil"
+    ],
+    [
+      "owner 76561198000000001 plays",
+      "owner (Steam ID) plays"
+    ],
+    [
+      "Razë /home/Žofie/x",
+      "Razë /home/(user)/x"
+    ]
+  ],
+  "log": "cut off line with Sam in it\n\n--- multiplayer session (host) 2026-12-26 10:00 ---\n[10:00:01 host] [multiplayer] Sam joined the game!\r\n--- multiplayer session (host) 2026-12-27 10:00, names left out ---\n[10:00:01 host] [multiplayer] Player 2 joined the game!\r\n--- multiplayer session (host) 2026-12-28 10:00 ---\nSam\n\n--- multiplayer session (host) 2026-12-29 10:00, names left out ---\n[10:00:02 host] [multiplayer] Hosting",
+  "without_names": "(2 from an older version left out, because names are in them)\n--- multiplayer session (host) 2026-12-27 10:00, names left out ---\n[10:00:01 host] [multiplayer] Player 2 joined the game!\n--- multiplayer session (host) 2026-12-29 10:00, names left out ---\n[10:00:02 host] [multiplayer] Hosting",
+  "long": "1\n2\n3\n4\n5\n6\n7",
+  "last_three": "(4 earlier lines left out)\n5\n6\n7",
+  "config": {
+    "game_dir": "/home/sam/Psychonauts",
+    "player_name": "Sam",
+    "extra_args": "-secret",
+    "gameplay": {
+      "gravity": 50,
+      "one_hit_ko": true,
+      "enemies_attack": true,
+      "player_size": "Sam Example"
+    },
+    "enhanced_graphics": {
+      "fog_mode": "default",
+      "texture_lod_bias": -0.5,
+      "draw_distance_scale": 4.0,
+      "msaa_samples": 0,
+      "note": "Sam"
+    },
+    "controls": {
+      "mouse_sensitivity": 1.25,
+      "keyboard_bindings": {
+        "Jump": "Sam"
+      }
+    },
+    "fixes": null
+  },
+  "changed": "enhanced_graphics.fog_mode: default\nenhanced_graphics.msaa_samples: 0\nenhanced_graphics.texture_lod_bias: -0.5\ncontrols.mouse_sensitivity: 1.25\ngameplay.gravity: 50\ngameplay.one_hit_ko: on",
+  "facts": [
+    [
+      "Brain Tumbler",
+      "9.9.9"
+    ],
+    [
+      "Game",
+      "Steam"
+    ]
+  ],
+  "sections": [
+    [
+      "psygraphics.log",
+      "\nfrom 203.0.113.9\n"
+    ],
+    [
+      "brain-tumbler.log",
+      ""
+    ]
+  ],
+  "report": "Brain Tumbler: 9.9.9\nGame: Steam\n\n== psygraphics.log ==\nfrom (address)\n\n== brain-tumbler.log ==\nEmpty\n"
+}

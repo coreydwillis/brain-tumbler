@@ -13,4 +13,4 @@ Instead, please report them privately using **GitHub Security Advisories** (`Sec
 Include:
 - Affected version (such as `2.0.3`) and OS (Linux / macOS / Windows)
 - Steps to reproduce or a minimal packet/config sample
-- Any relevant logs (`brain-tumbler.log`, `brain-tumbler-multiplayer.log`, `game.log`)
+- A problem report (**Settings > Menu > Advanced > Make a Problem Report**), and any other logs that matter

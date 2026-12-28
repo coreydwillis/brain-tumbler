@@ -1,4 +1,5 @@
 #include "net/network_manager.h"
+#include "core/log_names.h"
 #include "core/product.h"
 #include "net/invite_password.h"
 #include "net/content_filter.h"
@@ -170,6 +171,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     connected_ = true;
     local_global_index_ = 0;
     local_name_ = display_name;
+    log_names().add_player(display_name);
 
     auto& np = session_.network_players()[0];
     np.connected = true;
@@ -1333,6 +1335,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_enabled_ = true;
     relay_endpoint_ = Endpoint{resolved_ip, relay_port};
     relay_room_code_ = room_code;
+    log_names().add_room(room_code);
     relay_host_name_ = relay_host;
     relay_registered_ = false;
     signature_required_ = false;
@@ -1371,6 +1374,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
+    log_names().add_player(display_name);
     new_client_nonce();
     host_endpoint_ = relay_endpoint_;
     handshake_retry_accum_ = 0.0f;
@@ -1582,6 +1586,7 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
+    log_names().add_player(display_name);
     new_client_nonce();
     host_endpoint_ = Endpoint{resolved_ip, host_port};
     handshake_retry_accum_ = 0.0f;
@@ -5988,6 +5993,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 purse_ids_[assigned] = 0;
                 players[assigned].display_name = unique_player_name(safe_name, assigned);
                 peer_requested_names_[assigned] = safe_name;
+                log_names().add_player(players[assigned].display_name);
+                log_names().add_player(safe_name);
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
                 legacy_pending_[assigned].clear();
                 legacy_overflow_[assigned] = false;
@@ -6171,6 +6178,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[entry.idx].character =
                     (entry.idx == local_global_index_) ? local_character_ : entry.character;
                 players[entry.idx].display_name = entry.name;
+                log_names().add_player(entry.name);
                 players[entry.idx].level_code = entry.level;
             }
             if (!last_local_level_.empty() && players[local_global_index_].connected) {

@@ -1,0 +1,160 @@
+{
+  "about": "What a problem report leaves out, and the settings it lists. All three launchers read this file. `remove`: what it is, how to find it (letters in either case; what the first brackets match stays) and what goes there instead, tried on each line in this order. `settings`: the parts of config.json, with what a new install has. tests/problem-report.json has an example of each.",
+  "session": "--- multiplayer session (",
+  "session_without_names": ", names left out ---",
+  "remove": [
+    {
+      "what": "Names in folder paths",
+      "find": "([\\\\/]+(?:Users|home|run[\\\\/]+media|media)[\\\\/]+)[^\\\\/]+",
+      "put": "(user)"
+    },
+    {
+      "what": "Invites",
+      "find": "()\\bbraintumbler://\\S+",
+      "put": "(invite)"
+    },
+    {
+      "what": "Invites with a room code",
+      "find": "()(?<![\\w-])[\\w-]{2,32}@[\\w.-]+:\\d{1,5}(?:#\\S+)?",
+      "put": "(invite)"
+    },
+    {
+      "what": "Direct invites, which have an IP address in them",
+      "find": "()\\bPSY(?:-[0-9A-F]{4}){3}\\b",
+      "put": "(invite)"
+    },
+    {
+      "what": "Discord links",
+      "find": "()\\b(?:https?://)?(?:discord\\.gg|discord(?:app)?\\.com/invite|discord-\\d+:/)/\\S+",
+      "put": "(invite)"
+    },
+    {
+      "what": "Passwords",
+      "find": "(password\\w*\\s*[=:]\\s*)[^\\s(].*",
+      "put": "(password)"
+    },
+    {
+      "what": "Room codes that Brain Tumbler makes",
+      "find": "()(?<![\\w-])(?:CAMP|BRAIN|GOGGLE|RAZ|MIND|FORD|LILI|SASHA|MILLA)-(?:\\d{3}|(?=[A-Z]*[2-9])[A-Z2-9]{8})(?![\\w-])",
+      "put": "(room code)"
+    },
+    {
+      "what": "Room codes that a host picked",
+      "find": "((?:PsyNet(?: 2)? room (?!not |code already )|online room ready: |room not found: |room code already in use: ))[^\\s(][\\w-]*",
+      "put": "(room code)"
+    },
+    {
+      "what": "Names that someone looked for",
+      "find": "((?:Player|Whisper target) not found: )[^(].*?(?= \\(use |$)",
+      "put": "(name)"
+    },
+    {
+      "what": "Names that someone looked for",
+      "find": "(\\bPlayer ')[^(].*?(?=' is not )",
+      "put": "(name)"
+    },
+    {
+      "what": "Email addresses",
+      "find": "()[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+",
+      "put": "(email)"
+    },
+    {
+      "what": "IP addresses",
+      "find": "()(?<![\\d.])(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?::\\d{1,5})?(?!\\d|\\.\\d)",
+      "put": "(address)"
+    },
+    {
+      "what": "IPv6 addresses",
+      "find": "()(?<![\\w:])(?=[0-9a-f:]*\\d)(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\\w:])",
+      "put": "(address)"
+    },
+    {
+      "what": "IPv6 addresses",
+      "find": "()(?<![\\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?![\\w:])",
+      "put": "(address)"
+    },
+    {
+      "what": "Server addresses",
+      "find": "((?:Connecting to |via |PsyNet at ))[^\\s(]\\S*?:\\d{1,5}",
+      "put": "(address)"
+    },
+    {
+      "what": "Server addresses",
+      "find": "()(?<![\\w.-])(?:[a-z0-9-]+\\.)+(?!(?:lua|dll|exe|c|cpp|h)\\b)[a-z]{2,}:\\d{2,5}\\b",
+      "put": "(address)"
+    },
+    {
+      "what": "Steam IDs",
+      "find": "()\\b7656119\\d{10}\\b",
+      "put": "(Steam ID)"
+    }
+  ],
+  "settings": {
+    "enhanced_graphics": {
+      "lod_mode": "max",
+      "draw_distance_scale": 4.0,
+      "fog_mode": "minimal",
+      "anisotropic_filtering": 16,
+      "msaa_samples": 8,
+      "texture_lod_bias": 0.0,
+      "fov_override": 90,
+      "hud_scale": 1.0,
+      "hud_fix_aspect": true,
+      "blur_quality": 8,
+      "shadow_resolution": 8,
+      "shadow_distance_scale": 4.0,
+      "alpha_to_coverage": true,
+      "trilinear_filtering": true,
+      "disable_bloom": false,
+      "disable_motion_blur": false,
+      "disable_screen_distortion": false
+    },
+    "controls": {
+      "modern_cam_horiz": true,
+      "modern_cam_vert": true,
+      "invert_fp_vert": false,
+      "auto_center_camera": false,
+      "auto_level_camera_pitch": false,
+      "enable_rumble": true,
+      "mouse_sensitivity": 0.5,
+      "joystick_deadzone": 0.15,
+      "controller_prompts": "auto",
+      "controller_hotplug_fix": true,
+      "controller_swap_abxy": false
+    },
+    "gameplay": {
+      "hostile_camp_animals": true,
+      "protect_animals": false,
+      "enemies_attack": true,
+      "enemy_health": 100,
+      "enemy_speed": 100,
+      "one_hit_ko": false,
+      "original_meat_circus": false,
+      "gravity": 100,
+      "player_speed": 100,
+      "player_size": 100,
+      "damage_taken": 100,
+      "regenerate_health": false,
+      "unlimited_lives": false,
+      "unlimited_ammo": false,
+      "unlock_powers": false,
+      "unlock_items": false
+    },
+    "fixes": {
+      "uninvert_camera": true,
+      "disable_smart_camera": true,
+      "fix_controller_spin": true,
+      "fix_raz_lines": true,
+      "fix_boyd_items": true,
+      "fix_fred_props": true,
+      "fix_cleaver_fire": true,
+      "linux_use_system_openal": false,
+      "linux_audio_driver": "auto",
+      "windows_high_dpi_fix": true,
+      "windows_compat_mode": false,
+      "windows_limit_cpu_cores": false,
+      "macos_disable_retina_hidpi": false,
+      "macos_disable_steam_overlay": true
+    }
+  }
+}

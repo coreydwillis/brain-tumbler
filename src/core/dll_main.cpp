@@ -19,6 +19,7 @@
 #include "core/config.h"
 #include "core/crash_note.h"
 #include "core/frame_stack.h"
+#include "core/log_names.h"
 #include "core/log_tag.h"
 #include "core/session_start.h"
 #include "core/server_console.h"
@@ -92,22 +93,23 @@ void init_win_log_files(const std::string& role) {
     }
     std::ofstream combined(resolve_win_path("brain-tumbler.log"), std::ios::app);
     if (combined.is_open()) {
-        combined << "\n--- multiplayer session (" << g_win_log_role << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
+        combined << "\n--- multiplayer session (" << g_win_log_role << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << LogNames::kMark << " ---\n";
     }
 }
 
 void write_win_log(const std::string& msg) {
     OutputDebugStringA((msg + "\n").c_str());
+    const std::string clean = log_names().clean(msg);
     {
         std::ofstream out(resolve_win_path(("brain-tumbler-" + g_win_log_role + ".log").c_str()), std::ios::app);
         if (out.is_open()) {
-            out << msg << "\n";
+            out << clean << "\n";
         }
     }
     {
         std::ofstream out(resolve_win_path("brain-tumbler.log"), std::ios::app);
         if (out.is_open()) {
-            out << log_tag().text(g_win_log_role, std::time(nullptr)) << msg << "\n";
+            out << log_tag().text(g_win_log_role, std::time(nullptr)) << clean << "\n";
         }
     }
 }

@@ -83,6 +83,8 @@ def read_product(root: Path) -> dict[str, str]:
             value = value.removeprefix("https://github.com/")
         if not isinstance(value, str) or not re.fullmatch(form, value):
             raise SystemExit(f"{PRODUCT}: {key} isn't valid")
+        if key == "server" and not 1 <= int(value.rpartition(":")[2]) <= 65535:
+            raise SystemExit(f"{PRODUCT}: the port in server has to be from 1 to 65535")
         values[key] = value
     return values
 

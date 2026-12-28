@@ -58,6 +58,10 @@ CUT_LEVELS=brain_tumbler/native/cut-levels python3 -m unittest tests.test_cut_le
 
 `scripts/test_windows_ui.ps1` builds the launcher, checks every page for cut-off text and uneven gaps at 100% to 200% display scaling, and takes pictures. To look at one scale yourself, start the app with `/scale=1.5`.
 
+### Problem reports
+
+`brain_tumbler/core/problem-report.json` lists what **Make a Problem Report** takes out and which settings it lists. `core/problem_report.py`, `ProblemReport.cs` and `ProblemReport.swift` read it and do the same steps, so change all three together. When you add a rule, add a made-up example to `tests/problem-report.json`. When you add a setting to `config.json`, add it here too. `tests/test_problem_report.py` runs the examples on each of the three that there's a compiler for (`mcs` or Windows' own `csc`, and `swiftc`).
+
 ### Starting a stand-in game
 
 `tests/native/fake_game.c` stands in for Psychonauts. It writes down the settings and libraries it was given. These scripts open an installed Brain Tumbler, press **Single Player**, **Play Level**, **Visit**, **Multiplayer** and **Start Hosting**, and check the result:
