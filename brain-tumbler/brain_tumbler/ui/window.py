@@ -901,6 +901,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Animals",
             description="Gameplay options are for single player. In multiplayer, the host picks the rules.",
         )
+        self.standard_brain = Adw.SwitchRow(title="Standard Brain", subtitle="Original start menu without multiplayer or the museum")
+        self.standard_brain.connect("notify::active", self._standard_changed)
+        animals_group.add(self.standard_brain)
         self.hostile_animals_row = self._add_tweak_row(
             animals_group,
             "Friendly Animals at Camp",
@@ -1375,9 +1378,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.home_online.add_css_class("bt-card-badge")
         self.home_single = make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
                                           lambda: self._play_from_home(multiplayer_mode=False))
-        self.home_multi = make_hero_card("Multiplayer", "Host or join a game with friends", "bt-card-multi", True,
-                                         lambda: self._play_from_home(multiplayer_mode=True), self.home_online)
-        cards.append(self.home_single)
+        self.home_multi = make_hero_card("Launch", "Choose what to play on the brain", "bt-card-multi", True,
+                                         lambda: self._play_from_home(multiplayer_mode=not self.standard_brain.get_active()), self.home_online)
         cards.append(self.home_multi)
         center.append(cards)
         self.home_cards = cards
@@ -1438,9 +1440,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 else "Select your Psychonauts folder or switch to Recomp under Change Game Copy."
             )
 
+    def _standard_changed(self, row, _param):
+        self._save_gameplay()
+        self._save_launcher_opts()
+
     def _play_from_settings(self) -> None:
-        if not self._ask_to_rebuild(self._on_play):
-            self._on_play()
+        self._play_from_home(multiplayer_mode=not self.standard_brain.get_active())
 
     def _ask_to_rebuild(self, play, *, multiplayer: bool = False, cut_level: bool = False) -> bool:
         """Offers to rebuild an older Recomp before the game starts. Returns whether it asked. `play` runs once the
@@ -1566,7 +1571,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if self.cut_content_page.changing_files:
             self.toast_overlay.add_toast(Adw.Toast.new("Wait for the level files to finish updating."))
             return
-        status = "Opening the multiplayer menu…" if multiplayer_mode else "Starting Psychonauts…"
+        status = "Opening the brain…" if multiplayer_mode else "Starting Psychonauts…"
         self._set_game_state(multiplayer_mode, "Starting…", status, spin=True)
 
         def begin() -> bool:
@@ -1999,6 +2004,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.audio_driver_row.set_selected(audio_idx)
 
             g = self.gameplay
+            self.standard_brain.set_active(g.standard_brain)
             self.hostile_animals_row.set_active(not g.hostile_camp_animals)
             self.protect_animals_row.set_active(g.protect_animals)
             self.enemies_attack_row.set_active(g.enemies_attack)
@@ -2211,6 +2217,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         self._refresh_bug_fixes()
         self.gameplay = GameplaySettings(
+            standard_brain=self.standard_brain.get_active(),
             hostile_camp_animals=not self.hostile_animals_row.get_active(),
             protect_animals=self.protect_animals_row.get_active(),
             enemies_attack=self.enemies_attack_row.get_active(),
@@ -2683,7 +2690,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     return
                 proc = multiplayer.launch(program, game_dir, hosting.hosting_path(), self.hosting_page.password)
             else:
-                proc = multiplayer.launch(program, game_dir)
+                proc = multiplayer.launch(program, game_dir, shared=("shared_brain," + build_tweak_list(self.gameplay, self.fixes)).rstrip(","))
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Opening your room…" if host else "Opening the multiplayer menu…"))
             return proc

@@ -22,13 +22,16 @@ def find_multiplayer(launcher_dir: Path = LAUNCHER_DIR) -> Path | None:
     return None
 
 
-def launch(program: Path, game_dir: str | Path | None, host_file: Path | None = None, password: str = "") -> subprocess.Popen:
+def launch(program: Path, game_dir: str | Path | None, host_file: Path | None = None, password: str = "", *, shared: str = "") -> subprocess.Popen:
     """Starts Psychonauts on the multiplayer menu, or hosting with a setup when there's a `host_file`.
     Without a `game_dir` it starts Recomp, which it finds through the launcher's settings.
 
     The password goes in the environment, so it's never in a file or in the list of running programs."""
     command = [str(program), *(["--game-dir", str(game_dir)] if game_dir else [])]
     env = {key: value for key, value in os.environ.items() if key not in ("BRAIN_TUMBLER_HOST_FILE", "BRAIN_TUMBLER_HOST_PASSWORD")}
+    env.pop("BT_SHARED_BRAIN", None)
+    if shared and host_file is None:
+        env["BT_SHARED_BRAIN"] = shared
     if host_file is not None:
         command += ["--host", str(host_file)]
         if password:

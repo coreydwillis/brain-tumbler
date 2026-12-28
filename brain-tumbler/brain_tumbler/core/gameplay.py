@@ -21,6 +21,7 @@ PERCENT_CHOICES: dict[str, tuple[tuple[int, str], ...]] = {
 class GameplaySettings:
     """Single-player options. The defaults are the original game."""
 
+    standard_brain: bool = False
     hostile_camp_animals: bool = True
     protect_animals: bool = False
     enemies_attack: bool = True
@@ -51,6 +52,7 @@ class GameplaySettings:
             for name, choices in PERCENT_CHOICES.items()
         }
         return cls(
+            standard_brain=bool(raw.get("standard_brain", False)),
             hostile_camp_animals=bool(raw.get("hostile_camp_animals", d.hostile_camp_animals)),
             protect_animals=bool(raw.get("protect_animals", d.protect_animals)),
             enemies_attack=bool(raw.get("enemies_attack", d.enemies_attack)),
@@ -75,6 +77,7 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
     The names are the ones that shared/tweaks/tweaks.lua checks.
     """
     tweaks = (
+        ("standard_brain", gameplay.standard_brain),
         ("peaceful_predators", not gameplay.hostile_camp_animals),
         ("protect_animals", gameplay.protect_animals),
         ("peaceful_enemies", not gameplay.enemies_attack),
