@@ -9765,7 +9765,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
             k, t = next(__psycoop_puppet_dying, k)
         end
         __psycoop_count_down_time()
-        __psycoop_just_hurt = __psycoop_countdown(__psycoop_just_hurt)
+        if (__psycoop_just_hurt or 0) > 0 then __psycoop_just_hurt = __psycoop_countdown(__psycoop_just_hurt) end
         if not Global or not Global.player or not GetPosition or not floor then return end
         local lx, ly, lz = GetPosition(Global.player)
         if not lx then return end
