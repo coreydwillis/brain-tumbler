@@ -3857,7 +3857,7 @@ int main() {
                 w.write_string("Attacker");
                 w.write_string("CAMA");
                 w.write_u16(static_cast<std::uint16_t>(CharacterId::Raz));
-                w.write_string(challenge.empty() ? "" : challenge_proof("password", challenge, hash_lobby_password(pw)));
+                w.write_string(challenge.empty() ? "" : challenge_proof("password", challenge + "|" + att_link.fingerprint(), hash_lobby_password(pw)));
                 w.write_u32(nonce);
                 w.write_u8(0);
                 w.write_u16(kProtocolVersion);

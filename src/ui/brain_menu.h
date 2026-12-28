@@ -67,7 +67,7 @@ inline constexpr std::string_view kRoomCodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23
 
 // Reads what a player can type to join: a room code (CAMP-482), an invite (CODE@server:port, with an
 // optional #FINGERPRINT), a direct invite (PSY-XXXX-XXXX-XXXX) or an address (IP or name, with an
-// optional port).
+// optional port). Those two can have a #FINGERPRINT too.
 inline std::optional<JoinTarget> parse_join_target(const std::string& typed, const std::string& relay_host,
                                                    std::uint16_t relay_port) {
     std::string text = trim_copy(typed);
@@ -1846,8 +1846,8 @@ private:
             cfg.relay_host = target.host;
             cfg.relay_port = target.port;
             cfg.room_code = target.room_code;
-            cfg.host_fingerprint = target.fingerprint;
         }
+        cfg.host_fingerprint = target.fingerprint;
         begin(cfg, shown, "Couldn't find " + target.host + ".", adapter);
     }
 
@@ -2343,7 +2343,7 @@ private:
             static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
                                                       "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE", "ROOM PASSWORD"};
             static constexpr const char* kHelp[] = {
-                "Room code, invite or address. Games joined by address aren't encrypted.",
+                "Room code, invite or address. A host's code can follow an address: 192.168.1.5#ABCD-...",
                 "The name other players see, up to 32 letters",
                 "The name in the server list. Leave it empty to use your own name.",
                 "Players need this to join. Leave it empty for an open room.",
