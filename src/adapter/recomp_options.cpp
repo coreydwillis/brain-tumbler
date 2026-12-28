@@ -190,7 +190,7 @@ void show_framerate() {
 
 } // namespace
 
-void load(const RecompHost* host, bool multiplayer) {
+void load(const RecompHost* host) {
     g_host = host;
     std::string on;
     const auto take = [&on](const char* name) -> const char* {
@@ -217,29 +217,29 @@ void load(const RecompHost* host, bool multiplayer) {
     g_hud_aspect = is_on("PSY_GFX_HUD_ASPECT");
     g_hud_scale = between("PSY_GFX_HUD_SCALE", 0.5f, 1.0f);
     g_shadow_distance = between("PSY_GFX_SHADOW_DIST", 1.0f, 10.0f);
-    g_show_framerate = is_on("PSY_GFX_SHOW_FPS") && !multiplayer;   // a room's own overlay shows it
+    g_show_framerate = is_on("PSY_GFX_SHOW_FPS");
     // How far away other characters still have a shadow
     if (g_shadow_distance > 1.01f && real(kShadowDistance) == 100.0f) {
         const float distance = 100.0f * g_shadow_distance;
         std::memcpy(host->memory + kShadowDistance, &distance, sizeof(distance));
     }
-    if (!multiplayer) {
-        psytweaks_configure(take("PSY_TWEAKS"));
-        // Recomp asks keeps_saves() each time, so there's nothing to switch. This lets the start menu have a museum door.
-        g_psy_saves_switch = [](int) {};
-        if (psytweaks_enabled()) use_lua();
-        // Without the script, the level doesn't start and nothing would turn saving on again
-        if (psytweaks_cut_level() && g_lua.dostring) {
-            g_psy_saves_blocked = 1;
-            g_psy_level_changed = [](const char* what, int) { g_host->log((std::string("[options] ") + what).c_str()); };
-        }
+    psytweaks_configure(take("PSY_TWEAKS"));
+    // The rest waits while multiplayer is on (psytweaks_run). A leftover level is only for a game that starts in single player.
+    if (psytweaks_in_multiplayer()) psytweaks_leave_level();
+    // Recomp asks keeps_saves() each time, so there's nothing to switch. This lets the start menu have a museum door.
+    g_psy_saves_switch = [](int) {};
+    if (psytweaks_enabled()) use_lua();
+    // Without the script, the level doesn't start and nothing would turn saving on again
+    if (psytweaks_cut_level() && g_lua.dostring) {
+        g_psy_saves_blocked = 1;
+        g_psy_level_changed = [](const char* what, int) { g_host->log((std::string("[options] ") + what).c_str()); };
     }
     g_host->log(("[options] from the launcher:" + (on.empty() ? " none" : on)).c_str());
 }
 
 void frame() {
     g_host->picture_size(&g_width, &g_height);
-    if (g_show_framerate) show_framerate();
+    if (g_show_framerate && !psytweaks_in_multiplayer()) show_framerate();   // a room's own overlay shows it
     if (++g_frames < 5) return;
     apply_scene();
     run_tweaks();

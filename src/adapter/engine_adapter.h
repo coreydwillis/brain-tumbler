@@ -364,6 +364,11 @@ public:
         execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" + pipe_cues + "', 0, 1) end");
     }
 
+    // Runs a script without loading multiplayer's helpers, and returns the text in a global. For when multiplayer is off.
+    virtual std::string ask_game(const char* /*script*/, const char* /*global*/) { return {}; }
+    // Puts back the game's own settings that the adapter changed
+    virtual void restore_game_settings() {}
+
     // Lua 4.0 bridge for game-side helpers
     virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
 };

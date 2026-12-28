@@ -111,6 +111,7 @@ static int   g_no_distortion = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_fix_wayland_textinput = 0;
 static int   g_show_fps = 0;
+static int   g_multiplayer_has_fps = 0;   /* its overlay shows the framerate while it's on */
 
 /* Resolved real SDL / GL functions */
 static fn_SDL_GL_SetAttribute   real_SDL_GL_SetAttribute = NULL;
@@ -342,8 +343,7 @@ static void parse_env_config(void) {
 
     v = getenv("PSY_GFX_SHOW_FPS");
     if (v && *v) g_show_fps = (atoi(v) != 0) ? 1 : 0;
-    /* Multiplayer's own overlay shows it */
-    if (dlsym(RTLD_DEFAULT, "brain_tumbler_shows_framerate")) g_show_fps = 0;
+    g_multiplayer_has_fps = dlsym(RTLD_DEFAULT, "brain_tumbler_shows_framerate") != NULL;
 
     v = getenv("PSY_WAYLAND_FIX_TEXTINPUT");
     if (v && *v) {
@@ -1192,7 +1192,7 @@ void SDL_GL_SwapBuffers(void) {
         apply_frame_enhancements(NULL);
         run_tweaks();
     }
-    if (g_show_fps && g_is_psychonauts) psyfps_gl_frame(find_gl);
+    if (g_show_fps && g_is_psychonauts && (!g_multiplayer_has_fps || psytweaks_multiplayer_asleep())) psyfps_gl_frame(find_gl);
     if (real_SDL_GL_SwapBuffers) {
         real_SDL_GL_SwapBuffers();
     }

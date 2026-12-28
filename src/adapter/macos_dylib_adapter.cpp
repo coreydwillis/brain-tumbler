@@ -11,7 +11,7 @@
 #include "core/frame_stack.h"
 #include "core/log_names.h"
 #include "core/log_tag.h"
-#include "core/session_start.h"
+#include "core/multiplayer_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
@@ -726,6 +726,20 @@ public:
         do_string(L, cmd);
     }
 
+    std::string ask_game(const char* script, const char* global) override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        do_string(L, script);
+        return read_global_string(L, global);
+    }
+
+    void restore_game_settings() override {
+        GameApp* app = resolved_game_app();
+        std::uint8_t* prefs = app && preload_only_ != 0 ? syms_.get_prefs(app) : nullptr;
+        if (prefs) prefs[0x10] = preload_only_;
+        preload_only_ = 0;
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -780,6 +794,7 @@ private:
         if (g_mp_active.load(std::memory_order_relaxed) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
             std::uint8_t* prefs = syms_.get_prefs(*syms_.game_app_slot);
             if (prefs && prefs[0x10] != 0) {
+                preload_only_ = prefs[0x10];
                 prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
             }
         }
@@ -815,6 +830,7 @@ private:
     }
 
     MacSymbols syms_{};
+    mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool keep_cutscenes_ = true;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
@@ -834,12 +850,15 @@ struct MacRuntimeState {
     InGameOverlayController overlay;
     BrainMenu brain_menu;
     LuaModHost mods;
+    MultiplayerSwitch power;
+    bool assets_cached = false;
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
     bool prev_esc_or_j = false;
     int menu_sound_resume_ticks = 0;
     LoadedProfileSettings profile_settings{};
     std::filesystem::path game_dir;
+    std::string ini_path;
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
@@ -911,6 +930,50 @@ static void sync_macos_user_profile(MacRuntimeState& s) {
     }
 }
 
+static void set_macos_movie_rules(const CoopConfig& cfg) {
+    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                             std::memory_order_relaxed);
+}
+
+// When the game loads this library, and again each time the player goes back to multiplayer
+static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_macos_movie_rules(cfg);
+    if (!s.assets_cached) {
+        s.assets_cached = true;
+        const auto wr = find_work_resource_dir(s.game_dir);
+        const auto cstats = ensure_character_assets_cached(wr);
+        write_log_line("[multiplayer] WorkResource='" + wr.string() +
+                       "' writable=" + (cstats.writable ? "1" : "0") +
+                       " cached=" + (cstats.skipped_cached ? "1" : "0") +
+                       " wrote=" + std::to_string(cstats.meshes_written) + "m/" +
+                       std::to_string(cstats.textures_written) + "t/" +
+                       std::to_string(cstats.anims_written) + "a");
+    }
+    std::filesystem::path mods_dir;
+    if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
+        mods_dir = env_mods;
+    } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+        mods_dir = std::filesystem::path(home) / "Library/Application Support/BrainTumblerMultiplayer/mods";
+    }
+    start_multiplayer(s, cfg, mods_dir, write_log_line,
+                      [](const std::string& line) {
+                          write_log_line(line);
+                          g_hud().push_message(line);
+                      },
+                      set_macos_movie_rules);
+}
+
+static void stop_macos_multiplayer(MacRuntimeState& s) {
+    stop_multiplayer(s, g_hud());
+    s.adapter.set_no_pause_menu(false);
+    g_mp_active.store(false, std::memory_order_relaxed);
+    s.menu_sound_resume_ticks = 0;
+    s.prev_esc_or_j = false;
+}
+
 static void tick_from_macos_loop() {
     if (!pthread_main_np()) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -946,6 +1009,18 @@ static void tick_from_macos_loop() {
     if (!s_logged_first_tick) {
         s_logged_first_tick = true;
         write_log_line("[multiplayer] First main-thread tick running");
+    }
+    s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
+        write_log_line("[multiplayer] Started from single player");
+        start_macos_multiplayer(s, config_for_later_start(load_game_config(s.ini_path)));
+    }, [&s] {
+        write_log_line("[multiplayer] Stopping, back to single player");
+        stop_macos_multiplayer(s);
+    });
+    if (!s.power.on()) {
+        if (s.power.off()) g_autosave_guard.let_go();
+        s.adapter.set_no_save(g_autosave_guard.kept());
+        return;
     }
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
@@ -1105,6 +1180,10 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
         write_log_line(buf);
     }
     tick_from_macos_loop();
+    if (pthread_main_np() && !s.power.on()) {
+        if (s.orig_flush_buffer) reinterpret_cast<void (*)(id, SEL)>(s.orig_flush_buffer)(self, _cmd);
+        return;
+    }
 
     if (pthread_main_np() && !s.net.playing_movie()) {
         std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
@@ -1362,24 +1441,11 @@ static void psycoop_macos_on_load() {
         ini_path = (base_dir / "brain-tumbler.ini").string();
     }
     const CoopConfig cfg = load_game_config(ini_path);
-    const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
+    const bool asleep = starts_asleep();
+    const bool mp_active = !asleep && (is_session_mode(cfg) || is_menu_mode(cfg));
     g_mp_active.store(mp_active, std::memory_order_relaxed);
-    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
-    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-    g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
-                             std::memory_order_relaxed);
-    init_macos_log_files(cfg.mode);
+    init_macos_log_files(asleep ? std::string() : cfg.mode);
     write_log_line("[multiplayer] libbraintumbler.dylib constructor entered");
-    {
-        const auto wr = find_work_resource_dir(base_dir);
-        const auto cstats = ensure_character_assets_cached(wr);
-        write_log_line("[multiplayer] WorkResource='" + wr.string() +
-                       "' writable=" + (cstats.writable ? "1" : "0") +
-                       " cached=" + (cstats.skipped_cached ? "1" : "0") +
-                       " wrote=" + std::to_string(cstats.meshes_written) + "m/" +
-                       std::to_string(cstats.textures_written) + "t/" +
-                       std::to_string(cstats.anims_written) + "a");
-    }
     if (mp_active && cfg.skip_intro) {
         if (void* seen_logos = find_main_macho_symbol("__ZZN9EMainPage10RenderMenuEvE10bSeenLogos")) {
             *reinterpret_cast<volatile std::uint8_t*>(seen_logos) = 1;
@@ -1388,42 +1454,16 @@ static void psycoop_macos_on_load() {
     }
     auto& s = rt();
     s.game_dir = base_dir;
+    s.ini_path = ini_path;
     s.adapter.initialize();
     s.last_frame = std::chrono::steady_clock::now();
 
-    const auto tell = [](const std::string& line) {
-        write_log_line(line);
-        g_hud().push_message(line);
-    };
-    apply_session_config(s, cfg);
-    if (is_session_mode(cfg) || is_menu_mode(cfg)) {
-        std::filesystem::path mods_dir;
-        if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
-            mods_dir = env_mods;
-        } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
-            mods_dir = std::filesystem::path(home) / "Library/Application Support/BrainTumblerMultiplayer/mods";
-        }
-        load_session_mods(s, mods_dir, write_log_line);
-    }
-    s.brain_menu.set_settings_file(menu_settings_path());
-    s.brain_menu.set_hosting_file(hosting_path());
-    s.brain_menu.set_join_request_file(join_request_path());
-    s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
-    s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });
-    s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
-        g_skip_intro.store(picked.skip_intro, std::memory_order_relaxed);
-        g_keep_cutscenes.store(picked.keep_cutscenes, std::memory_order_relaxed);
-        g_show_story_intro.store(picked.show_story_intro && (picked.gamemode.empty() || picked.gamemode == "coop"),
-                                 std::memory_order_relaxed);
-        apply_session_config(s, picked);
-        return start_session(s, picked, write_log_line, tell);
-    });
-    if (is_session_mode(cfg)) {
-        start_session(s, cfg, write_log_line, tell);
-    } else if (is_menu_mode(cfg)) {
-        tell("[multiplayer] Walk to a door to host or join");
+    s.power.begin(!asleep);
+    if (asleep) {
+        pad_input().set_listening(false);
+        write_log_line("[multiplayer] Asleep until a script starts it");
     } else {
-        tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
+        start_macos_multiplayer(s, cfg);
     }
 
     // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.

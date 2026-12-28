@@ -36,6 +36,33 @@ The log has no names, chat or room codes in it. `src/core/log_names.h` puts "Pla
 
 In a room, the game can't save. `src/adapter/save_block.h` makes the game's own check before each save answer no, which also turns off **Journal > Save**. As a second guard, `src/core/autosave_path.h` and the launcher's `psysaves.h` and `psysaves_win.h` keep the files `SavedGame0` and `SavedGame6` from changing. The game writes those by itself. Both last until the player is back in the start menu, because a room's level goes on after the connection is lost.
 
+### Starting and Stopping Multiplayer
+
+Multiplayer can start and stop in a running game, as often as needed. Nothing in the launcher or the start menu uses this yet. It's for the [one start menu](https://github.com/coreydwillis/brain-tumbler/issues/286).
+
+`BRAIN_TUMBLER_MULTIPLAYER` says how the game starts:
+
+| Value | What happens |
+| :--- | :--- |
+| `1` | Multiplayer is on from the first frame. The starters use this |
+| `asleep` | Single player. The library is loaded and waits |
+| Not set | Single player on Windows and in Recomp. The Linux and macOS libraries are only loaded for multiplayer, so there it's on |
+
+A script in the game starts multiplayer with `BrainTumblerMultiplayer = 1` and stops it with `BrainTumblerMultiplayer = 0`. `src/core/multiplayer_switch.h` looks for that once a frame and loads the start menu again, because loading a level clears Lua's globals. **Return to Title** doesn't clear them, so a player in a level goes to the start menu first. What wasn't saved is lost, as with **Return to Title**. The game loads nothing while its journal is open, so in a level the switch waits until the journal is closed.
+
+| Stopping undoes | Where |
+| :--- | :--- |
+| The room, mods, menus, hotkeys, Discord and hidden input | `stop_multiplayer` in `src/core/multiplayer_start.h` |
+| Changes to the game's code, and skipped movies | The `stop_..._multiplayer` function in each system's file |
+| The setting that lets characters load in other levels | `restore_game_settings` in each adapter |
+| Multiplayer's Lua, and what it changed in the game's scripts | Loading the start menu |
+| The room's progress in memory | `Global:prepareNewGame()`, in the new start menu |
+| Save protection | Last, once the new start menu is there |
+
+The library keeps the variable up to date. `psytweaks.h` reads it, so single player's gameplay options, fixes and museum door wait while multiplayer is on. If multiplayer starts during a visit to a leftover level or the museum, it ends the visit and turns saving back on. After stopping, the hooks stay in place and pass everything on.
+
+On Windows, a game that starts asleep already draws in a borderless window instead of exclusive fullscreen, because the overlay needs it and the game makes its picture once.
+
 **The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
 
 ### Recomp
@@ -232,6 +259,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_framerate` | **Show Framerate**: the counter, where single player shows it, and that OpenGL is left as it was |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), the room shown before joining, save slots and earlier saves |
+| `test_multiplayer_switch` | [Starting and stopping multiplayer](#starting-and-stopping-multiplayer) in a running game, several times in a row |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
 | `test_public_listing` | Which builds are in the public list, signing a room with the [release key](release-key.md), and hosts proving their address |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |

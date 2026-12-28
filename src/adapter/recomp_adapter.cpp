@@ -2,8 +2,9 @@
 // Windows copy for Macs and Linux. Recomp loads this library and calls it (recomp_plugin.h), so nothing is patched.
 // The game's addresses, scripts and input are those of the Windows game, and dll_main.cpp does the same work there.
 //
-// Multiplayer only starts with BRAIN_TUMBLER_MULTIPLAYER=1. Otherwise this is single player with the player's options
-// (recomp_options.h). In a room, both run: the options for the picture are the player's, and the rules are the host's.
+// Multiplayer starts with BRAIN_TUMBLER_MULTIPLAYER=1. With asleep it waits until a script in the game starts it
+// (multiplayer_switch.h). Otherwise this is single player with the player's options (recomp_options.h). In multiplayer,
+// both run: the options for the picture are the player's, and the rules are the host's.
 
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_adapter.h"
@@ -20,7 +21,7 @@
 #include "core/menu_settings.h"
 #include "core/profile_settings_sync.h"
 #include "core/server_console.h"
-#include "core/session_start.h"
+#include "core/multiplayer_start.h"
 #include "mods/character_asset_cache.h"
 #include "mods/gamemode_manager.h"
 #include "mods/lua_mod_host.h"
@@ -135,8 +136,18 @@ protected:
     void before_helpers() const override {
         if (!movies.multiplayer || !at_.game_app_preload_flag_offset) return;
         if (const std::uint32_t app = read(static_cast<std::uint32_t>(at_.script_vm_singleton))) {
-            g_host->memory[app + at_.game_app_preload_flag_offset] = 0;
+            std::uint8_t& flag = g_host->memory[app + at_.game_app_preload_flag_offset];
+            if (flag != 0) preload_only_ = flag;
+            flag = 0;
         }
+    }
+
+    void restore_game_settings() override {
+        if (preload_only_ == 0) return;
+        if (const std::uint32_t app = read(static_cast<std::uint32_t>(at_.script_vm_singleton))) {
+            g_host->memory[app + at_.game_app_preload_flag_offset] = preload_only_;
+        }
+        preload_only_ = 0;
     }
 
     void log(const std::string& line) const override { write_log(line); }
@@ -176,6 +187,7 @@ private:
     }
 
     Win32LuaOffsets at_{};
+    mutable std::uint8_t preload_only_ = 0;   // what the game had, while it's changed
     std::optional<GameMenuLocation> menu_;
     mutable std::unordered_map<std::string, std::uint32_t> names_;
 };
@@ -194,6 +206,8 @@ struct Runtime {
     LoadedProfileSettings profile_settings{};
     CoopConfig config;
     AutosaveGuard autosaves;
+    MultiplayerSwitch power;
+    bool asleep = false;   // the game was started in single player
     bool started = false;
     bool profile_loaded = false;
     bool profile_applied_in_level = false;
@@ -258,31 +272,44 @@ std::filesystem::path mods_folder() {
 #endif
 }
 
-// On the first frame
+void prepare_characters() {
+    // The game looks in the save folder first, so the characters go there and the game's folder isn't touched
+    const auto made = ensure_character_assets_cached(save_file("WorkResource"), find_work_resource_dir(g_host->game_folder));
+    if (made.meshes_written > 0 || made.textures_written > 0 || made.anims_written > 0) {
+        write_log("[multiplayer] Prepared other characters from the game's files: " + std::to_string(made.meshes_written) + " meshes, " +
+                  std::to_string(made.textures_written) + " textures, " + std::to_string(made.anims_written) + " anims");
+    }
+}
+
+// On the first frame, and again each time the player goes back to multiplayer
 void start(Runtime& s) {
+    s.adapter.movies.multiplayer = is_session_mode(s.config) || is_menu_mode(s.config);
+    set_movie_rules(s, s.config);
+    start_multiplayer(s, s.config, mods_folder(), write_log,
+                      [](const std::string& line) {
+                          write_log(line);
+                          g_hud.push_message(line);
+                      },
+                      [&s](const CoopConfig& picked) { set_movie_rules(s, picked); });
+}
+
+void stop(Runtime& s) {
+    stop_multiplayer(s, g_hud);
+    s.adapter.movies.multiplayer = false;
+    s.was_game_menu = false;
+    s.menu_sound_ticks = 0;
+    g_host->choose(recomp_options::choices());
+}
+
+void first_frame(Runtime& s) {
     s.adapter.initialize();
     s.last_frame = s.last_net_tick = Clock::now();
-    const auto tell = [](const std::string& line) {
-        write_log(line);
-        g_hud.push_message(line);
-    };
-    const CoopConfig& cfg = s.config;
-    apply_session_config(s, cfg);
-    if (is_session_mode(cfg) || is_menu_mode(cfg)) load_session_mods(s, mods_folder(), write_log);
-    s.brain_menu.set_settings_file(menu_settings_path());
-    s.brain_menu.set_hosting_file(hosting_path());
-    s.brain_menu.set_join_request_file(join_request_path());
-    s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
-    s.brain_menu.set_on_leave_session([&s] { s.gamemode.reset_session(); });
-    s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
-        set_movie_rules(s, picked);
-        apply_session_config(s, picked);
-        return start_session(s, picked, write_log, tell);
-    });
-    if (is_session_mode(cfg)) {
-        start_session(s, cfg, write_log, tell);
-    } else if (is_menu_mode(cfg)) {
-        tell("[multiplayer] Walk to a door to host or join");
+    s.power.begin(!s.asleep);
+    if (s.asleep) {
+        pad_input().set_listening(false);
+        write_log("[multiplayer] Asleep until a script starts it");
+    } else {
+        start(s);
     }
     start_net_thread(s);
 }
@@ -358,6 +385,20 @@ void tick(Runtime& s) {
     // Shorter than dt if the thread filled in. A round's clock stands still while the host's game draws nothing.
     const float net_dt = seconds_between(s.last_net_tick, now);
     s.last_frame = s.last_net_tick = now;
+
+    s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
+        write_log("[multiplayer] Started from single player");
+        s.config = config_for_later_start(load_game_config(save_file("brain-tumbler.ini").string()));
+        prepare_characters();
+        start(s);
+    }, [&s] {
+        write_log("[multiplayer] Stopping, back to single player");
+        stop(s);
+    });
+    if (!s.power.on()) {
+        if (s.power.off()) s.autosaves.let_go();
+        return;
+    }
 
     sync_profile(s);
     const bool live = s.net.role() != NetworkRole::Disconnected;
@@ -458,7 +499,7 @@ void on_frame(int can_call_game) {
     in_frame = true;
     if (!s.started) {
         s.started = true;
-        start(s);
+        first_frame(s);
     }
     recomp_options::frame();
     tick(s);
@@ -484,8 +525,10 @@ int hides_file(const char* name) {
 }
 
 // The game doesn't save in a room, or in its level afterwards (save_block.h)
-int can_save(int slot) { return !rt().autosaves.kept() || refuse_save(slot); }
-int keeps_file(const char* name) { return rt().autosaves.kept() && is_autosave_path(name); }
+int can_save(int slot) { return !recomp_options::keeps_saves() && (!rt().autosaves.kept() || refuse_save(slot)); }
+int keeps_file(const char* name) {
+    return (recomp_options::keeps_saves() && recomp_options::is_save(name)) || (rt().autosaves.kept() && is_autosave_path(name));
+}
 
 void on_keyboard(std::uint8_t down[256]) {
     static KeyboardStateFilter filter;
@@ -537,14 +580,18 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
                                         recomp_options::before};
     if (host->version != RECOMP_PLUGIN_VERSION) return nullptr;
     g_host = host;
-    const char* multiplayer = std::getenv("BRAIN_TUMBLER_MULTIPLAYER");
-    const bool in_multiplayer = multiplayer && std::strcmp(multiplayer, "1") == 0;
-    recomp_options::load(host, in_multiplayer);
-    if (!in_multiplayer) return start_single_player();
+    const bool in_multiplayer = multiplayer_variable() == "1", asleep = starts_asleep();
+    recomp_options::load(host);
+    if (!in_multiplayer && !asleep) return start_single_player();
 
     g_hud.draw_with(TriangleRecorder::find);
 
     auto& s = rt();
+    s.asleep = asleep;
+    if (asleep) {
+        g_host->choose(recomp_options::choices());
+        return &plugin;
+    }
     s.config = load_game_config(save_file("brain-tumbler.ini").string());
     const CoopConfig& cfg = s.config;
     if (cfg.mode == "host" || cfg.mode == "client") g_role = cfg.mode;
@@ -554,11 +601,6 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
     }
     s.adapter.movies.multiplayer = is_session_mode(cfg) || is_menu_mode(cfg);
     set_movie_rules(s, cfg);
-    // The game looks in the save folder first, so the characters go there and the game's folder isn't touched
-    const auto made = ensure_character_assets_cached(save_file("WorkResource"), find_work_resource_dir(host->game_folder));
-    if (made.meshes_written > 0 || made.textures_written > 0 || made.anims_written > 0) {
-        write_log("[multiplayer] Prepared other characters from the game's files: " + std::to_string(made.meshes_written) + " meshes, " +
-                  std::to_string(made.textures_written) + " textures, " + std::to_string(made.anims_written) + " anims");
-    }
+    prepare_characters();
     return &plugin;
 }

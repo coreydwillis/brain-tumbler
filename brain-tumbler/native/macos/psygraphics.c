@@ -123,6 +123,7 @@ static int   g_no_motion_blur = 0;
 static int   g_no_distortion = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_show_fps = 0;
+static int   g_multiplayer_has_fps = 0;   /* its overlay shows the framerate while it's on */
 
 /* Resolved OpenGL functions captured via dlsym() */
 static fn_glEnable            real_glEnable = NULL;
@@ -1005,7 +1006,7 @@ static fn_flushBuffer orig_flushBuffer = NULL;
 
 /* The SDL 2 inside the game shows every frame with -[NSOpenGLContext flushBuffer] */
 static void hook_flushBuffer(id self, SEL cmd) {
-    psyfps_gl_frame(find_gl);
+    if (!g_multiplayer_has_fps || psytweaks_multiplayer_asleep()) psyfps_gl_frame(find_gl);
     if (orig_flushBuffer) orig_flushBuffer(self, cmd);
 }
 
@@ -1096,8 +1097,7 @@ static void psygraphics_init(void) {
 
     v = getenv("PSY_GFX_SHOW_FPS");
     if (v && *v) g_show_fps = (atoi(v) != 0) ? 1 : 0;
-    /* Multiplayer's own overlay shows it */
-    if (dlsym(RTLD_DEFAULT, "brain_tumbler_shows_framerate")) g_show_fps = 0;
+    g_multiplayer_has_fps = dlsym(RTLD_DEFAULT, "brain_tumbler_shows_framerate") != NULL;
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
