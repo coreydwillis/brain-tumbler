@@ -8,7 +8,9 @@ Some of it hasn't been tried by two players in the real game yet. See [Not tried
 
 ## New since 2.1.6
 
-- **Web Busters** is a first-person race. Aim the Cobweb Duster at purple cobwebs and collect more than your rivals before time runs out.
+- **Web Busters** is a new first-person mode for 2 or more players, on 13 maps. Dust more purple cobwebs than anyone else with the Cobweb Duster. On a tie, whoever reached that many first wins. Mouse speed, controller speed, field of view and invert are in the main menu's options and `/look`.
+- **The radar** had left and right swapped in every mode.
+- **The rules pop-up** has a new layout and plainer wording in every mode.
 - **Room bans** still apply after a player changes their name. `/banlist` and `/unban <player>` are new.
 - **Emotes.** All 100 characters have their own animation for each of the 8 emotes.
 - **Animals only a guest could see** attacking are fixed, and players no longer stand inside each other on the brain or in cutscenes.
@@ -141,7 +143,11 @@ The museum's door, and keeping the autosave in a room, worked on Windows in earl
 
 ## Not tried
 
-Nothing that's new in 2.1.6 has been tried in the real game yet:
+Not tried in the real game, in what's new since 2.1.6:
+
+- Web Busters on a Mac or the original Linux game, with a controller, on ladders, rails and ledges, joining mid-round, the look settings, the maps BBA2, NIMP, MILL, WWMA, BVRB and MCTC, and the fix for jitter on a Mac
+
+Nothing that was new in 2.1.6 had been tried in the real game when it came out:
 
 - Buying and trading with a second player in the room, and the number changing while the store is open
 - A boss fight with one of two players down, and whether 3 seconds is the right time for a rescue
