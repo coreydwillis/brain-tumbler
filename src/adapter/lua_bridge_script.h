@@ -6267,7 +6267,8 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         local p_land = (__psycoop_is_land_anim(animName) == 1)
         local p_asig = animName or ""
         local near = 0
-        if Global and Global.player and GetPosition then
+        -- Strangers on the brain are quiet, so nobody can disturb someone who's in the menu
+        if __psycoop_level ~= "STMU" and Global and Global.player and GetPosition then
             local lx, ly, lz = GetPosition(Global.player)
             if lx then
                 local ddx = x - lx

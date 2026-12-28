@@ -27,7 +27,7 @@ bool read_menu_state(std::string_view text, MenuPerson& out);
 
 class MenuPlayers {
 public:
-    static constexpr std::size_t kShown = 6;
+    static constexpr std::size_t kShown = 8; // servers up to 2.6 send 6
 
     // Call every frame while the player is on the brain. `state` is empty to watch without being seen.
     void tick(float dt, const std::string& host, std::uint16_t port, const std::string& name, const std::string& state);
