@@ -62,11 +62,14 @@ public:
 
     // Once a frame, before the rest of multiplayer's work. Nothing else may ask the game for anything unless on() is
     // true afterwards. `start` and `stop` turn the platform's side on and off, and `stop` still has the game as
-    // multiplayer left it.
-    template <typename Start, typename Stop>
-    void tick(EngineAdapter& game, float dt, Start&& start, Stop&& stop) {
+    // multiplayer left it. `menu_open` says whether the game's journal or pause menu is open.
+    template <typename MenuOpen, typename Start, typename Stop>
+    void tick(EngineAdapter& game, float dt, MenuOpen&& menu_open, Start&& start, Stop&& stop) {
         if (!game.is_lua_ready()) return;
         if (state_ == State::On || state_ == State::Off) {
+            // The game loads nothing while its journal is open, so the request waits until it's closed. The start menu
+            // is a menu of its own, so there it doesn't count.
+            if (menu_open() && game.ask_game(kLevel, kAnswer) != "STMU") return;
             const std::string wanted = game.ask_game(kWanted, kAnswer);
             if (state_ == State::Off && wanted == "1") {
                 set_multiplayer_variable(true); // from here on, single player's options stay out of the new menu
@@ -102,6 +105,8 @@ private:
 
     // Scripts for Lua 4.0. They run without multiplayer's helpers.
     static constexpr char kAnswer[] = "BrainTumblerAnswer";
+    static constexpr char kLevel[] =
+        "BrainTumblerAnswer = strupper(GetCurrentLevelName and GetCurrentLevelName() or '')";
     static constexpr char kWanted[] =
         "BrainTumblerAnswer = BrainTumblerMultiplayer and tostring(BrainTumblerMultiplayer) or '' BrainTumblerMultiplayer = nil";
     // Return to Title keeps Lua's globals, and only loading a level clears them. So a player who is in a level goes to

@@ -1181,7 +1181,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.last_frame = now;
     s.last_net_tick = now;
 
-    s.power.tick(s.adapter, dt, [&s] {
+    s.power.tick(s.adapter, dt, psycoop::is_linux_ingame_menu_open, [&s] {
         psycoop::write_linux_log("[multiplayer] Started from single player");
         psycoop::start_linux_multiplayer(s, psycoop::config_for_later_start(psycoop::load_game_config(psycoop::resolve_linux_ini_path())));
     }, [&s] {

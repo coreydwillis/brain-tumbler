@@ -1010,7 +1010,7 @@ static void tick_from_macos_loop() {
         s_logged_first_tick = true;
         write_log_line("[multiplayer] First main-thread tick running");
     }
-    s.power.tick(s.adapter, dt, [&s] {
+    s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
         write_log_line("[multiplayer] Started from single player");
         start_macos_multiplayer(s, config_for_later_start(load_game_config(s.ini_path)));
     }, [&s] {

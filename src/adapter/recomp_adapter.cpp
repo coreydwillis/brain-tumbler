@@ -386,7 +386,7 @@ void tick(Runtime& s) {
     const float net_dt = seconds_between(s.last_net_tick, now);
     s.last_frame = s.last_net_tick = now;
 
-    s.power.tick(s.adapter, dt, [&s] {
+    s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
         write_log("[multiplayer] Started from single player");
         s.config = config_for_later_start(load_game_config(save_file("brain-tumbler.ini").string()));
         prepare_characters();

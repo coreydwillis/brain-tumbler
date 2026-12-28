@@ -1307,7 +1307,7 @@ void tick_win32_game_frame() {
     const float tick_dt = std::chrono::duration<float>(now - s.last_net_tick).count();
     s.last_frame = s.last_net_tick = now;
 
-    s.power.tick(s.adapter, dt, [&s] {
+    s.power.tick(s.adapter, dt, is_win_game_menu_open, [&s] {
         write_win_log("[multiplayer] Started from single player");
         start_win_multiplayer(s, config_for_later_start(load_game_config(resolve_win_path("brain-tumbler.ini"))));
     }, [&s] {

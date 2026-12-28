@@ -27,7 +27,7 @@ struct Game final : EngineAdapter {
     int ignore_loads = 0;   // the game ignores the first ones after a menu appears
     int loads = 0, restored = 0, forgotten = 0;
     std::vector<std::string> options_in_menu;   // whose options were on in each new menu
-    bool helpers = false, lua_ready = true;
+    bool helpers = false, lua_ready = true, journal = false;
 
     explicit Game(const std::string& at) { load(at); }
     ~Game() override { lua_close(L); }
@@ -68,6 +68,7 @@ struct Game final : EngineAdapter {
             level = "STMU";
         } else if (const std::string to = text("next_level"); !to.empty()) {
             run("next_level = nil");
+            if (journal) return;   // it loads nothing while the journal is open
             if (ignore_loads > 0) --ignore_loads;
             else load(to);
         }
@@ -123,7 +124,7 @@ struct Runtime {
     int starts = 0, stops = 0;
 
     void frame(float dt = 0.1f) {
-        power.tick(adapter, dt, [this] {
+        power.tick(adapter, dt, [this] { return adapter.journal; }, [this] {
             ++starts;
             CoopConfig cfg;
             cfg.mode = "host";
@@ -206,6 +207,26 @@ void test_from_a_level() {
     REQUIRE(s.power.off() && !game.helpers && game.loads == 2);
 }
 
+// The room keeps running until the journal is closed
+void test_waits_for_the_journal() {
+    Game game("CABU");
+    Runtime s{game};
+    s.power.begin(true);
+    host(s);
+    game.journal = true;
+    game.run("BrainTumblerMultiplayer = 0");
+    s.frames(20);
+    REQUIRE(s.power.on() && s.stops == 0 && s.net.role() == NetworkRole::Host && game.level == "CABU");
+    game.journal = false;
+    s.frames(30);
+    REQUIRE(s.power.off() && s.stops == 1);
+
+    game.journal = true;   // the start menu is a menu of its own
+    game.run("BrainTumblerMultiplayer = 1");
+    s.frame();
+    REQUIRE(!s.power.off());
+}
+
 // Asking for what it already does changes nothing, and it waits while the game has no Lua
 void test_nothing_to_do() {
     Game game("STMU");
@@ -257,6 +278,7 @@ int main() {
 #endif
     test_starts_and_stops_again();
     test_from_a_level();
+    test_waits_for_the_journal();
     test_nothing_to_do();
     test_sticks();
     std::puts("Multiplayer starts and stops in a running game");

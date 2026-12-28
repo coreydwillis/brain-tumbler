@@ -48,7 +48,7 @@ Multiplayer can start and stop in a running game, as often as needed. Nothing in
 | `asleep` | Single player. The library is loaded and waits |
 | Not set | Single player on Windows and in Recomp. The Linux and macOS libraries are only loaded for multiplayer, so there it's on |
 
-A script in the game starts multiplayer with `BrainTumblerMultiplayer = 1` and stops it with `BrainTumblerMultiplayer = 0`. `src/core/multiplayer_switch.h` looks for that once a frame and loads the start menu again, because loading a level clears Lua's globals. **Return to Title** doesn't clear them, so a player in a level goes to the start menu first. What wasn't saved is lost, as with **Return to Title**.
+A script in the game starts multiplayer with `BrainTumblerMultiplayer = 1` and stops it with `BrainTumblerMultiplayer = 0`. `src/core/multiplayer_switch.h` looks for that once a frame and loads the start menu again, because loading a level clears Lua's globals. **Return to Title** doesn't clear them, so a player in a level goes to the start menu first. What wasn't saved is lost, as with **Return to Title**. The game loads nothing while its journal is open, so in a level the switch waits until the journal is closed.
 
 | Stopping undoes | Where |
 | :--- | :--- |
