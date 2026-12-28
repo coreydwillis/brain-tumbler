@@ -38,11 +38,13 @@ namespace BrainTumbler
 
         // Starts Psychonauts on the multiplayer menu, or hosting with a setup when there's a `hostFile`. The
         // password goes in the environment, so it's never in a file or in the list of running programs.
-        public static void Launch(string exe, string gameDir, string hostFile = null, string password = "")
+        public static void Launch(string exe, string gameDir, string hostFile = null, string password = "", string shared = null)
         {
             var start = StartInfo(exe, gameDir);
             start.EnvironmentVariables.Remove("BRAIN_TUMBLER_HOST_FILE");
             start.EnvironmentVariables.Remove("BRAIN_TUMBLER_HOST_PASSWORD");
+            if (shared != null && hostFile == null) start.EnvironmentVariables["BT_SHARED_BRAIN"] = shared;
+            else start.EnvironmentVariables.Remove("BT_SHARED_BRAIN");
             if (hostFile != null)
             {
                 start.Arguments += " --host \"" + hostFile + "\"";

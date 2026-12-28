@@ -122,6 +122,8 @@ def load_brain_tumbler_settings(
         controls = data.get("controls")
         if isinstance(controls, dict) and not controls.get("auto_level_camera_pitch", False):
             gfx_env["PSY_CAM_NO_AUTO_LEVEL"] = "1"  # the graphics library holds the camera's pitch too
+        if os.environ.get("BT_SHARED_BRAIN"):
+            gfx_env["PSY_TWEAKS"] = os.environ["BT_SHARED_BRAIN"]
         gfx_lib = find_inherited_linux_graphics_so() if gfx_env else None
         return BrainTumblerSettings(
             found=True,

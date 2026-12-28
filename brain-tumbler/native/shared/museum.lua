@@ -536,12 +536,88 @@ function PsyMuseumDoorWatch(door)
   end
 end
 
+-- Use models available in every level. The menu cannot load props from another level's pack.
+-- A menu slot is borrowed only while the player is within reach of an object.
+function PsyBrainAdd(menu)
+  local join = SpawnScript("Global.Props.Geometry", "PsyJoinDoor",
+    "self.meshName='Levels/Menu/Props/Door2.plb' self.idleAnimation='Anims/MenuBrain/Door2ClosedIdle.jan'", 1)
+  if not join then return end
+  SetPhysicsFlag(join, PHYSICS_COLLIDEE, 0)
+  join:setOrientation(0, 0, 21)
+  join:setPosition(-73, -33, 0)
+  menu.Doors[6] = join
+  for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
+    menu[list][6] = menu[list][2]
+  end
+  menu.PsyEntries = {
+    {key="join", title="Join Multiplayer", x=-434, y=187, z=30},
+    {key="profile", title="Profile", model="Suitcase_Tag", x=-354, y=225, z=224},
+    {key="host", title="Host Multiplayer", model="Raz_Bacon", x=-354, y=225, z=-224},
+    {key="museum", title="Visit the Museum", model="Duster", x=-211, y=419, z=-183}
+  }
+  for i, spot in menu.PsyEntries do
+    if spot.model then
+      local prop = SpawnScript("Global.Props.Geometry", "PsyBrain" .. spot.key,
+        "self.meshName='GlobalModels/Objects/HeldObjects/" .. spot.model .. ".plb'", 1)
+      if prop then
+        SetPhysicsFlag(prop, PHYSICS_COLLIDEE, 0)
+        prop:setPosition(spot.x, spot.y, spot.z)
+        prop:setOrientation(0, 0, 45)
+        SetScale(prop, 1.5, 1.5, 1.5)
+      end
+    end
+  end
+  local pick = menu.onItemSelected
+  menu.onItemSelected = function(self, item)
+    local spot = self.PsyNear
+    if not spot or self.currentDoor ~= 6 then
+      %pick(self, item)
+    elseif spot.key == "museum" then
+      PsyMuseumDoorText(nil)
+      PsyMuseumEntering = 1
+    else
+      BrainTumblerMultiplayer = spot.key
+    end
+  end
+  menu.PsyMuseumHasDoor = 1
+end
+
+function PsyBrainTick(menu)
+  if menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or not Global.player then return end
+  local x, y, z = Global.player:getPosition()
+  local near
+  for i, spot in menu.PsyEntries do
+    if GetDistance(x, y, z, spot.x, spot.y, spot.z) < 85 then near = spot end
+  end
+  if near == menu.PsyNear then return end
+  if menu.PsyNear then
+    PsyMuseumDoorText(nil)
+    if menu.currentDoor == 6 then
+      if menu.PsyNear.key == "join" then menu:setState("CloseCrackedDoor")
+      else menu.currentDoor = menu.PsyPrevious end
+    end
+  end
+  menu.PsyNear = near
+  if near then
+    menu.PsyPrevious = menu.currentDoor
+    menu.currentDoor = 6
+    local text = Global.StringTable.Global
+    PsyMuseumOldText = text.GLZZ004TO
+    text.GLZZ004TO = "Press /AButton/ to " .. near.title
+    DrawMainMenuText(4)
+    PlaySound(nil, menu.TextUp)
+    if near.key == "join" then menu:setState("CrackDoor") end
+  end
+end
+
 -- Adds the door, once in each start menu.
 function PsyMuseumAddMenuDoor()
   local menu = Global.levelScript
+  if menu.PsyEntries then PsyBrainTick(menu) return end
   if menu.PsyMuseumHasDoor or not Global.player or not menu.bDiableTriggers or not menu.DoorClosedIdleAnim then
     return
   end
+  if PsySharedBrain then PsyBrainAdd(menu) return end
   local door = SpawnScript("Global.Props.Geometry", "PsyMuseumMenuDoor",
     "self.meshName='Levels/Menu/Props/Door1.plb' self.idleAnimation='Anims/MenuBrain/Door1ClosedIdle.jan'", 1)
   if not door then

@@ -1352,6 +1352,10 @@ public enum GameLauncher {
             return String(String.UnicodeScalarView(filtered)).trimmingCharacters(in: .whitespaces).prefix(maxLen).description
         }
         var env = ProcessInfo.processInfo.environment
+        if let shared = env["BT_SHARED_BRAIN"] {
+            env["BRAIN_TUMBLER_MULTIPLAYER"] = "asleep"
+            env["PSY_TWEAKS"] = shared
+        }
         if plSettings.found {
             env["BRAIN_TUMBLER_UNINVERT_CAMERA"] = plSettings.uninvertCamera ? "1" : "0"
             env["BRAIN_TUMBLER_DISABLE_SMART_CAMERA"] = plSettings.disableSmartCamera ? "1" : "0"
@@ -1475,7 +1479,7 @@ public enum GameLauncher {
         env.merge(RecompEngine.displayEnvironment((try? String(contentsOf: copy, encoding: .utf8)) ?? "")) { _, new in new }
         env["PSY_CTRL_SWAP_ABXY"] = plSettings.swapsFaceButtons ? "1" : "0"
         env["RECOMP_PLUGIN"] = libraryURL.path
-        env["BRAIN_TUMBLER_MULTIPLAYER"] = "1"
+        env["BRAIN_TUMBLER_MULTIPLAYER"] = env["BT_SHARED_BRAIN"] == nil ? "1" : "asleep"
 
         let gameLog = openGameLog(config)
         defer { try? gameLog?.close() }
@@ -1803,6 +1807,7 @@ public enum BrainTumblerBridge {
         if let controls = json["controls"] as? [String: Any], (controls["auto_level_camera_pitch"] as? Bool) != true {
             gfxEnv["PSY_CAM_NO_AUTO_LEVEL"] = "1" // the graphics library holds the camera's pitch too
         }
+        if let shared = ProcessInfo.processInfo.environment["BT_SHARED_BRAIN"] { gfxEnv["PSY_TWEAKS"] = shared }
         let gfxDylib = gfxEnv.isEmpty ? nil : findMacGraphicsDylib()
         return BrainTumblerSettings(
             found: true,

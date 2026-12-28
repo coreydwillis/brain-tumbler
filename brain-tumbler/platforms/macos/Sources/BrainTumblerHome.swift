@@ -328,23 +328,8 @@ struct BrainTumblerHomeView: View {
 
                 HStack(spacing: 22) {
                     HeroLaunchCard(
-                        title: "Single Player",
-                        subtitle: "Play the original story with your graphics, controls, and fixes",
-                        badge: singleBadge,
-                        topColor: Self.goldTop,
-                        bottomColor: Self.goldBottom,
-                        ink: Self.goldInk,
-                        enabled: canPlaySingle,
-                        game: game,
-                        isMultiplayer: false,
-                        action: onSinglePlayer
-                    ) {
-                        SingleGogglesIcon(color: Self.goldInk)
-                    }
-
-                    HeroLaunchCard(
-                        title: "Multiplayer",
-                        subtitle: multiSubtitle,
+                        title: "Launch",
+                        subtitle: "Choose what to play on the brain",
                         badge: multiBadge,
                         topColor: Self.cyanTop,
                         bottomColor: Self.cyanBottom,

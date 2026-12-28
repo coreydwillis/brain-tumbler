@@ -78,7 +78,7 @@ namespace BrainTumbler
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
@@ -128,7 +128,7 @@ namespace BrainTumbler
             ShowPage(0);
             homePanel.Dock = DockStyle.Fill;
             homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
-            homePanel.MultiplayerClicked += () => LaunchFromHome(true);
+            homePanel.MultiplayerClicked += () => LaunchFromHome(!tgStandardBrain.Checked);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
             homePanel.HostClicked += () => { SetHomeVisible(false); ShowPage(HostingPageIndex); };
             homePanel.UpdateClicked += InstallUpdate;
@@ -355,7 +355,7 @@ namespace BrainTumbler
             btnPlay = Theme.Button("Launch", true, Theme.GlyphPlay).Fit(170);
             btnPlay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnPlay.Location = new Point(W - M - btnPlay.Width, 16);
-            btnPlay.Click += (o, e) => LaunchGame();
+            btnPlay.Click += (o, e) => LaunchFromHome(!tgStandardBrain.Checked);
             bottom.Controls.Add(btnPlay);
         }
 
@@ -742,6 +742,7 @@ namespace BrainTumbler
             int y = AddNote(page, 4, "Gameplay options are for single player. In multiplayer, the host picks the rules.");
 
             y += 8;
+            y = AddToggleRow(page, y, "Standard Brain", "Original start menu without multiplayer or the museum", out tgStandardBrain);
             y = AddHeading(page, "Animals", y);
             y = AddToggleRow(page, y, "Friendly Animals at Camp", "Bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
             y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Leave off for the Holiday Dinner achievement", out tgProtectAnimals);
@@ -942,6 +943,7 @@ namespace BrainTumbler
             SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
             SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
 
+            tgStandardBrain.Checked = st.Gameplay.StandardBrain;
             tgHostileAnimals.Checked = !st.Gameplay.HostileCampAnimals;
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
@@ -1004,6 +1006,7 @@ namespace BrainTumbler
             };
             g = new GameplayData
             {
+                StandardBrain = tgStandardBrain.Checked,
                 HostileCampAnimals = !tgHostileAnimals.Checked,
                 ProtectAnimals = tgProtectAnimals.Checked,
                 EnemiesAttack = tgEnemiesAttack.Checked,
@@ -1263,6 +1266,7 @@ namespace BrainTumbler
 
         void SetOriginalGameplay()
         {
+            tgStandardBrain.Checked = false;
             tgHostileAnimals.Checked = false;
             tgProtectAnimals.Checked = false;
             tgEnemiesAttack.Checked = true;
@@ -1384,7 +1388,7 @@ namespace BrainTumbler
             gameStarted = gameLastSeen = DateTime.UtcNow;
             if (!GameRunning())
             {
-                homePanel.SetGameState(multiplayerMode, "Starting...", multiplayerMode ? "Opening the multiplayer menu..." : "Starting Psychonauts...", true);
+                homePanel.SetGameState(multiplayerMode, "Starting...", multiplayerMode ? "Opening the brain..." : "Starting Psychonauts...", true);
                 if (!start())
                 {
                     homePanel.ClearGameState();
@@ -1471,8 +1475,17 @@ namespace BrainTumbler
                 var exe = Multiplayer.FindExe();
                 if (exe == null)
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
-                Multiplayer.Launch(exe, tbGameDir.Text.Trim(), host ? Hosting.FilePath : null, hostingPassword);
-                statusLabel.Text = host ? "Opening your room..." : "Opening the multiplayer menu...";
+                string shared = null;
+                if (!host)
+                {
+                    DisplaySettingsData d; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
+                    Collect(out d, out f, out c, out eg, out g);
+                    shared = ("shared_brain," + g.TweakList(f)).TrimEnd(',');
+                    if (!LauncherCore.SyncD3D9Proxy(tbGameDir.Text.Trim(), eg, !c.AutoLevelCameraPitch, shared))
+                        throw new InvalidOperationException("Could not install the start menu. Close the game and try again.");
+                }
+                Multiplayer.Launch(exe, tbGameDir.Text.Trim(), host ? Hosting.FilePath : null, hostingPassword, shared);
+                statusLabel.Text = host ? "Opening your room..." : "Opening the brain...";
                 return true;
             }
             catch (Exception ex)

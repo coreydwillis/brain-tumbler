@@ -87,12 +87,12 @@ namespace BrainTumbler
             btnSingle.Click += (o, e) => { if (SinglePlayerClicked != null) SinglePlayerClicked(); };
 
             btnMulti = new HeroCardButton(
-                "Multiplayer",
-                "Host or join an online co-op or party game with friends",
+                "Launch",
+                "Choose what to play on the brain",
                 MultiplayerBadge,
                 CyanTop, CyanBottom, CyanInk, true)
             {
-                AccessibleName = "Multiplayer - Host or join a game with friends",
+                AccessibleName = "Launch Psychonauts",
                 TabIndex = 2,
             };
             btnMulti.Click += (o, e) => { if (MultiplayerClicked != null) MultiplayerClicked(); };
@@ -114,7 +114,7 @@ namespace BrainTumbler
             Controls.Add(btnHost);
             Controls.Add(btnSettings);
             Controls.Add(updateBar);
-            Controls.Add(btnSingle);
+            btnSingle.Visible = false;
             Controls.Add(btnMulti);
             Controls.Add(btnChangeCopy);
             spinner.Tick += (o, e) => { btnSingle.Spin(); btnMulti.Spin(); };
@@ -260,7 +260,7 @@ namespace BrainTumbler
             int cardGap = Theme.S(22);
             int cardW = (innerW - cardGap) / 2;
             btnSingle.Bounds = new Rectangle(padX, cardsTop, cardW, cardH);
-            btnMulti.Bounds = new Rectangle(padX + cardW + cardGap, cardsTop, innerW - cardW - cardGap, cardH);
+            btnMulti.Bounds = new Rectangle(padX, cardsTop, innerW, cardH);
 
             int statusTop = btnSingle.Bottom + gapBetweenCardAndStatus;
             rectStatus = new Rectangle(padX, statusTop, innerW, statusH);

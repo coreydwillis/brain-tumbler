@@ -423,6 +423,23 @@ public:
             if (!setup_note_.empty()) adapter.show_hud_message("[multiplayer] " + setup_note_);
         }
 
+        // A request from the shared brain survives exactly one menu reload. Direct invites,
+        // hosting setups and the standalone multiplayer launcher retain their usual behavior.
+        if (offline && adapter.is_lua_ready() && !is_open() && !host_now_ && !pending_join_) {
+            if (shared_entry_ && state_ != State::Jumping && state_ != State::Connecting && !net.needs_password_prompt()) {
+                adapter.execute_game_lua("BrainTumblerMultiplayer = 0");
+                return;
+            }
+            if (!shared_entry_) {
+                const int entry = adapter.read_script_number("BrainTumblerEntry");
+                if (entry >= 1 && entry <= 3) {
+                    adapter.execute_game_lua("BrainTumblerEntry = nil");
+                    shared_entry_ = true;
+                    open_door(entry, adapter);
+                }
+            }
+        }
+
         // Leaving a session puts Raz back on the brain, so show the player's character again
         if (offline && !was_offline_) shown_.reset();
         was_offline_ = offline;
@@ -2552,6 +2569,7 @@ private:
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
 
+    bool shared_entry_ = false;
     bool enabled_ = false;
     std::string settings_file_;
     std::string hosting_file_;
