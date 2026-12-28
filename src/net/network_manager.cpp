@@ -6091,7 +6091,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
         if (!relay_registered_) {
             relay_registered_ = true;
-            adapter.show_hud_status("[multiplayer] PsyNet online room ready: " + parts[2] +
+            adapter.show_hud_message("[multiplayer] PsyNet online room ready: " + parts[2] +
 #ifdef __APPLE__
                                      ". Press OPT+2 to invite friends.");
 #else
