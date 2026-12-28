@@ -225,6 +225,26 @@ void test_resume() {
     std::filesystem::remove_all(dir);
 }
 
+// The host remembers what 64 players found and spent. Its own part is never the one it forgets.
+void test_many_come_and_go() {
+    Player host;
+    REQUIRE(host.net.start_host(0, "Raz"));
+    REQUIRE(settles_at({&host}, {0, 0, 0, 0}));
+    host.game.has[0] += 500;
+    REQUIRE(settles_at({&host}, {500, 0, 0, 0}));
+    for (int i = 1; i <= 66; ++i) {
+        Player guest;
+        const Players two{&host, &guest};
+        join(guest, host, two, "Lili");
+        REQUIRE(wait_for(two, [&] { return guest.arrowheads() == host.arrowheads(); }));
+        guest.game.has[1] += 1;
+        REQUIRE(wait_for(two, [&] { return host.game.has[1] == i; }));
+        guest.net.stop();
+        REQUIRE(wait_for({&host}, [&] { return !host.net.session().network_players()[1].connected; }));
+        REQUIRE(host.arrowheads() == 500);
+    }
+}
+
 void test_dedicated_server() {
     Player server, one, two;
     server.net.set_dedicated_server(true);
@@ -249,6 +269,7 @@ int main() {
     test_dropping_out();
     test_new_host();
     test_resume();
+    test_many_come_and_go();
     test_dedicated_server();
     std::puts("test_purse passed");
     return 0;

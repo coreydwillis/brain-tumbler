@@ -2,4 +2,4 @@
 
 APP_ID = "io.github.coreydwillis.brain-tumbler"
 APP_NAME = "Brain Tumbler"
-VERSION = "2.1.5"
+VERSION = "2.1.6-alpha.0"

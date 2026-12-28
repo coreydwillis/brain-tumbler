@@ -2790,7 +2790,8 @@ bool CoopNetworkManager::count_purse(const PurseAccount& account) {
     if (purse_accounts_.size() >= kMaxPurseAccounts) {
         // Someone who left. There are fewer players than accounts.
         const auto gone = std::find_if(purse_accounts_.begin(), purse_accounts_.end(), [&](const PurseAccount& a) {
-            return std::find(purse_ids_.begin(), purse_ids_.end(), a.id) == purse_ids_.end();
+            return a.id != purse_mine_.id &&   // the host's own isn't in the list of players
+                   std::find(purse_ids_.begin(), purse_ids_.end(), a.id) == purse_ids_.end();
         });
         if (gone != purse_accounts_.end()) purse_accounts_.erase(gone);
     }

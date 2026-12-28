@@ -66,7 +66,7 @@ CUT_LEVELS=brain_tumbler/native/cut-levels python3 -m unittest tests.test_cut_le
 xvfb-run -a python3 scripts/test_start_linux.py /usr/share
 ```
 
-`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs. `scripts/test_flatpak_update.sh` installs a Flatpak over an older one and checks that the new one is left and asks for the 32-bit files. `scripts/test_flatpak_repo.sh` updates and restarts it from inside the app.
+`scripts/test_start_windows.ps1` and `scripts/test_start_macos.sh` do the same, but only on GitHub's machines, because they change the current user's Brain Tumbler settings. None of them shows whether the real game runs. `scripts/test_flatpak_install.sh` installs a Flatpak and checks that it asks for the 32-bit files. `scripts/test_flatpak_repo.sh` updates and restarts it from inside the app.
 
 ## Building
 
@@ -152,7 +152,7 @@ Add `-Game "C:\path\to\Psychonauts.exe"` to also check that the proxy finds the 
 `.github/workflows/launcher.yml`, at the top of the repository, is part of CI Build. Its tests run on every push to a pull request, and its builds [when you ask for them](../../docs/developer-guide.md#when-the-builds-run):
 
 - **Tests:** the unit tests on Windows and Linux, the gameplay script in Lua 4.0, and `scripts/check_parity.py`.
-- **Builds:** the Windows Setup, with an update from 2.0.0 and a silent uninstall, the macOS app, and the Flatpak manifest.
+- **Builds:** the Windows Setup, with an update from the newest release and a silent uninstall, the macOS app, and the Flatpak manifest.
 - **Starting the game:** the installed Windows and macOS apps with a stand-in game. CI Build does the same with the Linux `.deb`.
 - **Pictures:** each tab on all three systems, in light and dark.
 
