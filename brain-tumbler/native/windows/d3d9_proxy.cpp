@@ -524,6 +524,7 @@ static void resolve_engine_once() {
         DWORD old_prot = 0;
         if (matches == 1 && VirtualProtect(found, sizeof(leave), PAGE_EXECUTE_READWRITE, &old_prot)) {
             memcpy(found, leave, sizeof(leave));
+            FlushInstructionCache(GetCurrentProcess(), found, sizeof(leave));
             VirtualProtect(found, sizeof(leave), old_prot, &old_prot);
             g_no_bloom_patched = 1;
         }
