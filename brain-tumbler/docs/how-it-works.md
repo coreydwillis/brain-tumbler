@@ -362,7 +362,7 @@ The 32-bit files come from Flathub. Flatpak doesn't look for them there when an 
 
 Multiplayer is installed with the launcher and updated with it. Its files never go in the game folder.
 
-**Launch** and **Host a Game** save your settings and starts the multiplayer starter, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
+**Launch** and **Host a Game** save your settings and start the multiplayer starter, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 
 | Platform | Where it is | How it's started |
 | :--- | :--- | :--- |
