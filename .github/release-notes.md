@@ -8,6 +8,7 @@ Some of it hasn't been tried by two players in the real game yet. See [Not tried
 
 ## New since 2.1.6
 
+- **One start menu for everything.** **Launch** opens the game's brain with its own New Game, Continue and Load doors, plus a door to **Join Multiplayer** and objects on the brain: a luggage tag for **Profile**, bacon for **Host Multiplayer** and a duster for the **Museum**. Turn on **Standard Brain** in **Gameplay** for the original menu, which has no multiplayer or museum.
 - **Web Busters** is a new first-person mode for 2 or more players, on 13 maps. Dust more purple cobwebs than anyone else with the Cobweb Duster. On a tie, whoever reached that many first wins. Mouse speed, controller speed, field of view and invert are in the main menu's options and `/look`.
 - **The radar** had left and right swapped in every mode.
 - **Losing a round no longer crashes the game.** Whoever was knocked out could crash in Battle Royale and other modes that put players out, as host or guest.
@@ -146,6 +147,7 @@ The museum's door, and keeping the autosave in a room, worked on Windows in earl
 
 Not tried in the real game, in what's new since 2.1.6:
 
+- The new start menu on Linux, Mac or Steam, in Recomp, or with a controller
 - Web Busters on a Mac or the original Linux game, with a controller, on ladders, rails and ledges, joining mid-round, another player leaving mid-round, the duster's final place on the screen, the look settings, the maps BBA2, NIMP, MILL, WWMA, BVRB and MCTC, and the fix for jitter on a Mac
 
 Nothing that was new in 2.1.6 had been tried in the real game when it came out:
