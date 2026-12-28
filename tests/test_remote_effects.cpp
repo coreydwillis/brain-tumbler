@@ -358,7 +358,10 @@ void test_confusion() {
         floor = function(n) return math.floor(n) end
         local sent, near, looks = {}, {}, 0
         function __psycoop_queue_world_event(kind, level, key, value) sent[#sent + 1] = kind .. " " .. level .. " " .. key .. " " .. value end
-        function ForEachEntityInRadius(x, y, z, r, cb) looks = looks + 1 for _, e in ipairs(near) do cb(e) end end
+        function ForEachEntityInRadius(x, y, z, r, cb)
+            looks = looks + 1
+            for _, e in ipairs(near) do if math.abs((e.x or 0) - x) <= r then cb(e) end end
+        end
         function GetOrientation() return 0, math.pi / 2, 0 end
         local raz = {x = 100, y = 0, z = 0}
         local grenade = {Type = "Global.Props.ConfusionGrenade", x = 0, y = 0, z = 0, booms = 0}
@@ -374,14 +377,21 @@ void test_confusion() {
         act("standstill", 1) assert(looks == 0)
         for throw = 1, 3 do
             sent = {}
+            grenade.x, grenade.y, grenade.z = 100, 0, 0
             act("confusionbomb", 0.8) act("standstill", 1) assert(#sent == 0)
             grenade.x, grenade.y, grenade.z = 1500.7, -20.5, -300 * throw
             assert(grenade:explode() == "boom" and grenade.booms == throw)
             assert(#sent == 1 and sent[1] == "FX CAKC CLOUD 2:1500:-21:" .. -300 * throw, sent[1])
         end
         -- A hit after the throw doesn't take the cloud away, and an enemy's grenade isn't the player's
-        sent = {} act("confusionbomb", 0.5) act("damagefront", 0.5) grenade:explode() assert(#sent == 1)
-        act("standstill", 12) grenade:explode() assert(#sent == 1)
+        sent, grenade.x = {}, 100
+        local enemys = {Type = "Global.Props.ConfusionGrenade", x = 800, y = 0, z = 0, explode = function() end}
+        near[4] = enemys
+        act("confusionbomb", 0.5) act("damagefront", 0.5) enemys:explode() assert(#sent == 0)
+        grenade:explode() assert(#sent == 1)
+        grenade:explode() assert(#sent == 1)   -- an enemy throws the same one again
+        grenade.x = 100
+        act("confusionbomb", 0.5) act("standstill", 12) grenade:explode() assert(#sent == 1)
         -- Without a grenade to follow it's in front of the player, unless a hit cut the throw short
         near, sent = {}, {}
         act("confusionbomb", 0.8) act("standstill", 1) assert(#sent == 1 and sent[1] == "FX CAKC CLOUD 2:500:40:0", sent[1])

@@ -157,7 +157,7 @@ In Co-op and Boss Rush, a player who loses all their health goes down instead of
 - **What stops it:** being hit, going down or walking away. Then it starts over.
 - **Enemies** leave downed players alone and go for whoever is standing, so protect the rescuer.
 - **Time:** a downed player waits 20 seconds, and that time stands still during a rescue. If nobody is left standing in the area, everyone who is down dies after about 2 seconds.
-- **Settings:** the host can change **Revive Time** from instant to 5 seconds, or turn **Psychic Revive** off. `/revivetime` and `/revive` do the same.
+- **Settings:** the host can change **Revive Time** from instant to 5 seconds, or turn **Psychic Revive** off. In chat, `/revivetime` changes the time, and `/revive` turns it on or off.
 
 ### Mode Settings
 The host can change these with `/modeset <name> <value>` or on the **Match** page of the `F2` menu. `/modeset` lists the ones for the current mode, and `/modeset reset` puts them all back. Changes made in a game last until it ends.
