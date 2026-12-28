@@ -93,6 +93,7 @@ for tools_arch in arm64 x86_64; do
     if [ "$tools_arch" = arm64 ]; then
         dylibbundler -od -b -x "$tools_dir/innoextract" -x "$tools_dir/unar" -d "$tools_dir/libs" -p "@executable_path/libs/"
     else
+        # install-gog-tools.sh already points these at @executable_path/libs, and the checks below make sure
         cp "$source/libs/"*.dylib "$tools_dir/libs/"
     fi
 

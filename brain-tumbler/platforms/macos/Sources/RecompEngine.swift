@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 /// The version of the game to play: the player's Psychonauts.app, which was made for

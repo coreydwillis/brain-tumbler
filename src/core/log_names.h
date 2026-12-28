@@ -40,7 +40,8 @@ public:
         if (line.compare(0, 9, "[Whisper ") == 0) return "[Whisper] (left out)";
         if (line.compare(0, 9, "[server] ") == 0) return "[server] (left out)";
         for (const auto& w : words_) {
-            if (line.compare(0, w.text.size() + 3, "[" + w.text + "] ") == 0) return "[" + w.shown + "] (left out)";
+            const std::string from = "[" + w.text + "] ";
+            if (line.size() >= from.size() && std::equal(from.begin(), from.end(), line.begin(), same)) return "[" + w.shown + "] (left out)";
         }
         return replace(line);
     }
