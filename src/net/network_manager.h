@@ -198,6 +198,7 @@ public:
     void move_player_to(std::uint8_t target_index, const Vec3& position, EngineAdapter* adapter = nullptr);
     void warp_player_to_level(std::uint8_t target_index, const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
+    void send_hud_status(const std::string& text, EngineAdapter* local_feedback = nullptr);
     bool send_whisper(const std::string& target_query, const std::string& text, EngineAdapter& adapter);
     bool send_ping(EngineAdapter& adapter);
     void send_quick_emote(EngineAdapter& adapter);
@@ -841,6 +842,7 @@ private:
     std::vector<ChatEntry> chat_log_;
     std::vector<ActivePing> active_pings_;
     std::vector<std::string> pending_local_hud_;
+    std::vector<std::string> pending_local_status_;
     std::vector<CollectedRecord> pending_collected_records_;
     // Per-sender limits on what a client may push into everyone's game and the co-op save.
     struct SenderBudget {

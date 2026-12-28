@@ -1582,7 +1582,10 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS" && p.menu.choices().relay_host == "psynet.example.com");
 
-        PSY_CHECK(p.list.items.size() == 14);
+        PSY_CHECK(p.list.items.size() == 15 && p.list.items[13] == "Show All Messages");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.menu.choices().show_all_messages && p.list.shortcuts[13] == "ON");
 
         // Back to Profile, turn off the character in cutscenes, which starts on, then Help
         p.press(&OverlayKeySnapshot::escape);

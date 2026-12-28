@@ -318,13 +318,13 @@ void CoopNetworkManager::set_unlock_all_powers(bool enabled, EngineAdapter* adap
             adapter->play_sound_cue("RankUpPsi");
             adapter->show_hud_message("[multiplayer] Server Rule: All 8 PSI Powers unlocked for everyone!");
         }
-        send_chat("All 8 PSI Powers are now UNLOCKED for everyone in the server!");
+        send_hud_status("All 8 PSI Powers are now UNLOCKED for everyone in the server!");
     } else {
         if (adapter) {
             adapter->play_sound_cue("MenuPopup");
             adapter->show_hud_message("[multiplayer] Server Rule: PSI Powers switched back to progression mode.");
         }
-        send_chat("Server Rule: PSI Powers switched back to normal progression mode.");
+        send_hud_status("Server Rule: PSI Powers switched back to normal progression mode.");
     }
 }
 
@@ -351,7 +351,7 @@ void CoopNetworkManager::set_unlock_all_items(bool enabled, EngineAdapter* adapt
                 ? "[multiplayer] Server Rule: All Key Items & Collective Unconscious doors unlocked!"
                 : "[multiplayer] Server Rule: Key Items switched back to progression mode.");
     }
-    send_chat(unlock_all_items_
+    send_hud_status(unlock_all_items_
                   ? "All Key Items (Brainer, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Bacon) are now UNLOCKED for everyone!"
                   : "Server Rule: Key Items switched back to normal progression mode.");
 }
@@ -375,7 +375,7 @@ void CoopNetworkManager::set_player_collision(bool enabled, EngineAdapter* adapt
                                       ? "[multiplayer] Player Collision: ON (players bump & block each other)"
                                       : "[multiplayer] Player Collision: OFF (players pass through each other)");
     }
-    send_chat(player_collision_ ? "Player-to-Player Collision is now ON!"
+    send_hud_status(player_collision_ ? "Player-to-Player Collision is now ON!"
                                 : "Player-to-Player Collision is now OFF.");
 }
 
@@ -398,7 +398,7 @@ void CoopNetworkManager::set_friendly_fire(bool enabled, EngineAdapter* adapter)
                                       ? "[multiplayer] Friendly Fire (PvP): ON (melee & PSI powers hurt teammates!)"
                                       : "[multiplayer] Friendly Fire (PvP): OFF (teammates cannot damage each other)");
     }
-    send_chat(friendly_fire_ ? "Friendly Fire (PvP) is now ON! Watch out for punches and PSI Blasts!"
+    send_hud_status(friendly_fire_ ? "Friendly Fire (PvP) is now ON! Watch out for punches and PSI Blasts!"
                              : "Friendly Fire (PvP) is now OFF.");
 }
 
@@ -448,7 +448,7 @@ void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, in
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 int CoopNetworkManager::gravity_pct() const {
@@ -489,7 +489,7 @@ void CoopNetworkManager::set_physics_modifiers(int gravity_pct, int player_speed
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 int CoopNetworkManager::player_scale_pct() const {
@@ -518,7 +518,7 @@ void CoopNetworkManager::set_player_scale_pct(int scale_pct, EngineAdapter* adap
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 bool CoopNetworkManager::one_hit_ko() const {
@@ -542,7 +542,7 @@ void CoopNetworkManager::set_one_hit_ko(bool enabled, EngineAdapter* adapter) {
         adapter->play_sound_cue(one_hit_ko_ ? "AlertDefault" : "MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 bool CoopNetworkManager::enemies_attack() const {
@@ -565,7 +565,7 @@ void CoopNetworkManager::set_enemies_attack(bool enabled, EngineAdapter* adapter
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 bool CoopNetworkManager::attack_passive_animals() const {
@@ -588,7 +588,7 @@ void CoopNetworkManager::set_attack_passive_animals(bool enabled, EngineAdapter*
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 bool CoopNetworkManager::peaceful_aggressive_animals() const {
@@ -611,7 +611,7 @@ void CoopNetworkManager::set_peaceful_aggressive_animals(bool enabled, EngineAda
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 bool CoopNetworkManager::shared_option(std::size_t index) const {
@@ -634,7 +634,7 @@ void CoopNetworkManager::set_shared_option(std::size_t index, bool enabled, Engi
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[multiplayer] " + summary);
     }
-    send_chat(summary);
+    send_hud_status(summary);
 }
 
 std::string CoopNetworkManager::shared_tweak_list() const {
@@ -1331,7 +1331,7 @@ void CoopNetworkManager::set_coop_revive(bool enabled, EngineAdapter* adapter) {
                                       ? "[multiplayer] Co-op Psychic Revive: ON (teammates can rescue downed players)"
                                       : "[multiplayer] Co-op Psychic Revive: OFF (standard respawn on KO)");
     }
-    send_chat(coop_revive_ ? "Co-op Psychic Revive is now ON! Stay close to a downed teammate to rescue them."
+    send_hud_status(coop_revive_ ? "Co-op Psychic Revive is now ON! Stay close to a downed teammate to rescue them."
                            : "Co-op Psychic Revive is now OFF.");
 }
 
@@ -1353,7 +1353,7 @@ void CoopNetworkManager::set_revive_sec(int seconds, EngineAdapter* adapter) {
         adapter->set_revive_sec(revive_sec_);
         adapter->play_sound_cue("MenuPopup");
     }
-    send_chat(revive_sec_ == 0 ? std::string("Reviving a teammate is instant now.")
+    send_hud_status(revive_sec_ == 0 ? std::string("Reviving a teammate is instant now.")
                                : "Reviving a teammate takes " + std::to_string(revive_sec_) + (revive_sec_ == 1 ? " second" : " seconds") + " now.");
 }
 
@@ -1376,7 +1376,7 @@ void CoopNetworkManager::set_shared_healing(bool enabled, EngineAdapter* adapter
                                       ? "[multiplayer] Shared Co-op Healing: ON (health pickups share +1 HP with nearby teammates)"
                                       : "[multiplayer] Shared Co-op Healing: OFF");
     }
-    send_chat(shared_healing_ ? "Shared Co-op Healing is now ON!"
+    send_hud_status(shared_healing_ ? "Shared Co-op Healing is now ON!"
                               : "Shared Co-op Healing is now OFF.");
 }
 
@@ -1394,7 +1394,7 @@ void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
         scenes_sent_ = scenes_play();
         adapter->set_cutscenes_enabled(scenes_sent_);
     }
-    send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled."
+    send_hud_status(keep_cutscenes_ ? "Story Co-op cutscenes enabled."
               : scenes_play() ? "Cutscene skipping enabled, but Boss Rush still plays its scenes."
                               : "Open-World cutscene skipping enabled.");
 }
@@ -1410,7 +1410,7 @@ void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapte
                                       ? "[multiplayer] Hub Psychic Warp Portal ENABLED in Main Campgrounds."
                                       : "[multiplayer] Hub Psychic Warp Portal DISABLED.");
     }
-    send_chat(hub_warp_portal_
+    send_hud_status(hub_warp_portal_
                   ? "Host enabled the Hub Psychic Warp Portal in Main Campgrounds!"
                   : "Host disabled the Hub Psychic Warp Portal.");
 }
@@ -1447,7 +1447,7 @@ void CoopNetworkManager::set_free_roam_override(bool enabled, EngineAdapter* ada
                                       ? "[multiplayer] Co-op Free-Roam Override ON: All 48 levels & Hub Warp Portal unlocked!"
                                       : "[multiplayer] Co-op Gated Mode ON: Areas unlock through normal campaign progression.");
     }
-    send_chat(free_roam_override_
+    send_hud_status(free_roam_override_
                   ? "Host unlocked Co-op Free-Roam Override (All 48 levels & Hub Warp Portal enabled)!"
                   : "Host switched Co-op back to Gated Campaign Progression.");
 }
@@ -2089,6 +2089,7 @@ void CoopNetworkManager::stop() {
     lan_beacon_accum_ = 0.0f;
     handshake_retry_accum_ = 0.0f;
     pending_local_hud_.clear();
+    pending_local_status_.clear();
     pending_collected_records_.clear();
     last_published_boss_hud_.clear();
     last_published_hit_by_.clear();
@@ -2144,6 +2145,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         unstuck_cooldown_sec_ = std::max(0.0f, unstuck_cooldown_sec_ - dt);
     }
 
+    for (const auto& msg : pending_local_status_) adapter.show_hud_status(msg);
+    pending_local_status_.clear();
     // 1. Drain all incoming UDP datagrams and flush local queued HUD chat announcements
     if (!pending_local_hud_.empty()) {
         for (const auto& msg : pending_local_hud_) {
@@ -2190,17 +2193,21 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (!relay_enabled_) {
             // Without a server in between, this is how players can tell that nobody else is
             if (!following_host_ && !host_reconnecting_) {
-                adapter.show_hud_message(psynet_.host_verified()
-                    ? "[multiplayer] Encrypted connection to the host from your invite"
-                    : "[multiplayer] Encrypted connection. Host code " + host_code() + ", the same as /invite shows the host");
+                if (psynet_.host_verified()) {
+                    adapter.show_hud_status("[multiplayer] Encrypted connection to the host from your invite");
+                } else {
+                    adapter.show_hud_message("[multiplayer] Encrypted connection. Host code " + host_code() + ", the same as /invite shows the host");
+                }
             }
-        } else adapter.show_hud_message(psynet_.host_verified()
-            ? "[multiplayer] PsyNet 2 encrypted relay connected (host verified)"
-            : "[multiplayer] PsyNet 2 encrypted relay connected (host not verified: a full invite with # checks it)");
+        } else if (psynet_.host_verified()) {
+            adapter.show_hud_status("[multiplayer] PsyNet 2 encrypted relay connected (host verified)");
+        } else {
+            adapter.show_hud_message("[multiplayer] PsyNet 2 encrypted relay connected (host not verified: a full invite with # checks it)");
+        }
     }
     if (relay_enabled_ && ice_active_ != psynet_.using_ice()) {
         ice_active_ = !ice_active_;
-        adapter.show_hud_message(ice_active_ ? "[multiplayer] PsyNet 2 ICE connected" :
+        adapter.show_hud_status(ice_active_ ? "[multiplayer] PsyNet 2 ICE connected" :
                                                "[multiplayer] PsyNet 2 using relay fallback");
     }
     while (psynet_.poll(dgram)) {
@@ -2217,10 +2224,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         scenes_sent_ = scenes_play();
         adapter.set_cutscenes_enabled(scenes_sent_);
         if (role_ == NetworkRole::Host) {
-            adapter.show_hud_message("[multiplayer] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
+            adapter.show_hud_status("[multiplayer] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
-            if (relay_enabled_) adapter.show_hud_message("[multiplayer] Connecting to PsyNet 2 room " + relay_room_code_);
-            else adapter.show_hud_message("[multiplayer] Connecting to " + host_address_.ip + ":" + std::to_string(host_address_.port) + "...");
+            if (relay_enabled_) adapter.show_hud_status("[multiplayer] Connecting to PsyNet 2 room " + relay_room_code_);
+            else adapter.show_hud_status("[multiplayer] Connecting to " + host_address_.ip + ":" + std::to_string(host_address_.port) + "...");
         }
     }
     // Keep Client's server rules (cutscenes & unlock_all_powers) synchronized with Host's GlobalSyncTable
@@ -2240,9 +2247,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                         adapter.apply_saved_progression(saved_);
                         adapter.play_sound_cue("RankUpPsi");
                     }
-                    adapter.show_hud_message("[multiplayer] Server Rule: All 8 PSI Powers unlocked for everyone!");
+                    adapter.show_hud_status("[multiplayer] Server Rule: All 8 PSI Powers unlocked for everyone!");
                 } else {
-                    adapter.show_hud_message("[multiplayer] Server Rule: PSI Powers set to normal progression.");
+                    adapter.show_hud_status("[multiplayer] Server Rule: PSI Powers set to normal progression.");
                 }
             }
         }
@@ -2361,7 +2368,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             client_joined_host_level_ = true;
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
-            adapter.show_hud_message("[multiplayer] Joining " + host_name + " in " + host_lvl + "...");
+            adapter.show_hud_status("[multiplayer] Joining " + host_name + " in " + host_lvl + "...");
             stage_story(adapter);
             warp_and_track_level(adapter, host_lvl);
         }
@@ -2453,7 +2460,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             follow_story_sec_ = 10.0f;
             pending_arrival_target_ = 0xFF;
             pending_arrival_level_.clear();
-            adapter.show_hud_message("[multiplayer] Following " + host_name + " to " +
+            adapter.show_hud_status("[multiplayer] Following " + host_name + " to " +
                                      WorldRegistry::friendly_name(follow_to) + "...");
             stage_story(adapter);
             warp_and_track_level(adapter, follow_to);
@@ -2631,7 +2638,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 }
             }
             if (!present_mates.empty()) {
-                adapter.show_hud_message("[multiplayer] Entered " + WorldRegistry::friendly_name(current_level) +
+                adapter.show_hud_status("[multiplayer] Entered " + WorldRegistry::friendly_name(current_level) +
                                          " (with " + present_mates + ")");
             }
         }
@@ -4879,6 +4886,19 @@ void CoopNetworkManager::warp_player_to_level(std::uint8_t target_index,
     send_packet_to_peer(target_index, w.bytes());
 }
 
+void CoopNetworkManager::send_hud_status(const std::string& raw_text, EngineAdapter* local_feedback) {
+    if (!connected_ || role_ != NetworkRole::Host) return;
+    const std::string text = sanitize_printable_text(raw_text, 256);
+    if (text.empty()) return;
+    if (local_feedback) local_feedback->show_hud_message("[multiplayer] " + text);
+    else pending_local_status_.push_back("[multiplayer] " + text);
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HudStatus, local_global_index_, 0});
+    w.write_string(text);
+    w.finalize_header();
+    broadcast_from_host(w.bytes());
+}
+
 void CoopNetworkManager::send_chat(const std::string& raw_text) {
     if (!connected_ || raw_text.empty()) {
         return;
@@ -5876,9 +5896,9 @@ void CoopNetworkManager::tick_relay_room(EngineAdapter& adapter, float dt_second
             relay_unanswered_sec_ += std::max(0.0f, dt_seconds);
             if (relay_unanswered_sec_ >= kRelayAnswerSec) {
                 relay_unanswered_sec_ = -1.0f;
-                adapter.show_hud_message("[multiplayer] PsyNet at " + relay_host_name_ + ":" +
-                                         std::to_string(relay_endpoint_.port) +
-                                         " isn't answering, so nobody can join online. Check PsyNet Server in Options.");
+                adapter.show_hud_status("[multiplayer] PsyNet at " + relay_host_name_ + ":" +
+                                        std::to_string(relay_endpoint_.port) + " isn't answering");
+                adapter.show_hud_message("[multiplayer] PsyNet isn't answering, so nobody can join online. Check PsyNet Server in Options.");
             }
         }
         if (relay_heartbeat_accum_ >= (waiting_for_code() ? 2.0f : kRelayHeartbeatPeriodSec)) {
@@ -5922,7 +5942,8 @@ namespace {
 // Stands in for the game while it isn't drawing, when its scripts can't be used. Keeps the messages for later.
 class QuietAdapter final : public EngineAdapter {
 public:
-    explicit QuietAdapter(std::vector<std::string>& messages) : messages_(messages) {}
+    QuietAdapter(std::vector<std::string>& messages, std::vector<std::string>& status)
+        : messages_(messages), status_(status) {}
     bool initialize() override { return true; }
     void shutdown() override {}
     bool is_lua_ready() const override { return false; }
@@ -5934,9 +5955,11 @@ public:
     void apply_saved_progression(const SavedProgression&) override {}
     bool execute_game_lua(const std::string&) override { return false; }
     void show_hud_message(const std::string& message) override { messages_.push_back(message); }
+    void write_hud_log(const std::string& message) override { status_.push_back(message); }
 
 private:
     std::vector<std::string>& messages_;
+    std::vector<std::string>& status_;
 };
 } // namespace
 
@@ -5944,7 +5967,7 @@ void CoopNetworkManager::tick_without_game(float dt_seconds) {
     if (role_ == NetworkRole::Disconnected) return;
     const float dt = std::max(0.0f, dt_seconds);
     elapsed_sec_ += dt;
-    QuietAdapter quiet(pending_local_hud_);
+    QuietAdapter quiet(pending_local_hud_, pending_local_status_);
 
     // Players can join, and the ones already here aren't timed out. Everything else they send is
     // dropped: what has to arrive is sent again until the game draws and answers it.
@@ -6068,7 +6091,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
         if (!relay_registered_) {
             relay_registered_ = true;
-            adapter.show_hud_message("[multiplayer] PsyNet online room ready: " + parts[2] +
+            adapter.show_hud_status("[multiplayer] PsyNet online room ready: " + parts[2] +
 #ifdef __APPLE__
                                      ". Press OPT+2 to invite friends.");
 #else
@@ -6764,7 +6787,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (!was_connected) {
                 adapter.play_sound_cue("PopUpWindow");
-                adapter.show_hud_message("[multiplayer] Connected to lobby! (" + std::to_string(count) + " players)");
+                adapter.show_hud_status("[multiplayer] Connected to lobby! (" + std::to_string(count) + " players)");
             }
             break;
         }
@@ -7057,16 +7080,16 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             } else if (hdr.sender_global_index != local_global_index_) {
                 if (ev.kind == WorldEventKind::GoalActivate) {
                     adapter.play_sound_cue("GoalAppear");
-                    adapter.show_hud_message("[multiplayer] Objective: " + readable_name(ev.key));
+                    adapter.show_hud_status("[multiplayer] Objective: " + readable_name(ev.key));
                 } else if (ev.kind == WorldEventKind::GoalDeactivate) {
                     adapter.play_sound_cue("GoalScratch");
-                    adapter.show_hud_message("[multiplayer] Completed: " + readable_name(ev.key));
+                    adapter.show_hud_status("[multiplayer] Completed: " + readable_name(ev.key));
                 } else if (ev.kind == WorldEventKind::EntityMessage && ev.scope == last_local_level_) {
                     adapter.play_sound_cue("Find_PSI");
-                    adapter.show_hud_message("[multiplayer] World: " + readable_name(ev.key) + " -> " + ev.value);
+                    adapter.show_hud_status("[multiplayer] World: " + readable_name(ev.key) + " -> " + ev.value);
                 } else if (ev.kind == WorldEventKind::InventoryItem) {
                     adapter.play_sound_cue("ItemPickUp");
-                    adapter.show_hud_message("[multiplayer] Shared item: " + readable_name(ev.key));
+                    adapter.show_hud_status("[multiplayer] Shared item: " + readable_name(ev.key));
                 }
             }
             if (role_ == NetworkRole::Host) {
@@ -7159,6 +7182,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             break;
         }
 
+        case PacketType::HudStatus: {
+            // Only the host can send session status. Never relay it from a client.
+            if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
+            const std::string text = sanitize_printable_text(r.read_string(), 256);
+            if (r.ok() && !text.empty()) adapter.show_hud_status("[multiplayer] " + text);
+            return;
+        }
         case PacketType::ChatMessage: {
             const std::string raw_text = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;

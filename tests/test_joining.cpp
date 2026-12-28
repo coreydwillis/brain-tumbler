@@ -33,6 +33,9 @@ namespace {
 
 struct Game final : EngineAdapter {
     PlayerState state{};
+    std::vector<std::string> hud, logs;
+    void show_hud_message(const std::string& text) override { hud.push_back(text); }
+    void write_hud_log(const std::string& text) override { logs.push_back(text); }
     bool initialize() override { return true; }
     void shutdown() override {}
     std::string get_current_level_code() const override { return "CAMA"; }
@@ -518,6 +521,17 @@ void test_encrypted() {
     };
     for (int i = 0; i < 200 && !guest.is_connected(); ++i) run(1);
     REQUIRE(guest.is_connected() && guest.host_verified() && guest.host_code() == host.net.host_code() && host.net.host_code().size() == 19);
+    host.net.send_hud_status("Routine rule update");
+    run(20);
+    const auto has = [](const std::vector<std::string>& lines, const std::string& text) {
+        for (const auto& line : lines) if (line.find(text) != std::string::npos) return true;
+        return false;
+    };
+    REQUIRE(has(guest_game.logs, "Routine rule update") && !has(guest_game.hud, "Routine rule update"));
+    guest_game.set_show_all_messages(true);
+    host.net.send_hud_status("Expanded rule update");
+    run(20);
+    REQUIRE(has(guest_game.hud, "Expanded rule update"));
     guest.send_chat("meet at the lodge");
     host.net.send_chat("bring arrowheads");
     run(20);

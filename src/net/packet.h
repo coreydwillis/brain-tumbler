@@ -27,6 +27,7 @@ enum class PacketType : std::uint8_t {
     ChatMessage         = 0x40, // Lobby chat / command
     WarpCommand         = 0x41, // Host-initiated arena warp (e.g., Hide & Seek start)
     PlayerPing          = 0x42, // Psychic waypoint ping beacon (3D world marker + radar blip)
+    HudStatus           = 0x44, // Host -> clients: routine status, shown only when requested
     PortalAction        = 0x43, // Diablo-style droppable 3D world portal open / close request
     ModCustomPacket     = 0x50, // Lua Mod API custom RPC packet
 };
@@ -35,7 +36,7 @@ enum class PacketType : std::uint8_t {
 // layout or meaning changed, or there's a new game mode or rule the last version doesn't know.
 // Both sides check it when someone joins, and room lists show it. Each launcher has its own copy,
 // checked by a test. 1 is every version up to 2.0, which didn't check.
-inline constexpr std::uint16_t kProtocolVersion = 7;
+inline constexpr std::uint16_t kProtocolVersion = 8;
 
 // The byte in front of every packet. Leave it alone: a different one is ignored without a word, so
 // an older game would wait and time out instead of being told to update.

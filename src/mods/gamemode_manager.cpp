@@ -2822,7 +2822,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (iss >> sec && sec >= 5 && sec <= 120) {
             rules_.hide_time_sec = static_cast<float>(sec);
             hide_duration_sec_ = rules_.hide_time_sec;
-            net.send_chat("Hide & Seek hiding time set to " + std::to_string(sec) + "s.");
+            net.send_hud_status("Hide & Seek hiding time set to " + std::to_string(sec) + "s.", adapter);
         } else if (adapter) {
             adapter->show_hud_message("[multiplayer] Usage: /hidetime <5..120> (current: " +
                                       std::to_string(static_cast<int>(rules_.hide_time_sec)) + "s)");
@@ -2839,7 +2839,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (iss >> sec && sec >= 30 && sec <= 600) {
             rules_.round_time_sec = static_cast<float>(sec);
             configure_rules(rules_);
-            net.send_chat("Round length set to " + std::to_string(sec) + "s.");
+            net.send_hud_status("Round length set to " + std::to_string(sec) + "s.", adapter);
         } else if (adapter) {
             adapter->show_hud_message("[multiplayer] Usage: /roundtime <30..600> (current: " +
                                       std::to_string(static_cast<int>(rules_.round_time_sec)) + "s)");
@@ -2855,7 +2855,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         int n = 0;
         if (iss >> n && n >= 1 && n <= 3) {
             rules_.initial_seekers = n;
-            net.send_chat("Starting Seekers / Alpha Censors set to " + std::to_string(n) + ".");
+            net.send_hud_status("Starting Seekers / Alpha Censors set to " + std::to_string(n) + ".", adapter);
         } else if (adapter) {
             adapter->show_hud_message("[multiplayer] Usage: /seekers <1|2|3> (current: " +
                                       std::to_string(rules_.initial_seekers) + ")");
@@ -2876,8 +2876,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         rules_.caught_join_seekers = enable;
         net.session().global_sync_table().set("caughtJoinSeekers", enable);
-        net.send_chat(enable ? "Hide & Seek: Caught players now join the Seekers!"
-                             : "Hide & Seek: Classic mode (caught players do not become Seekers).");
+        net.send_hud_status(enable ? "Hide & Seek: Caught players now join the Seekers!"
+                             : "Hide & Seek: Classic mode (caught players do not become Seekers).", adapter);
         return true;
     }
 
@@ -2891,7 +2891,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (auto resolved = WorldRegistry::resolve_level_code(world)) {
                 rules_.seeker_start_map = *resolved;
                 net.session().global_sync_table().set("seekerStartMap", *resolved);
-                net.send_chat("Seeker Start Map set to " + WorldRegistry::short_label(*resolved) + ".");
+                net.send_hud_status("Seeker Start Map set to " + WorldRegistry::short_label(*resolved) + ".", adapter);
             } else if (adapter) {
                 adapter->show_hud_message("[multiplayer] Unknown world '" + world + "'.");
             }
@@ -3374,7 +3374,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         if (key == "reset") {
             for (int i = 0; i < kSettingCount; ++i) set_setting(net, static_cast<SettingId>(i), defs[i].standard);
-            net.send_chat("Mode settings are back to normal.");
+            net.send_hud_status("Mode settings are back to normal.", adapter);
             return true;
         }
         if (!key.empty()) {
@@ -3429,8 +3429,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         (start ? rules_.auto_start_players : rules_.round_break_sec) = off ? 0 : value;
         if (start) auto_start_held_ = false;
-        net.send_chat(start ? (off ? std::string("The host starts the round.") : "Rounds start by themselves with " + std::to_string(value) + " players.")
-                            : (off ? std::string("The host starts each round.") : std::to_string(value) + " seconds between rounds."));
+        net.send_hud_status(start ? (off ? std::string("The host starts the round.") : "Rounds start by themselves with " + std::to_string(value) + " players.")
+                            : (off ? std::string("The host starts each round.") : std::to_string(value) + " seconds between rounds."), adapter);
         return true;
     }
 
@@ -3454,7 +3454,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         g.set("matchWins", static_cast<std::int64_t>(rules_.match_wins));
         g.set("matchChampion", std::string(""));
         if (rules_.match_wins == 0) {
-            net.send_chat("Match play is off.");
+            net.send_hud_status("Match play is off.", adapter);
         } else {
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                 if (mode_player(net, i)) net.session().player_sync_table(i).set("wins", static_cast<std::int64_t>(0));
@@ -5111,7 +5111,7 @@ void GameModeManager::tick_figment_hunt(CoopNetworkManager& net, float dt_second
         add_player_int(net, rec.collector_index, "items", 1);
         add_player_int(net, rec.collector_index, "score", pts);
         const std::int64_t total_sc = read_player_int(net, rec.collector_index, "score");
-        net.send_chat(players[rec.collector_index].display_name + " +" + std::to_string(pts) +
+        net.send_hud_status(players[rec.collector_index].display_name + " +" + std::to_string(pts) +
                       " pts" + bonus_note + " (" + std::to_string(total_sc) + "/" +
                       std::to_string(hunt_score_goal_) + ")");
 
@@ -5948,7 +5948,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
         if (worth > crown_value_) {
             crown_value_ = worth;
             g.set("crownValue", crown_value_);
-            net.send_chat("The Psychic Crown is now worth " + std::to_string(crown_value_) + " pts to whoever takes it from " +
+            net.send_hud_status("The Psychic Crown is now worth " + std::to_string(crown_value_) + " pts to whoever takes it from " +
                           players[crown_holder_idx_].display_name + "!");
         }
 
@@ -6915,7 +6915,7 @@ void GameModeManager::clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter
     net.set_friendly_fire(r.friendly_fire, adapter);
     net.set_one_hit_ko(r.one_hit_ko, adapter);
     net.session().global_sync_table().set("chaosMutator", std::string(""));
-    net.send_chat("Chaos Mutators OFF - physics, scale and combat rules are back to the host's settings.");
+    net.send_hud_status("Chaos Mutators OFF - physics, scale and combat rules are back to the host's settings.", adapter);
 }
 
 void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx, int second) {
@@ -6985,7 +6985,7 @@ void GameModeManager::set_chaos_vote(CoopNetworkManager& net, bool on) {
     if (net.role() != NetworkRole::Host) return;
     chaos_vote_ = on;
     net.session().global_sync_table().set("chaosVote", on);
-    net.send_chat(on ? "Chaos vote ON: after each round, everyone picks the next round's silly rules."
+    net.send_hud_status(on ? "Chaos vote ON: after each round, everyone picks the next round's silly rules."
                      : "Chaos vote OFF.");
     if (on && round_state(net) == RoundState::Ended) open_chaos_vote(net);
 }
@@ -7110,18 +7110,18 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
     auto& g = net.session().global_sync_table();
     if (!playlist_enabled_) {
         g.set("playlistMode", std::string(""));
-        net.send_chat("Party Playlist OFF - modes will stay fixed between rounds.");
+        net.send_hud_status("Party Playlist OFF - modes will stay fixed between rounds.", adapter);
         if (adapter) adapter->play_sound_cue("MenuCancel");
         return;
     }
     const std::string tag = playlist_chaos_ ? "CHAOS" : "ON";
     g.set("playlistMode", tag);
     if (adapter) adapter->play_sound_cue("GoalAppear");
-    net.send_chat(playlist_chaos_
+    net.send_hud_status(playlist_chaos_
                       ? "PARTY PLAYLIST: CHAOS ON! Auto-rotating party modes + fresh Chaos Mutators every round! (/nextmode to skip)"
-                      : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)");
+                      : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)", adapter);
     // Leaving the story is the host's call
-    if (mode == GameMode::Coop) net.send_chat("The playlist waits while you play Co-op. Use /nextmode to start it.");
+    if (mode == GameMode::Coop) net.send_hud_status("The playlist waits while you play Co-op. Use /nextmode to start it.", adapter);
 }
 
 std::vector<std::string> GameModeManager::playlist_modes() const {
@@ -7169,7 +7169,7 @@ void GameModeManager::set_playlist_share(CoopNetworkManager& net, EngineAdapter*
     playlist_doubled_.erase(id);
     if (share <= 0) playlist_skipped_.insert(id);
     if (share >= 2) playlist_doubled_.insert(id);
-    net.send_chat("Party Playlist: " + label + (share <= 0 ? " is out." : share == 1 ? " is in." : " comes up twice as often."));
+    net.send_hud_status("Party Playlist: " + label + (share <= 0 ? " is out." : share == 1 ? " is in." : " comes up twice as often."), adapter);
 }
 
 GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
@@ -8039,7 +8039,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
             net.session().player_sync_table(i).set("hitsLeft", std::max<std::int64_t>(0, left));
             add_player_int(net, hitter, "score", 10);
             if (left <= 0) eliminated = true;
-            else net.send_chat(players[hitter].display_name + " hit " + players[i].display_name + " (" + std::to_string(left) + " left)");
+            else net.send_hud_status(players[hitter].display_name + " hit " + players[i].display_name + " (" + std::to_string(left) + " left)");
         }
         auto& damage_time = br_storm_damage_accum_[i];
         if (in_storm && !eliminated) {

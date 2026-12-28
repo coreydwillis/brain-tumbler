@@ -395,6 +395,12 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **Cobweb Duster & Held Items:** Shown on all 100 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
+## Multiplayer message visibility
+
+By default the HUD shows chat, player joins and leaves, actionable errors, and important gameplay events. Routine connection details, synchronization updates and server-rule status go to the multiplayer log. Server addresses and ports are omitted from routine on-screen messages.
+
+To show routine status on screen, turn on **Options > Show All Messages** in the brain menu. The choice is saved per player. Standalone sessions also accept `show_all_messages = 1` in `brain-tumbler.ini` or `BRAIN_TUMBLER_SHOW_ALL_MESSAGES=1` in the environment.
+
 ## Interactive In-Game Chat & Quick Menu
 - **Quick Menu (`F2` / `⌥2`):** `Left`/`Right` changes tab, `Up`/`Down` selects (hold to scroll), `Enter` picks, and `Esc` closes. The line under the tabs explains the highlighted row. See [The F2 Menu](in-game-menu.md#the-f2-menu). The mouse and a controller work too. See [Controls](in-game-menu.md#controls).
 - **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar.

@@ -205,6 +205,8 @@ public:
         return number("__psycoop_local_char_applied") == 1.0f;
     }
 
+    void write_hud_log(const std::string& message) override { log(message); }
+
     void show_hud_message(const std::string& message) override {
         log(message);
         show(without_log_tag(message));
