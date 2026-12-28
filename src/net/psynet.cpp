@@ -177,7 +177,7 @@ struct PsyNet::State {
         if (joins.size() > 4096) joins.clear();
         auto& seen = joins[ip];
         if (now-seen.since > 10s) seen = {0,now};
-        return ++seen.count <= 40;
+        return ++seen.count <= 200;
     }
 
     // Unfinished connections can't keep real players out: the oldest one makes room.
@@ -499,6 +499,10 @@ void PsyNet::accept(const Endpoint& ep) {
     if (!state || !state->peers.count(ep.ip)) return;
     if (state->direct) state->peers.at(ep.ip).accepted = true;
     else state->peers.at(ep.ip).start_ice(state->relay.ip);
+}
+
+void PsyNet::release(const Endpoint& ep) {
+    if (state && state->direct && state->peers.count(ep.ip)) state->peers.at(ep.ip).accepted = false;
 }
 
 PsyNet::Sent PsyNet::send(const Endpoint& ep, const Bytes& data, bool allow_relay) {

@@ -21,7 +21,7 @@ Every game uses the same encrypted links (`PsyNet` in `psynet.cpp`): a Noise key
 
 1. The guest sends `Q` with a random link ID, padded so the answer isn't bigger.
 2. The host answers `K` with its key and a cookie made from the guest's address and link ID. It keeps nothing yet.
-3. The guest sends `R` with the cookie and its half of the key exchange. Now the host makes the link, up to 40 times in 10 seconds for one address.
+3. The guest sends `R` with the cookie and its half of the key exchange. Now the host makes the link, up to 200 times in 10 seconds for one address.
 4. Everything after that is a `D` packet. If a new one arrives from another address, the link moves there, so a player whose Wi-Fi changes stays in the game.
 
 - The host makes a new key for each session. Its fingerprint is the host code that `/invite` shows. With one in the address (`address#CODE`), a guest refuses any other host. A guest who reconnects accepts only the host they had.

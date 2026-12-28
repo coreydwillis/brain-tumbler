@@ -40,6 +40,8 @@ public:
     void input(const std::vector<uint8_t>&, const Endpoint& from = {});
     Endpoint host_address() const;
     void accept(const Endpoint&);
+    // Direct host: this player left, so their link can make room for someone else.
+    void release(const Endpoint&);
     // Relay packets count toward the relay's limit. With allow_relay off, a packet that can't go
     // directly isn't sent, and the result is Held.
     enum class Sent { Direct, Relay, Held };

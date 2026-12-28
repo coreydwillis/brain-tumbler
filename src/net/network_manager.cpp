@@ -5166,6 +5166,9 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     np.ping_ms = 0;
     interpolators_[peer_index].reset();
     latest_states_[peer_index] = PlayerState{};
+    if (std::none_of(dropped_.begin(), dropped_.end(), [&](const DroppedPeer& d) { return d.at == peer_endpoints_[peer_index]; })) {
+        psynet_.release(peer_endpoints_[peer_index]);   // someone who was dropped is still told so through theirs
+    }
     peer_endpoints_[peer_index] = Endpoint{};
     peer_client_nonces_[peer_index] = 0;
     peer_chat_window_start_sec_[peer_index] = 0.0;
