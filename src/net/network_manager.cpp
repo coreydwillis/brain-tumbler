@@ -7080,10 +7080,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             } else if (hdr.sender_global_index != local_global_index_) {
                 if (ev.kind == WorldEventKind::GoalActivate) {
                     adapter.play_sound_cue("GoalAppear");
-                    adapter.show_hud_status("[multiplayer] Objective: " + readable_name(ev.key));
+                    adapter.show_hud_message("[multiplayer] Objective: " + readable_name(ev.key));
                 } else if (ev.kind == WorldEventKind::GoalDeactivate) {
                     adapter.play_sound_cue("GoalScratch");
-                    adapter.show_hud_status("[multiplayer] Completed: " + readable_name(ev.key));
+                    adapter.show_hud_message("[multiplayer] Completed: " + readable_name(ev.key));
                 } else if (ev.kind == WorldEventKind::EntityMessage && ev.scope == last_local_level_) {
                     adapter.play_sound_cue("Find_PSI");
                     adapter.show_hud_status("[multiplayer] World: " + readable_name(ev.key) + " -> " + ev.value);
