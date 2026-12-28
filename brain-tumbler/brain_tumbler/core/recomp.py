@@ -28,7 +28,7 @@ from .multiplayer import LAUNCHER_DIR
 from .settings import DisplaySettings, display_settings_text
 
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
-PINNED_DECOMP_COMMIT = "d02d5cd86863b81e573ca206f908dc38661de88c"
+PINNED_DECOMP_COMMIT = "d598579912870dda2ac49e54222e87c484f53509"
 # Recomp and the library it loads have to agree on this number, in src/adapter/recomp_plugin.h. A finished build
 # contains this text.
 PLUGIN_VERSION = b"RECOMP_PLUGIN_VERSION=3"
