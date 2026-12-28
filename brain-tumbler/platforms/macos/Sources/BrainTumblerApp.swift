@@ -1787,7 +1787,8 @@ struct PlayButtonPressStyle: ButtonStyle {
 
 struct ProminentPlayButton: View {
     let isEnabled: Bool
-    var title = "Play Psychonauts"
+    /// What Launch waits for while it's disabled
+    let waitingFor: String
     let action: () -> Void
     @State private var isHovered = false
 
@@ -1796,7 +1797,7 @@ struct ProminentPlayButton: View {
             HStack(spacing: 9) {
                 Image(systemName: "play.fill")
                     .font(.system(size: 14, weight: .bold))
-                Text(title)
+                Text("Launch")
                     .font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(isEnabled ? Color.white : Color.secondary)
@@ -1843,7 +1844,7 @@ struct ProminentPlayButton: View {
             }
         }
         .keyboardShortcut(.return, modifiers: .command)
-        .help(isEnabled ? "Launch Psychonauts (⌘Return)" : "Select a valid Psychonauts folder to launch")
+        .help(isEnabled ? "Launch Psychonauts (⌘Return)" : waitingFor)
     }
 }
 
@@ -1856,10 +1857,13 @@ enum Snapshot {
         return URL(fileURLWithPath: args[i + 1], isDirectory: true)
     }
 
-    static func take(into folder: URL, show: (LauncherTab?) -> Void) async {
+    /// The front page, Choose Your Game and each tab
+    static func take(into folder: URL, show: (BrainTumblerScreen, LauncherTab?) -> Void) async {
         NSApp.appearance = NSAppearance(named: CommandLine.arguments.contains("--dark") ? .darkAqua : .aqua)
-        for tab in [nil] + LauncherTab.allCases.map(Optional.some) {
-            show(tab)
+        let pages: [(String, BrainTumblerScreen, LauncherTab?)] =
+            [("home", .home, nil), ("chooseGame", .chooseGame, nil)] + LauncherTab.allCases.map { ("\($0)", .settings, $0) }
+        for (name, screen, tab) in pages {
+            show(screen, tab)
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard let content = NSApp.windows.first(where: { $0.isVisible })?.contentView else { exit(1) }
             let view = content.superview ?? content // with the title bar
@@ -1868,7 +1872,7 @@ enum Snapshot {
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try picture.representation(using: .png, properties: [:])?
-                    .write(to: folder.appendingPathComponent("macos-\(tab.map { "\($0)" } ?? "home").png"))
+                    .write(to: folder.appendingPathComponent("macos-\(name).png"))
             } catch {
                 exit(1)
             }
@@ -1903,7 +1907,7 @@ private struct SettingSearchItem: Identifiable {
         .init(title: "Keyboard & Gamepad Bindings", tab: .controls, keywords: "keyboard mouse rebind keys bindings sensitivity"),
         .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
         .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
-        .init(title: "Runtime Engine (Native / Apple Silicon)", tab: .launch, keywords: "engine recomp metal arm64 gog installer windows launch arguments folder reset"),
+        .init(title: "Game Version (Recomp or Original)", tab: .launch, keywords: "engine recomp original native rosetta intel apple silicon metal arm64 gog installer windows launch arguments folder reset"),
         .init(title: "Hosting a Multiplayer Game", tab: .hosting, keywords: "hosting multiplayer room password port rules import export json"),
         .init(title: "Levels From the PS2 Disc", tab: .cutContent, keywords: "cut content unused leftover level ps2 disc image iso"),
     ]
@@ -1925,9 +1929,14 @@ struct ContentView: View {
     @State private var customHeightText = "800"
     @State private var gameDir = ""
     @State private var validGame = false
-    @State private var engineKind: RecompEngineKind = .native
+    @State private var engineKind = RecompEngineKind.recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
     @State private var windowsGameDir = ""
-    @State private var recompReadiness = RecompBuilder.readiness(windowsGameDir: nil)
+    @State private var recompReadiness = RecompReadiness.unknown
+    /// Set once the launcher has looked for a Windows copy and checked it
+    @State private var recompChecked = false
+    @State private var isFindingWindowsCopy = false
+    /// The running build replaces one that can be played meanwhile
+    @State private var isUpdatingRecomp = false
     @State private var isBuildingRecomp = false
     @State private var recompBuildProgress = RecompBuildProgress.idle
     @State private var recompBuildLog = ""
@@ -1966,56 +1975,48 @@ struct ContentView: View {
 
     private var canLaunchSelectedEngine: Bool {
         switch engineKind {
-        case .native: return validGame
-        case .recomp: return recompReadiness.canLaunch && !isBuildingRecomp
+        case .original: return validGame
+        case .recomp: return recompReadiness.canLaunch && (!isBuildingRecomp || isUpdatingRecomp)
         }
+    }
+
+    private var launchBarTitle: String {
+        guard !canLaunchSelectedEngine else { return "Ready to play" }
+        return engineKind == .recomp ? recompStatus.title : "Choose your copy of Psychonauts"
     }
 
     /// The Windows copy's folder when multiplayer plays in Recomp. Until Recomp is built from a version that can load
     /// multiplayer, the original Mac version plays it, if there is one.
     private var recompMultiplayerDir: URL? {
         guard engineKind == .recomp, canLaunchSelectedEngine, recompReadiness.supportsLibrary else { return nil }
-        return RecompBuilder.runtimeGameDir(
-            windowsSource: URL(fileURLWithPath: windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)))
+        return recompReadiness.gameFolder
+    }
+
+    private var canPlayMultiplayer: Bool { validGame || recompMultiplayerDir != nil }
+
+    private var multiplayerSubtitle: String {
+        guard engineKind == .recomp, !canPlayMultiplayer else {
+            return "Host or join an online co-op or party game with friends"
+        }
+        return recompReadiness.canLaunch ? "Ready when Recomp is updated" : "Ready when Recomp is built"
     }
 
     /// The copy of the game that single player starts. Leftover levels go there.
     private var playingFolder: String {
-        guard engineKind == .recomp else { return gameDir }
-        return RecompBuilder.runtimeGameDir(
-            windowsSource: URL(fileURLWithPath: windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)))?.path ?? ""
-    }
-
-    private var playButtonTitle: String {
-        if engineKind == .recomp {
-            return isBuildingRecomp ? "Building…" : "Play Apple Silicon"
-        }
-        return "Play Single Player"
+        engineKind == .recomp ? recompReadiness.gameFolder?.path ?? "" : gameDir
     }
 
     private var launchBarSubtitle: String {
+        let mode = s.fullscreen ? "Fullscreen" : "Windowed"
         if engineKind == .recomp {
-            if isBuildingRecomp {
-                return "\(recompBuildProgress.stage) \(Int((recompBuildProgress.fraction * 100).rounded()))%"
+            if isBuildingRecomp || !recompReadiness.canLaunch || recompReadiness.buildOutdated || recompBuildError != nil {
+                return recompStatus.detail
             }
-            if recompReadiness.canLaunch {
-                return "Apple Silicon Recomp (Metal) · \((windowsGameDir as NSString).abbreviatingWithTildeInPath)"
-            }
-            if windowsGameDir.isEmpty {
-                return "Select your Windows Steam/GOG Psychonauts folder under Engine."
-            }
-            if !recompReadiness.hasSupportedWindowsExe {
-                return "Selected folder does not contain a supported Steam/GOG Psychonauts.exe."
-            }
-            if !recompReadiness.missingSystemTools.isEmpty {
-                return "Apple Command Line Tools are needed to build. Click Choose Game to install them."
-            }
-            return "Click Build Apple Silicon Version under Choose Game to compile locally."
+            return "Recomp · \(s.screen_width)×\(s.screen_height) · \(mode)"
         }
         guard validGame else {
-            return "Choose your Psychonauts folder or .app under Game."
+            return "Choose Psychonauts.app or the folder it's in."
         }
-        let mode = s.fullscreen ? "Fullscreen" : "Windowed"
         let profileNote = profilesFound > 0
             ? "\(profilesFound) profile\(profilesFound == 1 ? "" : "s") synced"
             : "Auto-sync ready"
@@ -2030,14 +2031,20 @@ struct ContentView: View {
             case .home:
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
-                    singleBadge: engineKind == .recomp ? "Apple Silicon Metal" : "Native macOS",
+                    singleBadge: engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp
+                        ? "Building \(recompBuildProgress.percent)%" : engineKind.title,
                     multiBadge: onlinePlayers.map(OnlinePlayers.label)
-                        ?? (engineKind == .recomp && recompMultiplayerDir == nil ? "Original Mac Version" : "Online & LAN"),
+                        ?? (engineKind == .recomp && recompMultiplayerDir == nil && validGame ? "Original Mac Version" : "Online & LAN"),
                     statusReady: canLaunchSelectedEngine,
-                    statusTitle: canLaunchSelectedEngine ? "Ready to play" : (engineKind == .recomp ? "Apple Silicon build required" : "Choose your game copy"),
+                    statusTitle: launchBarTitle,
                     statusSubtitle: launchBarSubtitle,
+                    buildProgress: engineKind == .recomp && isBuildingRecomp ? recompBuildProgress.fraction : nil,
+                    canCancelBuild: !isCancellingRecomp && recompBuildProgress.fraction > 0,
+                    onCancelBuild: { cancelRecompBuild() },
+                    statusAction: engineKind == .recomp ? homeRecompAction : nil,
+                    multiSubtitle: multiplayerSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: validGame || recompMultiplayerDir != nil,
+                    canPlayMulti: canPlayMultiplayer,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
@@ -2054,23 +2061,21 @@ struct ContentView: View {
                 )
             case .chooseGame:
                 BrainTumblerGameChooserView(
-                    engineKind: $engineKind,
-                    nativeGameDir: $gameDir,
-                    nativeValid: validGame,
+                    engineKind: engineChoice,
+                    originalGameDir: $gameDir,
+                    originalValid: validGame,
                     windowsGameDir: $windowsGameDir,
                     recompReadiness: recompReadiness,
+                    recompStatus: recompStatus,
+                    recompAction: recompAction,
                     isBuildingRecomp: isBuildingRecomp,
                     recompBuildProgress: recompBuildProgress,
                     recompBuildLog: recompBuildLog,
                     isCancellingRecomp: isCancellingRecomp,
                     hasRecompBuildCache: hasRecompBuildCache,
                     hasEarlierRecompWork: hasEarlierRecompWork,
-                    recompStatusIcon: recompStatusIcon,
-                    recompStatusColor: recompStatusColor,
-                    recompStatusText: recompStatusText,
-                    onChooseNative: { chooseGameDir() },
+                    onChooseOriginal: { chooseGameDir() },
                     onChooseWindowsOrGog: { chooseWindowsGameDir() },
-                    onBuildRecomp: { buildAppleSiliconRecomp() },
                     onCancelRecomp: { cancelRecompBuild() },
                     onClearRecompCache: { clearRecompBuildCache() },
                     onStartFreshRecomp: { startFreshRecomp(rebuild: $0) },
@@ -2085,8 +2090,8 @@ struct ContentView: View {
             load()
             if let folder = Snapshot.folder {
                 Task {
-                    await Snapshot.take(into: folder) { tab in
-                        screen = tab == nil ? .home : .settings
+                    await Snapshot.take(into: folder) { page, tab in
+                        screen = page
                         if let tab { activeTab = tab }
                     }
                 }
@@ -2119,6 +2124,12 @@ struct ContentView: View {
         .onChange(of: enhancedGraphics) { _, _ in scheduleAutoSave() }
         .onChange(of: gameplay) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
+        .onChange(of: windowsGameDir) { _, newValue in
+            guard !isLoading else { return }
+            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
+            if !isBuildingRecomp { recompBuildError = nil }
+            scheduleRecompReadinessCheck(immediate: false)
+        }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
         .onChange(of: multiplayer) { _, _ in scheduleAutoSave() }
         .alert(
@@ -2136,9 +2147,16 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             guard !isLoading else { return }
             syncProfilesNow(showFeedback: false)
+            // The installer or Apple's tools may have been downloaded meanwhile
+            findWindowsCopy()
             refreshRecompReadiness()
             refreshOnlinePlayers()
             hosting.reload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            // The next start builds again
+            RecompBuilder.isQuitting = true
+            recompBuildJob?.cancel(wait: true)
         }
         // Starts again when the wait changes
         .task(id: OnlinePlayers.refreshSeconds(onlinePlayers)) {
@@ -2177,9 +2195,9 @@ struct ContentView: View {
     private func launchFromHome(multiplayerMode: Bool, host: Bool = false) {
         guard gameState == nil else { return }
         if multiplayerMode {
-            guard validGame || recompMultiplayerDir != nil else {
+            guard canPlayMultiplayer else {
                 screen = .chooseGame
-                showToast(engineKind == .recomp ? "Build Recomp here first to play multiplayer in it."
+                showToast(engineKind == .recomp ? "Multiplayer starts once Recomp is ready."
                           : "Choose your copy of Psychonauts here first.")
                 return
             }
@@ -2471,7 +2489,7 @@ struct ContentView: View {
                     Circle()
                         .fill(canLaunchSelectedEngine ? Color.green : Color.orange)
                         .frame(width: 8, height: 8)
-                    Text(canLaunchSelectedEngine ? "Ready to Play" : (engineKind == .recomp ? "Apple Silicon Build Required" : "Game Folder Required"))
+                    Text(launchBarTitle)
                         .font(.subheadline.weight(.semibold))
                 }
                 Text(launchBarSubtitle)
@@ -2482,7 +2500,15 @@ struct ContentView: View {
 
             Spacer(minLength: 12)
 
-            ProminentPlayButton(isEnabled: canLaunchSelectedEngine, title: playButtonTitle) {
+            if engineKind == .recomp && isBuildingRecomp {
+                ProgressView(value: recompBuildProgress.fraction)
+                    .progressViewStyle(.linear)
+                    .frame(maxWidth: 220)
+                    .accessibilityLabel("Building Recomp")
+            }
+
+            // The same words for both versions, because it starts whichever is selected
+            ProminentPlayButton(isEnabled: canLaunchSelectedEngine, waitingFor: launchBarTitle) {
                 saveImmediate()
                 play()
             }
@@ -2631,24 +2657,13 @@ struct ContentView: View {
 
     @ViewBuilder
     private var launchTabSections: some View {
-        Section("Engine") {
+        Section("Game Version") {
             engineSectionContent
         }
-        .onChange(of: engineKind) { _, newValue in
-            guard !isLoading else { return }
-            UserDefaults.standard.set(newValue.rawValue, forKey: RecompBuilder.engineDefaultsKey)
-            scheduleRecompReadinessCheck(immediate: true)
-        }
-        .onChange(of: windowsGameDir) { _, newValue in
-            guard !isLoading else { return }
-            UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
-            recompBuildError = nil
-            scheduleRecompReadinessCheck(immediate: false)
-        }
 
-        Section("Game") {
+        Section("Original Mac Version") {
             HStack {
-                TextField("Psychonauts Folder or .app", text: $gameDir)
+                TextField("Psychonauts.app or Its Folder", text: $gameDir)
                 Button("Choose…") { chooseGameDir() }
             }
             TextField("Extra Launch Arguments", text: $extraArgs)
@@ -2665,53 +2680,40 @@ struct ContentView: View {
 
     @ViewBuilder
     private var engineSectionContent: some View {
-        Picker("Runtime Engine", selection: $engineKind) {
-            Text("Native macOS App").tag(RecompEngineKind.native)
-            Text("Apple Silicon Recomp (Metal)").tag(RecompEngineKind.recomp)
+        Picker("Version to Play", selection: engineChoice) {
+            Text("Recomp").tag(RecompEngineKind.recomp)
+            Text("Original Mac Version").tag(RecompEngineKind.original)
         }
         .pickerStyle(.segmented)
-        .disabled(isBuildingRecomp)
 
         if engineKind == .recomp {
             HStack {
-                TextField("Windows Steam/GOG Folder or GOG setup_psychonauts_*.exe", text: $windowsGameDir)
-                    .disabled(isBuildingRecomp)
-                Button("Choose Folder or GOG Installer…") { chooseWindowsGameDir() }
-                    .disabled(isBuildingRecomp)
+                TextField("GOG Installer or Windows Game Folder", text: $windowsGameDir)
+                Button("Choose…") { chooseWindowsGameDir() }
             }
+            .disabled(isBuildingRecomp)
 
-            HStack(spacing: 10) {
-                Image(systemName: recompStatusIcon)
-                    .foregroundStyle(recompStatusColor)
-                Text(recompStatusText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(recompReadiness.hasCachedBinary ? "Rebuild Apple Silicon" : "Build Apple Silicon Version") {
-                    buildAppleSiliconRecomp()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isBuildingRecomp || !recompReadiness.canBuild)
+            if isBuildingRecomp {
+                RecompBuildProgressRow(progress: recompBuildProgress, isCancelling: isCancellingRecomp) { cancelRecompBuild() }
+            } else {
+                RecompStatusRow(status: recompStatus, action: recompAction)
             }
 
             RecompBuildDetails(
                 isBuilding: isBuildingRecomp,
-                isCancelling: isCancellingRecomp,
-                progress: recompBuildProgress,
                 log: recompBuildLog,
                 hasBuildCache: hasRecompBuildCache,
                 hasEarlierWork: hasEarlierRecompWork,
                 canBuild: recompReadiness.canBuild,
-                onCancel: { cancelRecompBuild() },
                 onClearCache: { clearRecompBuildCache() },
                 onStartFresh: { startFreshRecomp(rebuild: $0) }
             )
 
-            Text("Cached binary: \((recompReadiness.cachedBinaryURL.path as NSString).abbreviatingWithTildeInPath)")
-                .font(.caption2)
+            Text("Recomp keeps its own saves, so a story from the original Mac version doesn't show up in it.")
+                .font(.caption)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Uses your installed macOS Psychonauts.app with Enhanced Graphics and multiplayer.")
+            Text("Starts your own Psychonauts.app, which was made for Intel Macs.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -3077,28 +3079,10 @@ struct ContentView: View {
         multiplayer = loaded.multiplayer
         let defaults = UserDefaults.standard
         let savedEngineRaw = defaults.string(forKey: RecompBuilder.engineDefaultsKey)
-        engineKind = RecompEngineKind(rawValue: savedEngineRaw ?? "") ?? .native
+        engineKind = RecompEngineKind(rawValue: savedEngineRaw ?? "")
+            ?? .recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
         windowsGameDir = defaults.string(forKey: RecompBuilder.windowsDirDefaultsKey) ?? ""
-        if windowsGameDir.isEmpty {
-            let nativeFound = validGame
-            let hasSavedEngine = (savedEngineRaw != nil)
-            DispatchQueue.global(qos: .userInitiated).async {
-                if let detected = RecompBuilder.autoDetectWindowsSource() {
-                    let isArm64 = RecompBuilder.isAppleSiliconHost()
-                    DispatchQueue.main.async {
-                        if windowsGameDir.isEmpty {
-                            windowsGameDir = detected.path
-                            defaults.set(detected.path, forKey: RecompBuilder.windowsDirDefaultsKey)
-                            if !hasSavedEngine && !nativeFound && isArm64 {
-                                engineKind = .recomp
-                                defaults.set(RecompEngineKind.recomp.rawValue, forKey: RecompBuilder.engineDefaultsKey)
-                            }
-                            refreshRecompReadiness()
-                        }
-                    }
-                }
-            }
-        }
+        findWindowsCopy()
         refreshRecompReadiness()
         profilesFound = loaded.profilesFound
         profileNames = loaded.profileNames
@@ -3251,7 +3235,8 @@ struct ContentView: View {
 
     private func chooseGameDir() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Psychonauts Folder or .app"
+        panel.title = "Choose Psychonauts"
+        panel.message = "Choose Psychonauts.app or the folder it's in."
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
@@ -3262,14 +3247,60 @@ struct ContentView: View {
 
     private func chooseWindowsGameDir() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Windows Psychonauts Folder or GOG Offline Installer"
-        panel.message = "Select your installed Windows Steam/GOG Psychonauts folder (with Psychonauts.exe) or a folder/file containing GOG offline installer setup_psychonauts_*.exe + -1.bin + -2.bin."
+        panel.title = "Choose Your Windows Copy of Psychonauts"
+        panel.message = "Choose GOG's setup_psychonauts .exe with its .bin files beside it, or the folder with Psychonauts.exe."
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
+            // Choosing a copy asks for Recomp and its build
+            UserDefaults.standard.removeObject(forKey: RecompBuilder.skippedBuildDefaultsKey)
+            recompBuildError = nil
+            engineChoice.wrappedValue = .recomp
             windowsGameDir = url.path
+            refreshRecompReadiness()
         }
+    }
+
+    /// The version picked by the player, which is remembered. The recommended one isn't, so it can change.
+    private var engineChoice: Binding<RecompEngineKind> {
+        Binding(get: { engineKind }, set: { kind in
+            engineKind = kind
+            UserDefaults.standard.set(kind.rawValue, forKey: RecompBuilder.engineDefaultsKey)
+            findWindowsCopy()
+            refreshRecompReadiness()
+        })
+    }
+
+    /// Looks for a Windows copy when Recomp is selected and there's none to use yet. macOS may ask the
+    /// player for access to Downloads, Desktop and Documents, so it doesn't look for one otherwise.
+    private func findWindowsCopy() {
+        guard Snapshot.folder == nil, engineKind == .recomp, !isFindingWindowsCopy, !isBuildingRecomp else { return }
+        let chosen = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard chosen.isEmpty || (recompChecked && !recompReadiness.canLaunch && !recompReadiness.canBuild
+                                 && recompReadiness.step != .needsTools) else { return }
+        isFindingWindowsCopy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let found = RecompBuilder.autoDetectWindowsSource()
+            DispatchQueue.main.async {
+                isFindingWindowsCopy = false
+                // Nothing replaces the player's own choice but a copy that works
+                if let found, windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines) == chosen,
+                   chosen.isEmpty || RecompBuilder.isComplete(found) {
+                    windowsGameDir = found.path
+                }
+                refreshRecompReadiness()
+            }
+        }
+    }
+
+    /// Builds Recomp without being asked, unless the player cancelled this version's build or it failed
+    private func buildRecompIfWanted() {
+        guard Snapshot.folder == nil, engineKind == .recomp, recompReadiness.wantsBuild, !isBuildingRecomp,
+              !RecompBuilder.isRunning, gameState == nil,
+              UserDefaults.standard.string(forKey: RecompBuilder.skippedBuildDefaultsKey) != RecompBuilder.pinnedDecompCommit
+        else { return }
+        buildRecomp()
     }
 
     private func refreshRecompReadiness() {
@@ -3286,6 +3317,12 @@ struct ContentView: View {
                 DispatchQueue.main.async {
                     if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines) == pathSnapshot {
                         recompReadiness = result
+                        guard !isFindingWindowsCopy else { return }
+                        let isFirstCheck = !recompChecked
+                        recompChecked = true
+                        // A copy that was moved or deleted may be somewhere else now
+                        if isFirstCheck, !pathSnapshot.isEmpty { findWindowsCopy() }
+                        buildRecompIfWanted()
                     }
                 }
             }
@@ -3298,74 +3335,78 @@ struct ContentView: View {
         }
     }
 
-    private var recompStatusIcon: String {
-        if isBuildingRecomp { return "gearshape.2.fill" }
-        if recompBuildError != nil { return "xmark.octagon.fill" }
-        if recompReadiness.canLaunch { return recompReadiness.buildOutdated ? "arrow.triangle.2.circlepath" : "checkmark.circle.fill" }
-        if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "info.circle.fill" }
-        if case .none = recompReadiness.sourceKind { return "xmark.octagon.fill" }
-        if case .gogMissingParts = recompReadiness.sourceKind { return "exclamationmark.triangle.fill" }
-        if case .installedFolder = recompReadiness.sourceKind, !recompReadiness.hasSupportedWindowsExe { return "xmark.octagon.fill" }
-        if !recompReadiness.missingSystemTools.isEmpty { return "exclamationmark.triangle.fill" }
-        return "hammer.fill"
-    }
-
-    private var recompStatusColor: Color {
-        if isBuildingRecomp { return .accentColor }
-        if recompBuildError != nil { return .red }
-        if recompReadiness.canLaunch { return recompReadiness.buildOutdated ? .orange : .green }
-        if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .accentColor }
-        if case .none = recompReadiness.sourceKind { return .red }
-        if case .gogMissingParts = recompReadiness.sourceKind { return .orange }
-        if case .installedFolder = recompReadiness.sourceKind, !recompReadiness.hasSupportedWindowsExe { return .red }
-        if !recompReadiness.missingSystemTools.isEmpty { return .orange }
-        return .accentColor
-    }
-
-    private var recompStatusText: String {
+    private var recompStatus: RecompStatus {
+        let step = recompReadiness.step
         if isBuildingRecomp {
-            return "Setting up build tools, unpacking, and compiling native arm64 Apple Silicon app (1 to 2 minutes)..."
+            return RecompStatus(
+                icon: "hammer.fill", color: .accentColor,
+                title: isUpdatingRecomp ? "Updating Recomp" : "Building Recomp",
+                detail: (isCancellingRecomp ? "Cancelling…" : "\(recompBuildProgress.stage) \(recompBuildProgress.percent)%")
+                    + (isUpdatingRecomp ? " You can play the one you have meanwhile." : ""))
         }
-        if let err = recompBuildError {
-            return err
+        if !recompChecked && !recompReadiness.canLaunch {
+            return RecompStatus(
+                icon: "magnifyingglass", color: .accentColor, title: "Looking for Psychonauts",
+                detail: "Checking Downloads and the usual game folders for a Windows copy.")
         }
-        if recompReadiness.canLaunch && recompReadiness.buildOutdated {
-            return "An engine update is available. Rebuild to get it, or keep playing this build."
+        if let error = recompBuildError {
+            return RecompStatus(
+                icon: "exclamationmark.triangle.fill", color: .orange,
+                title: recompReadiness.canLaunch ? "Recomp wasn't updated" : "Recomp wasn't built",
+                detail: error + (recompReadiness.canLaunch ? " You can still play the one you have." : ""))
         }
-        if recompReadiness.canLaunch {
-            return "Apple Silicon Metal build is ready to play (standalone native engine; multiplayer hooks in progress)."
-        }
-        if windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Download your GOG offline installer into Downloads (auto-detected) or pick your Windows Steam/GOG Psychonauts folder."
-        }
-        switch recompReadiness.sourceKind {
-        case .none:
-            return "No supported Psychonauts.exe or GOG setup_psychonauts_*.exe found at the selected path."
-        case .gogMissingParts(let exe):
-            return "Found \(exe.lastPathComponent), but missing sibling -1.bin and/or -2.bin parts in the same folder."
-        case .installedFolder:
-            if !recompReadiness.hasSupportedWindowsExe {
-                return "No supported Steam/GOG Psychonauts.exe found in the selected folder."
-            }
-            if !recompReadiness.missingSystemTools.isEmpty {
-                return "Apple Command Line Tools are needed (missing \(recompReadiness.missingSystemTools.joined(separator: ", ")))."
-            }
-            return "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile automatically."
-        case .gogOfflineInstaller(let exe):
-            if !recompReadiness.missingSystemTools.isEmpty {
-                return "Apple Command Line Tools are needed (missing \(recompReadiness.missingSystemTools.joined(separator: ", ")))."
-            }
-            return "GOG offline installer detected (\(exe.lastPathComponent)). Click Build Apple Silicon Version to unpack and build automatically."
+        switch step {
+        case .ready: return RecompStatus(icon: "checkmark.circle.fill", color: .green, title: step.title, detail: step.detail)
+        case .updateAvailable, .readyToBuild:
+            return RecompStatus(icon: "hammer.fill", color: .accentColor, title: step.title, detail: step.detail)
+        case .needsCopy, .needsTools:
+            return RecompStatus(icon: "arrow.down.circle.fill", color: .accentColor, title: step.title, detail: step.detail)
+        case .notFound, .wrongVersion, .missingParts:
+            return RecompStatus(icon: "exclamationmark.triangle.fill", color: .orange, title: step.title, detail: step.detail)
         }
     }
 
-    private func buildAppleSiliconRecomp() {
+    /// The button beside the status, for what the launcher can't do by itself
+    private var recompAction: HomeAction? {
+        guard !isBuildingRecomp, recompChecked else { return nil }
+        if recompReadiness.canBuild {
+            let title = recompBuildError != nil ? "Try Again" : recompReadiness.canLaunch ? "Rebuild" : "Build Recomp"
+            return HomeAction(title: title) { buildRecomp() }
+        }
+        guard recompReadiness.step == .needsTools else { return nil }
+        return HomeAction(title: "Install Tools") {
+            do {
+                try RecompBuilder.installSystemTools()
+            } catch {
+                showToast("Apple's installer didn't open: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// The same on the front page, where a finished build needs no button and a missing copy leads to its setup
+    private var homeRecompAction: HomeAction? {
+        guard recompChecked, !isBuildingRecomp, recompReadiness.step != .ready else { return nil }
+        return recompAction ?? HomeAction(title: "Set Up Recomp") { screen = .chooseGame }
+    }
+
+    /// Without a chosen copy, there can still be the game that an earlier build unpacked
+    private func windowsSource(at path: String) -> URL {
+        path.isEmpty ? RecompBuilder.extractedGameDataURL() : URL(fileURLWithPath: path)
+    }
+
+    private func buildRecomp() {
         let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isBuildingRecomp else { return }
+        guard !isBuildingRecomp else { return }
+        guard !RecompBuilder.isRunning else {
+            showToast("Recomp is already being built in another window.")
+            return
+        }
+        RecompBuilder.isRunning = true
         isBuildingRecomp = true
+        isUpdatingRecomp = recompReadiness.canLaunch
         recompBuildError = nil
-        recompBuildLog = "Starting native Apple Silicon recompilation...\n"
-        let dirURL = URL(fileURLWithPath: trimmed)
+        recompBuildLog = ""
+        let dirURL = windowsSource(at: trimmed)
         recompBuildProgress = .starting
         let job = RecompBuildJob()
         recompBuildJob = job
@@ -3388,21 +3429,25 @@ struct ContentView: View {
             },
             onFinish: { err in
                 DispatchQueue.main.async {
+                    RecompBuilder.isRunning = false
                     isBuildingRecomp = false
+                    isUpdatingRecomp = false
                     isCancellingRecomp = false
                     recompBuildJob = nil
                     checkEarlierRecompWork()
-                    recompBuildError = job.isCancelled ? nil : err
                     if err == nil {
-                        recompBuildProgress = RecompBuildProgress(fraction: 1.0, stage: "Apple Silicon build complete!")
+                        UserDefaults.standard.removeObject(forKey: RecompBuilder.skippedBuildDefaultsKey)
+                    } else if !RecompBuilder.isQuitting {
+                        UserDefaults.standard.set(RecompBuilder.pinnedDecompCommit, forKey: RecompBuilder.skippedBuildDefaultsKey)
                     }
+                    recompBuildError = job.isCancelled ? nil : err
                     refreshRecompReadiness()
                     if job.isCancelled {
                         showToast("Build cancelled.")
-                    } else if let err {
-                        showToast("Apple Silicon build failed: \(err)")
+                    } else if err != nil {
+                        showToast("Recomp wasn't built. Choose Game has the build log.")
                     } else {
-                        showToast("Apple Silicon build finished! Ready to play.")
+                        showToast("Recomp is ready to play.")
                     }
                 }
             }
@@ -3432,10 +3477,12 @@ struct ContentView: View {
     }
 
     private func startFreshRecomp(rebuild: Bool) {
-        guard !isBuildingRecomp else { return }
+        guard !isBuildingRecomp, !RecompBuilder.isRunning else { return }
         let path = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
         // Deleting takes a while, so it shows as the first part of the build
+        RecompBuilder.isRunning = true
         isBuildingRecomp = true
+        isUpdatingRecomp = false
         isCancellingRecomp = false
         recompBuildJob = nil
         recompBuildError = nil
@@ -3446,13 +3493,18 @@ struct ContentView: View {
                 try RecompBuilder.deleteEarlierWork(source: path.isEmpty ? nil : URL(fileURLWithPath: path))
             }
             DispatchQueue.main.async {
+                RecompBuilder.isRunning = false
                 isBuildingRecomp = false
+                if !rebuild {
+                    // Deleting the build asks for none, so the launcher doesn't start one by itself
+                    UserDefaults.standard.set(RecompBuilder.pinnedDecompCommit, forKey: RecompBuilder.skippedBuildDefaultsKey)
+                }
                 checkEarlierRecompWork()
                 refreshRecompReadiness()
                 if case .failure(let error) = result {
                     recompBuildError = "Couldn't delete the earlier build files: \(error.localizedDescription)"
                 } else if rebuild {
-                    buildAppleSiliconRecomp()
+                    buildRecomp()
                 } else {
                     showToast("Earlier build files deleted.")
                 }
@@ -3505,10 +3557,6 @@ struct ContentView: View {
     private func play(cutLevel: String = "") -> Bool {
         if engineKind == .recomp {
             let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                showToast("Choose your Windows Steam/GOG Psychonauts folder first.")
-                return false
-            }
             do {
                 let b: (Bool) -> String = { $0 ? "true" : "false" }
                 let iniContent = [
@@ -3545,14 +3593,14 @@ struct ContentView: View {
                 envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
 
                 let pid = try RecompBuilder.launch(
-                    windowsSource: URL(fileURLWithPath: trimmed),
+                    windowsSource: windowsSource(at: trimmed),
                     displaySettingsINI: iniContent,
                     environmentOverrides: envOverrides,
                     extraArgs: MacLauncherCore.splitShellArgs(extraArgs),
                     needsLibrary: !cutLevel.isEmpty
                 )
-                showToast(recompReadiness.supportsLibrary ? "Launching Apple Silicon Psychonauts…"
-                    : "Launching this older build without your gameplay options and fixes. Rebuild it to get them.")
+                showToast(recompReadiness.supportsLibrary ? "Launching Psychonauts…"
+                    : "Launching this older build without your gameplay options and fixes. Rebuild Recomp to get them.")
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: pid) {
                         running.activate(options: [.activateIgnoringOtherApps])

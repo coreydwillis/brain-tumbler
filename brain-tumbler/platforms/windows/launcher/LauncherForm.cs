@@ -352,7 +352,7 @@ namespace BrainTumbler
             statusLabel.MaximumSize = new Size(560, 0);
             bottom.Controls.Add(statusLabel);
 
-            btnPlay = Theme.Button("Play Psychonauts", true, Theme.GlyphPlay).Fit(170);
+            btnPlay = Theme.Button("Launch", true, Theme.GlyphPlay).Fit(170);
             btnPlay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnPlay.Location = new Point(W - M - btnPlay.Width, 16);
             btnPlay.Click += (o, e) => LaunchGame();

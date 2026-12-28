@@ -15,7 +15,7 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 - **Nothing is saved** while you play a leftover level, so your story stays as it was. If you use **Journal > Save**, the menu shows the new save until you're back in the main menu, but your old one is still there. Settings you change in the game may not stay.
 - **To leave, quit from the pause menu.** You're then in the normal main menu: saving is on again, and New Game, Continue and Load work as usual. Loading a save from inside a leftover level also takes you to the main menu first. To play a level again, start it from Brain Tumbler.
 - **Don't use Journal > Save on Windows in versions 2.1.1 to 2.1.3.** It erases the slot you pick (#283).
-- They work in single player, with the original game or [Recomp](../brain-tumbler/README.md#recomp-preview-for-apple-silicon-and-linux). Multiplayer doesn't have them. For Recomp, add them with Recomp chosen in **Settings > Launch**: it plays from a different game folder. A Recomp build from before this was added has to be built again once.
+- They work in single player, with the original game or [Recomp](../brain-tumbler/README.md#recomp-preview-for-mac-and-linux). Multiplayer doesn't have them. For Recomp, add them with Recomp chosen in **Settings > Launch**: it plays from a different game folder. A Recomp build from before this was added has to be built again once.
 - Your gameplay options and cheats work in them.
 
 | Level | What's there |

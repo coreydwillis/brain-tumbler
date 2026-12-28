@@ -1,16 +1,72 @@
 import SwiftUI
 
-/// What a Recomp build is doing: its progress with Cancel, its log, and ways to delete
-/// earlier work. Shown on the Launch tab and in Choose Your Game.
+/// How far a Recomp build is, with Cancel
+struct RecompBuildProgressRow: View {
+    let progress: RecompBuildProgress
+    let isCancelling: Bool
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(isCancelling ? "Cancelling…" : progress.stage)
+                    .font(.callout.weight(.medium))
+                Spacer()
+                Text("\(progress.percent)%")
+                    .font(.callout.weight(.semibold).monospacedDigit())
+                // Start Fresh deletes files at 0%, which can't be stopped partway
+                Button("Cancel", action: onCancel)
+                    .disabled(isCancelling || progress.fraction == 0)
+            }
+            ProgressView(value: min(max(progress.fraction, 0.0), 1.0), total: 1.0)
+                .progressViewStyle(.linear)
+        }
+    }
+}
+
+/// What to do next with Recomp, and the button for it
+struct RecompStatusRow: View {
+    let status: RecompStatus
+    let action: HomeAction?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: status.icon)
+                .font(.title3)
+                .foregroundStyle(status.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(status.title)
+                    .font(.callout.weight(.semibold))
+                Text(status.detail)
+                    .font(.callout)
+                    .opacity(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            if let action {
+                Button(action.title, action: action.perform)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier(action.title)
+            }
+        }
+    }
+}
+
+struct RecompStatus {
+    let icon: String
+    let color: Color
+    let title: String
+    let detail: String
+}
+
+/// The log of a Recomp build, and ways to delete earlier work. Shown on the Launch tab and in
+/// Choose Your Game.
 struct RecompBuildDetails: View {
     let isBuilding: Bool
-    let isCancelling: Bool
-    let progress: RecompBuildProgress
     let log: String
     let hasBuildCache: Bool
     let hasEarlierWork: Bool
     let canBuild: Bool
-    let onCancel: () -> Void
     let onClearCache: () -> Void
     /// Deletes everything earlier builds made, then builds again if true
     let onStartFresh: (Bool) -> Void
@@ -18,23 +74,6 @@ struct RecompBuildDetails: View {
     @State private var askStartFresh = false
 
     var body: some View {
-        if isBuilding {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(isCancelling ? "Cancelling…" : progress.stage)
-                        .font(.callout.weight(.medium))
-                    Spacer()
-                    Text("\(Int((progress.fraction * 100).rounded()))%")
-                        .font(.callout.weight(.semibold).monospacedDigit())
-                    // Start Fresh deletes files at 0%, which can't be stopped partway
-                    Button("Cancel", action: onCancel)
-                        .disabled(isCancelling || progress.fraction == 0)
-                }
-                ProgressView(value: min(max(progress.fraction, 0.0), 1.0), total: 1.0)
-                    .progressViewStyle(.linear)
-            }
-        }
-
         if !log.isEmpty {
             DisclosureGroup("Build Log", isExpanded: $showLog) {
                 ScrollView {

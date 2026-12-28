@@ -281,20 +281,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # Prepare Launch page early so engine & game groups attach cleanly
         launch_page = Adw.PreferencesPage()
 
-        # ---- Engine group (Native Linux vs Linux Recomp) ----
+        # ---- Game version (the original Linux version or Recomp) ----
         engine_group = Adw.PreferencesGroup(
-            title="Engine",
+            title="Game Version",
             description=(
-                "This Flatpak runs the native Linux build." if not _can_offer_recomp() else
-                "Run the native Linux build or compile the local Linux Recomp (Vulkan) from a Windows Steam/GOG copy or GOG offline installer."
+                "This Flatpak runs the original Linux version." if not _can_offer_recomp() else
+                "Play the original Linux version, or Recomp, which is built on this computer from your own Windows copy."
             ),
         )
         self.engine_row = _make_combo_row(
-            "Runtime Engine",
-            ["Native Linux", "Linux Recomp (Vulkan)"] if _can_offer_recomp() else ["Native Linux"],
+            "Version to Play",
+            ["Original Linux Version", "Recomp"] if _can_offer_recomp() else ["Original Linux Version"],
             subtitle=(
-                "Linux Recomp has to be built on your computer, and this Flatpak has no compiler. To use it, install the .deb or Arch package."
-                if not _can_offer_recomp() else "Switch between the store's Linux build and the local static recompilation."
+                "Recomp has to be built on your computer, and this Flatpak has no compiler. To use it, install the .deb or Arch package."
+                if not _can_offer_recomp() else "Each version keeps its own saves."
             ),
         )
         self.engine_row.set_selected(1 if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP else 0)
@@ -310,8 +310,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_source_row.add_suffix(self.recomp_browse_btn)
         engine_group.add(self.recomp_source_row)
 
-        self.recomp_status_row = Adw.ActionRow(title="Linux Recomp Status", subtitle="")
-        self.recomp_build_btn = Gtk.Button(label="Build Linux Recomp", valign=Gtk.Align.CENTER)
+        self.recomp_status_row = Adw.ActionRow(title="Recomp Status", subtitle="")
+        self.recomp_build_btn = Gtk.Button(label="Build Recomp", valign=Gtk.Align.CENTER)
         self.recomp_build_btn.add_css_class("suggested-action")
         self.recomp_build_btn.connect("clicked", lambda *_: self._build_recomp())
         self.recomp_status_row.add_suffix(self.recomp_build_btn)
@@ -1111,7 +1111,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         words.append(self.status_detail)
         bar.append(words)
         self.play_content = Adw.ButtonContent(
-            icon_name="media-playback-start-symbolic", label="Play Psychonauts"
+            icon_name="media-playback-start-symbolic", label="Launch"
         )
         self.play_btn = Gtk.Button(
             child=self.play_content, valign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"]
@@ -1369,25 +1369,25 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if mode == recomp.EngineMode.RECOMP:
             r = self._recomp_readiness
             if self._recomp_building:
-                self.home_status_title.set_label("Building Linux Recomp")
+                self.home_status_title.set_label("Building Recomp")
             elif r.can_launch:
                 self.home_status_title.set_label("Ready to play")
-                self.home_status_sub.set_label(f"Linux Recomp (Vulkan) ready · {self.cfg.get('recomp_source', '')}")
+                self.home_status_sub.set_label(f"Recomp · {self.cfg.get('recomp_source', '')}")
             else:
-                self.home_status_title.set_label("Linux Recomp setup needed")
+                self.home_status_title.set_label("Recomp isn't set up yet")
                 self.home_status_sub.set_label("Open Change Game Copy to select a Windows folder or GOG offline installer and build.")
             return
         gdir = self.cfg.get("game_dir", "")
         if is_valid_game_dir(gdir):
             self.home_status_title.set_label("Ready to play")
             self.home_status_sub.set_label(
-                f"Native Linux copy ready · {self.settings.screen_width} x {self.settings.screen_height}"
+                f"Original Linux Version · {self.settings.screen_width} x {self.settings.screen_height}"
             )
         else:
             self.home_status_title.set_label("Choose your game copy")
             self.home_status_sub.set_label(
                 "Select your Psychonauts folder under Change Game Copy." if not _can_offer_recomp()
-                else "Select your Psychonauts folder or switch to Linux Recomp under Change Game Copy."
+                else "Select your Psychonauts folder or switch to Recomp under Change Game Copy."
             )
 
     def _play_from_home(self, multiplayer_mode: bool, host: bool = False) -> None:
@@ -1402,7 +1402,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if not in_recomp and not is_valid_game_dir(gdir):
                 self._show_settings(5)
                 self.toast_overlay.add_toast(Adw.Toast.new(
-                    "Build Linux Recomp here first to play multiplayer in it." if mode == recomp.EngineMode.RECOMP
+                    "Build Recomp here first to play multiplayer in it." if mode == recomp.EngineMode.RECOMP
                     else "Choose your Psychonauts folder here first."
                 ))
                 return
@@ -1540,7 +1540,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.recomp_copy_btn.set_visible(needs_install)
         self.recomp_build_btn.set_visible(not self._recomp_building and not needs_install)
         if self._recomp_building:
-            self.recomp_status_row.set_subtitle("Building native Linux Recomp (Vulkan) executable...")
+            self.recomp_status_row.set_subtitle("Building Recomp. This takes a few minutes.")
             self.recomp_build_btn.set_sensitive(False)
         elif r.can_launch and needs_install:
             self.recomp_status_row.set_subtitle(
@@ -1550,9 +1550,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         elif r.can_launch:
             self.recomp_status_row.set_subtitle(
                 "An engine update is available. Rebuild to get it, or keep playing this build."
-                if r.build_outdated else "Linux Recomp (Vulkan) build is ready to play."
+                if r.build_outdated else "Recomp is built and up to date."
             )
-            self.recomp_build_btn.set_label("Rebuild Linux Recomp")
+            self.recomp_build_btn.set_label("Rebuild Recomp")
             self.recomp_build_btn.set_sensitive(r.can_build)
         elif r.source_kind == recomp.SourceKind.NONE:
             self.recomp_status_row.set_subtitle("Choose Psychonauts.exe in a Windows Steam or GOG copy, or GOG's setup_psychonauts_*.exe.")
@@ -1568,12 +1568,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
             self.recomp_build_btn.set_sensitive(False)
         elif r.source_kind == recomp.SourceKind.GOG_OFFLINE_INSTALLER:
-            self.recomp_status_row.set_subtitle("GOG offline installer detected. Click Build Linux Recomp to extract via innoextract and compile.")
-            self.recomp_build_btn.set_label("Build Linux Recomp")
+            self.recomp_status_row.set_subtitle("Found the GOG installer. Click Build Recomp to unpack it and build.")
+            self.recomp_build_btn.set_label("Build Recomp")
             self.recomp_build_btn.set_sensitive(True)
         elif r.has_supported_windows_exe:
-            self.recomp_status_row.set_subtitle("Windows Psychonauts.exe verified. Click Build Linux Recomp to compile locally.")
-            self.recomp_build_btn.set_label("Build Linux Recomp")
+            self.recomp_status_row.set_subtitle("Found your Windows copy. Click Build Recomp to build it.")
+            self.recomp_build_btn.set_label("Build Recomp")
             self.recomp_build_btn.set_sensitive(True)
         else:
             self.recomp_status_row.set_subtitle("No supported Steam/GOG Psychonauts.exe found in the selected folder.")
@@ -1609,7 +1609,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         log = self.recomp_log_view.get_buffer()
         log.set_text("")
         self.recomp_progress_bar.set_fraction(0.02)
-        self.recomp_progress_bar.set_text("Starting Linux Recomp build… (2%)")
+        self.recomp_progress_bar.set_text("Starting Recomp build… (2%)")
         self._refresh_recomp_ui()
         self._refresh_home_status()
 
@@ -1655,7 +1655,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self._refresh_recomp_ui()
             self._refresh_home_status()
             if ok:
-                text = "Earlier build files deleted." if fresh == "delete" else "Linux Recomp build finished!"
+                text = "Earlier build files deleted." if fresh == "delete" else "Recomp build finished!"
             else:
                 text = msg if job.cancelled else f"Build failed: {msg}"
             self.toast_overlay.add_toast(Adw.Toast.new(text))
@@ -2477,8 +2477,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     extra_args=shlex.split((self.cfg.get("extra_args") or "").strip()),
                 )
                 self.toast_overlay.add_toast(Adw.Toast.new(
-                    "Launching Linux Recomp (Vulkan)…" if recomp.supports_library()
-                    else "Launching this older build without your gameplay options and fixes. Rebuild Linux Recomp to get them."
+                    "Launching Recomp…" if recomp.supports_library()
+                    else "Launching this older build without your gameplay options and fixes. Rebuild Recomp to get them."
                 ))
                 return proc
             except Exception as exc:
