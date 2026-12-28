@@ -25,6 +25,8 @@ The side door leads to ActionLand, one of the PS2 levels. It opens once you've [
 
 Some of the museum is hidden: three displays, and ways into Gravity Cube, Combat Test and Early Nightmares. They're [up on the beams](#secrets-on-the-beams). The ways in open with the same disc image, and Sheegor takes you back from those levels too.
 
+**To go back from anywhere in one of these levels,** hold Backspace for a second, or press in both sticks on a controller for a second. On a Mac keyboard, Backspace is the Delete key. A message says so when you arrive. You come back at the side door, as with Sheegor.
+
 **Nothing is saved** in the museum, so your story stays as it was. When you quit to the main menu, saving comes back on and you can continue your story. If you came in by the door, it also comes back on when you load one of your own saves from the journal. Your gameplay options and cheats work in it. It's for single player, with the original game or Recomp. Multiplayer doesn't have it.
 
 ## How It Works
@@ -57,7 +59,7 @@ After changing `museum.lua`, run `python3 brain-tumbler/scripts/embed_tweaks.py`
 
 The places aren't in the list, because nobody has measured the beams. `PsyMuseumFindBeams` looks for them in the player's own game during the first seconds, with the game's own collision check. A beam is a thin, level surface at least 300 units up, with air under it, room for Raz on top, a roof over it, and no wall between it and the stands. The secrets go on beams of one height, at least 300 units apart. If fewer places are found, the last secrets in the list are left out. If any were hidden, the Versions stand says to look up.
 
-In another level, Sheegor stands on the floor nearest to where Raz lands.
+In another level, Sheegor stands on the floor nearest to where Raz lands. The [key](cut-content.md#leaving-a-level) that leaves the level calls `PsyMuseumReturn`, as Sheegor does.
 
 Talks and secrets state confirmed facts plainly. Leave out anything that isn't confirmed, and add its source here:
 

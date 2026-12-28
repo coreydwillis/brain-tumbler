@@ -866,12 +866,28 @@ function PsyLauncherVisit(name, there)
   end
 end
 
+-- Backspace, or both sticks pressed in, held for a second. The library sets PsyLauncherKey for one tick.
+-- Says so when the level has started, and then calls leave() for it. It works anywhere in the level.
+function PsyLauncherWayOut(place, leave)
+  PsyLauncherWayTicks = (PsyLauncherWayTicks or 0) + 1
+  if PsyLauncherWayTicks == 3 and PrintMessage then
+    -- 0 lets this go on while the message is up
+    PrintMessage("Hold Backspace, or press in both sticks, to go back to " .. place, 0, 8)
+  end
+  if PsyLauncherKey then
+    PsyLauncherKey = nil
+    leave()
+  end
+end
+
 -- "cut_level_actionland" starts a leftover level, which cut-levels made from the player's own disc.
 function PsyLauncherCutLevel()
   local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
   if name and PsyLauncherSavesBlocked and Global.levelScript then
     name = strupper(name)
     -- The game only gives the first four letters of a level's name.
-    PsyLauncherVisit(name, strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4))
+    if PsyLauncherVisit(name, strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4)) then
+      PsyLauncherWayOut("the main menu", ReturnToStartMenu)
+    end
   end
 end

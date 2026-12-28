@@ -448,6 +448,7 @@ function PsyMuseumLevel(level, doors)
     PsyMuseumCheckDoor()
   else
     PsyMuseumAddReturn(level)
+    PsyLauncherWayOut("the museum", PsyMuseumReturn)
   end
 end
 
@@ -622,7 +623,7 @@ function PsyMuseumDoorTick()
     end
     PsyMuseumLast = level
     PsyMuseumBuilt, PsyMuseumTicks, PsyMuseumHidden, PsyMuseumBeams = nil, nil, nil, nil
-    PsyMuseumArrived, PsyMuseumLastY = nil, nil
+    PsyMuseumArrived, PsyMuseumLastY, PsyLauncherWayTicks = nil, nil, nil
   end
   if PsyMuseumEntering then
     PsyMuseumBlockSaves = 1

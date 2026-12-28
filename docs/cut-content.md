@@ -13,7 +13,7 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 **Remove** takes the levels out again. The disc image is only read, and none of the game's own files are changed.
 
 - **Nothing is saved** while you play a leftover level, so your story stays as it was. If you use **Journal > Save**, the menu shows the new save until you're back in the main menu, but your old one is still there. Settings you change in the game may not stay.
-- **To leave, quit from the pause menu.** You're then in the normal main menu: saving is on again, and New Game, Continue and Load work as usual. Loading a save from inside a leftover level also takes you to the main menu first. To play a level again, start it from Brain Tumbler.
+- **To leave, quit from the pause menu,** or hold Backspace (Delete on a Mac) or both sticks for a second. You're then in the normal main menu: saving is on again, and New Game, Continue and Load work as usual. Loading a save from inside a leftover level also takes you to the main menu first. To play a level again, start it from Brain Tumbler.
 - **Don't use Journal > Save on Windows in versions 2.1.1 to 2.1.3.** It erases the slot you pick (#283).
 - They work in single player, with the original game or [Recomp](../brain-tumbler/README.md#recomp-preview-for-apple-silicon-and-linux). Multiplayer doesn't have them. For Recomp, add them with Recomp chosen in **Settings > Launch**: it plays from a different game folder. A Recomp build from before this was added has to be built again once.
 - Your gameplay options and cheats work in them.
@@ -73,6 +73,8 @@ The library remembers that the player has been in the level (`PsyLauncherReached
 2. The library takes the level out of its list and lets the game save again.
 
 Saving comes back on only in the start menu, because the game never saves there, and it reads every slot from the disk again when it opens. So a slot can't show a save that was never written. Any other level that the player ends up in leads to the start menu first.
+
+While saving is off, the library looks at Backspace and the controller's stick buttons in every frame. `psytweaks_held` in `psytweaks.h` counts the second and sets `PsyLauncherKey` for one tick of the script. `PsyLauncherWayOut` then goes to the start menu, or back to the museum from a level that was entered there. It also shows the message about the key, with the game's own `PrintMessage`. Multiplayer uses both sticks for its quick menu, but it doesn't have these levels.
 
 ## The Disc
 
