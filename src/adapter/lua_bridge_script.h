@@ -6412,6 +6412,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             __psycoop_puppet_downed[id] = nil
             __psycoop_puppet_rescue[id] = nil
             __psycoop_puppet_dying[id] = nil
+            __psycoop_puppet_down_time[id] = nil   -- someone else may get this place
         end
         if __psycoop_puppet_ghost then __psycoop_puppet_ghost[id] = nil end
         local puppet = __psycoop_puppets[id]
@@ -9618,9 +9619,11 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
 
     -- This player was hurt. Whoever they were rescuing has to hear that.
     function __psycoop_rescuer_hurt()
+        __psycoop_just_hurt = 10
         local k, r = next(__psycoop_puppet_rescue, nil)
         while k ~= nil do
             if r.by == __psycoop_local_slot then
+                __psycoop_just_hurt = 0
                 __psycoop_tell_revive("HURT")
                 return
             end
@@ -9639,6 +9642,8 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
             __psycoop_puppet_down_time[slot] = __psycoop_puppet_down_time[slot] or 0
             __psycoop_puppet_dying[slot] = nil
             __psycoop_puppet_rescue[slot] = {by = by, step = step or 0, ttl = 150}
+            -- Hurt just before this player heard that they're the rescuer
+            if by and by == __psycoop_local_slot and (__psycoop_just_hurt or 0) > 0 then __psycoop_rescuer_hurt() end
         elseif action == "HURT" then
             if __psycoop_rescue_by == slot then __psycoop_rescue_by = nil end
         elseif action == "BLEED" then
@@ -9760,6 +9765,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
             k, t = next(__psycoop_puppet_dying, k)
         end
         __psycoop_count_down_time()
+        __psycoop_just_hurt = __psycoop_countdown(__psycoop_just_hurt)
         if not Global or not Global.player or not GetPosition or not floor then return end
         local lx, ly, lz = GetPosition(Global.player)
         if not lx then return end

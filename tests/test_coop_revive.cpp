@@ -181,6 +181,12 @@ int main() {
         c.x = 5000 b:hurt(50) wait(1.5) c:hurt(1) a.x = -60
         assert(near(until_up(b, 8), 1.5))
     )");
+    run("being hit before hearing that the rescue started", R"(
+        delay = 0.2
+        local a, b = party(2, 100)
+        b:hurt(50) wait(0.1) a:hurt(1)
+        assert(near(until_up(b, 8), 3.35, 0.15))
+    )");
     run("two players side by side can lose", R"(
         local a, b = party(2, 100)
         b:hurt(50) wait(1) a:hurt(50)
