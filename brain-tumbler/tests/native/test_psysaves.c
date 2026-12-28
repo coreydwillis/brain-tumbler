@@ -40,7 +40,7 @@ int main(void) {
     CHECK(remove(slot) != 0 && unlink(slot) != 0 && rename("other", slot) != 0);
     CHECK(holds(slot, "story") && !holds(empty, "level") && holds("other", "new"));
 
-    psysaves_allow();
+    psysaves_switch(0);
     CHECK(put(slot, "story 2") && holds(slot, "story 2") && put(empty, "new game") && holds(empty, "new game"));
     CHECK(rename("other", slot) == 0 && remove(empty) == 0 && holds(slot, "new"));
 

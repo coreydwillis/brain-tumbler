@@ -188,6 +188,8 @@ void load(const RecompHost* host, bool multiplayer) {
     }
     if (!multiplayer) {
         psytweaks_configure(take("PSY_TWEAKS"));
+        // Recomp asks keeps_saves() each time, so there's nothing to switch. This lets the start menu have a museum door.
+        g_psy_saves_switch = [](int) {};
         if (psytweaks_cut_level()) {
             g_psy_saves_blocked = 1;
             g_psy_level_changed = [](const char* what, int) { g_host->log((std::string("[options] ") + what).c_str()); };

@@ -315,6 +315,43 @@ void test_player_voice_in_scenes() {
     )");
 }
 
+// The others on the menu's brain do the same moves as players in a game, without a sound
+void test_quiet_on_the_brain() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_update_puppet");
+    const auto end = lua.find("function __psycoop_despawn_puppet", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos);
+    run(R"(
+        local sounds = 0
+        function __psycoop_play_random_sfx() sounds = sounds + 1 end
+        __psycoop_play_action_sfx, __psycoop_play_sfx = __psycoop_play_random_sfx, __psycoop_play_random_sfx
+        local function is(word) return function(a) return a == word and 1 or 0 end end
+        __psycoop_is_hurt_anim, __psycoop_is_combat_or_psi_anim, __psycoop_is_jump_anim = is("hurt"), is("punch"), is("jump")
+        __psycoop_is_land_anim, __psycoop_is_doublejump_anim = is("land"), is("twice")
+        function __psycoop_ground_lift() return 0 end
+        local moves = 0
+        function __psycoop_sync_actor_fx() moves = moves + 1 end
+        function GetPosition() return 0, 0, 0 end
+        Global = {player = {}}
+        for _, of in ipairs({"anims", "visual_scale", "seeker", "sfx_cd", "raz_rig", "was_jumping", "last_act_seq", "djump_seq",
+                             "last_x", "last_y", "last_z", "names"}) do _G["__psycoop_puppet_" .. of] = {} end
+        __psycoop_puppets = {{}}
+        __psycoop_puppet_sfx_jump, __psycoop_puppet_sfx_djump, __psycoop_puppet_sfx_attack = {"j"}, {"d"}, {"a"}
+        __psycoop_puppet_sfx_hurt, __psycoop_puppet_sfx_land = {"h"}, {"l"}
+        )" + lua.substr(begin, end - begin) + R"(
+        local function heard(level)
+            __psycoop_level, sounds, moves = level, 0, 0
+            for _, anim in ipairs({"jump", "land", "punch", "hurt", "twice"}) do
+                for i = 1, 20 do __psycoop_update_puppet(1, 100, 0, 0, 0, 0, 0, anim, 0) end
+            end
+            assert(moves == 100)
+            return sounds
+        end
+        assert(heard("CAMA") >= 5)
+        assert(heard("STMU") == 0)
+    )");
+}
+
 void test_sizes() {
     for (const auto& c : CharacterRegistry::builtins()) {
         PSY_CHECK(c.visual_scale > 0.1f && c.visual_scale <= 6.0f);
@@ -334,6 +371,7 @@ int main() {
     test_who_hid_the_player();
     test_quiet_in_scenes();
     test_player_voice_in_scenes();
+    test_quiet_on_the_brain();
     test_sizes();
     std::cout << "test_character_fit: ok\n";
 }

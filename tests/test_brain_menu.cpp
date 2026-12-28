@@ -1026,6 +1026,39 @@ void test_save_slots() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].coop_save_slot == "none");
     }
+    { // going back to an earlier save, which keeps the one that's there
+        save("slot2", "CAKC", 5, now - 2 * 86400);
+        PSY_CHECK(CoopSaveStore::keep_copy(dir, "slot2"));
+        save("slot2", "MMI1", 18, now - 5 * 60);
+        Player p(cfg);
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items.size() == 6 && p.list.items[4] == "Earlier Saves");
+        while (p.list.selected_index != 4) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "EARLIER SAVES" && p.list.items.size() == 2 && p.list.items[0] == "Slot 2: Kids' Cabins, Rank 5" &&
+                  p.list.shortcuts[0] == "2 DAYS AGO");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "CHOOSE A SAVE SLOT" && p.list.selected_index == 4);
+        p.press(&OverlayKeySnapshot::enter);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.subtitle.find("Go back to this in Slot 2?") == 0 && p.list.title == "EARLIER SAVES");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "CHOOSE A SAVE SLOT" && p.list.selected_index == 1 && p.list.items[1] == "Slot 2: Kids' Cabins, Rank 5");
+        PSY_CHECK(p.started.empty() && CoopSaveStore::copies(dir, "slot2")[0].story.psi_rank == 18);
+        // Picking a slot that can't be read shows its newest copy
+        std::ofstream(CoopSaveStore::slot_path(dir, "slot2"), std::ios::trunc) << "broken";
+        Player q(cfg);
+        q.open_door(kHostDoor);
+        q.press(&OverlayKeySnapshot::enter);
+        while (q.list.selected_index != 1) q.press(&OverlayKeySnapshot::down);
+        q.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(q.list.title == "EARLIER SAVES" && q.list.selected_index == 0 && q.list.items[0].find(", Rank 18") != std::string::npos &&
+                  q.list.subtitle.find("Slot 2 can't be read.") == 0);
+        for (int i = 0; i < 2; ++i) q.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(q.list.items[1].find(", Rank 18") != std::string::npos);
+        for (const auto& copy : CoopSaveStore::copies(dir, "slot2")) std::filesystem::remove(copy.file);
+    }
     // Advanced sets the slot without starting, and doesn't repeat it in Rules
     Player p(cfg);
     p.open_advanced();
@@ -1617,6 +1650,54 @@ void test_players_in_the_menu() {
     b.frame();
     wait_for([&] { return a.game.crowd.empty(); });
     std::remove(file.c_str());
+}
+
+// Eight others fit on the brain, whatever the server sends
+void test_full_brain() {
+    UdpTransport server;
+    PSY_CHECK(server.bind(0));
+    MenuPlayers players;
+    std::string answer = "PSYRELAY1|MENU";
+    const auto fill = [&](int first, int count) {
+        answer = "PSYRELAY1|MENU";
+        for (int i = first; i < first + count; ++i) {
+            const std::string n = std::to_string(100 + i);
+            // As long as the server lets them be
+            answer += "|1234567" + n + "|" + std::string(29, 'N') + n + "|lili," + n + ",0,0,0,0,0," + std::string(70, 'a');
+        }
+    };
+    Player me(base_config(27958));
+    MenuCrowd crowd;
+    const auto settle = [&] {
+        for (int i = 0; i < 40; ++i) {
+            players.tick(0.1f, "127.0.0.1", server.local_port(), "Raz", "");
+            ReceivedDatagram d;
+            while (server.poll_receive(d)) PSY_CHECK(server.send_to(d.from, {answer.begin(), answer.end()}));
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        crowd.show(players.people(), 0.1f, me.game);
+    };
+    const auto here = [&](int i) {
+        return std::any_of(me.game.crowd_names.begin(), me.game.crowd_names.end(), [&](const auto& one) {
+            return one.second == std::string(29, 'N') + std::to_string(100 + i);
+        });
+    };
+    me.game.crowd.clear();
+    fill(0, 6); // a server up to 2.6
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 6);
+    fill(0, 8);
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 8 && me.game.crowd.begin()->first == 1 && me.game.crowd.rbegin()->first == 8);
+    for (int i = 0; i < 8; ++i) PSY_CHECK(here(i));
+    fill(2, 8); // two leave as two arrive
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 8 && me.game.crowd.rbegin()->first == 8 && !here(0) && !here(1) && here(8) && here(9));
+    fill(2, 12); // more than were asked for
+    settle();
+    PSY_CHECK(me.game.crowd.size() == 8 && !here(10));
+    crowd.clear(me.game);
+    PSY_CHECK(me.game.crowd.empty());
 }
 
 void test_join_browser() {
@@ -2378,6 +2459,7 @@ int main() {
     test_ui_scale();
     test_menu_state();
     test_players_in_the_menu();
+    test_full_brain();
     test_join_browser();
     test_room_label();
     test_online_filter();
