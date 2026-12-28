@@ -332,6 +332,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     # Keep them active on test targets only, without leaking into production targets.
     set(BRAIN_TUMBLER_TEST_TARGETS
         test_log_names
+        test_coop_revive
         test_sync_table
         test_net_protocol
         test_loopback_session
