@@ -38,6 +38,11 @@ libs=
 ${CC:-cc} -std=gnu11 -Wall -Wextra -Isrc tests/test_recomp_library.c -o "$scratch/test" $libs
 for mode in menu client; do
     mkdir -p "$scratch/$mode/home" "$scratch/$mode/saves"
-    BRAIN_TUMBLER_MODE=$mode HOME="$scratch/$mode/home" "$scratch/test" "$library" "$scratch/$mode/saves"
+    BRAIN_TUMBLER_MULTIPLAYER=1 BRAIN_TUMBLER_MODE=$mode HOME="$scratch/$mode/home" "$scratch/test" "$library" "$scratch/$mode/saves"
+done
+for tweaks in fix_known_bugs cut_level_cmbt,fix_known_bugs; do
+    PSY_GFX_LOD=ultra PSY_GFX_DRAW_DIST=2.00 PSY_GFX_FOG=far PSY_GFX_FOV=95 PSY_GFX_SHADOW_DIST=5.0 PSY_GFX_HUD_SCALE=0.50 \
+        PSY_GFX_HUD_ASPECT=1 PSY_GFX_NO_BLOOM=1 PSY_GFX_NO_MOTION_BLUR=1 PSY_GFX_NO_DISTORTION=1 PSY_CAM_NO_AUTO_LEVEL=1 \
+        PSY_TWEAKS=$tweaks "$scratch/test" "$library" "$scratch"
 done
 echo "Built $library"

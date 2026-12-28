@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define RECOMP_PLUGIN_VERSION 2
+#define RECOMP_PLUGIN_VERSION 3
 
 /* A corner of a triangle, in pixels of the game's picture. */
 typedef struct { float x, y; uint8_t red, green, blue, alpha; } RecompCorner;
@@ -24,7 +24,16 @@ typedef struct { uint16_t buttons; uint8_t left_trigger, right_trigger; int16_t 
 /* Decisions the translated code asks about. All are off until the plugin turns them on. */
 enum {
     RECOMP_MENU_KEEPS_WORLD_RUNNING = 1,    /* the pause menu and journal don't stop the game */
-    RECOMP_NO_AWAY_BOX = 2                  /* no "your game was automatically paused" box */
+    RECOMP_NO_AWAY_BOX = 2,                 /* no "your game was automatically paused" box */
+    RECOMP_KEEP_CAMERA_PITCH = 4            /* the camera stays as high as the player put it while Raz moves */
+};
+
+/* Functions of the game that before() is asked about. */
+enum {
+    RECOMP_PREPARE_SPRITES = 0x0047D010,        /* ESpriteManager::PreprocessAll, before the HUD and menus are drawn */
+    RECOMP_DRAW_GLOW = 0x00511E40,              /* GameApp::renderGlareToScreen */
+    RECOMP_DRAW_PSYCHEDELIC = 0x0050F930,       /* GameApp::renderPsychedelicToScreen */
+    RECOMP_DRAW_DISTORTION = 0x00517420         /* GameApp::ApplyDistortionToScreen */
 };
 
 typedef struct {
@@ -46,6 +55,10 @@ typedef struct {
     void (*draw)(const RecompCorner *corners, uint32_t count);
     int (*focused)(void);
     void (*keys)(uint8_t down[256]);        /* by DirectInput scan code, before the filter below */
+
+    /* call() and call_number() for a method of the object at that address. Only during frame(1). */
+    uint32_t (*call_method)(uint32_t address, uint32_t object, int count, const uint32_t *arguments);
+    double (*call_method_number)(uint32_t address, uint32_t object, int count, const uint32_t *arguments);
 } RecompHost;
 
 /* All are called on the game's threads. Only one of those runs at a time, and they take turns inside call() and
@@ -70,6 +83,10 @@ typedef struct {
     void (*keyboard)(uint8_t down[256]);                                    /* 0x80 is down */
     uint32_t (*mouse)(void *events, uint32_t size, uint32_t count);         /* DIDEVICEOBJECTDATA; returns how many stay */
     void (*gamepad)(uint32_t index, int connected, uint32_t *packet, RecompGamepad *pad);
+
+    /* The game is about to run one of the functions listed above, as a method of `object`. With 1, it's left out.
+     * This may change the game's memory, but not call the game. */
+    int (*before)(uint32_t function, uint32_t object);
 } RecompPlugin;
 
 /* NULL if the plugin can't work with this host. */

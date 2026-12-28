@@ -15,25 +15,12 @@
 #include <cstring>
 
 #include "../../../src/core/frame_stack.h"
+#include "../shared/psyscene.h"
 #include "../shared/psytweaks.h"
 #include "psysaves_win.h"
 
 /* Marker inspected by Brain Tumbler before installing/removing d3d9.dll */
 extern "C" __declspec(dllexport) const char PSYGRAPHICS_PROXY_SIGNATURE[] = "PSYGRAPHICS_D3D9_PROXY_V1";
-
-enum LodMode {
-    LOD_DEFAULT = 0,
-    LOD_EXTENDED = 1,
-    LOD_ULTRA = 2,
-    LOD_MAX = 3,
-};
-
-enum FogMode {
-    FOG_DEFAULT = 0,
-    FOG_FAR = 1,
-    FOG_MINIMAL = 2,
-    FOG_OFF = 3,
-};
 
 static HMODULE g_real_d3d9 = nullptr;
 static bool    g_cfg_loaded = false;
@@ -41,19 +28,15 @@ static bool    g_logged_present = false;
 static bool    g_logged_engine = false;
 static int     g_present_count = 0;
 
-static int   g_lod_mode = LOD_DEFAULT;
-static float g_draw_dist_scale = 1.0f;
-static int   g_fog_mode = FOG_DEFAULT;
 static int   g_af_level = 0;
 static int   g_msaa_samples = 0;
 static float g_mip_bias = 0.0f;
-static int   g_fov_override = 0;
 static int   g_blur_quality = 1;
 static int   g_shadow_res = 1;
 static int   g_alpha_to_cov = 0;
 static int   g_trilinear = 0;
 static int   g_no_bloom = 0;
-static int   g_no_motion_blur = 0;
+static int   g_no_bloom_patched = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_cam_no_auto_level_patched = 0;
 
@@ -90,19 +73,6 @@ static fn_GameApp_GetCurrentCamera g_fn_get_current_camera = nullptr;
 static fn_GameApp_GetCameraChannel g_fn_get_camera_channel = nullptr;
 static fn_ECamera_GetFieldOfView   g_fn_get_fov = nullptr;
 static fn_ECamera_SetFieldOfView   g_fn_set_fov = nullptr;
-
-/* Per-scene / per-manager tracking so multipliers never compound frame-over-frame */
-static void *g_last_farz_scene = nullptr;
-static float g_last_applied_farz = 0.0f;
-static void *g_last_fog_scene = nullptr;
-static float g_last_fog_near = 0.0f;
-static float g_last_fog_far = 0.0f;
-static void *g_last_cull_scene = nullptr;
-static float g_last_cull_max = 0.0f;
-static float g_last_cull_min = 0.0f;
-static void *g_last_freeze_mgr = nullptr;
-static float g_last_thaw_sq = 0.0f;
-static float g_last_freeze_sq = 0.0f;
 
 typedef IDirect3D9 *(WINAPI *fn_Direct3DCreate9)(UINT);
 typedef HRESULT (WINAPI *fn_Direct3DCreate9Ex)(UINT, IDirect3D9Ex **);
@@ -160,20 +130,8 @@ static void write_diag_log(const char *msg, bool truncate) {
 
 static void apply_kv(const char *key, const char *val) {
     if (!key || !val || !*val) return;
-    if (_stricmp(key, "PSY_GFX_LOD") == 0) {
-        if (_stricmp(val, "max") == 0) g_lod_mode = LOD_MAX;
-        else if (_stricmp(val, "ultra") == 0) g_lod_mode = LOD_ULTRA;
-        else if (_stricmp(val, "extended") == 0) g_lod_mode = LOD_EXTENDED;
-        else g_lod_mode = LOD_DEFAULT;
-    } else if (_stricmp(key, "PSY_GFX_DRAW_DIST") == 0) {
-        float f = (float)atof(val);
-        if (f >= 1.0f && f <= 4.0f) g_draw_dist_scale = f;
-        else if (f == 0.0f) g_draw_dist_scale = 1.0f;
-    } else if (_stricmp(key, "PSY_GFX_FOG") == 0) {
-        if (_stricmp(val, "off") == 0) g_fog_mode = FOG_OFF;
-        else if (_stricmp(val, "minimal") == 0) g_fog_mode = FOG_MINIMAL;
-        else if (_stricmp(val, "far") == 0) g_fog_mode = FOG_FAR;
-        else g_fog_mode = FOG_DEFAULT;
+    if (psyscene_set(key, val)) {
+        /* The camera and the scene */
     } else if (_stricmp(key, "PSY_GFX_AF") == 0) {
         int n = atoi(val);
         if (n == 0 || n == 2 || n == 4 || n == 8 || n == 16) g_af_level = n;
@@ -183,9 +141,6 @@ static void apply_kv(const char *key, const char *val) {
     } else if (_stricmp(key, "PSY_GFX_MIP_BIAS") == 0) {
         float f = (float)atof(val);
         if (f >= -2.0f && f <= 1.0f) g_mip_bias = f;
-    } else if (_stricmp(key, "PSY_GFX_FOV") == 0) {
-        int n = atoi(val);
-        if (n == 0 || (n >= 75 && n <= 120)) g_fov_override = n;
     } else if (_stricmp(key, "PSY_GFX_BLUR_QUALITY") == 0) {
         int n = atoi(val);
         if (n == 0) g_blur_quality = 1;
@@ -200,8 +155,6 @@ static void apply_kv(const char *key, const char *val) {
         g_trilinear = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_GFX_NO_BLOOM") == 0) {
         g_no_bloom = (atoi(val) != 0) ? 1 : 0;
-    } else if (_stricmp(key, "PSY_GFX_NO_MOTION_BLUR") == 0) {
-        g_no_motion_blur = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_CAM_NO_AUTO_LEVEL") == 0) {
         g_cam_no_auto_level = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_TWEAKS") == 0) {
@@ -272,9 +225,9 @@ static void load_config_once() {
     _snprintf_s(
         msg, sizeof(msg), _TRUNCATE,
         "[psygraphics-win] loaded lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d cam_no_autolevel=%d tweaks=%s\n",
-        g_lod_mode, g_draw_dist_scale, g_fog_mode, g_af_level, g_msaa_samples, g_mip_bias,
-        g_fov_override, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
-        g_no_bloom, g_no_motion_blur, g_cam_no_auto_level,
+        g_psy_scene.lod, g_psy_scene.draw_distance, g_psy_scene.fog, g_af_level, g_msaa_samples, g_mip_bias,
+        g_psy_scene.fov, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
+        g_no_bloom, g_psy_scene.no_motion_blur, g_cam_no_auto_level,
         psytweaks_enabled() ? g_psy_tweaks : "off"
     );
     write_diag_log(msg, true);
@@ -548,6 +501,34 @@ static void resolve_engine_once() {
         }
     }
 
+    /* 6. Leave out GameApp::renderGlareToScreen, which adds the glow to the picture (PSY_GFX_NO_BLOOM) */
+    if (g_no_bloom) {
+        static const int pat[] = {
+            0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x89, 0x4D, 0xF8,           /* its start; [ebp-8] = this */
+            0x68, -1, -1, -1, -1, 0x68, -1, -1, -1, -1, 0x8D, 0x4D, 0xFF, 0xE8, -1, -1, -1, -1, /* a timer */
+            0x8B, 0x45, 0xF8, 0x0F, 0xB6, 0x48, 0x7A, 0x85, 0xC9, 0x74, 0x1F, /* if (this->...7a) */
+            0x51, 0xD9, 0xE8, 0xD9, 0x1C, 0x24, 0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x01, /* ClearRenderTarget(1, 0, 0, 1.0f) */
+        };
+        static const uint8_t leave[] = {0xC2, 0x08, 0x00}; /* ret 8 */
+        const size_t n = sizeof(pat) / sizeof(pat[0]);
+        uint8_t *found = nullptr;
+        int matches = 0;
+        for (size_t i = 0; i + n <= text_size && matches < 2; i++) {
+            size_t k = 0;
+            while (k < n && (pat[k] < 0 || text_base[i + k] == (uint8_t)pat[k])) k++;
+            if (k == n) {
+                found = (uint8_t *)(text_base + i);
+                matches++;
+            }
+        }
+        DWORD old_prot = 0;
+        if (matches == 1 && VirtualProtect(found, sizeof(leave), PAGE_EXECUTE_READWRITE, &old_prot)) {
+            memcpy(found, leave, sizeof(leave));
+            VirtualProtect(found, sizeof(leave), old_prot, &old_prot);
+            g_no_bloom_patched = 1;
+        }
+    }
+
     g_engine_resolved = (g_game_app_ptr != nullptr && g_off_scene_mgr != 0);
 }
 
@@ -557,164 +538,27 @@ static void apply_engine_enhancements() {
     void *app = *g_game_app_ptr;
     if (!is_valid_ptr(app)) return;
 
-    /* 1. Mesh LOD / Object Detail Distance via CameraChannel->m_fLODBias (+0x14) */
-    if (g_lod_mode != LOD_DEFAULT && g_fn_get_camera_channel) {
-        void *ch = g_fn_get_camera_channel(app, 0);
-        if (is_valid_ptr(ch)) {
-            float bias = (g_lod_mode == LOD_MAX) ? -100000.0f
-                       : (g_lod_mode == LOD_ULTRA) ? -5000.0f
-                       : -2000.0f;
-            *(float *)((char *)ch + 0x14) = bias;
-        }
-    }
+    PsyGame game = {};
+    game.app = (uint32_t)(uintptr_t)app;
+    game.scene_manager = (uint32_t)g_off_scene_mgr;
+    game.freeze_manager = (uint32_t)g_off_freeze_mgr;
+    if (g_fn_get_camera_channel) game.camera_channel = [](uint32_t a) { return (uint32_t)(uintptr_t)g_fn_get_camera_channel((void *)(uintptr_t)a, 0); };
+    if (g_fn_get_current_camera) game.camera = [](uint32_t a) { return (uint32_t)(uintptr_t)g_fn_get_current_camera((void *)(uintptr_t)a); };
+    if (g_fn_get_fov) game.fov = [](uint32_t camera) { return g_fn_get_fov((void *)(uintptr_t)camera); };
+    if (g_fn_set_fov) game.set_fov = [](uint32_t camera, float degrees) { g_fn_set_fov((void *)(uintptr_t)camera, degrees, 0.0f, 0.0f, 0.0f); };
+    if (!psyscene_apply(&game) || g_logged_engine) return;
 
-    /* 2. Gameplay Camera FOV (ECamera::GetFieldOfView / SetFieldOfView) */
-    void *cam = g_fn_get_current_camera ? g_fn_get_current_camera(app) : nullptr;
-    if (is_valid_ptr(cam) && g_fov_override >= 75 && g_fov_override <= 120 &&
-        g_fn_get_fov && g_fn_set_fov) {
-        float cur_fov = g_fn_get_fov(cam);
-        if (fabsf(cur_fov - 104.0f) < 1.5f) {
-            g_fn_set_fov(cam, (float)g_fov_override, 0.0f, 0.0f, 0.0f);
-            *((uint8_t *)((char *)cam + 0x530)) |= 1u;
-        }
-    }
-
-    /* 3. EFreezeManager prop/grass freeze & thaw distances */
-    float dist_factor = g_draw_dist_scale;
-    if (g_lod_mode == LOD_MAX && dist_factor < 4.0f) dist_factor = 4.0f;
-    else if (g_lod_mode == LOD_ULTRA && dist_factor < 3.0f) dist_factor = 3.0f;
-    else if (g_lod_mode == LOD_EXTENDED && dist_factor < 2.0f) dist_factor = 2.0f;
-
-    if (dist_factor > 1.01f && g_off_freeze_mgr != 0) {
-        void *freeze_mgr = *(void **)((char *)app + g_off_freeze_mgr);
-        if (is_valid_ptr(freeze_mgr)) {
-            float *thaw_sq   = (float *)((char *)freeze_mgr + 0x44);
-            float *freeze_sq = (float *)((char *)freeze_mgr + 0x48);
-            float cur_thaw   = *thaw_sq;
-            float cur_freeze = *freeze_sq;
-            if (cur_thaw > 1.0f && cur_freeze > 1.0f && cur_freeze < 1.0e11f) {
-                if (freeze_mgr != g_last_freeze_mgr ||
-                    fabsf(cur_thaw - g_last_thaw_sq) > 10.0f ||
-                    fabsf(cur_freeze - g_last_freeze_sq) > 10.0f) {
-                    float mult_sq = dist_factor * dist_factor;
-                    float new_thaw   = cur_thaw * mult_sq;
-                    float new_freeze = cur_freeze * mult_sq;
-                    if (new_thaw > 1.0e11f) new_thaw = 1.0e11f;
-                    if (new_freeze > 1.0e11f) new_freeze = 1.0e11f;
-                    *thaw_sq   = new_thaw;
-                    *freeze_sq = new_freeze;
-                    g_last_freeze_mgr = freeze_mgr;
-                    g_last_thaw_sq    = new_thaw;
-                    g_last_freeze_sq  = new_freeze;
-                }
-            }
-        }
-    }
-
-    /* 4. EScene Far Clip Plane, Detail Culling, Shader LOD, Fog, and Post-FX */
-    void *mgr = *(void **)((char *)app + g_off_scene_mgr);
-    void *scene = is_valid_ptr(mgr) ? *(void **)mgr : nullptr;
-    if (is_valid_ptr(scene)) {
-        /* Far Clip Plane: EScene + 0x0c */
-        if (g_draw_dist_scale > 1.01f) {
-            float *farz = (float *)((char *)scene + 0x0c);
-            float cur_farz = *farz;
-            if (cur_farz > 10.0f && cur_farz < 900000.0f) {
-                if (scene != g_last_farz_scene || fabsf(cur_farz - g_last_applied_farz) > 1.0f) {
-                    float target = cur_farz * g_draw_dist_scale;
-                    if (target > 1000000.0f) target = 1000000.0f;
-                    *farz = target;
-                    g_last_farz_scene = scene;
-                    g_last_applied_farz = target;
-                }
-            }
-        }
-
-        /* Disable Shader LOD on Ultra / Maximum */
-        if (g_lod_mode == LOD_ULTRA || g_lod_mode == LOD_MAX) {
-            *((uint8_t *)((char *)scene + 0x15c)) = 0;
-        }
-
-        /* Detail Culling (grass / small-object stipple fade-out): EScene +0x50 max, +0x54 min */
-        if (dist_factor > 1.01f || g_lod_mode != LOD_DEFAULT) {
-            float *cull_max = (float *)((char *)scene + 0x50);
-            float *cull_min = (float *)((char *)scene + 0x54);
-            float cur_max = *cull_max;
-            float cur_min = *cull_min;
-            if (cur_max > 0.002f && cur_max <= 1.0f) {
-                if (scene != g_last_cull_scene ||
-                    fabsf(cur_max - g_last_cull_max) > 0.0005f ||
-                    fabsf(cur_min - g_last_cull_min) > 0.0005f) {
-                    float new_max, new_min;
-                    if (g_lod_mode == LOD_MAX) {
-                        new_max = 0.001f;
-                        new_min = 0.0f;
-                    } else {
-                        new_max = cur_max / dist_factor;
-                        new_min = cur_min / dist_factor;
-                        if (new_max < 0.001f) new_max = 0.001f;
-                        if (new_min >= new_max) new_min = new_max * 0.5f;
-                    }
-                    *cull_max = new_max;
-                    *cull_min = new_min;
-                    g_last_cull_scene = scene;
-                    g_last_cull_max   = new_max;
-                    g_last_cull_min   = new_min;
-                }
-            }
-        }
-
-        /* Distance Fog: EScene +0x1c enable, +0x2c near, +0x30 far */
-        if (g_fog_mode != FOG_DEFAULT) {
-            uint8_t *fog_enable = (uint8_t *)((char *)scene + 0x1c);
-            float   *fog_near   = (float *)((char *)scene + 0x2c);
-            float   *fog_far    = (float *)((char *)scene + 0x30);
-            if (g_fog_mode == FOG_OFF) {
-                *fog_enable = 0;
-            } else if (*fog_enable) {
-                float mult = (g_fog_mode == FOG_MINIMAL) ? 4.0f : 2.0f;
-                float cur_near = *fog_near;
-                float cur_far  = *fog_far;
-                if (cur_far > cur_near && cur_far > 10.0f && cur_far < 500000.0f) {
-                    if (scene != g_last_fog_scene ||
-                        fabsf(cur_far - g_last_fog_far) > 1.0f ||
-                        fabsf(cur_near - g_last_fog_near) > 1.0f) {
-                        float new_near = cur_near * mult;
-                        float new_far  = cur_far * mult;
-                        if (new_far > 1000000.0f) new_far = 1000000.0f;
-                        if (new_near > new_far * 0.8f) new_near = new_far * 0.8f;
-                        *fog_near = new_near;
-                        *fog_far  = new_far;
-                        g_last_fog_scene = scene;
-                        g_last_fog_near  = new_near;
-                        g_last_fog_far   = new_far;
-                    }
-                }
-            }
-        }
-
-        /* Optional Bloom / Motion Blur toggles */
-        if (g_no_bloom) {
-            *((int *)((char *)scene + 0xd0)) = 0;
-        }
-        if (g_no_motion_blur) {
-            *((uint8_t *)((char *)scene + 0xec)) = 0;
-        }
-
-        if (!g_logged_engine) {
-            g_logged_engine = true;
-            char msg[512];
-            _snprintf_s(
-                msg, sizeof(msg), _TRUNCATE,
-                "[psygraphics-win] engine active: gGameApp=%p sceneMgr=0x%x freezeMgr=0x%x cam=%p farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f) camPatch=%d lua=%d\n",
-                (void *)g_game_app_ptr, (unsigned)g_off_scene_mgr, (unsigned)g_off_freeze_mgr,
-                cam, g_last_applied_farz, g_last_cull_max, g_last_cull_min,
-                g_last_thaw_sq, g_last_freeze_sq, g_cam_no_auto_level_patched,
-                g_lua.dostring ? 1 : 0
-            );
-            write_diag_log(msg, false);
-        }
-    }
+    g_logged_engine = true;
+    char msg[512];
+    _snprintf_s(
+        msg, sizeof(msg), _TRUNCATE,
+        "[psygraphics-win] engine active: gGameApp=%p sceneMgr=0x%x freezeMgr=0x%x farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f) camPatch=%d bloomPatch=%d lua=%d\n",
+        (void *)g_game_app_ptr, (unsigned)g_off_scene_mgr, (unsigned)g_off_freeze_mgr,
+        g_psy_scene.far_z, g_psy_scene.cull_max, g_psy_scene.cull_min,
+        g_psy_scene.thaw, g_psy_scene.freeze, g_cam_no_auto_level_patched, g_no_bloom_patched,
+        g_lua.dostring ? 1 : 0
+    );
+    write_diag_log(msg, false);
 }
 
 /* Runs the tweaks about once a second. The loading screen presents from another thread while a
@@ -855,31 +699,31 @@ static HRESULT STDMETHODCALLTYPE hook_SetTransform(
 ) {
     /* Only fall back to D3D9 projection matrix scaling if engine-level camera/scene patching is unavailable */
     if (!g_engine_resolved && state == D3DTS_PROJECTION && mat &&
-        (g_draw_dist_scale > 1.01f || (g_fov_override >= 75 && g_fov_override <= 120))) {
+        (g_psy_scene.draw_distance > 1.01f || (g_psy_scene.fov))) {
         /* Detect D3D perspective projection matrix (m._34 == 1 or -1, m._44 == 0) */
         if (fabsf(mat->_44) < 0.001f && fabsf(fabsf(mat->_34) - 1.0f) < 0.001f &&
             mat->_11 > 0.1f && mat->_22 > 0.3f && mat->_22 < 4.0f) {
             D3DMATRIX copy = *mat;
 
-            if (g_fov_override >= 75 && g_fov_override <= 120) {
+            if (g_psy_scene.fov) {
                 float cur_hfov = 2.0f * atanf(1.0f / copy._11) * (180.0f / 3.14159265f);
                 if (cur_hfov > 70.0f && cur_hfov < 115.0f) {
                     float aspect = copy._22 / copy._11;
-                    float rad = ((float)g_fov_override * 0.5f) * (3.14159265f / 180.0f);
+                    float rad = ((float)g_psy_scene.fov * 0.5f) * (3.14159265f / 180.0f);
                     float new_x = 1.0f / tanf(rad);
                     copy._11 = new_x;
                     copy._22 = new_x * aspect;
                 }
             }
 
-            if (g_draw_dist_scale > 1.01f) {
+            if (g_psy_scene.draw_distance > 1.01f) {
                 float sign = (copy._34 > 0.0f) ? 1.0f : -1.0f;
                 float q = copy._33 * sign;
                 if (q > 1.00001f && q < 1.2f && fabsf(copy._43) > 0.001f) {
                     float zn = -copy._43 / q;
                     float zf = (q * zn) / (q - 1.0f);
                     if (zn > 0.01f && zf > zn * 2.0f && zf < 500000.0f) {
-                        float nzf = zf * g_draw_dist_scale;
+                        float nzf = zf * g_psy_scene.draw_distance;
                         if (nzf > 1000000.0f) nzf = 1000000.0f;
                         float nq = nzf / (nzf - zn);
                         copy._33 = nq * sign;
@@ -912,13 +756,13 @@ static HRESULT STDMETHODCALLTYPE hook_SetRenderState(
     IDirect3DDevice9 *dev, D3DRENDERSTATETYPE state, DWORD value
 ) {
     if (!g_engine_resolved) {
-        if (g_fog_mode == FOG_OFF && state == D3DRS_FOGENABLE) {
+        if (g_psy_scene.fog == PSY_FOG_OFF && state == D3DRS_FOGENABLE) {
             value = FALSE;
-        } else if ((g_fog_mode == FOG_FAR || g_fog_mode == FOG_MINIMAL) &&
+        } else if ((g_psy_scene.fog == PSY_FOG_FAR || g_psy_scene.fog == PSY_FOG_MINIMAL) &&
                    (state == D3DRS_FOGSTART || state == D3DRS_FOGEND)) {
             float f = 0.0f;
             memcpy(&f, &value, sizeof(float));
-            f *= (g_fog_mode == FOG_MINIMAL) ? 4.0f : 2.0f;
+            f *= (g_psy_scene.fog == PSY_FOG_MINIMAL) ? 4.0f : 2.0f;
             memcpy(&value, &f, sizeof(DWORD));
         }
     }
