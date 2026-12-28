@@ -45,15 +45,17 @@ From left to right:
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
+Single player also has a fifth door, higher up the brain, to the [museum](museum.md).
+
 - **Host** opens a short list first:
-  - **Play Co-op** shows the three save slots and what's in each. Choose an empty slot for the opening movie and Kids' Cabins, or a saved slot to resume. The host leads the group between areas and the team earns items and powers together. `X` empties a slot, after asking. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story).
+  - **Play Co-op** shows the three save slots and what's in each. Choose an empty slot for the opening movie and Kids' Cabins, or a saved slot to resume. The host leads the group between areas and the team earns items and powers together. `X` empties a slot, after asking, and **Earlier Saves** goes back to an older save. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story).
   - **Other Game Modes** lists the modes. Pick one, and **Start Hosting** is next, with the few settings people change most and a way to **All Settings**. The mode starts with its normal rules.
   - **Advanced** has everything. It starts from the settings you used last, or in **Free-Roam Hangout** the first time.
   - **Who Can Join** and **Password** are here too, for all three.
 
   You can also host from [Brain Tumbler's Hosting tab](hosting-setups.md), which has the same settings.
 - In **Advanced** you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked), the save slot and story cutscenes (Co-op Campaign only), the rules, who can join, the room name and the password. Left and Right change the selected setting. The panel's top line explains the highlighted row, and on **Game Mode** it says how the mode is won.
-  - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**.
+  - **Who Can Join** is **Anyone Online** (the default, in the public list), **Friends I Invite** (online with a room code, not in the list) or **My Network Only** (local). To limit who can join, keep it online and set a **Password**. A build that isn't an [official release](psynet-2.md#official-releases-and-other-builds) isn't listed on our server.
   - **Room Code** shows for online rooms. It's a new code each time, unless you set your own: 4 to 32 letters, digits, dashes or underscores. Friends can then keep using the same one. If someone else's room has that code, the server refuses it and the game says so.
   - **Invites Include Password** shows once an online room has a password. See [Rooms With a Password](discord.md#rooms-with-a-password).
   - Enter on **Game Mode** or **Start In** opens the full list instead: all the modes, each with how it's won, and the ones your mods add, or all the worlds, grouped by area. Left and Right move ten worlds at a time. Enter picks, and Esc goes back without changing anything.
@@ -162,13 +164,13 @@ The password isn't saved. Delete the file to go back to the normal settings.
 
 ## Other Players in the Menu
 
-Up to 6 other people who are in the multiplayer menu right now stand on your brain, with their names and characters. They can't be hit or talked to, and they leave when they join a game. **Options > Other Players in This Menu** has three settings:
+Up to 8 other people who are in the multiplayer menu right now stand on your brain, with their names and characters. You walk through each other, and they can't be hit or talked to. They make no sound, only your own Raz opens the doors, and they leave when they join a game. **Options > Other Players in This Menu** has three settings:
 
 - **ON:** you see each other.
 - **HIDE ME:** you see them, and they don't see you.
 - **OFF:** nobody is shown, and nothing is sent.
 
-The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an older one you're alone. [PRIVACY.md](../PRIVACY.md) says what is sent.
+The PsyNet server passes these on, so it needs psynet-server 2.3 or later. On an older one you're alone, and up to 2.6 it's 6 people at most. [PRIVACY.md](../PRIVACY.md) says what is sent.
 
 ## Not Built Yet
 

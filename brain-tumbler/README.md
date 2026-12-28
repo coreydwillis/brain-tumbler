@@ -75,7 +75,7 @@ Then open **Brain Tumbler** from your app menu. If you use [Nebula](https://gith
 ### Mac
 
 1. Download **`Brain_Tumbler_<version>_macOS.dmg`**, open it, and drag **Brain Tumbler** into **Applications**.
-2. Open it. On Apple Silicon, it sets up [Recomp](#recomp-preview-for-mac-and-linux) for single player. Requires macOS 14 or later.
+2. Open it. On Apple Silicon, it sets up [Recomp](#recomp-preview-for-mac-and-linux) from GOG's Windows installer. Requires macOS 14 or later.
 
 ## How to Use It
 
@@ -112,9 +112,9 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 
 ## Recomp (Preview for Mac and Linux)
 
-Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It's for single player. Versions up to 2.1.3 have no sound in it and skip videos.
+Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It plays single player and multiplayer, with the same graphics options, gameplay options, fixes and [leftover levels](../docs/cut-content.md) as the original game. Versions up to 2.1.3 have no sound in it and skip videos.
 
-| Computer | Single Player starts | You can also choose |
+| Computer | Brain Tumbler starts | You can also choose |
 | :--- | :--- | :--- |
 | Mac with Apple Silicon (M1 and newer) | Recomp | Original Mac Version, which was made for Intel Macs and runs through Rosetta |
 | Mac with Intel | Original Mac Version | Recomp, if the original has graphics problems |
@@ -145,7 +145,7 @@ macOS asks whether Brain Tumbler may look in Downloads, Desktop and Documents. I
   The Flatpak keeps its folders under `~/.var/app/io.github.coreydwillis.brain-tumbler`.
 
 - **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. On Linux, the launcher tells you to rebuild when an update brings a newer Recomp.
-- Multiplayer needs the original version, also on a Mac with only Recomp. [Issue 192](https://github.com/coreydwillis/brain-tumbler/issues/192) tracks multiplayer in Recomp.
+- **Multiplayer** plays in Recomp when that's the version you chose, and uses the same rooms as the original game. It's new: two copies on Linux have played together in it, and it hasn't been tried on a Mac or with someone on the original game yet. A build from an earlier launcher can't load it or use the graphics and gameplay options, so it has to be built again once. A Mac does that by itself. Until then, multiplayer starts the original game if you have it. The dedicated server always uses the original game.
 
 ## Documentation
 

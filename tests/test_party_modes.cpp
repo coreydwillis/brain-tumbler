@@ -1782,7 +1782,7 @@ void test_scavenger_hunt(Lobby& lobby) {
     for (std::uint8_t i = 1; i <= 2; ++i) put(lobby, i, Vec3{50000.0f, 0.0f, 0.0f});
     lobby.run(20);
 
-    // Player 1 says where the items are. The host takes the two that are furthest apart.
+    // Player 1 says where the items are, in two places that are well apart.
     GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 1.0f);
     lobby.run(20);
     gm.tick(host, 3.0f);
@@ -1796,7 +1796,7 @@ void test_scavenger_hunt(Lobby& lobby) {
     lobby.run(20);
     gm.tick(host, 0.1f);
     const auto spots = GameModeManager::hunt_spots(host, 1);
-    REQUIRE(spots.size() == 2 && spots[0].x == 1000.0f && spots[1].x == 9000.0f);
+    REQUIRE(spots.size() == 2 && spots[0].x != spots[1].x && (spots[0].x == 9000.0f || spots[1].x == 9000.0f));
 
     // Both players can have the same item, once each
     put(lobby, 1, spots[0]);
@@ -1816,8 +1816,14 @@ void test_scavenger_hunt(Lobby& lobby) {
     REQUIRE(lobby.net[1].goto_world("campnight", lobby.game[1]) && lobby.game[1].level == "CAMA_NIGHT");   // at night too
     REQUIRE(lobby.net[1].goto_world("CAKC", lobby.game[1]) && lobby.game[1].level == "CAKC");
     lobby.run(20);
+    put(lobby, 1, Vec3{50000.0f, 0.0f, 0.0f});
+    lobby.run(20);
     GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 5.0f);
-    put(lobby, 1, spots[0]);
+    lobby.run(20);
+    gm.tick(host, 0.1f);
+    const auto cabins = GameModeManager::hunt_spots(host, 0);
+    REQUIRE(cabins.size() == 2);
+    put(lobby, 1, cabins[0]);
     lobby.run(20);
     gm.tick(host, 0.1f);
     REQUIRE(lobby.number(1, "score") == 3 && gm.round_state(host) == RoundState::Active);
@@ -1826,8 +1832,8 @@ void test_scavenger_hunt(Lobby& lobby) {
     REQUIRE(panel.progress_label == "ITEMS 3/4");
     for (std::uint8_t i = 0; i < 4; ++i) host.session().player_sync_table(i).set("wins", std::int64_t{0});
     host.session().player_sync_table(2).set("score", std::int64_t{3});
-    put(lobby, 2, spots[1]);
-    put(lobby, 1, spots[1]);
+    put(lobby, 2, cabins[1]);
+    put(lobby, 1, cabins[1]);
     lobby.run(20);
     gm.tick(host, 0.1f);
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player1");
@@ -1837,6 +1843,46 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.start_scavenger_hunt(host, &lobby.game[0]);
     gm.tick(host, 0.1f);
     REQUIRE(lobby.number(1, "huntMask") == 0 && lobby.number(1, "score") == 0 && GameModeManager::hunt_spots(host, 1).empty());
+
+    // On a map with 10 places, none of the last hunt's come up again in the next
+    const auto next_hunt = [&] {
+        lobby.game[1].level = "CAMA";
+        for (int i = 0; i < 20 && (i == 0 || lobby.flag_of("raceHold")); ++i) {   // everyone arrives, then the countdown
+            lobby.run(20);
+            gm.tick(host, 3.1f);
+        }
+        GameModeManager::offer_hunt_spots(lobby.net[1], lobby.game[1], 5.0f);
+        lobby.run(20);
+        gm.tick(host, 0.1f);
+        const auto now = GameModeManager::hunt_spots(host, 1);
+        REQUIRE(now.size() == 2);
+        gm.start_scavenger_hunt(host, &lobby.game[0]);
+        gm.tick(host, 0.1f);
+        lobby.run(20);
+        return now;
+    };
+    const auto same = [](const Vec3& a, const Vec3& b) { return a.x == b.x && a.z == b.z; };
+    const std::string ten = "1000,0,0;9000,0,0;1200,0,3000;1000,0,8000;9000,0,9000;5000,0,16000;0,0,12000;12000,0,4000;4000,0,1000;8000,0,14000";
+    for (auto& g : lobby.game) g.spots = ten;
+    std::vector<Vec3> before = spots;
+    std::set<std::string> seen;
+    for (int hunt = 0; hunt < 8; ++hunt) {
+        const auto now = next_hunt();
+        for (const Vec3& p : now) REQUIRE(!same(p, before[0]) && !same(p, before[1]));
+        REQUIRE(std::hypot(now[0].x - now[1].x, now[0].z - now[1].z) > 9000.0f);
+        seen.insert(std::to_string(now[0].x) + " " + std::to_string(now[0].z) + " " + std::to_string(now[1].x) + " " + std::to_string(now[1].z));
+        before = now;
+    }
+    REQUIRE(seen.size() >= 3);
+    // With only two there's still a pair
+    for (auto& g : lobby.game) g.spots = "1000,0,0;9000,0,0";
+    for (int hunt = 0; hunt < 2; ++hunt) REQUIRE(next_hunt()[0].x == 1000.0f);
+    // The places the host marked come before the ones the game reports
+    const auto marks = std::filesystem::temp_directory_path() / "psycoop_hunt_marks_test.txt";
+    std::ofstream(marks) << "CAMA 100 0 100\nCAMA 7000 0 7000\n";
+    gm.set_arena_spots_file(marks.string());
+    REQUIRE(same(next_hunt()[0], Vec3{100.0f, 0.0f, 100.0f}));
+    std::filesystem::remove(marks);
     gm.set_mode(host, GameMode::FreeRoam, &lobby.game[0]);
     lobby.run(20);
     REQUIRE(lobby.net[1].locked_map().empty() && lobby.net[1].round_maps().empty());

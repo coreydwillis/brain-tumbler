@@ -261,18 +261,11 @@ def load_display_settings(path: Path | None = None) -> DisplaySettings:
     return settings
 
 
-def save_display_settings(
-    settings: DisplaySettings,
-    path: Path | None = None,
-    game_dir: Path | str | None = None,
-) -> Path:
-    ini_path = path or display_settings_path()
-    ini_path.parent.mkdir(parents=True, exist_ok=True)
-
+def display_settings_text(settings: DisplaySettings) -> str:
     def _b(v: bool) -> str:
         return "true" if v else "false"
 
-    content = (
+    return (
         "[DisplaySettings]\n"
         f"ScreenWidth={int(settings.screen_width)}\n"
         f"ScreenHeight={int(settings.screen_height)}\n"
@@ -284,6 +277,17 @@ def save_display_settings(
         f"Shadows={_b(settings.shadows)}\n"
         f"GammaCorrection={settings.gamma_correction:.6f}\n"
     )
+
+
+def save_display_settings(
+    settings: DisplaySettings,
+    path: Path | None = None,
+    game_dir: Path | str | None = None,
+) -> Path:
+    ini_path = path or display_settings_path()
+    ini_path.parent.mkdir(parents=True, exist_ok=True)
+
+    content = display_settings_text(settings)
     ini_path.write_text(content, encoding="utf-8")
 
     # Also mirror into <game_dir>/game/DisplaySettings.ini (or <game_dir>/DisplaySettings.ini)

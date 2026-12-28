@@ -40,6 +40,12 @@ class BrainTumblerSettings:
 
     # SDL button mappings for controllers, with the launcher's A/B and X/Y swap
     sdl_controller_config: str = ""
+    # The same swap for Recomp, which knows the controllers itself
+    swap_abxy: bool = False
+
+    # Whether Brain Tumbler starts Recomp, and the Windows copy or GOG installer it was built from
+    engine_mode: str = "native"
+    recomp_source: str = ""
 
 
 def candidate_launcher_config_paths() -> list[Path]:
@@ -132,6 +138,9 @@ def load_brain_tumbler_settings(
             graphics_env=gfx_env or None,
             graphics_lib_path=gfx_lib,
             sdl_controller_config=str(data.get("sdl_controller_config", "") or "").strip(),
+            swap_abxy=isinstance(controls, dict) and controls.get("controller_swap_abxy") is True,
+            engine_mode=str(data.get("engine_mode", "") or "native").strip(),
+            recomp_source=str(data.get("recomp_source", "") or "").strip(),
         )
     return BrainTumblerSettings(found=False)
 
@@ -437,7 +446,6 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
     trilinear = bool(raw.get("trilinear_filtering", False))
     no_bloom = bool(raw.get("disable_bloom", False))
     no_motion_blur = bool(raw.get("disable_motion_blur", False))
-    no_vol_fog = bool(raw.get("disable_volume_fog", False))
     no_distort = bool(raw.get("disable_screen_distortion", False))
 
     is_default = (
@@ -457,7 +465,6 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
         and not trilinear
         and not no_bloom
         and not no_motion_blur
-        and not no_vol_fog
         and not no_distort
     )
     if is_default:
@@ -479,7 +486,6 @@ def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
         "PSY_GFX_TRILINEAR": "1" if trilinear else "0",
         "PSY_GFX_NO_BLOOM": "1" if no_bloom else "0",
         "PSY_GFX_NO_MOTION_BLUR": "1" if no_motion_blur else "0",
-        "PSY_GFX_NO_VOLUME_FOG": "1" if no_vol_fog else "0",
         "PSY_GFX_NO_DISTORTION": "1" if no_distort else "0",
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/product.h"
 #include "sync/sync_types.h"
 #include "ui/ui_scale.h"
 #include <algorithm>
@@ -239,7 +240,7 @@ inline constexpr const char* kNewServerFile =
     "; Show the room in the public online list\n"
     "public = yes\n"
     "; The PsyNet server. Empty means LAN and direct IP only.\n"
-    "directory = 2.31.227.157:27779\n"
+    "directory = " PSYNET_DEFAULT_SERVER "\n"
     "; Empty makes a hard-to-guess code once and keeps it in server-room-code.txt\n"
     "room_code =\n"
     "port = 27777\n"
@@ -294,7 +295,7 @@ inline void apply_server_file(CoopConfig& cfg, const std::filesystem::path& path
     cfg.server_name = "Brain Tumbler Dedicated Server";
     cfg.player_name = "Server";
     cfg.gamemode = "freeroam";
-    std::string directory = "2.31.227.157:27779";
+    std::string directory = PSYNET_DEFAULT_SERVER;
     std::string room_code;
     std::string section;
     std::string line;

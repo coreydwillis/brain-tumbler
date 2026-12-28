@@ -42,7 +42,7 @@ struct MenuChoices {
 };
 
 // The PsyNet directory the launchers use when nothing else is set
-inline constexpr const char* kDefaultPsyNetDirectory = "2.31.227.157:27779";
+inline constexpr const char* kDefaultPsyNetDirectory = PSYNET_DEFAULT_SERVER;
 
 inline std::string menu_settings_dir() {
     namespace fs = std::filesystem;

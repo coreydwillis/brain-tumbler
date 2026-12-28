@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -214,6 +215,8 @@ public:
     void clear_allowed_guest_values() { allowed_guest_values_.clear(); }
 
     bool is_reconnecting_to_host() const { return host_reconnecting_; }
+    bool has_no_network() const { return host_reconnecting_ && no_network_sec_ > 0.0f; }   // this computer isn't connected to anything
+    void set_network_check(std::function<bool()> check) { has_network_ = std::move(check); }
     float host_reconnect_seconds_left() const {
         if (!host_reconnecting_) return 0.0f;
         const float rem = host_reconnect_limit_sec() - host_reconnect_elapsed_sec_;
@@ -238,6 +241,7 @@ public:
         if (role_ == NetworkRole::Host && gamemode_ == "coop" && !gamemode.empty() &&
             gamemode != "coop" && !coop_save_slot_.empty()) {
             save_coop_progress(nullptr, true);
+            keep_story_copy();
             if (last_story_save_ == StorySave::Saved || last_story_save_ == StorySave::NotStarted) {
                 coop_save_slot_.clear();
                 story_save_ours_ = false;
@@ -463,6 +467,8 @@ private:
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
+    void tell_not_listed(const char* why, EngineAdapter& adapter); // once for each room
+    bool may_list_publicly() const; // on the server in use. See net/public_listing.h
     // Keep a hosted game findable, online and on the local network
     void tick_relay_room(EngineAdapter& adapter, float dt_seconds);
     void tick_lan_beacon(float dt_seconds);
@@ -495,6 +501,11 @@ private:
     // Follows the player the host chose, or becomes the host if that's this player.
     bool move_to_next_host(EngineAdapter& adapter);
     void become_host(EngineAdapter& adapter);
+    bool look_for_lost_host(EngineAdapter& adapter, float dt);
+    bool wait_for_network(EngineAdapter& adapter, float dt);
+    void keep_story_after_takeover(EngineAdapter& adapter);
+    void keep_story_copy();
+    bool alone() const;
     void adopt_host_rules();
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
@@ -551,6 +562,15 @@ private:
     std::string next_host_name_;
     bool following_host_ = false;     // the host left, and this player is joining the next one
     float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
+    Endpoint lost_host_{};            // whose place this player took on a LAN, while it may still be there
+    bool lost_host_answered_ = false;
+    float lost_host_accum_ = 0.0f;
+    static constexpr float kLostHostSec = 300.0f;   // as long as the last host keeps this player's place
+    float took_over_for_sec_ = 0.0f;
+    bool story_kept_ = true;          // whether the story after taking over has a slot, or doesn't need one
+    float no_network_sec_ = 0.0f;
+    float network_check_accum_ = 0.0f;
+    std::function<bool()> has_network_;
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
@@ -593,6 +613,8 @@ private:
     bool relay_enabled_ = false;
     std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
     bool relay_registered_ = false;
+    bool signature_required_ = false;   // the server lists only rooms that official releases signed
+    bool told_not_listed_ = false;
     bool relay_answered_ = false;       // the PsyNet server has said anything about this room
     float relay_unanswered_sec_ = 0.0f; // since hosting started. Negative once the player has been told
     std::array<std::uint32_t, kMaxPlayers> down_count_{};

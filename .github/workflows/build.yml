@@ -120,6 +120,8 @@ jobs:
           fi
       - name: Run tests
         run: ctest --test-dir build-linux32 --output-on-failure
+      - name: Build the library that Recomp loads
+        run: sh scripts/build_recomp_library.sh
       - name: Build 32-bit sdl12-compat for native Wayland Flatpak
         run: |
           curl -sSL https://github.com/libsdl-org/SDL/releases/download/release-2.32.4/SDL2-2.32.4.tar.gz -o SDL2.tar.gz
@@ -152,6 +154,7 @@ jobs:
           brain-tumbler-multiplayer --help
           test -x /usr/bin/brain-tumbler
           test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler.so
+          test -f /usr/share/brain-tumbler-multiplayer/libbraintumbler_recomp.so
           sudo apt-get install -y xvfb xauth dbus-x11
           dbus-run-session -- xvfb-run -a /usr/bin/python3 scripts/test_start_linux.py /usr/share
           sudo apt-get remove -y brain-tumbler

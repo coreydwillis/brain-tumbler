@@ -8,7 +8,7 @@
 | `platforms/macos/` | Native SwiftUI app (`Package.swift`, `build.sh`) |
 | `platforms/windows/` | Native C# Fluent WinForms launcher, Setup installer, and `build.ps1` |
 | `platforms/shared/product.json` | Shared product name, version, and IDs used by every platform build |
-| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`). `shared/psytweaks.h` runs the gameplay options and game fixes on all three. `levels/` converts [leftover levels](../../docs/cut-content.md). |
+| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`). `shared/psytweaks.h` runs the gameplay options and game fixes on all three and in Recomp. `shared/psyscene.h` (distances, fog, field of view) and `shared/psyhud.h` are shared with Recomp too. `levels/` converts [leftover levels](../../docs/cut-content.md). |
 | `../shared/tweaks/` | The gameplay options, cheats, and game fixes, which multiplayer uses too. Read its [README](../../shared/tweaks/README.md) before changing one. |
 | `packaging/` | Flatpak (`flatpak.sh`), Debian/Ubuntu/Mint (`deb.sh`), and Arch Linux (`arch.sh`, `arch/PKGBUILD`) build scripts, desktop file, and AppStream metadata |
 | `parity/` | Cross-platform feature parity contract (`features.json`) and parity checker tests |
@@ -92,7 +92,7 @@ Builds `brain_tumbler/native/cut-levels` with `g++`. The packages do this if it'
 ./packaging/flatpak.sh
 ```
 
-Every Linux package includes multiplayer, so build `build-linux32/libbraintumbler.so` in the repository root first. See [Development](../../docs/development.md). The Windows and macOS builds do this themselves.
+Every Linux package includes multiplayer, so build `build-linux32/libbraintumbler.so` and run `scripts/build_recomp_library.sh` in the repository root first. See [Development](../../docs/development.md). The Windows and macOS builds do this themselves.
 
 - Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
 - Bundles a 32-bit `sdl12-compat` from `build-sdl12-compat/` if present. The release workflow builds this from pinned SDL2 and sdl12-compat sources.

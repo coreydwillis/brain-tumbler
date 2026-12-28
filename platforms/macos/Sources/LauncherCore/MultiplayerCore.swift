@@ -1146,9 +1146,9 @@ public final class LanLobbyScanner {
 }
 
 public enum GameLauncher {
-    public static func bundledDylibURL() -> URL? {
+    public static func bundledDylibURL(_ name: String = "libbraintumbler.dylib") -> URL? {
         if let res = Bundle.main.resourceURL {
-            let candidate = res.appendingPathComponent("libbraintumbler.dylib")
+            let candidate = res.appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: candidate.path) {
                 return candidate
             }
@@ -1174,22 +1174,22 @@ public enum GameLauncher {
         return (proc.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 
-    private static func stageInjectableDylib() throws -> URL? {
-        guard let bundled = bundledDylibURL() else { return nil }
+    private static func stageInjectableDylib(_ name: String = "libbraintumbler.dylib") throws -> URL? {
+        guard let bundled = bundledDylibURL(name) else { return nil }
         let fm = FileManager.default
         let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("BrainTumblerMultiplayer", isDirectory: true)
         try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
-        let staged = supportDir.appendingPathComponent("libbraintumbler.dylib")
+        let staged = supportDir.appendingPathComponent(name)
         // Stage and sign in a unique temp file, then atomically replace so concurrent launches never race
-        let tmp = supportDir.appendingPathComponent(".libbraintumbler.\(UUID().uuidString).dylib")
+        let tmp = supportDir.appendingPathComponent(".\(UUID().uuidString).\(name)")
         try fm.copyItem(at: bundled, to: tmp)
         _ = runTool("/usr/bin/xattr", ["-cr", tmp.path])
         let sign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", tmp.path])
         if sign.status != 0 {
             try? fm.removeItem(at: tmp)
             throw NSError(domain: "BrainTumblerMultiplayer", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "Failed to ad-hoc sign libbraintumbler.dylib: \(sign.output)"
+                NSLocalizedDescriptionKey: "Failed to ad-hoc sign \(name): \(sign.output)"
             ])
         }
         _ = try fm.replaceItemAt(staged, withItemAt: tmp)
@@ -1344,71 +1344,9 @@ public enum GameLauncher {
         }
     }
 
-    @discardableResult
-    public static func launch(appURL: URL, config: CoopLaunchConfig) throws -> Process {
-        let origBinary = appURL.appendingPathComponent("Contents/MacOS/Psychonauts")
-        guard FileManager.default.isExecutableFile(atPath: origBinary.path) else {
-            throw NSError(
-                domain: "BrainTumblerMultiplayer",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Could not find Psychonauts binary at \(origBinary.path). Install your GOG macOS Psychonauts.app first."]
-            )
-        }
-
-        appendLauncherLog("Launching mode=\(config.mode) host=\(config.hostIP):\(config.port) start_level=\(config.startLevel) app=\(appURL.path)")
-        let targetApp = try prepareInjectableAppURL(from: appURL)
-        let binaryURL = targetApp.appendingPathComponent("Contents/MacOS/Psychonauts")
-        guard let dylibURL = try stageInjectableDylib() else {
-            throw NSError(
-                domain: "BrainTumblerMultiplayer",
-                code: 5,
-                userInfo: [NSLocalizedDescriptionKey: "The multiplayer files are missing. Please reinstall Brain Tumbler."]
-            )
-        }
-        appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL.path)")
-
+    /// This app's environment, with the launcher's settings and what the game's multiplayer reads
+    static func multiplayerEnvironment(_ config: CoopLaunchConfig, _ plSettings: BrainTumblerSettings) -> [String: String] {
         let fm = FileManager.default
-        let plSettings = BrainTumblerBridge.load()
-        if plSettings.found {
-            BrainTumblerBridge.applyProfileFixes(plSettings)
-            appendLauncherLog("Applied Brain Tumbler fixes (hidpi=\(plSettings.macosDisableRetinaHiDPI), noSteamOverlay=\(plSettings.macosDisableSteamOverlay))")
-        }
-
-        let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
-        try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
-        let logRole = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
-        let gameLogURL = logsDir.appendingPathComponent("brain-tumbler-game-\(logRole).log")
-        fm.createFile(atPath: gameLogURL.path, contents: nil)
-        let gameLogHandle = try? FileHandle(forWritingTo: gameLogURL)
-        defer { try? gameLogHandle?.close() }
-
-        let proc = Process()
-        proc.executableURL = binaryURL
-        // Psychonauts opens its package and WorkResource paths relative to Contents (or Contents/Resources).
-        let contentsURL = targetApp.appendingPathComponent("Contents", isDirectory: true)
-        let resourcesURL = contentsURL.appendingPathComponent("Resources", isDirectory: true)
-        if fm.fileExists(atPath: contentsURL.appendingPathComponent("WorkResource").path) ||
-           fm.fileExists(atPath: contentsURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
-            proc.currentDirectoryURL = contentsURL
-        } else if fm.fileExists(atPath: resourcesURL.appendingPathComponent("WorkResource").path) ||
-                  fm.fileExists(atPath: resourcesURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
-            proc.currentDirectoryURL = resourcesURL
-        } else {
-            proc.currentDirectoryURL = contentsURL
-        }
-        var launchArgs = BrainTumblerBridge.readDisplayArgs()
-        if plSettings.found {
-            let extra = BrainTumblerBridge.parseExtraArgs(plSettings.extraArgs)
-            launchArgs.append(contentsOf: extra)
-        }
-        if !launchArgs.isEmpty {
-            proc.arguments = launchArgs
-        }
-        if let gameLogHandle {
-            proc.standardOutput = gameLogHandle
-            proc.standardError = gameLogHandle
-        }
-
         func cleanEnv(_ raw: String, maxLen: Int) -> String {
             let filtered = raw.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }
             return String(String.UnicodeScalarView(filtered)).trimmingCharacters(in: .whitespaces).prefix(maxLen).description
@@ -1422,10 +1360,6 @@ public enum GameLauncher {
             }
             if plSettings.macosDisableSteamOverlay {
                 env["SteamNoOverlayUIDrawing"] = "1"
-            }
-            if !plSettings.sdlControllerConfig.isEmpty {
-                env["SDL_GAMECONTROLLERCONFIG"] = [env["SDL_GAMECONTROLLERCONFIG"] ?? "", plSettings.sdlControllerConfig]
-                    .filter { !$0.isEmpty }.joined(separator: "\n")
             }
         }
         // "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
@@ -1502,6 +1436,129 @@ public enum GameLauncher {
         env["BRAIN_TUMBLER_SERVER_FILE"] = config.serverFile
         env["BRAIN_TUMBLER_HOST_FILE"] = config.hostFile
         env["BRAIN_TUMBLER_SERVER_CONSOLE"] = "" // only brain-tumbler-server (Linux) uses a console folder
+        return env
+    }
+
+    /// Opens an empty log for the game's output, brain-tumbler-game-<role>.log
+    private static func openGameLog(_ config: CoopLaunchConfig) -> FileHandle? {
+        let fm = FileManager.default
+        let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
+        try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let logRole = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
+        let gameLogURL = logsDir.appendingPathComponent("brain-tumbler-game-\(logRole).log")
+        fm.createFile(atPath: gameLogURL.path, contents: nil)
+        return try? FileHandle(forWritingTo: gameLogURL)
+    }
+
+    /// Starts Recomp with multiplayer. The Windows copy in `windowsGameDir` is only read: saves and settings are
+    /// in the same folder as for single player in Recomp.
+    @discardableResult
+    public static func launchRecomp(windowsGameDir: URL, config: CoopLaunchConfig) throws -> Process {
+        guard let libraryURL = try stageInjectableDylib("libbraintumbler_recomp.dylib") else {
+            throw NSError(domain: "BrainTumblerMultiplayer", code: 5, userInfo: [
+                NSLocalizedDescriptionKey: "The multiplayer files are missing. Please reinstall Brain Tumbler."
+            ])
+        }
+        appendLauncherLog("Launching Recomp mode=\(config.mode) game=\(windowsGameDir.path)")
+        let fm = FileManager.default
+        let saves = RecompEngine.saveDirURL()
+        try fm.createDirectory(at: saves, withIntermediateDirectories: true)
+        let plSettings = BrainTumblerBridge.load()
+        BrainTumblerBridge.applyProfileFixes(plSettings, in: saves.appendingPathComponent("Profiles", isDirectory: true))
+
+        let display = BrainTumblerBridge.launcherDisplaySettings(gameDir: plSettings.gameDir)
+        let copy = saves.appendingPathComponent("DisplaySettings.ini")
+        if let ini = try? Data(contentsOf: display) { try? ini.write(to: copy, options: .atomic) }
+
+        var env = multiplayerEnvironment(config, plSettings)
+        env.merge(plSettings.graphicsEnv) { _, new in new }
+        env.merge(RecompEngine.displayEnvironment((try? String(contentsOf: copy, encoding: .utf8)) ?? "")) { _, new in new }
+        env["PSY_CTRL_SWAP_ABXY"] = plSettings.swapsFaceButtons ? "1" : "0"
+        env["RECOMP_PLUGIN"] = libraryURL.path
+        env["BRAIN_TUMBLER_MULTIPLAYER"] = "1"
+
+        let gameLog = openGameLog(config)
+        defer { try? gameLog?.close() }
+        let proc = Process()
+        proc.executableURL = RecompEngine.cachedBinaryURL()
+        proc.currentDirectoryURL = windowsGameDir
+        proc.arguments = RecompEngine.launchArguments(
+            gameDir: windowsGameDir, saveDir: saves,
+            extraArgs: plSettings.found ? BrainTumblerBridge.parseExtraArgs(plSettings.extraArgs) : [])
+        if let gameLog {
+            proc.standardOutput = gameLog
+            proc.standardError = gameLog
+        }
+        proc.environment = env
+        try proc.run()
+        return proc
+    }
+
+    @discardableResult
+    public static func launch(appURL: URL, config: CoopLaunchConfig) throws -> Process {
+        let origBinary = appURL.appendingPathComponent("Contents/MacOS/Psychonauts")
+        guard FileManager.default.isExecutableFile(atPath: origBinary.path) else {
+            throw NSError(
+                domain: "BrainTumblerMultiplayer",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Could not find Psychonauts binary at \(origBinary.path). Install your GOG macOS Psychonauts.app first."]
+            )
+        }
+
+        appendLauncherLog("Launching mode=\(config.mode) host=\(config.hostIP):\(config.port) start_level=\(config.startLevel) app=\(appURL.path)")
+        let targetApp = try prepareInjectableAppURL(from: appURL)
+        let binaryURL = targetApp.appendingPathComponent("Contents/MacOS/Psychonauts")
+        guard let dylibURL = try stageInjectableDylib() else {
+            throw NSError(
+                domain: "BrainTumblerMultiplayer",
+                code: 5,
+                userInfo: [NSLocalizedDescriptionKey: "The multiplayer files are missing. Please reinstall Brain Tumbler."]
+            )
+        }
+        appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL.path)")
+
+        let fm = FileManager.default
+        let plSettings = BrainTumblerBridge.load()
+        if plSettings.found {
+            BrainTumblerBridge.applyProfileFixes(plSettings)
+            appendLauncherLog("Applied Brain Tumbler fixes (hidpi=\(plSettings.macosDisableRetinaHiDPI), noSteamOverlay=\(plSettings.macosDisableSteamOverlay))")
+        }
+
+        let gameLogHandle = openGameLog(config)
+        defer { try? gameLogHandle?.close() }
+
+        let proc = Process()
+        proc.executableURL = binaryURL
+        // Psychonauts opens its package and WorkResource paths relative to Contents (or Contents/Resources).
+        let contentsURL = targetApp.appendingPathComponent("Contents", isDirectory: true)
+        let resourcesURL = contentsURL.appendingPathComponent("Resources", isDirectory: true)
+        if fm.fileExists(atPath: contentsURL.appendingPathComponent("WorkResource").path) ||
+           fm.fileExists(atPath: contentsURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
+            proc.currentDirectoryURL = contentsURL
+        } else if fm.fileExists(atPath: resourcesURL.appendingPathComponent("WorkResource").path) ||
+                  fm.fileExists(atPath: resourcesURL.appendingPathComponent("Psychonautsdata2.pkg").path) {
+            proc.currentDirectoryURL = resourcesURL
+        } else {
+            proc.currentDirectoryURL = contentsURL
+        }
+        var launchArgs = BrainTumblerBridge.readDisplayArgs()
+        if plSettings.found {
+            let extra = BrainTumblerBridge.parseExtraArgs(plSettings.extraArgs)
+            launchArgs.append(contentsOf: extra)
+        }
+        if !launchArgs.isEmpty {
+            proc.arguments = launchArgs
+        }
+        if let gameLogHandle {
+            proc.standardOutput = gameLogHandle
+            proc.standardError = gameLogHandle
+        }
+
+        var env = multiplayerEnvironment(config, plSettings)
+        if !plSettings.sdlControllerConfig.isEmpty {
+            env["SDL_GAMECONTROLLERCONFIG"] = [env["SDL_GAMECONTROLLERCONFIG"] ?? "", plSettings.sdlControllerConfig]
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+        }
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
@@ -1720,6 +1777,8 @@ public struct BrainTumblerSettings: Sendable {
     public let graphicsDylibPath: String?
     /// SDL button mappings for controllers, with the launcher's A/B and X/Y swap
     public let sdlControllerConfig: String
+    /// The same swap for Recomp, which knows the controllers itself
+    public var swapsFaceButtons = false
 }
 
 public enum BrainTumblerBridge {
@@ -1756,7 +1815,8 @@ public enum BrainTumblerBridge {
             macosDisableSteamOverlay: (fixes["macos_disable_steam_overlay"] as? Bool) ?? true,
             graphicsEnv: gfxEnv,
             graphicsDylibPath: gfxDylib,
-            sdlControllerConfig: json["sdl_controller_config"] as? String ?? ""
+            sdlControllerConfig: json["sdl_controller_config"] as? String ?? "",
+            swapsFaceButtons: ((json["controls"] as? [String: Any])?["controller_swap_abxy"] as? Bool) ?? false
         )
     }
 
@@ -1804,7 +1864,6 @@ public enum BrainTumblerBridge {
         let trilinear = (raw["trilinear_filtering"] as? Bool) ?? false
         let noBloom = (raw["disable_bloom"] as? Bool) ?? false
         let noMotionBlur = (raw["disable_motion_blur"] as? Bool) ?? false
-        let noVolFog = (raw["disable_volume_fog"] as? Bool) ?? false
         let noDistort = (raw["disable_screen_distortion"] as? Bool) ?? false
 
         let isDefault = (
@@ -1812,7 +1871,7 @@ public enum BrainTumblerBridge {
             af == 0 && msaa == 0 && abs(mipBias) < 0.001 && fov == 0 &&
             abs(hudScale - 1.0) < 0.001 && !hudAspect && blurQ == 1 &&
             shadowRes == 1 && abs(shadowDist - 1.0) < 0.001 && !a2c &&
-            !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort
+            !trilinear && !noBloom && !noMotionBlur && !noDistort
         )
         if isDefault { return [:] }
         return [
@@ -1832,7 +1891,6 @@ public enum BrainTumblerBridge {
             "PSY_GFX_TRILINEAR": trilinear ? "1" : "0",
             "PSY_GFX_NO_BLOOM": noBloom ? "1" : "0",
             "PSY_GFX_NO_MOTION_BLUR": noMotionBlur ? "1" : "0",
-            "PSY_GFX_NO_VOLUME_FOG": noVolFog ? "1" : "0",
             "PSY_GFX_NO_DISTORTION": noDistort ? "1" : "0",
         ]
     }
@@ -1877,10 +1935,25 @@ public enum BrainTumblerBridge {
         return args
     }
 
-    public static func readDisplayArgs() -> [String] {
-        let iniURL = FileManager.default.homeDirectoryForCurrentUser
+    static var displaySettingsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Psychonauts/DisplaySettings.ini")
-        guard let raw = try? String(contentsOf: iniURL, encoding: .utf8) else {
+    }
+
+    /// The display settings that Brain Tumbler saved last. With the Mac version chosen, it saves them in that app,
+    /// and in the shared folder only when there is one.
+    static func launcherDisplaySettings(gameDir: String, shared: URL = displaySettingsURL) -> URL {
+        let app = gameDir.isEmpty ? nil : GameFinder.copy(near: URL(fileURLWithPath: gameDir))?.url
+        guard let inApp = app?.appendingPathComponent("DisplaySettings.ini") else { return shared }
+        func saved(_ file: URL) -> Date {
+            let values = try? FileManager.default.attributesOfItem(atPath: file.path)
+            return (values?[.modificationDate] as? Date) ?? .distantPast
+        }
+        return saved(inApp) > saved(shared) ? inApp : shared
+    }
+
+    public static func readDisplayArgs() -> [String] {
+        guard let raw = try? String(contentsOf: displaySettingsURL, encoding: .utf8) else {
             return []
         }
         var width: Int? = nil

@@ -26,9 +26,10 @@ How it works:
 - The host picks the player who's next and tells everyone in advance (`nextHost`). It's the lowest player number that others can reach.
 - Online, each guest makes a key for hosting and shares its fingerprint (`hostKey`). The others accept only that key, so nobody else can take the room code and pose as the next host. Invites from the last host stop working if they have a `#` part, so send a new one.
 - On a LAN, the host shares the next host's address. It only does this for home network and VPN addresses.
+- On a LAN, the next host can be the one who lost their connection, while the others play on. So after taking over, they ask the last host every 2 seconds whether it's still there, for 5 minutes or until someone joins them. If it answers, they go back to it (`look_for_lost_host`). What they did alone doesn't reach the group's story. A computer with no network at all waits for one instead of taking over.
 - The new host moves to slot 0 and keeps what every guest already has: synced values, world events and collected items. `hostRules` holds the mode settings that only the host knows.
 
-What doesn't carry over: the story save, bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the new host can pick **Save the Story** in the `F2` menu to keep a copy of the progress. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
+What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving in a free slot on the new host's computer (`keep_story_after_takeover`), never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
 ## Coming Back After Dropping Out
 
@@ -45,7 +46,7 @@ Players can only play together when their games have the same `kProtocolVersion`
 | 2.0.0 to 2.0.2 | 2 |
 | 2.0.3 | 3 |
 | 2.1.0 to 2.1.3 | 4 |
-| 2.1.4 | 5 |
+| 2.1.4 and 2.1.5 | 5 |
 
 [Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
 

@@ -27,7 +27,7 @@ final class RecompSetupTests: XCTestCase {
         unpacked: Bool = false, missing: [String] = [], outdated: Bool = false
     ) -> RecompReadiness {
         RecompReadiness(hasChosenSource: chosen, sourceKind: source, hasSupportedWindowsExe: supported, hasCachedBinary: built,
-                        hasUnpackedGame: unpacked, missingSystemTools: missing, buildOutdated: outdated)
+                        hasUnpackedGame: unpacked, missingSystemTools: missing, supportsLibrary: built, buildOutdated: outdated)
     }
 
     func testDefaultVersion() {
@@ -102,6 +102,15 @@ final class RecompSetupTests: XCTestCase {
         // The installer alone isn't a game to play
         XCTAssertEqual(readiness(installer, built: true).step, .readyToBuild)
         XCTAssertEqual(readiness(installer, built: true, unpacked: true).step, .ready)
+    }
+
+    func testMultiplayerAndLeftoverLevelsUseTheGamesFolder() {
+        let installer = RecompSourceKind.gogOfflineInstaller(home.appendingPathComponent("setup_psychonauts_2.exe"))
+        XCTAssertEqual(readiness(.installedFolder(home), supported: true).gameFolder, home)
+        XCTAssertNil(readiness(.installedFolder(home)).gameFolder)
+        XCTAssertNil(readiness(installer).gameFolder)
+        XCTAssertEqual(readiness(installer, unpacked: true).gameFolder, RecompBuilder.extractedGameDataURL())
+        XCTAssertNil(readiness(.none).gameFolder)
     }
 
     func testBuildsOnlyWhenThereIsSomethingNew() {

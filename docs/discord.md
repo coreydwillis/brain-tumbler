@@ -65,11 +65,6 @@ Discord shows the game under a Discord application that the project owns. The Br
 2. Under **Rich Presence → Art Assets**, upload the app icon (`packaging/brain-tumbler-multiplayer-256.png` scaled to 512×512 works) with the key `logo`.
    On the same page, upload `assets/discord/invite-cover.png` as the invite image, the wide picture on game invites.
 3. Copy the **Application ID** from **General Information**. It's public, not a secret.
-4. Put it in all four places (a test checks they match):
-   - `src/net/discord_presence.h`: `kDefaultDiscordAppId`
-   - `launcher/brain_tumbler_multiplayer/discord_join.py`: `DISCORD_APP_ID`
-   - `platforms/windows/launcher/DiscordJoin.cs`: `AppId`
-   - `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`: `appId`
-5. Add `x-scheme-handler/discord-<id>;` to the `MimeType=` line of `brain-tumbler/packaging/io.github.coreydwillis.brain-tumbler.Multiplayer.desktop`, so Discord can start the Flatpak.
+4. Set it as `discordApp` in `brain-tumbler/platforms/shared/product.json`, and run `python scripts/sync_product.py`. It puts the ID everywhere it's needed, including the link that lets Discord start the Flatpak. See [Making Your Own Version](../CONTRIBUTING.md#making-your-own-version).
 
 To test before a release, set `discord_app_id = <id>` in `brain-tumbler.ini` (the game side only).

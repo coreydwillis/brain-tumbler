@@ -193,7 +193,7 @@ The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Ps
 
 ### How they work
 
-The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `shared/tweaks/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, and macOS. No game file or save is changed directly, and with nothing turned on the script never runs.
+The launcher passes the names of what's turned on as `PSY_TWEAKS`, separated by commas. The library described in [The Graphics Enhancer](#the-graphics-enhancer) then runs one small script, `shared/tweaks/tweaks.lua`, in the game's own Lua about once a second. The script is the same on Windows, Linux, macOS, and in Recomp. No game file or save is changed directly, and with nothing turned on the script never runs.
 
 In multiplayer the launcher's script does nothing. Multiplayer runs its own copy of it, with the rules that the host picked.
 
@@ -242,28 +242,31 @@ The graphics enhancer is an optional native library that loads into the game and
 | Linux | `libpsygraphics.so` (32-bit) | `LD_PRELOAD` |
 | macOS | `libpsygraphics.dylib` (universal) | `DYLD_INSERT_LIBRARIES` |
 | Windows | `psygraphics_d3d9.dll`, installed as `d3d9.dll` in the game folder | Direct3D 9 proxy DLL that forwards to the real system `d3d9.dll` |
+| Recomp (Linux and macOS) | `libbraintumbler_recomp`, which is also multiplayer | Recomp loads it when it starts |
 
 Settings are passed as `PSY_GFX_*` environment variables, plus `PSY_TWEAKS` for the [gameplay options](#gameplay-options) and [game fixes](#original-game-fixes). On Windows they are also written to `psygraphics.ini` in the game folder, so the enhancer works even when the game is started from Steam or GOG.
 
 ### Options
 
-| Option | Linux | macOS | Windows |
-| :--- | :---: | :---: | :---: |
-| Object detail / LOD (Extended, Ultra, Max) | ✓ | ✓ | ✓ |
-| Draw distance (1x to 4x: far clip, detail culling, prop freeze distance) | ✓ | ✓ | ✓ |
-| Distance fog (Far, Minimal, Off) | ✓ | ✓ | ✓ |
-| Anisotropic filtering (2x to 16x) | ✓ | ✓ | ✓ |
-| Trilinear filtering | ✓ | ✓ | ✓ |
-| Texture sharpness (mip LOD bias) | ✓ | ✓ | ✓ |
-| MSAA (2x to 8x) | ✓ | | ✓ |
-| Alpha-to-coverage (smoother foliage and fences) | ✓ | ✓ | ✓ |
-| Gameplay field of view (75° to 120°, gameplay camera only) | ✓ | ✓ | ✓ |
-| Higher-resolution shadows and blur | ✓ | ✓ | ✓ |
-| Shadow distance | ✓ | | |
-| HUD scale and widescreen HUD fix | ✓ | | |
-| Disable bloom and motion blur | ✓ | ✓ | ✓ |
-| Disable screen distortion | ✓ | ✓ | |
-| Disable Auto-Level Camera Pitch | ✓ | ✓ | ✓ |
+| Option | Linux | macOS | Windows | Recomp |
+| :--- | :---: | :---: | :---: | :---: |
+| Object detail / LOD (Extended, Ultra, Max) | ✓ | ✓ | ✓ | ✓ |
+| Draw distance (1x to 4x: far clip, detail culling, prop freeze distance) | ✓ | ✓ | ✓ | ✓ |
+| Distance fog (Far, Minimal, Off) | ✓ | ✓ | ✓ | ✓ |
+| Anisotropic filtering (2x to 16x) | ✓ | ✓ | ✓ | ✓ |
+| Trilinear filtering | ✓ | ✓ | ✓ | ✓ |
+| Texture sharpness (mip LOD bias) | ✓ | ✓ | ✓ | ✓ |
+| MSAA (2x to 8x) | ✓ | | ✓ | ✓ |
+| Alpha-to-coverage (smoother foliage and fences) | ✓ | ✓ | ✓ | ✓ |
+| Gameplay field of view (75° to 120°, gameplay camera only) | ✓ | ✓ | ✓ | ✓ |
+| Higher-resolution shadows and blur | ✓ | ✓ | ✓ | ✓ |
+| Shadow distance | ✓ | | | ✓ |
+| HUD scale and widescreen HUD fix | ✓ | | | ✓ |
+| Disable bloom and motion blur | ✓ | ✓ | ✓ | ✓ |
+| Disable screen distortion | ✓ | ✓ | | ✓ |
+| Disable Auto-Level Camera Pitch | ✓ | ✓ | ✓ | ✓ |
+
+Recomp can do all of them. On a Mac, the launcher has no setting for MSAA, shadow distance or the HUD, and **Anti-Aliasing** in the display settings uses the number of samples that the game picks.
 
 ### Recommended graphics
 
@@ -288,6 +291,7 @@ If the game runs slowly, lower object detail and draw distance first.
 
 - **Linux and macOS:** the library finds engine functions by symbol name (the game binaries ship with symbols) and installs small inline hooks on functions like `GameApp::RenderFrame`, `ERenderer::CreateBitmapTexture`, and the sprite and LOD managers. Each frame it adjusts LOD, far clip, fog, FOV, and freeze distances. Post-processing passes you turn off are replaced with an immediate return. It also wraps a few OpenGL calls for filtering and alpha-to-coverage. FOV changes apply only to the normal gameplay camera, so cutscenes are left alone.
 - **Windows:** `d3d9.dll` combines Direct3D 9 device hooks (`CreateDevice`, `Reset`, `Present`, `CreateTexture`, `SetTransform`, `SetRenderState`, `SetSamplerState`) with dynamic runtime scanning of `Psychonauts.exe` (no hardcoded addresses). Through those engine hooks it reaches engine-level parity for Object Detail/LOD, Far Clip, Detail Culling, Prop Freeze Distance, Gameplay FOV, Distance Fog, Disable Bloom, Disable Motion Blur, and `AutoLevelCameraPitch` disable, while the D3D9 hooks handle anisotropic and trilinear filtering, mip LOD bias, MSAA, alpha-to-coverage, and upscaled shadow and blur render targets.
+- **Recomp:** it draws the game itself, so anti-aliasing, filtering, texture sharpness, alpha-to-coverage and the larger shadows and blur are in its own code. The library changes the rest in the game's memory, at the same addresses as on Windows, and has Recomp skip bloom, motion blur and distortion. Single player and multiplayer use the same code. A build from before this was added ignores the library's part, so the launcher asks for a rebuild.
 - **Camera pitch:** turning **Auto-Level Camera Pitch** off is applied by the native graphics library on Linux, macOS, and Windows. Because that's the default, the library is active by default when needed and does nothing extra unless an option is enabled.
 - **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
 

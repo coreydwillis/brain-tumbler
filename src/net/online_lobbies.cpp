@@ -1,5 +1,7 @@
 #include "net/online_lobbies.h"
 
+#include "core/product.h"
+#include "mods/world_registry.h"
 #include "net/packet.h"
 #include "net/public_name.h"
 #include "net/udp_transport.h"
@@ -18,7 +20,7 @@ namespace psycoop {
 namespace {
 
 using namespace std::chrono_literals;
-constexpr std::string_view kRequest = "PSYRELAY1|LIST3|psychonauts";
+const std::string kRequest = "PSYRELAY1|LIST3|" + std::string(kGameId);
 constexpr std::size_t kMaxRooms = 256;
 
 bool decimal(std::string_view s) {
@@ -110,7 +112,7 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
             result.ping_ms = std::max(1u, static_cast<unsigned>(took.count()));
         }
         if (fields[1] == "LIST_CHALLENGE" && count == 3 && !answered && valid_challenge(fields[2])) {
-            if (!send(std::string(kRequest) + "|" + std::string(fields[2]))) return {};
+            if (!send(kRequest + "|" + std::string(fields[2]))) return {};
             answered = true;
         } else if (fields[1] == "UNSUPPORTED_GAME") {
             return {};
@@ -129,6 +131,8 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
         if (expected_rows && rooms.size() >= std::min<std::size_t>(*expected_rows, kMaxRooms)) break;
     }
     for (auto& [code, room] : rooms) {
+        // Another game's, or from a version with levels this one doesn't have. Nobody here could play in it.
+        if (!WorldRegistry::is_level(room.level)) continue;
         if (room.ping_ms > 0) room.ping_ms += result.ping_ms;
         result.rooms.push_back(std::move(room));
     }

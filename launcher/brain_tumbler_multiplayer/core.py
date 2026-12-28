@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import recomp
 from .launcher_sync import (
     BrainTumblerSettings,
     apply_inherited_linux_openal_fix,
@@ -824,12 +825,17 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     return ini_path
 
 
-def find_bundled_so() -> Path | None:
+# Multiplayer for Recomp, which is a 64-bit program (src/adapter/recomp_adapter.cpp)
+RECOMP_LIBRARY = "libbraintumbler_recomp.so"
+
+
+def find_bundled_so(name: str = "libbraintumbler.so") -> Path | None:
     here = Path(__file__).resolve().parent.parent
+    build = "build-recomp" if name == RECOMP_LIBRARY else "build-linux32"
     candidates = [
-        here / "libbraintumbler.so",
-        here.parent / "build-linux32" / "libbraintumbler.so",
-        Path("/app/share/brain-tumbler-multiplayer/libbraintumbler.so"),
+        here / name,
+        here.parent / build / name,
+        Path("/app/share/brain-tumbler-multiplayer") / name,
     ]
     for c in candidates:
         if c.is_file():
@@ -837,15 +843,15 @@ def find_bundled_so() -> Path | None:
     return None
 
 
-def stage_so_for_host() -> Path | None:
-    """Atomically stages libbraintumbler.so into ~/.local/share/brain-tumbler-multiplayer (avoids SIGBUS on live instances)."""
-    src = find_bundled_so()
+def stage_so_for_host(name: str = "libbraintumbler.so") -> Path | None:
+    """Atomically stages the library into ~/.local/share/brain-tumbler-multiplayer (avoids SIGBUS on live instances)."""
+    src = find_bundled_so(name)
     if not src:
         return None
     dst_dir = Path.home() / ".local" / "share" / "brain-tumbler-multiplayer"
     dst_dir.mkdir(parents=True, exist_ok=True)
-    dst = dst_dir / "libbraintumbler.so"
-    tmp = dst_dir / f".libbraintumbler.so.{os.getpid()}.tmp"
+    dst = dst_dir / name
+    tmp = dst_dir / f".{name}.{os.getpid()}.tmp"
     shutil.copy2(src, tmp)
     os.replace(tmp, dst)
     return dst
@@ -886,6 +892,126 @@ def _gamescope_available() -> bool:
     return shutil.which("gamescope") is not None
 
 
+def check_public_names(cfg: LauncherConfig) -> None:
+    from .content_filter import valid_public_name
+    if not valid_public_name(cfg.name, 32) or not valid_public_name(cfg.server_name, 48):
+        raise ValueError("Invalid player or lobby name. Use visible text within the UTF-8 length limit.")
+
+
+def multiplayer_settings(cfg: LauncherConfig) -> list[str]:
+    """The settings the game's multiplayer reads from the environment, as NAME=value."""
+    safe_mode = cfg.mode if cfg.mode in LAUNCH_MODES else "standby"
+    safe_port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
+    safe_host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
+    safe_name = cfg.name.strip() or "Raz"
+    safe_char = cfg.character if cfg.character in {c[0] for c in CHARACTERS} else "raz"
+    safe_gm = cfg.gamemode if cfg.gamemode in {m[0] for m in GAMEMODES} else "freeroam"
+    raw_lvl = "".join(ch for ch in (cfg.start_level or "") if ch.isalnum() or ch == "_")[:16]
+    safe_lvl = raw_lvl if (safe_mode == "client") else (raw_lvl or "CAMA")
+    safe_relay_host = sanitize_ini_value(cfg.relay_host, 64)
+    safe_relay_port = cfg.relay_port if 1 <= int(cfg.relay_port) <= 65535 else 27779
+    safe_room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
+    safe_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
+    safe_server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
+    # Spaces around a password are part of it
+    safe_password = "".join(ch for ch in cfg.lobby_password or "" if ord(ch) >= 0x20 and ord(ch) != 0x7F)[:64]
+    return [
+        f"BRAIN_TUMBLER_MODE={safe_mode}",
+        f"BRAIN_TUMBLER_HOST={safe_host}",
+        f"BRAIN_TUMBLER_PORT={safe_port}",
+        f"BRAIN_TUMBLER_NAME={safe_name}",
+        f"BRAIN_TUMBLER_CHAR={safe_char}",
+        f"BRAIN_TUMBLER_GAMEMODE={safe_gm}",
+        f"BRAIN_TUMBLER_SKIP_INTRO={'1' if cfg.skip_intro else '0'}",
+        f"BRAIN_TUMBLER_KEEP_CUTSCENES={'1' if cfg.keep_cutscenes else '0'}",
+        f"BRAIN_TUMBLER_START_LEVEL={safe_lvl}",
+        f"BRAIN_TUMBLER_RELAY_HOST={safe_relay_host}",
+        f"BRAIN_TUMBLER_RELAY_PORT={safe_relay_port}",
+        f"BRAIN_TUMBLER_ROOM_CODE={safe_room_code}",
+        f"BRAIN_TUMBLER_HOST_FINGERPRINT={safe_fingerprint}",
+        f"BRAIN_TUMBLER_JOIN={sanitize_ini_value(cfg.join, MAX_INVITE)}",
+        f"BRAIN_TUMBLER_SERVER_NAME={safe_server_name}",
+        f"BRAIN_TUMBLER_PASSWORD={safe_password}",
+        f"BRAIN_TUMBLER_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('BRAIN_TUMBLER_RELAY_ONLY') == '1' else '0'}",
+        f"BRAIN_TUMBLER_PUBLIC={'1' if cfg.public_listing else '0'}",
+        f"BRAIN_TUMBLER_PLAY_ONLINE={'1' if cfg.play_online else '0'}",
+        f"BRAIN_TUMBLER_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
+        f"BRAIN_TUMBLER_UNLOCK_ALL_ITEMS={'1' if cfg.unlock_all_items else '0'}",
+        f"BRAIN_TUMBLER_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",
+        f"BRAIN_TUMBLER_SHOW_STORY_INTRO={'1' if cfg.show_story_intro else '0'}",
+        f"BRAIN_TUMBLER_FREE_ROAM={'1' if cfg.free_roam_override else '0'}",
+        f"BRAIN_TUMBLER_SAVE_SLOT={''.join(ch for ch in (cfg.coop_save_slot or '').lower() if ch.isalnum() or ch in '_-')[:24]}",
+        f"BRAIN_TUMBLER_HIDE_TIME={max(5, min(120, int(cfg.hide_time_sec)))}",
+        f"BRAIN_TUMBLER_ROUND_TIME={max(30, min(600, int(cfg.round_time_sec)))}",
+        f"BRAIN_TUMBLER_CAUGHT_SEEKERS={'1' if cfg.caught_join_seekers else '0'}",
+        f"BRAIN_TUMBLER_INITIAL_SEEKERS={max(1, min(3, int(cfg.initial_seekers)))}",
+        f"BRAIN_TUMBLER_SEEKER_MAP={''.join(ch for ch in (cfg.seeker_start_map or 'CAMA') if ch.isalnum() or ch == '_')[:16] or 'CAMA'}",
+        f"BRAIN_TUMBLER_SCORE_GOAL={max(50, min(1000, int(cfg.score_goal)))}",
+        f"BRAIN_TUMBLER_PLAYER_COLLISION={'1' if cfg.player_collision else '0'}",
+        f"BRAIN_TUMBLER_FRIENDLY_FIRE={'1' if cfg.friendly_fire else '0'}",
+        f"BRAIN_TUMBLER_ENEMY_DAMAGE_PCT={max(0, min(400, int(cfg.enemy_damage_pct)))}",
+        f"BRAIN_TUMBLER_ENEMY_HEALTH_PCT={max(50, min(500, int(cfg.enemy_health_pct)))}",
+        f"BRAIN_TUMBLER_ENEMY_SPEED_PCT={max(50, min(250, int(cfg.enemy_speed_pct)))}",
+        f"BRAIN_TUMBLER_GRAVITY_PCT={max(25, min(200, int(cfg.gravity_pct)))}",
+        f"BRAIN_TUMBLER_PLAYER_SPEED_PCT={max(50, min(250, int(cfg.player_speed_pct)))}",
+        f"BRAIN_TUMBLER_PLAYER_SCALE_PCT={max(50, min(175, int(cfg.player_scale_pct)))}",
+        f"BRAIN_TUMBLER_ONE_HIT_KO={'1' if cfg.one_hit_ko else '0'}",
+        f"BRAIN_TUMBLER_REGENERATE_HEALTH={'1' if cfg.regenerate_health else '0'}",
+        f"BRAIN_TUMBLER_UNLIMITED_LIVES={'1' if cfg.unlimited_lives else '0'}",
+        f"BRAIN_TUMBLER_UNLIMITED_AMMO={'1' if cfg.unlimited_ammo else '0'}",
+        f"BRAIN_TUMBLER_ORIGINAL_MEAT_CIRCUS={'1' if cfg.original_meat_circus else '0'}",
+        f"BRAIN_TUMBLER_FIX_KNOWN_BUGS={'1' if cfg.fix_known_bugs else '0'}",
+        *(f"BRAIN_TUMBLER_{key.upper()}={'1' if on else '0'}" for key, on in changed_world_rules(cfg)),
+        f"BRAIN_TUMBLER_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",
+        f"BRAIN_TUMBLER_SHARED_HEALING={'1' if cfg.shared_healing else '0'}",
+        f"BRAIN_TUMBLER_SHOW_RADAR={'1' if cfg.show_radar else '0'}",
+        f"BRAIN_TUMBLER_COMPACT_HUD={'1' if cfg.compact_hud else '0'}",
+        f"BRAIN_TUMBLER_DEDICATED_HOST={'1' if cfg.dedicated_host else '0'}",
+        f"BRAIN_TUMBLER_DEDICATED_SERVER={'1' if cfg.dedicated_server else '0'}",
+        f"BRAIN_TUMBLER_SERVER_CONSOLE={sanitize_ini_value(cfg.server_console, 512)}",
+    ]
+
+
+def start_and_log(command: list[str], folder: Path, env: dict[str, str], cfg: LauncherConfig) -> subprocess.Popen:
+    log_dir = Path.home() / ".local" / "share" / "brain-tumbler-multiplayer"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
+    with open(log_dir / f"game-{log_role}.log", "w", encoding="utf-8", errors="replace") as game_log:
+        return subprocess.Popen(command, cwd=str(folder), stdout=game_log, stderr=subprocess.STDOUT, env=env)
+
+
+def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
+    """Starts Recomp with multiplayer. `game_dir` is the Windows copy, which is only read: saves and
+    settings are in the same folder as for single player in Recomp."""
+    check_public_names(cfg)
+    library = stage_so_for_host(RECOMP_LIBRARY)
+    if not library:
+        raise FileNotFoundError(f"Could not find {RECOMP_LIBRARY}. Please reinstall Brain Tumbler.")
+
+    saves = recomp.recomp_save_dir()
+    saves.mkdir(parents=True, exist_ok=True)
+    write_ini(saves, cfg)
+
+    settings = load_brain_tumbler_settings()
+    env = os.environ.copy()
+    if settings.found:
+        apply_inherited_profile_fixes(settings, data_dir=saves)
+        env.update(settings.graphics_env or {})
+    env["PSY_CTRL_SWAP_ABXY"] = "1" if settings.swap_abxy else "0"
+    # Where Brain Tumbler saves them (display_settings_path in its settings.py)
+    display = Path(os.environ.get("PSYCHONAUTS_INI_PATH")
+                   or Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini")
+    if display.is_file():
+        shutil.copyfile(display, saves / "DisplaySettings.ini")
+    env.update(recomp.display_environment(saves / "DisplaySettings.ini"))
+    env.update(item.split("=", 1) for item in multiplayer_settings(cfg))
+    env["RECOMP_PLUGIN"] = str(library)
+    env["BRAIN_TUMBLER_MULTIPLAYER"] = "1"
+    extra = parse_safe_extra_args(settings.extra_args) if settings.found else []
+    return start_and_log(
+        recomp.launch_recomp_command(recomp.recomp_binary_path(), game_dir, saves, extra), game_dir, env, cfg)
+
+
 def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = False) -> subprocess.Popen:
     """Starts the game. headless=True (brain-tumbler-server) skips Gamescope and turns sound off;
     the caller points DISPLAY at a virtual screen."""
@@ -903,9 +1029,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
             "Run brain-tumbler-multiplayer --choose-game to choose another copy."
         )
 
-    from .content_filter import valid_public_name
-    if not valid_public_name(cfg.name, 32) or not valid_public_name(cfg.server_name, 48):
-        raise ValueError("Invalid player or lobby name. Use visible text within the UTF-8 length limit.")
+    check_public_names(cfg)
 
     staged_so = stage_so_for_host()
     if not staged_so:
@@ -920,22 +1044,6 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         or (game_dir / "libsteam_api.so").is_file()
         or (game_dir / "steam_appid.txt").is_file()
     )
-
-    safe_mode = cfg.mode if cfg.mode in LAUNCH_MODES else "standby"
-    safe_port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
-    safe_host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
-    safe_name = cfg.name.strip() or "Raz"
-    safe_char = cfg.character if cfg.character in {c[0] for c in CHARACTERS} else "raz"
-    safe_gm = cfg.gamemode if cfg.gamemode in {m[0] for m in GAMEMODES} else "freeroam"
-    raw_lvl = "".join(ch for ch in (cfg.start_level or "") if ch.isalnum() or ch == "_")[:16]
-    safe_lvl = raw_lvl if (safe_mode == "client") else (raw_lvl or "CAMA")
-    safe_relay_host = sanitize_ini_value(cfg.relay_host, 64)
-    safe_relay_port = cfg.relay_port if 1 <= int(cfg.relay_port) <= 65535 else 27779
-    safe_room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
-    safe_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
-    safe_server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
-    # Spaces around a password are part of it
-    safe_password = "".join(ch for ch in cfg.lobby_password or "" if ord(ch) >= 0x20 and ord(ch) != 0x7F)[:64]
 
     # Inherit Brain Tumbler settings & modernization fixes if installed on this system
     pl_settings: BrainTumblerSettings = load_brain_tumbler_settings()
@@ -1004,59 +1112,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
     launch_settings = [
         f"LD_LIBRARY_PATH={':'.join(ld_parts)}",
         *[f"{k}={v}" for k, v in inherited_env.items()],
-        f"BRAIN_TUMBLER_MODE={safe_mode}",
-        f"BRAIN_TUMBLER_HOST={safe_host}",
-        f"BRAIN_TUMBLER_PORT={safe_port}",
-        f"BRAIN_TUMBLER_NAME={safe_name}",
-        f"BRAIN_TUMBLER_CHAR={safe_char}",
-        f"BRAIN_TUMBLER_GAMEMODE={safe_gm}",
-        f"BRAIN_TUMBLER_SKIP_INTRO={'1' if cfg.skip_intro else '0'}",
-        f"BRAIN_TUMBLER_KEEP_CUTSCENES={'1' if cfg.keep_cutscenes else '0'}",
-        f"BRAIN_TUMBLER_START_LEVEL={safe_lvl}",
-        f"BRAIN_TUMBLER_RELAY_HOST={safe_relay_host}",
-        f"BRAIN_TUMBLER_RELAY_PORT={safe_relay_port}",
-        f"BRAIN_TUMBLER_ROOM_CODE={safe_room_code}",
-        f"BRAIN_TUMBLER_HOST_FINGERPRINT={safe_fingerprint}",
-        f"BRAIN_TUMBLER_JOIN={sanitize_ini_value(cfg.join, MAX_INVITE)}",
-        f"BRAIN_TUMBLER_SERVER_NAME={safe_server_name}",
-        f"BRAIN_TUMBLER_PASSWORD={safe_password}",
-        f"BRAIN_TUMBLER_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('BRAIN_TUMBLER_RELAY_ONLY') == '1' else '0'}",
-        f"BRAIN_TUMBLER_PUBLIC={'1' if cfg.public_listing else '0'}",
-        f"BRAIN_TUMBLER_PLAY_ONLINE={'1' if cfg.play_online else '0'}",
-        f"BRAIN_TUMBLER_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
-        f"BRAIN_TUMBLER_UNLOCK_ALL_ITEMS={'1' if cfg.unlock_all_items else '0'}",
-        f"BRAIN_TUMBLER_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",
-        f"BRAIN_TUMBLER_SHOW_STORY_INTRO={'1' if cfg.show_story_intro else '0'}",
-        f"BRAIN_TUMBLER_FREE_ROAM={'1' if cfg.free_roam_override else '0'}",
-        f"BRAIN_TUMBLER_SAVE_SLOT={''.join(ch for ch in (cfg.coop_save_slot or '').lower() if ch.isalnum() or ch in '_-')[:24]}",
-        f"BRAIN_TUMBLER_HIDE_TIME={max(5, min(120, int(cfg.hide_time_sec)))}",
-        f"BRAIN_TUMBLER_ROUND_TIME={max(30, min(600, int(cfg.round_time_sec)))}",
-        f"BRAIN_TUMBLER_CAUGHT_SEEKERS={'1' if cfg.caught_join_seekers else '0'}",
-        f"BRAIN_TUMBLER_INITIAL_SEEKERS={max(1, min(3, int(cfg.initial_seekers)))}",
-        f"BRAIN_TUMBLER_SEEKER_MAP={''.join(ch for ch in (cfg.seeker_start_map or 'CAMA') if ch.isalnum() or ch == '_')[:16] or 'CAMA'}",
-        f"BRAIN_TUMBLER_SCORE_GOAL={max(50, min(1000, int(cfg.score_goal)))}",
-        f"BRAIN_TUMBLER_PLAYER_COLLISION={'1' if cfg.player_collision else '0'}",
-        f"BRAIN_TUMBLER_FRIENDLY_FIRE={'1' if cfg.friendly_fire else '0'}",
-        f"BRAIN_TUMBLER_ENEMY_DAMAGE_PCT={max(0, min(400, int(cfg.enemy_damage_pct)))}",
-        f"BRAIN_TUMBLER_ENEMY_HEALTH_PCT={max(50, min(500, int(cfg.enemy_health_pct)))}",
-        f"BRAIN_TUMBLER_ENEMY_SPEED_PCT={max(50, min(250, int(cfg.enemy_speed_pct)))}",
-        f"BRAIN_TUMBLER_GRAVITY_PCT={max(25, min(200, int(cfg.gravity_pct)))}",
-        f"BRAIN_TUMBLER_PLAYER_SPEED_PCT={max(50, min(250, int(cfg.player_speed_pct)))}",
-        f"BRAIN_TUMBLER_PLAYER_SCALE_PCT={max(50, min(175, int(cfg.player_scale_pct)))}",
-        f"BRAIN_TUMBLER_ONE_HIT_KO={'1' if cfg.one_hit_ko else '0'}",
-        f"BRAIN_TUMBLER_REGENERATE_HEALTH={'1' if cfg.regenerate_health else '0'}",
-        f"BRAIN_TUMBLER_UNLIMITED_LIVES={'1' if cfg.unlimited_lives else '0'}",
-        f"BRAIN_TUMBLER_UNLIMITED_AMMO={'1' if cfg.unlimited_ammo else '0'}",
-        f"BRAIN_TUMBLER_ORIGINAL_MEAT_CIRCUS={'1' if cfg.original_meat_circus else '0'}",
-        f"BRAIN_TUMBLER_FIX_KNOWN_BUGS={'1' if cfg.fix_known_bugs else '0'}",
-        *(f"BRAIN_TUMBLER_{key.upper()}={'1' if on else '0'}" for key, on in changed_world_rules(cfg)),
-        f"BRAIN_TUMBLER_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",
-        f"BRAIN_TUMBLER_SHARED_HEALING={'1' if cfg.shared_healing else '0'}",
-        f"BRAIN_TUMBLER_SHOW_RADAR={'1' if cfg.show_radar else '0'}",
-        f"BRAIN_TUMBLER_COMPACT_HUD={'1' if cfg.compact_hud else '0'}",
-        f"BRAIN_TUMBLER_DEDICATED_HOST={'1' if cfg.dedicated_host else '0'}",
-        f"BRAIN_TUMBLER_DEDICATED_SERVER={'1' if cfg.dedicated_server else '0'}",
-        f"BRAIN_TUMBLER_SERVER_CONSOLE={sanitize_ini_value(cfg.server_console, 512)}",
+        *multiplayer_settings(cfg),
     ]
     if is_steam_install:
         launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
@@ -1094,9 +1150,4 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         child_env = os.environ.copy()
         child_env.update(item.split("=", 1) for item in launch_settings if item.startswith("BRAIN_TUMBLER_"))
 
-    log_dir = Path.home() / ".local" / "share" / "brain-tumbler-multiplayer"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
-    with open(log_dir / f"game-{log_role}.log", "w", encoding="utf-8", errors="replace") as game_log:
-        return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log,
-                                stderr=subprocess.STDOUT, env=child_env)
+    return start_and_log(raw_cmd, game_dir, child_env, cfg)

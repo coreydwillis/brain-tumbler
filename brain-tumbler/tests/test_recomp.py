@@ -7,6 +7,11 @@ from pathlib import Path
 from unittest import mock
 
 from brain_tumbler.core import recomp
+from brain_tumbler.core.controls import ControlSettings
+from brain_tumbler.core.fixes import ModernizationFixes
+from brain_tumbler.core.gameplay import GameplaySettings
+from brain_tumbler.core.graphics import EnhancedGraphicsSettings, build_graphics_env_vars
+from brain_tumbler.core.settings import DisplaySettings
 
 
 class RecompTests(unittest.TestCase):
@@ -160,6 +165,53 @@ class RecompTests(unittest.TestCase):
             env = popen.call_args.kwargs["env"]
             self.assertEqual(env["PSY_RECOMP_FULLSCREEN"], "1")
             self.assertEqual(env["PSY_TWEAKS"], "fix_raz_lines")
+
+    def test_single_player_gets_every_option(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache, data, game = root / "cache", root / "data", root / "Windows copy"
+            game.mkdir()
+            (game / "Psychonauts.exe").write_bytes(b"exe")
+            binary = recomp.recomp_binary_path(cache)
+            binary.parent.mkdir(parents=True)
+            library = root / "libbraintumbler_recomp.so"
+            graphics = EnhancedGraphicsSettings(lod_mode="ultra", fov_override=95)
+
+            def play(cut_level: str = "") -> dict[str, str]:
+                with mock.patch.object(recomp, "find_library", return_value=library), mock.patch("subprocess.Popen") as popen:
+                    recomp.play(
+                        game, DisplaySettings(screen_width=2560, fullscreen=True), ModernizationFixes(),
+                        ControlSettings(controller_prompts="playstation", controller_swap_abxy=True),
+                        graphics, GameplaySettings(unlimited_lives=True), cut_level, cache_home=cache, data_home=data)
+                return popen.call_args.kwargs["env"]
+
+            with mock.patch.dict(os.environ, {"BRAIN_TUMBLER_MULTIPLAYER": "1", "RECOMP_PLUGIN": "/another"}):
+                binary.write_bytes(b"\x7fELF RECOMP_PLUGIN\0 of an older build")
+                binary.chmod(0o755)
+                old = play()
+                with self.assertRaisesRegex(RuntimeError, "Rebuild"):
+                    play("museum")
+                binary.write_bytes(b"\x7fELF " + recomp.PLUGIN_VERSION)
+                binary.chmod(0o755)
+                env = play()
+                museum = play("museum")
+                present, library = library, None
+                with self.assertRaisesRegex(RuntimeError, "missing"):  # rather than without the options
+                    play()
+                library = present
+            self.assertNotIn("RECOMP_PLUGIN", old)  # it would refuse to start
+            self.assertEqual(env["RECOMP_PLUGIN"], str(library))
+            self.assertNotIn("BRAIN_TUMBLER_MULTIPLAYER", env)
+            for name, value in build_graphics_env_vars(graphics).items():
+                self.assertEqual(env[name], value)
+            self.assertEqual((env["PSY_CAM_NO_AUTO_LEVEL"], env["PSY_CTRL_SWAP_ABXY"]), ("1", "1"))
+            self.assertEqual((env["PSY_RECOMP_FULLSCREEN"], env["PSY_RECOMP_VSYNC"]), ("1", "0"))
+            self.assertEqual(env["PSY_TWEAKS"], "unlimited_lives,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire")
+            self.assertEqual(museum["PSY_TWEAKS"], "cut_level_museum," + env["PSY_TWEAKS"])
+            saves = recomp.recomp_save_dir(data)
+            self.assertIn("ScreenWidth=2560", (saves / "DisplaySettings.ini").read_text(encoding="utf-8"))
+            self.assertTrue((saves / "WorkResource/Textures/Icons/UI_Icons/button_a.tga").is_file())
+            self.assertEqual([path.name for path in game.iterdir()], ["Psychonauts.exe"])
 
     def test_build_outdated_until_built_from_the_pinned_commit(self) -> None:
         with tempfile.TemporaryDirectory() as td:

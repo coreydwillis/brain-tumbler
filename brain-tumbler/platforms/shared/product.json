@@ -1,7 +1,10 @@
 {
   "name": "Brain Tumbler",
-  "version": "2.1.5-alpha.0",
+  "version": "2.1.5",
   "appId": "io.github.coreydwillis.brain-tumbler",
   "repository": "https://github.com/coreydwillis/brain-tumbler",
-  "license": "MIT"
+  "license": "MIT",
+  "game": "psychonauts",
+  "server": "2.31.227.157:27779",
+  "discordApp": "1584431679290875946"
 }

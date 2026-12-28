@@ -1934,7 +1934,6 @@ struct ContentView: View {
     /// Set once the launcher has looked for a Windows copy and checked it
     @State private var recompChecked = false
     @State private var isFindingWindowsCopy = false
-    @State private var multiplayerNeedsOriginal = false
     /// The running build replaces one that can be played meanwhile
     @State private var isUpdatingRecomp = false
     @State private var isBuildingRecomp = false
@@ -1985,6 +1984,27 @@ struct ContentView: View {
         return engineKind == .recomp ? recompStatus.title : "Choose your copy of Psychonauts"
     }
 
+    /// The Windows copy's folder when multiplayer plays in Recomp. Until Recomp is built from a version that can load
+    /// multiplayer, the original Mac version plays it, if there is one.
+    private var recompMultiplayerDir: URL? {
+        guard engineKind == .recomp, canLaunchSelectedEngine, recompReadiness.supportsLibrary else { return nil }
+        return recompReadiness.gameFolder
+    }
+
+    private var canPlayMultiplayer: Bool { validGame || recompMultiplayerDir != nil }
+
+    private var multiplayerSubtitle: String {
+        guard engineKind == .recomp, !canPlayMultiplayer else {
+            return "Host or join an online co-op or party game with friends"
+        }
+        return recompReadiness.canLaunch ? "Ready when Recomp is updated" : "Ready when Recomp is built"
+    }
+
+    /// The copy of the game that single player starts. Leftover levels go there.
+    private var playingFolder: String {
+        engineKind == .recomp ? recompReadiness.gameFolder?.path ?? "" : gameDir
+    }
+
     private var launchBarSubtitle: String {
         let mode = s.fullscreen ? "Fullscreen" : "Windowed"
         if engineKind == .recomp {
@@ -2012,7 +2032,8 @@ struct ContentView: View {
                     version: MacLauncherCore.currentVersion,
                     singleBadge: engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp
                         ? "Building \(recompBuildProgress.percent)%" : engineKind.title,
-                    multiBadge: onlinePlayers.map(OnlinePlayers.label) ?? "Online & LAN",
+                    multiBadge: onlinePlayers.map(OnlinePlayers.label)
+                        ?? (engineKind == .recomp && recompMultiplayerDir == nil && validGame ? "Original Mac Version" : "Online & LAN"),
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: launchBarTitle,
                     statusSubtitle: launchBarSubtitle,
@@ -2020,11 +2041,9 @@ struct ContentView: View {
                     canCancelBuild: !isCancellingRecomp && recompBuildProgress.fraction > 0,
                     onCancelBuild: { cancelRecompBuild() },
                     statusAction: engineKind == .recomp ? homeRecompAction : nil,
-                    multiSubtitle: engineKind == .recomp && !validGame
-                        ? "Needs the original Mac version of Psychonauts for now"
-                        : "Host or join an online co-op or party game with friends",
+                    multiSubtitle: multiplayerSubtitle,
                     canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: validGame,
+                    canPlayMulti: canPlayMultiplayer,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
@@ -2044,7 +2063,6 @@ struct ContentView: View {
                     engineKind: engineChoice,
                     originalGameDir: $gameDir,
                     originalValid: validGame,
-                    multiplayerNeedsOriginal: multiplayerNeedsOriginal,
                     windowsGameDir: $windowsGameDir,
                     recompReadiness: recompReadiness,
                     recompStatus: recompStatus,
@@ -2060,10 +2078,7 @@ struct ContentView: View {
                     onCancelRecomp: { cancelRecompBuild() },
                     onClearRecompCache: { clearRecompBuildCache() },
                     onStartFreshRecomp: { startFreshRecomp(rebuild: $0) },
-                    onBack: {
-                        multiplayerNeedsOriginal = false
-                        screen = .home
-                    }
+                    onBack: { screen = .home }
                 )
             case .settings:
                 settingsShell
@@ -2179,10 +2194,10 @@ struct ContentView: View {
     private func launchFromHome(multiplayerMode: Bool, host: Bool = false) {
         guard gameState == nil else { return }
         if multiplayerMode {
-            // Multiplayer always uses the original Mac version, also when single player uses the Recomp
-            guard validGame else {
-                multiplayerNeedsOriginal = true
+            guard canPlayMultiplayer else {
                 screen = .chooseGame
+                showToast(engineKind == .recomp ? "Multiplayer starts once Recomp is ready."
+                          : "Choose your copy of Psychonauts here first.")
                 return
             }
             startFromHome(multiplayerMode: true) {
@@ -2441,7 +2456,7 @@ struct ContentView: View {
                     notify: { showToast($0) }
                 )
             case .cutContent:
-                CutContentSections(gameDir: gameDir, changingFiles: $changingCutLevels,
+                CutContentSections(gameDir: playingFolder, changingFiles: $changingCutLevels,
                                    gameRunning: { gameState != nil || GameProcess.isRunning() },
                                    play: playCutLevel, notify: { showToast($0) })
             }
@@ -2663,7 +2678,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var engineSectionContent: some View {
-        Picker("Single Player Starts", selection: engineChoice) {
+        Picker("Version to Play", selection: engineChoice) {
             Text("Recomp").tag(RecompEngineKind.recomp)
             Text("Original Mac Version").tag(RecompEngineKind.original)
         }
@@ -2692,11 +2707,11 @@ struct ContentView: View {
                 onStartFresh: { startFreshRecomp(rebuild: $0) }
             )
 
-            Text("Recomp keeps its own saves. Multiplayer uses the original Mac version.")
+            Text("Recomp keeps its own saves, so a story from the original Mac version doesn't show up in it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } else {
-            Text("Starts your own Psychonauts.app, which was made for Intel Macs. Multiplayer uses it too.")
+            Text("Starts your own Psychonauts.app, which was made for Intel Macs.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -3480,7 +3495,7 @@ struct ContentView: View {
                 return false
             }
         }
-        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir),
+        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir), recompDir: recompMultiplayerDir,
                            hostFile: host ? Hosting.fileURL : nil, password: hosting.password) { error in
             if let error {
                 gameWatchTimer?.invalidate()
@@ -3508,8 +3523,7 @@ struct ContentView: View {
     /// Starts single player, in a leftover level if there's one
     @discardableResult
     private func play(cutLevel: String = "") -> Bool {
-        // The converted levels are in the original game, so it plays them
-        if engineKind == .recomp && cutLevel.isEmpty {
+        if engineKind == .recomp {
             let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
             do {
                 let b: (Bool) -> String = { $0 ? "true" : "false" }
@@ -3533,29 +3547,28 @@ struct ContentView: View {
                     fixControllerSpin: fixes.fix_controller_spin,
                     gameDir: RecompBuilder.saveDirURL().path
                 )
+                // The game looks in the save folder first, so its own folder isn't changed
+                try FileManager.default.createDirectory(at: RecompBuilder.saveDirURL(), withIntermediateDirectories: true)
+                MacLauncherCore.applyControllerPromptPack(
+                    gameDir: RecompBuilder.saveDirURL().path, style: controls.controller_prompts)
 
                 var envOverrides = enhancedGraphics.envVars()
-                envOverrides["SDL_GAMECONTROLLERCONFIG"] = MacLauncherCore.buildSDLGameControllerConfig(
-                    swapABXY: controls.controller_swap_abxy
-                )
-                if !controls.auto_level_camera_pitch {
-                    envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
-                }
-                let tweaks = gameplay.tweakList(fixes: fixes)
-                if !tweaks.isEmpty {
-                    envOverrides["PSY_TWEAKS"] = tweaks
-                }
+                envOverrides["PSY_CTRL_SWAP_ABXY"] = controls.controller_swap_abxy ? "1" : "0"
+                envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = controls.auto_level_camera_pitch ? "0" : "1"
+                envOverrides["PSY_TWEAKS"] = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
+                    .filter { !$0.isEmpty }.joined(separator: ",")
                 envOverrides["PSY_RECOMP_FULLSCREEN"] = s.fullscreen ? "1" : "0"
                 envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
-                envOverrides["PSY_RECOMP_GAMMA"] = String(format: "%.4f", s.gamma_correction)
 
                 let pid = try RecompBuilder.launch(
                     windowsSource: windowsSource(at: trimmed),
                     displaySettingsINI: iniContent,
                     environmentOverrides: envOverrides,
-                    extraArgs: MacLauncherCore.splitShellArgs(extraArgs)
+                    extraArgs: MacLauncherCore.splitShellArgs(extraArgs),
+                    needsLibrary: !cutLevel.isEmpty
                 )
-                showToast("Launching Psychonauts…")
+                showToast(recompReadiness.supportsLibrary ? "Launching Psychonauts…"
+                    : "Launching this older build without your gameplay options and fixes. Rebuild Recomp to get them.")
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: pid) {
                         running.activate(options: [.activateIgnoringOtherApps])

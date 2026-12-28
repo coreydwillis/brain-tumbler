@@ -127,6 +127,7 @@
         "cmake --build build-sdl12-compat --parallel",
         "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DBRAIN_TUMBLER_BUILD_LINUX_PRELOAD=ON -DBRAIN_TUMBLER_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
         "cmake --build build-linux32 --parallel",
+        "CC=gcc CXX=g++ PATH=/usr/bin:$PATH sh scripts/build_recomp_library.sh -DBRAIN_TUMBLER_STATIC_CXX=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
         "mkdir -p brain-tumbler/brain_tumbler/native",
         "$CC -shared -fPIC -O2 -o brain-tumbler/brain_tumbler/native/libpsygraphics.so brain-tumbler/native/linux/psygraphics.c -ldl -lm",
         "g++ -std=c++17 -O2 -o brain-tumbler/brain_tumbler/native/cut-levels brain-tumbler/native/levels/cut-levels.cpp",
@@ -173,8 +174,8 @@
         {
           "type": "archive",
           "archive-type": "tar-gzip",
-          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f5a818490b53f3dec4e8d5cfd1ed0c73562653e6",
-          "sha256": "28d7ad915623e67ef4ee2140a4bdc97d523b51087d0103c25f9968481de7696a",
+          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/041e644183b3994c1db4d89c1f80af0e45eb84ab",
+          "sha256": "53bfcf328fa7a877ba7cc0e11165464cdafc503bbcc8385bd573d7f60ec228b9",
           "dest": "psynet-server"
         }
       ]

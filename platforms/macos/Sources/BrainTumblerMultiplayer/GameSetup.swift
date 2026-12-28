@@ -418,7 +418,7 @@ struct GameSetupView: View {
                 return ("xmark.octagon.fill", .red, err)
             case .readyToPlay:
                 return ("checkmark.circle.fill", .green,
-                        "Recomp is ready. It plays single player only for now.")
+                        "Recomp is ready to play.")
             }
         }()
         return statusCard(icon: icon, color: color, text: text)

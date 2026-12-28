@@ -1,0 +1,29 @@
+#pragma once
+
+// The launcher's options in Recomp: the picture, the camera, gameplay options, fixes and leftover levels. The Windows
+// game gets the same ones from its graphics library (native/windows/d3d9_proxy.cpp), and both use the code in
+// native/shared. Recomp itself does what only needs its drawing, such as anti-aliasing.
+
+#include "adapter/recomp_plugin.h"
+
+#include <cstdint>
+
+namespace psycoop::recomp_options {
+
+// Reads them from the environment. In a room, the host decides about gameplay, so those are left out.
+void load(const RecompHost* host, bool multiplayer);
+
+// Once per frame(1)
+void frame();
+
+// For RecompHost::choose
+std::uint32_t choices();
+
+// For RecompPlugin::before
+int before(std::uint32_t function, std::uint32_t object);
+
+// While a leftover level runs, nothing is saved
+bool keeps_saves();
+bool is_save(const char* path);
+
+} // namespace psycoop::recomp_options

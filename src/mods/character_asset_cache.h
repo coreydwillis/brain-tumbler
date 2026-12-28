@@ -1040,13 +1040,16 @@ inline std::filesystem::path find_work_resource_dir(const std::filesystem::path&
     return {};
 }
 
-// Extracts playable character meshes, textures, and native animations into WorkResource.
-inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesystem::path& work_resource_dir) {
+// Extracts playable character meshes, textures, and native animations into WorkResource. `from` is the game's
+// own WorkResource when that's another folder, as in Recomp, which never writes to the game's folder.
+inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesystem::path& work_resource_dir,
+                                                               const std::filesystem::path& from = {}) {
     CharacterAssetCacheStats stats{};
     if (work_resource_dir.empty()) return stats;
 
     std::error_code ec;
-    const auto pack_dir = work_resource_dir / "PCLevelPackFiles";
+    const auto& game_files = from.empty() ? work_resource_dir : from;
+    const auto pack_dir = game_files / "PCLevelPackFiles";
     if (!std::filesystem::is_directory(pack_dir, ec)) {
         return stats;
     }
@@ -1246,9 +1249,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
     // Extract native character locomotion, jump, and action .jan animations from PsychonautsData2.pkg
     // (or Psychonautsdata2.pkg on macOS GOG bundles) using the tiny .apf stub offset tables so every
     // character's exact skeleton-matched anims load in ALL 50 levels with zero joint-count mismatches.
-    std::filesystem::path pkg_path = work_resource_dir.parent_path() / "PsychonautsData2.pkg";
+    std::filesystem::path pkg_path = game_files.parent_path() / "PsychonautsData2.pkg";
     if (!std::filesystem::is_regular_file(pkg_path, ec)) {
-        pkg_path = work_resource_dir.parent_path() / "Psychonautsdata2.pkg";
+        pkg_path = game_files.parent_path() / "Psychonautsdata2.pkg";
     }
     std::ifstream pkg_in(pkg_path, std::ios::binary);
     // Stays false if any animation the game has could not be copied, so the next launch tries again.

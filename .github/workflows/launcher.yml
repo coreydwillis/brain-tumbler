@@ -208,6 +208,7 @@ jobs:
           mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents"
           test -x "$mod/MacOS/BrainTumblerMultiplayer"
           test -f "$mod/Resources/libbraintumbler.dylib"
+          lipo "$mod/Resources/libbraintumbler_recomp.dylib" -verify_arch arm64 x86_64
       - name: Check the clipboard time limit
         shell: bash
         working-directory: .
@@ -263,15 +264,18 @@ jobs:
         run: |
           gcc -Wall -Wextra -o "$RUNNER_TEMP/test_symbols" tests/native/test_symbols.c -ldl
           "$RUNNER_TEMP/test_symbols"
-      - name: Get the Lua 4.0 source that the game is built on
-        uses: actions/checkout@v7
-        with:
-          repository: coreydwillis/psychonauts-decomp
-          ref: 64d8b512c1fa14719e36ef362b7f3bf7c019fde6
-          sparse-checkout: src/lua
-          path: brain-tumbler/decomp
+      - name: Get Recomp and the Lua 4.0 source that the game is built on, from the version that the launchers build
+        run: |
+          commit=$(python3 -c 'from brain_tumbler.core.recomp import PINNED_DECOMP_COMMIT as commit; print(commit)')
+          git init -q decomp
+          git -C decomp remote add origin https://github.com/coreydwillis/psychonauts-decomp
+          git -C decomp sparse-checkout set recomp/runtime src/lua
+          git -C decomp fetch -q --depth 1 --filter=blob:none origin "$commit"
+          git -C decomp checkout -q FETCH_HEAD
       - name: Run the gameplay script in Lua 4.0
         run: ./scripts/test_tweaks.sh decomp/src/lua
+      - name: Check that Recomp uses every option the launchers send
+        run: python3 ../scripts/check_recomp_options.py decomp
 
   linux-ui:
     if: inputs.linux
@@ -318,6 +322,7 @@ jobs:
           flatpak run --user --command=brain-tumbler-multiplayer io.github.coreydwillis.brain-tumbler --help
           flatpak run --user --command=python3 io.github.coreydwillis.brain-tumbler - < scripts/test_recomp_tools.py
           flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler.so
+          flatpak run --user --command=test io.github.coreydwillis.brain-tumbler -f /app/share/brain-tumbler-multiplayer/libbraintumbler_recomp.so
       - name: Install, update and restart it from an update source
         run: dbus-run-session bash scripts/test_flatpak_repo.sh "$RUNNER_TEMP"/Brain_Tumbler_*_Linux.flatpak
       - name: Upload Brain Tumbler Linux Flatpak

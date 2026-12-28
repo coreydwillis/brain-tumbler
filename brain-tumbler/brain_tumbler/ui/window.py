@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+import shlex
 import threading
 import time
 
@@ -49,7 +50,6 @@ from ..core.graphics import (  # noqa: E402
     SHADOW_RESOLUTION_LEVELS,
     SHARPNESS_LEVELS,
     EnhancedGraphicsSettings,
-    build_graphics_env_vars,
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
@@ -285,11 +285,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Game Version",
             description=(
                 "This Flatpak runs the original Linux version." if not _can_offer_recomp() else
-                "Play the original Linux version, or Recomp, which is built on this computer from your own Windows copy. Multiplayer uses the original."
+                "Play the original Linux version, or Recomp, which is built on this computer from your own Windows copy."
             ),
         )
         self.engine_row = _make_combo_row(
-            "Single Player Starts",
+            "Version to Play",
             ["Original Linux Version", "Recomp"] if _can_offer_recomp() else ["Original Linux Version"],
             subtitle=(
                 "Recomp has to be built on your computer, and this Flatpak has no compiler. To use it, install the .deb or Arch package."
@@ -1026,7 +1026,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # TAB 8: Cut Content
         # =====================================================================
         self.cut_content_page = CutContentPage(
-            game_dir=lambda: self.cfg.get("game_dir", ""),
+            game_dir=self._playing_folder,
             game_running=lambda: bool(self._game_status),
             play=self._play_cut_level,
             notify=lambda text: self.toast_overlay.add_toast(Adw.Toast.new(text)),
@@ -1394,15 +1394,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
         if multiplayer_mode:
-            # Multiplayer always uses the original Linux version, also when single player uses the Recomp
-            gdir = self.cfg.get("game_dir", "")
-            if not is_valid_game_dir(gdir):
+            # Multiplayer plays in the Recomp too, once it's built from a version that can load it. Until then it
+            # uses the original Linux version, if there is one.
+            in_recomp = mode == recomp.EngineMode.RECOMP and self._recomp_readiness.can_launch and recomp.supports_library()
+            gdir = None if in_recomp else self.cfg.get("game_dir", "")
+            if not in_recomp and not is_valid_game_dir(gdir):
                 self._show_settings(5)
-                self.toast_overlay.add_toast(
-                    Adw.Toast.new("Multiplayer needs the original Linux version of Psychonauts. Choose its folder here first.")
-                )
+                self.toast_overlay.add_toast(Adw.Toast.new(
+                    "Build Recomp here first to play multiplayer in it." if mode == recomp.EngineMode.RECOMP
+                    else "Choose your Psychonauts folder here first."
+                ))
                 return
-            if not self._flatpak_is_complete():
+            if not in_recomp and not self._flatpak_is_complete():
                 return
             self._save_from_ui()
             self._save_launcher_opts()
@@ -2217,6 +2220,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             apply_controller_prompt_pack(gdir, self.controls.controller_prompts)
             if self.has_system_openal:
                 apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
+            apply_controller_prompt_pack(recomp.recomp_save_dir(), self.controls.controller_prompts)
 
     @staticmethod
     def _monitors() -> list[Gdk.Monitor]:
@@ -2408,6 +2413,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         folder.mkdir(parents=True, exist_ok=True)
         Gtk.FileLauncher.new(Gio.File.new_for_path(str(folder))).launch(self, None, None, None)
 
+    def _playing_folder(self) -> str:
+        """The copy of the game that single player starts. Leftover levels go there."""
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
+            source = self.cfg.get("recomp_source", "")
+            return str(recomp.game_folder(Path(source) if source else None) or "")
+        return self.cfg.get("game_dir", "")
+
     def _play_cut_level(self, name: str) -> None:
         if not self.home_cards.get_sensitive():
             self.toast_overlay.add_toast(Adw.Toast.new("Close Psychonauts first."))
@@ -2421,55 +2433,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._save_controls_and_fixes()
         self._save_enhanced_graphics()
         self._save_gameplay()
-        # The converted levels are in the original game's folder, so it plays them
-        if not cut_level and recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
+        if recomp.EngineMode.parse(self.cfg.get("engine_mode")) == recomp.EngineMode.RECOMP:
             src = self.cfg.get("recomp_source", "")
             if not src:
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose a Windows Psychonauts folder or GOG offline installer first."))
                 return
             try:
-                import shlex
-
-                s = self.settings
-                b = lambda v: "true" if v else "false"
-                ini_text = "\n".join([
-                    "[DisplaySettings]",
-                    f"ScreenWidth={s.screen_width}",
-                    f"ScreenHeight={s.screen_height}",
-                    f"FullScreen={b(s.fullscreen)}",
-                    f"VSync={b(s.vsync)}",
-                    f"FSAA={b(s.fsaa)}",
-                    f"FSFX={b(s.fsfx)}",
-                    f"AdvancedShading={b(s.advanced_shading)}",
-                    f"Shadows={b(s.shadows)}",
-                    f"GammaCorrection={s.gamma_correction:.6f}",
-                    "",
-                ])
-                recomp_saves = recomp.recomp_save_dir()
-                apply_profile_fixes(
-                    self.fixes,
-                    data_dir=recomp_saves,
-                    game_dir=None,
-                    controls=self.controls,
-                )
-                env_overrides = build_graphics_env_vars(self.enhanced_graphics)
-                if not self.controls.auto_level_camera_pitch:
-                    env_overrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
-                tweaks = build_tweak_list(self.gameplay, self.fixes)
-                if tweaks:
-                    env_overrides["PSY_TWEAKS"] = tweaks
-                env_overrides["PSY_RECOMP_FULLSCREEN"] = "1" if s.fullscreen else "0"
-                env_overrides["PSY_RECOMP_VSYNC"] = "1" if s.vsync else "0"
-                env_overrides["PSY_RECOMP_GAMMA"] = f"{s.gamma_correction:.4f}"
-                raw_args = (self.cfg.get("extra_args") or "").strip()
-                extra_list = shlex.split(raw_args) if raw_args else []
-                proc = recomp.launch_recomp(
+                proc = recomp.play(
                     Path(src),
-                    display_settings_ini=ini_text,
-                    env_overrides=env_overrides,
-                    extra_args=extra_list,
+                    settings=self.settings,
+                    fixes=self.fixes,
+                    controls=self.controls,
+                    graphics=self.enhanced_graphics,
+                    gameplay=self.gameplay,
+                    cut_level=cut_level,
+                    extra_args=shlex.split((self.cfg.get("extra_args") or "").strip()),
                 )
-                self.toast_overlay.add_toast(Adw.Toast.new("Launching Recomp…"))
+                self.toast_overlay.add_toast(Adw.Toast.new(
+                    "Launching Recomp…" if recomp.supports_library()
+                    else "Launching this older build without your gameplay options and fixes. Rebuild Recomp to get them."
+                ))
                 return proc
             except Exception as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
@@ -2516,7 +2499,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if "hosting" not in self._debounced_saves:
             self.hosting_page.show(hosting.load())
 
-    def _play_multiplayer(self, game_dir: str, host: bool = False):
+    def _play_multiplayer(self, game_dir: str | None, host: bool = False):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(

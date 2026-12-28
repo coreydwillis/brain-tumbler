@@ -7,8 +7,6 @@ struct BrainTumblerGameChooserView: View {
     @Binding var engineKind: RecompEngineKind
     @Binding var originalGameDir: String
     let originalValid: Bool
-    /// Why Multiplayer sent the player here
-    let multiplayerNeedsOriginal: Bool
     @Binding var windowsGameDir: String
     let recompReadiness: RecompReadiness
     let recompStatus: RecompStatus
@@ -66,7 +64,7 @@ struct BrainTumblerGameChooserView: View {
                         Text("Choose Your Game")
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundStyle(Self.textPrimary)
-                        Text("Pick what Single Player starts. Each version keeps its own saves.")
+                        Text("Pick the version to play. Each one keeps its own saves.")
                             .font(.system(size: 13))
                             .foregroundStyle(Self.textSecondary)
                     }
@@ -145,14 +143,9 @@ struct BrainTumblerGameChooserView: View {
             .original,
             pill: originalValid ? ("Found", .green) : nil,
             detail: RecompBuilder.isAppleSiliconHost
-                ? "Your own Psychonauts.app. It was made for Intel Macs, so it runs through Rosetta here. Multiplayer uses this version."
-                : "Your own Psychonauts.app, made for Intel Macs like this one. Multiplayer uses this version."
+                ? "Your own Psychonauts.app. It was made for Intel Macs, so it runs through Rosetta here."
+                : "Your own Psychonauts.app, made for Intel Macs like this one."
         ) {
-            if multiplayerNeedsOriginal && !originalValid {
-                Label("To play multiplayer, choose your Psychonauts.app here.", systemImage: "person.2.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Self.goldAccent)
-            }
             HStack(spacing: 10) {
                 TextField("Psychonauts.app or its folder", text: $originalGameDir)
                     .textFieldStyle(.roundedBorder)
@@ -167,8 +160,8 @@ struct BrainTumblerGameChooserView: View {
             .recomp,
             pill: recompReadiness.canLaunch ? ("Built", .green) : nil,
             detail: RecompBuilder.isAppleSiliconHost
-                ? "Psychonauts rebuilt for Apple Silicon, on this Mac, from your own Windows copy. Single player only for now."
-                : "Psychonauts rebuilt on this Mac from your own Windows copy. Try it if the original has graphics problems. Single player only for now."
+                ? "Psychonauts rebuilt for Apple Silicon, on this Mac, from your own Windows copy."
+                : "Psychonauts rebuilt on this Mac from your own Windows copy. Try it if the original has graphics problems."
         ) {
             if isBuildingRecomp {
                 RecompBuildProgressRow(

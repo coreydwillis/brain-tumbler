@@ -19,6 +19,11 @@ cmake --build build-linux32 --parallel
 ctest --test-dir build-linux32 --output-on-failure
 ```
 
+### Linux and macOS (64-bit Library for Recomp)
+```bash
+scripts/build_recomp_library.sh
+```
+
 ### Building the App
 
 Brain Tumbler's packages include multiplayer. See the launcher's [development guide](../brain-tumbler/docs/development.md).
