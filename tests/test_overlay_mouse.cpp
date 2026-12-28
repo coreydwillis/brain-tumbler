@@ -1,6 +1,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/sdl2_pads.h"
+#include "ui/first_person_view.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
@@ -814,6 +815,60 @@ void test_sdl2_pads() {
     PSY_CHECK(next_button() == 7);
 }
 
+// First person: the mouse and stick turn the view, and the game gets neither
+void test_first_person() {
+    const FirstPersonOptions normal;
+    const auto close = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+    FirstPersonView view;
+    view.face(90.0f);
+    PSY_CHECK(close(view.body_yaw(), 90.0f) && view.pitch() == 0.0f && close(view.forward().x, 1.0f));   // facing +x
+    view.mouse(1000.0f, 0.0f, normal);
+    PSY_CHECK(close(view.body_yaw(), 24.0f));   // to the right, as far as it moved
+    FirstPersonView pieces;
+    pieces.face(90.0f);
+    for (int i = 0; i < 100; ++i) pieces.mouse(10.0f, 0.0f, normal);   // the same however it's cut up
+    PSY_CHECK(close(pieces.yaw(), view.yaw()));
+    view.mouse(0.0f, -100.0f, normal);
+    PSY_CHECK(view.pitch() > 6.0f && view.forward().y > 0.1f);   // up is up
+    view.mouse(0.0f, -100000.0f, normal);
+    PSY_CHECK(view.pitch() == FirstPersonView::kMaxPitch);
+    FirstPersonOptions other;
+    other.invert = true;
+    other.mouse_speed = 200;
+    view.face(0.0f);
+    view.mouse(0.0f, -100.0f, other);
+    PSY_CHECK(close(view.pitch(), -13.2f));
+
+    // A second of the stick turns as far at 30 pictures a second as at 144, and a resting one doesn't move it
+    float turned[2] = {};
+    const int rates[2] = {30, 144};
+    for (int r = 0; r < 2; ++r) {
+        view.face(0.0f);
+        for (int i = 0; i < rates[r]; ++i) view.stick(0.5f, 0.0f, 1.0f / static_cast<float>(rates[r]), normal);
+        turned[r] = view.yaw();
+        view.stick(0.12f, 0.1f, 1.0f, normal);
+        PSY_CHECK(view.yaw() == turned[r]);
+    }
+    PSY_CHECK(std::fabs(turned[0] - turned[1]) < 0.1f);
+
+    OverlayMouse mouse;
+    std::uint8_t motion[12] = {4};
+    const std::int16_t rel[2] = {9, -4};
+    std::memcpy(motion + 8, rel, sizeof(rel));
+    const std::uint8_t down[8] = {5, 0, 1}, up[8] = {6, 0, 1}, right[8] = {5, 0, 3}, key[12] = {2, 0, 1, 0, 0, 0, 0, 0, 101};
+    mouse.set_looking(true);
+    PSY_CHECK(filter_sdl12_event(mouse, motion) && filter_sdl12_event(mouse, down));
+    LookInput in = mouse.take_look();
+    PSY_CHECK(in.dx == 9.0f && in.dy == -4.0f && in.held && mouse.take_look().dx == 0.0f);
+    PSY_CHECK(!filter_sdl12_event(mouse, up) && !mouse.take_look().held);
+    PSY_CHECK(!filter_sdl12_event(mouse, right) && !filter_sdl12_event(mouse, key));   // powers and keys still work
+    mouse.set_capturing(true);   // a menu takes the mouse, and the view stays put
+    PSY_CHECK(!mouse.looking() && filter_sdl12_event(mouse, motion) && mouse.take_look().dx == 0.0f);
+    mouse.set_capturing(false);
+    mouse.set_looking(false);
+    PSY_CHECK(!filter_sdl12_event(mouse, motion) && !filter_sdl12_event(mouse, down));
+}
+
 int main() {
     test_control_lock();
     test_lava_sheet();
@@ -834,5 +889,6 @@ int main() {
     test_hint_device();
     test_hat_filter();
     test_sdl2_pads();
+    test_first_person();
     std::cout << "test_overlay_mouse: ok\n";
 }

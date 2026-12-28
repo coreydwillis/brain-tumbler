@@ -169,7 +169,7 @@ constexpr const char* kFirstPersonLua = R"lua(
         __psycoop_fp_duster(ex, ey, ez, yaw, pitch, fx, fy, fz, rx, rz, ux, uy, uz, dust, reach, fill)
     end
 
-    -- The Cobweb Duster in your hand, and its hose reaching for the web
+    -- The Cobweb Duster in your hand. Its spinners shoot out to the web in the crosshair.
     function __psycoop_fp_duster(ex, ey, ez, yaw, pitch, fx, fy, fz, rx, rz, ux, uy, uz, dust, reach, fill)
         local body = __psycoop_fp_prop("Duster", "GlobalModels/Objects/HeldObjects/Duster.plb", nil)
         local tip = __psycoop_fp_prop("Tip", "GlobalModels/Objects/HeldObjects/Duster_Spinners.plb", "anims/objects/duster/Duster_spinner_SpinCycle.jan")
@@ -185,21 +185,13 @@ constexpr const char* kFirstPersonLua = R"lua(
         __psycoop_set_ent_visible(body, 1)
         local tx, ty, tz = bx + fx * 23.5 + ux * 16, by + fy * 23.5 + uy * 16, bz + fz * 23.5 + uz * 16
         if dust == 1 then
-            local out = 140
-            if reach > 0 then out = 60 + (reach - 60) * (0.35 + 0.65 * fill) end
-            local gx, gy, gz = ex + fx * out, ey + fy * out, ez + fz * out
-            if RenderSpline and LoadTexture then
-                if not __psycoop_fp_hose then __psycoop_fp_hose = LoadTexture("Textures/woodplank.tga") end
-                local pts = {}
-                local i = 0
-                while i <= 5 do
-                    local t = i / 5
-                    pts[i] = {xpos = tx + (gx - tx) * t, ypos = ty + (gy - ty) * t, zpos = tz + (gz - tz) * t}
-                    i = i + 1
-                end
-                if __psycoop_fp_hose then RenderSpline(__psycoop_fp_hose, 3, 0.02, 4, pts) end
+            if reach > 0 then
+                local out = 60 + (reach - 60) * (0.35 + 0.65 * fill)
+                tx, ty, tz = ex + fx * out, ey + fy * out, ez + fz * out
+            else
+                -- Nothing to dust: it only pokes out, so it stays off the crosshair
+                tx, ty, tz = tx + fx * 25, ty + fy * 25, tz + fz * 25
             end
-            tx, ty, tz = gx, gy, gz
         end
         SetPosition(tip, tx, ty, tz)
         SetOrientation(tip, tilt, turn, 0)
