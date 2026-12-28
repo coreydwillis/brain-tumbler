@@ -1,0 +1,43 @@
+#pragma once
+
+#include "sync/sync_types.h"
+#include <cmath>
+
+namespace psycoop {
+
+inline Vec3 radar_body_forward(float yaw) {
+    constexpr float rad = 0.0174532925f;
+    return {std::sin(yaw * rad), 0.0f, std::cos(yaw * rad)};
+}
+
+struct RadarProjection {
+    Vec3 ahead, right;
+
+    void project(const Vec3& origin, const Vec3& point, float& x, float& y, float& meters) const {
+        const float dx = point.x - origin.x, dz = point.z - origin.z;
+        const float forward = dx * ahead.x + dz * ahead.z;
+        const float side = dx * right.x + dz * right.z;
+        meters = std::sqrt(forward * forward + side * side) / 100.0f;
+        constexpr float range = 2400.0f, edge = 0.92f;
+        x = side / range;
+        y = forward / range;
+        const float length = std::sqrt(x * x + y * y);
+        if (length > edge) {
+            x *= edge / length;
+            y *= edge / length;
+        }
+    }
+};
+
+inline RadarProjection radar_projection(const Vec3& camera, float body_yaw) {
+    Vec3 ahead = camera;
+    float length = std::sqrt(ahead.x * ahead.x + ahead.z * ahead.z);
+    if (!std::isfinite(length) || length < 0.001f) {
+        ahead = radar_body_forward(body_yaw);
+        length = 1.0f;
+    }
+    ahead = {ahead.x / length, 0.0f, ahead.z / length};
+    return {ahead, {-ahead.z, 0.0f, ahead.x}};
+}
+
+} // namespace psycoop

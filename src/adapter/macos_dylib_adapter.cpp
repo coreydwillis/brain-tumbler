@@ -423,6 +423,8 @@ public:
         state.rotation_deg.x = read_global_float(L, "__psycoop_rx");
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
+        state.radar_camera_forward.x = read_global_float(L, "__psycoop_radar_fx");
+        state.radar_camera_forward.z = read_global_float(L, "__psycoop_radar_fz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
         const float fx_bits = read_global_float(L, "__psycoop_fx_flags");
         state.active_psi_power = static_cast<std::uint32_t>(std::max(0.0f, fx_bits));

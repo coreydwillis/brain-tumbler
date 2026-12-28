@@ -322,6 +322,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_remote_effects PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_remote_effects COMMAND test_remote_effects)
 
+    add_executable(test_radar_projection tests/test_radar_projection.cpp)
+    target_link_libraries(test_radar_projection PRIVATE brain_tumbler_core)
+    add_test(NAME test_radar_projection COMMAND test_radar_projection)
+
     add_executable(test_brain_menu tests/test_brain_menu.cpp)
     target_link_libraries(test_brain_menu PRIVATE brain_tumbler_core brain_tumbler_lua54 psynet::relay)
     add_test(NAME test_brain_menu COMMAND test_brain_menu)
@@ -345,6 +349,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     # The network fixtures use assert for both setup and verification.
     # Keep them active on test targets only, without leaking into production targets.
     set(BRAIN_TUMBLER_TEST_TARGETS
+        test_radar_projection
         test_log_names
         test_coop_revive
         test_sync_table

@@ -14,6 +14,7 @@
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
+#include "ui/radar_projection.h"
 
 #include <algorithm>
 #include <chrono>
@@ -486,31 +487,14 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     const bool me_seeker = read_sync_bool(net.session().player_sync_table(me_idx), "isSeeker");
 
     const PlayerState& my_state = net.latest_player_state(me_idx);
-    // Psychonauts yaw is in degrees around Y; rotate world (dx, dz) into local forward/right radar space
-    constexpr float kDegToRad = 0.0174532925f;
-    const float yaw_rad = my_state.rotation_deg.y * kDegToRad;
-    // In first person the radar turns with the view, since the body goes its own way
     const bool look = first_person().on;
-    const Vec3 ahead = look ? first_person().view.ahead() : Vec3{std::sin(yaw_rad), 0.0f, std::cos(yaw_rad)};
-    const Vec3 right_of = look ? first_person().view.right() : Vec3{-ahead.z, 0.0f, ahead.x};
-    constexpr float kRadarRange = 2400.0f; // ~24m radius before clamping to edge
-
+    const Vec3 camera = look ? first_person().view.ahead() : my_state.radar_camera_forward;
+    const RadarProjection radar = radar_projection(camera, my_state.rotation_deg.y);
+    const Vec3 body = radar_body_forward(my_state.rotation_deg.y);
+    panel.radar_heading_x = radar.right.x * body.x + radar.right.z * body.z;
+    panel.radar_heading_y = radar.ahead.x * body.x + radar.ahead.z * body.z;
     auto project_point = [&](const Vec3& pos, float& out_rx, float& out_ry, float& out_dist_m) {
-        const float dx = pos.x - my_state.position.x;
-        const float dy = pos.y - my_state.position.y;
-        const float dz = pos.z - my_state.position.z;
-        const float fwd = dx * ahead.x + dy * ahead.y + dz * ahead.z;
-        const float right = dx * right_of.x + dy * right_of.y + dz * right_of.z;
-        out_dist_m = std::sqrt(fwd * fwd + right * right) / 100.0f;
-        float nx = right / kRadarRange;
-        float ny = fwd / kRadarRange;
-        const float mag = std::sqrt(nx * nx + ny * ny);
-        if (mag > 0.92f) {
-            nx = (nx / mag) * 0.92f;
-            ny = (ny / mag) * 0.92f;
-        }
-        out_rx = nx;
-        out_ry = ny;
+        radar.project(my_state.position, pos, out_rx, out_ry, out_dist_m);
     };
 
     float nearest_m = 9999.0f;
@@ -6075,6 +6059,25 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             end
         end
         __psycoop_pos_valid = 0
+        -- The radar uses the camera's horizontal direction, including while strafing.
+        __psycoop_radar_fx, __psycoop_radar_fz = 0, 0
+        if (__psycoop_level or "") ~= "" and GetCameraViewVector and sqrt then
+            local vx, vy, vz = GetCameraViewVector()
+            if vx and vz then
+                local flat = sqrt(vx * vx + vz * vz)
+                if flat > 0.001 then
+                    __psycoop_radar_fx, __psycoop_radar_fz = vx / flat, vz / flat
+                elseif GetCameraRightVector then
+                    local rx, ry, rz = GetCameraRightVector()
+                    if rx and rz then
+                        local right = sqrt(rx * rx + rz * rz)
+                        if right > 0.001 then
+                            __psycoop_radar_fx, __psycoop_radar_fz = rz / right, -rx / right
+                        end
+                    end
+                end
+            end
+        end
         __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player

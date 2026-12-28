@@ -158,6 +158,8 @@ struct PlayerState {
     std::uint16_t max_health = 100;
     CharacterId character = CharacterId::Raz;
     bool in_cutscene = false;
+    // Local HUD only. These values are never sent in player snapshots.
+    Vec3 radar_camera_forward{};
 };
 
 // Mirrors sm64coopdx gNetworkPlayers[] - connection & world-presence metadata

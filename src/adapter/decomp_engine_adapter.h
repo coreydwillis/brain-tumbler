@@ -111,6 +111,8 @@ public:
         state.rotation_deg.x = read_global_float(L, "__psycoop_rx");
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
+        state.radar_camera_forward.x = read_global_float(L, "__psycoop_radar_fx");
+        state.radar_camera_forward.z = read_global_float(L, "__psycoop_radar_fz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
         state.active_psi_power = clamp_u32(read_global_float(L, "__psycoop_fx_flags"));
         state.health = clamp_u16(read_global_float(L, "__psycoop_hp"));
