@@ -42,16 +42,20 @@ public:
         return ready;
     }
 
+    void begin_frame() { polled_this_frame_ = false; }
+
     std::string get_current_level_code() const override {
+        if (polled_this_frame_) return cached_level_;
         if (!find_lua()) return {};
         ensure_helpers();
         run("__psycoop_poll_local()");
-        const std::string lvl = text("__psycoop_level");
-        if (lvl != logged_level_) {
-            logged_level_ = lvl;
-            log("[multiplayer] Observed level='" + lvl + "'");
+        cached_level_ = text("__psycoop_level");
+        polled_this_frame_ = true;
+        if (cached_level_ != logged_level_) {
+            logged_level_ = cached_level_;
+            log("[multiplayer] Observed level='" + cached_level_ + "'");
         }
-        return lvl;
+        return cached_level_;
     }
 
     std::string get_next_level_code() const override { return find_lua() ? text("__psycoop_next_level") : std::string{}; }
@@ -380,6 +384,8 @@ private:
     bool keep_cutscenes_ = true;
     mutable bool logged_ready_ = false;
     mutable std::string logged_level_;
+    mutable bool polled_this_frame_ = false;
+    mutable std::string cached_level_;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 

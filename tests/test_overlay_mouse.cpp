@@ -1,3 +1,4 @@
+#include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/recomp_input.h"
@@ -956,6 +957,137 @@ void test_recomp_option_hotkeys() {
     PSY_CHECK(std::string(recomp_leave_confirm_alert(false)).find("OPT+DELETE") == std::string::npos);
 }
 
+void test_frame_poll_and_puppet_cache() {
+    // 1. LuaAdapter caches __psycoop_poll_local() so repeated get_current_level_code() calls in one frame poll only once.
+    struct TestLuaAdapter : LuaAdapter {
+        int poll_calls = 0;
+        std::string level = "CAMA";
+        bool initialize() override { return true; }
+        void shutdown() override {}
+        bool find_lua() const override { return true; }
+        int run(const char* code) const override {
+            if (std::string(code) == "__psycoop_poll_local()") ++const_cast<TestLuaAdapter*>(this)->poll_calls;
+            return 0;
+        }
+        float number(const char* name) const override {
+            return std::string(name) == "__psycoop_helpers_loaded" ? 1.0f : 0.0f;
+        }
+        std::string text(const char* name) const override {
+            return std::string(name) == "__psycoop_level" ? level : std::string{};
+        }
+        void log(const std::string&) const override {}
+        void show(const std::string&) const override {}
+    };
+    TestLuaAdapter adapter;
+    adapter.begin_frame();
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA");
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA");
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA");
+    PSY_CHECK(adapter.poll_calls == 1);
+    adapter.level = "MMI1";
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA"); // still cached within the same frame
+    adapter.begin_frame();
+    PSY_CHECK(adapter.get_current_level_code() == "MMI1");
+    PSY_CHECK(adapter.poll_calls == 2);
+
+    // 2. __psycoop_update_puppet caches animation classification and nameplate strings on steady frames.
+    lua_State* L = luaL_newstate();
+    PSY_CHECK(L != nullptr);
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_settop(L, 0);
+    // Lua 4 compatibility shims for the helper chunks
+    const char* compat = R"lua(
+        strlower = string.lower
+        strfind = string.find
+        strsub = string.sub
+        strlen = string.len
+        strupper = string.upper
+        floor = math.floor
+        sqrt = math.sqrt
+        abs = math.abs
+        sin = math.sin
+        cos = math.cos
+        Global = { player = {} }
+        GetCurrentLevelName = function() return "CAMA" end
+        SetPosition = function() end
+        SetOrientation = function() end
+        SetVelocity = function() end
+        LoadAnim = function() return 1 end
+        __draw_calls = {}
+        DrawText = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
+    )lua";
+    PSY_CHECK(luaL_dostring(L, compat) == 0);
+    for (const char* chunk : {kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {
+        const bool ok = luaL_dostring(L, chunk) == LUA_OK;
+        if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+        PSY_CHECK(ok);
+    }
+    const char* setup = R"lua(
+        __psycoop_level = "CAMA"
+        __psycoop_px, __psycoop_py, __psycoop_pz = 0, 0, 0
+        __psycoop_puppets = { [1] = {} }
+        __psycoop_puppet_raz_rig = { [1] = 1 }
+        __psycoop_puppet_names = { [1] = "Raz" }
+        __psycoop_puppet_anims = {}
+        __psycoop_puppet_seeker = {}
+        __psycoop_puppet_low_hp = {}
+        __psycoop_puppet_ghost = {}
+        __psycoop_puppet_callout_ticks = {}
+        __psycoop_puppet_visual_scale = {}
+        __psycoop_puppet_sfx_cd = {}
+        __psycoop_puppet_was_jumping = {}
+        __psycoop_puppet_djump_seq = {}
+        __psycoop_puppet_last_act_seq = {}
+        __psycoop_puppet_emote_ticks = {}
+        __psycoop_puppet_last_x = {}
+        __psycoop_puppet_last_y = {}
+        __psycoop_puppet_last_z = {}
+        __psycoop_sync_actor_fx = function() end
+        __psycoop_load_raz_anim_smart = function() end
+        __psycoop_anim_seq_tag = function() return "" end
+        __psycoop_play_sfx = function() end
+        __psycoop_play_random_sfx = function() end
+        __psycoop_play_action_sfx = function() end
+        __psycoop_check_friendly_fire = nil
+        __psycoop_aside = nil
+        __psycoop_ground_lift = function() return 0 end
+        __psycoop_draw_text = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
+
+        local orig_is_jump = __psycoop_is_jump_anim
+        __jump_checks = 0
+        __psycoop_is_jump_anim = function(a)
+            __jump_checks = __jump_checks + 1
+            return orig_is_jump(a)
+        end
+
+        __psycoop_update_puppet(1, 1000, 0, 0, 0, 0, 0, "anims/dartnew/run.jan", 0)
+        __psycoop_update_puppet(1, 1010, 0, 0, 0, 0, 0, "anims/dartnew/run.jan", 0)
+        __psycoop_update_puppet(1, 1020, 0, 0, 0, 0, 0, "anims/dartnew/run.jan", 0)
+        __checks_after_steady = __jump_checks
+        __label_steady = __draw_calls[#__draw_calls]
+
+        -- Changing anim re-runs classification once; changing flags updates cached nameplate.
+        __psycoop_puppet_seeker[1] = 1
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        __checks_after_change = __jump_checks
+        __label_changed = __draw_calls[#__draw_calls]
+    )lua";
+    const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
+    if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(setup_ok);
+    lua_getglobal(L, "__checks_after_steady");
+    PSY_CHECK(lua_tointeger(L, -1) == 1);
+    lua_getglobal(L, "__checks_after_change");
+    PSY_CHECK(lua_tointeger(L, -1) == 2);
+    lua_getglobal(L, "__label_steady");
+    PSY_CHECK(std::string(lua_tostring(L, -1)) == "Raz (10m)");
+    lua_getglobal(L, "__label_changed");
+    PSY_CHECK(std::string(lua_tostring(L, -1)) == "[!] Raz (20m)");
+    lua_close(L);
+}
+
 int main() {
     test_control_lock();
     test_lava_sheet();
@@ -978,5 +1110,6 @@ int main() {
     test_hat_filter();
     test_sdl2_pads();
     test_recomp_option_hotkeys();
+    test_frame_poll_and_puppet_cache();
     std::cout << "test_overlay_mouse: ok\n";
 }

@@ -667,19 +667,23 @@ public:
         return ready;
     }
 
+    void begin_frame() { polled_this_frame_ = false; }
+
     std::string get_current_level_code() const override {
+        if (polled_this_frame_) return cached_level_;
         lua_State* L = active_lua_state();
         if (!L) return {};
         ensure_helpers(L);
         do_string(L, "__psycoop_poll_local()");
-        const std::string lvl = read_global_string(L, "__psycoop_level");
+        cached_level_ = read_global_string(L, "__psycoop_level");
+        polled_this_frame_ = true;
         static std::string last_logged_lvl;
-        if (lvl != last_logged_lvl) {
-            last_logged_lvl = lvl;
-            write_win_log("[multiplayer] Observed level='" + lvl + "'");
-            g_crash_note.set_level(lvl.c_str());
+        if (cached_level_ != last_logged_lvl) {
+            last_logged_lvl = cached_level_;
+            write_win_log("[multiplayer] Observed level='" + cached_level_ + "'");
+            g_crash_note.set_level(cached_level_.c_str());
         }
-        return lvl;
+        return cached_level_;
     }
 
     std::string get_next_level_code() const override {
@@ -1111,6 +1115,8 @@ private:
     Win32LuaOffsets offsets_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool keep_cutscenes_ = true;
+    mutable bool polled_this_frame_ = false;
+    mutable std::string cached_level_;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
@@ -1320,6 +1326,7 @@ void tick_win32_game_frame() {
         set_win_mp_no_save(g_autosave_guard.kept());
         return;
     }
+    s.adapter.begin_frame();
 
     if (!s.profile_loaded) {
         const std::string lvl = s.adapter.get_current_level_code();
