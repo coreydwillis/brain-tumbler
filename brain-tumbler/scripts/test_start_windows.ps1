@@ -71,7 +71,7 @@ function Assert([bool]$ok, [string]$what, $lines) {
 $graphics = "library $game\d3d9.dll"
 $mod = "library $game\dinput8.dll"
 
-$lines = Start-Game "Launch"
+$lines = Start-Game "Launch Psychonauts"
 Assert ($lines -contains $graphics) "Launch loads the graphics library" $lines
 Assert ($lines -contains $mod) "Launch loads the mod" $lines
 Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Launch starts on the shared brain" $lines
@@ -104,7 +104,7 @@ Assert ($lines -contains "setting BRAIN_TUMBLER_HOST_FILE=$setup") "Start Hostin
 Assert ((Get-Content $setup -Raw | ConvertFrom-Json).format -eq "brain-tumbler-hosting") "The hosting setup is saved" $lines
 Assert (-not (Select-String -Path $setup -SimpleMatch '"password"')) "The hosting setup has no password" $lines
 
-$lines = Start-Game "Launch"
+$lines = Start-Game "Launch Psychonauts"
 Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Launch goes back to the shared brain after hosting" $lines
 Assert (-not ($lines -like "*cut_level*") -and -not (Select-String -Path (Join-Path $game "psygraphics.ini") -SimpleMatch "cut_level")) "Launch goes back to the story" $lines
 

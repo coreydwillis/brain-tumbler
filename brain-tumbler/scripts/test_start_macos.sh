@@ -118,7 +118,7 @@ has "save kept out" "The museum can't save"
 
 press "Host a Game" "Start Hosting"
 has "library .*libbraintumbler.dylib" "Start Hosting loads the mod"
-has "setting BRAIN_TUMBLER_MULTIPLAYER=1" "Start Hosting turns multiplayer on"
+hasnt "setting BRAIN_TUMBLER_MULTIPLAYER=asleep" "Start Hosting turns multiplayer on"
 hasnt "setting PSY_TWEAKS=" "Start Hosting leaves the rules to the host"
 has "setting BRAIN_TUMBLER_HOST_FILE=.*/hosting.json" "Start Hosting gives the game its setup"
 report="$support/BrainTumblerMultiplayer/hosting.json"

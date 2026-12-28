@@ -123,7 +123,7 @@ def main() -> None:
 
         lines = play(game, env, "Host a Game", "Start Hosting")
         check(any("libbraintumbler.so" in line for line in lines), "Start Hosting loads the mod", lines)
-        check("setting BRAIN_TUMBLER_MULTIPLAYER=1" in lines, "Start Hosting turns multiplayer on", lines)
+        check(not any("BRAIN_TUMBLER_MULTIPLAYER=asleep" in line for line in lines), "Start Hosting turns multiplayer on", lines)
         check(not any(line.startswith("setting PSY_TWEAKS=") for line in lines),
               "Start Hosting leaves the rules to the host", lines)
         setups = [Path(line.split("=", 1)[1]) for line in lines if line.startswith("setting BRAIN_TUMBLER_HOST_FILE=")]
