@@ -3506,13 +3506,16 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                     adapter->show_hud_message("[multiplayer] Online Room Code: " + net.room_code() +
                                               " (UDP:" + std::to_string(net.local_port()) + ", " +
                                               std::to_string(count) + cap + " players)" +
-                                              (net.relay_host_verified() ? ", host verified" : ""));
+                                              (net.host_verified() ? ", host verified" : ""));
                 }
             } else if (net.role() == NetworkRole::Host) {
                 adapter->show_hud_message("[multiplayer] Hosting LAN on UDP:" + std::to_string(net.local_port()) +
                                           " (" + std::to_string(count) + cap + " players; visible on Join tab)");
+                adapter->show_hud_message("[multiplayer] Host code " + net.host_code() +
+                                          ". Friends see the same one when they join. By address they can add it: address#" + net.host_code());
             } else {
-                adapter->show_hud_message("[multiplayer] Connected to session (" + std::to_string(count) + cap + " players)");
+                adapter->show_hud_message("[multiplayer] Connected to session (" + std::to_string(count) + cap + " players). Host code " +
+                                          net.host_code() + (net.host_verified() ? ", host verified" : ""));
             }
         }
         return true;

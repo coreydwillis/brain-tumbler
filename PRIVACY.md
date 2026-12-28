@@ -21,7 +21,7 @@ Your player name, settings, co-op saves, character pictures and log files are st
 - **Other players** in your game can see your player name, character, position, progress and chat.
 - **Your IP address is kept from other players by default** in online rooms: your game goes through the PsyNet server. If you turn off **Keep My IP Private** in the game's **Options**, games connect directly when they can, and the players you're connected to can see your IP address. LAN and Direct IP games always connect directly.
 - **A separate address finder** on the same server helps players who turned off that setting connect directly. Its log can include IP addresses. That log is limited in size, and new entries replace old ones.
-- Online game traffic is encrypted between players, so the PsyNet server can't read it. LAN and Direct IP games aren't encrypted.
+- Game traffic is encrypted between players, in online, LAN and Direct IP games. The PsyNet server can't read it. The list of games on your network isn't encrypted: it shows the room's name, the host's name, the mode, the level and the number of players.
 - To stop abuse, the server limits how often an address can send messages, and its operator can block an address.
 
 You can choose a different PsyNet server. This policy doesn't cover servers that other people run.

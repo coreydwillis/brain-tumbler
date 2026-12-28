@@ -1,6 +1,7 @@
 // Bundled, reliable delivery: ordering under loss, datagram counts, a real session over a bad
 // connection, and versions that don't support it.
 #include "adapter/engine_adapter.h"
+#include "direct_link.h"
 #include "net/network_manager.h"
 #include "net/peer_channel.h"
 #include "net/serializer.h"
@@ -252,8 +253,8 @@ void test_unbundled_client() {
     CoopNetworkManager host;
     Adapter host_ad;
     REQUIRE(host.start_host(0, "Host"));
-    UdpTransport old;
-    REQUIRE(old.bind(0));
+    DirectLink old;
+    REQUIRE(old.open(Endpoint{"127.0.0.1", host.local_port()}, [&] { host.tick(host_ad, 0.001f); }));
     std::string challenge;
     const auto say_hello = [&](const std::string& name) {
         PacketWriter hello;
@@ -268,7 +269,7 @@ void test_unbundled_client() {
         hello.write_string(challenge.empty() ? std::string(32, '0') : challenge);
         hello.write_string("");
         hello.finalize_header();
-        old.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
+        old.send(hello.bytes());
     };
     say_hello("Old");
     int welcome = 0, bundles = 0, sync = 0;
@@ -276,7 +277,7 @@ void test_unbundled_client() {
         host.tick(host_ad, 0.035f);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         ReceivedDatagram d;
-        while (old.poll_receive(d)) {
+        while (old.poll(d)) {
             const auto type = static_cast<PacketType>(d.payload[3]);
             welcome += type == PacketType::HandshakeWelcome;
             sync += type == PacketType::SyncTableDelta;
@@ -307,8 +308,8 @@ void test_versions() {
     Adapter host_ad;
     host.configure_lobby_options("Camp", "secret");
     REQUIRE(host.start_host(0, "Host"));
-    UdpTransport joiner;
-    REQUIRE(joiner.bind(0));
+    DirectLink joiner;
+    REQUIRE(joiner.open(Endpoint{"127.0.0.1", host.local_port()}, [&] { host.tick(host_ad, 0.001f); }));
     // What the host answers to a Hello with that version, where 1 sends none, as up to 2.0
     std::string challenge;
     const auto answer = [&](std::uint16_t version) {
@@ -326,13 +327,13 @@ void test_versions() {
             hello.write_string("");
         }
         hello.finalize_header();
-        joiner.send_to(Endpoint{"127.0.0.1", host.local_port()}, hello.bytes());
+        joiner.send(hello.bytes());
         std::string text;
         for (int i = 0; i < 40 && text.empty(); ++i) {
             host.tick(host_ad, 0.035f);
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             ReceivedDatagram d;
-            while (joiner.poll_receive(d)) {
+            while (joiner.poll(d)) {
                 PacketReader r(d.payload.data(), d.payload.size());
                 const PacketType type = r.read_header().type;
                 if (type == PacketType::HandshakeReject) text = r.read_string();
@@ -348,9 +349,10 @@ void test_versions() {
     REQUIRE(answer(kProtocolVersion).find("Password required") != std::string::npos);
     host.stop();
 
-    // A host on 2.0 or earlier lets everyone in without a version. The client leaves by itself.
+    // Online, a host on 2.0 or earlier lets everyone in without a version. The client leaves by itself.
     UdpTransport old_host;
-    REQUIRE(old_host.bind(0));
+    PsyNet old_link;
+    REQUIRE(old_host.bind(0) && old_link.start_direct(old_host, {}, true));
     CoopNetworkManager client;
     Adapter client_ad;
     REQUIRE(client.start_client("127.0.0.1", old_host.local_port(), "Raz"));
@@ -359,7 +361,8 @@ void test_versions() {
         client.tick(client_ad, 0.035f);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         ReceivedDatagram d;
-        while (old_host.poll_receive(d)) {
+        while (old_host.poll_receive(d)) old_link.input(d.payload, d.from);
+        while (old_link.poll(d)) {
             PacketReader r(d.payload.data(), d.payload.size());
             const PacketHeader hdr = r.read_header();
             if (hdr.type == PacketType::PeerDisconnect) left = hdr.sender_global_index == 3 && r.read_u8() == 3;
@@ -372,7 +375,7 @@ void test_versions() {
             w.write_u32(0);
             w.write_u8(kNetFeatureChannel);
             w.finalize_header();
-            old_host.send_to(d.from, w.bytes());
+            old_link.send(d.from, w.bytes());
         }
     }
     REQUIRE(left && !client.is_connected() && client.role() == NetworkRole::Disconnected);
