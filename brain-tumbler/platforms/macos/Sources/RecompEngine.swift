@@ -778,7 +778,14 @@ enum RecompBuilder {
         for (k, v) in environmentOverrides {
             env[k] = v
         }
-        if supportsLibrary(bin), let library = stageLibrary() {
+        if supportsLibrary(bin) {
+            guard let library = stageLibrary() else {
+                throw NSError(
+                    domain: "BrainTumbler",
+                    code: 13,
+                    userInfo: [NSLocalizedDescriptionKey: "Part of Brain Tumbler is missing, so your options can't be used. Install it again."]
+                )
+            }
             env["RECOMP_PLUGIN"] = library.path
         } else if needsLibrary {
             throw NSError(

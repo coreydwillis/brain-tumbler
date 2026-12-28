@@ -190,11 +190,12 @@ void load(const RecompHost* host, bool multiplayer) {
         psytweaks_configure(take("PSY_TWEAKS"));
         // Recomp asks keeps_saves() each time, so there's nothing to switch. This lets the start menu have a museum door.
         g_psy_saves_switch = [](int) {};
-        if (psytweaks_cut_level()) {
+        if (psytweaks_enabled()) use_lua();
+        // Without the script, the level doesn't start and nothing would turn saving on again
+        if (psytweaks_cut_level() && g_lua.dostring) {
             g_psy_saves_blocked = 1;
             g_psy_level_changed = [](const char* what, int) { g_host->log((std::string("[options] ") + what).c_str()); };
         }
-        if (psytweaks_enabled()) use_lua();
     }
     g_host->log(("[options] from the launcher:" + (on.empty() ? " none" : on)).c_str());
 }

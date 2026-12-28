@@ -38,22 +38,30 @@ typedef struct PsyScene {
 
 static PsyScene g_psy_scene = {0, 0, 0, 0, 1.0f, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
+/* Whether two texts are the same, in capitals or not. psygraphics.ini can be edited by hand. */
+static int psyscene_same(const char *a, const char *b) {
+    for (; *a && *b; a++, b++) {
+        if ((*a >= 'A' && *a <= 'Z' ? *a + 32 : *a) != (*b >= 'A' && *b <= 'Z' ? *b + 32 : *b)) return 0;
+    }
+    return *a == *b;
+}
+
 /* Returns 1 when `key` is an option of this file. A value that it doesn't know turns the option off. */
 static int psyscene_set(const char *key, const char *value) {
     PsyScene *s = &g_psy_scene;
-    if (strcmp(key, "PSY_GFX_LOD") == 0) {
-        s->lod = strcmp(value, "max") == 0 ? PSY_LOD_MAX : strcmp(value, "ultra") == 0 ? PSY_LOD_ULTRA
-               : strcmp(value, "extended") == 0 ? PSY_LOD_EXTENDED : PSY_LOD_DEFAULT;
-    } else if (strcmp(key, "PSY_GFX_DRAW_DIST") == 0) {
+    if (psyscene_same(key, "PSY_GFX_LOD")) {
+        s->lod = psyscene_same(value, "max") ? PSY_LOD_MAX : psyscene_same(value, "ultra") ? PSY_LOD_ULTRA
+               : psyscene_same(value, "extended") ? PSY_LOD_EXTENDED : PSY_LOD_DEFAULT;
+    } else if (psyscene_same(key, "PSY_GFX_DRAW_DIST")) {
         float f = (float)atof(value);
         s->draw_distance = f >= 1.0f && f <= 4.0f ? f : 1.0f;
-    } else if (strcmp(key, "PSY_GFX_FOG") == 0) {
-        s->fog = strcmp(value, "off") == 0 ? PSY_FOG_OFF : strcmp(value, "minimal") == 0 ? PSY_FOG_MINIMAL
-               : strcmp(value, "far") == 0 ? PSY_FOG_FAR : PSY_FOG_DEFAULT;
-    } else if (strcmp(key, "PSY_GFX_FOV") == 0) {
+    } else if (psyscene_same(key, "PSY_GFX_FOG")) {
+        s->fog = psyscene_same(value, "off") ? PSY_FOG_OFF : psyscene_same(value, "minimal") ? PSY_FOG_MINIMAL
+               : psyscene_same(value, "far") ? PSY_FOG_FAR : PSY_FOG_DEFAULT;
+    } else if (psyscene_same(key, "PSY_GFX_FOV")) {
         int n = atoi(value);
         s->fov = n >= 75 && n <= 120 ? n : 0;
-    } else if (strcmp(key, "PSY_GFX_NO_MOTION_BLUR") == 0) {
+    } else if (psyscene_same(key, "PSY_GFX_NO_MOTION_BLUR")) {
         s->no_motion_blur = atoi(value) != 0;
     } else {
         return 0;

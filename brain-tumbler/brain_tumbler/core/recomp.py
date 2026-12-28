@@ -542,13 +542,11 @@ def options_environment(
 ) -> dict[str, str]:
     """Every option of the launcher's that isn't in a file. scripts/check_recomp_options.py checks that each is used."""
     env = build_graphics_env_vars(graphics)
-    if not controls.auto_level_camera_pitch:
-        env["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+    env["PSY_CAM_NO_AUTO_LEVEL"] = "0" if controls.auto_level_camera_pitch else "1"
     tweaks = build_tweak_list(gameplay, fixes)
     if cut_level:
         tweaks = f"cut_level_{cut_level},{tweaks}".rstrip(",")
-    if tweaks:
-        env["PSY_TWEAKS"] = tweaks
+    env["PSY_TWEAKS"] = tweaks
     env["PSY_RECOMP_FULLSCREEN"] = "1" if settings.fullscreen else "0"
     env["PSY_RECOMP_VSYNC"] = "1" if settings.vsync else "0"
     env["PSY_CTRL_SWAP_ABXY"] = "1" if controls.controller_swap_abxy else "0"
@@ -568,7 +566,9 @@ def play(
     data_home: Path | None = None,
 ) -> subprocess.Popen:
     """Starts single player with the launcher's options, in a leftover level if there's one."""
-    if cut_level and not (supports_library(cache_home) and find_library()):
+    if supports_library(cache_home) and not find_library():
+        raise RuntimeError("Part of Brain Tumbler is missing, so your options can't be used. Install it again.")
+    if cut_level and not supports_library(cache_home):
         raise RuntimeError("Rebuild Linux Recomp first. This build can't start the museum or leftover levels.")
     saves = recomp_save_dir(data_home)
     saves.mkdir(parents=True, exist_ok=True)

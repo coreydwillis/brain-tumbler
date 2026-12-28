@@ -85,7 +85,6 @@ static void keys(uint8_t down[256]) { memset(down, 0, 256); }
 
 static int near(float a, float b) { return a - b < 0.01f && b - a < 0.01f; }
 static int single_player(const RecompPlugin *plugin) {
-    const int leftover = strstr(getenv("PSY_TWEAKS"), "cut_level_") != NULL;
     CHECK(near(*number(SHADOW_DISTANCE), 500), "shadows are seen from 5 times as far");
     CHECK(chosen == RECOMP_KEEP_CAMERA_PITCH, "the camera keeps its height");
     for (int i = 0; i < 20; i++) plugin->frame(i % 5 != 0);
@@ -104,9 +103,9 @@ static int single_player(const RecompPlugin *plugin) {
     CHECK(near(corner[0], 12) && near(corner[1], 10) && near(corner[4], 62) && near(corner[5], 60), "the HUD is half as large");
     CHECK(near(screen[4], 640) && near(screen[5], 480), "a fade still covers the screen");
     CHECK(!pictures && !plugin->keyboard && !plugin->hides_file, "nothing of multiplayer's is there");
-    CHECK(plugin->can_save(1) != leftover, "saving is only off in a leftover level");
-    CHECK(plugin->keeps_file("C:\\Psychonauts\\Profiles\\Profile 1\\SavedGame3") == leftover, "saves only stay as they are in a leftover level");
-    CHECK(plugin->keeps_file("Profiles\\Profile 1\\profile.bin") == leftover, "and so do profiles");
+    /* This stand-in has no script engine, so a leftover level can't start, and saving has to stay on */
+    CHECK(plugin->can_save(1), "saving stays on when a leftover level can't start");
+    CHECK(!plugin->keeps_file("C:\\Psychonauts\\Profiles\\Profile 1\\SavedGame3"), "and saves can change");
     CHECK(!plugin->keeps_file("DisplaySettings.ini"), "display settings can always change");
     puts("test_recomp_library passed for single player");
     return 0;

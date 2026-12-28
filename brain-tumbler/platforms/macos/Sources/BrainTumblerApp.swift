@@ -3506,14 +3506,9 @@ struct ContentView: View {
 
                 var envOverrides = enhancedGraphics.envVars()
                 envOverrides["PSY_CTRL_SWAP_ABXY"] = controls.controller_swap_abxy ? "1" : "0"
-                if !controls.auto_level_camera_pitch {
-                    envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
-                }
-                let tweaks = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
+                envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = controls.auto_level_camera_pitch ? "0" : "1"
+                envOverrides["PSY_TWEAKS"] = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
                     .filter { !$0.isEmpty }.joined(separator: ",")
-                if !tweaks.isEmpty {
-                    envOverrides["PSY_TWEAKS"] = tweaks
-                }
                 envOverrides["PSY_RECOMP_FULLSCREEN"] = s.fullscreen ? "1" : "0"
                 envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
 

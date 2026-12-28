@@ -195,6 +195,10 @@ class RecompTests(unittest.TestCase):
                 binary.chmod(0o755)
                 env = play()
                 museum = play("museum")
+                present, library = library, None
+                with self.assertRaisesRegex(RuntimeError, "missing"):  # rather than without the options
+                    play()
+                library = present
             self.assertNotIn("RECOMP_PLUGIN", old)  # it would refuse to start
             self.assertEqual(env["RECOMP_PLUGIN"], str(library))
             self.assertNotIn("BRAIN_TUMBLER_MULTIPLAYER", env)
