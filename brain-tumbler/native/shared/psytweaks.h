@@ -128,6 +128,19 @@ static int psytweaks_switch_saves(const PsyLua *lua, void *L) {
     return lua->dostring(L, blocked ? "PsyLauncherSavesBlocked = 1" : "PsyLauncherSavesBlocked = nil");
 }
 
+/* Multiplayer took over during a visit to a leftover level or the museum. Saving is back on in multiplayer's start menu,
+ * and the visit doesn't start again in the next single player menu. Until that menu is there, saving stays off. */
+static void psytweaks_end_visit(const PsyLua *lua, void *L) {
+    if (!psytweaks_cut_level() && !g_psy_saves_blocked) return;
+    if (!psytweaks_has(lua, L, "Global") || psytweaks_has(lua, L, "BrainTumblerReloading")) return;
+    if (psytweaks_cut_level()) {
+        psytweaks_leave_level();
+    } else {
+        g_psy_saves_blocked = 0;
+        if (g_psy_saves_switch) g_psy_saves_switch(0);
+    }
+}
+
 /* Loads the museum's script, and lets it add the door when the start menu should have one. */
 static int psytweaks_load_museum(const PsyLua *lua, void *L) {
     int rc = 0;
@@ -143,7 +156,10 @@ static int psytweaks_load_museum(const PsyLua *lua, void *L) {
 static int psytweaks_run(const PsyLua *lua, void *L) {
     int top, loaded, ready, rc = 0;
     if (!lua->gettop || !lua->settop || !lua->getglobal || !lua->type || !lua->dostring || !L) return 0;
-    if (psytweaks_in_multiplayer()) return 0;
+    if (psytweaks_in_multiplayer()) {
+        psytweaks_end_visit(lua, L);
+        return 0;
+    }
 
     top = lua->gettop(L);
     ready = psytweaks_has(lua, L, "Global");

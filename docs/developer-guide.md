@@ -59,7 +59,7 @@ A script in the game starts multiplayer with `BrainTumblerMultiplayer = 1` and s
 | The room's progress in memory | `Global:prepareNewGame()`, in the new start menu |
 | Save protection | Last, once the new start menu is there |
 
-The library keeps the variable up to date. `psytweaks.h` reads it, so single player's gameplay options, fixes and museum door wait while multiplayer is on. After stopping, the hooks stay in place and pass everything on.
+The library keeps the variable up to date. `psytweaks.h` reads it, so single player's gameplay options, fixes and museum door wait while multiplayer is on. If multiplayer starts during a visit to a leftover level or the museum, it ends the visit and turns saving back on. After stopping, the hooks stay in place and pass everything on.
 
 On Windows, a game that starts asleep already draws in a borderless window instead of exclusive fullscreen, because the overlay needs it and the game makes its picture once.
 
