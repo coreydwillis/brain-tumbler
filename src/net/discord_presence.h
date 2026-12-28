@@ -10,6 +10,8 @@
 //
 // All socket work runs on one background thread, so a slow or missing Discord never stalls a frame.
 
+#include "core/product.h"
+
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -26,9 +28,8 @@ class GameModeManager;
 
 // The Discord application that shows as "Playing Brain Tumbler". Corey creates it on
 // discord.com/developers; its Application ID is public, not a secret. Empty keeps Discord off
-// unless brain-tumbler.ini sets discord_app_id. Keep in step with the three launchers
-// (tests/test_launcher_security.py checks that they match).
-inline constexpr const char* kDefaultDiscordAppId = "1584431679290875946";
+// unless brain-tumbler.ini sets discord_app_id.
+inline constexpr const char* kDefaultDiscordAppId = kDiscordAppId;
 
 // Discord's IPC opcodes
 enum class DiscordOpcode : std::uint32_t {

@@ -40,4 +40,5 @@ For the technically curious, modders, and server hosts.
 - [Development Guide](development.md): build from source, run the tests, and sync findings from `psychonauts-decomp`.
 - [Roadmap](roadmap.md): what works today and what's coming next.
 - [Code Signing Policy](code-signing.md): how releases are built, and how to check a download.
+- [The Release Key](release-key.md): how official releases prove what they are, for the public list of online rooms.
 - [Terms of Service](../TERMS.md) and [Privacy Policy](../PRIVACY.md): the rules for online play, and what information is used.

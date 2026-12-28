@@ -28,7 +28,7 @@ public enum RecompEngine {
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
     /// Pinned reviewed commit of coreydwillis/psychonauts-decomp used by the local recomp builder.
-    public static let pinnedDecompCommit = "64d8b512c1fa14719e36ef362b7f3bf7c019fde6"
+    public static let pinnedDecompCommit = "d598579912870dda2ac49e54222e87c484f53509"
 
     public static let requiredTools = ["git", "python3", "cmake", "clang", "clang++"]
 
@@ -90,6 +90,31 @@ public enum RecompEngine {
 
     public static func saveDirURL(appSupport: URL = defaultAppSupport()) -> URL {
         appSupport.appendingPathComponent("BrainTumbler/saves", isDirectory: true)
+    }
+
+    /// A build that can load our library contains this. The number is the one in src/adapter/recomp_plugin.h.
+    public static let pluginVersion = "RECOMP_PLUGIN_VERSION=3"
+
+    /// Whether the finished build can load multiplayer. An older one would refuse to start with it.
+    public static func supportsLibrary(appSupport: URL = defaultAppSupport()) -> Bool {
+        guard let program = try? Data(contentsOf: cachedBinaryURL(appSupport: appSupport), options: .mappedIfSafe) else { return false }
+        return program.range(of: Data(pluginVersion.utf8)) != nil
+    }
+
+    /// The settings in a DisplaySettings.ini that Recomp takes from the environment
+    public static func displayEnvironment(_ ini: String) -> [String: String] {
+        var env: [String: String] = [:]
+        for line in ini.components(separatedBy: .newlines) {
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces).lowercased()
+            let on = ["true", "1", "yes"].contains(value) ? "1" : "0"
+            switch line[..<eq].trimmingCharacters(in: .whitespaces).lowercased() {
+            case "fullscreen": env["PSY_RECOMP_FULLSCREEN"] = on
+            case "vsync": env["PSY_RECOMP_VSYNC"] = on
+            default: break
+            }
+        }
+        return env
     }
 
     /// Default search paths including Homebrew prefixes (which Finder-launched apps omit from PATH).

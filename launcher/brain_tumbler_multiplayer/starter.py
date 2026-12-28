@@ -13,15 +13,18 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import recomp
 from .core import (
     LauncherConfig,
     find_game_copies,
     game_copy,
     launch_psychonauts,
+    launch_recomp,
     load_launcher_prefs,
     brain_tumbler_game_dir,
     save_launcher_prefs,
 )
+from .launcher_sync import load_brain_tumbler_settings
 from .network_helpers import parse_host_port
 
 DEFAULT_PSYNET_DIRECTORY = "2.31.227.157:27779"
@@ -154,14 +157,20 @@ def wait_for_discord_invite(timeout: float = 15.0) -> str | None:
     return got[0] if got else None
 
 
-def start_game(game_dir: Path, join: str | None = None) -> str | None:
+def recomp_game_dir() -> Path | None:
+    """The Windows copy to start in Recomp, when that's what Brain Tumbler is set to use."""
+    settings = load_brain_tumbler_settings()
+    return recomp.multiplayer_game_dir(settings.engine_mode, settings.recomp_source)
+
+
+def start_game(game_dir: Path, join: str | None = None, in_recomp: bool = False) -> str | None:
     """Starts the game on its menu and waits for it, because a Flatpak sandbox ends with this
     process. `join` is a braintumbler:// link or invite the game joins once its menu loads.
     Returns why it couldn't start, or None once the game has run."""
     try:
         cfg = menu_config(load_launcher_prefs(), discover_directory())
         cfg.join = (join or "").strip()
-        proc = launch_psychonauts(game_dir, cfg)
+        proc = (launch_recomp if in_recomp else launch_psychonauts)(game_dir, cfg)
     except Exception as exc:  # noqa: BLE001
         return str(exc)
     proc.wait()

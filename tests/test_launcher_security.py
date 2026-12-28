@@ -373,6 +373,8 @@ class LauncherSecurityTests(unittest.TestCase):
         import socket
         import threading
 
+        from brain_tumbler_multiplayer.network_helpers import PSYNET_GAME
+
         srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         srv.bind(("127.0.0.1", 0))
         srv_port = srv.getsockname()[1]
@@ -385,11 +387,11 @@ class LauncherSecurityTests(unittest.TestCase):
                 except OSError:
                     break
                 msg = data.decode("utf-8", errors="ignore")
-                if msg == "PSYRELAY1|PING|psychonauts":
+                if msg == f"PSYRELAY1|PING|{PSYNET_GAME}":
                     srv.sendto(b"PSYRELAY1|PONG|1|2|Camp Dedicated Relay", addr)
-                elif msg == "PSYRELAY1|LIST3|psychonauts":
+                elif msg == f"PSYRELAY1|LIST3|{PSYNET_GAME}":
                     srv.sendto(b"PSYRELAY1|LIST_CHALLENGE|12-34", addr)
-                elif msg == "PSYRELAY1|LIST3|psychonauts|12-34":
+                elif msg == f"PSYRELAY1|LIST3|{PSYNET_GAME}|12-34":
                     srv.sendto(
                         f"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|{PROTOCOL_VERSION}".encode("utf-8"),
                         addr,

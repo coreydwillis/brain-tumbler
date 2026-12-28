@@ -24,6 +24,10 @@ No proprietary *Psychonauts* files may ever be committed to this repository. Thi
 
 ## PsyNet 2
 
+The game library and the relay program include unmodified [Monocypher 4.0.2](https://monocypher.org)
+(Copyright (c) 2017-2023, Loup Vaillant, Michael Savage and Fabio Scotoni), which signs and checks rooms. It's under
+the 2-clause BSD license or CC0 1.0, whichever you prefer. We use it under CC0.
+
 The clients include unmodified [libjuice 1.7.6 source](https://github.com/paullouisageneau/libjuice/tree/v1.7.6)
 under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).
 [libhydrogen source](https://github.com/jedisct1/libhydrogen/tree/05d569efd91bde52f722f29b5937df99c75d22bc)

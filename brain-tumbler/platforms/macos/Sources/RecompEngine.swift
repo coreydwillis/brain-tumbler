@@ -26,6 +26,8 @@ struct RecompReadiness: Equatable {
     let cachedBinaryURL: URL
     let gameDataDirURL: URL
     let saveDirURL: URL
+    /// The finished build can load multiplayer. Older ones can't.
+    let supportsLibrary: Bool
     /// Built from another revision than `RecompBuilder.pinnedDecompCommit`
     let buildOutdated: Bool
 
@@ -182,7 +184,7 @@ enum RecompBuilder {
         "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 
     /// Pinned reviewed commit of coreydwillis/psychonauts-decomp.
-    static let pinnedDecompCommit = "64d8b512c1fa14719e36ef362b7f3bf7c019fde6"
+    static let pinnedDecompCommit = "d598579912870dda2ac49e54222e87c484f53509"
 
     /// Core Apple Command Line Tools (auto-provisioned tools like cmake/innoextract are handled automatically).
     static let systemTools = ["git", "python3", "clang", "clang++"]
@@ -483,6 +485,26 @@ enum RecompBuilder {
         }
     }
 
+    /// Recomp and the library it loads have to agree on this number, in src/adapter/recomp_plugin.h. A finished
+    /// build contains this text.
+    static let pluginVersion = "RECOMP_PLUGIN_VERSION=3"
+
+    /// Whether a build can load our library, which has multiplayer, the gameplay options and fixes, and some of the
+    /// graphics options. An older one would refuse to start with it.
+    static func supportsLibrary(_ binary: URL) -> Bool {
+        guard let program = try? Data(contentsOf: binary, options: .mappedIfSafe) else { return false }
+        return program.range(of: Data(pluginVersion.utf8)) != nil
+    }
+
+    /// The folder with the Windows game's files: the chosen copy, or what was unpacked from its installer
+    static func runtimeGameDir(windowsSource: URL) -> URL? {
+        switch detectSource(at: windowsSource) {
+        case .installedFolder(let folder): return folder
+        case .gogOfflineInstaller: return extractedGameDataURL()
+        case .none, .gogMissingParts: return nil
+        }
+    }
+
     static func readiness(windowsGameDir: URL?) -> RecompReadiness {
         let bin = cachedBinaryURL()
         let gameData = extractedGameDataURL()
@@ -525,6 +547,7 @@ enum RecompBuilder {
             cachedBinaryURL: bin,
             gameDataDirURL: gameData,
             saveDirURL: saves,
+            supportsLibrary: hasBin && supportsLibrary(bin),
             buildOutdated: hasBin && builtCommit() != pinnedDecompCommit
         )
     }
@@ -705,11 +728,28 @@ enum RecompBuilder {
         }
     }
 
+    /// The library that Recomp loads, from the multiplayer app inside this one. It's written again next to the build,
+    /// because macOS refuses to load a library that was downloaded.
+    static func stageLibrary() -> URL? {
+        guard let bundled = Multiplayer.findApp()?.appendingPathComponent("Contents/Resources/libbraintumbler_recomp.dylib"),
+              let library = try? Data(contentsOf: bundled) else { return nil }
+        let staged = cachedBinaryURL().deletingLastPathComponent().appendingPathComponent(bundled.lastPathComponent)
+        do {
+            try library.write(to: staged, options: .atomic)
+            return staged
+        } catch {
+            return nil
+        }
+    }
+
+    /// Starts single player with the options in `environmentOverrides`. With `needsLibrary`, it doesn't start without
+    /// the library.
     static func launch(
         windowsSource: URL,
         displaySettingsINI: String? = nil,
         environmentOverrides: [String: String] = [:],
-        extraArgs: [String] = []
+        extraArgs: [String] = [],
+        needsLibrary: Bool = false
     ) throws -> pid_t {
         let bin = cachedBinaryURL()
         let saves = saveDirURL()
@@ -720,13 +760,7 @@ enum RecompBuilder {
                 userInfo: [NSLocalizedDescriptionKey: "Build the Apple Silicon version first before launching."]
             )
         }
-        let runtimeGameDir: URL
-        switch detectSource(at: windowsSource) {
-        case .installedFolder(let folder):
-            runtimeGameDir = folder
-        case .gogOfflineInstaller:
-            runtimeGameDir = extractedGameDataURL()
-        case .none, .gogMissingParts:
+        guard let runtimeGameDir = runtimeGameDir(windowsSource: windowsSource) else {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 11,
@@ -739,8 +773,26 @@ enum RecompBuilder {
             try ini.write(to: iniURL, atomically: true, encoding: .utf8)
         }
         var env = ProcessInfo.processInfo.environment
+        env.removeValue(forKey: "RECOMP_PLUGIN")
+        env.removeValue(forKey: "BRAIN_TUMBLER_MULTIPLAYER")
         for (k, v) in environmentOverrides {
             env[k] = v
+        }
+        if supportsLibrary(bin) {
+            guard let library = stageLibrary() else {
+                throw NSError(
+                    domain: "BrainTumbler",
+                    code: 13,
+                    userInfo: [NSLocalizedDescriptionKey: "Part of Brain Tumbler is missing, so your options can't be used. Install it again."]
+                )
+            }
+            env["RECOMP_PLUGIN"] = library.path
+        } else if needsLibrary {
+            throw NSError(
+                domain: "BrainTumbler",
+                code: 12,
+                userInfo: [NSLocalizedDescriptionKey: "Rebuild the Apple Silicon version first. This build can't start the museum or leftover levels."]
+            )
         }
         let proc = Process()
         proc.executableURL = bin

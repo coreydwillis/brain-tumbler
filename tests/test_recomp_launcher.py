@@ -1,12 +1,16 @@
+import hashlib
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "launcher"))
 
-from brain_tumbler_multiplayer import recomp
+from brain_tumbler_multiplayer import core, discord_join, recomp, starter
+from brain_tumbler_multiplayer.__main__ import main
 
 
 class RecompLauncherTests(unittest.TestCase):
@@ -63,6 +67,83 @@ class RecompLauncherTests(unittest.TestCase):
             self.assertFalse(status.can_launch)
             self.assertFalse(status.can_build)
             self.assertEqual(status.missing_tools, recomp.REQUIRED_TOOLS)
+
+
+    def make_recomp(self, base, build=b"build RECOMP_PLUGIN_VERSION=3 end"):
+        """A stand-in for a finished build and a Windows copy. Returns the copy's folder."""
+        binary = recomp.recomp_binary_path(base / "cache")
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(build)
+        binary.chmod(0o755)
+        game = base / "Windows copy"
+        game.mkdir()
+        (game / "Psychonauts.exe").write_bytes(b"abc")
+        patch = mock.patch.object(recomp, "EXPECTED_WINDOWS_EXE_SHA256", hashlib.sha256(b"abc").hexdigest())
+        patch.start()
+        self.addCleanup(patch.stop)
+        return game
+
+    def test_multiplayer_plays_in_recomp_when_it_can(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            game = self.make_recomp(base)
+
+            def folder(mode="recomp", source=str(game)):
+                return recomp.multiplayer_game_dir(mode, source, base / "cache", base / "data")
+
+            self.assertEqual(folder(), game)
+            self.assertIsNone(folder(mode="native"))
+            self.assertIsNone(folder(source=""))
+            unpacked = recomp.extracted_game_data_dir(base / "data")
+            unpacked.mkdir(parents=True)
+            (unpacked / "Psychonauts.exe").write_bytes(b"abc")
+            self.assertEqual(folder(source=str(base / "setup_psychonauts.exe")), unpacked)
+
+            recomp.recomp_binary_path(base / "cache").write_bytes(b"built before RECOMP_PLUGIN\0 had this version")
+            self.assertIsNone(folder())
+
+    def test_display_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp) / "DisplaySettings.ini"
+            self.assertEqual(recomp.display_environment(ini), {})
+            ini.write_text("[DisplaySettings]\nFullScreen=true\nVSync=false\nGammaCorrection=1.25\n")
+            self.assertEqual(recomp.display_environment(ini), {
+                "PSY_RECOMP_FULLSCREEN": "1", "PSY_RECOMP_VSYNC": "0"})
+
+    def test_launch_loads_multiplayer_and_leaves_the_game_folder_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            game = self.make_recomp(base)
+            library = base / core.RECOMP_LIBRARY
+            display = base / "elsewhere.ini"
+            display.write_text("VSync=false\n")
+            home = {"HOME": str(base), "XDG_CACHE_HOME": str(base / "cache"), "XDG_DATA_HOME": str(base / "data"),
+                    "PSYCHONAUTS_INI_PATH": str(display)}
+            with mock.patch.dict(os.environ, home), \
+                    mock.patch.object(core, "stage_so_for_host", return_value=library), \
+                    mock.patch.object(core.subprocess, "Popen") as popen:
+                core.launch_recomp(game, core.LauncherConfig(mode="host", name="Raz", lobby_password="secret"))
+            command, env = popen.call_args.args[0], popen.call_args.kwargs["env"]
+            saves = recomp.recomp_save_dir(base / "data")
+            self.assertEqual(command[:3], [str(recomp.recomp_binary_path(base / "cache")), str(game), str(saves)])
+            self.assertEqual(env["RECOMP_PLUGIN"], str(library))
+            self.assertEqual(env["BRAIN_TUMBLER_MULTIPLAYER"], "1")   # without it, the library runs single player
+            self.assertEqual(env["BRAIN_TUMBLER_MODE"], "host")
+            self.assertEqual((saves / "DisplaySettings.ini").read_text(), "VSync=false\n")
+            self.assertEqual(env["PSY_RECOMP_VSYNC"], "0")
+            self.assertEqual(env["BRAIN_TUMBLER_PASSWORD"], "secret")
+            self.assertNotIn("secret", " ".join(command))
+            self.assertEqual([p.name for p in game.iterdir()], ["Psychonauts.exe"])
+
+    def test_a_folder_that_was_asked_for_wins(self):
+        asked, windows = Path("/games/asked for"), Path("/games/Windows copy")
+        with mock.patch.multiple(starter, recomp_game_dir=mock.Mock(return_value=windows),
+                                 known_game_dir=mock.Mock(return_value=asked), start_game=mock.Mock(return_value=None)), \
+                mock.patch.object(discord_join, "register_launch_handler"):
+            main([])
+            starter.start_game.assert_called_with(windows, None, in_recomp=True)
+            main(["--game-dir", str(asked)])
+            starter.start_game.assert_called_with(asked, None, in_recomp=False)
 
 
 if __name__ == "__main__":

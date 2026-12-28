@@ -16,6 +16,7 @@
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
 #include "net/online_lobbies.h"
+#include "net/public_listing.h"
 #include "ui/menu_crowd.h"
 #include "net/discord_presence.h"
 #include "ui/clipboard.h"
@@ -602,6 +603,8 @@ private:
         "Your room is in the public list. Set a password to limit who can join.",
         "Online, but not in the public list. Friends join with your invite or room code.",
         "Local only. People on the same network find it in Join a Game, Local."};
+    // Whether the room shows in the public list, which can differ from what the player picked
+    bool may_list() const { return public_listing_rules().allows(cfg_.relay_host, cfg_.relay_port); }
     int who() const { return !online_ ? 2 : (public_ ? 0 : 1); }
     bool story_mode() const { return picked_mode().id == "coop"; }
     // Like the launchers: the story starts at camp unless all areas are unlocked, and Boss Rush picks its own
@@ -1674,7 +1677,7 @@ private:
         if (!online_) {
             cfg.room_code.clear();
         } else if (cfg.room_code.empty()) {
-            cfg.room_code = random_room_code(cfg.public_listing);
+            cfg.room_code = random_room_code(cfg.public_listing && may_list());
         }
         begin(cfg, room_name(),
               "Couldn't host. Is another game already using UDP port " + std::to_string(cfg.port) + "?", adapter);
@@ -2154,10 +2157,10 @@ private:
         case Action::CycleWorld: return "The world everyone starts in. Enter shows them all.";
         case Action::ToggleStory: return "Whether story scenes play for the group.";
         case Action::OpenRules: return "Everything else about " + mode.name + ": players, enemies and more.";
-        case Action::CycleWho: return kWhoHelp[who()];
+        case Action::CycleWho: return who() == 0 && !may_list() ? kNotOfficial : kWhoHelp[who()];
         case Action::EditRoomName: return "The name people see when they look for a game.";
         case Action::EditRoomCode:
-            if (!public_ && cfg_.lobby_password.empty() && !cfg_.room_code.empty() && cfg_.room_code.size() < 12) {
+            if (!(public_ && may_list()) && cfg_.lobby_password.empty() && !cfg_.room_code.empty() && cfg_.room_code.size() < 12) {
                 return "Your code is short enough to guess. Add a password to keep strangers out.";
             }
             return "Friends can keep using your own code. Add a password if it's easy to guess.";

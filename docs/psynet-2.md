@@ -6,6 +6,12 @@ The server has its own repository, **[psynet-server](https://github.com/coreydwi
 
 The server keeps each game's rooms apart, so Brain Tumbler lists only Psychonauts lobbies. Your server must run psynet-server 2.0 or later, with `psychonauts` in `PSYNET_GAMES`. Pings in the online list and [other players in the menu](in-game-menu.md#other-players-in-the-menu) need 2.3 or later.
 
+## Official Releases and Other Builds
+
+Our server's public list is for official releases. A build that isn't one still opens rooms there and joins others, but its own rooms aren't listed, so the game says "This version isn't an official release, so only people with the code can join." On any other server its rooms are listed as usual. See [Making Your Own Version](../CONTRIBUTING.md#making-your-own-version).
+
+Releases can also sign their rooms with a [key](release-key.md) when a server asks for it, and a server can list only signed rooms. The online list leaves out rooms with a level that can't be one of Psychonauts'.
+
 ## Use a Different Server
 
 You can point Brain Tumbler at any PsyNet server, such as your own or a friend's if the default one is down.

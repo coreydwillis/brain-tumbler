@@ -13,8 +13,9 @@ Each system calls into Brain Tumbler once per drawn frame:
 | Windows | `src/core/dll_main.cpp` | `tick_win32_game_frame`, from Direct3D 9 `Present` |
 | Linux | `src/adapter/linux_preload_adapter.cpp` | `SDL_GL_SwapBuffers` |
 | macOS | `src/adapter/macos_dylib_adapter.cpp` | `flushBuffer` |
+| Recomp on Linux and macOS | `src/adapter/recomp_adapter.cpp` | `frame`, which Recomp calls before it shows a picture |
 
-All three then do the same steps:
+All four then do the same steps:
 
 1. `net.tick` reads the player from the game, sends and receives packets, and moves the other players.
 2. `gamemode.tick` runs the mode's rules, and `mods.tick` runs Lua mods.
@@ -33,7 +34,18 @@ On Windows, a crash adds a line that starts with `CRASH` to `brain-tumbler.log`.
 
 In a room, the game can't save. `src/adapter/save_block.h` makes the game's own check before each save answer no, which also turns off **Journal > Save**. As a second guard, `src/core/autosave_path.h` and the launcher's `psysaves.h` and `psysaves_win.h` keep the files `SavedGame0` and `SavedGame6` from changing. The game writes those by itself. Both last until the player is back in the start menu, because a room's level goes on after the connection is lost.
 
-**The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
+**The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
+
+### Recomp
+
+Recomp is the Windows game translated to C. It loads the library named in `RECOMP_PLUGIN` and gives it the functions in [`recomp_plugin.h`](../src/adapter/recomp_plugin.h), a copy of `recomp/runtime/plugin.h` in psychonauts-decomp. Change both together.
+
+- The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
+- The game's code can't be patched, because it's compiled. Where the other files do that, Recomp asks: `choose` keeps the world running behind the pause menu, and `can_save` and `keeps_file` protect the player's saves.
+- `src/adapter/recomp_options.cpp` has single player's graphics options, gameplay options and fixes, and the leftover levels. It uses `psytweaks.h`, `psyscene.h` and `psyhud.h`, which the graphics enhancer uses too. In multiplayer only the graphics options run, and the host's rules decide the rest.
+- Recomp's own drawing reads the anti-aliasing, filtering, shadow and blur options. `scripts/check_recomp_options.py` fails when a launcher sends an option that neither uses.
+- Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
+- The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 
 ## Where to Make a Change
 
@@ -41,7 +53,7 @@ In a room, the game can't save. `src/adapter/save_block.h` makes the game's own 
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
-| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo. `src/ui/framerate.h` counts frames for **Show Framerate**, with the counter that single player uses too |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo. `src/ui/framerate.h` counts frames for **Show Framerate**, with the counter that single player uses too |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
@@ -179,7 +191,7 @@ Anything received is untrusted. Check lengths, clean text, and check that the se
 
 1. Find a game function for it in [functions.md](game-reference/functions.md), or a class method in [scripts.md](game-reference/scripts.md).
 2. Write a `__psycoop_*` function in `lua_bridge_script.h`.
-3. Add a virtual function to `engine_adapter.h`, and override it in `dll_main.cpp`, `linux_preload_adapter.cpp`, `macos_dylib_adapter.cpp` and `decomp_engine_adapter.h`.
+3. Add a virtual function to `engine_adapter.h`, and override it in `dll_main.cpp`, `linux_preload_adapter.cpp`, `macos_dylib_adapter.cpp`, `lua_adapter.h` (Recomp) and `decomp_engine_adapter.h`.
 4. Call it from the network, mode or overlay code.
 5. Add a test with a mock adapter. `tests/test_security.cpp` has several.
 6. If players see it, update every launcher's guide page, the docs and `parity/features.json`.
@@ -194,6 +206,7 @@ python -m unittest tests.test_launcher_security tests.test_label_build
 python scripts/check_parity.py
 python scripts/sync_names.py --check
 python scripts/sync_tweaks.py --check
+python scripts/sync_product.py --check
 ```
 
 Pull requests also run these, and build the game library and launcher on all three systems [when you ask for it](#when-the-builds-run).
@@ -213,12 +226,17 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), save slots and earlier saves |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
+| `test_public_listing` | Which builds are in the public list, and signing a room with the [release key](release-key.md) |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |
 | `test_lua_mod_host` | Mods |
 | `test_decomp_adapter` | The future native adapter |
+| `test_triangle_recorder` | The overlay's shapes as Recomp draws them |
+| `test_recomp_library` | Loading Recomp's library, its frames, input and closing, and single player's options. `scripts/build_recomp_library.sh` runs it |
 | `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |
+| `test_recomp_launcher.py` | Starting multiplayer in Recomp on Linux |
+| `scripts/check_recomp_options.py FOLDER` | That Recomp uses every option the launchers send. `FOLDER` is the pinned version of psychonauts-decomp |
 
 ### Checking the co-op campaign in the game
 
@@ -264,6 +282,8 @@ The in-game menu's rules are the only list. The launcher's Hosting tab reads a c
 | `check_parity.py` | Checks that every starter has every feature in `parity/features.json` |
 | `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
 | `sync_tweaks.py` | Puts `shared/tweaks/tweaks.lua` into the game library |
+| `sync_product.py` | Puts the game ID, server, repository and Discord application from `product.json` into every file that has them |
+| `mark_official.py` | Marks a release build as official, and gives it the [release key](release-key.md). Only the Release workflow runs it |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
 | `label_build.py` | Gives a test build its own version. See [Test builds](#test-builds) |
 | `generate_icons.py` | Makes every icon from the SVG |
@@ -302,7 +322,7 @@ Bazaar, `flatpak update` and **Update Now** all use this source. Flatpak doesn't
 
 `brain-tumbler/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. CI Build runs it when the packaging changes, which every release does.
 
-Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
+Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions: choose the tag under **Use workflow from**, and give its name too.
 
 ## Build Workflows
 

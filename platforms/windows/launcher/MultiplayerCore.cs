@@ -1053,7 +1053,6 @@ namespace BrainTumblerMultiplayer
             bool trilinear = MiniJson.Bool(eg, "trilinear_filtering", false);
             bool noBloom = MiniJson.Bool(eg, "disable_bloom", false);
             bool noMotionBlur = MiniJson.Bool(eg, "disable_motion_blur", false);
-            bool noVolFog = MiniJson.Bool(eg, "disable_volume_fog", false);
             bool noDistort = MiniJson.Bool(eg, "disable_screen_distortion", false);
             bool showFps = MiniJson.Bool(eg, "show_framerate", false);
 
@@ -1062,7 +1061,7 @@ namespace BrainTumblerMultiplayer
                 af == 0 && msaa == 0 && Math.Abs(mipBias) < 0.001 && fov == 0 &&
                 Math.Abs(hudScale - 1.0) < 0.001 && !hudAspect && blurQ == 1 &&
                 shadowRes == 1 && Math.Abs(shadowDist - 1.0) < 0.001 && !a2c &&
-                !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort && !showFps;
+                !trilinear && !noBloom && !noMotionBlur && !noDistort && !showFps;
             if (isDefault) return env;
 
             env["PSY_GFX_LOD"] = lod;
@@ -1081,7 +1080,6 @@ namespace BrainTumblerMultiplayer
             env["PSY_GFX_TRILINEAR"] = trilinear ? "1" : "0";
             env["PSY_GFX_NO_BLOOM"] = noBloom ? "1" : "0";
             env["PSY_GFX_NO_MOTION_BLUR"] = noMotionBlur ? "1" : "0";
-            env["PSY_GFX_NO_VOLUME_FOG"] = noVolFog ? "1" : "0";
             env["PSY_GFX_NO_DISTORTION"] = noDistort ? "1" : "0";
             env["PSY_GFX_SHOW_FPS"] = showFps ? "1" : "0";
             return env;

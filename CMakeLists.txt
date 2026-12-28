@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(brain-tumbler-multiplayer VERSION 1.13.0 LANGUAGES C CXX)
+project(brain-tumbler-multiplayer VERSION 1.14.0 LANGUAGES C CXX)
 
 # Shown on the brain, so players can see which version is running.
 # Brain Tumbler's version also has the build number in test builds. See scripts/label_build.py.
@@ -23,6 +23,8 @@ endif()
 option(BRAIN_TUMBLER_BUILD_TESTS "Build unit tests for brain_tumbler_core" ON)
 option(BRAIN_TUMBLER_BUILD_DLL "Build the Windows/macOS-Wine x86 dinput8.dll proxy" ${WIN32})
 option(BRAIN_TUMBLER_BUILD_LINUX_PRELOAD "Build the 32-bit Linux LD_PRELOAD adapter (.so) for native GOG/Steam Psychonauts" OFF)
+option(BRAIN_TUMBLER_BUILD_RECOMP "Build the 64-bit library that Recomp loads for multiplayer, on Linux and macOS" OFF)
+option(BRAIN_TUMBLER_STATIC_CXX "Put the C++ library inside the one that Recomp loads, so it runs on older Linux systems" ON)
 option(BRAIN_TUMBLER_BUILD_MACOS_DYLIB "Build the 64-bit x86_64 macOS DYLD_INSERT_LIBRARIES adapter (.dylib) for native GOG Psychonauts.app" ${APPLE})
 
 if (BRAIN_TUMBLER_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
@@ -42,8 +44,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f5a818490b53f3dec4e8d5cfd1ed0c73562653e6
-    URL_HASH SHA256=28d7ad915623e67ef4ee2140a4bdc97d523b51087d0103c25f9968481de7696a
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/041e644183b3994c1db4d89c1f80af0e45eb84ab
+    URL_HASH SHA256=53bfcf328fa7a877ba7cc0e11165464cdafc503bbcc8385bd573d7f60ec228b9
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)
@@ -123,6 +125,7 @@ add_library(brain_tumbler_core STATIC
     src/net/menu_players.cpp
     src/net/online_lobbies.cpp
     src/net/psynet.cpp
+    src/net/public_listing.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
 )
@@ -130,7 +133,7 @@ set_target_properties(brain_tumbler_core PROPERTIES POSITION_INDEPENDENT_CODE ON
 target_include_directories(brain_tumbler_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
-target_link_libraries(brain_tumbler_core PRIVATE brain_tumbler_lua54 juice-static psynet_crypto)
+target_link_libraries(brain_tumbler_core PUBLIC psynet::signature PRIVATE brain_tumbler_lua54 juice-static psynet_crypto)
 
 if (WIN32)
     target_compile_definitions(brain_tumbler_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -176,6 +179,24 @@ if (BRAIN_TUMBLER_BUILD_MACOS_DYLIB AND APPLE)
     target_link_libraries(braintumbler PRIVATE brain_tumbler_core "-framework CoreFoundation" "-framework AppKit" objc)
 endif()
 
+# For Recomp, the build of the Windows game for 64-bit Linux and Macs. Recomp loads it.
+if (BRAIN_TUMBLER_BUILD_RECOMP AND UNIX)
+    if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "Recomp is 64-bit, and this compiler isn't. Set CC and CXX to one that is.")
+    endif()
+    add_library(braintumbler_recomp SHARED src/adapter/recomp_adapter.cpp src/adapter/recomp_options.cpp)
+    set_target_properties(braintumbler_recomp PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    target_link_libraries(braintumbler_recomp PRIVATE brain_tumbler_core ${CMAKE_DL_LIBS})
+    if (APPLE)
+        target_link_libraries(braintumbler_recomp PRIVATE "-framework CoreFoundation" "-framework AppKit" objc)
+    else()
+        target_link_options(braintumbler_recomp PRIVATE -Wl,--exclude-libs,ALL -Wl,--no-undefined)
+        if (BRAIN_TUMBLER_STATIC_CXX)
+            target_link_options(braintumbler_recomp PRIVATE -static-libstdc++ -static-libgcc)
+        endif()
+    endif()
+endif()
+
 # The PsyNet server under the name the launchers start for Local Relay (#5)
 add_executable(brain_tumbler_relay "${psynet_server_SOURCE_DIR}/src/main.cpp")
 target_link_libraries(brain_tumbler_relay PRIVATE psynet::relay)
@@ -186,6 +207,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_sync_table tests/test_sync_table.cpp)
     target_link_libraries(test_sync_table PRIVATE brain_tumbler_core)
     add_test(NAME test_sync_table COMMAND test_sync_table)
+
+    add_executable(test_triangle_recorder tests/test_triangle_recorder.cpp)
+    target_link_libraries(test_triangle_recorder PRIVATE brain_tumbler_core)
+    add_test(NAME test_triangle_recorder COMMAND test_triangle_recorder)
 
     add_executable(test_net_protocol tests/test_net_protocol.cpp)
     target_link_libraries(test_net_protocol PRIVATE brain_tumbler_core)
@@ -216,6 +241,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_relay_server tests/test_relay_server.cpp)
     target_link_libraries(test_relay_server PRIVATE brain_tumbler_core psynet::relay)
     add_test(NAME test_relay_server COMMAND test_relay_server)
+
+    add_executable(test_public_listing tests/test_public_listing.cpp)
+    target_link_libraries(test_public_listing PRIVATE brain_tumbler_core psynet::relay)
+    add_test(NAME test_public_listing COMMAND test_public_listing)
 
     add_executable(test_peer_channel tests/test_peer_channel.cpp)
     target_link_libraries(test_peer_channel PRIVATE brain_tumbler_core)

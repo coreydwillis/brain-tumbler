@@ -924,7 +924,7 @@ static void *psy_dlsym(void *handle, const char *symbol) {
 
 static void level_changed(const char *what, int saving) {
     char msg[128];
-    if (saving) psysaves_allow();
+    if (saving) psysaves_switch(0);
     snprintf(msg, sizeof(msg), "[psygraphics-macos] %s\n", what);
     write_diag_log(msg, 0);
 }
@@ -1034,6 +1034,7 @@ static void psygraphics_init(void) {
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
+    g_psy_saves_switch = psysaves_switch;
     g_psy_level_changed = level_changed;
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");

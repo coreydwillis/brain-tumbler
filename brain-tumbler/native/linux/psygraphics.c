@@ -18,6 +18,7 @@
 #include <time.h>
 #include "../shared/psysymbols.h"
 #include "../shared/psytweaks.h"
+#include "../shared/psyhud.h"
 #include "../shared/psysaves.h"
 #include "../shared/psyframerate_gl.h"
 
@@ -233,7 +234,7 @@ static void reset_diag_log(void) {
 
 static void level_changed(const char *what, int saving) {
     char msg[128];
-    if (saving) psysaves_allow();
+    if (saving) psysaves_switch(0);
     snprintf(msg, sizeof(msg), "[psygraphics] %s\n", what);
     write_diag_log(msg);
 }
@@ -243,6 +244,7 @@ static void parse_env_config(void) {
 
     psytweaks_configure(getenv("PSY_TWEAKS"));
     g_psy_saves_blocked = psysaves_blocked();
+    g_psy_saves_switch = psysaves_switch;
     g_psy_level_changed = level_changed;
 
     v = getenv("PSY_GFX_LOD");
@@ -407,59 +409,17 @@ static void scale_active_ui_sprites(void *app, void *sprite_mgr) {
     if (g_hud_fix_aspect) {
         void *renderer = *(void **)((char *)app + 0x208);
         if (is_valid_ptr(renderer)) {
-            int sw = *(int *)((char *)renderer + 0x2c4);
-            int sh = *(int *)((char *)renderer + 0x2c8);
-            if (sw > 0 && sh > 0) {
-                float aspect = (float)sw / (float)sh;
-                float ratio = (4.0f / 3.0f) / aspect;
-                if (ratio > 0.35f && ratio < 0.995f) {
-                    sx *= ratio;
-                }
-            }
+            sx *= psyhud_aspect(*(int *)((char *)renderer + 0x2c4), *(int *)((char *)renderer + 0x2c8));
         }
     }
 
     if (fabsf(sx - 1.0f) < 0.005f && fabsf(sy - 1.0f) < 0.005f) return;
 
-    const float margin_x = 12.0f;
-    const float margin_y = 10.0f;
     int scaled = 0;
 
     for (uint32_t i = 0; i < count; i++) {
         uint8_t *sp = (uint8_t *)sym_SpriteElementGet(data_arr, id_list[i]);
-        if (!is_valid_ptr(sp)) continue;
-        float *v = (float *)(sp + 0x24);
-        float min_x = v[0], max_x = v[0];
-        float min_y = v[1], max_y = v[1];
-        for (int k = 1; k < 4; k++) {
-            float vx = v[k * 2 + 0];
-            float vy = v[k * 2 + 1];
-            if (vx < min_x) min_x = vx;
-            if (vx > max_x) max_x = vx;
-            if (vy < min_y) min_y = vy;
-            if (vy > max_y) max_y = vy;
-        }
-        float bw = max_x - min_x;
-        float bh = max_y - min_y;
-        /* Keep full-screen fades, blur overlays, backgrounds, and letterbox bars untouched */
-        if ((bw > 560.0f && bh > 360.0f) || (bw > 620.0f && bh > 180.0f)) continue;
-
-        float cx = 0.5f * (min_x + max_x);
-        float cy = 0.5f * (min_y + max_y);
-        float ax, ay;
-        /* Edge/HUD elements anchor into their nearest screen corner; centered popups scale around center */
-        if (cx < 210.0f || cx > 430.0f || cy < 150.0f || cy > 330.0f) {
-            ax = (cx < 320.0f) ? margin_x : (640.0f - margin_x);
-            ay = (cy < 240.0f) ? margin_y : (480.0f - margin_y);
-        } else {
-            ax = 320.0f;
-            ay = 240.0f;
-        }
-        for (int k = 0; k < 4; k++) {
-            v[k * 2 + 0] = ax + (v[k * 2 + 0] - ax) * sx;
-            v[k * 2 + 1] = ay + (v[k * 2 + 1] - ay) * sy;
-        }
-        scaled++;
+        if (is_valid_ptr(sp)) scaled += psyhud_scale_sprite((float *)(sp + 0x24), sx, sy);
     }
 
     if (scaled > 0 && !g_logged_hud_scale) {
