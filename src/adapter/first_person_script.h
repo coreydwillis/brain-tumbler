@@ -151,8 +151,13 @@ constexpr const char* kFirstPersonLua = R"lua(
     end
 
     -- A level's opening scene that's cut short can leave the screen black. When no scene is playing and it's
-    -- still black after two and a half seconds, this brings the picture back.
+    -- still black after two and a half seconds, this brings the picture back. It also runs while the mode waits
+    -- for players, since a round can stop before the picture is back.
     function __psycoop_fp_unfade()
+        if __psycoop_fp_busy() == 1 then
+            __psycoop_fp_dark = nil
+            return
+        end
         if not FadeGetCurrentState or not FadeToColor then return end
         local r, g, b, a, left = FadeGetCurrentState()
         local now = GetGameTimeSecs()
@@ -213,7 +218,7 @@ constexpr const char* kFirstPersonLua = R"lua(
         -- still, it faces where you look. Ladders, rails and the like place the body themselves.
         if __psycoop_atan2_deg and GetControlHandler and kCONTROL_PLAYER and GetControlHandler() == kCONTROL_PLAYER then
             local mx, my, mz = 0, 0, 0
-            if GetPlayerControlCameraRelativeVector then mx, my, mz = GetPlayerControlCameraRelativeVector() end
+            if GetPlayerControlCameraRelativeVector then mx, my, mz = GetPlayerControlCameraRelativeVector(p) end
             if not mx or not my or not mz then mx, my, mz = 0, 0, 0 end
             local up = mx * gx + my * gy + mz * gz
             mx, my, mz = mx - gx * up, my - gy * up, mz - gz * up

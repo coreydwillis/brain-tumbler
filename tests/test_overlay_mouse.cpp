@@ -1,5 +1,7 @@
+#include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
+#include "adapter/recomp_input.h"
 #include "adapter/sdl2_pads.h"
 #include "ui/first_person_view.h"
 #include "ui/ingame_overlay_controller.h"
@@ -974,6 +976,213 @@ void test_first_person() {
     PSY_CHECK(!filter_sdl12_event(mouse, motion) && !filter_sdl12_event(mouse, down));
 }
 
+void test_recomp_option_hotkeys() {
+    // Every F2..F12 hotkey must have a macOS Option alias (2..9, 0, -, Delete) and work with Left or Right Option.
+    for (int f_num = 2; f_num <= 12; ++f_num) {
+        const std::uint8_t alias = RecompKeys::option_alias_scan(f_num);
+        PSY_CHECK(alias != 0);
+        for (const std::uint8_t opt_scan : {std::uint8_t{0x38}, std::uint8_t{0xB8}}) {
+            RecompKeys k{};
+            k.down[opt_scan] = 0x80;
+            k.down[alias] = 0x80;
+            PSY_CHECK(k.f(f_num, true));
+            PSY_CHECK(!k.f(f_num, false)); // Linux Alt+number must not trigger F-keys
+            for (int other = 2; other <= 12; ++other) {
+                if (other != f_num) PSY_CHECK(!k.f(other, true));
+            }
+        }
+        // Without Option, the alias key alone must not trigger the F-key.
+        RecompKeys alone{};
+        alone.down[alias] = 0x80;
+        PSY_CHECK(!alone.f(f_num, true));
+    }
+
+    // Menu (Option+2) and Chat (Option+3) set f2/f3 on macOS while suppressing digits, minus, and backspace.
+    {
+        RecompKeys k{};
+        k.down[0x38] = 0x80; // Left Option
+        k.down[0x03] = 0x80; // '2'
+        k.down[0x04] = 0x80; // '3'
+        k.down[0x0C] = 0x80; // '-'
+        k.down[0x0E] = 0x80; // Delete / Backspace
+        const OverlayKeySnapshot mac = read_recomp_input(k, true);
+        PSY_CHECK(mac.f2 && mac.f3 && mac.alt);
+        PSY_CHECK(!mac.digits[2] && !mac.digits[3] && !mac.minus && !mac.backspace);
+
+        const OverlayKeySnapshot lin = read_recomp_input(k, false);
+        PSY_CHECK(!lin.f2 && !lin.f3 && lin.alt);
+        PSY_CHECK(lin.digits[2] && lin.digits[3] && lin.minus && lin.backspace);
+    }
+
+    // Game keyboard filter hides Option+2..0 / - / Delete from the game on macOS, even if Option is lifted first.
+    {
+        std::array<bool, 256> suppressed{};
+        std::uint8_t down[256] = {};
+        down[0x38] = 0x80; // Option
+        down[0x05] = 0x80; // '4' (Rally)
+        filter_recomp_option_keys(down, suppressed, true);
+        PSY_CHECK(down[0x05] == 0);
+
+        // Lifting Option before '4' keeps '4' suppressed until released.
+        down[0x38] = 0;
+        down[0x05] = 0x80;
+        filter_recomp_option_keys(down, suppressed, true);
+        PSY_CHECK(down[0x05] == 0);
+
+        // Once '4' is released and pressed again without Option, the game receives it normally.
+        down[0x05] = 0;
+        filter_recomp_option_keys(down, suppressed, true);
+        down[0x05] = 0x80;
+        filter_recomp_option_keys(down, suppressed, true);
+        PSY_CHECK(down[0x05] == 0x80);
+
+        // On Linux, Alt+4 is not filtered.
+        std::array<bool, 256> lin_suppressed{};
+        std::uint8_t lin_down[256] = {};
+        lin_down[0x38] = 0x80;
+        lin_down[0x05] = 0x80;
+        filter_recomp_option_keys(lin_down, lin_suppressed, false);
+        PSY_CHECK(lin_down[0x05] == 0x80);
+    }
+
+    // Leave prompt mentions OPT+DELETE on macOS and F12 on Linux.
+    PSY_CHECK(std::string(recomp_leave_confirm_alert(true)).find("OPT+DELETE") != std::string::npos);
+    PSY_CHECK(std::string(recomp_leave_confirm_alert(false)).find("F12") != std::string::npos);
+    PSY_CHECK(std::string(recomp_leave_confirm_alert(false)).find("OPT+DELETE") == std::string::npos);
+}
+
+void test_frame_poll_and_puppet_cache() {
+    // 1. LuaAdapter caches __psycoop_poll_local() so repeated get_current_level_code() calls in one frame poll only once.
+    struct TestLuaAdapter : LuaAdapter {
+        int poll_calls = 0;
+        std::string level = "CAMA";
+        bool initialize() override { return true; }
+        void shutdown() override {}
+        bool find_lua() const override { return true; }
+        int run(const char* code) const override {
+            if (std::string(code) == "__psycoop_poll_local()") ++const_cast<TestLuaAdapter*>(this)->poll_calls;
+            return 0;
+        }
+        float number(const char* name) const override {
+            return std::string(name) == "__psycoop_helpers_loaded" ? 1.0f : 0.0f;
+        }
+        std::string text(const char* name) const override {
+            return std::string(name) == "__psycoop_level" ? level : std::string{};
+        }
+        void log(const std::string&) const override {}
+        void show(const std::string&) const override {}
+    };
+    TestLuaAdapter adapter;
+    adapter.begin_frame();
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA");
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA");
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA");
+    PSY_CHECK(adapter.poll_calls == 1);
+    adapter.level = "MMI1";
+    PSY_CHECK(adapter.get_current_level_code() == "CAMA"); // still cached within the same frame
+    adapter.begin_frame();
+    PSY_CHECK(adapter.get_current_level_code() == "MMI1");
+    PSY_CHECK(adapter.poll_calls == 2);
+
+    // 2. __psycoop_update_puppet caches animation classification and nameplate strings on steady frames.
+    lua_State* L = luaL_newstate();
+    PSY_CHECK(L != nullptr);
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_settop(L, 0);
+    // Lua 4 compatibility shims for the helper chunks
+    const char* compat = R"lua(
+        strlower = string.lower
+        strfind = string.find
+        strsub = string.sub
+        strlen = string.len
+        strupper = string.upper
+        floor = math.floor
+        sqrt = math.sqrt
+        abs = math.abs
+        sin = math.sin
+        cos = math.cos
+        Global = { player = {} }
+        GetCurrentLevelName = function() return "CAMA" end
+        SetPosition = function() end
+        SetOrientation = function() end
+        SetVelocity = function() end
+        LoadAnim = function() return 1 end
+        __draw_calls = {}
+        DrawText = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
+    )lua";
+    PSY_CHECK(luaL_dostring(L, compat) == 0);
+    for (const char* chunk : {kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {
+        const bool ok = luaL_dostring(L, chunk) == LUA_OK;
+        if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+        PSY_CHECK(ok);
+    }
+    const char* setup = R"lua(
+        __psycoop_level = "CAMA"
+        __psycoop_px, __psycoop_py, __psycoop_pz = 0, 0, 0
+        __psycoop_pos_valid = 1
+        __psycoop_puppets = { [1] = {} }
+        __psycoop_puppet_raz_rig = { [1] = 1 }
+        __psycoop_puppet_names = { [1] = "Raz" }
+        __psycoop_puppet_anims = {}
+        __psycoop_puppet_seeker = {}
+        __psycoop_puppet_low_hp = {}
+        __psycoop_puppet_ghost = {}
+        __psycoop_puppet_callout_ticks = {}
+        __psycoop_puppet_visual_scale = {}
+        __psycoop_puppet_sfx_cd = {}
+        __psycoop_puppet_was_jumping = {}
+        __psycoop_puppet_djump_seq = {}
+        __psycoop_puppet_last_act_seq = {}
+        __psycoop_puppet_emote_ticks = {}
+        __psycoop_puppet_last_x = {}
+        __psycoop_puppet_last_y = {}
+        __psycoop_puppet_last_z = {}
+        __psycoop_sync_actor_fx = function() end
+        __psycoop_load_raz_anim_smart = function() end
+        __psycoop_anim_seq_tag = function() return "" end
+        __psycoop_play_sfx = function() end
+        __psycoop_play_random_sfx = function() end
+        __psycoop_play_action_sfx = function() end
+        __psycoop_check_friendly_fire = nil
+        __psycoop_aside = nil
+        __psycoop_ground_lift = function() return 0 end
+        __psycoop_draw_text = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
+
+        local orig_is_jump = __psycoop_is_jump_anim
+        __jump_checks = 0
+        __psycoop_is_jump_anim = function(a)
+            __jump_checks = __jump_checks + 1
+            return orig_is_jump(a)
+        end
+
+        __psycoop_update_puppet(1, 1000, 0, 0, 0, 0, 0, "anims/dartnew/run.jan", 0)
+        __psycoop_update_puppet(1, 1010, 0, 0, 0, 0, 0, "anims/dartnew/run.jan", 0)
+        __psycoop_update_puppet(1, 1020, 0, 0, 0, 0, 0, "anims/dartnew/run.jan", 0)
+        __checks_after_steady = __jump_checks
+        __label_steady = __draw_calls[#__draw_calls]
+
+        -- Changing anim re-runs classification once; changing flags updates cached nameplate.
+        __psycoop_puppet_seeker[1] = 1
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        __checks_after_change = __jump_checks
+        __label_changed = __draw_calls[#__draw_calls]
+    )lua";
+    const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
+    if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(setup_ok);
+    lua_getglobal(L, "__checks_after_steady");
+    PSY_CHECK(lua_tointeger(L, -1) == 1);
+    lua_getglobal(L, "__checks_after_change");
+    PSY_CHECK(lua_tointeger(L, -1) == 2);
+    lua_getglobal(L, "__label_steady");
+    PSY_CHECK(std::string(lua_tostring(L, -1)) == "Raz (10m)");
+    lua_getglobal(L, "__label_changed");
+    PSY_CHECK(std::string(lua_tostring(L, -1)) == "[!] Raz (20m)");
+    lua_close(L);
+}
+
 int main() {
     test_control_lock();
     test_lava_sheet();
@@ -996,5 +1205,7 @@ int main() {
     test_hat_filter();
     test_sdl2_pads();
     test_first_person();
+    test_recomp_option_hotkeys();
+    test_frame_poll_and_puppet_cache();
     std::cout << "test_overlay_mouse: ok\n";
 }

@@ -56,6 +56,7 @@ void start_multiplayer(Runtime& s, const CoopConfig& cfg, const std::filesystem:
 // puts its own changes to the game back. MultiplayerSwitch loads the start menu afterwards.
 template <typename Runtime, typename Hud>
 void stop_multiplayer(Runtime& s, Hud& hud) {
+    stop_first_person(s.adapter, first_person());
     s.net.leave_at_main_menu(s.adapter); // does nothing without a room
     s.net.stop();
     s.gamemode.reset_session();

@@ -6016,6 +6016,10 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_puppet_last_x = {}
             __psycoop_puppet_last_y = {}
             __psycoop_puppet_last_z = {}
+            __psycoop_puppet_key = {}
+            __psycoop_puppet_anim_raw = {}
+            __psycoop_puppet_anim_flags = {}
+            __psycoop_puppet_disp_cache = {}
             __psycoop_fx_fist = {}
             __psycoop_fx_fist_ticks = {}
             __psycoop_fx_fist_seq = {}
@@ -6070,6 +6074,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
                 __psycoop_hook_player_vocals(1)
             end
         end
+        __psycoop_pos_valid = 0
         __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player
@@ -6078,6 +6083,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
                 if x then
 )lua"
 R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
+                    __psycoop_pos_valid = 1
                     if __psycoop_local_avatar and SetPosition then
                         SetPosition(__psycoop_local_avatar, x, y + __psycoop_ground_lift("local", __psycoop_local_avatar_anim, __psycoop_local_visual_scale), z)
                     end
@@ -6276,13 +6282,33 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if SetPosition then SetPosition(puppet, ax, ay + __psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id]), az) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
+        if not __psycoop_puppet_key then __psycoop_puppet_key = {} end
+        if not __psycoop_puppet_anim_raw then __psycoop_puppet_anim_raw = {} end
+        if not __psycoop_puppet_anim_flags then __psycoop_puppet_anim_flags = {} end
+        if not __psycoop_puppet_disp_cache then __psycoop_puppet_disp_cache = {} end
+        local p_asig = animName or ""
+        local af = __psycoop_puppet_anim_flags[id]
+        if (not af) or (__psycoop_puppet_anim_raw[id] ~= p_asig) then
+            __psycoop_puppet_anim_raw[id] = p_asig
+            af = {
+                hurt = (__psycoop_is_hurt_anim and __psycoop_is_hurt_anim(animName) == 1) and 1 or nil,
+                act = (__psycoop_is_combat_or_psi_anim and __psycoop_is_combat_or_psi_anim(animName) == 1) and 1 or nil,
+                djmp = (__psycoop_is_doublejump_anim and __psycoop_is_doublejump_anim(animName) == 1) and 1 or nil,
+                jmp = (__psycoop_is_jump_anim and __psycoop_is_jump_anim(animName) == 1) and 1 or nil,
+                land = (__psycoop_is_land_anim and __psycoop_is_land_anim(animName) == 1) and 1 or nil,
+                mov = (__psycoop_is_moving_anim and __psycoop_is_moving_anim(animName) == 1) and 1 or nil,
+                ball = (__psycoop_is_levitate_ball_anim and __psycoop_is_levitate_ball_anim(animName) == 1) and 1 or nil,
+                seq = __psycoop_anim_seq_tag and __psycoop_anim_seq_tag(animName) or "",
+            }
+            __psycoop_puppet_anim_flags[id] = af
+        end
         if LoadAnim then
             if __psycoop_puppet_raz_rig[id] == 1 then
                 local r_eticks = __psycoop_puppet_emote_ticks[id] or 0
                 local r_eanim = (__psycoop_puppet_emote_override and __psycoop_puppet_emote_override[id]) or ""
                 if r_eticks > 0 then
                     r_eticks = r_eticks - 1
-                    if __psycoop_is_moving_anim(animName) == 1 or __psycoop_is_jump_anim(animName) == 1 or __psycoop_is_combat_or_psi_anim(animName) == 1 then
+                    if af.mov or af.jmp or af.act then
                         r_eticks = 0
                     end
                     __psycoop_puppet_emote_ticks[id] = r_eticks
@@ -6303,15 +6329,15 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 local dx = x - lx
                 local dy = y - ly
                 local dz = z - lz
-                local hurting = (__psycoop_is_hurt_anim(animName) == 1)
-                local acting = (__psycoop_is_combat_or_psi_anim(animName) == 1)
-                local lev_ball = (__psycoop_is_levitate_ball_anim(animName) == 1)
-                local landing_anim = (__psycoop_is_land_anim(animName) == 1)
-                local is_jump_anim = (__psycoop_is_jump_anim(animName) == 1)
+                local hurting = af.hurt
+                local acting = af.act
+                local lev_ball = af.ball
+                local landing_anim = af.land
+                local is_jump_anim = af.jmp
                 local jumping = is_jump_anim or ((not animName or animName == "") and (dy > 24.0 or dy < -30.0))
-                local moving = (__psycoop_is_moving_anim(animName) == 1) or ((dx * dx + dz * dz) > 4.0)
-                local ball_moving = lev_ball and (((dx * dx + dz * dz) > 0.5) or (__psycoop_is_moving_anim(animName) == 1))
-                local aseq = __psycoop_anim_seq_tag(animName)
+                local moving = af.mov or ((dx * dx + dz * dz) > 4.0)
+                local ball_moving = lev_ball and (((dx * dx + dz * dz) > 0.5) or af.mov)
+                local aseq = af.seq
                 local target_anim = __psycoop_puppet_idle_anim[id] or ""
                 local move_anim = __psycoop_puppet_move_anim[id] or ""
                 local jump_anim = __psycoop_puppet_jump_anim[id] or ""
@@ -6381,30 +6407,39 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if __psycoop_puppet_downed and __psycoop_puppet_downed[id] == 1 and __psycoop_has_bit(fxf, 131072) == 0 then
             fxf = fxf + 131072
         end
-        __psycoop_sync_actor_fx("p" .. id, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
+        local pkey = __psycoop_puppet_key[id]
+        if not pkey then
+            pkey = "p" .. id
+            __psycoop_puppet_key[id] = pkey
+        end
+        __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
         -- Play action-matched jump, double-jump, landing, hurt & attack/PSI SFX for nearby remote puppets (within 1800 cm)
         local pcd = __psycoop_puppet_sfx_cd[id] or 0
         if pcd > 0 then __psycoop_puppet_sfx_cd[id] = pcd - 1 end
-        local p_hurt = (__psycoop_is_hurt_anim(animName) == 1)
-        local p_act = (__psycoop_is_combat_or_psi_anim(animName) == 1)
-        local p_djmp = (__psycoop_is_doublejump_anim(animName) == 1)
-        local p_jmp = (__psycoop_is_jump_anim(animName) == 1)
-        local p_land = (__psycoop_is_land_anim(animName) == 1)
-        local p_asig = animName or ""
+        local p_hurt = af.hurt
+        local p_act = af.act
+        local p_djmp = af.djmp
+        local p_jmp = af.jmp
+        local p_land = af.land
+        local lx, ly, lz = nil, nil, nil
+        if (__psycoop_pos_valid or 0) == 1 then
+            lx, ly, lz = __psycoop_px, __psycoop_py, __psycoop_pz
+        elseif Global and Global.player and GetPosition then
+            lx, ly, lz = GetPosition(Global.player)
+        end
+        local dist2 = nil
+        if lx then
+            local ddx = x - lx
+            local ddy = y - ly
+            local ddz = z - lz
+            dist2 = ddx * ddx + ddy * ddy + ddz * ddz
+        end
         local near = 0
         -- Strangers on the brain are quiet, so nobody can disturb someone who's in the menu
-        if __psycoop_level ~= "STMU" and Global and Global.player and GetPosition then
-            local lx, ly, lz = GetPosition(Global.player)
-            if lx then
-                local ddx = x - lx
-                local ddy = y - ly
-                local ddz = z - lz
-                if (ddx * ddx + ddy * ddy + ddz * ddz) < 3240000 then near = 1 end
-            end
-        end
+        if __psycoop_level ~= "STMU" and dist2 and dist2 < 3240000 then near = 1 end
         if near == 1 then
             local p_is_raz = (__psycoop_puppet_raz_rig[id] == 1) and 1 or 0
             if (not p_jmp) and (__psycoop_puppet_was_jumping[id] or 0) == 1 then
@@ -6450,26 +6485,23 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         local pname = __psycoop_puppet_names[id]
         local gh = __psycoop_puppet_ghost and __psycoop_puppet_ghost[id] or 0
         if DrawText and pname and pname ~= "" and gh ~= 2 then
-            local disp = pname
-            if gh == 1 then disp = disp .. " [OUT]" end
-            if (__psycoop_puppet_seeker[id] or 0) == 1 then
-                disp = "[!] " .. disp
+            local sk = __psycoop_puppet_seeker[id] or 0
+            local lh = __psycoop_puppet_low_hp[id] or 0
+            local dm = 0
+            if dist2 and dist2 >= 640000 and sqrt then
+                dm = floor and floor(sqrt(dist2) / 100) or 0
             end
-            if (__psycoop_puppet_low_hp[id] or 0) == 1 then
-                disp = disp .. " [LOW HP]"
-            end
-            if Global and Global.player and GetPosition then
-                local lx, ly, lz = GetPosition(Global.player)
-                if lx then
-                    local ddx = x - lx
-                    local ddy = y - ly
-                    local ddz = z - lz
-                    local d2 = ddx * ddx + ddy * ddy + ddz * ddz
-                    if d2 >= 640000 and sqrt then
-                        local dm = floor and floor(sqrt(d2) / 100) or 0
-                        if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
-                    end
-                end
+            local dc = __psycoop_puppet_disp_cache[id]
+            local disp = nil
+            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.dm == dm then
+                disp = dc.text
+            else
+                disp = pname
+                if gh == 1 then disp = disp .. " [OUT]" end
+                if sk == 1 then disp = "[!] " .. disp end
+                if lh == 1 then disp = disp .. " [LOW HP]" end
+                if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
+                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, dm = dm, text = disp}
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
                 __psycoop_draw_text(ax, ay + 185, az, disp)

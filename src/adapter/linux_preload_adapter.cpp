@@ -483,12 +483,17 @@ public:
         return active_lua_state() != nullptr;
     }
 
+    void begin_frame() { polled_this_frame_ = false; }
+
     std::string get_current_level_code() const override {
+        if (polled_this_frame_) return cached_level_;
         lua_State* L = active_lua_state();
         if (!L) return {};
         ensure_helpers(L);
         do_string(L, "__psycoop_poll_local()");
-        return read_global_string(L, "__psycoop_level");
+        cached_level_ = read_global_string(L, "__psycoop_level");
+        polled_this_frame_ = true;
+        return cached_level_;
     }
 
     std::string get_next_level_code() const override {
@@ -928,6 +933,8 @@ private:
 
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool keep_cutscenes_ = true;
+    mutable bool polled_this_frame_ = false;
+    mutable std::string cached_level_;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
@@ -1207,6 +1214,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         if (real_swap) real_swap();
         return;
     }
+    s.adapter.begin_frame();
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::log_tag().set(s.net.role());

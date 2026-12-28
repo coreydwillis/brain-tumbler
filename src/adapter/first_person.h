@@ -147,6 +147,7 @@ inline void tick_first_person(CoopNetworkManager& net, EngineAdapter& adapter, G
     const bool here = arena && std::holds_alternative<std::string>(*arena) && std::get<std::string>(*arena) == level;
     if (!wants_first_person(mode, rs) || !here || net.is_spectating() || !net.has_player_state(me)) {
         stop_first_person(adapter, fp);
+        if (mode == GameMode::WebBusters) adapter.execute_game_lua("if __psycoop_fp_unfade then __psycoop_fp_unfade() end");
         return;
     }
     const auto number = g.get("roundNumber");

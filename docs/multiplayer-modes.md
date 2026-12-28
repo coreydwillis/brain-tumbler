@@ -150,7 +150,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - A web counts once. It's gone for everyone, and a new one appears somewhere else.
 - It's played on the 13 maps that come with cobwebs, and moves to another after each round. The map's own webs count too. They're back after the round, and none of it changes your story save or your cobweb count.
 - The panel shows the time, your webs and who leads. The radar shows the webs and the other players.
-- Webs hang near the map's figments and baggage. If the host has used `/markspot` on the map, those places come first.
+- Webs hang near the map's figments and baggage. If the host has saved at least four places there with `/markspot`, those are used instead.
 
 ### First-Person View
 Web Busters is played in first person. Move the mouse, or the right stick, to look. The left stick or the movement keys walk where you look and to the sides. Everything else works as usual, and the normal view is back when the round ends or a story scene plays.
@@ -220,7 +220,7 @@ Distances are in game units, with 100 to a metre.
 
 ### Your Own Spots
 
-King of the Mind, Mental Race, Capture the Brain and Web Busters place their beacons, checkpoints, jars and webs around a map's collectibles, and on some maps that's an odd place. To choose the places yourself, host a game, stand somewhere good and send `/markspot`. Do it at least twice on a map, up to 12 times. From then on your spots are used there, whenever you host. Mental Race needs at least four, each 6 m from the start.
+King of the Mind, Mental Race, Capture the Brain and Web Busters place their beacons, checkpoints, jars and webs around a map's collectibles, and on some maps that's an odd place. To choose the places yourself, host a game, stand somewhere good and send `/markspot`. Do it at least twice on a map, up to 12 times. From then on your spots are used there, whenever you host. Web Busters and Mental Race need at least four, and Mental Race's have to be 6 m from the start.
 
 They're kept in `arena-spots.txt`, in the same folder as the Co-op saves, one per line: the level, then x, y and z. You can copy lines from a friend's file.
 

@@ -387,18 +387,22 @@ public:
         return L != nullptr;
     }
 
+    void begin_frame() { polled_this_frame_ = false; }
+
     std::string get_current_level_code() const override {
+        if (polled_this_frame_) return cached_level_;
         lua_State* L = active_lua_state();
         if (!L) return {};
         ensure_helpers(L);
         do_string(L, "__psycoop_poll_local()");
-        std::string lvl = read_global_string(L, "__psycoop_level");
+        cached_level_ = read_global_string(L, "__psycoop_level");
+        polled_this_frame_ = true;
         static std::string s_last_logged_lvl = "__unset__";
-        if (lvl != s_last_logged_lvl) {
-            s_last_logged_lvl = lvl;
-            write_log_line("[multiplayer] Observed level='" + lvl + "'");
+        if (cached_level_ != s_last_logged_lvl) {
+            s_last_logged_lvl = cached_level_;
+            write_log_line("[multiplayer] Observed level='" + cached_level_ + "'");
         }
-        return lvl;
+        return cached_level_;
     }
 
     std::string get_next_level_code() const override {
@@ -832,6 +836,8 @@ private:
     MacSymbols syms_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool keep_cutscenes_ = true;
+    mutable bool polled_this_frame_ = false;
+    mutable std::string cached_level_;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
@@ -1023,6 +1029,7 @@ static void tick_from_macos_loop() {
         s.adapter.set_no_save(g_autosave_guard.kept());
         return;
     }
+    s.adapter.begin_frame();
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
@@ -1046,7 +1053,7 @@ static void tick_from_macos_loop() {
     }
     s.mods.tick(s.net, s.adapter, dt);
     if (!s.orig_flush_buffer) {
-        tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+        tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls(), s.brain_menu.first_person());
     }
 }
 
