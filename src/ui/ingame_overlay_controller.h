@@ -2208,7 +2208,7 @@ private:
             "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/revivetime ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
-            "/lock ", "/kick ", "/ban ", "/unban",
+            "/lock ", "/kick ", "/ban ", "/unban ", "/banlist",
             "/rules", "/rules show", "/rules popup ", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };
         for (const char* cmd : kCommands) {

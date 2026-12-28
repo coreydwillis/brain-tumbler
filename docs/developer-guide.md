@@ -86,7 +86,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
-| Emote animations and voice lines | `src/mods/emote_tables.h` |
+| Emote animations, voice lines and sounds. Every character needs one for each emote, and tests check it | `src/mods/emote_tables.h` |
 | Levels | `src/mods/world_registry.h` |
 | Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `gamemode_team_modes.cpp` and `gamemode_scavenger_hunt.cpp` next to it, `src/net/network_manager.cpp` |
 | Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |
@@ -129,7 +129,8 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `3` | Other players: creating, moving, naming |
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
 | `Places` | A place for each player after a scene, a level change or a warp |
-| `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
+| `Aside` | Showing others beside each other on the brain and during a scene. Only the drawn model moves, so use a player's real position for anything else |
+| `Lava`, `Ring`, `Exits`, `Ghost` | The lava's surface, the ring around the King of the Mind spot, keeping players on the round's map, and players who are out |
 | `Fx` | Starting, keeping and ending effects on other players |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, checkpoints |
 | `Revive` | Going down in co-op, and being rescued |
@@ -248,6 +249,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, coming back after dropping out, and that LAN and direct games are encrypted |
 | `test_purse` | The [shared purse](networking.md#the-shared-purse): finding and spending at the same moment, new levels, dropping out, a new host and resuming a story |
+| `test_bans` | Bans that hold under another name, after a server restart and with the next host, and IDs that differ in each room |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, where the story is saved, and the copies that guests keep |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_coop_revive` | Going down and being rescued, with several games at once, and who enemies go for |

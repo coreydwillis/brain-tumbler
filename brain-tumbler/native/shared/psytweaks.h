@@ -86,6 +86,30 @@ static int psytweaks_multiplayer_asleep(void) {
 #endif
 }
 
+/* 1 once the player has held the way out of a leftover level: Backspace, or both sticks pressed in. */
+static int g_psy_leave = 0;
+
+/* Call this for every frame of a visit, with whether the way out is held and the time in seconds. Returns 1
+ * once it was held for a second, and psytweaks_run should follow right away. It has to be let go before it
+ * counts again. A long frame, such as a level that loads, starts the second over. */
+static int psytweaks_held(int down, double now) {
+    static double since, last;
+    static int state = 0; /* 0 up, 1 held, 2 used */
+    int long_frame = now < last || now - last > 0.5;
+    last = now;
+    if (!down) {
+        state = 0;
+    } else if (state == 0 || (state == 1 && long_frame)) {
+        state = 1;
+        since = now;
+    } else if (state == 1 && now - since >= 1.0) {
+        state = 2;
+        g_psy_leave = 1;
+        return 1;
+    }
+    return 0;
+}
+
 static int psytweaks_enabled(void) {
     return g_psy_tweaks[0] != '\0';
 }
@@ -189,7 +213,8 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door())) rc = psytweaks_load_museum(lua, L);
     }
     if (rc == 0) {
-        rc = lua->dostring(L, "PsyLauncherTick()");
+        rc = lua->dostring(L, g_psy_leave ? "PsyLauncherKey = 1 PsyLauncherTick() PsyLauncherKey = nil" : "PsyLauncherTick()");
+        g_psy_leave = 0;
         lua->settop(L, top);
         if (rc == 0) {
             rc = psytweaks_switch_saves(lua, L);

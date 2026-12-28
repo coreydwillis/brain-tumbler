@@ -232,6 +232,16 @@ class RecompTests(unittest.TestCase):
             self.assertFalse(unfinished.exists())
             self.assertTrue(binary.exists())
 
+    def test_what_an_older_build_can_still_start(self) -> None:
+        self.assertEqual(recomp.update_offer(supports_library=True, multiplayer=True).play_label, "Play This Build")
+        self.assertEqual(recomp.update_offer(supports_library=True, cut_level=True).play_label, "Play This Build")
+        self.assertEqual(recomp.update_offer(supports_library=False).play_label, "Play This Build")
+        self.assertIn("gameplay options", recomp.update_offer(supports_library=False).text)
+        self.assertEqual(recomp.update_offer(supports_library=False, cut_level=True).play_label, "")
+        self.assertEqual(recomp.update_offer(supports_library=False, multiplayer=True).play_label, "")
+        self.assertEqual(
+            recomp.update_offer(supports_library=False, multiplayer=True, has_original=True).play_label, "Play the Original")
+
     @unittest.skipIf(os.name == "nt", "Recomp builds run on Linux and macOS")
     def test_cancel_stops_everything_the_build_started(self) -> None:
         with tempfile.TemporaryDirectory() as td:

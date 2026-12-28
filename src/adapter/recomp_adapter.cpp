@@ -560,9 +560,13 @@ void on_single_player_frame(int can_call_game) {
 int keeps_single_player_file(const char* name) { return recomp_options::keeps_saves() && recomp_options::is_save(name); }
 int can_save_in_single_player(int) { return !recomp_options::keeps_saves(); }
 
+void on_single_player_gamepad(std::uint32_t index, int connected, std::uint32_t*, RecompGamepad* pad) {
+    recomp_options::pad(index, connected != 0, connected ? pad->buttons : std::uint16_t{0});
+}
+
 const RecompPlugin* start_single_player() {
     static const RecompPlugin plugin = {RECOMP_PLUGIN_VERSION, on_single_player_frame, nullptr, nullptr, keeps_single_player_file,
-                                        can_save_in_single_player, nullptr, nullptr, nullptr, recomp_options::before};
+                                        can_save_in_single_player, nullptr, nullptr, on_single_player_gamepad, recomp_options::before};
     g_host->choose(recomp_options::choices());
     return &plugin;
 }

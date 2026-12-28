@@ -2017,11 +2017,12 @@ void test_teams(Lobby& lobby) {
     }
     lobby.run(20);
     for (int i = 0; i < 41; ++i) gm.tick(host, 0.1f);
+    REQUIRE(lobby.global("kothRing") == 3 && lobby.coordinate("kothRadius") == 280.0f);
     REQUIRE(lobby.text("kothHolder") == "RED TEAM" && lobby.global("redScore") >= 30 && lobby.global("redScore") <= 40);
     for (std::uint8_t i = 0; i < 4; ++i) lobby.game[i].state.position = hill;
     lobby.run(20);
     gm.tick(host, 0.1f);
-    REQUIRE(lobby.text("kothHolder") == "CONTESTED");
+    REQUIRE(lobby.text("kothHolder") == "CONTESTED" && lobby.global("kothRing") == 2);
     const std::int64_t red_had = lobby.global("redScore");
     for (int i = 0; i < 30; ++i) gm.tick(host, 0.1f);
     REQUIRE(lobby.global("redScore") <= red_had + 10 && lobby.global("blueScore") == 0);   // nobody scores while it's shared

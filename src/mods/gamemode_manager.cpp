@@ -1366,6 +1366,7 @@ void GameModeManager::publish_koth_zone(CoopNetworkManager& net, int zone_idx) {
     g.set("kothX", static_cast<double>(pos.x));
     g.set("kothY", static_cast<double>(pos.y));
     g.set("kothZ", static_cast<double>(pos.z));
+    g.set("kothRadius", static_cast<double>(koth_radius_));
     g.set("kothZoneIdx", static_cast<std::int64_t>(koth_zone_index_));
     g.set("kothZoneCount", static_cast<std::int64_t>(n));
 }
@@ -3659,7 +3660,16 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/unban") {
-        net.clear_bans(adapter);
+        std::string name;
+        std::getline(iss >> std::ws, name);
+        while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+        if (name.empty()) net.clear_bans(adapter);
+        else net.unban_player(name, adapter);
+        return true;
+    }
+
+    if (cmd == "/banlist") {
+        if (adapter) net.show_bans(*adapter);
         return true;
     }
 
@@ -5191,6 +5201,8 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
                                                 : players[inside.front()].display_name);
     g.set("kothContested", contested);
     g.set("kothHolder", holder);
+    // What the ring on the ground shows: free, held, shared by rivals, or held by red or blue
+    g.set("kothRing", static_cast<std::int64_t>(inside.empty() ? 0 : contested ? 2 : teams ? 2 + team_of(net, inside.front()) : 1));
 
     koth_score_accum_ += dt_seconds;
     while (koth_score_accum_ >= 1.0f) {

@@ -317,6 +317,23 @@ static void scenario_next(const char *name, const char *before, const char *more
     run(name, before, more, check);
 }
 
+/* Holding the way out: a second counts, once, and a long frame doesn't */
+static void test_held(void) {
+    static const struct { int down; double at; int leaves; } frames[] = {
+        {0, 1.0, 0}, {1, 1.1, 0}, {1, 1.5, 0}, {1, 1.9, 0}, {0, 2.0, 0}, {1, 2.1, 0}, {1, 2.5, 0}, {1, 3.0, 0}, {1, 3.2, 1},
+        {1, 3.6, 0}, {1, 4.1, 0}, {1, 4.5, 0}, {0, 4.6, 0}, {1, 4.7, 0}, {1, 9.0, 0}, {1, 9.4, 0}, {1, 9.8, 0}, {1, 10.1, 1},
+    };
+    int i;
+    for (i = 0; i < (int)(sizeof(frames) / sizeof(frames[0])); i++) {
+        if (psytweaks_held(frames[i].down, frames[i].at) != frames[i].leaves) {
+            g_failures++;
+            printf("FAILED: holding the way out, frame %d\n", i);
+        }
+    }
+    if (!g_psy_leave) g_failures++;
+    g_psy_leave = 0;
+}
+
 static int g_allowed = 0, g_started = 0;
 
 static void level_changed(const char *what, int saving) {
@@ -379,6 +396,8 @@ static const char TEXT[] =
     "  e.setOrientation = function(self, x, y, z) self.facing = y end\n" \
     "  e.setPosition = function(self, x, y, z) self.x = x self.y = y self.z = z end stands[name] = e made = made + 1 return e end\n" \
     "function DeletePrintMessages() note('messages gone') end\n" \
+    "messages = {} function PrintMessage(text, wait, seconds) tinsert(messages, text) expect(wait == 0 and seconds > 0, 'the message lets the game go on') end\n" \
+    "function hold() PsyLauncherKey = 1 PsyLauncherTick() PsyLauncherKey = nil end\n" \
     "Global.cutsceneScript = {runCutscene = function() note('scene') end}\n" \
     "function gone(self) inShop[self.Name] = nil end\n" \
     "inShop.Ford = {Name = 'Ford', killSelf = gone, shutUp = function() note('quiet') end}\n" \
@@ -484,6 +503,7 @@ int main(void) {
     if (psytweaks_enabled()) g_failures++;
     psytweaks_configure("a\"b;\n");
     if (strcmp(g_psy_tweaks, ",ab,") != 0) g_failures++;
+    test_held();
 
     scenario("all options", all, NULL, ALL_ON);
     scenario("half damage", "damage_50", NULL, HALF);
@@ -512,6 +532,7 @@ int main(void) {
              "ticks(3) expect(count('load TEST_CUBEGRAVITY') == 2, 'tries again if the menu ignored it')\n"
              "level = 'TEST' ticks(12) expect(count('load TEST_CUBEGRAVITY') == 2 and count('to menu') == 0, 'stays in the level')\n"
              "expect(raz.stats.dartLives == 5, 'the options still work')\n"
+             "PsyLauncherKey = 1 PsyLauncherTick() PsyLauncherTick() expect(count('to menu') == 1, 'holding the key goes to the start menu')\n"
              "Global.saved.Global.junk = 1 local games = count('new game') level = 'STMU' ticks(20)\n"
              "expect(count('load TEST_CUBEGRAVITY') == 2, 'the start menu stays')\n"
              "expect(count('new game') == games + 1 and not Global.saved.Global, 'nothing from the level is left for a save')\n"
@@ -543,6 +564,10 @@ int main(void) {
     scenario("in the leftover level", "cut_level_loar", "level = 'LOAR' function GetCurrentLevelName() return level end",
              "expect(PsyLauncherReached == 1 and Global.saved.Global.PsyLauncherVisit == 1, 'is there')\n");
     expect_visit("being there", 1, 0, ",cut_level_loar,", 1);
+    g_psy_leave = 1;
+    scenario_next("then the way out", CUT_BEFORE, "level = 'LOAR'",
+                  "expect(count('to menu') == 1 and not PsyLauncherKey, 'the library passes the key on, once')\n");
+    if (g_psy_leave) g_failures++;
     scenario_next("then a way out of it", CUT_BEFORE, "level = 'CASA' ",
                   "expect(count('to menu') == 1 and count('load LOAR') == 0 and not PsyLauncherLeft, 'any other level leads to the start menu')\n");
     expect_visit("another level", 1, 0, ",cut_level_loar,", 1);
@@ -617,6 +642,11 @@ int main(void) {
              "py = 0 PsyLauncherTick() expect(not stands.PsyMuseumReturn, 'waits until Raz has landed') PsyLauncherTick()\n"
              "local r = stands.PsyMuseumReturn expect(r and r.x == -300 and r.y == 1 and r.z == 0 and r.facing == 90, 'the way back is beside Raz')\n"
              "ticks(12) expect(count('to menu') == 0 and count('load CALI') == loads + 1, 'stays there')\n"
+             "expect(getn(messages) == 1 and strfind(messages[1], 'back to the museum'), 'says once how to go back')\n"
+             "hold() expect(count('load CALI') == loads + 2 and count('teleport fromCAMA2 levelLoad') == 2, 'holding the key goes back')\n"
+             "ticks(3) expect(count('load CALI') == loads + 2, 'once')\n"
+             "arrive('CALI') hold() expect(count('load CALI') == loads + 2 and count('to menu') == 0, 'not in the museum itself')\n"
+             "PsyMuseumBuilt = 1 level = 'NILA' px = 0 hold() expect(count('load CALI') == loads + 3, 'also right after arriving')\n"
              /* A story save that is loaded in the lodge isn't the museum */
              "Global.saved = {} level = 'CALI' ticks(6) expect(count('to menu') > 0 and not PsyLauncherLeft, 'a loaded save leads to the start menu')\n");
     g_psy_saves_blocked = 0;

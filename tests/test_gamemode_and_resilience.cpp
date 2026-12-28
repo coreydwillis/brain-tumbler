@@ -432,7 +432,7 @@ int main() {
         assert(!rcli.needs_password_prompt());
     }
 
-    // Online bans go by the name a player asks for, so banning a "(2)" still keeps them out.
+    // Online bans go by ID, and by the name a player asks for, so banning a "(2)" still keeps them out.
     {
         RelayServer relay;
         assert(relay.start(0));
@@ -467,11 +467,7 @@ int main() {
         assert(second.is_connected());
 
         assert(bhost.kick_player("Twin (2)", "", bhost_ad, true));
-        bool warned = false;
-        for (const auto& m : bhost_ad.hud_messages) {
-            if (m.find("Online bans go by name") != std::string::npos) warned = true;
-        }
-        assert(warned);
+        for (const auto& m : bhost_ad.hud_messages) assert(m.find("goes by name") == std::string::npos);
 
         assert(retry.start_client_via_relay("127.0.0.1", port, "BAN-CAMP", "Twin"));
         poll(retry, retry_ad);

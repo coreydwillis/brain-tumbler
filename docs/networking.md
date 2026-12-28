@@ -42,8 +42,9 @@ How it works:
 - On a LAN, the host shares the next host's address. It only does this for home network and VPN addresses.
 - On a LAN, the next host can be the one who lost their connection, while the others play on. So after taking over, they ask the last host every 2 seconds to prove that it's still there, for 5 minutes or until someone joins them. If it answers, they go back to it (`look_for_lost_host`). What they did alone doesn't reach the group's story. A computer with no network at all waits for one instead of taking over.
 - The new host moves to slot 0 and keeps what every guest already has: synced values, world events and collected items. `hostRules` holds the mode settings that only the host knows.
+- The next host gets the bans in advance, and nobody else does (`send_bans_to_next_host`): the newest 200, with IDs and names but no addresses.
 
-What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving on the new host's computer (`keep_story_after_takeover`), in the slot that has the same story or in a free one, never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
+What doesn't carry over: the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving on the new host's computer (`keep_story_after_takeover`), in the slot that has the same story or in a free one, never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
 ## Which Story It Is
 
@@ -52,6 +53,18 @@ Each co-op story has a random ID, which is in its save file as `story`. The host
 - A save with the same ID is the same story. It's newer when it's from another room and was saved more than 2 minutes after the host's (`copy_is_newer`). A guest with a newer one tells the host its area, rank and age as `storyCopy`.
 - A guest keeps a copy from what the host has shared (`write_kept_story`): the whole story when they join, with what was collected in every level (`CollectedList`), and each change after that. It stops when a party mode starts, before its unlocks arrive.
 - The IDs say nothing about a player or a computer. The name in **With Raz** is only in the save file.
+
+## Recognizing a Banned Player
+
+A ban keeps someone out by an ID, so a new name doesn't get them back in (`player_id.cpp`). It also goes by name online, and by address on a LAN.
+
+- Each installation makes a random secret the first time it joins a game, and keeps it in `player.key` next to the co-op saves. It never leaves the computer.
+- Each room has a key. The host sends it with the join challenge (`HandshakeChallenge`), signed together with the fingerprint of the host's own key, so a host can't show another room's key.
+- The guest makes a signing key from its secret and the room's key, and signs the challenge with it. The ID is the first 32 characters of the public half. It's different in every room, so two hosts can't tell that they met the same player.
+- The host checks the signature, up to 10 times at once and then twice a second for each link. A wrong one is refused. A game that sends none can still join, and can be banned only by name or address.
+- A room's key lasts as long as the room, and the next host gets it with the bans. A dedicated server keeps it with its bans in `server-bans.txt`.
+
+Deleting `player.key` makes someone a new player, so this stops the usual case, not every case.
 
 ## Loading the Next Level Together
 

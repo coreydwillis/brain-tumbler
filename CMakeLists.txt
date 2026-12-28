@@ -124,6 +124,7 @@ add_library(brain_tumbler_core STATIC
     src/net/network_manager.cpp
     src/net/menu_players.cpp
     src/net/online_lobbies.cpp
+    src/net/player_id.cpp
     src/net/psynet.cpp
     src/net/public_listing.cpp
     src/net/udp_transport.cpp
@@ -272,6 +273,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_host_migration tests/test_host_migration.cpp)
     target_link_libraries(test_host_migration PRIVATE brain_tumbler_core psynet::relay)
     add_test(NAME test_host_migration COMMAND test_host_migration)
+
+    add_executable(test_bans tests/test_bans.cpp)
+    target_link_libraries(test_bans PRIVATE brain_tumbler_core psynet::relay)
+    add_test(NAME test_bans COMMAND test_bans)
 
     add_executable(test_security tests/test_security.cpp)
     target_link_libraries(test_security PRIVATE brain_tumbler_core psynet::relay)

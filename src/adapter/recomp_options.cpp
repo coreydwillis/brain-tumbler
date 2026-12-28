@@ -7,6 +7,7 @@
 #include "adapter/win32_scanner.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -88,11 +89,24 @@ void use_lua() {
     };
 }
 
+std::array<std::atomic<bool>, 4> g_both_sticks{};   // set by the game's input callback
+
+// Backspace, or both sticks pressed in, while the game's window is in front
+bool way_out_down() {
+    if (!g_host->focused()) return false;
+    std::uint8_t keys[256] = {};
+    g_host->keys(keys);
+    return (keys[0x0E] & 0x80) != 0 || g_both_sticks[0] || g_both_sticks[1] || g_both_sticks[2] || g_both_sticks[3];
+}
+
 // About once a second
 void run_tweaks() {
     static std::chrono::steady_clock::time_point last{};
     const auto now = std::chrono::steady_clock::now();
-    if (!psytweaks_enabled() || g_tweaks_failed || !g_lua.dostring || now - last < std::chrono::seconds(1)) return;
+    if (!psytweaks_enabled() || g_tweaks_failed || !g_lua.dostring) return;
+    const bool leave = g_psy_saves_blocked &&
+                       psytweaks_held(way_out_down(), std::chrono::duration<double>(now.time_since_epoch()).count());
+    if (!leave && now - last < std::chrono::seconds(1)) return;
     last = now;
     const std::uint32_t app = word(static_cast<std::uint32_t>(g_at.script_vm_singleton));
     const std::uint32_t state = app ? word(app + static_cast<std::uint32_t>(g_at.lua_state_member_offset)) : 0;
@@ -241,6 +255,11 @@ int before(std::uint32_t function, std::uint32_t object) {
     case RECOMP_DRAW_DISTORTION: return g_no_distortion;
     default: return 0;
     }
+}
+
+void pad(std::uint32_t index, bool connected, std::uint16_t buttons) {
+    constexpr std::uint16_t kSticks = 0x0040 | 0x0080;   // XInput's left and right stick buttons
+    if (index < g_both_sticks.size()) g_both_sticks[index] = connected && (buttons & kSticks) == kSticks;
 }
 
 bool keeps_saves() { return g_psy_saves_blocked != 0; }
