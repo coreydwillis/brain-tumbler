@@ -9496,6 +9496,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
         __psycoop_puppet_downed = {}
         __psycoop_puppet_dying = {}      -- others who lost all health with nobody to help, for a few seconds
         __psycoop_puppet_rescue = {}     -- how the rescue of each downed player is going
+        __psycoop_puppet_down_time = __psycoop_puppet_down_time or {} -- see __psycoop_enemies_spare
     end
     __psycoop_reset_revive()
 
@@ -9512,6 +9513,28 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
         if not pup or (IsDead and IsDead(pup) == 1) then return 0 end
         if __psycoop_puppet_downed[id] == 1 or (__psycoop_puppet_dying[id] or 0) > 0 then return 0 end
         return 1
+    end
+
+    -- Enemies leave a downed player alone, but not for more than 40 seconds in all, which is longer than being down
+    -- lasts. Each game says itself when its player is down, so a changed one can't stay out of a fight that way.
+    -- The time goes back while they're up.
+    function __psycoop_enemies_spare(id)
+        if __psycoop_puppet_downed[id] == 1 and (__psycoop_puppet_down_time[id] or 0) < 1200 then return 1 end
+        return 0
+    end
+
+    function __psycoop_count_down_time()
+        local id, spent = next(__psycoop_puppet_down_time, nil)
+        while id ~= nil do
+            if __psycoop_puppet_downed[id] == 1 then
+                spent = spent + (__psycoop_steps or 1)
+                if spent > 1800 then spent = 1800 end
+            else
+                spent = __psycoop_countdown(spent)
+            end
+            __psycoop_puppet_down_time[id] = spent
+            id, spent = next(__psycoop_puppet_down_time, id)
+        end
     end
 
     function __psycoop_mate_standing()
@@ -9608,6 +9631,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
         if slot == __psycoop_local_slot then return end
         if action == "DOWN" or action == "HELP" then
             __psycoop_puppet_downed[slot] = 1
+            __psycoop_puppet_down_time[slot] = __psycoop_puppet_down_time[slot] or 0
             __psycoop_puppet_dying[slot] = nil
             __psycoop_puppet_rescue[slot] = {by = by, step = step or 0, ttl = 150}
         elseif action == "HURT" then
@@ -9730,6 +9754,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
             __psycoop_puppet_dying[k] = __psycoop_countdown(t)
             k, t = next(__psycoop_puppet_dying, k)
         end
+        __psycoop_count_down_time()
         if not Global or not Global.player or not GetPosition or not floor then return end
         local lx, ly, lz = GetPosition(Global.player)
         if not lx then return end
@@ -9930,7 +9955,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local remote_cnt = 0
         local pid, puppet = next(__psycoop_puppets, nil)
         while pid ~= nil do
-            if puppet and (not IsDead or IsDead(puppet) ~= 1) and __psycoop_puppet_downed[pid] ~= 1 then
+            if puppet and (not IsDead or IsDead(puppet) ~= 1) and __psycoop_enemies_spare(pid) ~= 1 then
                 local px = __psycoop_puppet_last_x[pid]
                 local py = __psycoop_puppet_last_y[pid]
                 local pz = __psycoop_puppet_last_z[pid]

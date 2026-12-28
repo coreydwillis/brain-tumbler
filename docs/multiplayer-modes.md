@@ -155,7 +155,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 In Co-op and Boss Rush, a player who loses all their health goes down instead of dying, as long as a teammate is still standing in the same area.
 - **The rescue:** stay within 2.4 meters for 3 seconds. Everyone sees how far along it is above the downed player. They get up with half their health.
 - **What stops it:** being hit, going down or walking away. Then it starts over.
-- **Enemies** leave downed players alone and go for whoever is standing, so protect the rescuer.
+- **Enemies** leave downed players alone and go for whoever is standing, so protect the rescuer. After 40 seconds in all, they go for that player too, until some time on their feet has passed.
 - **Time:** a downed player waits 20 seconds, and that time stands still during a rescue. If nobody is left standing in the area, everyone who is down dies after about 2 seconds.
 - **Settings:** the host can change **Revive Time** from instant to 5 seconds, or turn **Psychic Revive** off. In chat, `/revivetime` changes the time, and `/revive` turns it on or off.
 
