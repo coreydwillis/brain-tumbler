@@ -3220,7 +3220,8 @@ if __psycoop_helpers_loaded == 1 then return end
     -- Hooks PlayVideo and the active level's Global.cutsceneScript methods.
     -- In Story Co-op (__psycoop_keep_cutscenes == 1), every hook passes straight through untouched.
     -- In Open-World mode (__psycoop_keep_cutscenes == 0), story cutscenes & videos are cleanly bypassed.
-    function __psycoop_install_cutscene_hooks()
+)lua"
+R"lua(    function __psycoop_install_cutscene_hooks()
         if PlayVideo and not __psycoop_orig_playvideo then
             __psycoop_orig_playvideo = PlayVideo
             function PlayVideo(...)
@@ -4447,7 +4448,8 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         DrawText(x, y, z, text, 1.0)
     end
 
-    function __psycoop_draw_hud()
+)lua"
+R"lua(    function __psycoop_draw_hud()
         __psycoop_tick_pings()
         if (__psycoop_photo_mode or 0) == 1 then return end
         if not DrawText or not Global or not Global.player or not GetPosition then return end
@@ -5860,7 +5862,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
 
     -- Everyone in a room shares one amount of arrowheads, cards, cores and cobwebs. add = 1 changes what the
     -- game has by these amounts, and otherwise they replace it.
-    function __psycoop_put_count(stats, key, n, add)
+)lua"
+R"lua(    function __psycoop_put_count(stats, key, n, add)
         local now = stats[key] or 0
         if add == 1 then n = now + n end
         if n < 0 then n = 0 end
