@@ -9558,7 +9558,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_tick_boss_aggro()
         if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
-        -- Build list of alive player targets in this level (Host = slot -1, remote puppets = slot id)
+        -- Players enemies can go after in this level (Host = slot -1, remote puppets = slot id). A downed one can't be hurt
         local cands_slot = {}
         local cands_ent = {}
         local cands_x = {}
@@ -9566,7 +9566,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local cands_z = {}
         local n = 0
         local hx, hy, hz = GetPosition(Global.player)
-        if hx then
+        if hx and (__psycoop_local_downed or 0) ~= 1 then
             n = n + 1
             cands_slot[n] = -1
             cands_ent[n] = Global.player
@@ -9577,7 +9577,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local remote_cnt = 0
         local pid, puppet = next(__psycoop_puppets, nil)
         while pid ~= nil do
-            if puppet and (not IsDead or IsDead(puppet) ~= 1) then
+            if puppet and (not IsDead or IsDead(puppet) ~= 1) and __psycoop_puppet_downed[pid] ~= 1 then
                 local px = __psycoop_puppet_last_x[pid]
                 local py = __psycoop_puppet_last_y[pid]
                 local pz = __psycoop_puppet_last_z[pid]
@@ -9593,7 +9593,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             end
             pid, puppet = next(__psycoop_puppets, pid)
         end
-        if n == 0 then return end
+        if n == 0 and not hx then return end
 
         -- Rotate fair aggro focus every ~8 seconds across all players in the arena
         __psycoop_boss_rot_ticks = (__psycoop_boss_rot_ticks or 0) + 15
@@ -9602,7 +9602,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             __psycoop_boss_rot_idx = (__psycoop_boss_rot_idx or 0) + 1
         end
         local rot_pick = __psycoop_boss_rot_idx
-        while rot_pick >= n do rot_pick = rot_pick - n end
+        while n > 0 and rot_pick >= n do rot_pick = rot_pick - n end
         rot_pick = rot_pick + 1
 
         -- Decay threat gently every 0.5s
@@ -9624,7 +9624,10 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                     __psycoop_enemy_target_slot[k] = nil
                 else
                 local chosen_slot = -1
-                if remote_cnt == 0 then
+                if n == 0 then
+                    -- Everyone is down, so enemies stay on whoever they were after
+                    chosen_slot = __psycoop_enemy_target_slot[k] or -1
+                elseif remote_cnt == 0 then
                     __psycoop_assign_enemy_target(ent, Global.player)
                     __psycoop_enemy_target_slot[k] = -1
                 else
