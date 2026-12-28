@@ -177,6 +177,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     local_global_index_ = 0;
     local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
+    log_names().add_player(local_name_);
 
     auto& np = session_.network_players()[0];
     np.connected = true;
@@ -1405,6 +1406,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     local_global_index_ = 0;
     local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
+    log_names().add_player(local_name_);
     new_client_nonce();
     host_endpoint_ = relay_endpoint_;
     handshake_retry_accum_ = 0.0f;
@@ -1617,6 +1619,7 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     local_global_index_ = 0;
     local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
+    log_names().add_player(local_name_);
     new_client_nonce();
     host_endpoint_ = Endpoint{resolved_ip, host_port};
     handshake_retry_accum_ = 0.0f;
@@ -5361,7 +5364,8 @@ std::string CoopNetworkManager::unique_player_name(const std::string& name, std:
             return std::tolower(x) == std::tolower(y);
         });
     };
-    std::string candidate = chat_name(name);
+    const std::string own = chat_name(name);
+    std::string candidate = own;
     for (int n = 2;; ++n) {
         bool taken = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -5369,7 +5373,7 @@ std::string CoopNetworkManager::unique_player_name(const std::string& name, std:
         }
         if (!taken) return candidate;
         const std::string suffix = " (" + std::to_string(n) + ")";
-        std::string base = name.substr(0, 32 - suffix.size());
+        std::string base = own.substr(0, 32 - suffix.size());
         while (!base.empty() && !valid_public_name(base, 32)) base.pop_back();   // don't cut a character in half
         candidate = base + suffix;
     }
