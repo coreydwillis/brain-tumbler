@@ -1,15 +1,26 @@
-Recomp, the newer engine, plays multiplayer on Linux and Apple Silicon Macs now, and multiplayer leaves your single player saves alone. These notes cover everything since 2.0.3.
+Co-op players share one purse and can lose a fight together, and Apple Silicon Macs start in Recomp, the newer engine. These notes cover everything since 2.0.3.
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-**Everyone you play with needs 2.1.4 or 2.1.5.** The two can play together. 2.1.3 and older can't join them.
+**Everyone you play with needs 2.1.6.** Update together, because 2.1.5 and older can't play with it.
 
 This version comes out as a test version first. Most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
 
-## New since 2.1.4
+## New since 2.1.5
+
+- **One purse for everyone.** Arrowheads, PSI cards, PSI cores and cobwebs belong to the whole room. What anyone finds or spends counts for everyone, and what's spent stays spent.
+- **Co-op fights can be lost.** Reviving a teammate takes 3 seconds of staying close, and starts over if you get hit. Enemies leave downed players alone. When everyone is down, the fight is lost. The host picks **Revive Time**, from instant to 5 seconds.
+- **Loading together.** In a co-op story, everyone loads the next area at the same time as the host, not after.
+- **Getting back in.** A player who drops out while their computer is busy rejoins right away.
+- **Confusion clouds** show where they land when another player throws one.
+- **Recomp by default on Apple Silicon Macs.** Brain Tumbler looks for GOG's Windows installer and builds Recomp by itself, also after an update. **Your saves from the original Mac version don't show up in Recomp.** They aren't changed. To go back to them, click **Choose Game** and pick **Original Mac Version**. Intel Macs still start with the original, and can choose Recomp.
+- **Launch.** The play button says **Launch** on every system, whichever version is selected.
+- **Problem reports.** **Settings > Menu > Advanced > Make a Problem Report** saves one file for an issue, without names, chat, addresses or room codes in it. It isn't sent anywhere.
+
+## New in 2.1.5
 
 - **Your single player saves are safe.** Joining or hosting a room no longer overwrites your autosave. **Journal > Save** is off in rooms and says so. Saving is back at the start menu.
-- **Multiplayer in Recomp.** On Linux and Apple Silicon Macs, **Multiplayer** plays in Recomp when that's the version you chose. **Rebuild Recomp in Brain Tumbler first.** Until then, Multiplayer starts the original game.
+- **Multiplayer in Recomp.** On Linux and Apple Silicon Macs, **Multiplayer** plays in Recomp when that's the version you chose. If you built Recomp with 2.1.4 or older, it has to be built again first. A Mac does that by itself. Until then, Multiplayer starts the original game.
 - **Every setting works in Recomp,** the same as on Windows.
 - **Turning off bloom on Windows** can no longer freeze the game.
 - **A museum door.** The single player start menu has a fifth door, higher up, that leads into the museum. Nothing is saved in there. Copy your saves folder before you try it, because the finished version hasn't been tried in the real game yet.
@@ -108,7 +119,17 @@ The museum's door, and keeping the autosave in a room, worked on Windows in earl
 
 ## Not tried
 
-No test in the real game has been recorded for these:
+Nothing that's new in 2.1.6 has been tried in the real game yet:
+
+- Buying and trading with a second player in the room, and the number changing while the store is open
+- A boss fight with one of two players down, and whether 3 seconds is the right time for a rescue
+- Two players loading from the Kids' Cabins to Basic Braining and on, and both seeing the opening scene
+- Rejoining after a computer was busy for longer than 8 seconds
+- A Confusion cloud from another player
+- Recomp built by the Mac app from a real GOG installer, and the questions macOS asks about folders
+- A problem report after a real crash
+
+No test in the real game has been recorded for these either:
 
 - A whole co-op story with two players: puzzles, bosses and the ending
 - The fix for the crash at movies on Windows, and following the host to the next area
