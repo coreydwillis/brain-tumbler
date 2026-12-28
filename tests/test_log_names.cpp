@@ -45,16 +45,26 @@ int main() {
 
     // Chat
     assert(names.clean("[Corey] my number is 555") == "[Player 1] (left out)");
+    assert(names.clean("[corey] my number is 555") == "[Player 1] (left out)");
+    assert(names.clean("[Host] my number is 555") == "[Host] (left out)");
+    assert(names.clean("[Player 2] my number is 555") == "[Player 2] (left out)");
     assert(names.clean("[Raz the Great] hi") == "[Player 3] (left out)");
     assert(names.clean("[[x]] hi") == "[Player 6] (left out)");
     assert(names.clean("[Whisper to Raz] secret") == "[Whisper] (left out)");
     assert(names.clean("[Whisper from Raz] secret") == "[Whisper] (left out)");
     assert(names.clean("[server] > /w Raz secret") == "[server] (left out)");
 
-    // Someone who fills the list with names doesn't get it to grow without end, and new ones still go
+    // The first names still go after many others came
     for (int i = 0; i < 2000; ++i) names.add_player("filler" + std::to_string(i));
     names.add_player("Lili");
     assert(names.clean("[multiplayer] Lili left").find("Lili") == std::string::npos);
+    assert(names.clean("[multiplayer] Corey left") == "[multiplayer] Player 1 left");
+
+    // Someone who fills the list with names doesn't get it to grow without end, and no name gets in the log then
+    for (int i = 2000; i < 6000; ++i) names.add_player("filler" + std::to_string(i));
+    names.add_player("Milla");
+    assert(names.clean("[multiplayer] Milla left").find("Milla") == std::string::npos);
+    assert(names.clean("[multiplayer] Corey left").find("Corey") == std::string::npos);
 
     std::cout << "[OK] test_log_names\n";
 }

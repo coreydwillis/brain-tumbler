@@ -8162,11 +8162,13 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         if not throw or not ent or type(ent.Type) ~= "string" or not ent.explode then return end
         if not strfind(strlower(ent.Type), "confusiongrenade", 1, 1) then return end
         throw.found = 1
+        ent.__psycoop_own_until = __psycoop_fx_now() + 10
         if ent.explode == ent.__psycoop_cloud_explode then return end
         ent.__psycoop_orig_explode = ent.explode
         ent.__psycoop_cloud_explode = function(self, a, b, c)
-            -- An enemy's grenade isn't this player's
-            if __psycoop_fx_now() < (__psycoop_own_clouds_until or 0) then __psycoop_share_cloud(GetPosition(self)) end
+            -- An enemy's grenade isn't this player's, and neither is this one once it's used again
+            if __psycoop_fx_now() < (self.__psycoop_own_until or 0) then __psycoop_share_cloud(GetPosition(self)) end
+            self.__psycoop_own_until = nil
             return self:__psycoop_orig_explode(a, b, c)
         end
         ent.explode = ent.__psycoop_cloud_explode
@@ -8182,15 +8184,15 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
                 throw = {look_at = now}
                 __psycoop_own_throw = throw
             end
-            __psycoop_own_clouds_until = now + 10
         elseif not throw then
             return
         end
         local x, y, z = GetPosition(p)
         if not x then return end
-        if not throw.found and now >= throw.look_at and ForEachEntityInRadius then
+        if now >= throw.look_at and ForEachEntityInRadius then
             throw.look_at = now + 0.1
-            ForEachEntityInRadius(x, y, z, 1000, __psycoop_find_grenade_cb)
+            -- Only near the hand, so an enemy's grenade farther off isn't taken for this one
+            ForEachEntityInRadius(x, y, z, 400, __psycoop_find_grenade_cb)
         end
         if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then return end
         -- The throw is over. Without a grenade to follow, the cloud is shown in front, unless a hit cut the throw short.
