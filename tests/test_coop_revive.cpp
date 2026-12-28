@@ -162,7 +162,7 @@ int main() {
         assert(b.text == "[ P0 IS REVIVING YOU >>>>>----- ]", b.text)
         assert(a.text == "[ REVIVING >>>>>----- STAY CLOSE ]", a.text)
         assert(c.text == "[ BEING REVIVED >>>>>----- ]", c.text)
-        wait(2) assert(not a.text and not b.text and not c.text and not c.glow == false and #c.said == 0)
+        wait(2) assert(not a.text and not b.text and not c.text and c.glow and #c.said == 0)
         assert(b.sent < 20, b.sent)
     )");
     run("two rescuers aren't faster than one", R"(
