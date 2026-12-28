@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d3d9.h>
+#include <xinput.h>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -572,13 +573,42 @@ static void apply_engine_enhancements() {
     write_diag_log(msg, false);
 }
 
+/* Backspace, or both sticks pressed in, while the game's window is in front. */
+static bool way_out_down() {
+    DWORD process = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &process);
+    if (process != GetCurrentProcessId()) return false;
+    if (GetAsyncKeyState(VK_BACK) & 0x8000) return true;
+
+    /* The game loads this itself when it uses controllers. */
+    using GetState = DWORD(WINAPI *)(DWORD, XINPUT_STATE *);
+    static GetState get_state = nullptr;
+    static DWORD look_at[XUSER_MAX_COUNT] = {};
+    if (!get_state) {
+        HMODULE xinput = GetModuleHandleA("xinput1_3.dll");
+        if (xinput) get_state = (GetState)GetProcAddress(xinput, "XInputGetState");
+        if (!get_state) return false;
+    }
+    const WORD sticks = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    const DWORD now = GetTickCount();
+    for (DWORD i = 0; i < XUSER_MAX_COUNT; i++) {
+        if (look_at[i] && (LONG)(now - look_at[i]) < 0) continue;
+        XINPUT_STATE state = {};
+        look_at[i] = 0;
+        if (get_state(i, &state) != ERROR_SUCCESS) look_at[i] = (now + 2000) | 1; /* asking for a missing one is slow */
+        else if ((state.Gamepad.wButtons & sticks) == sticks) return true;
+    }
+    return false;
+}
+
 /* Runs the tweaks about once a second. The loading screen presents from another thread while a
  * level's scripts are being set up, so only the thread that made the device may use Lua. */
 static void run_tweaks() {
     if (!psytweaks_enabled() || g_tweaks_failed || !g_lua.dostring || !g_engine_resolved) return;
     if (GetCurrentThreadId() != g_main_thread_id) return;
     DWORD now = GetTickCount();
-    if (now - g_tweaks_last_ms < 1000) return;
+    const bool leave = g_psy_saves_blocked && psytweaks_held(way_out_down(), now / 1000.0);
+    if (!leave && now - g_tweaks_last_ms < 1000) return;
     g_tweaks_last_ms = now;
 
     void *app = *g_game_app_ptr;

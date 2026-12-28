@@ -22,6 +22,9 @@ std::uint32_t choices();
 // For RecompPlugin::before
 int before(std::uint32_t function, std::uint32_t object);
 
+// What a controller holds, in XInput's buttons. Both sticks pressed in leave a leftover level.
+void pad(std::uint32_t index, bool connected, std::uint16_t buttons);
+
 // While a leftover level runs, nothing is saved
 bool keeps_saves();
 bool is_save(const char* path);

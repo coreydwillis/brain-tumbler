@@ -770,6 +770,16 @@ int main() {
             PSY_CHECK(!parsed_out.root.children.empty());
             PSY_CHECK(std::fabs(parsed_out.root.children[0].rot_keys[0].q.x) > 0.15f);
 
+            // Dogen's joints end in an underscore, and still take the campers' moves
+            const auto dogen_idle = make_synth_jan("ROOTJ_1", {"SPINEJA__1"}, 2, 0.0f);
+            const auto kid_idle = make_synth_jan("ROOTJ_1", {"SPINEJA_1"}, 2, 0.0f);
+            const auto kid_dance = make_synth_jan("ROOTJ_1", {"SPINEJA_1"}, 320, 25.0f);
+            detail::XajpAnim danced{};
+            PSY_CHECK(detail::retarget_xajp_anim(dogen_idle, kid_idle, kid_dance, retargeted));
+            PSY_CHECK(detail::parse_xajp_anim(retargeted, danced));
+            PSY_CHECK(danced.root.children[0].raw_name == "SPINEJA__1" && danced.num_frames == 300);
+            PSY_CHECK(std::fabs(danced.root.children[0].rot_keys[0].q.x) > 0.15f);
+
             // A nod that only covers the head is completed with the idle animation's other joints
             const auto full_idle = make_synth_jan("ROOTJ_1", {"SPINEJ_1", "NECKJ_1"}, 9, 10.0f);
             const auto nod = make_synth_jan("NECKJ_1", {}, 3, 0.0f);
@@ -2176,14 +2186,22 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 3) == "BBAP008RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
+        // Without a line that fits, a character makes a sound instead of saying something else
+        const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
+        PSY_CHECK(squirrel && CharacterRegistry::select_emote_voice(*squirrel, 3).cue == "SquirrelPissed");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*squirrel, 3).bank == "cafx|cafxmem");
+        const auto milka = CharacterRegistry::find_by_short_name("milka");
+        PSY_CHECK(milka && CharacterRegistry::select_emote_voice(*milka, 2).cue == "TambourineTrampoline");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*milka, 2).bank == "mifx");
         PSY_CHECK(emote_anim_ticks("anims/dartnew/idle_bowandwave.jan") > emote_anim_ticks("anims/dartnew/dance01.jan"));
         for (const auto& c : CharacterRegistry::builtins()) {
             for (int slot = 0; slot < 8; ++slot) {
                 const auto voice = CharacterRegistry::select_emote_voice(c, slot);
                 PSY_CHECK(!voice.cue.empty() && voice.cue.find('@') == std::string::npos);
                 // A spoken emote is always in that character's own voice
-                if (!voice.bank.empty()) {
-                    PSY_CHECK(voice.cue.size() == 9 && c.sfx_emote.substr(7, 2) == voice.cue.substr(7));
+                if (voice.cue.size() == 9 && voice.cue.find_first_of("0123456789") == 4) {
+                    PSY_CHECK(!voice.bank.empty());
+                    PSY_CHECK(c.sfx_emote.substr(7, 2) == voice.cue.substr(7));
                 }
                 const std::string anim = CharacterRegistry::select_emote_anim(c, slot);
                 const bool raz_anim = anim.rfind("anims/dartnew/", 0) == 0;

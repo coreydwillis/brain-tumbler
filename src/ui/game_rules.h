@@ -193,7 +193,7 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "Rarer things, like baggage and vaults, are worth more.", goal};
         if (set("hunt_maps") > 0.5f) out.push_back("Each new round moves to a random map.");
     } else if (mode == "king_of_the_mind") {
-        out = {"Stand in the golden beacon to score.",
+        out = {"Stand inside the gold ring to score.",
                "If a rival stands in it too, nobody scores.",
                "Hits push other players but don't hurt, so shove them out.",
                "It moves every " + num("koth_move") + " seconds. Follow the radar.", goal};

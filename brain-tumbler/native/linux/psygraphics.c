@@ -651,6 +651,40 @@ static void resolve_tweaks(void) {
     g_lua.dostring  = (int (*)(void *, const char *))psy_find_symbol("lua_dostring");
 }
 
+/* Backspace, or both sticks pressed in, while the game's window is in front. The game uses SDL 1.2. */
+static int way_out_down(void) {
+    static int resolved = 0;
+    static uint8_t (*app_state)(void);
+    static uint8_t *(*key_state)(int *);
+    static uint32_t (*was_init)(uint32_t);
+    static int (*opened)(int);
+    static void *(*open_stick)(int);
+    static uint8_t (*button)(void *, int);
+    static void *sticks[4];
+    if (!resolved) {
+        resolved = 1;
+        app_state  = (uint8_t (*)(void))dlsym(RTLD_DEFAULT, "SDL_GetAppState");
+        key_state  = (uint8_t *(*)(int *))dlsym(RTLD_DEFAULT, "SDL_GetKeyState");
+        was_init   = (uint32_t (*)(uint32_t))dlsym(RTLD_DEFAULT, "SDL_WasInit");
+        opened     = (int (*)(int))dlsym(RTLD_DEFAULT, "SDL_JoystickOpened");
+        open_stick = (void *(*)(int))dlsym(RTLD_DEFAULT, "SDL_JoystickOpen");
+        button     = (uint8_t (*)(void *, int))dlsym(RTLD_DEFAULT, "SDL_JoystickGetButton");
+    }
+    if (app_state && !(app_state() & 0x02)) return 0; /* SDL_APPINPUTFOCUS */
+    if (key_state) {
+        int count = 0;
+        const uint8_t *keys = key_state(&count);
+        if (keys && count > 8 && keys[8]) return 1; /* SDLK_BACKSPACE */
+    }
+    if (!was_init || !opened || !open_stick || !button || !(was_init(0x200) & 0x200)) return 0; /* SDL_INIT_JOYSTICK */
+    for (int i = 0; i < 4; i++) {
+        /* Only the ones that the game has open. Opening one again gives the same one. */
+        if (!sticks[i] && opened(i)) sticks[i] = open_stick(i);
+        if (sticks[i] && button(sticks[i], 9) && button(sticks[i], 10)) return 1; /* on Linux's Xbox driver */
+    }
+    return 0;
+}
+
 /* Runs the tweaks about once a second. Only the main thread may use Lua, because the loading
  * screen can draw from another thread while a level's scripts are being set up. */
 static void run_tweaks(void) {
@@ -660,7 +694,8 @@ static void run_tweaks(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     double since = (double)(now.tv_sec - g_tweaks_last.tv_sec) + (double)(now.tv_nsec - g_tweaks_last.tv_nsec) / 1e9;
-    if (since >= 0.0 && since < 1.0) return;
+    int leave = g_psy_saves_blocked && psytweaks_held(way_out_down(), (double)now.tv_sec + (double)now.tv_nsec / 1e9);
+    if (!leave && since >= 0.0 && since < 1.0) return;
     g_tweaks_last = now;
 
     void *vm = *sym_ScriptVM;

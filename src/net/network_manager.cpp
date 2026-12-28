@@ -92,7 +92,7 @@ float vec3_dist(const Vec3& a, const Vec3& b) {
 
 // Emote lines come from many levels' banks, so load the right one before playing the cue.
 static void preload_voice_bank(EngineAdapter& adapter, const std::string& bank) {
-    if (bank.empty() || bank == "commonvoice") return;
+    if (bank.empty() || bank == "commonvoice" || bank == "commonfx") return;
     adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('" + bank + "', 1) end");
 }
 

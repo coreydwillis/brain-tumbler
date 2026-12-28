@@ -59,7 +59,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
-| Emote animations and voice lines | `src/mods/emote_tables.h` |
+| Emote animations, voice lines and sounds. Every character needs one for each emote, and tests check it | `src/mods/emote_tables.h` |
 | Levels | `src/mods/world_registry.h` |
 | Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `gamemode_team_modes.cpp` and `gamemode_scavenger_hunt.cpp` next to it, `src/net/network_manager.cpp` |
 | Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |
@@ -102,7 +102,8 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `3` | Other players: creating, moving, naming |
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
 | `Places` | A place for each player after a scene, a level change or a warp |
-| `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
+| `Aside` | Showing others beside each other on the brain and during a scene. Only the drawn model moves, so use a player's real position for anything else |
+| `Lava`, `Ring`, `Exits`, `Ghost` | The lava's surface, the ring around the King of the Mind spot, keeping players on the round's map, and players who are out |
 | `Fx` | Starting, keeping and ending effects on other players |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, checkpoints |
 | `Revive` | Going down in co-op, and being rescued |
