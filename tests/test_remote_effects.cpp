@@ -164,8 +164,9 @@ void run(const std::string& script) {
         for (auto at = lua.find(list); at != std::string::npos; at = lua.find(list, at + 1))
             code += lua.substr(at, lua.find('\n', at) + 1 - at);
     }
-    for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_going", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
+    for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
+                             "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
                              "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx"})
         code += function(lua, name) + "\n";
 
@@ -194,7 +195,6 @@ void test_each_move() {
             {"PSI Blast", "psiblast_headbutt.jan", 1, 0.4, {PsiBlastFX = 0.5, PsiRailFX = 0.5}, 0},
             {"fire building up", "firestart_loop.jan", 2, 2, {FireStartFX = 4.5}, 0},
             {"fire", "firestart_end.jan", 0, 0.4, {FireStartExplodeFX = 0.6}, 0},
-            {"confusion", "confusionbomb.jan", 128, 0.8, {ConfusionBombFX = 2.5}, 0},
             {"hit", "damagefront_medium.jan", 8192, 0.5, {RazDamageFX = 0.4}, 0},
             {"knocked out", "death.jan", 0, 2, {RazPreDeathFX = 1.9}, 0},
             {"back again", "respawn.jan", 0, 1.5, {RazRespawnFX = 1.6}, 0},
@@ -340,13 +340,65 @@ void test_full_room() {
 // An effect that fails to stop is given back all the same, and the rest of the frame goes on
 void test_an_effect_that_fails() {
     run(R"(
-        play({p1 = {"anims/dartnew/confusionbomb.jan", 128}}, 0.5)
+        __psycoop_level = "CAKC"
+        __psycoop_show_cloud("CAKC", "1:0:0:0")
+        assert(count("ConfusionBombFX") == 1)
         play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
         assert(errors == 0, errors .. " errors after a confusion throw")
         play({p1 = {"anims/dartnew/palmbomb_end.jan"}}, 0.1)
         seen.PalmBombFX.last.stop = function() error("broken") end
         play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
         assert(errors == 0 and next(__psycoop_fx_live) == nil and #playing() == 0, errors)
+    )");
+}
+
+// The cloud of a Confusion grenade shows where it went off, not where the player stands
+void test_confusion() {
+    run(R"(
+        floor = function(n) return math.floor(n) end
+        local sent, near, looks = {}, {}, 0
+        function __psycoop_queue_world_event(kind, level, key, value) sent[#sent + 1] = kind .. " " .. level .. " " .. key .. " " .. value end
+        function ForEachEntityInRadius(x, y, z, r, cb) looks = looks + 1 for _, e in ipairs(near) do cb(e) end end
+        function GetOrientation() return 0, math.pi / 2, 0 end
+        local raz = {x = 100, y = 0, z = 0}
+        local grenade = {Type = "Global.Props.ConfusionGrenade", x = 0, y = 0, z = 0, booms = 0}
+        function grenade:explode() self.booms = self.booms + 1 return "boom" end
+        local function act(anim, seconds)
+            for i = 1, math.ceil(seconds * 60) do
+                for run = 1, 3 do __psycoop_watch_own_throw(raz, "anims/dartnew/" .. anim .. ".jan") end
+                frame({})
+            end
+        end
+        __psycoop_level, __psycoop_local_slot = "CAKC", 2
+        near = {raz, {Type = "Global.Props.Crate", explode = function() end}, grenade}
+        act("standstill", 1) assert(looks == 0)
+        for throw = 1, 3 do
+            sent = {}
+            act("confusionbomb", 0.8) act("standstill", 1) assert(#sent == 0)
+            grenade.x, grenade.y, grenade.z = 1500.7, -20.5, -300 * throw
+            assert(grenade:explode() == "boom" and grenade.booms == throw)
+            assert(#sent == 1 and sent[1] == "FX CAKC CLOUD 2:1500:-21:" .. -300 * throw, sent[1])
+        end
+        -- A hit after the throw doesn't take the cloud away, and an enemy's grenade isn't the player's
+        sent = {} act("confusionbomb", 0.5) act("damagefront", 0.5) grenade:explode() assert(#sent == 1)
+        act("standstill", 12) grenade:explode() assert(#sent == 1)
+        -- Without a grenade to follow it's in front of the player, unless a hit cut the throw short
+        near, sent = {}, {}
+        act("confusionbomb", 0.8) act("standstill", 1) assert(#sent == 1 and sent[1] == "FX CAKC CLOUD 2:500:40:0", sent[1])
+        act("confusionbomb", 0.3) act("damagefront", 1) assert(#sent == 1)
+
+        -- On the other side: once, at that place, and then it's gone
+        for again = 1, 2 do
+            fresh()
+            __psycoop_show_cloud("CAKC", "1:1500:-21:-300")
+            local fx = seen.ConfusionBombFX.last
+            assert(fx.x == 1500 and fx.y == -21 and fx.z == -300)
+            play({p1 = {"anims/dartnew/confusionbomb.jan", 128}}, 0.8) play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
+            assert(count("ConfusionBombFX") == 1 and seen.ConfusionBombFX.time >= 2.5 and #playing() == 0)
+        end
+        fresh()
+        __psycoop_show_cloud("MMI1", "1:0:0:0") __psycoop_show_cloud("CAKC", "2:0:0:0") __psycoop_show_cloud("CAKC", "1:x:0:0")
+        assert(next(seen) == nil and errors == 0)
     )");
 }
 
@@ -397,6 +449,7 @@ int main() {
     test_leaving();
     test_full_room();
     test_an_effect_that_fails();
+    test_confusion();
     test_places_and_other_looks();
     std::cout << "test_remote_effects: ok\n";
 }

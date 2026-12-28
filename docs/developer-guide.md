@@ -124,7 +124,7 @@ Use the class the game uses for the same move, and play it as often as the game 
 | Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump |
 | PSI Blast | `PsiBlastFX`, `PsiRailFX` | Once per shot, every 0.57 seconds at most |
 | Pyrokinesis | `FireStartFX`, then `FireStartExplodeFX` | While it builds up, then when `firestart_end` starts |
-| Confusion | `ConfusionBombFX` | When the throw is over |
+| Confusion | `ConfusionBombFX` | When and where the grenade goes off, which the thrower's game tells the others |
 | Invisibility | `invisibilityShockwaveFX` | When it starts and ends |
 | Cobweb Duster | `DusterEndFX` | While it's in use |
 | Hit | `RazDamageFX` | Once per hit |

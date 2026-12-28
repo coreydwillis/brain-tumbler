@@ -2325,10 +2325,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (own_events_count && !before_story) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            const bool passing = ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
-                                 ev.kind == WorldEventKind::ReviveAction;
-            // Going down and being rescued aren't part of the story, so they count in any area
-            const bool counts = own_events_count || (ev.kind == WorldEventKind::ReviveAction && !dedicated_server());
+            const bool passing = is_passing_event(ev.kind);
+            // Going down, being rescued and thrown powers aren't part of the story, so they count in any area
+            const bool any_area = ev.kind == WorldEventKind::ReviveAction || ev.kind == WorldEventKind::PowerLanded;
+            const bool counts = own_events_count || (any_area && !dedicated_server());
             if (counts && (passing || !before_story)) publish_world_event(ev);
         }
     }
@@ -4389,6 +4389,8 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
             return "TH:" + ev.scope + ":" + ev.key;
         case WorldEventKind::ReviveAction:
             return "REV:" + ev.scope + ":" + ev.key;
+        case WorldEventKind::PowerLanded:
+            return "FX:" + ev.scope + ":" + ev.key;
     }
     return "U:" + ev.scope + ":" + ev.key;
 }
@@ -4530,8 +4532,7 @@ static std::optional<ReviveNews> parse_revive_news(const std::string& value) {
 // every other player's game applies what the host relays.
 bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev) {
     const auto& players = session_.network_players();
-    const bool transient = (ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
-                            ev.kind == WorldEventKind::ReviveAction);
+    const bool transient = is_passing_event(ev.kind);
     if (!take_sender_budget(transient ? combat_event_budget_[sender] : world_event_budget_[sender],
                             transient ? 64.0f : 48.0f, transient ? 32.0f : 12.0f)) {
         return false;
@@ -4549,6 +4550,18 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
                    is_valid_enemy_hit(ev.value, ev.is_number);
         case WorldEventKind::TeamHeal:
             return ev.scope == players[sender].level_code;
+        case WorldEventKind::PowerLanded: {
+            // The player who threw it and the place, such as "2:1200:-40:350", which can't be far from that player
+            int slot = 0, x = 0, y = 0, z = 0;
+            char rest = 0;
+            if (ev.scope != players[sender].level_code || ev.key != "CLOUD" || ev.value.size() > 40 || !has_player_state(sender) ||
+                std::sscanf(ev.value.c_str(), "%2d:%7d:%7d:%7d%c", &slot, &x, &y, &z, &rest) != 4 || slot != sender) {
+                return false;
+            }
+            const Vec3& from = latest_player_state(sender).position;
+            const float dx = static_cast<float>(x) - from.x, dy = static_cast<float>(y) - from.y, dz = static_cast<float>(z) - from.z;
+            return dx * dx + dy * dy + dz * dz <= 6000.0f * 6000.0f;
+        }
         case WorldEventKind::ReviveAction: {
             if (ev.scope != players[sender].level_code) return false;
             // Each player's game speaks only for that player: who they are, and for a rescue who is helping them,
@@ -4586,7 +4599,7 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
 bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     const std::uint8_t k = static_cast<std::uint8_t>(ev.kind);
     if (k < static_cast<std::uint8_t>(WorldEventKind::SavedVar) ||
-        k > static_cast<std::uint8_t>(WorldEventKind::ReviveAction)) {
+        k > static_cast<std::uint8_t>(WorldEventKind::PowerLanded)) {
         return false;
     }
     ev.scope = sanitize_printable_text(ev.scope, 32);
@@ -4594,7 +4607,7 @@ bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     ev.value = sanitize_printable_text(ev.value, 128);
     if (ev.key.empty()) return false;
     if ((ev.kind == WorldEventKind::EntityMessage || ev.kind == WorldEventKind::EnemyDamage ||
-         ev.kind == WorldEventKind::TeamHeal) &&
+         ev.kind == WorldEventKind::TeamHeal || ev.kind == WorldEventKind::PowerLanded) &&
         (ev.scope.empty() || ev.value.empty())) {
         return false;
     }
@@ -4637,9 +4650,7 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
             session_.player_sync_table(local_global_index_).set("isDowned", false);
         }
     }
-    const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
-                                   ev.kind == WorldEventKind::TeamHeal ||
-                                   ev.kind == WorldEventKind::ReviveAction);
+    const bool transient_combat = is_passing_event(ev.kind);
     if (!transient_combat) {
         const std::string dkey = world_event_dedup_key(ev);
         auto it = world_events_.find(dkey);
@@ -6173,9 +6184,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 return;
             }
 
-            const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
-                                           ev.kind == WorldEventKind::TeamHeal ||
-                                           ev.kind == WorldEventKind::ReviveAction);
+            const bool transient_combat = is_passing_event(ev.kind);
             if (!transient_combat) {
                 const std::string dkey = world_event_dedup_key(ev);
                 if (role_ == NetworkRole::Client && world_event_waiting(dkey)) {
@@ -6208,10 +6217,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
 
             const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
-                                       ev.kind == WorldEventKind::EntityDestroy ||
-                                       ev.kind == WorldEventKind::EnemyDamage ||
-                                       ev.kind == WorldEventKind::TeamHeal ||
-                                       ev.kind == WorldEventKind::ReviveAction);
+                                       ev.kind == WorldEventKind::EntityDestroy || transient_combat);
             if (hdr.sender_global_index != local_global_index_ &&
                 (!level_scoped || ev.scope == last_local_level_)) {
                 if (ev.kind == WorldEventKind::EnemyDamage) {

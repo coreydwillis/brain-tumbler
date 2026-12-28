@@ -196,7 +196,14 @@ enum class WorldEventKind : std::uint8_t {
     EnemyDamage    = 7, // Cooperative boss/enemy hit relay in scope (level_code); transient combat event
     TeamHeal       = 8, // Shared Co-op healing pulse in scope (level_code); transient support event
     ReviveAction   = 9, // Co-op rescue news in scope (level_code): "DOWN", "HELP", "HURT", "UP" or "BLEED"; transient
+    PowerLanded    = 10, // Where a thrown power went off, "CLOUD" for Confusion, in scope (level_code); transient
 };
+
+// Things that happen in a moment. They're for whoever is in the level now, and aren't part of the story.
+inline bool is_passing_event(WorldEventKind kind) {
+    return kind == WorldEventKind::EnemyDamage || kind == WorldEventKind::TeamHeal || kind == WorldEventKind::ReviveAction ||
+           kind == WorldEventKind::PowerLanded;
+}
 
 struct WorldEvent {
     WorldEventKind kind = WorldEventKind::SavedVar;
