@@ -7,6 +7,7 @@
 #include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
+#include "core/log_names.h"
 #include "core/log_tag.h"
 #include "core/session_start.h"
 #include "core/server_console.h"
@@ -430,13 +431,14 @@ void init_linux_log_files(const std::string& role) {
         }
         std::ofstream combined(dir + "brain-tumbler.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- multiplayer session (" << g_log_role() << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
+            combined << "\n--- multiplayer session (" << g_log_role() << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << LogNames::kMark << " ---\n";
         }
     }
 }
 
 void write_linux_log(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
+    const std::string clean = log_names().clean(msg);
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/.local/share/brain-tumbler-multiplayer/";
         std::error_code ec;
@@ -444,13 +446,13 @@ void write_linux_log(const std::string& msg) {
         {
             std::ofstream out(dir + "brain-tumbler-" + g_log_role() + ".log", std::ios::app);
             if (out.is_open()) {
-                out << msg << "\n";
+                out << clean << "\n";
             }
         }
         {
             std::ofstream out(dir + "brain-tumbler.log", std::ios::app);
             if (out.is_open()) {
-                out << log_tag().text(g_log_role(), std::time(nullptr)) << msg << "\n";
+                out << log_tag().text(g_log_role(), std::time(nullptr)) << clean << "\n";
             }
         }
     }

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 27, 2026
+Last updated: December 28, 2026
 
 This covers Brain Tumbler (the launcher and its multiplayer mod), its Discord integration, and the default PsyNet server run by this project's maintainer.
 
@@ -8,7 +8,9 @@ This covers Brain Tumbler (the launcher and its multiplayer mod), its Discord in
 
 ## What Stays on Your Computer
 
-Your player name, settings, co-op saves, character pictures and log files are stored on your computer. They aren't uploaded. If you attach a log to a public issue, everyone can read it, so look through it first.
+Your player name, settings, co-op saves, character pictures and log files are stored on your computer. They aren't uploaded. The multiplayer log leaves out players' names and chat.
+
+**Make a Problem Report** saves a text file with your version, system, changed settings and the end of the logs. It takes out names, chat, addresses, room codes, invites and passwords. Brain Tumbler doesn't send it. If you attach it to a public issue, everyone can read it, so look through it first.
 
 ## Online Play
 
