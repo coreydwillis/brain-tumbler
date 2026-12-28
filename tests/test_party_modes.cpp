@@ -2519,7 +2519,12 @@ int main() {
     test_matches_and_results(lobby);
     test_mode_settings(lobby);
     test_coming_back(lobby);
-    test_chasing_modes(lobby);
+    // Earlier rounds can exhaust the per-peer map change allowance before the
+    // caught hider returns. Keep this scenario independent of wall-clock speed.
+    {
+        Lobby chasing;
+        test_chasing_modes(chasing);
+    }
     test_round_starts(lobby);
     test_hunt_maps(lobby);
     test_hunt_deck();
