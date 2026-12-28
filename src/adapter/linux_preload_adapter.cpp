@@ -437,8 +437,8 @@ void init_linux_log_files(const std::string& role) {
 }
 
 void write_linux_log(const std::string& msg) {
-    std::fprintf(stderr, "%s\n", msg.c_str());
     const std::string clean = log_names().clean(msg);
+    std::fprintf(stderr, "%s\n", clean.c_str());   // the starter keeps this in a file too
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/.local/share/brain-tumbler-multiplayer/";
         std::error_code ec;
