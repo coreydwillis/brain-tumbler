@@ -236,7 +236,8 @@ constexpr const char* kFirstPersonLua = R"lua(
         __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, dust, reach, fill)
     end
 
-    -- The Cobweb Duster in your hand, low and to the right, with its spinners in front of the nozzle. The
+    -- The Cobweb Duster in your hand: close, low and to the right, so its back end is off the screen like in a
+    -- shooter, with its spinners in front of the nozzle. The
     -- model's nozzle is along its +z and its handle along +y; the spinners turn around their +z.
     -- Its spinners shoot out to the web in the crosshair, and only turn while you dust.
     __psycoop_fp_spin = 0
@@ -245,7 +246,7 @@ constexpr const char* kFirstPersonLua = R"lua(
         local body = __psycoop_fp_prop("Duster", "GlobalModels/Objects/HeldObjects/Duster.plb", nil)
         local tip = __psycoop_fp_prop("Tip", "GlobalModels/Objects/HeldObjects/Duster_Spinners.plb", nil)
         if not body or not tip then return end
-        local ahead, side, low = 58, 15, 9
+        local ahead, side, low = 37, 20, 5
         local bx, by, bz = ex + fx * ahead + rx * side - ux * low, ey + fy * ahead + ry * side - uy * low, ez + fz * ahead + rz * side - uz * low
         -- Turned a little in toward the crosshair, so more than its back end shows. (ax, ay, az) is along the
         -- barrel and (vx, vy, vz) is the handle's way, at right angles to it.
@@ -256,24 +257,24 @@ constexpr const char* kFirstPersonLua = R"lua(
         local vx, vy, vz = ux - ax * lean, uy - ay * lean, uz - az * lean
         far = sqrt(vx * vx + vy * vy + vz * vz)
         vx, vy, vz = vx / far, vy / far, vz / far
-        if SetScale then SetScale(body, 0.24, 0.24, 0.24) end
+        if SetScale then SetScale(body, 0.32, 0.32, 0.32) end
         SetPosition(body, bx, by, bz)
         __psycoop_fp_turn(body, vx, vy, vz, ax, ay, az)
         __psycoop_set_ent_visible(body, 1)
 
         -- On the barrel's line, past the nozzle
-        local on, down = 15, 7.9
+        local on, down = 20, 10.5
         local tx, ty, tz = bx + ax * on - vx * down, by + ay * on - vy * down, bz + az * on - vz * down
-        local size = 0.16
+        local size = 0.21
         if dust == 1 then
             if reach > 0 then
                 local to = 0.35 + 0.65 * fill
                 local wx, wy, wz = ex + fx * reach, ey + fy * reach, ez + fz * reach
                 tx, ty, tz = tx + (wx - tx) * to, ty + (wy - ty) * to, tz + (wz - tz) * to
-                size = 0.16 + 0.24 * fill
+                size = 0.21 + 0.19 * fill
             else
                 -- Nothing to dust: they only poke out, so they stay off the crosshair
-                tx, ty, tz = tx + ax * 8, ty + ay * 8, tz + az * 8
+                tx, ty, tz = tx + ax * 11, ty + ay * 11, tz + az * 11
             end
         end
         local now = GetGameTimeSecs()
