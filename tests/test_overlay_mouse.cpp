@@ -411,6 +411,72 @@ void test_lava_push() {
     lua_close(L);
 }
 
+// The ring around the King of the Mind spot is as big as the area that scores, lies on the floor, and shows who holds it
+void test_king_ring() {
+    const std::string script = R"(
+        spawned, now, casts, Global, __psycoop_level_age = 0, 0, 0, {player = {}}, 100
+        floor = math.floor
+        sin, cos = function(d) return math.sin(math.rad(d)) end, function(d) return math.cos(math.rad(d)) end
+        function height(x, z) return x * 0.4 end
+        function CheckForCollision(x, y, z, x2, y2, z2)
+            casts = casts + 1
+            local h = height(x, z)
+            if not h or h > y or h < y2 then return 0 end
+            return 1, x, h, z, 0, 1, 0
+        end
+        function __psycoop_fx_now() return now end
+        function __psycoop_countdown(t) return math.max(0, t - 1) end
+        function __psycoop_spawn_fx_prop() spawned = spawned + 1 return {} end
+        function __psycoop_set_ent_visible(e, v) e.visible = v end
+        function IsDead(e) return e.dead or 0 end
+        function GetBoundingBox() return 0, 0, 0, 50, 40, 50 end
+        function SetScale(e, x, y, z) e.sx, e.sy, e.sz = x, y, z end
+        function SetPosition(e, x, y, z) e.x, e.y, e.z = x, y, z end
+        function SetEntityColor(e, r, g, b) e.r, e.g, e.b = r, g, b end
+        function SetEntityAlpha(e, a) e.a = a end
+        function ticks(n) for i = 1, n do now = now + 1 / 60 __psycoop_tick_ring() end end
+    )" + std::string(kSharedLuaHelperChunkRing) + R"(
+        local pieces = __psycoop_ring_ents
+        ticks(5) assert(spawned == 0)
+        __psycoop_show_ring(0, 0, 0, 0, 0) ticks(5) assert(spawned == 0)      -- the size hasn't arrived yet
+        __psycoop_show_ring(1000, 400, 50, 280, 0) ticks(20)
+        assert(spawned == 32 and #pieces == 32)
+        for i, e in ipairs(pieces) do
+            local far = math.sqrt((e.x - 1000) ^ 2 + (e.z - 50) ^ 2) + e.sz * 50
+            assert(math.abs(far - 280) < 0.5 and math.abs(e.y - height(e.x)) < 5 and e.visible == 1)
+            local after = pieces[i % 32 + 1]
+            assert(math.sqrt((e.x - after.x) ^ 2 + (e.z - after.z) ^ 2) < 60)  -- no gaps
+        end
+        assert(pieces[1].r > pieces[1].b and pieces[1].g > pieces[1].b)        -- gold
+        casts = 0 __psycoop_show_ring(1000, 400, 50, 280, 3) ticks(20) assert(casts == 0 and pieces[9].r > pieces[9].g + 0.5)
+        __psycoop_show_ring(1000, 400, 50, 280, 4) ticks(1) assert(pieces[9].b > 0.9)
+        __psycoop_show_ring(1000, 400, 50, 280, 2)
+        local gold, white = 0, 0
+        for i = 1, 60 do ticks(1) if pieces[1].b == 1 then white = white + 1 else gold = gold + 1 end end
+        assert(gold > 20 and white > 20)
+        -- It moves with the spot. Under a roof it stays on the floor, and over a hole there's none of it.
+        height = function(x, z) if x > 5200 then return nil end return x < 4900 and 60 or 0 end
+        __psycoop_show_ring(5000, 0, 0, 280, 1) ticks(1)
+        local hidden = 0
+        for i, e in ipairs(pieces) do
+            assert(math.abs(e.x - 5000) < 281 and (e.visible == 0) == (e.x > 5200))
+            if e.visible == 0 then hidden = hidden + 1 else assert(e.y == height(e.x) + 4) end
+        end
+        assert(hidden > 5 and spawned == 32)
+        pieces[3].dead = 1 __psycoop_show_ring(5000, 0, 0, 280, 1) ticks(1) assert(spawned == 33)
+        __psycoop_hide_ring() for i, e in ipairs(pieces) do assert(e.visible == 0) end
+        __psycoop_show_ring(1000, 400, 50, 280, 0) ticks(300) for i, e in ipairs(pieces) do assert(e.visible == 0) end   -- the round is gone
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_settop(L, 0);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 // The lava rises into place, sits exactly at the host's height while it can hurt, and goes away
 void test_lava_sheet() {
     const std::string script = R"(
@@ -911,6 +977,7 @@ void test_first_person() {
 int main() {
     test_control_lock();
     test_lava_sheet();
+    test_king_ring();
     test_lava_push();
     test_ghost();
     test_locked_map();

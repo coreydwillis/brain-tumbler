@@ -2063,6 +2063,7 @@ struct GameModeFxState {
     std::int64_t last_local_wins = 0;
     std::int64_t last_local_checkpoint = 0;
     std::int64_t last_koth_zone = -1;
+    std::int64_t last_koth_ring = -1;
     std::int64_t last_crown_holder = -1;
     std::string last_goals;                // the objective markers that are up
     std::int64_t last_sight_id = -1;
@@ -2353,6 +2354,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::int64_t wins = read_sync_int(me_pst, "wins");
     const std::int64_t checkpoint = read_sync_int(me_pst, "checkpoint");
     const std::int64_t koth_zone = read_sync_int(gst, "kothZoneIdx", -1);
+    const std::int64_t koth_ring = read_sync_int(gst, "kothRing", 0);
     const std::int64_t crown_holder = read_sync_int(gst, "crownHolderIdx", -1);
 
     // 1. Freeze Seeker during Hide & Seek Hiding phase, racers at the start line, Frozen Runners in Freeze Tag, Spectate, or Chat/Menu open
@@ -2702,18 +2704,23 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
+    if (!want_koth_beacon && fx.last_koth_ring >= 0) {
+        fx.last_koth_ring = -1;
+        adapter.execute_game_lua("if __psycoop_hide_ring then __psycoop_hide_ring() end");
+    }
     if (want_koth_beacon) {
         if (fx.active_beacon_slot == 91) {
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
         }
-        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || koth_zone != fx.last_koth_zone) {
-            char lua_buf[256];
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || koth_zone != fx.last_koth_zone || koth_ring != fx.last_koth_ring) {
+            const double x = read_sync_double(gst, "kothX"), y = read_sync_double(gst, "kothY"), z = read_sync_double(gst, "kothZ");
+            char lua_buf[384];
             std::snprintf(lua_buf, sizeof(lua_buf),
-                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'KING BEACON') end",
-                          read_sync_double(gst, "kothX"),
-                          read_sync_double(gst, "kothY"),
-                          read_sync_double(gst, "kothZ"));
+                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'KING BEACON') end "
+                          "if __psycoop_show_ring then __psycoop_show_ring(%.2f, %.2f, %.2f, %.2f, %d) end",
+                          x, y, z, x, y, z, read_sync_double(gst, "kothRadius"), static_cast<int>(koth_ring));
             adapter.execute_game_lua(lua_buf);
+            fx.last_koth_ring = koth_ring;
             fx.objective_beacon_active = true;
             fx.active_beacon_slot = 90;
         }
@@ -3503,6 +3510,11 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
                     local res = __psycoop_call_exact(Global.__psycoop_orig_saveGlobal, arg)
                     local varName = arg[2]
                     local val = arg[3]
+                    -- A mind that's really finished while the doors are open for everyone stays finished
+                    if __psycoop_lending_flag ~= 1 and type(varName) == "string" and saved and saved.Global
+                       and saved.Global["psycoopWas" .. varName] ~= nil then
+                        saved.Global["psycoopWas" .. varName] = val
+                    end
                     if __psycoop_remote_event == 0 and __psycoop_is_local_only_save_key(varName) == 0 then
                         local vt = type(val)
                         if vt == "number" or (vt == "string" and strlen and strlen(val) <= 96) then
@@ -4276,6 +4288,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 
     function __psycoop_hide_ping(id)
         __psycoop_ping_ticks[id] = 0
+        if id == 90 and __psycoop_hide_ring then __psycoop_hide_ring() end
         local ent = __psycoop_ping_ents[id]
         if ent then __psycoop_set_ent_visible(ent, 0) end
     end
@@ -4340,6 +4353,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
+        if __psycoop_tick_ring then __psycoop_tick_ring() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_talk then __psycoop_tick_talk() end
@@ -6023,6 +6037,9 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_ping_ticks = {}
             __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
+            __psycoop_ring_ents = {}
+            __psycoop_ring = nil
+            __psycoop_ring_tries = 0
             __psycoop_trail = {}
             __psycoop_ghost_state = 0
             __psycoop_ghost_want = 0
@@ -6250,7 +6267,10 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             return
         end
         __psycoop_puppet_missing = 0
-        if SetPosition then SetPosition(puppet, x, y + __psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id]), z) end
+        -- Where they're shown. Everything but drawing goes by where they really are.
+        local ax, ay, az = x, y, z
+        if __psycoop_aside then ax, ay, az = __psycoop_aside(id, x, y, z) end
+        if SetPosition then SetPosition(puppet, ax, ay + __psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id]), az) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
         if LoadAnim then
@@ -6358,7 +6378,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if __psycoop_puppet_downed and __psycoop_puppet_downed[id] == 1 and __psycoop_has_bit(fxf, 131072) == 0 then
             fxf = fxf + 131072
         end
-        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
+        __psycoop_sync_actor_fx("p" .. id, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6449,14 +6469,14 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                 end
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
-                __psycoop_draw_text(x, y + 185, z, disp)
+                __psycoop_draw_text(ax, ay + 185, az, disp)
             end
             local cticks = __psycoop_puppet_callout_ticks[id] or 0
             if cticks > 0 then
                 __psycoop_puppet_callout_ticks[id] = cticks - 1
                 local cmsg = __psycoop_puppet_callout[id]
                 if cmsg and cmsg ~= "" and (__psycoop_photo_mode or 0) ~= 1 then
-                    __psycoop_draw_text(x, y + 218, z, "\"" .. cmsg .. "\"")
+                    __psycoop_draw_text(ax, ay + 218, az, "\"" .. cmsg .. "\"")
                 end
                 if cticks <= 1 then
                     __psycoop_puppet_callout[id] = nil
@@ -6477,6 +6497,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             __psycoop_puppet_down_time[id] = nil   -- someone else may get this place
         end
         if __psycoop_puppet_ghost then __psycoop_puppet_ghost[id] = nil end
+        if __psycoop_aside_at then __psycoop_aside_at[id] = nil end
         local puppet = __psycoop_puppets[id]
         __psycoop_safe_kill(puppet)
         __psycoop_puppets[id] = nil
@@ -6770,6 +6791,8 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
             'bHasMentalMagnet', 'bGotBacon', 'bBaconTutorialPlayed',
             'bSmellingSaltsTutorial', 'bDowsingRodTutorialPlayed', 'bInstaHintFordIntroPlayed'
         }
+        local prev_re = __psycoop_remote_event or 0
+        __psycoop_remote_event = 1   -- not shared, or a player who joins would load the level with another story than the host did
         local i = 1
         while flags[i] ~= nil do
             local fk = flags[i]
@@ -6777,6 +6800,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
             if Global and Global.saveGlobal then Global:saveGlobal(fk, 1) end
             i = i + 1
         end
+        __psycoop_remote_event = prev_re
     end
 
     function __psycoop_grant_item_safe(itemName, scriptPath)
@@ -6840,28 +6864,70 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         end
     end
 
+    -- The doors go by which minds the story has finished, and so do the camp's animals: with every mind finished,
+    -- bears and cougars come out by day. So the story only says so while this player is in the Collective
+    -- Unconscious. What it said before is kept in saved, which lasts from level to level.
+    function __psycoop_write_story_flag(flag, val)
+        local prev_re = __psycoop_remote_event or 0
+        __psycoop_remote_event = 1   -- each player's own game does this, so it isn't shared
+        __psycoop_lending_flag = 1
+        saved.Global[flag] = val
+        if Global and Global.saveGlobal then
+            if val ~= nil then
+                Global:saveGlobal(flag, val)
+            elseif Global.loadGlobal and Global:loadGlobal(flag) == 1 then
+                Global:saveGlobal(flag, 0)
+            end
+        end
+        __psycoop_lending_flag = 0
+        __psycoop_remote_event = prev_re
+    end
+
+    function __psycoop_lend_door_flags(on)
+        if not saved then return end
+        if not saved.Global then saved.Global = {} end
+        local codes = {'BB', 'SA', 'MI', 'NI', 'LO', 'MM', 'TH', 'WW', 'BV', 'MC'}
+        local i = 1
+        while i <= 20 do
+            local flag = i <= 10 and ('b' .. codes[i] .. 'Entered') or ('b' .. codes[i - 10] .. 'Completed')
+            local was = saved.Global['psycoopWas' .. flag]
+            if on == 1 and was == nil then
+                was = saved.Global[flag]
+                if was == nil then was = 'none' end
+                saved.Global['psycoopWas' .. flag] = was
+                __psycoop_write_story_flag(flag, 1)
+            elseif on ~= 1 and was ~= nil then
+                saved.Global['psycoopWas' .. flag] = nil
+                if was == 'none' then was = nil end
+                __psycoop_write_story_flag(flag, was)
+            end
+            i = i + 1
+        end
+    end
+
+    -- Before a level loads, because its script reads the story while loading
+    function __psycoop_door_flags_for(level)
+        if level == 'CASA' and __psycoop_unlock_cu_doors == 1 then
+            __psycoop_lend_door_flags(1)
+        else
+            __psycoop_lend_door_flags(0)
+        end
+    end
+
     function __psycoop_open_all_cu_doors()
+        if __psycoop_level ~= 'CASA' then return end
+        __psycoop_lend_door_flags(1)
+        if not FindScriptObject then return end
         local codes = {'BB', 'SA', 'MI', 'NI', 'LO', 'MM', 'TH', 'WW', 'BV', 'MC'}
         local i = 1
         while codes[i] ~= nil do
-            local c = codes[i]
-            if saved and saved.Global then
-                saved.Global['b' .. c .. 'Entered'] = 1
-                saved.Global['b' .. c .. 'Completed'] = 1
+            local door = FindScriptObject('CU_' .. codes[i] .. 'door')
+            if door and door.open then
+                door:open()
             end
-            if Global and Global.saveGlobal then
-                Global:saveGlobal('b' .. c .. 'Entered', 1)
-                Global:saveGlobal('b' .. c .. 'Completed', 1)
-            end
-            if __psycoop_level == 'CASA' and FindScriptObject then
-                local door = FindScriptObject('CU_' .. c .. 'door')
-                if door and door.open then
-                    door:open()
-                end
-                local tp = FindScriptObject('CU_' .. c .. 'teleporter')
-                if tp and tp.enable then
-                    tp:enable()
-                end
+            local tp = FindScriptObject('CU_' .. codes[i] .. 'teleporter')
+            if tp and tp.enable then
+                tp:enable()
             end
             i = i + 1
         end
@@ -6896,7 +6962,6 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
     end
 
     function __psycoop_enter_collective_unconscious()
-        if __psycoop_unlock_cu_doors == 1 then __psycoop_open_all_cu_doors() end
         if saved then
             if not saved.CA then saved.CA = {} end
             saved.CA.bPlayerLastInCU = 1
@@ -7497,6 +7562,167 @@ constexpr const char* kSharedLuaHelperChunkPlaces = R"lua(
         SetPosition(p, px, py + 5, pz)
         if SetVelocity then SetVelocity(p, 0, 0, 0) end
         if GamePrint then GamePrint('[multiplayer] Moved beside a teammate on the same spot') end
+    end
+)lua";
+
+// Shows other players a step to the side while everyone is on the same spot: on the brain in the menu, and
+// while a scene moves them all. Only the model on this screen moves. Where a player really is stays the same,
+// and so does this player's own Raz, because doors and scenes need him where he is.
+constexpr const char* kSharedLuaHelperChunkAside = R"lua(
+    if __psycoop_aside_at == nil then __psycoop_aside_at = {} end
+    if __psycoop_aside_ref == nil then __psycoop_aside_ref = {n = 0, fx = 0, fz = 1} end
+    __psycoop_aside_until = 0
+
+    -- Steps to the side and forward, one place for each player number, so two never get the same one and
+    -- nobody changes places when someone else leaves. None are in front, where a door or a speaker is.
+    __psycoop_aside_steps = {
+        {1, 0}, {-1, 0}, {1, -1}, {-1, -1}, {2, 0}, {-2, 0}, {0, -1}, {2, -1},
+        {-2, -1}, {0, -2}, {1, -2}, {-1, -2}, {2, -2}, {-2, -2}, {3, 0}, {-3, 0}
+    }
+
+    function __psycoop_aside_on(now)
+        if __psycoop_level == "STMU" then return 1 end
+        if __psycoop_scene_playing() == 1 then
+            -- A little longer than the scene, until everyone has gone to their own place
+            __psycoop_aside_until = now + 2
+            return 1
+        end
+        return now < __psycoop_aside_until and 1 or 0
+    end
+
+    -- 1 if this player, or another with a lower number, is within r. The one with the lowest number stays.
+    function __psycoop_aside_crowded(id, x, y, z, r)
+        local px, py, pz = GetPosition(Global.player)
+        if px and (x - px) * (x - px) + (z - pz) * (z - pz) < r * r and y - py < 150 and py - y < 150 then return 1 end
+        local k, puppet = next(__psycoop_puppets, nil)
+        while k ~= nil do
+            px, py, pz = __psycoop_puppet_last_x[k], __psycoop_puppet_last_y[k], __psycoop_puppet_last_z[k]
+            if puppet and k < id and px and py and pz and (x - px) * (x - px) + (z - pz) * (z - pz) < r * r
+               and y - py < 150 and py - y < 150 then
+                return 1
+            end
+            k, puppet = next(__psycoop_puppets, k)
+        end
+        return 0
+    end
+
+    -- Which way is ahead: the way this player walked here. It's the same for everyone on this screen, so their
+    -- places never meet, and turning around on the spot doesn't swing them.
+    function __psycoop_aside_turn()
+        local ref = __psycoop_aside_ref
+        local x, y, z = GetPosition(Global.player)
+        if not x or not GetEntityForwardVector then return end
+        if ref.x and (x - ref.x) * (x - ref.x) + (z - ref.z) * (z - ref.z) < 6400 then return end
+        ref.x = x
+        ref.z = z
+        local fx, fy, fz = GetEntityForwardVector(Global.player)
+        if not fx or not fz then return end
+        local len = sqrt(fx * fx + fz * fz)
+        if len < 0.01 then return end
+        fx = fx / len
+        fz = fz / len
+        if ref.n == 0 or fx * ref.fx + fz * ref.fz < 0.7 then
+            ref.fx = fx
+            ref.fz = fz
+            ref.n = ref.n + 1
+        end
+    end
+
+    -- The brain is curved and steep, so only its height counts there
+    function __psycoop_aside_brain_height(x, y, z, px, pz)
+        local hit, hx, hy = CheckForCollision(x, y + 60, z, x, y - 120, z, 8, 0, Global.player)
+        if hit ~= 1 or not hy then return 0 end      -- Raz walks above what can be hit, so keep his height
+        local hit2, hx2, hy2 = CheckForCollision(px, y + 150, pz, px, y - 250, pz, 8, 0, Global.player)
+        if hit2 ~= 1 or not hy2 then return nil end
+        return hy2 - hy
+    end
+
+    -- Sets where player id is shown, as steps from x, y, z. Without room, that's the spot itself.
+    function __psycoop_aside_plan(a, id, x, y, z)
+        local s = __psycoop_aside_steps[id + 1]
+        local ref = __psycoop_aside_ref
+        local gap = 90
+        if (__psycoop_player_scale_pct or 100) > 100 then gap = gap * __psycoop_player_scale_pct / 100 end
+        local gx, gy, gz = 0, nil, 0
+        local from = nil
+        if __psycoop_level ~= "STMU" then
+            from = {x = x, z = z}
+            from.y, from.ent = __psycoop_place_floor(x, y, z, nil)
+            if not from.y then return end            -- in the air for a moment
+        end
+        if s then
+            gx = (ref.fz * s[1] + ref.fx * s[2]) * gap
+            gz = (ref.fz * s[2] - ref.fx * s[1]) * gap
+            if not from then
+                gy = __psycoop_aside_brain_height(x, y, z, x + gx, z + gz)
+            else
+                local py = __psycoop_place_safe(from, x + gx, z + gz)
+                -- Without the 8, this also finds the characters in the scene
+                if py and CheckForCollision(x, from.y + 65, z, x + gx, py + 65, z + gz, 0, 35, Global.player) == 0 then
+                    gy = py - from.y
+                end
+            end
+        end
+        if not gy then
+            gx = 0
+            gy = 0
+            gz = 0
+        end
+        a.gx = gx
+        a.gy = gy
+        a.gz = gz
+        a.wx = x
+        a.wz = z
+        a.ref = ref.n
+    end
+
+    -- Where to show player id, who is really at x, y, z
+    function __psycoop_aside(id, x, y, z)
+        if not Global or not Global.player or not GetPosition or not CheckForCollision or not sqrt or not floor then return x, y, z end
+        local now = __psycoop_fx_now()
+        local on = __psycoop_aside_on(now)
+        local a = __psycoop_aside_at[id]
+        if not a then
+            if on ~= 1 then return x, y, z end
+            a = {gx = 0, gy = 0, gz = 0, ox = 0, oy = 0, oz = 0, near = 0, t = now}
+            __psycoop_aside_at[id] = a
+        end
+        -- A new player or a cut to another place goes there at once
+        local k = 1
+        if a.x and (x - a.x) * (x - a.x) + (y - a.y) * (y - a.y) + (z - a.z) * (z - a.z) < 90000 then
+            k = (now - a.t) * 6
+            if k < 0 then k = 0 elseif k > 1 then k = 1 end
+        else
+            a.gx = 0
+            a.gy = 0
+            a.gz = 0
+            a.wx = nil
+        end
+        a.x = x
+        a.y = y
+        a.z = z
+        a.t = now
+        -- They step aside when close, and come back only once they're further away, so nobody wavers
+        a.near = on == 1 and __psycoop_aside_crowded(id, x, y, z, a.near == 1 and 100 or 55) or 0
+        if a.near == 1 then
+            __psycoop_aside_turn()
+            if not a.wx or a.ref ~= __psycoop_aside_ref.n or (x - a.wx) * (x - a.wx) + (z - a.wz) * (z - a.wz) > 900 then
+                __psycoop_aside_plan(a, id, x, y, z)
+            end
+        else
+            a.gx = 0
+            a.gy = 0
+            a.gz = 0
+            a.wx = nil
+        end
+        a.ox = a.ox + (a.gx - a.ox) * k
+        a.oy = a.oy + (a.gy - a.oy) * k
+        a.oz = a.oz + (a.gz - a.oz) * k
+        if on ~= 1 and a.ox * a.ox + a.oy * a.oy + a.oz * a.oz < 1 then
+            __psycoop_aside_at[id] = nil
+            return x, y, z
+        end
+        return x + a.ox, y + a.oy, z + a.oz
     end
 )lua";
 
@@ -9158,6 +9384,138 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     end
 )lua";
 
+// The gold ring on the ground around the King of the Mind spot, as big as the area that scores
+constexpr const char* kSharedLuaHelperChunkRing = R"lua(
+    if __psycoop_ring_ents == nil then __psycoop_ring_ents = {} end
+    if __psycoop_ring_tries == nil then __psycoop_ring_tries = 0 end
+    __psycoop_ring = nil
+
+    -- state: 0 free, 1 held, 2 shared by rivals, 3 held by red, 4 held by blue
+    function __psycoop_show_ring(x, y, z, r, state)
+        if not (r > 40 and r < 5000) then return end
+        local ring = __psycoop_ring
+        if not ring or ring.x ~= x or ring.y ~= y or ring.z ~= z or ring.r ~= r then
+            ring = {x = x, y = y, z = z, r = r, paint = -1}
+            __psycoop_ring = ring
+            __psycoop_ring_placed = {}
+        end
+        if ring.state ~= state then ring.paint = -1 end
+        ring.state = state
+        ring.ttl = 240
+    end
+
+    function __psycoop_hide_ring()
+        if not __psycoop_ring then return end
+        __psycoop_ring = nil
+        local i, ent = next(__psycoop_ring_ents, nil)
+        while i ~= nil do
+            if not IsDead or IsDead(ent) ~= 1 then __psycoop_set_ent_visible(ent, 0) end
+            i, ent = next(__psycoop_ring_ents, i)
+        end
+    end
+
+    -- One flat gold piece, 48 cm along the ring, 16 cm wide and 6 cm thick
+    function __psycoop_make_ring_piece(i)
+        local ent = __psycoop_spawn_fx_prop('PsyCoopRing_' .. i, 'characters/thoughtbubble.plb')
+        if not ent then return nil end
+        if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+        local ex, ey, ez
+        if GetBoundingBox then
+            local cx, cy, cz
+            cx, cy, cz, ex, ey, ez = GetBoundingBox(ent)
+        end
+        if not ex or ex < 5 or ex > 500 then ex = 60 end
+        if not ey or ey < 5 or ey > 500 then ey = 60 end
+        if not ez or ez < 5 or ez > 500 then ez = 60 end
+        SetScale(ent, 24 / ex, 3 / ey, 8 / ez)
+        return ent
+    end
+
+    -- The floor under a piece, starting near the height of the one before it, so that the ring follows a
+    -- slope or a step and doesn't jump to a roof. nil over a hole, or where nobody would score.
+    function __psycoop_ring_floor(x, z, near)
+        local y = __psycoop_ring.y
+        local hit, hx, hy = CheckForCollision(x, near + 90, z, x, near - 200, z, 8, 0, Global.player)
+        if hit ~= 1 or not hy then
+            hit, hx, hy = CheckForCollision(x, y + 380, z, x, y - 400, z, 8, 0, Global.player)
+        end
+        if hit ~= 1 or not hy or hy > y + 400 or hy < y - 400 then return nil end
+        return hy
+    end
+
+    function __psycoop_tick_ring()
+        local ring = __psycoop_ring
+        if not ring then return end
+        ring.ttl = __psycoop_countdown(ring.ttl)
+        if ring.ttl <= 0 then
+            __psycoop_hide_ring()
+            return
+        end
+        if not SetScale or not SetPosition or not CheckForCollision or not sin or not cos then return end
+        if not Global or not Global.player or (__psycoop_level_age or 0) < 30 then return end
+        local count = 32
+        local i = 1
+        local made = 0
+        local near = ring.y
+        while i <= count do
+            local ent = __psycoop_ring_ents[i]
+            if ent and IsDead and IsDead(ent) == 1 then
+                ent = nil
+                __psycoop_ring_ents[i] = nil
+                __psycoop_ring_placed[i] = nil
+            end
+            -- A few at a time, so making them doesn't hold up a frame
+            if not ent and made < 4 and __psycoop_ring_tries < 96 then
+                made = made + 1
+                __psycoop_ring_tries = __psycoop_ring_tries + 1
+                ent = __psycoop_make_ring_piece(i)
+                __psycoop_ring_ents[i] = ent
+                ring.paint = -1
+            end
+            local at = __psycoop_ring_placed[i]
+            if ent and not at then
+                -- The outer edge is where the scoring area ends
+                local turn = 360 * (i - 1) / count
+                local x = ring.x + sin(turn) * (ring.r - 8)
+                local z = ring.z + cos(turn) * (ring.r - 8)
+                local y = __psycoop_ring_floor(x, z, near)
+                at = {y = y or near, on = y and 1 or 0}
+                __psycoop_ring_placed[i] = at
+                SetPosition(ent, x, at.y + 4, z)
+                if SetOrientation then SetOrientation(ent, 0, turn, 0) end
+                __psycoop_set_ent_visible(ent, at.on)
+            end
+            if at then near = at.y end
+            i = i + 1
+        end
+        -- Free: gold that glows slowly. Held: steady, in the team's color with teams. Shared: blinks white.
+        local now = __psycoop_fx_now()
+        local step = ring.state == 2 and floor(now * 4) or floor(now * 8)
+        if step == ring.paint then return end
+        ring.paint = step
+        local red, green, blue, alpha = 1.0, 0.75, 0.1, 0.95
+        if ring.state == 0 then
+            alpha = 0.65 + 0.25 * sin(now * 180)
+        elseif ring.state == 2 then
+            if step - floor(step / 2) * 2 == 1 then green, blue = 1.0, 1.0 end
+        elseif ring.state == 3 then
+            red, green, blue = 1.0, 0.15, 0.1
+        elseif ring.state == 4 then
+            red, green, blue = 0.15, 0.4, 1.0
+        end
+        i = 1
+        while i <= count do
+            local ent = __psycoop_ring_ents[i]
+            local at = __psycoop_ring_placed[i]
+            if ent and at and at.on == 1 then
+                if SetEntityColor then SetEntityColor(ent, red, green, blue) end
+                if SetEntityAlpha then SetEntityAlpha(ent, alpha, 0) end
+            end
+            i = i + 1
+        end
+    end
+)lua";
+
 // Keeps players on the round's map. A script that leaves a map has often faded the screen and taken the
 // controls away by the time it asks for the next one, so ignoring it could leave the player stuck. It
 // gets the round's map instead, and the player goes back to where they were before the exit.
@@ -9200,7 +9558,10 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
                 arg[1] = target
             end
             -- The game draws one more frame before it loads. That frame tells the others where this player is going.
-            if type(arg[1]) == "string" then __psycoop_next_level = strupper and strupper(arg[1]) or arg[1] end
+            if type(arg[1]) == "string" then
+                __psycoop_next_level = strupper and strupper(arg[1]) or arg[1]
+                if __psycoop_door_flags_for then __psycoop_door_flags_for(__psycoop_next_level) end
+            end
             return __psycoop_call_exact(__psycoop_orig_load_level, arg)
         end
     end
@@ -10342,12 +10703,14 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk3,
     kSharedLuaHelperChunk3b,
     kSharedLuaHelperChunkPlaces,
+    kSharedLuaHelperChunkAside,
     kSharedLuaHelperChunkFx,
     kSharedTweaksLua,
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4a,
     kSharedLuaHelperChunkMenu,
     kSharedLuaHelperChunkLava,
+    kSharedLuaHelperChunkRing,
     kSharedLuaHelperChunkExits,
     kSharedLuaHelperChunkGhost,
     kFirstPersonLua,

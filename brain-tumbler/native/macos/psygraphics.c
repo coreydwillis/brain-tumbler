@@ -29,6 +29,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdbool.h>
 #include <time.h>
 #include "../shared/psysymbols.h"
 #include "../shared/psytweaks.h"
@@ -618,6 +619,71 @@ static void resolve_tweaks(void) {
     g_lua.dostring  = (int (*)(void *, const char *))psy_find_symbol("lua_dostring");
 }
 
+static int app_is_active(void) {
+    static void *(*get_class)(const char *);
+    static void *(*get_selector)(const char *);
+    static void *send;
+    if (!send) {
+        get_class    = (void *(*)(const char *))dlsym(RTLD_DEFAULT, "objc_getClass");
+        get_selector = (void *(*)(const char *))dlsym(RTLD_DEFAULT, "sel_registerName");
+        send         = dlsym(RTLD_DEFAULT, "objc_msgSend");
+    }
+    if (!get_class || !get_selector || !send) return 0;
+    void *application = get_class("NSApplication");
+    if (!application) return 0;
+    void *app = ((void *(*)(void *, void *))send)(application, get_selector("sharedApplication"));
+    return app && ((signed char (*)(void *, void *))send)(app, get_selector("isActive")) != 0;
+}
+
+/* Both sticks pressed in, through the SDL 2 that's built into the game. */
+static int both_sticks_in(void) {
+    static int resolved = 0;
+    static uint32_t (*was_init)(uint32_t);
+    static int (*is_controller)(int);
+    static void *(*open_pad)(int);
+    static void (*close_pad)(void *);
+    static int (*attached)(void *);
+    static uint8_t (*button)(void *, int);
+    static void *pad;
+    static time_t next_look;
+    if (!resolved) {
+        resolved = 1;
+        was_init      = (uint32_t (*)(uint32_t))psy_find_symbol("SDL_WasInit");
+        is_controller = (int (*)(int))psy_find_symbol("SDL_IsGameController");
+        open_pad      = (void *(*)(int))psy_find_symbol("SDL_GameControllerOpen");
+        close_pad     = (void (*)(void *))psy_find_symbol("SDL_GameControllerClose");
+        attached      = (int (*)(void *))psy_find_symbol("SDL_GameControllerGetAttached");
+        button        = (uint8_t (*)(void *, int))psy_find_symbol("SDL_GameControllerGetButton");
+    }
+    if (!was_init || !is_controller || !open_pad || !close_pad || !attached || !button) return 0;
+    if (!(was_init(0x2000) & 0x2000)) return 0; /* SDL_INIT_GAMECONTROLLER */
+    if (pad && !attached(pad)) {
+        close_pad(pad);
+        pad = NULL;
+    }
+    time_t now = time(NULL);
+    if (!pad && now >= next_look) {
+        next_look = now + 2;
+        for (int i = 0; i < 4 && !pad; i++) {
+            if (is_controller(i)) pad = open_pad(i);
+        }
+    }
+    return pad && button(pad, 7) && button(pad, 8); /* SDL's left and right stick buttons */
+}
+
+/* Backspace, or both sticks pressed in, while the game is in front. */
+static int way_out_down(void) {
+    static int resolved = 0;
+    static bool (*key_state)(int32_t, uint16_t);
+    if (!resolved) {
+        resolved = 1;
+        key_state = (bool (*)(int32_t, uint16_t))dlsym(RTLD_DEFAULT, "CGEventSourceKeyState");
+    }
+    if (!app_is_active()) return 0;
+    if (key_state && key_state(1, 0x33)) return 1; /* the Delete key, where others have Backspace */
+    return both_sticks_in();
+}
+
 /* Runs the tweaks about once a second. Only the main thread may use Lua, because the loading
  * screen can draw from another thread while a level's scripts are being set up. */
 static void run_tweaks(void) {
@@ -627,7 +693,8 @@ static void run_tweaks(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     double since = (double)(now.tv_sec - g_tweaks_last.tv_sec) + (double)(now.tv_nsec - g_tweaks_last.tv_nsec) / 1e9;
-    if (since >= 0.0 && since < 1.0) return;
+    int leave = g_psy_saves_blocked && psytweaks_held(way_out_down(), (double)now.tv_sec + (double)now.tv_nsec / 1e9);
+    if (!leave && since >= 0.0 && since < 1.0) return;
     g_tweaks_last = now;
 
     void *vm = *sym_ScriptVM;

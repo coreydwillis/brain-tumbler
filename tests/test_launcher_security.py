@@ -712,7 +712,7 @@ class LauncherSecurityTests(unittest.TestCase):
         sync_py = (repo / "launcher" / "brain_tumbler_multiplayer" / "launcher_sync.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
 
-        self.assertIn(".brain_tumbler_cache_v19", cache_text)
+        self.assertIn(".brain_tumbler_cache_v20", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -806,6 +806,8 @@ class LauncherSecurityTests(unittest.TestCase):
             for slot in range(8):  # the same order as CharacterRegistry::select_emote_anim
                 used[f"emote {slot}"] = next((slots[slot] for start in (emote, move) for prefix, slots in rows
                                               if start.startswith(prefix) and slots[slot]), "")
+                if not (slot == 2 and emote.startswith("anims/campkids/dance")):
+                    self.assertTrue(used[f"emote {slot}"], f"{name} has no animation for emote {slot}")
             if land:
                 used["land"] = land
             for slot, path in used.items():
@@ -814,6 +816,43 @@ class LauncherSecurityTests(unittest.TestCase):
                         self.assertEqual(skeleton.get(path.lower()), skeleton[model], f"{name}: {slot} animation {path} doesn't fit")
                     self.assertTrue(path in extracted or path in built, f"{name}: {path} is never extracted")
         self.assertEqual(checked, 100)
+
+    def test_every_emote_has_a_sound(self):
+        import re
+
+        root = Path(__file__).resolve().parents[1]
+        registry, emotes = ((root / "src" / "mods" / f).read_text(encoding="utf-8")
+                            for f in ("character_registry.h", "emote_tables.h"))
+        banks = {}  # sound -> files that hold it
+        for line in (root / "docs/game-reference/sounds.md").read_text(encoding="utf-8").splitlines():
+            if m := re.match(r"- \*\*(\w+)\*\* \(.*?\): (.+)", line):
+                for cue in m.group(2).split(", "):
+                    banks.setdefault(cue, set()).add(m.group(1))
+        rows = {name: (bank, re.findall(r'"([^"]*)"', slots))
+                for name, bank, slots in re.findall(r'\{"(\w+)", "([\w|]*)", \{([^}]*)\}\}', emotes)}
+        shared = re.findall(r'"([^"]+)"', re.search(r"kSharedEmoteSounds\[8\] = \{([^}]*)\}", emotes).group(1))
+        self.assertEqual(len(shared), 8)
+        used = [(cue.partition("@")[0], cue.partition("@")[2]) for cue in shared]
+        for name, (bank, slots) in rows.items():
+            self.assertEqual(len(slots), 8, name)
+            self.assertTrue(all(slots), f"{name} would say someone's line for an emote")
+            used += [(cue, bank) for cue in slots if cue]
+        for cue, bank in used:
+            # The files that say which sounds exist don't always share a name with the bank they play from
+            self.assertIn(cue, banks)
+            files = set(bank.split("|")) if bank and "common" not in bank else {"commonfx"}
+            self.assertTrue(files & banks[cue], f"{cue} isn't in {bank or 'commonfx'}")
+
+        # Characters who never speak need a sound of their own for every emote
+        spoken = re.compile(r"[A-Z]{4}\d{3}[A-Z]{2}")
+        entries = re.split(r"\{CharacterId::\w+,", registry)[1:]
+        entries = [e for e in entries if re.match(r'(?:\s*"[^"]*",){12}\s*(?:true|false)', e)]
+        self.assertEqual(len(entries), 100)
+        for entry in entries:
+            name = re.match(r'\s*"(\w+)"', entry).group(1)
+            first_line = re.search(r'\{"(\w+)"', entry).group(1)
+            if not spoken.fullmatch(first_line):
+                self.assertTrue(name in rows and all(rows[name][1]), f"{name} has no sound for an emote")
 
     def test_lan_scanner_limits_work_and_retained_lobbies(self):
         from unittest.mock import Mock

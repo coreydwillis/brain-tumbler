@@ -570,16 +570,16 @@ public:
                 "camavoice|cavoice|cakcvoice|carevoice",
                 {"CADG001CF", "CAEL007CF", "CAGB011CF", "CAGC011CF", "CAGD011CF", "CAIQ007CF"}},
             {CharacterId::Elton,           "elton",        "Elton Fir",         "characters/elton.plb",              "",                                   "anims/campkids/idle01.jan",           "anims/campkids/run01.jan",           "anims/campkids/jumpjoy01.jan",      "anims/campkids/angry_phoebe.jan",     "anims/campkids/breathe.jan",   "anims/campkids/cower01.jan",      "anims/campkids/dance07.jan",       "",                            false, 0.44f, 0.86f, 0.62f,
-                "CAGB002EL",
+                "CAAQ005EF",
                 "TightropeJump",
                 "DoubleJumpBubble",
                 "MeleeFistImpact|tb_punch",
-                "CAGB002EL|CAGC002EL|CAGW000EL",
+                "CAAQ010EF|CAAQ005EF",
                 "FS_Dirt_Land",
                 "MeleeFistImpact",
-                "CAGB002EL|CAGC002EL|CAGD002EL|CAGW000EL",
-                "cavoice|cagpvoice|cabhvoice",
-                {"CAGB002EL", "CAGC002EL", "CAGD002EL", "CAGW000EL", "CAGW001EL", "CAGW002EL"}},
+                "CAAQ005EF|CAAQ002EF|CABH020EF",
+                "cabhvoice|cakcvoice",
+                {"CAAQ005EF", "CAAQ002EF", "CAAQ010EF", "CAQT001EF"}},
             {CharacterId::Nils,            "nils",         "Nils Lutefisk",     "characters/nils.plb",               "",                                   "anims/campkids/idle03.jan",           "anims/campkids/run01.jan",           "anims/campkids/jumpjoy01.jan",      "anims/campkids/angry_phoebe.jan",     "anims/campkids/breathe.jan",   "anims/campkids/cower01.jan",      "anims/campkids/dance01.jan",       "",                            false, 0.56f, 0.72f, 0.96f,
                 "CABG010NI",
                 "TargetJump",
@@ -870,8 +870,8 @@ public:
                 "anims/campkids/idle01.jan", "anims/campkids/run01.jan", "anims/campkids/jumpjoy01.jan", "anims/campkids/elka_comehere.jan",
                 "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/campkids/elka_comehere.jan", "",
                 false, 0.71f, 0.55f, 0.88f,
-                "MenuPopup", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
-                "MenuPopup", "FS_Dirt_Land", "MeleeFistImpact", "MenuPopup", "", {"MenuPopup"}, 1.00f},
+                "CAII001EL", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
+                "CAII001EL|CAHV001EL", "FS_Dirt_Land", "MeleeFistImpact", "MIAB005EL|CAII001EL|CAJQ005EL", "camavoice|cavoice|mivoice|cakcvoice", {"CAHV001EL", "CAII001EL", "MIAB005EL", "CAJQ005EL"}, 1.00f},
             {CharacterId::CampBear, "bear", "Camp Bear", "characters/bear.plb", "",
                 "anims/bear/idle.jan", "anims/bear/run.jan", "anims/bear/jump_loop.jan", "anims/bear/meleeattack1.jan",
                 "", "anims/bear/flinch.jan", "anims/bear/swipeup.jan", "anims/bear/jump_end.jan",
@@ -894,8 +894,8 @@ public:
                 "anims/lungfish/lungfishposea_breathe.jan", "anims/lungfish/lungfishwalk.jan", "anims/lungfish/swim.jan", "anims/lungfish/lungfish_hthattack.jan",
                 "", "anims/lungfish/debrisdamage.jan", "anims/lungfish/blowair.jan", "",
                 false, 0.56f, 0.62f, 0.39f,
-                "MenuPopup", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
-                "MenuPopup", "FS_Dirt_Land", "MeleeFistImpact", "MenuPopup", "", {"MenuPopup"}, 0.33f},
+                "LLLV001LF", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
+                "LLLV001LF", "FS_Dirt_Land", "MeleeFistImpact", "LLLV001LF|LLAC000LF", "llvoice|cavoice|asvoice", {"LLLV001LF", "LLAC000LF", "CALI006LF"}, 0.33f},
             {CharacterId::MegaCensor, "megacensor", "Mega Censor", "characters/megacensor.plb", "",
                 "anims/megacensor/idle.jan", "anims/megacensor/run.jan", "anims/megacensor/run.jan", "anims/megacensor/attack_slow.jan",
                 "", "anims/megacensor/rage.jan", "anims/megacensor/laugh.jan", "",
@@ -1038,8 +1038,8 @@ public:
                 "anims/harpies/harpiesflying.jan", "anims/harpies/harpiesflying.jan", "anims/harpies/harpiesflying.jan", "anims/harpies/harpiesshoot.jan",
                 "", "anims/harpies/harpiesdropdownprep.jan", "anims/harpies/harpiesscreamloop.jan", "",
                 false, 0.54f, 0.25f, 0.76f,
-                "HarpyScream", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
-                "HarpyScream", "FS_Dirt_Land", "MeleeFistImpact", "HarpyScream", "thfx", {"HarpyScream"}, 1.00f},
+                "HarpyYank", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
+                "HarpyYank", "FS_Dirt_Land", "MeleeFistImpact", "HarpyYank", "thfx", {"HarpyYank"}, 1.00f},
             {CharacterId::HappyBird, "birdie", "Happy Bird", "characters/birdie.plb", "",
                 "anims/birdies/flying.jan", "anims/birdies/flying.jan", "anims/birdies/flying.jan", "anims/birdies/firestarting.jan",
                 "", "anims/birdies/flinch.jan", "anims/birdies/flyingchirping.jan", "",
@@ -1074,8 +1074,8 @@ public:
                 "anims/ww_walkingcannon/idlea.jan", "anims/ww_walkingcannon/walk.jan", "anims/ww_walkingcannon/tk_loop.jan", "anims/ww_walkingcannon/shoot.jan",
                 "", "anims/ww_walkingcannon/flincha_start.jan", "anims/ww_walkingcannon/retreat.jan", "",
                 false, 0.42f, 0.35f, 0.53f,
-                "SnailCannonAlert", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
-                "SnailCannonAlert", "FS_Dirt_Land", "MeleeFistImpact", "SnailCannonAlert", "wwfx", {"SnailCannonAlert"}, 0.50f},
+                "SnailCannonUp", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
+                "SnailCannonUp", "FS_Dirt_Land", "MeleeFistImpact", "SnailCannonUp", "wwfx", {"SnailCannonUp"}, 0.50f},
             {CharacterId::Nightmare, "nightmare", "Nightmare", "characters/demon.plb", "",
                 "anims/demon/demon_breathe_arms.jan", "anims/demon/demon_walk_fwd.jan", "anims/demon/demon_arms_out.jan", "anims/demon/demon_attack_arms.jan",
                 "", "anims/demon/censor_take_damage_arms.jan", "anims/demon/demon_arms_out.jan", "",
@@ -1093,7 +1093,7 @@ public:
                 "", "anims/meatcircus_bunny/confusion.jan", "anims/meatcircus_bunny/eartwitch_idle.jan", "anims/meatcircus_bunny/fly_land.jan",
                 false, 0.95f, 0.72f, 0.74f,
                 "BunnyHop", "TightropeJump", "DoubleJumpBubble", "BunnyPunch|MeleeFistImpact",
-                "BunnyHop", "FS_Dirt_Land", "MeleeFistImpact", "BunnyHop", "mcfx", {"BunnyHop"}, 1.00f},
+                "BunnyHop", "FS_Dirt_Land", "MeleeFistImpact", "BunnyHop", "nifx", {"BunnyHop"}, 1.00f},
             {CharacterId::Seagull, "seagull", "Seagull", "characters/seagull.plb", "",
                 "anims/seagull/lookaround01.jan", "anims/seagull/walk.jan", "anims/seagull/fly.jan", "anims/seagull/peckfish.jan",
                 "", "anims/seagull/confusion_loop.jan", "anims/seagull/lookaround02.jan", "anims/seagull/land.jan",
@@ -1125,41 +1125,41 @@ public:
                 if (!row.slots[s].empty()) return std::string(row.slots[s]);
             }
         }
-        // No dedicated gesture: fall back to the character's verified generic animations
-        const std::string primary = !emote.empty() ? emote : cdef.npc_idle_anim;
-        switch (s) {
-            case 1: return !cdef.npc_jump_anim.empty() ? cdef.npc_jump_anim : primary;     // Cheer
-            case 3: return !cdef.npc_action_anim.empty() ? cdef.npc_action_anim : primary; // Taunt
-            case 5: return !cdef.npc_hurt_anim.empty() ? cdef.npc_hurt_anim : primary;     // Help
-            default: return primary;
-        }
+        // Every slot is filled, and a test keeps it so. A new character still gets a gesture of its own.
+        return !emote.empty() ? emote : cdef.npc_idle_anim;
     }
 
     struct EmoteVoice {
         std::string cue;
-        std::string bank; // Sound bank holding the cue, or "" when it is always loaded
+        std::string bank; // Sound banks holding the cue, separated by |, or "" when it is always loaded
     };
 
-    // Voice line for an Emote Wheel slot (0..7), chosen by what the character says in it.
+    // Line or sound for an Emote Wheel slot (0..7). A line that means something else is worse than
+    // none, so without one that fits, the character makes a sound.
     static EmoteVoice select_emote_voice(const CharacterDefinition& cdef, int slot) {
         const int s = ((slot % 8) + 8) % 8;
+        const auto split = [](std::string_view pick) {
+            const std::size_t at = pick.find('@');
+            return EmoteVoice{std::string(pick.substr(0, at)),
+                              at == std::string_view::npos ? std::string() : std::string(pick.substr(at + 1))};
+        };
+        for (const auto& row : kEmoteSoundRows) {
+            if (row.character == cdef.short_name && !row.slots[s].empty()) {
+                return {std::string(row.slots[s]), std::string(row.bank)};
+            }
+        }
         const std::string first = cdef.sfx_emote.substr(0, cdef.sfx_emote.find('|'));
         // Voice cues are named AAAA000XX, where XX is the speaker
-        const bool spoken = first.size() == 9 && first.find_first_of("0123456789") == 4;
-        if (!spoken) return {first.empty() ? std::string("MenuPopup") : first, ""};
-        const std::string speaker = first.substr(7);
-        for (const auto& row : kEmoteCueRows) {
-            if (row.speaker != speaker) continue;
-            std::string_view pick = row.slots[s];
-            // Dance, GG and Cheer may borrow another happy line. The rest stay neutral, because a
-            // line that means something else is worse than none.
-            if (pick.empty() && (s == 2 || s == 7)) pick = row.slots[1];
-            if (pick.empty() && (s == 1 || s == 2 || s == 7)) pick = row.slots[4];
-            if (pick.empty()) break;
-            const std::size_t at = pick.find('@');
-            return {std::string(pick.substr(0, at)), std::string(pick.substr(at + 1))};
+        if (first.size() == 9 && first.find_first_of("0123456789") == 4) {
+            for (const auto& row : kEmoteCueRows) {
+                if (row.speaker != first.substr(7)) continue;
+                // A happy line also says well done
+                const std::string_view pick = s == 7 && row.slots[s].empty() ? row.slots[1] : row.slots[s];
+                if (!pick.empty()) return split(pick);
+                break;
+            }
         }
-        return {"MenuPopup", ""};
+        return split(kSharedEmoteSounds[s]);
     }
 
     static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {

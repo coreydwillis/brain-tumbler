@@ -1377,6 +1377,7 @@ void GameModeManager::publish_koth_zone(CoopNetworkManager& net, int zone_idx) {
     g.set("kothX", static_cast<double>(pos.x));
     g.set("kothY", static_cast<double>(pos.y));
     g.set("kothZ", static_cast<double>(pos.z));
+    g.set("kothRadius", static_cast<double>(koth_radius_));
     g.set("kothZoneIdx", static_cast<std::int64_t>(koth_zone_index_));
     g.set("kothZoneCount", static_cast<std::int64_t>(n));
 }
@@ -5232,6 +5233,8 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
                                                 : players[inside.front()].display_name);
     g.set("kothContested", contested);
     g.set("kothHolder", holder);
+    // What the ring on the ground shows: free, held, shared by rivals, or held by red or blue
+    g.set("kothRing", static_cast<std::int64_t>(inside.empty() ? 0 : contested ? 2 : teams ? 2 + team_of(net, inside.front()) : 1));
 
     koth_score_accum_ += dt_seconds;
     while (koth_score_accum_ >= 1.0f) {

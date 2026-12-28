@@ -161,9 +161,11 @@ When a character has no fitting animation, `src/mods/character_asset_cache.h` ca
 - `kRetargets` converts another character's animation to this skeleton.
 - `kMerges` completes an animation that covers only part of the body, such as a nod, with the character's idle animation.
 
-Raise the number in the `.brain_tumbler_cache_v19` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
+Raise the number in the `.brain_tumbler_cache_v20` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
 
 ## Sounds and Voice Lines
+
+A cue plays from the `.isb` whose bank is loaded, which can have another name than its `.icb`: `CougarIdle` is in `cafx` for both, but the cue `SquirrelIdle` in `cafx.icb` plays from `cafxmem.isb`.
 
 Cue names in `.icb` files are UTF-16. A spoken line is named like `BBAP008RA`:
 
