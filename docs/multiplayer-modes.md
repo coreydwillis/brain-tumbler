@@ -138,6 +138,10 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - The items are thought bubbles this mode puts on the map, in the same places for everyone. They aren't the ones from Ford's scavenger hunt, so your story save doesn't matter and doesn't change.
 - It's not in the Party Playlist, because it takes a while.
 
+### 15. Web Busters (`web_busters` / `webs`)
+- Everyone has the Cobweb Duster, and the whole round is in first person. Mental cobwebs hang all over the map. Point the duster at one and suck it in for a point. Whoever has the most when time runs out wins, and on a tie the first to get there does.
+- It's played on the 13 maps that come with cobwebs.
+
 ### Starting and Finishing Rounds
 - **Starting:** the host presses `F10` (`⌥0` on macOS) or picks **Start Round** in the `F2` menu. Rounds don't start just because someone joined. To have them start by themselves, set **Start a Round** to a number of players (`/autostart 4`). Once that many are in the game, the round starts 10 seconds later. A round also starts once everyone is ready (`/ready`). On a [dedicated server](dedicated-server.md) and with the Party Playlist on, rounds start by themselves with 2 players.
 - **Losing all your health:** it works the same way in every mode with rounds. Your character dies, turns into a glowing figment, and comes back after about 5 seconds with full health, where you last stood. Until then you can't tag, score or carry anything. It doesn't cost a life. In Battle Royale it puts you out of the round instead. In Boss Rush and Co-op a teammate can revive you. Drowning and falling out of the map still work the game's own way.
