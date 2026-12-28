@@ -165,6 +165,8 @@ Raise the number in the `.brain_tumbler_cache_v20` marker after changing which f
 
 ## Sounds and Voice Lines
 
+A cue plays from the `.isb` whose bank is loaded, which can have another name than its `.icb`: `CougarIdle` is in `cafx` for both, but the cue `SquirrelIdle` in `cafx.icb` plays from `cafxmem.isb`.
+
 Cue names in `.icb` files are UTF-16. A spoken line is named like `BBAP008RA`:
 
 | Part | Meaning |

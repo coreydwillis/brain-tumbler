@@ -2164,7 +2164,7 @@ int main() {
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
         PSY_CHECK(squirrel && CharacterRegistry::select_emote_voice(*squirrel, 3).cue == "SquirrelPissed");
-        PSY_CHECK(CharacterRegistry::select_emote_voice(*squirrel, 3).bank == "cafx");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*squirrel, 3).bank == "cafx|cafxmem");
         const auto milka = CharacterRegistry::find_by_short_name("milka");
         PSY_CHECK(milka && CharacterRegistry::select_emote_voice(*milka, 2).cue == "TambourineTrampoline");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*milka, 2).bank == "mifx");

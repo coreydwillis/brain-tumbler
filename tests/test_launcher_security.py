@@ -837,9 +837,10 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertEqual(len(slots), 8, name)
             used += [(cue, bank) for cue in slots if cue]
         for cue, bank in used:
-            # The sounds in commonfx are played from the banks that are always loaded, or from commonmentalfx
+            # The files that say which sounds exist don't always share a name with the bank they play from
             self.assertIn(cue, banks)
-            self.assertIn("commonfx" if not bank or "|" in bank else bank, banks[cue], cue)
+            files = set(bank.split("|")) if bank and "common" not in bank else {"commonfx"}
+            self.assertTrue(files & banks[cue], f"{cue} isn't in {bank or 'commonfx'}")
 
         # Characters who never speak need a sound of their own for every emote
         spoken = re.compile(r"[A-Z]{4}\d{3}[A-Z]{2}")
