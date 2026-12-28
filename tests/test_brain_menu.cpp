@@ -319,9 +319,14 @@ void test_invite_with_password() {
 }
 
 // The single-player menu reloaded and handed us a panel, not a request to start a session.
+// Reopening Join, Profile or Host later in the same process still works and never rewrites the original doors.
 void test_shared_entries() {
+    Player p(base_config(27950), 0);
+    p.game.run("Global.StringTable.Global.GLZZ001TO = 'New Game'");
+    p.game.run("Global.StringTable.Global.GLZZ002TO = 'Continue'");
+    p.game.run("Global.StringTable.Global.GLZZ003TO = 'Load Game'");
     for (int door = 1; door <= 3; ++door) {
-        Player p(base_config(27950), 0);
+        p.game.run("BrainTumblerMultiplayer = nil");
         p.game.run("BrainTumblerEntry = " + std::to_string(door));
         p.frames(5);
         PSY_CHECK(p.menu.is_open() && p.list.open && !p.list.items.empty());
@@ -331,6 +336,9 @@ void test_shared_entries() {
         p.frames(4);
         PSY_CHECK(!p.menu.is_open() && p.started.empty());
         PSY_CHECK(p.game.get("BrainTumblerMultiplayer") == "0");
+        PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ001TO") == "New Game");
+        PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ002TO") == "Continue");
+        PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ003TO") == "Load Game");
     }
 }
 

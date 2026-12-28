@@ -3190,6 +3190,7 @@ struct ContentView: View {
         fixes = ModernizationFixesData()
         enhancedGraphics = .recommended
         gameplay = GameplayData()
+        standardBrain = false
         controls = ControlSettingsData(
             keyboard_bindings: ControlPresets.modernKeyboard,
             gamepad_bindings: ControlPresets.modernGamepad
@@ -3224,6 +3225,7 @@ struct ContentView: View {
         )
         enhancedGraphics = EnhancedGraphicsData()
         gameplay = GameplayData()
+        standardBrain = false
         controls = ControlSettingsData(
             modern_cam_horiz: false,
             modern_cam_vert: false,
