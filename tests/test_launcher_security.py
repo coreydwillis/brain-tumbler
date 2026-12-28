@@ -669,8 +669,8 @@ class LauncherSecurityTests(unittest.TestCase):
         from brain_tumbler_multiplayer.core import GAMEMODES, GAMEMODE_SUMMARIES
 
         mode_ids = [m[0] for m in GAMEMODES]
-        self.assertEqual(len(mode_ids), 14)
-        for mode in ("capture_brain", "scavenger_hunt"):
+        self.assertEqual(len(mode_ids), 15)
+        for mode in ("capture_brain", "scavenger_hunt", "web_busters"):
             self.assertIn(mode, mode_ids)
             self.assertIn(mode, GAMEMODE_SUMMARIES)
         self.assertIn("battle_royale", mode_ids)
@@ -681,7 +681,7 @@ class LauncherSecurityTests(unittest.TestCase):
         repo = Path(__file__).resolve().parent.parent
 
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
-        for mode in ("capture_brain", "scavenger_hunt"):
+        for mode in ("capture_brain", "scavenger_hunt", "web_busters"):
             self.assertIn(f'id: "{mode}"', swift_core)
 
         win_cs = "\n".join(
@@ -1118,7 +1118,7 @@ class LauncherSecurityTests(unittest.TestCase):
 
         # 3. Strict 3-platform parity for all 14 gamemode IDs and 48 world codes
         linux_modes = {gid for gid, _ in GAMEMODES}
-        self.assertEqual(len(linux_modes), 14)
+        self.assertEqual(len(linux_modes), 15)
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
         linux_levels = {code for _, lvls in START_LEVEL_CATEGORIES for code, _ in lvls}
         self.assertEqual(len(linux_levels), 48)

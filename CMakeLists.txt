@@ -116,6 +116,7 @@ add_library(brain_tumbler_core STATIC
     src/core/version.cpp
     src/mods/gamemode_manager.cpp
     src/mods/gamemode_scavenger_hunt.cpp
+    src/mods/gamemode_web_busters.cpp
     src/mods/gamemode_team_modes.cpp
     src/mods/lua_mod_host.cpp
     src/net/discord_presence.cpp
@@ -372,6 +373,15 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
             target_compile_options(${test_target} PRIVATE /UNDEBUG)
         else()
             target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endif()
+    endforeach()
+
+    # No test writes into the saves of whoever runs it
+    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+        get_target_property(type ${target} TYPE)
+        if (target MATCHES "^test_" AND type STREQUAL "EXECUTABLE")
+            target_sources(${target} PRIVATE tests/own_saves.cpp)
         endif()
     endforeach()
 endif()

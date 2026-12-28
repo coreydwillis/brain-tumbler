@@ -12,7 +12,7 @@ Start here if you just want to play.
 - [Cut Content](cut-content.md): play leftover levels from your own PS2 disc.
 - [Museum](museum.md): walk around a room in the game that shows how it changed between versions.
 - [Launcher Options and Where They Live in the Game](launcher-to-game.md): where each setting from the old launcher window went.
-- [Game Modes & Characters](multiplayer-modes.md): all 14 modes, all 100 characters, and every chat command.
+- [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 100 characters, and every chat command.
 - [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
 - [Discord Invites](discord.md): Join and Invite to Join from Discord. See what friends see and how to turn it off.
 - [Troubleshooting](troubleshooting.md): fixes for common problems and how to report a bug.

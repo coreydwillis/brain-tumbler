@@ -344,8 +344,15 @@ static bool hide_stick_event(const std::uint8_t* event) {   // SDL_JOYBUTTONDOWN
 // What the game's controllers hold now. Buttons 0 to 3 are A, B, X and Y, as in the game's own list.
 static std::uint32_t read_linux_pads() {
     std::uint32_t out = 0;
+    std::size_t index = 0;
     for (const auto& pad : linux_pads()) {
-        if (!pad.joystick) continue;
+        const std::size_t at = index++;
+        if (!pad.joystick) {
+            pad_input().set_look(at, 0, 0, false);
+            continue;
+        }
+        pad_input().set_look(at, real_joy_axis(pad.joystick, kLinuxLookX), real_joy_axis(pad.joystick, kLinuxLookY),
+                             real_joy_axis(pad.joystick, kLinuxLookTrigger) > 4000);
         out |= pad_stick(real_joy_axis(pad.joystick, 0), real_joy_axis(pad.joystick, 1)) | pad_hat(real_joy_hat(pad.joystick, 0));
         static constexpr std::uint32_t kFace[] = {kPadA, kPadB, kPadX, kPadY};
         for (int i = 0; i < 4; ++i) {
@@ -1304,7 +1311,8 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         }
     }
     psycoop::overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
-    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || native_menu_open);
+    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || native_menu_open,
+                                   s.brain_menu.first_person());
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;
@@ -1360,7 +1368,8 @@ extern "C" int SDL_PollEvent(void* event) {
     if (!psycoop_in_game()) return found;
     while (found && event &&
            (psycoop::filter_sdl12_event(psycoop::overlay_mouse(), static_cast<const std::uint8_t*>(event)) ||
-            psycoop::filter_sdl12_pad_event(psycoop::overlay_mouse().capturing(), static_cast<const std::uint8_t*>(event)) ||
+            psycoop::filter_sdl12_pad_event(psycoop::overlay_mouse().capturing(), static_cast<const std::uint8_t*>(event),
+                                            psycoop::overlay_mouse().looking()) ||
             psycoop::hide_stick_event(static_cast<const std::uint8_t*>(event)))) {
         found = real_poll(event);
     }
@@ -1374,10 +1383,12 @@ extern "C" std::uint8_t SDL_GetRelativeMouseState(int* x, int* y) {
     int dy = 0;
     const std::uint8_t buttons = real_relative ? real_relative(&dx, &dy) : 0;
     const bool hide = psycoop_in_game() && psycoop::overlay_mouse().capturing();
-    if (hide) psycoop::overlay_mouse().move(dx, dy);
-    if (x) *x = hide ? 0 : dx;
-    if (y) *y = hide ? 0 : dy;
-    return hide ? 0 : buttons;
+    const bool look = psycoop_in_game() && psycoop::overlay_mouse().looking();
+    if (look) psycoop::overlay_mouse().note_relative();
+    if (hide || look) psycoop::overlay_mouse().move(dx, dy);
+    if (x) *x = hide || look ? 0 : dx;
+    if (y) *y = hide || look ? 0 : dy;
+    return hide ? 0 : look ? static_cast<std::uint8_t>(buttons & ~1u) : buttons;
 }
 
 // Controllers: remember the ones the game opens, and hide new presses from it while a panel is open.
@@ -1415,6 +1426,7 @@ extern "C" std::int16_t SDL_JoystickGetAxis(void* joystick, int axis) {
     const std::int16_t value = psycoop::real_joy_axis(joystick, axis);
     auto* pad = psycoop::find_linux_pad(joystick);
     if (!pad || axis < 0) return value;
+    if (psycoop::overlay_mouse().looking() && psycoop::linux_look_axis(axis)) return psycoop::linux_axis_at_rest(axis);
     return pad->axes.apply(psycoop::overlay_mouse().capturing(), static_cast<std::size_t>(axis), value);
 }
 

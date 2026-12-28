@@ -59,14 +59,17 @@ struct StickPresses {
 };
 
 // One SDL 2 event. Returns whether to hide it. Letting go always gets through.
-inline bool filter_sdl2_pad_event(bool hide, const std::uint8_t* event, StickPresses& sticks) {
+inline bool sdl2_look_axis(int axis) { return axis == 2 || axis == 3 || axis == 5; }   // the right stick and trigger
+
+inline bool filter_sdl2_pad_event(bool hide, const std::uint8_t* event, StickPresses& sticks, bool look = false) {
     std::uint32_t type = 0;
     std::memcpy(&type, event, sizeof(type));
     // After the type come a time and the controller, 4 bytes each, then the axis, hat or button
     if (sticks.completes(type, event) && pad_input().listening()) return true;
-    if (!hide) return false;
     std::int16_t value = 0;
     std::memcpy(&value, event + 16, sizeof(value));
+    if (look && type == 0x650 && sdl2_look_axis(event[12])) return !PadAxisFilter::at_rest(0, value);
+    if (!hide) return false;
     switch (type) {
     case 0x600: return !PadAxisFilter::at_rest(event[12], value); // SDL_JOYAXISMOTION
     case 0x602: return event[13] != 0;                            // SDL_JOYHATMOTION
@@ -112,6 +115,9 @@ public:
         return count;
     }
 
+    // Says whether first person has the right stick and trigger to itself
+    void set_looking(bool (*looking)()) { looking_ = looking; }
+
     // What the controller really holds, for the panels. Null for a function that wasn't replaced.
     const Sdl2PadFunctions& real() const { return real_; }
 
@@ -140,12 +146,13 @@ private:
         return p;
     }
     static bool hiding() { return get().hiding_ && get().hiding_(); }
+    static bool looking() { return get().looking_ && get().looking_(); }
 
     static int poll_event(void* event) {
         auto& self = get();
         int found = self.real_.poll_event(event);
         while (found && event &&
-               filter_sdl2_pad_event(hiding(), static_cast<const std::uint8_t*>(event), self.sticks_)) {
+               filter_sdl2_pad_event(hiding(), static_cast<const std::uint8_t*>(event), self.sticks_, looking())) {
             found = self.real_.poll_event(event);
         }
         return found;
@@ -160,7 +167,7 @@ private:
     }
     static std::int16_t controller_axis(void* device, int axis) {
         const std::int16_t value = get().real_.controller_axis(device, axis);
-        return hiding() ? std::int16_t{0} : value; // sticks and triggers all rest at 0
+        return hiding() || (looking() && sdl2_look_axis(axis)) ? std::int16_t{0} : value; // sticks and triggers all rest at 0
     }
     static std::uint8_t joystick_button(void* device, int button) {
         auto& self = get();
@@ -183,6 +190,7 @@ private:
 
     Sdl2PadFunctions real_;
     bool (*hiding_)() = nullptr;
+    bool (*looking_)() = nullptr;
     StickPresses sticks_;
     std::array<Pad, 8> pads_{};
     std::size_t next_ = 0;

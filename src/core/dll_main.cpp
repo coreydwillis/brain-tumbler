@@ -1308,6 +1308,7 @@ void tick_win32_game_frame() {
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::chrono::duration<float>(now - s.last_frame).count();
     if (dt < 0.004f) {
+        frame_first_person(s.net, s.adapter, s.gamemode, s.overlay.locks_controls() || is_win_game_menu_open(), s.brain_menu.first_person());
         return;
     }
     // Shorter than dt if the worker filled in. A round's clock stands still while the host's game draws nothing.
@@ -1447,7 +1448,8 @@ void tick_win32_game_frame() {
         }
     }
     overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls(),
+                          s.brain_menu.first_person(), game_menu);
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;

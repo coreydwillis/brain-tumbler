@@ -17,9 +17,9 @@ name = Raz
 ; Starting playable character (all 100 supported: raz, lili, dogen, sasha, milla, ford, oleander, boyd, bobby, censor, loboto, etc.)
 character = raz
 
-; Default gamemode (host only, all 14 supported): freeroam | coop | hide_and_seek | figment_hunt |
+; Default gamemode (host only, all 15 supported): freeroam | coop | hide_and_seek | figment_hunt |
 ;   king_of_the_mind | mental_race | boss_rush | keep_away | floor_is_lava | freeze_tag |
-;   hot_potato | battle_royale | capture_brain | scavenger_hunt
+;   hot_potato | battle_royale | capture_brain | scavenger_hunt | web_busters
 gamemode = freeroam
 
 ; A setting of one mode, as /modeset has it, with modeset_ in front (host only). docs/multiplayer-modes.md lists them
@@ -35,6 +35,12 @@ skip_intro = true
 keep_cutscenes = true
 ; Show your chosen character in live scenes that use the player. false shows Raz.
 cutscene_character = true
+
+; First-person view (Web Busters): mouse and controller speed in percent, field of view in degrees, and whether up is down
+; look_mouse_speed = 100
+; look_pad_speed = 100
+; look_fov = 104
+; look_invert = false
 
 ; Starting level when skip_intro = true (CAMA = Whispering Rock Campground, CASA = Sasha's Lab, CAGP = GPC & Wilderness, MMI1 = Milkman, BVES = Black Velvetopia)
 start_level = CAMA
