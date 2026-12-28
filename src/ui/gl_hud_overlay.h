@@ -328,11 +328,23 @@ public:
 
         float status_right_edge = x0;
         float status_bottom_edge = y0;
-        const std::string fps_text = fps > 0 ? Framerate::text(fps) : std::string();
-        const float fps_w = fps > 0 ? static_cast<float>(fps_text.size()) * char_w + pad * 2.0f : 0.0f;
+        float status_x = x0;
+        // First, so a wide mode panel can cover the end of the status but not this. It has room for 3 digits, so the
+        // status stays where it is.
+        if (fps > 0) {
+            const std::string fps_text = Framerate::text(fps);
+            const float fps_w = static_cast<float>(std::max<std::size_t>(fps_text.size(), 7)) * char_w + pad * 2.0f;
+            const float fps_h = line_h + pad * 1.6f;
+            draw_panel(x0, y0, fps_w, fps_h, 0.72f, 0.80f, 0.90f, 0.92f);
+            draw_string_shadow(x0 + pad + 2.0f, y0 + pad * 0.8f, px, fps_text, 0.95f, 0.97f, 1.0f, 1.0f);
+            status_right_edge = x0 + fps_w;
+            status_bottom_edge = y0 + fps_h;
+            feed_y = status_bottom_edge + 6.0f;
+            status_x = status_right_edge + 6.0f;
+        }
         if (!status.empty()) {
             const float dot_space = px * 4.5f;
-            const float status_max_w = left_max_w - (fps > 0 ? fps_w + 6.0f : 0.0f);
+            const float status_max_w = left_max_w - (status_x - x0);
             const std::string fitted_status = fit_text(status, status_max_w - pad * 2.0f - dot_space, char_w);
             const float sbox_w = static_cast<float>(fitted_status.size()) * char_w + pad * 2.0f + dot_space;
             const float sbox_h = line_h + pad * 1.6f;
@@ -345,25 +357,16 @@ public:
                 dr = 0.60f; dg = 0.68f; db = 0.78f;
             }
 
-            draw_panel(x0, y0, sbox_w, sbox_h, dr, dg, db, 0.92f);
+            draw_panel(status_x, y0, sbox_w, sbox_h, dr, dg, db, 0.92f);
             const float dot_r = std::max(3.0f, px * 1.35f);
-            const float dot_cx = x0 + pad + dot_r;
+            const float dot_cx = status_x + pad + dot_r;
             const float dot_cy = y0 + sbox_h * 0.5f;
             draw_filled_circle(dot_cx, dot_cy, dot_r * 1.45f, dr, dg, db, 0.25f * pulse, 14);
             draw_filled_circle(dot_cx, dot_cy, dot_r, dr, dg, db, 0.98f, 14);
-            draw_string_shadow(x0 + pad + dot_space, y0 + pad * 0.8f, px, fitted_status, dr, dg, db, 1.0f);
-            status_right_edge = x0 + sbox_w;
+            draw_string_shadow(status_x + pad + dot_space, y0 + pad * 0.8f, px, fitted_status, dr, dg, db, 1.0f);
+            status_right_edge = status_x + sbox_w;
             status_bottom_edge = y0 + sbox_h;
             feed_y = y0 + sbox_h + 6.0f;
-        }
-        if (fps > 0) {
-            const float fps_x = status.empty() ? x0 : status_right_edge + 6.0f;
-            const float fps_h = line_h + pad * 1.6f;
-            draw_panel(fps_x, y0, fps_w, fps_h, 0.72f, 0.80f, 0.90f, 0.92f);
-            draw_string_shadow(fps_x + pad + 2.0f, y0 + pad * 0.8f, px, fps_text, 0.95f, 0.97f, 1.0f, 1.0f);
-            status_right_edge = fps_x + fps_w;
-            status_bottom_edge = y0 + fps_h;
-            feed_y = status_bottom_edge + 6.0f;
         }
 
         // The size of the chat box, which the radar moves up for while it's open

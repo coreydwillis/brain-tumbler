@@ -1,6 +1,6 @@
 #pragma once
 
-// The Show Framerate setting in multiplayer. Both overlays show it next to the status at the top left, and
+// The Show Framerate setting in multiplayer. Both overlays show it in front of the status at the top left, and
 // count with the same code as single player (psyframerate.h), so the number is the same in both.
 
 #include "../../brain-tumbler/native/shared/psyframerate.h"
