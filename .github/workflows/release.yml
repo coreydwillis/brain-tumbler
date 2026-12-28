@@ -93,7 +93,7 @@ jobs:
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
 
       - name: Check where the release key went
-        run: python3 scripts/mark_official.py --done --in build-linux32/libbraintumbler.so --not-in build-linux32/brain_tumbler_relay
+        run: python3 scripts/mark_official.py --done --in build-linux32/libbraintumbler.so $(ls build-recomp/libbraintumbler_recomp.so 2>/dev/null) --not-in build-linux32/brain_tumbler_relay
 
       - uses: actions/upload-artifact@v7
         with:
@@ -154,7 +154,7 @@ jobs:
           mv brain-tumbler/platforms/macos/out/*.dmg .
 
       - name: Check where the release key went
-        run: python3 scripts/mark_official.py --done --in build-macos/libbraintumbler.dylib --not-in build-macos/brain_tumbler_relay
+        run: python3 scripts/mark_official.py --done --in build-macos/libbraintumbler.dylib $(ls build-recomp/libbraintumbler_recomp.dylib 2>/dev/null) --not-in build-macos/brain_tumbler_relay
 
       - name: Package macOS CLI archive (optional)
         run: |
