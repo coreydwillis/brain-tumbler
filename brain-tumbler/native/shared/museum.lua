@@ -669,7 +669,11 @@ function PsyMuseumTick()
   if not doors and not PsyLauncherOn("cut_level_museum") then
     return
   end
-  if not PsyLauncherSavesBlocked or not Global.levelScript then
+  if not PsyLauncherSavesBlocked then
+    PsyLauncherSayBlocked()
+    return 1
+  end
+  if not Global.levelScript then
     return 1
   end
   local level = strupper(GetCurrentLevelName() or "")

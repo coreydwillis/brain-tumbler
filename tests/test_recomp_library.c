@@ -78,7 +78,13 @@ static double call_number(uint32_t address, int count, const uint32_t *arguments
 static uint32_t allocate(uint32_t size) { (void)size; return 0x10000; }
 static void release(uint32_t address) { (void)address; }
 static void picture_size(int *width, int *height) { *width = 1280; *height = 960; }
-static void draw(const RecompCorner *c, uint32_t count) { (void)c; pictures++; corners += count; }
+static RecompCorner first_corner, last_corner;
+static void draw(const RecompCorner *c, uint32_t count) {
+    first_corner = c[0];
+    last_corner = c[count - 1];
+    pictures++;
+    corners += count;
+}
 static int focused(void) { return 1; }
 static void keys(uint8_t down[256]) { memset(down, 0, 256); }
 
@@ -111,6 +117,15 @@ static int single_player(const RecompPlugin *plugin) {
     } else {
         CHECK(!pictures && !plugin->keyboard && !plugin->hides_file, "nothing of multiplayer's is there");
     }
+    /* The framerate, once there's an average to show, and only over the game's own pictures */
+    for (int i = 0; i < 60; i++) {
+        plugin->frame(i % 5 != 0);
+        usleep(16000);
+    }
+    CHECK(pictures > 5 && pictures < 48 && corners % 6 == 0, "the framerate is drawn when it's known");
+    CHECK(first_corner.x > 0 && first_corner.x < 40 && first_corner.y > 0 && first_corner.y < 40 && first_corner.alpha == 184,
+          "its box is in the top left corner");
+    CHECK(last_corner.red == 255 && last_corner.x < 320 && last_corner.y < 80, "its letters are inside the box");
     /* This stand-in has no script engine, so a leftover level can't start, and saving has to stay on */
     CHECK(plugin->can_save(1), "saving stays on when a leftover level can't start");
     CHECK(!plugin->keeps_file("C:\\Psychonauts\\Profiles\\Profile 1\\SavedGame3"), "and saves can change");

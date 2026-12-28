@@ -41,7 +41,29 @@ std::optional<unsigned> number(std::string_view s) {
     return value;
 }
 
-std::optional<OnlineLobby> parse_lobby(const std::array<std::string_view, 14>& fields) {
+using Fields = std::array<std::string_view, 14>;
+
+// The fields point into the datagram. Any after the last one are left out.
+Fields split(const ReceivedDatagram& d, std::size_t& count) {
+    std::string_view line(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
+    Fields fields{};
+    count = 0;
+    for (auto& field : fields) {
+        const auto delimiter = line.find('|');
+        field = line.substr(0, delimiter);
+        ++count;
+        if (delimiter == line.npos) break;
+        line.remove_prefix(delimiter + 1);
+    }
+    return fields;
+}
+
+unsigned ms_since(std::chrono::steady_clock::time_point asked) {
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - asked);
+    return std::max(1u, static_cast<unsigned>(took.count()));
+}
+
+std::optional<OnlineLobby> parse_lobby(const Fields& fields) {
     const auto code = fields[2];
     if (code.size() < 2 || code.size() > 32 || decimal(code) ||
         code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != code.npos) {
@@ -96,20 +118,11 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
             continue;
         }
         if (!(d.from == directory) || d.payload.size() > 1024) continue;
-        std::string_view line(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
-        std::array<std::string_view, 14> fields{};
         std::size_t count = 0;
-        for (auto& field : fields) {
-            const auto delimiter = line.find('|');
-            field = line.substr(0, delimiter);
-            ++count;
-            if (delimiter == line.npos) break;
-            line.remove_prefix(delimiter + 1);
-        }
+        const Fields fields = split(d, count);
         if (fields[0] != "PSYRELAY1") continue;
         if (result.ping_ms == 0) {
-            const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - asked);
-            result.ping_ms = std::max(1u, static_cast<unsigned>(took.count()));
+            result.ping_ms = ms_since(asked);
         }
         if (fields[1] == "LIST_CHALLENGE" && count == 3 && !answered && valid_challenge(fields[2])) {
             if (!send(kRequest + "|" + std::string(fields[2]))) return {};
@@ -137,6 +150,54 @@ OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port
         result.rooms.push_back(std::move(room));
     }
     return result;
+}
+
+OnlineRoom query_online_room(const std::string& host, std::uint16_t port, const std::string& code) {
+    const Endpoint directory{UdpTransport::resolve_ipv4(host), port};
+    UdpTransport udp;
+    if (directory.ip.empty() || !udp.bind(0)) return {};
+
+    std::string message = "PSYRELAY1|LOOKUP3|" + std::string(kGameId) + "|" + code;
+    const std::string first = message;
+    std::optional<std::chrono::steady_clock::time_point> sent;
+    unsigned ping_ms = 0;
+    const auto deadline = std::chrono::steady_clock::now() + 1000ms;
+    ReceivedDatagram d;
+    while (std::chrono::steady_clock::now() < deadline) {
+        // Sent again in case it was lost. The server counts a repeated code once.
+        if (!sent || std::chrono::steady_clock::now() - *sent >= 300ms) {
+            if (!udp.send_to(directory, std::vector<std::uint8_t>(message.begin(), message.end()))) return {};
+            sent = std::chrono::steady_clock::now();
+        }
+        if (!udp.poll_receive(d)) {
+            std::this_thread::sleep_for(5ms);
+            continue;
+        }
+        if (!(d.from == directory) || d.payload.size() > 1024) continue;
+        std::size_t count = 0;
+        const Fields fields = split(d, count);
+        if (fields[0] != "PSYRELAY1") continue;
+        if (fields[1] == "LIST_CHALLENGE" && count == 3 && message == first && valid_challenge(fields[2])) {
+            ping_ms = ms_since(*sent);
+            message += "|" + std::string(fields[2]);
+            sent.reset(); // answer at once
+        } else if (fields[1] == "NOTFOUND" && fields[2] == code) {
+            return {RoomAnswer::NotFound, {}};
+        } else if (fields[1] == "RATE_LIMIT") {
+            return {RoomAnswer::TooMany, {}};
+        } else if (fields[1] == "UNSUPPORTED_GAME") {
+            return {};
+        } else if (fields[1] == "ROOM" && count >= 12 && fields[2] == code) {
+            if (fields[3] != kGameId) return {RoomAnswer::OtherGame, {}};
+            // The same fields as a room in the list, in another order
+            auto lobby = parse_lobby({fields[0], fields[1], fields[2], {}, {}, fields[5], fields[6], fields[8], fields[9],
+                                      fields[10], fields[7], fields[11], fields[4], fields[12]});
+            if (!lobby) return {};
+            if (lobby->ping_ms > 0) lobby->ping_ms += ping_ms;
+            return {RoomAnswer::Found, std::move(*lobby)};
+        }
+    }
+    return {};
 }
 
 } // namespace psycoop

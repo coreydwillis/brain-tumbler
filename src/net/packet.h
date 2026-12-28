@@ -21,6 +21,7 @@ enum class PacketType : std::uint8_t {
     Purse               = 0x24, // Arrowheads, cards, cores and cobwebs: what a player found and spent, or what's left
     WorldEvent          = 0x22, // Replicated world event (Global:save, goals, doors/switches/kills)
     NpcStateBatch       = 0x23, // Area-host 10 Hz batch of live NPC & enemy positions/yaws/anims
+    CollectedList       = 0x25, // Host -> Client, on joining: what the group has collected in one level
     SyncTableDelta      = 0x30, // gGlobalSyncTable / gPlayerSyncTable delta
     ChatMessage         = 0x40, // Lobby chat / command
     WarpCommand         = 0x41, // Host-initiated arena warp (e.g., Hide & Seek start)

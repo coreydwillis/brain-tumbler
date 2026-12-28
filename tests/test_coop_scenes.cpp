@@ -595,6 +595,14 @@ void test_host_going_ahead() {
     host.game.level = "CAJA", host.game.next_level.clear();
     run({&host, &guest}, 60);
     REQUIRE(host.net.session().network_players()[0].level_code == "CAJA_NIGHT" && guest.game.log.empty());
+
+    // The game's own script goes from a night level to the same one by day, and the guest follows
+    host.game.next_level = "CAJA";
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAJA_NIGHT" && guest.game.level == "CAJA_NIGHT");
+    host.game.next_level.clear();
+    run({&host, &guest}, 100);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAJA" && guest.game.level == "CAJA");
 }
 
 void test_independent_travel() {
@@ -873,7 +881,7 @@ void run_combat(const std::string& body) {
             __psycoop_level, __psycoop_puppets, __psycoop_puppet_names = "CAKC", {[1] = guest}, {}
             __psycoop_puppet_last_x, __psycoop_puppet_last_y, __psycoop_puppet_last_z = {[1] = guest.x}, {[1] = 0}, {[1] = guest.z}
         )"), tweaks, std::string(kSharedLuaHelperChunk4), pack.substr(animals, end - animals), pack.substr(calm),
-        std::string(kSharedLuaHelperChunk4b), std::string("__psycoop_set_area_host(1)"), body}) {
+        std::string(kSharedLuaHelperChunkRevive), std::string(kSharedLuaHelperChunk4b), std::string("__psycoop_set_area_host(1)"), body}) {
         if (luaL_dostring(L, code.c_str()) != LUA_OK) {
             std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
             std::exit(1);

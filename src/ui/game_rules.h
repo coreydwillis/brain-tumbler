@@ -51,6 +51,7 @@ inline CoopConfig rules_in_use(const CoopNetworkManager& net, const GameModeMana
     cfg.unlock_all_items = net.unlock_all_items();
     cfg.free_roam_override = net.free_roam_override();
     cfg.coop_revive = net.coop_revive();
+    cfg.revive_sec = net.revive_sec();
     cfg.shared_healing = net.shared_healing();
     cfg.friendly_fire = net.friendly_fire();
     cfg.player_collision = net.player_collision();
@@ -147,7 +148,9 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
     const std::string time = play_time(cfg.round_time_sec);
     const std::string goal = "First to " + std::to_string(cfg.score_goal) + " points wins, or the most after " + time + ".";
     const char* teams = "Red plays against blue. A team's points count together.";
-    const char* revive = "If you go down, wait for a teammate to pick you up.";
+    const std::string revive = cfg.revive_sec <= 0 ? std::string("If you go down, a teammate who walks up to you revives you.")
+        : "If you go down, a teammate has to stay close for " + std::to_string(cfg.revive_sec) +
+          (cfg.revive_sec == 1 ? " second." : " seconds.");
     std::vector<std::string> out;
 
     if (mode == "coop") {

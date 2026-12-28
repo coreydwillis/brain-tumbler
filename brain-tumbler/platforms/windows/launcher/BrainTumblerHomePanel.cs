@@ -78,7 +78,7 @@ namespace BrainTumbler
             btnSingle = new HeroCardButton(
                 "Single Player",
                 "Play the original story with your graphics, controls, and fixes",
-                "Native Windows",
+                "Original Windows Version",
                 GoldTop, GoldBottom, GoldInk, false)
             {
                 AccessibleName = "Single Player - Play the original story",

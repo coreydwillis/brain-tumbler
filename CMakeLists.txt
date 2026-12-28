@@ -296,9 +296,17 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_overlay_mouse PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
+    add_executable(test_framerate tests/test_framerate.cpp)
+    target_link_libraries(test_framerate PRIVATE brain_tumbler_core)
+    add_test(NAME test_framerate COMMAND test_framerate)
+
     add_executable(test_coop_scenes tests/test_coop_scenes.cpp)
     target_link_libraries(test_coop_scenes PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_coop_scenes COMMAND test_coop_scenes)
+
+    add_executable(test_coop_revive tests/test_coop_revive.cpp)
+    target_link_libraries(test_coop_revive PRIVATE brain_tumbler_core brain_tumbler_lua54)
+    add_test(NAME test_coop_revive COMMAND test_coop_revive)
 
     add_executable(test_character_fit tests/test_character_fit.cpp)
     target_link_libraries(test_character_fit PRIVATE brain_tumbler_core brain_tumbler_lua54)
@@ -332,6 +340,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     # Keep them active on test targets only, without leaking into production targets.
     set(BRAIN_TUMBLER_TEST_TARGETS
         test_log_names
+        test_coop_revive
         test_sync_table
         test_net_protocol
         test_loopback_session
@@ -350,6 +359,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_overlay_mouse
         test_character_fit
         test_remote_effects
+        test_framerate
         test_coop_scenes
     )
     foreach(test_target IN LISTS BRAIN_TUMBLER_TEST_TARGETS)

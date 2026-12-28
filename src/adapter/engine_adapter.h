@@ -196,6 +196,9 @@ public:
                              ? "if __psycoop_set_coop_revive then __psycoop_set_coop_revive(1) end"
                              : "if __psycoop_set_coop_revive then __psycoop_set_coop_revive(0) end");
     }
+    virtual void set_revive_sec(int seconds) {
+        execute_game_lua("if __psycoop_set_revive_sec then __psycoop_set_revive_sec(" + std::to_string(seconds) + ") end");
+    }
     virtual void set_shared_healing(bool enabled) {
         execute_game_lua(enabled
                              ? "if __psycoop_set_shared_healing then __psycoop_set_shared_healing(1) end"

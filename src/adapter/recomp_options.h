@@ -1,6 +1,6 @@
 #pragma once
 
-// The launcher's options in Recomp: the picture, the camera, gameplay options, fixes and leftover levels. The Windows
+// The launcher's options in Recomp: the picture, the framerate, the camera, gameplay options, fixes and leftover levels. The Windows
 // game gets the same ones from its graphics library (native/windows/d3d9_proxy.cpp), and both use the code in
 // native/shared. Recomp itself does what only needs its drawing, such as anti-aliasing.
 

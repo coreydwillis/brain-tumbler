@@ -75,6 +75,17 @@ static int psytweaks_in_multiplayer(void) {
 #endif
 }
 
+/* True while multiplayer's library waits, so single player is on. */
+static int psytweaks_multiplayer_asleep(void) {
+#ifdef _WIN32
+    char value[8];
+    return GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", value, sizeof(value)) == 6 && strcmp(value, "asleep") == 0;
+#else
+    const char *value = getenv("BRAIN_TUMBLER_MULTIPLAYER");
+    return value && strcmp(value, "asleep") == 0;
+#endif
+}
+
 static int psytweaks_enabled(void) {
     return g_psy_tweaks[0] != '\0';
 }
