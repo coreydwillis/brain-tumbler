@@ -420,7 +420,7 @@ static const char DOOR_CHECK[] =
     "expect(labels == 12 and PsyLauncherSavesBlocked, 'it can be visited again')\n"
     "Global.saved = {Global = {}} level = 'CALI' inShop.Ford = {Name = 'Ford', killSelf = gone} tick()\n"
     "expect(not PsyLauncherSavesBlocked and inShop.Ford, 'a story loaded from the journal saves, and keeps its lodge')\n"
-    "function openfile() return 1 end function closefile() end Global.saved.Global.PsyLauncherVisit = 1\n"
+    "function openfile(name) if name == 'WorkResource/MacLevelPackFiles/ACTIONLAND.ppf' then return 1 end end function closefile() end Global.saved.Global.PsyLauncherVisit = 1\n"
     "arrive('ACTI') expect(stands.PsyMuseumReturn and PsyLauncherSavesBlocked, 'ActionLand is part of it')\n"
     "arrive('NILA') expect(PsyLauncherSavesBlocked and not PsyMuseumEntering, 'and so are the levels of the secrets')\n"
     "arrive('CAMA') expect(PsyLauncherSavesBlocked and PsyMuseumEntering, 'any other level leads back to the museum')\n";

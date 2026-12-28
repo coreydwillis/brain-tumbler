@@ -573,10 +573,13 @@ end
 
 -- True once the player has converted the PS2 levels.
 function PsyMuseumHasActionLand()
-  local file = openfile and openfile("WorkResource/PCLevelPackFiles/ACTIONLAND.ppf", "rb")
-  if file then
-    closefile(file)
-    return 1
+  -- The folders that native/levels/cut-levels.cpp puts them in
+  for i, folder in {"PCLevelPackFiles", "MacLevelPackFiles", "LevelPackFiles"} do
+    local file = openfile and openfile("WorkResource/" .. folder .. "/ACTIONLAND.ppf", "rb")
+    if file then
+      closefile(file)
+      return 1
+    end
   end
 end
 
