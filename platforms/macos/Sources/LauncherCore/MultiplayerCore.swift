@@ -1361,10 +1361,6 @@ public enum GameLauncher {
             if plSettings.macosDisableSteamOverlay {
                 env["SteamNoOverlayUIDrawing"] = "1"
             }
-            if !plSettings.sdlControllerConfig.isEmpty {
-                env["SDL_GAMECONTROLLERCONFIG"] = [env["SDL_GAMECONTROLLERCONFIG"] ?? "", plSettings.sdlControllerConfig]
-                    .filter { !$0.isEmpty }.joined(separator: "\n")
-            }
         }
         // "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
         env["BRAIN_TUMBLER_MODE"] = ["host", "client", "menu"].contains(config.mode) ? config.mode : "standby"
@@ -1477,7 +1473,9 @@ public enum GameLauncher {
         var env = multiplayerEnvironment(config, plSettings)
         env.merge(plSettings.graphicsEnv) { _, new in new }
         env.merge(RecompEngine.displayEnvironment((try? String(contentsOf: copy, encoding: .utf8)) ?? "")) { _, new in new }
+        env["PSY_CTRL_SWAP_ABXY"] = plSettings.swapsFaceButtons ? "1" : "0"
         env["RECOMP_PLUGIN"] = libraryURL.path
+        env["BRAIN_TUMBLER_MULTIPLAYER"] = "1"
 
         let gameLog = openGameLog(config)
         defer { try? gameLog?.close() }
@@ -1557,6 +1555,10 @@ public enum GameLauncher {
         }
 
         var env = multiplayerEnvironment(config, plSettings)
+        if !plSettings.sdlControllerConfig.isEmpty {
+            env["SDL_GAMECONTROLLERCONFIG"] = [env["SDL_GAMECONTROLLERCONFIG"] ?? "", plSettings.sdlControllerConfig]
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+        }
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
@@ -1775,6 +1777,8 @@ public struct BrainTumblerSettings: Sendable {
     public let graphicsDylibPath: String?
     /// SDL button mappings for controllers, with the launcher's A/B and X/Y swap
     public let sdlControllerConfig: String
+    /// The same swap for Recomp, which knows the controllers itself
+    public var swapsFaceButtons = false
 }
 
 public enum BrainTumblerBridge {
@@ -1811,7 +1815,8 @@ public enum BrainTumblerBridge {
             macosDisableSteamOverlay: (fixes["macos_disable_steam_overlay"] as? Bool) ?? true,
             graphicsEnv: gfxEnv,
             graphicsDylibPath: gfxDylib,
-            sdlControllerConfig: json["sdl_controller_config"] as? String ?? ""
+            sdlControllerConfig: json["sdl_controller_config"] as? String ?? "",
+            swapsFaceButtons: ((json["controls"] as? [String: Any])?["controller_swap_abxy"] as? Bool) ?? false
         )
     }
 
@@ -1859,7 +1864,6 @@ public enum BrainTumblerBridge {
         let trilinear = (raw["trilinear_filtering"] as? Bool) ?? false
         let noBloom = (raw["disable_bloom"] as? Bool) ?? false
         let noMotionBlur = (raw["disable_motion_blur"] as? Bool) ?? false
-        let noVolFog = (raw["disable_volume_fog"] as? Bool) ?? false
         let noDistort = (raw["disable_screen_distortion"] as? Bool) ?? false
 
         let isDefault = (
@@ -1867,7 +1871,7 @@ public enum BrainTumblerBridge {
             af == 0 && msaa == 0 && abs(mipBias) < 0.001 && fov == 0 &&
             abs(hudScale - 1.0) < 0.001 && !hudAspect && blurQ == 1 &&
             shadowRes == 1 && abs(shadowDist - 1.0) < 0.001 && !a2c &&
-            !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort
+            !trilinear && !noBloom && !noMotionBlur && !noDistort
         )
         if isDefault { return [:] }
         return [
@@ -1887,7 +1891,6 @@ public enum BrainTumblerBridge {
             "PSY_GFX_TRILINEAR": trilinear ? "1" : "0",
             "PSY_GFX_NO_BLOOM": noBloom ? "1" : "0",
             "PSY_GFX_NO_MOTION_BLUR": noMotionBlur ? "1" : "0",
-            "PSY_GFX_NO_VOLUME_FOG": noVolFog ? "1" : "0",
             "PSY_GFX_NO_DISTORTION": noDistort ? "1" : "0",
         ]
     }

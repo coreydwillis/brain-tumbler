@@ -42,6 +42,8 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 
 - The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
 - The game's code can't be patched, because it's compiled. Where the other files do that, Recomp asks: `choose` keeps the world running behind the pause menu, and `can_save` and `keeps_file` protect the player's saves.
+- `src/adapter/recomp_options.cpp` has single player's graphics options, gameplay options and fixes, and the leftover levels. It uses `psytweaks.h`, `psyscene.h` and `psyhud.h`, which the graphics enhancer uses too. In multiplayer only the graphics options run, and the host's rules decide the rest.
+- Recomp's own drawing reads the anti-aliasing, filtering, shadow and blur options. `scripts/check_recomp_options.py` fails when a launcher sends an option that neither uses.
 - Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
 - The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 
@@ -230,9 +232,10 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_lua_mod_host` | Mods |
 | `test_decomp_adapter` | The future native adapter |
 | `test_triangle_recorder` | The overlay's shapes as Recomp draws them |
-| `test_recomp_library` | Loading Recomp's library, its frames, input and closing. `scripts/build_recomp_library.sh` runs it |
+| `test_recomp_library` | Loading Recomp's library, its frames, input and closing, and single player's options. `scripts/build_recomp_library.sh` runs it |
 | `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |
 | `test_recomp_launcher.py` | Starting multiplayer in Recomp on Linux |
+| `scripts/check_recomp_options.py FOLDER` | That Recomp uses every option the launchers send. `FOLDER` is the pinned version of psychonauts-decomp |
 
 ### Checking the co-op campaign in the game
 

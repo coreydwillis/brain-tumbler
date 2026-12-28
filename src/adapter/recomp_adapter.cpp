@@ -1,9 +1,13 @@
-// Multiplayer for Recomp, the version of the game that's built from the player's own Windows copy for Macs
-// and Linux. Recomp loads this library and calls it (recomp_plugin.h), so nothing is patched. The game's
-// addresses, scripts and input are those of the Windows game, and dll_main.cpp does the same work there.
+// Multiplayer and the launcher's options for Recomp, the version of the game that's built from the player's own
+// Windows copy for Macs and Linux. Recomp loads this library and calls it (recomp_plugin.h), so nothing is patched.
+// The game's addresses, scripts and input are those of the Windows game, and dll_main.cpp does the same work there.
+//
+// Multiplayer only starts with BRAIN_TUMBLER_MULTIPLAYER=1. Otherwise this is single player with the player's options
+// (recomp_options.h). In a room, both run: the options for the picture are the player's, and the rules are the host's.
 
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_adapter.h"
+#include "adapter/recomp_options.h"
 #include "adapter/recomp_plugin.h"
 #include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
@@ -359,7 +363,7 @@ void tick(Runtime& s) {
     s.adapter.movies.multiplayer = live || s.brain_menu.enabled();
     s.autosaves.tick(live, [&s] { return s.adapter.get_current_level_code(); });
     if (save_message_due(now)) g_hud.push_message(kSaveOffMessage);
-    g_host->choose(live ? RECOMP_MENU_KEEPS_WORLD_RUNNING | RECOMP_NO_AWAY_BOX : 0u);
+    g_host->choose((live ? RECOMP_MENU_KEEPS_WORLD_RUNNING | RECOMP_NO_AWAY_BOX : 0u) | recomp_options::choices());
 
     // The brain is a menu of its own, so only a menu opened during play counts
     const bool game_menu = live && s.adapter.is_lua_ready() && s.adapter.is_game_menu_open() &&
@@ -454,6 +458,7 @@ void on_frame(int can_call_game) {
         s.started = true;
         start(s);
     }
+    recomp_options::frame();
     tick(s);
     in_frame = false;
 }
@@ -503,14 +508,34 @@ void on_gamepad(std::uint32_t index, int connected, std::uint32_t* packet, Recom
     *pad = {g.buttons, g.left_trigger, g.right_trigger, g.lx, g.ly, g.rx, g.ry};
 }
 
+// Single player
+void on_single_player_frame(int can_call_game) {
+    if (can_call_game) recomp_options::frame();
+}
+int keeps_single_player_file(const char* name) { return recomp_options::keeps_saves() && recomp_options::is_save(name); }
+int can_save_in_single_player(int) { return !recomp_options::keeps_saves(); }
+
+const RecompPlugin* start_single_player() {
+    static const RecompPlugin plugin = {RECOMP_PLUGIN_VERSION, on_single_player_frame, nullptr, nullptr, keeps_single_player_file,
+                                        can_save_in_single_player, nullptr, nullptr, nullptr, recomp_options::before};
+    g_host->choose(recomp_options::choices());
+    return &plugin;
+}
+
 } // namespace
 } // namespace psycoop
 
 extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plugin(const RecompHost* host) {
     using namespace psycoop;
-    static const RecompPlugin plugin = {RECOMP_PLUGIN_VERSION, on_frame, on_stop, hides_file, keeps_file, can_save, on_keyboard, on_mouse, on_gamepad};
+    static const RecompPlugin plugin = {RECOMP_PLUGIN_VERSION, on_frame, on_stop, hides_file, keeps_file, can_save, on_keyboard, on_mouse, on_gamepad,
+                                        recomp_options::before};
     if (host->version != RECOMP_PLUGIN_VERSION) return nullptr;
     g_host = host;
+    const char* multiplayer = std::getenv("BRAIN_TUMBLER_MULTIPLAYER");
+    const bool in_multiplayer = multiplayer && std::strcmp(multiplayer, "1") == 0;
+    recomp_options::load(host, in_multiplayer);
+    if (!in_multiplayer) return start_single_player();
+
     g_hud.draw_with(TriangleRecorder::find);
 
     auto& s = rt();

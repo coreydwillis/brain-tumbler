@@ -112,7 +112,7 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 
 ## Recomp (Preview for Apple Silicon and Linux)
 
-Recomp builds a native version of the game on your own computer, from your own Windows Steam or GOG copy. It plays single player and multiplayer. Versions up to 2.1.3 have no sound in it and skip videos.
+Recomp builds a native version of the game on your own computer, from your own Windows Steam or GOG copy. It plays single player and multiplayer, with the same graphics options, gameplay options, fixes and [leftover levels](../docs/cut-content.md) as the original game. Versions up to 2.1.3 have no sound in it and skip videos.
 
 To use it, open **Settings > Launch** and change **Runtime Engine**:
 - **Apple Silicon Macs (M1 and newer):** **Native macOS App** starts your installed `Psychonauts.app`. **Apple Silicon Recomp (Metal)** builds and starts a native `arm64` version.
@@ -134,7 +134,7 @@ To use it, open **Settings > Launch** and change **Runtime Engine**:
   The Flatpak keeps its folders under `~/.var/app/io.github.coreydwillis.brain-tumbler`.
 
 - **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. When a launcher update brings a newer engine, the launcher tells you to rebuild.
-- **Multiplayer** plays in Recomp when that's the version you chose, and uses the same rooms as the original game. It's new: two copies on Linux have played together in it, and it hasn't been tried on a Mac or with someone on the original game yet. A build from before this was added can't load it, so rebuild once. Until then, multiplayer starts the original game if you have it. The dedicated server always uses the original game.
+- **Multiplayer** plays in Recomp when that's the version you chose, and uses the same rooms as the original game. It's new: two copies on Linux have played together in it, and it hasn't been tried on a Mac or with someone on the original game yet. A build from an earlier launcher can't load it or use the graphics and gameplay options, so rebuild once. Until then, multiplayer starts the original game if you have it. The dedicated server always uses the original game.
 
 ## Documentation
 

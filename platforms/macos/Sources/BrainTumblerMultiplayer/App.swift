@@ -173,7 +173,7 @@ enum BrainTumblerMultiplayerMain {
                 return remember(GameSelection(engine: .native, url: explicitNative))
             }
             if let win = chosenWindows ?? (savedEngine == .recomp ? knownWin : nil),
-               RecompEngine.readiness(windowsGameDir: win).canLaunch, RecompEngine.supportsMultiplayer() {
+               RecompEngine.readiness(windowsGameDir: win).canLaunch, RecompEngine.supportsLibrary() {
                 return remember(GameSelection(engine: .recomp, url: win))
             }
             if let native = knownNative {

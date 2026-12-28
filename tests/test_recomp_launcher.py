@@ -69,7 +69,7 @@ class RecompLauncherTests(unittest.TestCase):
             self.assertEqual(status.missing_tools, recomp.REQUIRED_TOOLS)
 
 
-    def make_recomp(self, base, build=b"build RECOMP_PLUGIN\0 end"):
+    def make_recomp(self, base, build=b"build RECOMP_PLUGIN_VERSION=3 end"):
         """A stand-in for a finished build and a Windows copy. Returns the copy's folder."""
         binary = recomp.recomp_binary_path(base / "cache")
         binary.parent.mkdir(parents=True)
@@ -99,7 +99,7 @@ class RecompLauncherTests(unittest.TestCase):
             (unpacked / "Psychonauts.exe").write_bytes(b"abc")
             self.assertEqual(folder(source=str(base / "setup_psychonauts.exe")), unpacked)
 
-            recomp.recomp_binary_path(base / "cache").write_bytes(b"built before it could load multiplayer")
+            recomp.recomp_binary_path(base / "cache").write_bytes(b"built before RECOMP_PLUGIN\0 had this version")
             self.assertIsNone(folder())
 
     def test_display_settings(self):
@@ -108,9 +108,7 @@ class RecompLauncherTests(unittest.TestCase):
             self.assertEqual(recomp.display_environment(ini), {})
             ini.write_text("[DisplaySettings]\nFullScreen=true\nVSync=false\nGammaCorrection=1.25\n")
             self.assertEqual(recomp.display_environment(ini), {
-                "PSY_RECOMP_FULLSCREEN": "1", "PSY_RECOMP_VSYNC": "0", "PSY_RECOMP_GAMMA": "1.25"})
-            ini.write_text("GammaCorrection=bright\n")
-            self.assertEqual(recomp.display_environment(ini), {})
+                "PSY_RECOMP_FULLSCREEN": "1", "PSY_RECOMP_VSYNC": "0"})
 
     def test_launch_loads_multiplayer_and_leaves_the_game_folder_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -129,6 +127,7 @@ class RecompLauncherTests(unittest.TestCase):
             saves = recomp.recomp_save_dir(base / "data")
             self.assertEqual(command[:3], [str(recomp.recomp_binary_path(base / "cache")), str(game), str(saves)])
             self.assertEqual(env["RECOMP_PLUGIN"], str(library))
+            self.assertEqual(env["BRAIN_TUMBLER_MULTIPLAYER"], "1")   # without it, the library runs single player
             self.assertEqual(env["BRAIN_TUMBLER_MODE"], "host")
             self.assertEqual((saves / "DisplaySettings.ini").read_text(), "VSync=false\n")
             self.assertEqual(env["PSY_RECOMP_VSYNC"], "0")

@@ -997,9 +997,7 @@ def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     if settings.found:
         apply_inherited_profile_fixes(settings, data_dir=saves)
         env.update(settings.graphics_env or {})
-        if settings.sdl_controller_config:
-            env["SDL_GAMECONTROLLERCONFIG"] = "\n".join(
-                filter(None, (env.get("SDL_GAMECONTROLLERCONFIG", "").strip(), settings.sdl_controller_config)))
+    env["PSY_CTRL_SWAP_ABXY"] = "1" if settings.swap_abxy else "0"
     # Where Brain Tumbler saves them (display_settings_path in its settings.py)
     display = Path(os.environ.get("PSYCHONAUTS_INI_PATH")
                    or Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini")
@@ -1008,6 +1006,7 @@ def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     env.update(recomp.display_environment(saves / "DisplaySettings.ini"))
     env.update(item.split("=", 1) for item in multiplayer_settings(cfg))
     env["RECOMP_PLUGIN"] = str(library)
+    env["BRAIN_TUMBLER_MULTIPLAYER"] = "1"
     extra = parse_safe_extra_args(settings.extra_args) if settings.found else []
     return start_and_log(
         recomp.launch_recomp_command(recomp.recomp_binary_path(), game_dir, saves, extra), game_dir, env, cfg)
