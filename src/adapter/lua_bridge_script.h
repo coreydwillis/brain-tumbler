@@ -1556,6 +1556,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             const auto& r = rows[k];
             std::string line = std::to_string(k + 1) + ". " + r.name + "  ";
             if (mode == GameMode::ScavengerHunt) line += std::to_string(r.score) + "/" + std::to_string(goal);
+            else if (mode == GameMode::WebBusters) line += std::to_string(r.score) + (r.score == 1 ? " WEB" : " WEBS");
             else line += std::to_string(r.score) + (r.score == 1 ? " BRAIN" : " BRAINS");
             line += "  " + std::to_string(r.wins) + "W";
             if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);

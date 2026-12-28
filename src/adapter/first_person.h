@@ -42,7 +42,8 @@ struct FirstPersonState {
 };
 
 inline constexpr float kDustSec = 0.35f;       // how long a web is dusted
-inline constexpr float kWebSize = 75.0f;       // how far from its middle the crosshair still counts
+inline constexpr float kWebSize = 100.0f;      // how far from its middle the crosshair still counts
+inline constexpr float kWallWebSize = 170.0f;  // for the level's own, which are bigger
 
 // For the HUD, which draws the crosshair and turns the radar with the view
 inline FirstPersonState& first_person() {
@@ -65,7 +66,7 @@ inline int web_in_sight(const std::vector<WebSpot>& spots, std::uint32_t up, con
         const float far2 = to.x * to.x + to.y * to.y + to.z * to.z;
         if (ahead <= 0.0f || far2 > GameModeManager::kWebReach * GameModeManager::kWebReach) continue;
         const float off = std::sqrt(std::max(0.0f, far2 - ahead * ahead));
-        if (off > kWebSize) continue;
+        if (off > (spots[i].on_wall ? kWallWebSize : kWebSize)) continue;
         const float angle = off / std::max(1.0f, ahead);
         if (best >= 0 && angle >= least) continue;
         best = static_cast<int>(i);

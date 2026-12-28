@@ -431,7 +431,7 @@ void test_party_deck(Lobby& lobby) {
         REQUIRE(m != last);
         seen.insert(last = m);
     }
-    REQUIRE(seen.size() == 11);   // every mode once before any repeats
+    REQUIRE(seen.size() == 12);   // every mode once before any repeats
 
     // The host can leave modes out of the playlist.
     auto& host = lobby.net[0];
@@ -441,8 +441,8 @@ void test_party_deck(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));   // and put them back
     seen.clear();
     for (int i = 0; i < 30; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
-    REQUIRE(seen.size() == 9 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
-    for (const char* m : {"hideseek", "hunt", "race", "crown", "lava", "freeze", "potato", "br", "brain"}) {
+    REQUIRE(seen.size() == 10 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
+    for (const char* m : {"hideseek", "hunt", "race", "crown", "lava", "freeze", "potato", "br", "brain", "webs"}) {
         gm.handle_chat_command(host, nullptr, std::string("/playlist skip ") + m);
     }
     seen.clear();

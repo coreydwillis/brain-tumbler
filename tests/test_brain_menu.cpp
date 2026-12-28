@@ -1478,6 +1478,12 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::down);
         PSY_CHECK(p.list.items[6] == "Other Players in This Menu" && p.list.shortcuts[6] == "ON");
         p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[7] == "Mouse Speed" && p.list.shortcuts[7] == "100%");
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.menu.first_person().mouse_speed == 115);
+        PSY_CHECK(change_look("mouse", "88") && change_look("invert", "") && !change_look("roll", "5"));   // /look
+        PSY_CHECK(p.menu.first_person().mouse_speed == 90 && p.menu.first_person().invert && p.list.shortcuts.size() > 10);
+        for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.chat.prompt_title == "GAME PORT" && p.chat.input_text == "27960");
         for (int i = 0; i < 5; ++i) p.press(&OverlayKeySnapshot::backspace);
