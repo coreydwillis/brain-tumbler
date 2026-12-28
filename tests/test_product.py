@@ -53,6 +53,19 @@ class ProductTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     sync_product.read_product(Path(folder))
 
+    def test_the_port_is_a_real_one(self) -> None:
+        good = json.loads((ROOT / sync_product.PRODUCT).read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as folder:
+            product = Path(folder) / sync_product.PRODUCT
+            product.parent.mkdir(parents=True)
+            for server in ("host:1", "host:65535"):
+                product.write_text(json.dumps(good | {"server": server}), encoding="utf-8")
+                self.assertEqual(sync_product.read_product(Path(folder))["server"], server)
+            for server in ("host:0", "host:65536", "host:99999"):
+                product.write_text(json.dumps(good | {"server": server}), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "1 to 65535"):
+                    sync_product.read_product(Path(folder))
+
     def test_our_list_is_the_one_that_is_kept(self) -> None:
         values = sync_product.read_product(ROOT)
         if values["repository"] != mark_official.HOME:
