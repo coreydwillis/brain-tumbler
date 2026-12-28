@@ -739,7 +739,7 @@ namespace BrainTumblerMultiplayer
 
         // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
         const string PsyNetGame = "psychonauts";
-        const string ProtocolVersion = "5";
+        const string ProtocolVersion = "6";
 
         static RelayQueryResult UnsupportedGame(Tuple<string, int> server)
         {

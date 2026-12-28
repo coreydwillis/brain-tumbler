@@ -37,6 +37,16 @@ The host and each player agree on a random token as the player joins (`PsyNet::m
 
 What a player changes in a co-op story while their connection is gone is sent once they're back.
 
+## The Shared Purse
+
+Arrowheads, PSI cards, PSI cores and cobwebs are one purse for the whole room, in every mode. The host keeps the count, in `tick_purse` in `src/net/network_manager.cpp`.
+
+- Each game looks at its own numbers every frame. A change is something its player found or spent, and goes into a running sum for that player.
+- A player sends the whole sum in a `Purse` packet, at most four times a second. The host adds what's new since the last one, so a packet that's lost or arrives twice changes nothing.
+- The host answers everyone with what's left, and with how much of each player's sum it has counted. A player's game shows that, plus their own changes that aren't counted yet. A new host goes on from the same list, so nothing counts twice after a change of host.
+- The purse stops at 0. If two players spend the last arrowheads at the same moment, both keep what they bought.
+- As a level starts, the game gets the shared numbers after a second, and changes count from then on. A pickup that another player found never counts here.
+
 ## Working with Other Versions
 
 Players can only play together when their games have the same `kProtocolVersion`, in `src/net/packet.h`. The host checks it when someone joins. A game with another version is refused and told who has to update.
@@ -46,7 +56,8 @@ Players can only play together when their games have the same `kProtocolVersion`
 | 2.0.0 to 2.0.2 | 2 |
 | 2.0.3 | 3 |
 | 2.1.0 to 2.1.3 | 4 |
-| 2.1.4 | 5 |
+| 2.1.4 and 2.1.5 | 5 |
+| 2.1.6 | 6 |
 
 [Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
 

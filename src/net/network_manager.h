@@ -60,6 +60,8 @@ struct TeamCheckpoint {
     bool active = false;
 };
 
+class PacketReader;
+
 class CoopNetworkManager {
 public:
     CoopNetworkManager() = default;
@@ -517,6 +519,30 @@ private:
     LanDiscovery lan_discovery_;
     CoopSession session_;
     SavedProgression saved_{};
+
+    // One purse for everyone. The host's count is in saved_. Each game keeps the sum of what its player found and
+    // spent, and sends that, so a message that's lost or arrives twice changes nothing. The host remembers how much
+    // of each sum it has counted, and shares that too: a player who takes over goes on from there.
+    using PurseCount = std::array<std::int32_t, 4>;
+    struct PurseAccount { std::uint32_t id = 0; PurseCount sum{}; };
+    static constexpr std::size_t kMaxPurseAccounts = 64;
+    std::vector<PurseAccount> purse_accounts_;               // the one that changed last is at the end
+    std::array<std::uint32_t, kMaxPlayers> purse_ids_{};     // the host: whose account each player has
+    PurseAccount purse_mine_{};
+    PurseCount purse_seen_{};      // what the game had at the last look
+    bool purse_known_ = false;
+    bool purse_asked_ = false;     // the game was given the amounts in this level
+    bool purse_placed_ = false;    // and has them
+    bool purse_changed_ = false;   // still to be sent
+    float purse_settle_sec_ = 0.0f;
+    float purse_send_sec_ = 0.0f;
+    std::string purse_level_;
+    void reset_purse();
+    void tick_purse(EngineAdapter& adapter, const std::string& level, bool playing, float dt);
+    void send_purse(std::uint8_t to_player = 0xFF);
+    void receive_purse(PacketReader& r, std::uint8_t sender);
+    bool count_purse(const PurseAccount& account);
+    PurseCount shared_purse() const;
     EntitySyncStore entity_store_;
 
     NetworkRole role_ = NetworkRole::Disconnected;
@@ -733,7 +759,7 @@ private:
     // The host repeats these to every player, so each sender may only cause so many.
     enum FloodKind : std::size_t {
         kFloodHello, kFloodLevel, kFloodCharacter, kFloodSaved, kFloodPortal, kFloodSync,
-        kFloodSnapshot, kFloodNpc, kFloodEntity, kFloodKinds
+        kFloodSnapshot, kFloodNpc, kFloodEntity, kFloodPurse, kFloodKinds
     };
     std::array<std::array<SenderBudget, kFloodKinds>, kMaxPlayers> flood_budget_{};
     bool within_flood_limit(std::uint8_t sender, FloodKind kind);

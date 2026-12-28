@@ -673,6 +673,24 @@ void run_lua(const std::string& body, const std::vector<const char*>& more_chunk
 
 void test_scripts() {
     run_lua(R"(
+        -- What everyone shares: given to the game, changed by what others do, and left alone by their pickups
+        local st = {arrowheads = 850, cardsInInv = 2, coresInInv = 0}
+        __psycoop_set_purse(0, 5, 0, 0, 0) assert(__psycoop_purse_placed == 0)   -- no player yet
+        Global.player.stats = st
+        __psycoop_set_purse(1, 0, 0, 0, 0)
+        assert(__psycoop_purse_placed == 1 and st.arrowheads == 850 and __psycoop_arrowheads == 850 and st.websInInv == nil)
+        st.arrowheads = 50   -- spent since the last look
+        __psycoop_set_purse(1, 10, 1, 0, 3)
+        assert(st.arrowheads == 60 and __psycoop_arrowheads == 60 and st.cardsInInv == 3 and st.websInInv == 3)
+        __psycoop_set_purse(1, -100, 0, 0, 0) assert(st.arrowheads == 0)
+        __psycoop_set_purse(0, 7, 1, 1, 0) assert(st.arrowheads == 7 and st.cardsInInv == 1 and st.websInInv == 0)
+        function CollectiblePickedUp() st.cardsInInv = st.cardsInInv + 1 end
+        __psycoop_mark_collected("Crate") assert(st.cardsInInv == 1 and done == "killCrate ")
+        __psycoop_poll_player_stats(Global.player) assert(__psycoop_purse_placed == 1 and __psycoop_cards == 1)
+        Global.player.stats = {arrowheads = 0} __psycoop_poll_player_stats(Global.player)
+        assert(__psycoop_purse_placed == 0)                                       -- a new game
+    )", {kSharedLuaHelperChunk2b});
+    run_lua(R"(
         -- Someone else's conversation stays theirs, and doors are still shared
         apply("SM", "CAKC", "Dogen", "Activate", 0) apply("SM", "CAKC", "Gate", "Activate", 0)
         assert(done == "GateActivate ")

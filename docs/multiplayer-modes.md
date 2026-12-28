@@ -31,6 +31,7 @@ There are three save slots, on the host's computer. **Host a Game > Play Co-op**
 
 - **It saves by itself** when the host enters an area, every minute, and when the host leaves. A message says so in each new area, and also says if the story isn't being saved.
 - **To save it any time,** the host opens the quick menu with `F2` (`⌥2` on macOS) and picks **Save the Story**, or types `/save`. The row shows the slot, or **NOT SAVED**. Picking it for a story with no slot puts it in the first empty one.
+- **Arrowheads, PSI cards, PSI cores and cobwebs are shared.** Everyone sees the same number. What one player finds is there for all, and what one player spends is gone for all.
 - **What's kept:** the last area, PSI rank, powers, arrowheads, collected items and story progress. Going on starts everyone at the beginning of that area, not at the exact spot.
 - **Changing modes:** Switching away from Co-op saves the story in its current slot and disconnects that slot from the session. To continue with earned powers, return to the brain and pick the slot under **Play Co-op**. A live switch back from a party mode keeps that session's unlocks.
 - **Only the host's copy counts.** The same host has to open the story again. Everyone who joins gets its progress.

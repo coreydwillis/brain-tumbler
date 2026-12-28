@@ -203,6 +203,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
                 keep_story_copy();   // as it was before this session
                 story_saved_at_ = loaded.saved_at_epoch;
                 saved_ = loaded.progression;
+                purse_known_ = true;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
                     start_level_ = loaded.last_level;
                 }
@@ -976,10 +977,12 @@ bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
     adapter.play_sound_cue("MenuPopup");
     // The story in the free slot stays as it was last saved. What happened since isn't part of the group's game.
     coop_save_slot_.clear();
+    const PurseAccount mine = purse_mine_;   // the host has counted the first part of it
     if (!start_client(back.ip, back.port, name)) {
         cleanup_to_main_menu(adapter, "[multiplayer] Lost connection to the host - returning to Main Menu", "AlertDefault");
         return true;
     }
+    purse_mine_ = mine;
     client_joined_host_level_ = true;   // so this player goes to the host's level from wherever they are
     return true;
 }
@@ -1664,6 +1667,7 @@ void CoopNetworkManager::stop() {
     pending_arrival_level_.clear();
     pending_arrival_timeout_sec_ = 0.0f;
     saved_ = SavedProgression{};
+    reset_purse();
     if (tearing_down_session) {
         // Prevent previous lobby rules/relay state from leaking into a subsequent new session
         unlock_all_powers_ = false;
@@ -1777,11 +1781,7 @@ static bool adds_progress(const SavedProgression& candidate, const SavedProgress
         ((candidate.unlocked_minds_mask & ~current.unlocked_minds_mask) != 0) ||
         ((candidate.collected_brains_mask & ~current.collected_brains_mask) != 0) ||
         ((candidate.scavenger_items_mask & ~current.scavenger_items_mask) != 0) ||
-        (candidate.psi_rank > current.psi_rank) ||
-        (candidate.arrowheads > current.arrowheads) ||
-        (candidate.psi_cards > current.psi_cards) ||
-        (candidate.psi_cores > current.psi_cores) ||
-        (candidate.cobwebs > current.cobwebs);
+        (candidate.psi_rank > current.psi_rank);
 }
 
 void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
@@ -2083,6 +2083,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
+    tick_purse(adapter, current_level, lua_ready && !dedicated_server() && !story_waiting() && story_pending_level_.empty(), dt);
+
     // 2. Retry handshake (and PsyNet relay resolution / symmetric-NAT fallback) if client isn't connected yet
     if (role_ == NetworkRole::Client && !connected_) {
         if (host_reconnecting_) {
@@ -2359,7 +2361,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
+    // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank
     // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
     if (lua_ready && !dedicated_server() && !away_from_story && !story_waiting() && story_pending_level_.empty() &&
         !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
@@ -2647,6 +2649,199 @@ void CoopNetworkManager::publish_saved_progression(const SavedProgression& delta
     } else if (role_ == NetworkRole::Client) {
         send_packet_to_host(w.bytes());
     }
+}
+
+void CoopNetworkManager::reset_purse() {
+    purse_accounts_.clear();
+    purse_ids_.fill(0);
+    std::random_device rd;
+    purse_mine_ = {};
+    while (purse_mine_.id == 0) purse_mine_.id = static_cast<std::uint32_t>(rd());
+    purse_seen_ = {};
+    purse_known_ = purse_asked_ = purse_placed_ = purse_changed_ = false;
+    purse_settle_sec_ = purse_send_sec_ = 0.0f;
+    purse_level_.clear();
+}
+
+static constexpr std::array<std::int32_t, 4> kPurseLimit = {9999, 999, 999, 999};
+
+static std::array<std::int32_t, 4> purse_of(const SavedProgression& p) {
+    return {p.arrowheads, p.psi_cards, p.psi_cores, p.cobwebs};
+}
+
+static void put_purse(SavedProgression& p, const std::array<std::int32_t, 4>& count) {
+    p.arrowheads = static_cast<std::uint16_t>(count[0]);
+    p.psi_cards = static_cast<std::uint16_t>(count[1]);
+    p.psi_cores = static_cast<std::uint16_t>(count[2]);
+    p.cobwebs = static_cast<std::uint16_t>(count[3]);
+}
+
+// The purse after the part of a sum that isn't counted yet. It stops at 0, because the game has already sold
+// the second of two things bought at the same moment.
+static std::array<std::int32_t, 4> after_changes(std::array<std::int32_t, 4> purse, const std::array<std::int32_t, 4>& sum,
+                                                 const std::array<std::int32_t, 4>& counted) {
+    for (std::size_t i = 0; i < purse.size(); ++i) {
+        const std::int64_t left = static_cast<std::int64_t>(purse[i]) + sum[i] - counted[i];
+        purse[i] = static_cast<std::int32_t>(std::clamp<std::int64_t>(left, 0, kPurseLimit[i]));
+    }
+    return purse;
+}
+
+// Adds what's new in a player's sum. Returns whether there was anything.
+bool CoopNetworkManager::count_purse(const PurseAccount& account) {
+    const auto it = std::find_if(purse_accounts_.begin(), purse_accounts_.end(),
+                                 [&](const PurseAccount& a) { return a.id == account.id; });
+    const PurseCount counted = it == purse_accounts_.end() ? PurseCount{} : it->sum;
+    if (counted == account.sum) return false;
+    put_purse(saved_, after_changes(purse_of(saved_), account.sum, counted));
+    if (it != purse_accounts_.end()) purse_accounts_.erase(it);
+    if (purse_accounts_.size() >= kMaxPurseAccounts) {
+        // Someone who left. There are fewer players than accounts.
+        const auto gone = std::find_if(purse_accounts_.begin(), purse_accounts_.end(), [&](const PurseAccount& a) {
+            return std::find(purse_ids_.begin(), purse_ids_.end(), a.id) == purse_ids_.end();
+        });
+        if (gone != purse_accounts_.end()) purse_accounts_.erase(gone);
+    }
+    purse_accounts_.push_back(account);
+    purse_changed_ = true;
+    // Something that was bought shouldn't come back after a crash, so don't wait a minute to save it
+    story_unsaved_sec_ = std::max(story_unsaved_sec_, kStoryAutosaveSec - 5.0f);
+    return true;
+}
+
+// The purse as this player should see it, with what the host hasn't counted yet
+CoopNetworkManager::PurseCount CoopNetworkManager::shared_purse() const {
+    const auto it = std::find_if(purse_accounts_.begin(), purse_accounts_.end(),
+                                 [&](const PurseAccount& a) { return a.id == purse_mine_.id; });
+    return after_changes(purse_of(saved_), purse_mine_.sum, it == purse_accounts_.end() ? PurseCount{} : it->sum);
+}
+
+void CoopNetworkManager::tick_purse(EngineAdapter& adapter, const std::string& level, bool playing, float dt) {
+    // Nobody plays on a dedicated server's own computer
+    if (dedicated_server()) purse_known_ = true;
+    playing = playing && !level.empty() && !is_intro_or_menu_level(level);
+    if (!playing || level != purse_level_) {
+        purse_level_ = playing ? level : std::string();
+        purse_asked_ = purse_placed_ = false;
+        purse_settle_sec_ = 1.0f;   // the game fills in its own numbers as a level starts
+    } else {
+        purse_settle_sec_ = std::max(0.0f, purse_settle_sec_ - dt);
+    }
+    if (playing && purse_settle_sec_ <= 0.0f) {
+        const Purse held = adapter.read_purse();
+        if (!held.placed) {
+            purse_placed_ = false;
+        } else if (purse_asked_ && !purse_placed_) {
+            purse_placed_ = true;
+            if (!purse_known_ && role_ == NetworkRole::Host) {   // a new game starts with what the host has
+                PurseCount start = held.count;
+                for (std::size_t i = 0; i < start.size(); ++i) start[i] = std::clamp(start[i], 0, kPurseLimit[i]);
+                put_purse(saved_, start);
+                purse_seen_ = held.count;
+                purse_known_ = purse_changed_ = true;
+            }
+        }
+        if (purse_placed_ && held.count != purse_seen_) {
+            for (std::size_t i = 0; i < held.count.size(); ++i) purse_mine_.sum[i] += held.count[i] - purse_seen_[i];
+            purse_seen_ = held.count;
+            if (role_ == NetworkRole::Client) purse_changed_ = true;
+        }
+    }
+    if (role_ == NetworkRole::Host && purse_known_) count_purse(purse_mine_);
+
+    if (playing && purse_settle_sec_ <= 0.0f) {
+        if (purse_known_) {
+            const PurseCount want = shared_purse();
+            if (!purse_placed_) {
+                adapter.set_purse(want, false);
+                purse_seen_ = want;
+                purse_asked_ = true;
+            } else if (want != purse_seen_) {
+                PurseCount change{};
+                for (std::size_t i = 0; i < want.size(); ++i) change[i] = want[i] - purse_seen_[i];
+                adapter.set_purse(change, true);
+                purse_seen_ = want;
+            }
+        } else if (role_ == NetworkRole::Host && !purse_placed_) {
+            adapter.set_purse({}, true);   // changes nothing, but tells whether the game has its numbers
+            purse_asked_ = true;
+        }
+    }
+
+    purse_send_sec_ += dt;
+    if (role_ == NetworkRole::Client && purse_known_ && purse_send_sec_ >= 2.0f) {
+        // The host hasn't answered, so it may have missed the last one
+        const auto it = std::find_if(purse_accounts_.begin(), purse_accounts_.end(),
+                                     [&](const PurseAccount& a) { return a.id == purse_mine_.id; });
+        if ((it == purse_accounts_.end() ? PurseCount{} : it->sum) != purse_mine_.sum) purse_changed_ = true;
+    }
+    if (purse_changed_ && purse_send_sec_ >= 0.25f && connected_) {
+        purse_changed_ = false;
+        purse_send_sec_ = 0.0f;
+        send_purse();
+    }
+}
+
+void CoopNetworkManager::send_purse(std::uint8_t to_player) {
+    if (!connected_ || (role_ == NetworkRole::Host && !purse_known_)) return;
+    const auto write_account = [](PacketWriter& w, const PurseAccount& account) {
+        w.write_u32(account.id);
+        for (const std::int32_t n : account.sum) w.write_u32(static_cast<std::uint32_t>(n));
+    };
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::Purse, local_global_index_, 0});
+    if (role_ == NetworkRole::Client) {
+        write_account(w, purse_mine_);
+        w.finalize_header();
+        send_packet_to_host(w.bytes());
+        return;
+    }
+    for (const std::int32_t n : purse_of(saved_)) w.write_u16(static_cast<std::uint16_t>(n));
+    w.write_u8(static_cast<std::uint8_t>(purse_accounts_.size()));
+    for (const PurseAccount& account : purse_accounts_) write_account(w, account);
+    w.finalize_header();
+    if (to_player < kMaxPlayers) send_packet_to_peer(to_player, w.bytes());
+    else broadcast_from_host(w.bytes());
+}
+
+void CoopNetworkManager::receive_purse(PacketReader& r, std::uint8_t sender) {
+    const auto read_account = [&r] {
+        PurseAccount account;
+        account.id = r.read_u32();
+        // Far more than anyone finds in a story, and too little to overflow
+        for (std::int32_t& n : account.sum) n = std::clamp(static_cast<std::int32_t>(r.read_u32()), -1000000, 1000000);
+        return account;
+    };
+    if (role_ == NetworkRole::Host) {
+        const PurseAccount account = read_account();
+        if (!r.ok() || account.id == 0 || account.id == purse_mine_.id || sender == 0 || sender >= kMaxPlayers) return;
+        if (!within_flood_limit(sender, kFloodPurse)) return;
+        // One account for each player, and nobody can use another's
+        if (purse_ids_[sender] == 0) {
+            const auto& players = session_.network_players();
+            for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+                if (i != sender && players[i].connected && purse_ids_[i] == account.id) return;
+            }
+            purse_ids_[sender] = account.id;
+        }
+        if (purse_ids_[sender] == account.id && purse_known_) count_purse(account);
+        return;
+    }
+    if (sender != 0) return;
+    SavedProgression incoming{};
+    incoming.arrowheads = r.read_u16();
+    incoming.psi_cards = r.read_u16();
+    incoming.psi_cores = r.read_u16();
+    incoming.cobwebs = r.read_u16();
+    const std::uint8_t count = r.read_u8();
+    if (!r.ok() || count > kMaxPurseAccounts) return;
+    std::vector<PurseAccount> accounts;
+    for (std::uint8_t i = 0; i < count; ++i) accounts.push_back(read_account());
+    if (!r.ok()) return;
+    clamp_saved_progression(incoming);
+    put_purse(saved_, purse_of(incoming));
+    purse_accounts_ = std::move(accounts);
+    purse_known_ = true;
 }
 
 bool CoopNetworkManager::publish_entity_state(const EntityState& state) {
@@ -5000,6 +5195,7 @@ bool CoopNetworkManager::within_flood_limit(std::uint8_t sender, FloodKind kind)
         {120.0f, 75.0f},  // positions (normally 30 a second)
         {180.0f, 120.0f}, // NPC batches
         {120.0f, 60.0f},  // entity states
+        {20.0f, 8.0f},    // arrowheads and cards (normally 4 a second at most)
     };
     if (role_ != NetworkRole::Host || sender == local_global_index_ || sender >= kMaxPlayers) return true;
     return take_sender_budget(flood_budget_[sender][kind], kLimits[kind].burst, kLimits[kind].per_sec);
@@ -5301,16 +5497,13 @@ void CoopNetworkManager::clamp_saved_progression(SavedProgression& p) {
     p.scavenger_items_mask &= (1u << 16) - 1u;   // 16 scavenger hunt items
 }
 
+// Everything that only goes up. What the group can spend is counted in tick_purse.
 void CoopNetworkManager::merge_saved(SavedProgression& dst, const SavedProgression& src) {
     dst.unlocked_powers |= src.unlocked_powers;
     dst.unlocked_minds_mask |= src.unlocked_minds_mask;
     dst.collected_brains_mask |= src.collected_brains_mask;
     dst.scavenger_items_mask |= src.scavenger_items_mask;
     dst.psi_rank = std::max(dst.psi_rank, src.psi_rank);
-    dst.arrowheads = std::max(dst.arrowheads, src.arrowheads);
-    dst.psi_cards = std::max(dst.psi_cards, src.psi_cards);
-    dst.psi_cores = std::max(dst.psi_cores, src.psi_cores);
-    dst.cobwebs = std::max(dst.cobwebs, src.cobwebs);
 }
 
 void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter) {
@@ -5706,6 +5899,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             // Asking again is how a joiner copes with a lost Welcome; it isn't a way to be renamed.
             const bool same_connection = !is_new_join && client_nonce != 0 && client_nonce == peer_client_nonces_[assigned];
             if (!same_connection) {
+                purse_ids_[assigned] = 0;
                 players[assigned].display_name = unique_player_name(safe_name, assigned);
                 peer_requested_names_[assigned] = safe_name;
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
@@ -5758,6 +5952,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (same_connection && channels_[assigned].active()) break;   // the rest is already on its way
 
             // Catch up late-joining client with full SyncTable state, world events, and collected level entities
+            send_purse(assigned);
             send_sync_snapshot_to_peer(assigned);
             send_world_events_to_peer(assigned);
             if (!level.empty()) {
@@ -6065,6 +6260,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             break;
         }
+
+        case PacketType::Purse:
+            receive_purse(r, hdr.sender_global_index);
+            break;
 
         case PacketType::EntitySnapshot: {
             const EntityState entity = r.read_entity_state();
