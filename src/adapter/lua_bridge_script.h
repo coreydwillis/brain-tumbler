@@ -8161,6 +8161,8 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         local throw = __psycoop_own_throw
         if not throw or not ent or type(ent.Type) ~= "string" or not ent.explode then return end
         if not strfind(strlower(ent.Type), "confusiongrenade", 1, 1) then return end
+        if throw.before_it == 1 then throw.before[ent] = 1 end
+        if throw.before[ent] then return end
         throw.found = 1
         ent.__psycoop_own_until = __psycoop_fx_now() + 10
         if ent.explode == ent.__psycoop_cloud_explode then return end
@@ -8181,7 +8183,7 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         local now = __psycoop_fx_now()
         if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then
             if not throw then
-                throw = {look_at = now}
+                throw = {look_at = now, before = {}, before_it = 1}
                 __psycoop_own_throw = throw
             end
         elseif not throw then
@@ -8191,8 +8193,11 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         if not x then return end
         if now >= throw.look_at and ForEachEntityInRadius then
             throw.look_at = now + 0.1
-            -- Only near the hand, so an enemy's grenade farther off isn't taken for this one
-            ForEachEntityInRadius(x, y, z, 400, __psycoop_find_grenade_cb)
+            -- One that's there as the throw starts is an enemy's. After that only near the hand counts
+            local reach = 400
+            if throw.before_it == 1 then reach = 1500 end
+            ForEachEntityInRadius(x, y, z, reach, __psycoop_find_grenade_cb)
+            throw.before_it = nil
         end
         if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then return end
         -- The throw is over. Without a grenade to follow, the cloud is shown in front, unless a hit cut the throw short.
