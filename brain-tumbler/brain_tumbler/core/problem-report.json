@@ -124,6 +124,7 @@
       "controller_swap_abxy": false
     },
     "gameplay": {
+      "standard_brain": false,
       "hostile_camp_animals": true,
       "protect_animals": false,
       "enemies_attack": true,

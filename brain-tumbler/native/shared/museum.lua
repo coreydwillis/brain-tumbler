@@ -563,7 +563,7 @@ function PsyBrainAdd(menu)
         SetPhysicsFlag(prop, PHYSICS_COLLIDEE, 0)
         prop:setPosition(spot.x, spot.y, spot.z)
         prop:setOrientation(0, 0, 45)
-        SetScale(prop, 1.5, 1.5, 1.5)
+        if SetScale then SetScale(prop, 1.5, 1.5, 1.5) end
       end
     end
   end
