@@ -9031,17 +9031,28 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     end
 
     -- pause: 1 keeps Raz and the doors still under a panel, 0 lets go, -1 leaves both as they are
-    function __psycoop_brain_menu_tick(pause)
-        local text = Global and Global.StringTable and Global.StringTable.Global
-        if text and text.GLZZ001TO ~= "Press /AButton/ to Join a Game" then
-            text.GLZZ001TO = "Press /AButton/ to Join a Game"
-            text.GLZZ002TO = "Press /AButton/ for Profile & Options"
-            text.GLZZ003TO = "Press /AButton/ to Host a Game"
-        end
+    -- shared: 1 when opened from the shared brain (leaves original doors 1..3 and their text untouched)
+    function __psycoop_brain_menu_tick(pause, shared)
         local ls = Global and Global.levelScript
         if not ls then return end
-        if ls.__psycoop_brain ~= 1 then __psycoop_brain_menu_install(ls) end
-        if ls.__psycoop_brain ~= 1 or pause == -1 or pause == __psycoop_menu_paused then return end
+        if shared ~= 1 then
+            local text = Global and Global.StringTable and Global.StringTable.Global
+            if text and text.GLZZ001TO ~= "Press /AButton/ to Join a Game" then
+                text.GLZZ001TO = "Press /AButton/ to Join a Game"
+                text.GLZZ002TO = "Press /AButton/ for Profile & Options"
+                text.GLZZ003TO = "Press /AButton/ to Host a Game"
+            end
+            if ls.__psycoop_brain ~= 1 then __psycoop_brain_menu_install(ls) end
+            if ls.__psycoop_brain ~= 1 then return end
+        elseif ls.__psycoop_brain_shared ~= 1 then
+            ls.__psycoop_brain_shared = 1
+            __psycoop_menu_paused = 0
+            if __psycoop_brain_menu_turn then __psycoop_brain_menu_turn(-1) end
+            __psycoop_menu_turn = 0
+            __psycoop_menu_turning = 0
+            __psycoop_menu_turn_from = nil
+        end
+        if pause == -1 or pause == __psycoop_menu_paused then return end
         if ls.bStartPressed ~= 1 or not Global.player then return end
         __psycoop_menu_paused = pause
         PauseMenuControlHandler(pause)

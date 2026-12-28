@@ -543,6 +543,7 @@ function PsyBrainAdd(menu)
     "self.meshName='Levels/Menu/Props/Door2.plb' self.idleAnimation='Anims/MenuBrain/Door2ClosedIdle.jan'", 1)
   if not join then return end
   SetPhysicsFlag(join, PHYSICS_COLLIDEE, 0)
+  if SetBaseTexture then SetBaseTexture(join, "Textures/Characters/MindDoor/MindDoor_Sasha.dds") end
   join:setOrientation(0, 0, 21)
   join:setPosition(-73, -33, 0)
   menu.Doors[6] = join
@@ -550,10 +551,10 @@ function PsyBrainAdd(menu)
     menu[list][6] = menu[list][2]
   end
   menu.PsyEntries = {
-    {key="join", title="Join Multiplayer", x=-434, y=187, z=30},
-    {key="profile", title="Profile", model="Suitcase_Tag", x=-354, y=225, z=224},
-    {key="host", title="Host Multiplayer", model="Raz_Bacon", x=-354, y=225, z=-224},
-    {key="museum", title="Visit the Museum", model="Duster", x=-211, y=419, z=-183}
+    {key="join", prompt="Press /AButton/ to Join Multiplayer", x=-434, y=187, z=30},
+    {key="profile", prompt="Press /AButton/ for Profile & Options", model="Suitcase_Tag", x=-354, y=225, z=224},
+    {key="host", prompt="Press /AButton/ to Host Multiplayer", model="Raz_Bacon", x=-354, y=225, z=-224},
+    {key="museum", prompt="Press /AButton/ to Visit the Museum", model="Duster", x=-211, y=419, z=-183}
   }
   for i, spot in menu.PsyEntries do
     if spot.model then
@@ -602,8 +603,8 @@ function PsyBrainTick(menu)
     menu.PsyPrevious = menu.currentDoor
     menu.currentDoor = 6
     local text = Global.StringTable.Global
-    PsyMuseumOldText = text.GLZZ004TO
-    text.GLZZ004TO = "Press /AButton/ to " .. near.title
+    if not PsyMuseumOldText then PsyMuseumOldText = text.GLZZ004TO end
+    text.GLZZ004TO = near.prompt
     DrawMainMenuText(4)
     PlaySound(nil, menu.TextUp)
     if near.key == "join" then menu:setState("CrackDoor") end

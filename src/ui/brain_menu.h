@@ -502,7 +502,8 @@ public:
             poll_sec_ = 0.0f;
             const bool leave_alone = state_ == State::Jumping || state_ == State::Entering;
             adapter.execute_game_lua("if __psycoop_brain_menu_tick then __psycoop_brain_menu_tick(" +
-                                     std::string(leave_alone ? "-1" : (hold_raz ? "1" : "0")) + ") end");
+                                     std::string(leave_alone ? "-1" : (hold_raz ? "1" : "0")) + ", " +
+                                     std::string(shared_entry_ ? "1" : "0") + ") end");
             const int door = adapter.read_script_number("__psycoop_menu_door");
             if (door > 0) {
                 adapter.execute_game_lua("__psycoop_menu_door = 0");

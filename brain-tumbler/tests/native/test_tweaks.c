@@ -658,10 +658,12 @@ int main(void) {
     scenario("shared brain", "shared_brain", DOOR_BEFORE,
              "local m = Global.levelScript expect(m.Doors[6] and getn(m.PsyEntries) == 4, 'join and three objects')\n"
              "for i=1,4 do m.currentDoor=i m:onItemSelected() expect(picked==i, 'original door') end\n"
-             "Global.StringTable={Global={GLZZ004TO='options'}} function PlaySound() end function DrawMainMenuText() end function HideMainMenuText() end\n"
+             "Global.StringTable={Global={GLZZ001TO='new',GLZZ002TO='continue',GLZZ003TO='load',GLZZ004TO='options'}}\n"
+             "function PlaySound() end function DrawMainMenuText() end function HideMainMenuText() end\n"
              "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
              "m.bStartPressed=1 m.bDiableTriggers=0\n"
              "for i,spot in m.PsyEntries do px,py,pz=spot.x,spot.y,spot.z PsyBrainTick(m) m:onItemSelected()\n"
+             " expect(Global.StringTable.Global.GLZZ001TO=='new' and Global.StringTable.Global.GLZZ002TO=='continue' and Global.StringTable.Global.GLZZ003TO=='load', 'original door labels untouched')\n"
              " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
              " else expect(BrainTumblerMultiplayer==spot.key, 'requested panel') BrainTumblerMultiplayer=nil end\n"
              " px=0 PsyBrainTick(m) expect(Global.StringTable.Global.GLZZ004TO=='options', 'options label restored') end\n");
