@@ -2,9 +2,21 @@ Co-op players share one purse and can lose a fight together, and Apple Silicon M
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-**Everyone you play with needs 2.1.6.** Update together, because 2.1.5 and older can't play with it.
+**Everyone you play with needs 2.1.7.** Update together, because 2.1.6 and older can't play with it.
 
-This version comes out as a test version first. Most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+Some of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+
+## New since 2.1.6
+
+- **Web Busters** is a first-person race. Aim the Cobweb Duster at purple cobwebs and collect more than your rivals before time runs out.
+- **Room bans** still apply after a player changes their name. `/banlist` and `/unban <player>` are new.
+- **Emotes.** All 100 characters have their own animation for each of the 8 emotes.
+- **Animals only a guest could see** attacking are fixed, and players no longer stand inside each other on the brain or in cutscenes.
+- **Leaving the museum's levels.** Hold **Backspace** (**Delete** on a Mac), or both sticks, for one second.
+- **Recomp** offers to rebuild an older build before the game starts.
+- **Recomp on a Mac** takes **Option** with a number for the multiplayer hotkeys.
+- **Smoother multiplayer.** The game does less work every frame with other players around.
+- **Character Shadow Resolution** on a new Mac install now starts at **Default (1x)**.
 
 ## New since 2.1.5
 
@@ -25,7 +37,7 @@ This version comes out as a test version first. Most of it hasn't been tried by 
 
 ## Known problem
 
-- **Purple ground in Recomp on a Mac.** Parts of the ground turn purple with **Character Shadow Resolution** on anything but **Default (1x)**. New installs start at 8x, so set it to **Default (1x)** before you play. A fix isn't ready yet. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
+- **Purple ground in Recomp on a Mac.** Parts of the ground turn purple with **Character Shadow Resolution** on anything but **Default (1x)**. New installs now start there. If you installed an earlier version, set it to **Default (1x)**. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
 
 ## New in 2.1.5
 
