@@ -17,6 +17,7 @@ Brain Tumbler has no game files and doesn't download any. You need your own copy
 - **Don't use Journal > Save on Windows in versions 2.1.1 to 2.1.3.** It erases the slot you pick (#283).
 - They work in single player, with the original game or [Recomp](../brain-tumbler/README.md#recomp-preview-for-mac-and-linux). Multiplayer doesn't have them. For Recomp, add them with Recomp chosen in **Settings > Launch**: it plays from a different game folder. A Recomp build from before this was added has to be built again once.
 - Your gameplay options and cheats work in them.
+- **If a level doesn't load,** the main menu says so after about half a minute. Quit the game and start the level again.
 
 | Level | What's there |
 | :--- | :--- |
@@ -57,9 +58,9 @@ A new `.ppf` starts as a copy of a PC level's, which brings Raz's scripts, model
 
 ### Starting a Level
 
-The launcher puts `cut_level_<name>` first in `PSY_TWEAKS`. `PsyLauncherCutLevel` in [`tweaks.lua`](../shared/tweaks/tweaks.lua) then loads the level from the start menu, as a new game. The menu can ignore this at first, so it's tried up to 6 times in half a minute. If the level still doesn't load, the player stays in the menu with saving on, and `psygraphics.log` [says so](../brain-tumbler/docs/how-it-works.md).
+The launcher puts `cut_level_<name>` first in `PSY_TWEAKS`. `PsyLauncherCutLevel` in [`tweaks.lua`](../shared/tweaks/tweaks.lua) then loads the level from the start menu, as a new game. The menu can ignore this at first, so it's tried up to 6 times in half a minute. If the level still doesn't load, the player stays in the menu with saving on. A line on the menu says so until they pick a door (`PsyLauncherSay`), and so does [`psygraphics.log`](../brain-tumbler/docs/how-it-works.md).
 
-The game saves by itself when a level starts, which would replace the player's story. So the graphics library keeps saves from changing, and the level doesn't start if it can't:
+The game saves by itself when a level starts, which would replace the player's story. So the graphics library keeps saves from changing, and if it can't, the level doesn't start and the menu says why:
 
 - **Windows:** `psysaves_win.h` replaces the file functions the game imports. Anything written to a save or profile goes to `NUL`, and those files can't be removed or renamed. The game's save function still runs, because the save menu clears the slot before calling it.
 - **Linux and macOS:** `psysaves.h` sends anything written to a save or profile to `/dev/null`, and saves can't be removed or renamed.

@@ -949,6 +949,8 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     if (relay_enabled_) {
         ice_active_ = false;
         relay_registered_ = false;
+        relay_proving_ = false;
+        relay_proof_asked_.reset();
         relay_peer_resolved_ = false;
         psynet_.start(transport_, relay_endpoint_, relay_room_code_, true);
         relay_heartbeat_accum_ = 0.0f;
@@ -1369,6 +1371,8 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     log_names().add_room(room_code);
     relay_host_name_ = relay_host;
     relay_registered_ = false;
+    relay_proving_ = false;
+    relay_proof_asked_.reset();
     signature_required_ = false;
     told_not_listed_ = false;
     relay_answered_ = false;
@@ -5511,8 +5515,19 @@ bool CoopNetworkManager::may_list_publicly() const {
     return public_listing_rules().allows(relay_endpoint_.ip, relay_endpoint_.port);
 }
 
+// A new room also asks for a proof of this computer's address, and registers again with it. A full server gives
+// proven hosts a place before others, and the room stays proven, so later messages don't need it.
 void CoopNetworkManager::send_relay_register() {
     if (!relay_enabled_ || relay_room_code_.empty()) return;
+    register_room();
+    if (relay_registered_) return;
+    relay_proving_ = true;
+    if (!relay_proof_asked_) relay_proof_asked_ = std::chrono::steady_clock::now();
+    static constexpr std::string_view kAsk = "PSYRELAY1|PROVE";
+    transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(kAsk.begin(), kAsk.end()));
+}
+
+void CoopNetworkManager::register_room(const std::string& proof) {
     int count = 0;
     for (const auto& p : session_.network_players()) {
         if (p.connected) ++count;
@@ -5536,6 +5551,7 @@ void CoopNetworkManager::send_relay_register() {
         << listed_max << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
         << (public_listing_ && may_list_publicly() ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
         << "|" << kGameId << "|" << static_cast<unsigned>(kProtocolVersion);
+    if (!proof.empty()) oss << "|" << proof;
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
     relay_asked_ = std::chrono::steady_clock::now();
@@ -5586,6 +5602,12 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
 #endif
             if (!may_list_publicly()) tell_not_listed(kNotOfficial, adapter);
         }
+    } else if (cmd == "LIST_CHALLENGE" && role_ == NetworkRole::Host && parts.size() == 3) {
+        const std::string& token = parts[2];
+        if (relay_proving_ && !token.empty() && token.size() <= 41 && token.find_first_not_of("0123456789-") == token.npos) {
+            relay_proving_ = false;
+            register_room(token);
+        }
     } else if (cmd == "SIGN_ROOM" && role_ == NetworkRole::Host && parts.size() >= 5 && parts[2] == relay_room_code_) {
         // The server knows a key for this game, and asks again until the room is signed. Older servers don't.
         const std::string& token = parts[3];
@@ -5635,6 +5657,8 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     } else if (cmd == "BLOCKED_NAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[multiplayer] PsyNet rejected room or player name (blocked word).");
+    } else if (cmd == "FULL" && relay_proof_asked_ && std::chrono::steady_clock::now() - *relay_proof_asked_ < std::chrono::seconds(2)) {
+        // The proof can still get it a place. If it doesn't, the next answer says so.
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
         adapter.show_hud_message("[multiplayer] PsyNet relay busy (" + cmd + ") - try again shortly.");
     }

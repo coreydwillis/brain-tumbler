@@ -47,6 +47,12 @@ When nothing came from a player for a while, for example because their computer 
 
 What a player changes in a co-op story while their connection is gone is sent once they're back.
 
+## Asking the PsyNet Server About a Room
+
+`query_online_room` in `src/net/online_lobbies.cpp` asks for one room by its code (`LOOKUP3`), listed or not, and the menu shows the answer before it joins. The server never gives the host's address. It answers 20 different codes a minute for each internet connection, so the menu asks once, when the code is entered, and not again while the room is shown. Without an answer in a second, the game joins as it would without asking.
+
+A host registers its room at once, and also asks for a proof of its address (`PROVE`). It registers again with that proof, which gives it a place when the server is full. The [protocol](https://github.com/coreydwillis/psynet-server/blob/main/docs/protocol.md) has both messages.
+
 ## The Shared Purse
 
 Arrowheads, PSI cards, PSI cores and cobwebs are one purse for the whole room, in every mode. The host keeps the count, in `tick_purse` in `src/net/network_manager.cpp`.

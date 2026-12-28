@@ -474,6 +474,7 @@ private:
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
+    void register_room(const std::string& proof = "");
     void tell_not_listed(const char* why, EngineAdapter& adapter); // once for each room
     bool may_list_publicly() const; // on the server in use. See net/public_listing.h
     // Keep a hosted game findable, online and on the local network
@@ -652,6 +653,8 @@ private:
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
     std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
+    bool relay_proving_ = false;        // asked for a proof of this address, and has no answer yet
+    std::optional<std::chrono::steady_clock::time_point> relay_proof_asked_; // the first time for this room
     bool relay_registered_ = false;
     bool signature_required_ = false;   // the server lists only rooms that official releases signed
     bool told_not_listed_ = false;
