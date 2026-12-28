@@ -98,8 +98,8 @@ void init_win_log_files(const std::string& role) {
 }
 
 void write_win_log(const std::string& msg) {
-    OutputDebugStringA((msg + "\n").c_str());
     const std::string clean = log_names().clean(msg);
+    OutputDebugStringA((clean + "\n").c_str());
     {
         std::ofstream out(resolve_win_path(("brain-tumbler-" + g_win_log_role + ".log").c_str()), std::ios::app);
         if (out.is_open()) {

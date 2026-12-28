@@ -714,6 +714,7 @@ private:
         TogglePlayerCollision,
         ToggleFriendlyFire,
         ToggleCoopRevive,
+        CycleReviveTime,
         ToggleHostMigration,
         ToggleSharedHealing,
         CycleGravity,
@@ -804,7 +805,7 @@ private:
             case A::ToggleHostMigration: case A::ShowRules: case A::ToggleRulesPopup:
             case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
-            case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
+            case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::CycleReviveTime: case A::ToggleSharedHealing:
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: case A::ToggleOneHitKo: case A::ToggleSharedOption:
                 return kRulesPage * 10 + 1;
             case A::ToggleEnemiesAttack: case A::ToggleAttackPassiveAnimals: case A::TogglePeacefulAggressiveAnimals:
@@ -943,6 +944,7 @@ private:
             case A::ToggleFriendlyFire: return "Whether players can hurt each other.";
             case A::ToggleHostMigration: return "Another player becomes the host when you leave. Off ends the game for everyone.";
             case A::ToggleCoopRevive: return "Teammates can pick you up when you're knocked out.";
+            case A::CycleReviveTime: return "How long a teammate has to stay close to revive someone. Being hit starts it over.";
             case A::ToggleSharedHealing: return "Health one player picks up heals the whole group.";
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: return "Changes it for everyone. Enter steps through the choices.";
             case A::ToggleOneHitKo: return "One hit knocks you out.";
@@ -1281,6 +1283,10 @@ private:
             items.push_back({MenuActionId::ToggleFriendlyFire, std::string("Friendly Fire: ") + (net.friendly_fire() ? "ON" : "OFF"), ""});
             if (mode == GameMode::Coop || mode == GameMode::BossRush) {
                 items.push_back({MenuActionId::ToggleCoopRevive, std::string("Psychic Revive: ") + (net.coop_revive() ? "ON" : "OFF"), ""});
+                if (net.coop_revive()) {
+                    items.push_back({MenuActionId::CycleReviveTime,
+                                     "Revive Time: " + (net.revive_sec() ? std::to_string(net.revive_sec()) + " S" : std::string("INSTANT")), ""});
+                }
                 items.push_back({MenuActionId::ToggleSharedHealing, std::string("Shared Healing: ") + (net.shared_healing() ? "ON" : "OFF"), ""});
             }
             const int gpct = net.gravity_pct();
@@ -1677,6 +1683,10 @@ private:
             }
             case MenuActionId::ToggleCoopRevive: {
                 net.set_coop_revive(!net.coop_revive(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleReviveTime: {
+                net.set_revive_sec((net.revive_sec() + 1) % (CoopNetworkManager::kMaxReviveSec + 1), &adapter);
                 break;
             }
             case MenuActionId::ToggleSharedHealing: {
@@ -2176,7 +2186,7 @@ private:
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ", "/markspot",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/revivetime ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",

@@ -107,6 +107,8 @@ inline const std::vector<MenuRule>& menu_rules() {
          {"figment_hunt", "king_of_the_mind", "keep_away"}},
 
         {"Psychic Revive", "coop_revive", &CoopConfig::coop_revive, nullptr, nullptr, {}, kTeam},
+        {"Revive Time", "revive_sec", nullptr, &CoopConfig::revive_sec, nullptr,
+         {{"0", "Instant"}, {"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}}, kTeam},
         {"Shared Healing", "shared_healing", &CoopConfig::shared_healing, nullptr, nullptr, {}, kTeam},
 
         {"Friendly Fire", "friendly_fire", &CoopConfig::friendly_fire, nullptr, nullptr, {}, {}},
@@ -182,7 +184,7 @@ inline const char* rule_group(const MenuRule& r) {
     }
     if (key.rfind("enem", 0) == 0 || key.find("animals") != std::string::npos) return "ENEMIES";
     if (key == "gravity_pct" || key.rfind("player_s", 0) == 0) return "SPEED AND SIZE";
-    if (!r.modes.empty() && key != "coop_revive" && key != "shared_healing") return "THIS MODE";
+    if (!r.modes.empty() && key != "coop_revive" && key != "revive_sec" && key != "shared_healing") return "THIS MODE";
     return "PLAYERS";
 }
 
@@ -204,6 +206,7 @@ inline std::string rule_help(const MenuRule& r) {
         {"caught_join_seekers", "Hiders who are caught help look for the rest."},
         {"score_goal", "The points that win a round."},
         {"coop_revive", "Players who go down wait for a teammate instead of dying at once."},
+        {"revive_sec", "How long a teammate has to stay close to revive someone. Being hit starts it over."},
         {"shared_healing", "A health pickup also heals teammates in the same world."},
         {"friendly_fire", "Players can hurt each other."},
         {"player_collision", "Players can't walk through each other."},

@@ -104,7 +104,8 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `Places` | A place for each player after a scene, a level change or a warp |
 | `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
 | `Fx` | Starting, keeping and ending effects on other players |
-| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
+| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, checkpoints |
+| `Revive` | Going down in co-op, and being rescued |
 
 ### Effects on Other Players
 
@@ -125,7 +126,7 @@ Use the class the game uses for the same move, and play it as often as the game 
 | Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump |
 | PSI Blast | `PsiBlastFX`, `PsiRailFX` | Once per shot, every 0.57 seconds at most |
 | Pyrokinesis | `FireStartFX`, then `FireStartExplodeFX` | While it builds up, then when `firestart_end` starts |
-| Confusion | `ConfusionBombFX` | When the throw is over |
+| Confusion | `ConfusionBombFX` | When and where the grenade goes off, which the thrower's game tells the others |
 | Invisibility | `invisibilityShockwaveFX` | When it starts and ends |
 | Cobweb Duster | `DusterEndFX` | While it's in use |
 | Hit | `RazDamageFX` | Once per hit |
@@ -222,6 +223,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_purse` | The [shared purse](networking.md#the-shared-purse): finding and spending at the same moment, new levels, dropping out, a new host and resuming a story |
 | `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, and where the story is saved |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
+| `test_coop_revive` | Going down and being rescued, with several games at once, and who enemies go for |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
