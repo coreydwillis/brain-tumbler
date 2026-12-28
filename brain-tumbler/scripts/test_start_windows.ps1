@@ -48,7 +48,7 @@ function Start-Game([string[]]$buttons) {
         # The app's own small buttons take the space bar, and a label with the same name ignores it
         foreach ($match in @($found)) {
             $window = [IntPtr]$match.Current.NativeWindowHandle
-            if ($button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
+            if ($button -eq "Launch" -or $button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
             else { $null = [Native.Window]::PostMessage($window, 0x100, [IntPtr]0x20, [IntPtr]::Zero) } # WM_KEYDOWN
         }
         }
@@ -71,7 +71,7 @@ function Assert([bool]$ok, [string]$what, $lines) {
 $graphics = "library $game\d3d9.dll"
 $mod = "library $game\dinput8.dll"
 
-$lines = Start-Game "Launch Psychonauts"
+$lines = Start-Game "Launch"
 Assert ($lines -contains $graphics) "Launch loads the graphics library" $lines
 Assert ($lines -contains $mod) "Launch loads the mod" $lines
 Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Launch starts on the shared brain" $lines
@@ -104,7 +104,7 @@ Assert ($lines -contains "setting BRAIN_TUMBLER_HOST_FILE=$setup") "Start Hostin
 Assert ((Get-Content $setup -Raw | ConvertFrom-Json).format -eq "brain-tumbler-hosting") "The hosting setup is saved" $lines
 Assert (-not (Select-String -Path $setup -SimpleMatch '"password"')) "The hosting setup has no password" $lines
 
-$lines = Start-Game "Launch Psychonauts"
+$lines = Start-Game "Launch"
 Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Launch goes back to the shared brain after hosting" $lines
 Assert (-not ($lines -like "*cut_level*") -and -not (Select-String -Path (Join-Path $game "psygraphics.ini") -SimpleMatch "cut_level")) "Launch goes back to the story" $lines
 
