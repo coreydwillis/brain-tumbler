@@ -49,7 +49,7 @@ Some of it hasn't been tried by two players in the real game yet. See [Not tried
 - **Multiplayer in Recomp.** On Linux and Apple Silicon Macs, **Multiplayer** plays in Recomp when that's the version you chose. If you built Recomp with 2.1.4 or older, it has to be built again first. A Mac does that by itself. Until then, Multiplayer starts the original game.
 - **Every setting works in Recomp,** the same as on Windows.
 - **Turning off bloom on Windows** can no longer freeze the game.
-- **A museum door.** The single player start menu has a fifth door, higher up, that leads into the museum. Nothing is saved in there. Copy your saves folder before you try it, because the finished version hasn't been tried in the real game yet.
+- **The museum.** A talk-to-it museum level you open from the game's start menu. Nothing is saved in there.
 - **When the host leaves a co-op story,** the next host's game goes on saving it. Their own stories stay as they are.
 - **Earlier saves.** Each co-op slot keeps its last five. Go back to one in **Host a Game > Play Co-op > Earlier Saves**.
 - **Losing your own connection on a LAN** no longer leaves you hosting a second copy of the game. You go back to the group's game when the connection returns.

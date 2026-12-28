@@ -1,5 +1,6 @@
 // Starting and stopping multiplayer in a running game, with a stand-in for the game that treats its scripts like the real
 // one: loading a level clears Lua's globals, and Return to Title keeps them.
+#include <algorithm>
 #include "core/multiplayer_start.h"
 #include "core/server_console.h"
 #include "mods/lua_mod_host.h"
@@ -122,6 +123,7 @@ struct Runtime {
     MultiplayerSwitch power;
     Hud hud;
     int starts = 0, stops = 0;
+    std::vector<std::string> told;
 
     void frame(float dt = 0.1f) {
         power.tick(adapter, dt, [this] { return adapter.journal; }, [this] {
@@ -130,7 +132,8 @@ struct Runtime {
             cfg.mode = "host";
             cfg.join_invite = "braintumbler://used";
             cfg.discord_presence = false;
-            start_multiplayer(*this, config_for_later_start(cfg), {}, [](const std::string&) {}, [](const std::string&) {}, [](const CoopConfig&) {});
+            start_multiplayer(*this, config_for_later_start(cfg), {}, [](const std::string&) {},
+                             [this](const std::string& line) { told.push_back(line); }, [](const CoopConfig&) {});
         }, [this] {
             ++stops;
             stop_multiplayer(*this, hud);
@@ -150,6 +153,31 @@ void host(Runtime& s) {
     apply_session_config(s, cfg);
     REQUIRE(start_session(s, cfg, [](const std::string&) {}, [](const std::string&) {}));
     REQUIRE(s.net.role() == NetworkRole::Host);
+}
+
+void set_tweaks(const char* value) {
+#ifdef _WIN32
+    _putenv_s("PSY_TWEAKS", value);
+#else
+    setenv("PSY_TWEAKS", value, 1);
+#endif
+}
+
+// Only the menu with three multiplayer doors says to walk to one
+void test_door_hint() {
+    for (const char* tweaks : {"", "shared_brain"}) {
+        set_tweaks(tweaks);
+        Game game("STMU");
+        Runtime s{game};
+        s.power.begin(false);
+        game.run("BrainTumblerMultiplayer = 'join'");
+        s.frames(40);
+        REQUIRE(s.power.on());
+        const bool hinted = std::any_of(s.told.begin(), s.told.end(),
+            [](const std::string& line) { return line.find("Walk to a door") != std::string::npos; });
+        REQUIRE(hinted == !*tweaks);
+    }
+    set_tweaks("");
 }
 
 // Off, on, a room, off and on again, as often as the player likes
@@ -278,6 +306,7 @@ int main() {
     unsetenv("XDG_CONFIG_HOME");
     unsetenv("XDG_DATA_HOME");
 #endif
+    test_door_hint();
     test_starts_and_stops_again();
     test_from_a_level();
     test_waits_for_the_journal();
