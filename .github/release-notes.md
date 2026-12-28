@@ -145,7 +145,7 @@ The museum's door, and keeping the autosave in a room, worked on Windows in earl
 
 Not tried in the real game, in what's new since 2.1.6:
 
-- Web Busters on a Mac or the original Linux game, with a controller, on ladders, rails and ledges, joining mid-round, the look settings, the maps BBA2, NIMP, MILL, WWMA, BVRB and MCTC, and the fix for jitter on a Mac
+- Web Busters on a Mac or the original Linux game, with a controller, on ladders, rails and ledges, joining mid-round, another player leaving mid-round, the duster's final place on the screen, the look settings, the maps BBA2, NIMP, MILL, WWMA, BVRB and MCTC, and the fix for jitter on a Mac
 
 Nothing that was new in 2.1.6 had been tried in the real game when it came out:
 
