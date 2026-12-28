@@ -23,7 +23,7 @@ The side door leads to ActionLand, one of the PS2 levels. It opens once you've [
 
 Some of the museum is hidden: three displays, and ways into Gravity Cube, Combat Test and Early Nightmares. They're [up on the beams](#secrets-on-the-beams). The ways in open with the same disc image, and Sheegor takes you back from those levels too.
 
-**Nothing is saved** in the museum, so your story stays as it was. When you quit to the main menu, saving comes back on and you can continue your story. Your gameplay options and cheats work in it. It's for single player, with the original game. The Recomp engine and multiplayer don't have it.
+**Nothing is saved** in the museum, so your story stays as it was. When you quit to the main menu, saving comes back on and you can continue your story. Your gameplay options and cheats work in it. It's for single player, with the original game or Recomp. Multiplayer doesn't have it.
 
 ## How It Works
 

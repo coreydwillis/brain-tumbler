@@ -16,6 +16,8 @@ An option, cheat or fix goes into both apps. A repair to one goes here, so both 
 3. Add the option to the launcher on Windows, Linux and macOS. The tests fail if one is missing.
 4. Add the option to multiplayer's host rules. The tests fail until every option in `options.json` is there.
 
+Recomp runs the same `tweaks.lua` in single player, so it needs nothing more.
+
 A new fix needs no new option in multiplayer, because its **Fix Known Bugs** turns on all of them.
 
 ## options.json
