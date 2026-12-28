@@ -284,7 +284,7 @@ New installs start with these, and **Reset to Recommended** brings them back. **
 | Anisotropic filtering | 16x | Off |
 | Trilinear filtering, alpha-to-coverage | On | Off |
 | Anti-aliasing, MSAA (Windows, Linux) | 8x | Off |
-| Character shadow and blur resolution | 8x | 1x |
+| Character shadow and blur resolution (shadows start at 1x on a Mac) | 8x | 1x |
 | NPC shadow distance (Linux) | 4x | 1x |
 | Widescreen HUD fix (Linux) | On | Off |
 
