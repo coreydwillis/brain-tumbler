@@ -112,7 +112,7 @@ Please [open an issue](https://github.com/coreydwillis/brain-tumbler/issues). Te
 
 ## Recomp (Preview for Mac and Linux)
 
-Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It plays single player and multiplayer, with the same graphics options, gameplay options, fixes and [leftover levels](../docs/cut-content.md) as the original game. Versions up to 2.1.3 have no sound in it and skip videos.
+Recomp is *Psychonauts* rebuilt for your own computer, from your own Windows copy from Steam or GOG. It plays single player and multiplayer on Mac and Linux, with sound, videos, and the same graphics options, gameplay options, fixes and [leftover levels](../docs/cut-content.md) as the original game (versions up to 2.1.3 had no sound and skipped videos).
 
 | Computer | Brain Tumbler starts | You can also choose |
 | :--- | :--- | :--- |
