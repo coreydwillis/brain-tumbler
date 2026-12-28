@@ -727,7 +727,12 @@ void test_chasing_modes(Lobby& lobby) {
         if (!join) {
             lobby.game[1].level = "CAMA";
             lobby.game[0].level = "MMI1";
-            lobby.run();
+            // The simulated countdown below does not pump the network. Wait until the
+            // host has received the returning hider's level before advancing it.
+            const auto& players = host.session().network_players();
+            for (int t = 0; t < 200 && (players[0].level_code != "MMI1" || players[1].level_code != "CAMA"); ++t)
+                lobby.run(1);
+            REQUIRE(players[0].level_code == "MMI1" && players[1].level_code == "CAMA");
             wait(gm, 50);
             REQUIRE(lobby.flag(1, "isSeeker") && !lobby.flag(2, "isSeeker"));
         }
