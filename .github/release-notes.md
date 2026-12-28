@@ -17,6 +17,10 @@ This version comes out as a test version first. Most of it hasn't been tried by 
 - **Launch.** The play button says **Launch** on every system, whichever version is selected.
 - **Problem reports.** **Settings > Menu > Advanced > Make a Problem Report** saves one file for an issue, without names, chat, addresses or room codes in it. It isn't sent anywhere.
 
+## Known problem
+
+- **Purple ground in Recomp on a Mac.** Parts of the ground can turn purple with **Character Shadow Resolution** changed. Setting it to **Default (1x)** should avoid that. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
+
 ## New in 2.1.5
 
 - **Your single player saves are safe.** Joining or hosting a room no longer overwrites your autosave. **Journal > Save** is off in rooms and says so. Saving is back at the start menu.
