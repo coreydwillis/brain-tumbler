@@ -3432,6 +3432,11 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
                     local res = __psycoop_call_exact(Global.__psycoop_orig_saveGlobal, arg)
                     local varName = arg[2]
                     local val = arg[3]
+                    -- A mind that's really finished while the doors are open for everyone stays finished
+                    if __psycoop_lending_flag ~= 1 and type(varName) == "string" and saved and saved.Global
+                       and saved.Global["psycoopWas" .. varName] ~= nil then
+                        saved.Global["psycoopWas" .. varName] = val
+                    end
                     if __psycoop_remote_event == 0 and __psycoop_is_local_only_save_key(varName) == 0 then
                         local vt = type(val)
                         if vt == "number" or (vt == "string" and strlen and strlen(val) <= 96) then
@@ -6693,6 +6698,8 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
             'bHasMentalMagnet', 'bGotBacon', 'bBaconTutorialPlayed',
             'bSmellingSaltsTutorial', 'bDowsingRodTutorialPlayed', 'bInstaHintFordIntroPlayed'
         }
+        local prev_re = __psycoop_remote_event or 0
+        __psycoop_remote_event = 1   -- not shared, or a player who joins would load the level with another story than the host did
         local i = 1
         while flags[i] ~= nil do
             local fk = flags[i]
@@ -6700,6 +6707,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
             if Global and Global.saveGlobal then Global:saveGlobal(fk, 1) end
             i = i + 1
         end
+        __psycoop_remote_event = prev_re
     end
 
     function __psycoop_grant_item_safe(itemName, scriptPath)
@@ -6763,28 +6771,70 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         end
     end
 
+    -- The doors go by which minds the story has finished, and so do the camp's animals: with every mind finished,
+    -- bears and cougars come out by day. So the story only says so while this player is in the Collective
+    -- Unconscious. What it said before is kept in saved, which lasts from level to level.
+    function __psycoop_write_story_flag(flag, val)
+        local prev_re = __psycoop_remote_event or 0
+        __psycoop_remote_event = 1   -- each player's own game does this, so it isn't shared
+        __psycoop_lending_flag = 1
+        saved.Global[flag] = val
+        if Global and Global.saveGlobal then
+            if val ~= nil then
+                Global:saveGlobal(flag, val)
+            elseif Global.loadGlobal and Global:loadGlobal(flag) == 1 then
+                Global:saveGlobal(flag, 0)
+            end
+        end
+        __psycoop_lending_flag = 0
+        __psycoop_remote_event = prev_re
+    end
+
+    function __psycoop_lend_door_flags(on)
+        if not saved then return end
+        if not saved.Global then saved.Global = {} end
+        local codes = {'BB', 'SA', 'MI', 'NI', 'LO', 'MM', 'TH', 'WW', 'BV', 'MC'}
+        local i = 1
+        while i <= 20 do
+            local flag = i <= 10 and ('b' .. codes[i] .. 'Entered') or ('b' .. codes[i - 10] .. 'Completed')
+            local was = saved.Global['psycoopWas' .. flag]
+            if on == 1 and was == nil then
+                was = saved.Global[flag]
+                if was == nil then was = 'none' end
+                saved.Global['psycoopWas' .. flag] = was
+                __psycoop_write_story_flag(flag, 1)
+            elseif on ~= 1 and was ~= nil then
+                saved.Global['psycoopWas' .. flag] = nil
+                if was == 'none' then was = nil end
+                __psycoop_write_story_flag(flag, was)
+            end
+            i = i + 1
+        end
+    end
+
+    -- Before a level loads, because its script reads the story while loading
+    function __psycoop_door_flags_for(level)
+        if level == 'CASA' then
+            if __psycoop_unlock_cu_doors == 1 then __psycoop_lend_door_flags(1) end
+        else
+            __psycoop_lend_door_flags(0)
+        end
+    end
+
     function __psycoop_open_all_cu_doors()
+        if __psycoop_level ~= 'CASA' then return end
+        __psycoop_lend_door_flags(1)
+        if not FindScriptObject then return end
         local codes = {'BB', 'SA', 'MI', 'NI', 'LO', 'MM', 'TH', 'WW', 'BV', 'MC'}
         local i = 1
         while codes[i] ~= nil do
-            local c = codes[i]
-            if saved and saved.Global then
-                saved.Global['b' .. c .. 'Entered'] = 1
-                saved.Global['b' .. c .. 'Completed'] = 1
+            local door = FindScriptObject('CU_' .. codes[i] .. 'door')
+            if door and door.open then
+                door:open()
             end
-            if Global and Global.saveGlobal then
-                Global:saveGlobal('b' .. c .. 'Entered', 1)
-                Global:saveGlobal('b' .. c .. 'Completed', 1)
-            end
-            if __psycoop_level == 'CASA' and FindScriptObject then
-                local door = FindScriptObject('CU_' .. c .. 'door')
-                if door and door.open then
-                    door:open()
-                end
-                local tp = FindScriptObject('CU_' .. c .. 'teleporter')
-                if tp and tp.enable then
-                    tp:enable()
-                end
+            local tp = FindScriptObject('CU_' .. codes[i] .. 'teleporter')
+            if tp and tp.enable then
+                tp:enable()
             end
             i = i + 1
         end
@@ -6819,7 +6869,6 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
     end
 
     function __psycoop_enter_collective_unconscious()
-        if __psycoop_unlock_cu_doors == 1 then __psycoop_open_all_cu_doors() end
         if saved then
             if not saved.CA then saved.CA = {} end
             saved.CA.bPlayerLastInCU = 1
@@ -9084,7 +9133,10 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
                 arg[1] = target
             end
             -- The game draws one more frame before it loads. That frame tells the others where this player is going.
-            if type(arg[1]) == "string" then __psycoop_next_level = strupper and strupper(arg[1]) or arg[1] end
+            if type(arg[1]) == "string" then
+                __psycoop_next_level = strupper and strupper(arg[1]) or arg[1]
+                if __psycoop_door_flags_for then __psycoop_door_flags_for(__psycoop_next_level) end
+            end
             return __psycoop_call_exact(__psycoop_orig_load_level, arg)
         end
     end

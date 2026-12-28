@@ -62,6 +62,10 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |
 | `DrawText` | `(x, y, z, text, scale)` | Floating labels above players and portals. It works out the place in pixels but draws on a 640x480 screen, so use `__psycoop_draw_text`, which corrects for that |
 
+### The Story and What's in a Level
+
+A level's script reads the story from `saved` while it loads, for example `saved.Global.bBBCompleted` for Basic Braining. What's in the level can depend on it, so two players who load the same level with different stories can meet different characters and animals. Don't save a story flag that didn't happen, except around the level that needs it, as `__psycoop_lend_door_flags` does for the doors in the Collective Unconscious.
+
 ---
 
 ## 4. Cross-Platform Binary Hook Map

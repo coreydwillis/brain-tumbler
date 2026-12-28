@@ -1352,7 +1352,74 @@ void test_log() {
 
 } // namespace
 
+// Opening every door in the Collective Unconscious must not leave the story finished anywhere else: the camp's
+// bears and cougars come out by day then, for whoever loads the level after that
+void test_open_doors_keep_the_story() {
+    std::string script = R"(
+        strfind, strlower, strsub, strlen, strupper = string.find, string.lower, string.sub, string.len, string.upper
+        saved, objects, levels = {CA = {}, Global = {bBBCompleted = 1, bSAEntered = 0}}, {}, {}
+        Global = {player = {}}
+        function Global:save(k, v, scope) saved[scope][k] = v end
+        function Global:saveGlobal(k, v) saved.Global[k] = v end
+        function Global:loadGlobal(k) return saved.Global[k] end
+        function FindScriptObject(n) return objects[n] end
+        function finished(mind) return saved.Global["b" .. mind .. "Completed"] end
+        -- A level's script reads the story while it loads
+        function LoadNewLevel(l) levels[#levels + 1] = l .. ":" .. (finished("BB") or "-") .. (finished("MC") or "-") end
+    )";
+    for (std::string chunk : {std::string(kSharedLuaHelperChunk0), std::string(kSharedLuaHelperChunk0b), std::string(kSharedLuaHelperChunkScenes),
+                              std::string(kSharedLuaHelperChunk3b), std::string(kSharedLuaHelperChunkExits)}) {
+        // Lua 5.4 has no arg table in functions that take "..."
+        const std::string from = "function(...)";
+        for (auto at = chunk.find(from); at != std::string::npos; at = chunk.find(from, at + from.size())) {
+            chunk.insert(at + from.size(), " local arg = {n = select('#', ...), ...}");
+        }
+        script += "\ndo " + chunk + "\nend\n";
+    }
+    script += R"(
+        __psycoop_install_world_event_hooks()
+        __psycoop_level, __psycoop_level_age, __psycoop_world_events_csv = "CAMA", 100, ""
+        local opened = 0
+        objects.CU_MCdoor = {open = function() opened = opened + 1 end}
+
+        -- A mode that opens every door leaves the story alone at camp, and tells nobody that it's finished
+        __psycoop_set_unlock_cu_doors(1)
+        assert(finished("BB") == 1 and finished("MC") == nil and saved.Global.bSAEntered == 0 and opened == 0)
+        LoadNewLevel("CAGP") assert(levels[1] == "CAGP:1-")
+
+        -- The doors' own level loads with every mind finished
+        LoadNewLevel("CASA") assert(levels[2] == "CASA:11")
+        __psycoop_level = "CASA"
+        __psycoop_set_unlock_cu_doors(0) __psycoop_set_unlock_cu_doors(1) assert(opened == 1)
+        __psycoop_mark_item_tutorials_seen()
+        assert(__psycoop_world_events_csv == "" and saved.Global.bGotBacon == 1)
+
+        -- One that's really finished meanwhile stays so, here and for a friend's news
+        Global:saveGlobal("bMICompleted", 1) assert(strfind(__psycoop_world_events_csv, "bMICompleted", 1, true))
+        __psycoop_apply_world_event("S", "Global", "bLOCompleted", "1", 1)
+
+        -- Back at camp the story is what it was
+        LoadNewLevel("CAMA") assert(levels[3] == "CAMA:1-")
+        assert(finished("MI") == 1 and finished("LO") == 1 and finished("TH") == nil and saved.Global.bSAEntered == 0)
+        for k in next, saved.Global do assert(not strfind(k, "psycoopWas", 1, true), k) end
+
+        -- Without the rule, the doors are the story's own
+        __psycoop_level = "CAMA" __psycoop_set_unlock_cu_doors(0)
+        LoadNewLevel("CASA") assert(levels[4] == "CASA:1-")
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    lua_pop(L, 2);
+    if (luaL_dostring(L, script.c_str()) != LUA_OK) {
+        std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
+        std::exit(1);
+    }
+    lua_close(L);
+}
+
 int main() {
+    test_open_doors_keep_the_story();
     test_new_story();
     test_saved_story();
     test_join_during_movie();
