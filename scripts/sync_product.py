@@ -34,6 +34,7 @@ FORMATS = {
 RAW = r"raw\.githubusercontent\.com/({})/main/"
 # Each file, what it holds, the text around it with {} for the value, and how often it's there
 PLACES = [
+    ("scripts/check_psynet.py", "game", r'PSYRELAY1\|(?:LIST3|MENU)\|({})["|]', 3),
     ("src/core/product.h", "game", r'kGameId = "({})"', 1),
     ("src/core/product.h", "server", r'define PSYNET_DEFAULT_SERVER "({})"', 1),
     ("src/core/product.h", "discordApp", r'kDiscordAppId = "({})"', 1),
