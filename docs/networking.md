@@ -31,11 +31,31 @@ How it works:
 
 What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving in a free slot on the new host's computer (`keep_story_after_takeover`), never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
+## Loading the Next Level Together
+
+In a co-op story the host leads. In its last frame before a load, it shares the next level as `nextLevel`, after everything else from that frame. Messages arrive in order, so a guest who reads it has the whole story, and starts the same load.
+
+- A guest waits for the end of their own scene, and until the host's positions stop. If they go on, the game ignored the load, and everyone stays.
+- A guest who gets there first keeps their own story changes until the host is there. Otherwise the host's game could learn that a level's first scene has played before it plays it.
+- Without `nextLevel`, or when the load failed, a guest follows a second after the host arrives, as before.
+
 ## Coming Back After Dropping Out
 
 The host and each player agree on a random token as the player joins (`PsyNet::make_token`). The token itself is never sent, so nobody on the same network can read it. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.
 
+When nothing came from a player for a while, for example because their computer was busy loading a level, the host gives up their place. If they send again within 3 minutes, the host answers with `Dropped` and the number from their `Hello`, at most once a second. Their game then asks for its place back at once instead of waiting until it notices by itself. An address that had no place gets no answer.
+
 What a player changes in a co-op story while their connection is gone is sent once they're back.
+
+## The Shared Purse
+
+Arrowheads, PSI cards, PSI cores and cobwebs are one purse for the whole room, in every mode. The host keeps the count, in `tick_purse` in `src/net/network_manager.cpp`.
+
+- Each game looks at its own numbers every frame. A change is something its player found or spent, and goes into a running sum for that player.
+- A player sends the whole sum in a `Purse` packet, at most four times a second. The host adds what's new since the last one, so a packet that's lost or arrives twice changes nothing.
+- The host answers everyone with what's left, and with how much of each player's sum it has counted. A player's game shows that, plus their own changes that aren't counted yet. A new host goes on from the same list, so nothing counts twice after a change of host.
+- The purse stops at 0. If two players spend the last arrowheads at the same moment, both keep what they bought.
+- As a level starts, the game gets the shared numbers after a second, and changes count from then on. A pickup that another player found never counts here.
 
 ## Working with Other Versions
 
@@ -46,7 +66,8 @@ Players can only play together when their games have the same `kProtocolVersion`
 | 2.0.0 to 2.0.2 | 2 |
 | 2.0.3 | 3 |
 | 2.1.0 to 2.1.3 | 4 |
-| 2.1.4 | 5 |
+| 2.1.4 and 2.1.5 | 5 |
+| 2.1.6 | 6 |
 
 [Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(brain-tumbler-multiplayer VERSION 1.13.0 LANGUAGES C CXX)
+project(brain-tumbler-multiplayer VERSION 1.14.0 LANGUAGES C CXX)
 
 # Shown on the brain, so players can see which version is running.
 # Brain Tumbler's version also has the build number in test builds. See scripts/label_build.py.
@@ -44,8 +44,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/f1042d45047ace60efd081c7a9d2564cddb4ff2e
-    URL_HASH SHA256=9135ffec7faa7c74a62e0cfba871834ec9913aec32375ad3284ca5426a179d9c
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/041e644183b3994c1db4d89c1f80af0e45eb84ab
+    URL_HASH SHA256=53bfcf328fa7a877ba7cc0e11165464cdafc503bbcc8385bd573d7f60ec228b9
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)
@@ -264,6 +264,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_game_rules tests/test_game_rules.cpp)
     target_link_libraries(test_game_rules PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_game_rules COMMAND test_game_rules)
+
+    add_executable(test_purse tests/test_purse.cpp)
+    target_link_libraries(test_purse PRIVATE brain_tumbler_core)
+    add_test(NAME test_purse COMMAND test_purse)
 
     add_executable(test_host_migration tests/test_host_migration.cpp)
     target_link_libraries(test_host_migration PRIVATE brain_tumbler_core psynet::relay)
