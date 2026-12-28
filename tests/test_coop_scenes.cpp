@@ -1418,7 +1418,114 @@ void test_open_doors_keep_the_story() {
     lua_close(L);
 }
 
+// Others on the same spot are shown beside this player, on the brain and during a scene
+void test_aside() {
+    const std::string script = std::string(R"(
+        sqrt, floor, next = math.sqrt, math.floor, next
+        height, wall, person = function(x, z) return 0 end, nil, nil
+        now, me, forward = 0, {x = 0, y = 0, z = 0}, {0, 1}
+        Global = {player = me, cutsceneScript = {cutscenePlaying = 0}}
+        __psycoop_puppets, __psycoop_puppet_last_x, __psycoop_puppet_last_y, __psycoop_puppet_last_z = {}, {}, {}, {}
+        function __psycoop_scene_playing() return Global.cutsceneScript.cutscenePlaying end
+        function __psycoop_fx_now() return now end
+        function GetPosition(e) return e.x, e.y, e.z end
+        function GetEntityForwardVector() return forward[1], 0, forward[2] end
+        function CheckForCollision(x, y, z, x2, y2, z2, flags)
+            if x == x2 and z == z2 then
+                local h = height(x, z)
+                if not h or h > y or h < y2 then return 0 end
+                return 1, x, h, z, 0, 0.99, 0
+            end
+            local function crosses(at) return at and (x - at) * (x2 - at) < 0 end
+            if crosses(wall) or flags == 0 and crosses(person) then return 1 end
+            return 0
+        end
+    )") + kSharedLuaHelperChunkPlaces + kSharedLuaHelperChunkAside + R"(
+        local real, shown = {}, {}
+        local function frames(n, fps)
+            local most = 0
+            for i = 1, n do
+                now = now + 1 / (fps or 60)
+                for id = 0, 15 do
+                    local p = real[id]
+                    if p then
+                        local x, y, z = __psycoop_aside(id, p[1], p[2], p[3])
+                        __psycoop_puppets[id] = p
+                        __psycoop_puppet_last_x[id], __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id] = p[1], p[2], p[3]
+                        if shown[id] then most = math.max(most, math.sqrt((x - shown[id][1]) ^ 2 + (z - shown[id][3]) ^ 2)) end
+                        shown[id] = {x, y, z}
+                    end
+                end
+            end
+            return most
+        end
+        local function all_at(x, y, z, n) for id = 1, n do real[id] = {x, y, z} end end
+        local function apart(what)
+            for id, a in pairs(shown) do
+                assert(math.sqrt((a[1] - me.x) ^ 2 + (a[3] - me.z) ^ 2) > 60, what .. ": in this player")
+                for other, b in pairs(shown) do
+                    assert(id == other or math.sqrt((a[1] - b[1]) ^ 2 + (a[3] - b[3]) ^ 2) > 60, what .. ": in each other")
+                end
+            end
+        end
+        local function same(id, x, z) return math.abs(shown[id][1] - x) < 1 and math.abs(shown[id][3] - z) < 1 end
+        local function clear() real, shown, __psycoop_puppets, __psycoop_aside_at = {}, {}, {}, {} end
+
+        -- In a level without a scene, everyone is shown where they are
+        __psycoop_level = "CAMA" all_at(0, 0, 0, 3) frames(30)
+        for id = 1, 3 do assert(same(id, 0, 0)) end
+
+        -- On the brain, with everyone at one door. Nobody is in front, and heights follow the brain.
+        clear() __psycoop_level = "STMU"
+        height = function(x, z) return -(x * x + z * z) / 1000 end
+        all_at(0, 0, 0, 8) frames(5) apart("eight at a door")
+        for id = 1, 8 do assert(shown[id][3] <= 0.01 and math.abs(shown[id][2] - height(shown[id][1], shown[id][3])) < 0.1) end
+        -- Turning on the spot, and someone leaving, move nobody else
+        forward = {1, 0} real[1], shown[1], __psycoop_puppets[1] = nil, nil, nil
+        assert(frames(60) < 0.01) apart("after one left")
+        -- Someone walks up from far away and steps aside smoothly, and back out when leaving
+        clear() forward, real[3] = {0, 1}, {0, 0, -400} frames(5) assert(same(3, 0, -400))
+        local jump = 0
+        for z = -400, 0, 4 do real[3][3] = z jump = math.max(jump, frames(1)) end
+        jump = math.max(jump, frames(60)) apart("walked up")
+        for z = 0, -400, -4 do real[3][3] = z jump = math.max(jump, frames(1)) end
+        frames(60) assert(jump < 20 and same(3, 0, -400), jump)
+        -- Without anything to hit under Raz, they keep his height
+        clear() height = function() return nil end all_at(0, 50, 0, 2) frames(5) apart("no floor") assert(shown[1][2] == 50)
+
+        -- During a scene: at a stop, after a cut, beside a wall, a ledge and a camper
+        height = function() return 0 end
+        for _, fps in ipairs({15, 60, 144}) do
+            clear() __psycoop_level, Global.cutsceneScript.cutscenePlaying = "CAKC", 1
+            me.x, me.z = 0, 0 all_at(0, 0, 0, 15) frames(5, fps) apart("a scene")
+            me.x, me.z = 5000, 0 all_at(5000, 0, 0, 15) frames(2, fps) apart("after a cut")
+        end
+        clear() me.x = 0 wall = 40 all_at(0, 0, 0, 4) frames(5)
+        for id = 1, 4 do assert(shown[id][1] < 40) end
+        clear() wall, person = nil, 40 all_at(0, 0, 0, 4) frames(5)
+        for id = 1, 4 do assert(shown[id][1] < 40) end
+        clear() person, height = nil, function(x) return x < 60 and x > -60 and 0 or -400 end
+        all_at(0, 0, 0, 2) frames(5) assert(same(1, 0, 0) and same(2, 0, 0))
+        -- The scene is over, and each player goes to their own place
+        clear() height = function() return 0 end all_at(0, 0, 0, 2) frames(30) apart("before the end")
+        Global.cutsceneScript.cutscenePlaying = 0 assert(frames(60) < 1) apart("just after the end")
+        real[1], real[2] = {110, 0, 0}, {-110, 0, 0} frames(180)
+        assert(same(1, 110, 0) and same(2, -110, 0) and next(__psycoop_aside_at) == nil)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+    lua_pop(L, 3);
+    if (luaL_dostring(L, script.c_str()) != LUA_OK) {
+        std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
+        std::exit(1);
+    }
+    lua_close(L);
+}
+
 int main() {
+    test_aside();
     test_open_doors_keep_the_story();
     test_new_story();
     test_saved_story();

@@ -6181,7 +6181,10 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             return
         end
         __psycoop_puppet_missing = 0
-        if SetPosition then SetPosition(puppet, x, y + __psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id]), z) end
+        -- Where they're shown. Everything but drawing goes by where they really are.
+        local ax, ay, az = x, y, z
+        if __psycoop_aside then ax, ay, az = __psycoop_aside(id, x, y, z) end
+        if SetPosition then SetPosition(puppet, ax, ay + __psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id]), az) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
         if LoadAnim then
@@ -6289,7 +6292,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if __psycoop_puppet_downed and __psycoop_puppet_downed[id] == 1 and __psycoop_has_bit(fxf, 131072) == 0 then
             fxf = fxf + 131072
         end
-        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
+        __psycoop_sync_actor_fx("p" .. id, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6380,14 +6383,14 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                 end
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
-                __psycoop_draw_text(x, y + 185, z, disp)
+                __psycoop_draw_text(ax, ay + 185, az, disp)
             end
             local cticks = __psycoop_puppet_callout_ticks[id] or 0
             if cticks > 0 then
                 __psycoop_puppet_callout_ticks[id] = cticks - 1
                 local cmsg = __psycoop_puppet_callout[id]
                 if cmsg and cmsg ~= "" and (__psycoop_photo_mode or 0) ~= 1 then
-                    __psycoop_draw_text(x, y + 218, z, "\"" .. cmsg .. "\"")
+                    __psycoop_draw_text(ax, ay + 218, az, "\"" .. cmsg .. "\"")
                 end
                 if cticks <= 1 then
                     __psycoop_puppet_callout[id] = nil
@@ -6405,6 +6408,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             __psycoop_puppet_downed[id] = nil
         end
         if __psycoop_puppet_ghost then __psycoop_puppet_ghost[id] = nil end
+        if __psycoop_aside_at then __psycoop_aside_at[id] = nil end
         local puppet = __psycoop_puppets[id]
         __psycoop_safe_kill(puppet)
         __psycoop_puppets[id] = nil
@@ -7474,6 +7478,167 @@ constexpr const char* kSharedLuaHelperChunkPlaces = R"lua(
         SetPosition(p, px, py + 5, pz)
         if SetVelocity then SetVelocity(p, 0, 0, 0) end
         if GamePrint then GamePrint('[multiplayer] Moved beside a teammate on the same spot') end
+    end
+)lua";
+
+// Shows other players a step to the side while everyone is on the same spot: on the brain in the menu, and
+// while a scene moves them all. Only the model on this screen moves. Where a player really is stays the same,
+// and so does this player's own Raz, because doors and scenes need him where he is.
+constexpr const char* kSharedLuaHelperChunkAside = R"lua(
+    if __psycoop_aside_at == nil then __psycoop_aside_at = {} end
+    if __psycoop_aside_ref == nil then __psycoop_aside_ref = {n = 0, fx = 0, fz = 1} end
+    __psycoop_aside_until = 0
+
+    -- Steps to the side and forward, one place for each player number, so two never get the same one and
+    -- nobody changes places when someone else leaves. None are in front, where a door or a speaker is.
+    __psycoop_aside_steps = {
+        {1, 0}, {-1, 0}, {1, -1}, {-1, -1}, {2, 0}, {-2, 0}, {0, -1}, {2, -1},
+        {-2, -1}, {0, -2}, {1, -2}, {-1, -2}, {2, -2}, {-2, -2}, {3, 0}, {-3, 0}
+    }
+
+    function __psycoop_aside_on(now)
+        if __psycoop_level == "STMU" then return 1 end
+        if __psycoop_scene_playing() == 1 then
+            -- A little longer than the scene, until everyone has gone to their own place
+            __psycoop_aside_until = now + 2
+            return 1
+        end
+        return now < __psycoop_aside_until and 1 or 0
+    end
+
+    -- 1 if this player, or another with a lower number, is within r. The one with the lowest number stays.
+    function __psycoop_aside_crowded(id, x, y, z, r)
+        local px, py, pz = GetPosition(Global.player)
+        if px and (x - px) * (x - px) + (z - pz) * (z - pz) < r * r and y - py < 150 and py - y < 150 then return 1 end
+        local k, puppet = next(__psycoop_puppets, nil)
+        while k ~= nil do
+            px, py, pz = __psycoop_puppet_last_x[k], __psycoop_puppet_last_y[k], __psycoop_puppet_last_z[k]
+            if puppet and k < id and px and py and pz and (x - px) * (x - px) + (z - pz) * (z - pz) < r * r
+               and y - py < 150 and py - y < 150 then
+                return 1
+            end
+            k, puppet = next(__psycoop_puppets, k)
+        end
+        return 0
+    end
+
+    -- Which way is ahead: the way this player walked here. It's the same for everyone on this screen, so their
+    -- places never meet, and turning around on the spot doesn't swing them.
+    function __psycoop_aside_turn()
+        local ref = __psycoop_aside_ref
+        local x, y, z = GetPosition(Global.player)
+        if not x or not GetEntityForwardVector then return end
+        if ref.x and (x - ref.x) * (x - ref.x) + (z - ref.z) * (z - ref.z) < 6400 then return end
+        ref.x = x
+        ref.z = z
+        local fx, fy, fz = GetEntityForwardVector(Global.player)
+        if not fx or not fz then return end
+        local len = sqrt(fx * fx + fz * fz)
+        if len < 0.01 then return end
+        fx = fx / len
+        fz = fz / len
+        if ref.n == 0 or fx * ref.fx + fz * ref.fz < 0.7 then
+            ref.fx = fx
+            ref.fz = fz
+            ref.n = ref.n + 1
+        end
+    end
+
+    -- The brain is curved and steep, so only its height counts there
+    function __psycoop_aside_brain_height(x, y, z, px, pz)
+        local hit, hx, hy = CheckForCollision(x, y + 60, z, x, y - 120, z, 8, 0, Global.player)
+        if hit ~= 1 or not hy then return 0 end      -- Raz walks above what can be hit, so keep his height
+        local hit2, hx2, hy2 = CheckForCollision(px, y + 150, pz, px, y - 250, pz, 8, 0, Global.player)
+        if hit2 ~= 1 or not hy2 then return nil end
+        return hy2 - hy
+    end
+
+    -- Sets where player id is shown, as steps from x, y, z. Without room, that's the spot itself.
+    function __psycoop_aside_plan(a, id, x, y, z)
+        local s = __psycoop_aside_steps[id + 1]
+        local ref = __psycoop_aside_ref
+        local gap = 90
+        if (__psycoop_player_scale_pct or 100) > 100 then gap = gap * __psycoop_player_scale_pct / 100 end
+        local gx, gy, gz = 0, nil, 0
+        local from = nil
+        if __psycoop_level ~= "STMU" then
+            from = {x = x, z = z}
+            from.y, from.ent = __psycoop_place_floor(x, y, z, nil)
+            if not from.y then return end            -- in the air for a moment
+        end
+        if s then
+            gx = (ref.fz * s[1] + ref.fx * s[2]) * gap
+            gz = (ref.fz * s[2] - ref.fx * s[1]) * gap
+            if not from then
+                gy = __psycoop_aside_brain_height(x, y, z, x + gx, z + gz)
+            else
+                local py = __psycoop_place_safe(from, x + gx, z + gz)
+                -- Without the 8, this also finds the characters in the scene
+                if py and CheckForCollision(x, from.y + 65, z, x + gx, py + 65, z + gz, 0, 35, Global.player) == 0 then
+                    gy = py - from.y
+                end
+            end
+        end
+        if not gy then
+            gx = 0
+            gy = 0
+            gz = 0
+        end
+        a.gx = gx
+        a.gy = gy
+        a.gz = gz
+        a.wx = x
+        a.wz = z
+        a.ref = ref.n
+    end
+
+    -- Where to show player id, who is really at x, y, z
+    function __psycoop_aside(id, x, y, z)
+        if not Global or not Global.player or not GetPosition or not CheckForCollision or not sqrt or not floor then return x, y, z end
+        local now = __psycoop_fx_now()
+        local on = __psycoop_aside_on(now)
+        local a = __psycoop_aside_at[id]
+        if not a then
+            if on ~= 1 then return x, y, z end
+            a = {gx = 0, gy = 0, gz = 0, ox = 0, oy = 0, oz = 0, near = 0, t = now}
+            __psycoop_aside_at[id] = a
+        end
+        -- A new player or a cut to another place goes there at once
+        local k = 1
+        if a.x and (x - a.x) * (x - a.x) + (y - a.y) * (y - a.y) + (z - a.z) * (z - a.z) < 90000 then
+            k = (now - a.t) * 6
+            if k < 0 then k = 0 elseif k > 1 then k = 1 end
+        else
+            a.gx = 0
+            a.gy = 0
+            a.gz = 0
+            a.wx = nil
+        end
+        a.x = x
+        a.y = y
+        a.z = z
+        a.t = now
+        -- They step aside when close, and come back only once they're further away, so nobody wavers
+        a.near = on == 1 and __psycoop_aside_crowded(id, x, y, z, a.near == 1 and 100 or 55) or 0
+        if a.near == 1 then
+            __psycoop_aside_turn()
+            if not a.wx or a.ref ~= __psycoop_aside_ref.n or (x - a.wx) * (x - a.wx) + (z - a.wz) * (z - a.wz) > 900 then
+                __psycoop_aside_plan(a, id, x, y, z)
+            end
+        else
+            a.gx = 0
+            a.gy = 0
+            a.gz = 0
+            a.wx = nil
+        end
+        a.ox = a.ox + (a.gx - a.ox) * k
+        a.oy = a.oy + (a.gy - a.oy) * k
+        a.oz = a.oz + (a.gz - a.oz) * k
+        if on ~= 1 and a.ox * a.ox + a.oy * a.oy + a.oz * a.oz < 1 then
+            __psycoop_aside_at[id] = nil
+            return x, y, z
+        end
+        return x + a.ox, y + a.oy, z + a.oz
     end
 )lua";
 
@@ -10112,6 +10277,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk3,
     kSharedLuaHelperChunk3b,
     kSharedLuaHelperChunkPlaces,
+    kSharedLuaHelperChunkAside,
     kSharedLuaHelperChunkFx,
     kSharedTweaksLua,
     kSharedLuaHelperChunk4,
