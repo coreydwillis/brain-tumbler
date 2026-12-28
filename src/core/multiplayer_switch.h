@@ -39,6 +39,23 @@ inline std::string multiplayer_variable() {
 
 inline bool starts_asleep() { return multiplayer_variable() == "asleep"; }
 
+inline bool starts_shared_brain() {
+    if (!starts_asleep()) return false;
+    auto has_shared_tweak = [](const char* name) {
+#if defined(_WIN32)
+        char buf[512] = {};
+        const DWORD n = GetEnvironmentVariableA(name, buf, sizeof(buf));
+        const std::string val = (n > 0 && n < sizeof(buf)) ? std::string(buf, n) : std::string();
+#else
+        const char* raw = std::getenv(name);
+        const std::string val = raw ? raw : "";
+#endif
+        const std::string wrapped = "," + val + ",";
+        return wrapped.find(",shared_brain,") != std::string::npos;
+    };
+    return has_shared_tweak("PSY_TWEAKS") || has_shared_tweak("BT_SHARED_BRAIN");
+}
+
 inline void set_multiplayer_variable(bool on) {
     const char* value = on ? "1" : "asleep";
 #if defined(_WIN32)

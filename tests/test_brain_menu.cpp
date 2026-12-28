@@ -323,7 +323,17 @@ void test_invite_with_password() {
 // Join, Profile or Host later in the same process still works.
 void test_shared_entries() {
     set_multiplayer_variable(false);
+#ifdef _WIN32
+    _putenv_s("PSY_TWEAKS", "shared_brain");
+#else
+    setenv("PSY_TWEAKS", "shared_brain", 1);
+#endif
     Player p(base_config(27950), 0);
+#ifdef _WIN32
+    _putenv_s("PSY_TWEAKS", "");
+#else
+    unsetenv("PSY_TWEAKS");
+#endif
     set_multiplayer_variable(true);
     p.game.run("Global.StringTable.Global.GLZZ001TO = 'New Game'");
     p.game.run("Global.StringTable.Global.GLZZ002TO = 'Continue'");

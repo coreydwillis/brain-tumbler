@@ -183,7 +183,7 @@ static int psytweaks_load_museum(const PsyLua *lua, void *L) {
         /* A new level clears Lua. Saving that's off stays off until the script knows where the player is. */
         rc = lua->dostring(L, g_psy_saves_blocked ? "PsyMuseumHasDoor = 1 PsyMuseumBlockSaves = 1" : "PsyMuseumHasDoor = 1");
     }
-    if (rc == 0 && psytweaks_multiplayer_asleep()) rc = lua->dostring(L, "PsySharedBrain = 1");
+    if (rc == 0 && psytweaks_multiplayer_asleep() && strstr(g_psy_tweaks, ",shared_brain,")) rc = lua->dostring(L, "PsySharedBrain = 1");
     return rc == 0 ? lua->dostring(L, PSY_MUSEUM_LUA) : rc;
 }
 

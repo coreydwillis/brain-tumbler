@@ -2573,7 +2573,7 @@ private:
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
 
-    bool shared_brain_mode_ = starts_asleep();
+    bool shared_brain_mode_ = starts_shared_brain();
     bool shared_entry_ = false;
     bool enabled_ = false;
     std::string settings_file_;
