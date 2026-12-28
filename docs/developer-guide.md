@@ -205,13 +205,13 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
-| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet |
+| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, and where the story is saved |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
-| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
+| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), save slots and earlier saves |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
 | `test_public_listing` | Which builds are in the public list, and signing a room with the [release key](release-key.md) |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |

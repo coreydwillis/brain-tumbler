@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -214,6 +215,8 @@ public:
     void clear_allowed_guest_values() { allowed_guest_values_.clear(); }
 
     bool is_reconnecting_to_host() const { return host_reconnecting_; }
+    bool has_no_network() const { return host_reconnecting_ && no_network_sec_ > 0.0f; }   // this computer isn't connected to anything
+    void set_network_check(std::function<bool()> check) { has_network_ = std::move(check); }
     float host_reconnect_seconds_left() const {
         if (!host_reconnecting_) return 0.0f;
         const float rem = host_reconnect_limit_sec() - host_reconnect_elapsed_sec_;
@@ -238,6 +241,7 @@ public:
         if (role_ == NetworkRole::Host && gamemode_ == "coop" && !gamemode.empty() &&
             gamemode != "coop" && !coop_save_slot_.empty()) {
             save_coop_progress(nullptr, true);
+            keep_story_copy();
             if (last_story_save_ == StorySave::Saved || last_story_save_ == StorySave::NotStarted) {
                 coop_save_slot_.clear();
                 story_save_ours_ = false;
@@ -497,6 +501,11 @@ private:
     // Follows the player the host chose, or becomes the host if that's this player.
     bool move_to_next_host(EngineAdapter& adapter);
     void become_host(EngineAdapter& adapter);
+    bool look_for_lost_host(EngineAdapter& adapter, float dt);
+    bool wait_for_network(EngineAdapter& adapter, float dt);
+    void keep_story_after_takeover(EngineAdapter& adapter);
+    void keep_story_copy();
+    bool alone() const;
     void adopt_host_rules();
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
@@ -553,6 +562,15 @@ private:
     std::string next_host_name_;
     bool following_host_ = false;     // the host left, and this player is joining the next one
     float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
+    Endpoint lost_host_{};            // whose place this player took on a LAN, while it may still be there
+    bool lost_host_answered_ = false;
+    float lost_host_accum_ = 0.0f;
+    static constexpr float kLostHostSec = 300.0f;   // as long as the last host keeps this player's place
+    float took_over_for_sec_ = 0.0f;
+    bool story_kept_ = true;          // whether the story after taking over has a slot, or doesn't need one
+    float no_network_sec_ = 0.0f;
+    float network_check_accum_ = 0.0f;
+    std::function<bool()> has_network_;
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;

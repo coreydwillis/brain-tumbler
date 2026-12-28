@@ -200,6 +200,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
             if (CoopSaveStore::load(dir, coop_save_slot_, loaded)) {
                 loaded_from_save_ = true;
                 story_save_ours_ = true;
+                keep_story_copy();   // as it was before this session
                 story_saved_at_ = loaded.saved_at_epoch;
                 saved_ = loaded.progression;
                 if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
@@ -927,6 +928,10 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     ++takeovers_;
     takeover_wait_sec_ = 0.0f;
     next_host_accum_ = 1.0f;
+    lost_host_ = {};
+    lost_host_answered_ = false;
+    story_kept_ = false;
+    took_over_for_sec_ = 0.0f;
 
     adapter.show_hud_message("[multiplayer] The host left, so you're hosting now. The others are joining you.");
     if (relay_enabled_) {
@@ -941,6 +946,94 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
         lan_beacon_accum_ = kLanBeaconPeriodSec;
     }
     choose_next_host();
+}
+
+bool CoopNetworkManager::alone() const {
+    const auto& players = session_.network_players();
+    return std::none_of(players.begin(), players.end(), [](const NetworkPlayer& p) { return p.connected && !p.is_server_host; });
+}
+
+// On a LAN it can be this computer that lost its connection, and the game goes on without it. Until someone joins
+// here, ask the last host whether it's still there, and go back when it answers.
+bool CoopNetworkManager::look_for_lost_host(EngineAdapter& adapter, float dt) {
+    if (lost_host_.port == 0) return false;
+    if (!alone() || took_over_for_sec_ > kLostHostSec) {
+        lost_host_ = {};
+        return false;
+    }
+    if (!lost_host_answered_) {
+        lost_host_accum_ += dt;
+        if (lost_host_accum_ >= 2.0f) {
+            lost_host_accum_ = 0.0f;
+            host_endpoint_ = lost_host_;
+            send_handshake_hello();
+        }
+        return false;
+    }
+    const Endpoint back = lost_host_;
+    const std::string name = local_name_;
+    adapter.show_hud_message("[multiplayer] Your connection is back. Rejoining the game you were in...");
+    adapter.play_sound_cue("MenuPopup");
+    // The story in the free slot stays as it was last saved. What happened since isn't part of the group's game.
+    coop_save_slot_.clear();
+    if (!start_client(back.ip, back.port, name)) {
+        cleanup_to_main_menu(adapter, "[multiplayer] Lost connection to the host - returning to Main Menu", "AlertDefault");
+        return true;
+    }
+    client_joined_host_level_ = true;   // so this player goes to the host's level from wherever they are
+    return true;
+}
+
+// With no network at all, the host is still there and it's this computer that dropped out. Waits for the network
+// instead of taking over. Returns whether to wait.
+bool CoopNetworkManager::wait_for_network(EngineAdapter& adapter, float dt) {
+    if (relay_enabled_ || following_host_ || no_network_sec_ >= kLostHostSec) return false;
+    if (!has_network_ && host_endpoint_.ip.rfind("127.", 0) == 0) return false;   // the host is on this computer
+    network_check_accum_ += dt;
+    if (network_check_accum_ >= 1.0f) {
+        network_check_accum_ = 0.0f;
+        // With nothing connected, only the address for everyone is left
+        const bool connected = has_network_ ? has_network_() : LanDiscovery::get_interface_broadcast_addresses().size() > 1;
+        if (!connected && no_network_sec_ <= 0.0f) {
+            adapter.show_hud_message("[multiplayer] This computer isn't connected to a network. Rejoining when it is.");
+            no_network_sec_ = dt;
+        } else if (connected && no_network_sec_ > 0.0f) {
+            no_network_sec_ = 0.0f;
+            host_reconnect_elapsed_sec_ = std::min(host_reconnect_elapsed_sec_, host_reconnect_limit_sec() * 0.5f);
+        }
+    }
+    if (no_network_sec_ > 0.0f) no_network_sec_ += dt;
+    return no_network_sec_ > 0.0f;
+}
+
+// The last host's save stays on their computer, so the story goes on in a free slot here. It never goes in one that
+// has another story.
+void CoopNetworkManager::keep_story_after_takeover(EngineAdapter& adapter) {
+    if (story_kept_) return;
+    if (gamemode_ != "coop" || !coop_save_slot_.empty()) {
+        story_kept_ = true;
+        return;
+    }
+    // The last host may still be there, with the story in its own save
+    if (relay_enabled_ ? waiting_for_code() : lost_host_.port != 0 && took_over_for_sec_ < 60.0f) return;
+    if (story_waiting() || !story_pending_level_.empty() || last_played_level_.empty()) return;   // nothing to keep yet
+    story_kept_ = true;
+    const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
+    coop_save_slot_ = CoopSaveStore::empty_or_extra_slot(dir);
+    last_story_save_ = write_story(false);
+    if (last_story_save_ == StorySave::Saved) {
+        told_story_save_ = StorySave::Saved;
+        story_unsaved_sec_ = 0.0f;
+        adapter.show_hud_message("[multiplayer] You're hosting now. Saving this story in " + CoopSaveStore::slot_name(coop_save_slot_) + ".");
+    } else {
+        tell_story_save(last_story_save_, adapter);
+    }
+}
+
+// The story as it is in its slot now. The last few are kept, one for each session.
+void CoopNetworkManager::keep_story_copy() {
+    if (!story_save_ours_ || coop_save_slot_.empty()) return;
+    CoopSaveStore::keep_copy(coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_, coop_save_slot_);
 }
 
 bool CoopNetworkManager::coop_revive() const {
@@ -1502,6 +1595,7 @@ void CoopNetworkManager::stop() {
     active_night_base_.clear();
     if (connected_ && role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
         save_coop_progress(nullptr, true);
+        keep_story_copy();
     }
     if (connected_ && role_ == NetworkRole::Host) {
         PacketWriter w;
@@ -1668,6 +1762,9 @@ void CoopNetworkManager::stop() {
     }
     session_ = CoopSession{};
     took_over_ = false;
+    lost_host_ = {};
+    lost_host_answered_ = false;
+    story_kept_ = true;
     following_host_ = false;
     takeover_wait_sec_ = 0.0f;
     next_host_accum_ = 1.0f;
@@ -1715,6 +1812,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         pending_local_hud_.clear();
     }
     send_waiting_world_events();
+    if (role_ == NetworkRole::Host && took_over_) {
+        took_over_for_sec_ += dt;
+        if (look_for_lost_host(adapter, dt)) return;
+        keep_story_after_takeover(adapter);
+    }
     ReceivedDatagram dgram;
     // Bounded, so a flood of packets can slow the game but never freeze it.
     for (int received = 0; received < 2048 && transport_.poll_receive(dgram); ++received) {
@@ -1984,9 +2086,17 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     // 2. Retry handshake (and PsyNet relay resolution / symmetric-NAT fallback) if client isn't connected yet
     if (role_ == NetworkRole::Client && !connected_) {
         if (host_reconnecting_) {
-            host_reconnect_elapsed_sec_ += dt;
+            if (!wait_for_network(adapter, dt)) host_reconnect_elapsed_sec_ += dt;
             if (host_reconnect_elapsed_sec_ >= (host_reconnect_limit_sec())) {
-                if (move_to_next_host(adapter)) return;
+                const Endpoint last = host_endpoint_;
+                if (move_to_next_host(adapter)) {
+                    if (role_ == NetworkRole::Host && !relay_enabled_) {
+                        lost_host_ = last;
+                        lost_host_accum_ = 0.0f;
+                        new_client_nonce();   // for asking it, without what it sent before
+                    }
+                    return;
+                }
                 last_disconnect_reason_ = "Host disconnected";
                 cleanup_to_main_menu(adapter,
                                      "[multiplayer] Host disconnected - returning to Main Menu",
@@ -2069,6 +2179,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             connected_ = false;
             host_reconnecting_ = true;
             host_reconnect_elapsed_sec_ = 0.0f;
+            no_network_sec_ = 0.0f;
+            network_check_accum_ = 1.0f;
             handshake_retry_accum_ = 0.0f;
             new_client_nonce();
             adapter.play_sound_cue("AlertDefault");
@@ -5233,6 +5345,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
         peer_last_heard_sec_[0] = elapsed_sec_;
     } else if (role_ == NetworkRole::Host) {
+        if (hdr.type == PacketType::HandshakeChallenge) {
+            if (lost_host_.port != 0 && dgram.from == lost_host_ && r.read_u32() == local_client_nonce_ && r.ok()) lost_host_answered_ = true;
+            return;
+        }
         if (hdr.type != PacketType::HandshakeHello) {
             if (hdr.sender_global_index == 0 || hdr.sender_global_index >= kMaxPlayers) {
                 return;

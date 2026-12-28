@@ -520,11 +520,11 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, HostStart, Stories, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
+    enum class Panel { None, HostStart, Stories, StoryCopies, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
     enum class Action {
-        QuickCoop, PickStory, OpenStories, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
+        QuickCoop, PickStory, OpenCopies, PickCopy, OpenStories, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleCutsceneCharacter, ToggleOption, StepMenuPlayers, StepUiScale, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
         OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
@@ -617,7 +617,11 @@ private:
     }
 
     // The save slots. Read when a Host panel opens, not on every frame.
-    void read_stories() { stories_ = CoopSaveStore::stories(CoopSaveStore::default_saves_dir()); }
+    void read_stories() {
+        const auto dir = CoopSaveStore::default_saves_dir();
+        stories_ = CoopSaveStore::stories(dir);
+        copies_ = CoopSaveStore::all_copies(dir);
+    }
     static std::string story_text(const CoopStory& story) {
         if (story.state == CoopStory::State::Empty) return "Empty";
         if (story.state == CoopStory::State::Unreadable) return "Can't Be Read";
@@ -662,6 +666,14 @@ private:
                 out.push_back({CoopSaveStore::slot_name(story.slot) + ": " + story_text(story), badge, Action::PickStory, i});
             }
             out.push_back({"Play Without Saving", "", Action::PickStory, stories_.size()});
+            if (!copies_.empty()) out.push_back({"Earlier Saves", "", Action::OpenCopies});
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::StoryCopies) {
+            for (std::size_t i = 0; i < copies_.size(); ++i) {
+                const CoopStory& story = copies_[i].story;
+                out.push_back({CoopSaveStore::slot_name(story.slot) + ": " + story_text(story),
+                               upper_copy(CoopSaveStore::ago(story.saved_at, CoopSaveStore::now_epoch())), Action::PickCopy, i});
+            }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::HostMode) {
             out.push_back({"Start Hosting", "", Action::StartQuick});
@@ -843,6 +855,10 @@ private:
         const bool erase = pressed(keys.letters['x' - 'a'], prev_.letters['x' - 'a']) || (keys.pad & ~prev_.pad & kPadX) != 0;
         if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Stories) {
             back_to_host(adapter, host_panel_ == Panel::Host ? Action::OpenStories : Action::QuickCoop);
+        } else if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::StoryCopies) {
+            open_stories();
+            select_row(Action::OpenCopies);
+            adapter.play_sound_cue("MenuCancel");
         } else if (erase && row.action == Action::PickStory) {
             erase_story(row.index, adapter);
         } else if ((back || (confirm && row.action == Action::Back)) &&
@@ -1253,6 +1269,12 @@ private:
         case Action::PickStory:
             pick_story(row.index, adapter);
             return;
+        case Action::OpenCopies:
+            open_copies(0);
+            break;
+        case Action::PickCopy:
+            pick_copy(row.index, adapter);
+            return;
         case Action::StartQuick:
             host(quick_setup(picked_mode().id), adapter);
             return;
@@ -1563,6 +1585,13 @@ private:
     // From Play Co-op this starts the game. From Advanced it only sets the slot. The one after the slots is no slot.
     void pick_story(std::size_t i, EngineAdapter& adapter) {
         if (i < stories_.size() && stories_[i].state == CoopStory::State::Unreadable) {
+            const auto newest = std::find_if(copies_.begin(), copies_.end(), [&](const auto& copy) { return copy.story.slot == stories_[i].slot; });
+            if (newest != copies_.end()) {
+                open_copies(static_cast<std::size_t>(newest - copies_.begin()));
+                error_ = CoopSaveStore::slot_name(newest->story.slot) + " can't be read. This is the newest copy that can. Pick it to go back to it.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
             error_ = "This version can't read that story. Pick another slot, or press X to erase it.";
             adapter.play_sound_cue("AlertDefault");
             return;
@@ -1577,6 +1606,36 @@ private:
         CoopConfig cfg = quick_setup("coop");
         cfg.coop_save_slot = slot;
         host(cfg, adapter);
+    }
+
+    void open_copies(std::size_t first) {
+        panel_ = Panel::StoryCopies;
+        selected_ = static_cast<int>(first);
+        erase_asked_ = false;
+        error_.clear();
+    }
+
+    // Puts an earlier save back in its slot. Asks once first.
+    void pick_copy(std::size_t i, EngineAdapter& adapter) {
+        if (i >= copies_.size()) return;
+        const CoopSaveStore::Copy copy = copies_[i];
+        const std::string name = CoopSaveStore::slot_name(copy.story.slot);
+        if (!erase_asked_) {
+            erase_asked_ = true;
+            const bool has_story = std::any_of(stories_.begin(), stories_.end(), [&](const CoopStory& story) {
+                return story.slot == copy.story.slot && story.state == CoopStory::State::Saved;
+            });
+            error_ = "Go back to this in " + name + "? Pick it again to do it." + (has_story ? " What's there now is kept here." : "");
+            adapter.play_sound_cue("AlertDefault");
+            return;
+        }
+        const bool done = CoopSaveStore::restore(CoopSaveStore::default_saves_dir(), copy);
+        open_stories();
+        for (std::size_t s = 0; s < stories_.size(); ++s) {
+            if (stories_[s].slot == copy.story.slot) selected_ = static_cast<int>(s);
+        }
+        error_ = done ? name + " is back to that save. Pick it to play." : "Couldn't change " + name + ". It's still as it was.";
+        adapter.play_sound_cue(done ? "MenuSelect" : "AlertDefault");
     }
 
     // Asks once first
@@ -1599,6 +1658,7 @@ private:
     std::string story_help() const {
         const std::vector<Row> list = rows();
         const Row& row = list[static_cast<std::size_t>(std::clamp(selected_, 0, static_cast<int>(list.size()) - 1))];
+        if (row.action == Action::OpenCopies) return "What each slot had after the last few times you played.";
         if (row.action != Action::PickStory) return "Where the story is saved, on this computer.";
         if (row.index >= stories_.size()) return "A new story that isn't kept. You can still save it from the quick menu.";
         const CoopStory& story = stories_[row.index];
@@ -2179,6 +2239,11 @@ private:
             out_menu.subtitle = story_help();
             out_menu.steady = true;
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER PICK | X ERASE | ESC BACK";
+        } else if (panel_ == Panel::StoryCopies) {
+            out_menu.title = "EARLIER SAVES";
+            out_menu.subtitle = "Pick one to go back to it.";
+            out_menu.steady = true;
+            out_menu.footer_hint = "UP/DOWN SELECT | ENTER GO BACK TO IT | ESC BACK";
         } else if (panel_ == Panel::Modes) {
             out_menu.title = "CHOOSE A GAME MODE";
             const std::vector<Row> shown = rows();
@@ -2284,7 +2349,7 @@ private:
             }
         } else if (panel_ == Panel::Characters) {
             out_menu.section_breaks = character_titles();
-        } else if (panel_ == Panel::Rooms || panel_ == Panel::Servers) {
+        } else if (panel_ == Panel::Rooms || panel_ == Panel::Servers || panel_ == Panel::StoryCopies) {
             out_menu.section_breaks.assign(list.size(), "");
             if (list.size() > 1) out_menu.section_breaks.back() = "-";
         } else if (panel_ == Panel::Stories) {
@@ -2366,6 +2431,7 @@ private:
     ScreenKeyboard keyboard_;
     CoopConfig cfg_;
     std::vector<CoopStory> stories_;
+    std::vector<CoopSaveStore::Copy> copies_;
     bool erase_asked_ = false; // X was pressed once on the story picked now
     std::vector<GameModeInfo> modes_ = built_in_modes();
     StartFn start_;
