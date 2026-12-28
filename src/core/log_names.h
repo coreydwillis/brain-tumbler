@@ -43,6 +43,10 @@ public:
             const std::string from = "[" + w.text + "] ";
             if (line.size() >= from.size() && std::equal(from.begin(), from.end(), line.begin(), same)) return "[" + w.shown + "] (left out)";
         }
+        // Chat from someone who didn't pick a name
+        if (const std::size_t end = line.find("] "); end != std::string::npos && line[0] == '[' && is_plain(line.substr(1, end - 1))) {
+            return line.substr(0, end + 2) + "(left out)";
+        }
         return replace(line);
     }
 

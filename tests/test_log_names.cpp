@@ -46,6 +46,8 @@ int main() {
     // Chat
     assert(names.clean("[Corey] my number is 555") == "[Player 1] (left out)");
     assert(names.clean("[corey] my number is 555") == "[Player 1] (left out)");
+    assert(names.clean("[Host] my number is 555") == "[Host] (left out)");
+    assert(names.clean("[Player 2] my number is 555") == "[Player 2] (left out)");
     assert(names.clean("[Raz the Great] hi") == "[Player 3] (left out)");
     assert(names.clean("[[x]] hi") == "[Player 6] (left out)");
     assert(names.clean("[Whisper to Raz] secret") == "[Whisper] (left out)");
