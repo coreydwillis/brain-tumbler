@@ -347,6 +347,7 @@ HRESULT WINAPI hooked_d3d9_present(
         write_win_log("[multiplayer] IDirect3DDevice9::Present active on main thread tid=" +
                       std::to_string(cur_tid) + " (main-thread Lua ticking enabled)");
     }
+    g_win_hud.count_frame();
     const HRESULT hr = g_real_d3d9_present
         ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
         : S_OK;

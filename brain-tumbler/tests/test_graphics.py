@@ -190,6 +190,51 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertEqual(env["PSY_GFX_NO_MOTION_BLUR"], "1")
         self.assertEqual(env["PSY_GFX_NO_DISTORTION"], "1")
 
+    def test_show_framerate(self) -> None:
+        self.assertFalse(EnhancedGraphicsSettings().show_framerate)
+        self.assertFalse(EnhancedGraphicsSettings.recommended().show_framerate)
+        self.assertEqual(build_graphics_env_vars(EnhancedGraphicsSettings())["PSY_GFX_SHOW_FPS"], "0")
+        eg = EnhancedGraphicsSettings.from_dict({"show_framerate": True})
+        self.assertEqual(EnhancedGraphicsSettings.from_dict(eg.to_dict()), eg)
+        # Alone, it still has to load the library that draws it
+        self.assertFalse(eg.is_default())
+        self.assertTrue(eg.needs_native_hook())
+        self.assertEqual(build_graphics_env_vars(eg)["PSY_GFX_SHOW_FPS"], "1")
+
+    def test_show_framerate_reaches_the_game_on_every_system(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for path in (
+            "brain_tumbler/core/graphics.py",
+            "platforms/macos/Sources/BrainTumblerApp.swift",
+            "platforms/windows/launcher/LauncherCore.cs",
+            "native/linux/psygraphics.c",
+            "native/macos/psygraphics.c",
+            "native/windows/d3d9_proxy.cpp",
+            "../launcher/brain_tumbler_multiplayer/launcher_sync.py",
+            "../platforms/macos/Sources/LauncherCore/MultiplayerCore.swift",
+            "../platforms/windows/launcher/MultiplayerCore.cs",
+            "../src/ui/framerate.h",
+            "../src/adapter/recomp_options.cpp",
+        ):
+            self.assertIn('"PSY_GFX_SHOW_FPS"', (root / path).read_text(encoding="utf-8"), path)
+        for path in (
+            "brain_tumbler/core/graphics.py",
+            "platforms/macos/Sources/BrainTumblerApp.swift",
+            "platforms/windows/launcher/LauncherCore.cs",
+            "../launcher/brain_tumbler_multiplayer/launcher_sync.py",
+            "../platforms/macos/Sources/LauncherCore/MultiplayerCore.swift",
+            "../platforms/windows/launcher/MultiplayerCore.cs",
+        ):
+            self.assertIn("show_framerate", (root / path).read_text(encoding="utf-8"), path)
+        # Single player steps aside when multiplayer's overlay shows it
+        for path in (
+            "native/linux/psygraphics.c",
+            "native/macos/psygraphics.c",
+            "../src/adapter/linux_preload_adapter.cpp",
+            "../src/adapter/macos_dylib_adapter.cpp",
+        ):
+            self.assertIn("brain_tumbler_shows_framerate", (root / path).read_text(encoding="utf-8"), path)
+
     def test_sync_windows_d3d9_proxy_respects_third_party_dll(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             gdir = Path(tmp) / "game"

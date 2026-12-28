@@ -5,6 +5,7 @@ Brain Tumbler is licensed under the **MIT License** (see `LICENSE`). Versions 1.
 
 ## Bundled Third-Party Libraries
 - **sdl12-compat** (Copyright (C) 1997-2026 Sam Lantinga & SDL contributors), licensed under the **zlib License**. Built as a 32-bit `libSDL-1.2.so.0` compatibility shim inside the Linux Flatpak bundle so *Psychonauts* runs natively on modern **Wayland** via `org.freedesktop.Platform.Compat.i386` (SDL2/SDL3) without requiring legacy X11 or host sandbox escape permissions.
+- **stb_easy_font 1.2** (Sean Barrett), in the **public domain** or under the **MIT License**, whichever you choose. Its unchanged source is `native/shared/stb_easy_font.h`, from [stb](https://github.com/nothings/stb). It has the letters for **Show Framerate**.
 
 ## Recomp Build Tools in the Linux Flatpak
 These are separate programs in `/app/lib/recomp-tools`, used to build the Recomp engine on the player's computer. Their licenses don't apply to the launcher. `packaging/recomp-tools.sh` gathers them.

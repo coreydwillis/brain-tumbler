@@ -208,6 +208,12 @@ jobs:
         run: |
           clang -Wall -Wextra -o "$RUNNER_TEMP/test_symbols" tests/native/test_symbols.c
           "$RUNNER_TEMP/test_symbols"
+      - name: Draw the framerate the way the game would
+        run: |
+          mkdir -p captures
+          clang -arch x86_64 -Wall -Wextra -framework Cocoa -framework OpenGL -o "$RUNNER_TEMP/test_framerate" tests/native/test_framerate_macos.m
+          "$RUNNER_TEMP/test_framerate" "platforms/macos/out/Brain Tumbler.app/Contents/Resources/libpsygraphics.dylib" "$RUNNER_TEMP/framerate.ppm"
+          sips -s format png "$RUNNER_TEMP/framerate.ppm" --out captures/framerate.png || true
       - name: Check that multiplayer is inside the app
         run: |
           mod="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/BrainTumblerMultiplayer.app/Contents"

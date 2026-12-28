@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 import shlex
 import threading
@@ -417,6 +418,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.vsync_row.connect("notify::active", lambda *_: self._save_from_ui())
         display_group.add(self.vsync_row)
+
+        self.framerate_row = Adw.SwitchRow(
+            title="Show Framerate",
+            subtitle="Frames per second, in the top left corner of the game.",
+            sensitive=self.has_graphics_mod,
+        )
+        self.framerate_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        display_group.add(self.framerate_row)
 
         gamma_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.5, 2.0, 0.05)
         gamma_scale.set_size_request(160, -1)
@@ -1143,7 +1152,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not q:
             return
         keywords = (
-            (0, ("display", "resolution", "fullscreen", "vsync", "gamma")),
+            (0, ("display", "resolution", "fullscreen", "vsync", "gamma", "framerate", "fps")),
             (1, ("graphics", "lod", "fog", "fov", "shadow", "bloom", "fsaa", "fsfx", "shading", "draw", "anisotropic", "msaa", "blur")),
             (2, ("camera", "control", "invert", "mouse", "gamepad", "xbox", "playstation", "switch", "deadzone", "rumble", "key", "bind")),
             (3, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
@@ -1824,6 +1833,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.no_bloom_row.set_active(eg.disable_bloom)
             self.no_mblur_row.set_active(eg.disable_motion_blur)
             self.no_distort_row.set_active(eg.disable_screen_distortion)
+            self.framerate_row.set_active(eg.show_framerate)
 
             gdir = self.cfg.get("game_dir", "")
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
@@ -2036,6 +2046,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             disable_bloom=self.no_bloom_row.get_active(),
             disable_motion_blur=self.no_mblur_row.get_active(),
             disable_screen_distortion=self.no_distort_row.get_active(),
+            show_framerate=self.framerate_row.get_active(),
         )
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
@@ -2405,7 +2416,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.toast_overlay.add_toast(Adw.Toast.new("Reset all settings to game defaults"))
 
     def _set_enhanced_graphics(self, values: EnhancedGraphicsSettings) -> None:
-        self.enhanced_graphics = values
+        self.enhanced_graphics = replace(values, show_framerate=self.enhanced_graphics.show_framerate)
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
         self._populate_ui()

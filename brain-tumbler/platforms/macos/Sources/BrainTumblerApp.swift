@@ -157,6 +157,8 @@ struct EnhancedGraphicsData: Codable, Equatable {
     var disable_bloom: Bool = false
     var disable_motion_blur: Bool = false
     var disable_screen_distortion: Bool = false
+    /// On the Display page, so resetting Enhanced Graphics keeps it
+    var show_framerate: Bool = false
 
     /// What new installs and Reset to Recommended use. The same on every platform.
     static let recommended = EnhancedGraphicsData(
@@ -185,6 +187,7 @@ struct EnhancedGraphicsData: Codable, Equatable {
             && !disable_bloom
             && !disable_motion_blur
             && !disable_screen_distortion
+            && !show_framerate
     }
 
     func envVars() -> [String: String] {
@@ -202,6 +205,7 @@ struct EnhancedGraphicsData: Codable, Equatable {
             "PSY_GFX_NO_BLOOM": disable_bloom ? "1" : "0",
             "PSY_GFX_NO_MOTION_BLUR": disable_motion_blur ? "1" : "0",
             "PSY_GFX_NO_DISTORTION": disable_screen_distortion ? "1" : "0",
+            "PSY_GFX_SHOW_FPS": show_framerate ? "1" : "0",
         ]
     }
 }
@@ -1063,6 +1067,7 @@ enum MacLauncherCore {
                 if let v = eg["disable_bloom"] as? Bool { enhancedGraphics.disable_bloom = v }
                 if let v = eg["disable_motion_blur"] as? Bool { enhancedGraphics.disable_motion_blur = v }
                 if let v = eg["disable_screen_distortion"] as? Bool { enhancedGraphics.disable_screen_distortion = v }
+                if let v = eg["show_framerate"] as? Bool { enhancedGraphics.show_framerate = v }
             }
             if json["defaults_version"] == nil {
                 fixes.allBugFixes = true
@@ -1190,6 +1195,7 @@ enum MacLauncherCore {
                 "disable_bloom": enhancedGraphics.disable_bloom,
                 "disable_motion_blur": enhancedGraphics.disable_motion_blur,
                 "disable_screen_distortion": enhancedGraphics.disable_screen_distortion,
+                "show_framerate": enhancedGraphics.show_framerate,
             ],
         ]
         let jsonData = try JSONSerialization.data(withJSONObject: configDict, options: [.prettyPrinted, .sortedKeys])
@@ -1901,6 +1907,7 @@ private struct SettingSearchItem: Identifiable {
     static let catalog: [SettingSearchItem] = [
         .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
         .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
+        .init(title: "Show Framerate", tab: .display, keywords: "framerate frame rate fps performance"),
         .init(title: "Graphics Quality & Enhanced Graphics", tab: .graphics, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur fsaa fsfx shading"),
         .init(title: "Camera Behavior & Inversion", tab: .controls, keywords: "camera invert horizontal vertical auto center pitch"),
         .init(title: "Controller Prompts & Swap A/B", tab: .controls, keywords: "controller gamepad xbox playstation switch prompts rumble deadzone"),
@@ -2560,6 +2567,7 @@ struct ContentView: View {
                 }
             }
             Toggle("Vertical Sync (VSync, disable to fix mouse lag)", isOn: $s.vsync)
+            Toggle("Show Framerate (in the top left corner)", isOn: $enhancedGraphics.show_framerate)
             Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
                 Text(String(format: "Gamma (%.2f)", s.gamma_correction))
             }
@@ -3198,7 +3206,9 @@ struct ContentView: View {
     }
 
     private func resetEnhancedGraphics(to values: EnhancedGraphicsData) {
+        let framerate = enhancedGraphics.show_framerate
         enhancedGraphics = values
+        enhancedGraphics.show_framerate = framerate
         saveImmediate()
         showToast("Enhanced Graphics reset.")
     }

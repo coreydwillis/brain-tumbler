@@ -296,6 +296,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_overlay_mouse PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
+    add_executable(test_framerate tests/test_framerate.cpp)
+    target_link_libraries(test_framerate PRIVATE brain_tumbler_core)
+    add_test(NAME test_framerate COMMAND test_framerate)
+
     add_executable(test_coop_scenes tests/test_coop_scenes.cpp)
     target_link_libraries(test_coop_scenes PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_coop_scenes COMMAND test_coop_scenes)
@@ -351,6 +355,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_overlay_mouse
         test_character_fit
         test_remote_effects
+        test_framerate
         test_coop_scenes
     )
     foreach(test_target IN LISTS BRAIN_TUMBLER_TEST_TARGETS)
