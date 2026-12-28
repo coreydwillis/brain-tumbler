@@ -9733,6 +9733,9 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
         if SetVelocity then SetVelocity(p, 0, 0, 0) end
         __psycoop_ghost_anim("anims/dartnew/death.jan", 60)
         __psycoop_ghost_fx("Global.Effects.RazPreDeathFX")
+        -- One change, and the health bar empties by itself. Changing health every frame fills the bar's
+        -- 25 halos and crashes the game. At 0 it would take a life and reload.
+        p.stats.psiHealth = 0.01
         return 1
     end
 
@@ -9912,9 +9915,6 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
                 __psycoop_ghost_revive()
                 return
             end
-            local left = __psycoop_ghost_hp * (1 - t / 40.0)
-            if left < 0.01 then left = 0.01 end     -- at 0 the game would take a life and reload
-            stats.psiHealth = left
             if t >= 60 and (__psycoop_ghost_want == 1 or __psycoop_elim_rule == 3) then
                 __psycoop_become_ghost()
             elseif t >= 150 then

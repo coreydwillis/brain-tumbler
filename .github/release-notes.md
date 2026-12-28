@@ -10,6 +10,7 @@ Some of it hasn't been tried by two players in the real game yet. See [Not tried
 
 - **Web Busters** is a new first-person mode for 2 or more players, on 13 maps. Dust more purple cobwebs than anyone else with the Cobweb Duster. On a tie, whoever reached that many first wins. Mouse speed, controller speed, field of view and invert are in the main menu's options and `/look`.
 - **The radar** had left and right swapped in every mode.
+- **Losing a round no longer crashes the game.** Whoever was knocked out could crash in Battle Royale and other modes that put players out, as host or guest.
 - **The rules pop-up** has a new layout and plainer wording in every mode.
 - **Room bans** still apply after a player changes their name. `/banlist` and `/unban <player>` are new.
 - **Emotes.** All 100 characters have their own animation for each of the 8 emotes.
