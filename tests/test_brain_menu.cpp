@@ -135,7 +135,8 @@ public:
         return true;
     }
     bool execute_game_lua(const std::string& chunk) override {
-        if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos) run(chunk);
+        if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos ||
+            chunk.find("BrainTumbler") != std::string::npos) run(chunk);
         return true;
     }
     int read_script_number(const char* name) const override {
@@ -315,6 +316,22 @@ void test_invite_with_password() {
     p.menu.request_join("braintumbler://127.0.0.1:9/CAMP-482#" + fp + pw);
     p.frames(3);
     PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.started[0].lobby_password == "camp #1");
+}
+
+// The single-player menu reloaded and handed us a panel, not a request to start a session.
+void test_shared_entries() {
+    for (int door = 1; door <= 3; ++door) {
+        Player p(base_config(27950), 0);
+        p.game.run("BrainTumblerEntry = " + std::to_string(door));
+        p.frames(5);
+        PSY_CHECK(p.menu.is_open() && p.list.open && !p.list.items.empty());
+        PSY_CHECK(p.game.get("BrainTumblerEntry") == "nil");
+        PSY_CHECK(p.game.get("BrainTumblerMultiplayer") == "nil");
+        p.press(&OverlayKeySnapshot::escape);
+        p.frames(4);
+        PSY_CHECK(!p.menu.is_open() && p.started.empty());
+        PSY_CHECK(p.game.get("BrainTumblerMultiplayer") == "0");
+    }
 }
 
 void test_doors() {
@@ -2671,7 +2688,11 @@ void test_fresh_install_warps_to_stmu() {
     PSY_CHECK(game.warped.empty());
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--shared-only") {
+        test_shared_entries();
+        return 0;
+    }
     // Never the saves of whoever runs this
     const std::string saves = (std::filesystem::temp_directory_path() / "psycoop_brain_menu_saves").string();
     std::filesystem::remove_all(saves);
@@ -2685,6 +2706,7 @@ int main() {
 #endif
     test_join_text();
     test_invite_with_password();
+    test_shared_entries();
     test_doors();
     test_held_key_and_player();
     test_online_choices();

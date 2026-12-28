@@ -1376,8 +1376,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # Hidden until the server has answered
         self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False)
         self.home_online.add_css_class("bt-card-badge")
-        self.home_single = make_hero_card("Single Player", "Play the original story", "bt-card-single", False,
-                                          lambda: self._play_from_home(multiplayer_mode=False))
         self.home_multi = make_hero_card("Launch", "Choose what to play on the brain", "bt-card-multi", True,
                                          lambda: self._play_from_home(multiplayer_mode=not self.standard_brain.get_active()), self.home_online)
         cards.append(self.home_multi)
@@ -1601,23 +1599,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
         self.home_cards.set_sensitive(False)
-        for card, multi in ((self.home_single, False), (self.home_multi, True)):
-            pressed = multi == multiplayer_mode
-            card.busy_box.set_visible(pressed)
-            card.busy_label.set_label(badge)
-            card.busy_spinner.set_visible(spin)
-            card.busy_spinner.set_spinning(spin and pressed)
-            if pressed:
-                card.add_css_class("bt-busy")
+        card = self.home_multi
+        card.busy_box.set_visible(True)
+        card.busy_label.set_label(badge)
+        card.busy_spinner.set_visible(spin)
+        card.busy_spinner.set_spinning(spin)
+        card.add_css_class("bt-busy")
         self._game_status = status
         self._refresh_home_status()
 
     def _clear_game_state(self) -> None:
         self._game_status = ""
-        for card in (self.home_single, self.home_multi):
-            card.busy_box.set_visible(False)
-            card.busy_spinner.set_spinning(False)
-            card.remove_css_class("bt-busy")
+        card = self.home_multi
+        card.busy_box.set_visible(False)
+        card.busy_spinner.set_spinning(False)
+        card.remove_css_class("bt-busy")
         self.home_cards.set_sensitive(True)
         self._refresh_home_status()
 

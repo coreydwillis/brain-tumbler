@@ -127,7 +127,6 @@ namespace BrainTumbler
             LoadState();
             ShowPage(0);
             homePanel.Dock = DockStyle.Fill;
-            homePanel.SinglePlayerClicked += () => LaunchFromHome(false);
             homePanel.MultiplayerClicked += () => LaunchFromHome(!tgStandardBrain.Checked);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
             homePanel.HostClicked += () => { SetHomeVisible(false); ShowPage(HostingPageIndex); };

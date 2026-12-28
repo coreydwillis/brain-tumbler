@@ -2218,8 +2218,6 @@ struct ContentView: View {
             case .home:
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
-                    singleBadge: engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp
-                        ? "Building \(recompBuildProgress.percent)%" : engineKind.title,
                     multiBadge: multiplayerBadge,
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: launchBarTitle,
@@ -2228,15 +2226,12 @@ struct ContentView: View {
                     canCancelBuild: !isCancellingRecomp && recompBuildProgress.fraction > 0,
                     onCancelBuild: { cancelRecompBuild() },
                     statusAction: engineKind == .recomp ? homeRecompAction : nil,
-                    multiSubtitle: multiplayerSubtitle,
-                    canPlaySingle: canLaunchSelectedEngine,
                     canPlayMulti: standardBrain ? canLaunchSelectedEngine : canPlayMultiplayer || wantsRecompUpdate,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
                     onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
-                    onSinglePlayer: { launchFromHome(multiplayerMode: false) },
                     onMultiplayer: { launchFromHome(multiplayerMode: !standardBrain) },
                     onHostGame: {
                         activeTab = .hosting
