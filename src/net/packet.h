@@ -13,6 +13,7 @@ enum class PacketType : std::uint8_t {
     Bundle              = 0x06, // Several messages in one datagram, some acknowledged (peer_channel.h)
     HandshakeChallenge  = 0x07, // Host -> Client: a random value to send back in the next Hello
     Dropped             = 0x08, // Host -> Client: you lost your place because nothing came from you for a while
+    RoomBans            = 0x09, // Host -> the player who'd host next: the room's key and who's banned, in parts
     PlayerSnapshot      = 0x10, // Unreliable 30 Hz transform/anim/PSI state
     PlayerLevelChange   = 0x11, // Reliable level transition (e.g., CASA -> MMI1)
     PlayerCharacter     = 0x12, // Reliable character/model selection

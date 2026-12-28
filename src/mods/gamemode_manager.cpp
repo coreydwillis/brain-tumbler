@@ -3659,7 +3659,16 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/unban") {
-        net.clear_bans(adapter);
+        std::string name;
+        std::getline(iss >> std::ws, name);
+        while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+        if (name.empty()) net.clear_bans(adapter);
+        else net.unban_player(name, adapter);
+        return true;
+    }
+
+    if (cmd == "/banlist") {
+        if (adapter) net.show_bans(*adapter);
         return true;
     }
 

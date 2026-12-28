@@ -37,8 +37,10 @@ Any connected player can start a 20-second majority vote:
 ### Lobby Moderation (Host Only)
 
 - `/kick <player> [reason]`: Disconnect a player from the current lobby.
-- `/ban <player> [reason]`: Disconnect a player and block them from rejoining this session. On your network the ban is by address. In online rooms it's by name, so they can return under another one. Use `/lock on` to stop new joins.
-- `/unban`: Clear the current session's lobby ban list.
+- `/ban <player> [reason]`: Disconnect a player and keep them out, also under another name. The ban goes by the ID their game sends ([how it works](networking.md#recognizing-a-banned-player)), and also by name in online rooms and by address on your network. Someone who deletes that ID comes back as a new player. `/lock on` stops all new joins.
+- `/banlist`: Show who's banned.
+- `/unban <player>`: Let one player back in. `/unban` alone lets everyone back in.
+- Bans last until the room closes. They move along when another player becomes the host, and a [dedicated server](dedicated-server.md#bans) keeps them.
 - `/lock on` / `/lock off`: Prevent or allow new players from joining the lobby. Players who dropped out in the last 5 minutes can still come back.
 
 ## Always-On Dedicated Host Mode

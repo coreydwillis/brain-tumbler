@@ -1,8 +1,10 @@
 #pragma once
 #include "net/peer_channel.h"
+#include "net/player_id.h"
 #include "net/psynet.h"
 
 #include "adapter/engine_adapter.h"
+#include "core/ban_list.h"
 #include "core/coop_save_store.h"
 #include "core/session.h"
 #include "core/shared_options.h"
@@ -176,7 +178,16 @@ public:
     std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;
     bool kick_player(const std::string& query, const std::string& reason, EngineAdapter& adapter, bool ban = false);
     std::size_t clear_bans(EngineAdapter* adapter = nullptr);
-    std::size_t ban_count() const { return banned_peers_.size(); }
+    bool unban_player(const std::string& name, EngineAdapter* adapter = nullptr);
+    void show_bans(EngineAdapter& adapter) const;
+    std::size_t ban_count() const { return bans_.size(); }
+    const std::vector<Ban>& bans() const { return bans_.all(); }
+    // How a host recognizes this player if they come back (player_id.h). The file is made when it's first needed.
+    // Without one, this player is someone new each time the game starts.
+    void set_player_key_file(const std::filesystem::path& file);
+    // A dedicated server keeps its bans here
+    void set_server_bans_file(const std::filesystem::path& file) { server_bans_file_ = file; }
+    std::string player_id(std::uint8_t slot) const { return slot < kMaxPlayers ? player_ids_[slot] : std::string(); }   // host
     bool lobby_locked() const { return lobby_locked_; }
     void set_lobby_locked(bool locked, EngineAdapter* adapter = nullptr);
     bool local_ready() const;
@@ -712,7 +723,28 @@ private:
     bool lobby_locked_ = false;
     std::string room_password_;
     bool invites_include_password_ = false;
-    std::unordered_set<std::string> banned_peers_;
+    BanList bans_;
+    RoomKey room_key_;                 // host
+    std::string room_proof_, room_proof_for_;   // the room key's signature, and the host key it's for
+    std::array<std::string, kMaxPlayers> player_ids_{};   // host: empty for someone who sent none
+    std::filesystem::path server_bans_file_;
+    // The next host gets the bans again when they change, or when it's someone else's turn
+    std::uint32_t bans_version_ = 0;   // 0 while there's nothing to pass on
+    std::uint32_t sent_bans_version_ = 0, sent_bans_to_ = 0;
+    static constexpr std::size_t kMaxSentBans = 200;   // the newest
+    RoomKey next_room_key_;            // guest: from the host, in case this player is next
+    BanList next_bans_;
+    std::filesystem::path player_key_file_;
+    std::string player_secret_;
+    std::string host_room_;            // guest: the key of the room it's joining, once checked
+    const std::string& player_secret();
+    const std::string& room_proof();
+    void load_server_bans();
+    void save_server_bans(EngineAdapter* adapter);
+    void bans_changed(EngineAdapter* adapter);
+    void send_bans_to_next_host(std::uint8_t slot);
+    void receive_room_bans(PacketReader& r);
+    bool may_check_player(const Endpoint& from);
     bool host_reconnecting_ = false;
     float host_reconnect_elapsed_sec_ = 0.0f;
     float host_reconnect_timeout_sec_ = 8.0f;
@@ -816,6 +848,7 @@ private:
         double last_sec = -1.0;
     };
     std::array<SenderBudget, kMaxPlayers> world_event_budget_{};
+    std::unordered_map<std::string, SenderBudget> player_check_budget_;   // by link
     std::array<SenderBudget, kMaxPlayers> combat_event_budget_{};
     std::array<SenderBudget, kMaxPlayers> collect_budget_{};
     // The host repeats these to every player, so each sender may only cause so many.

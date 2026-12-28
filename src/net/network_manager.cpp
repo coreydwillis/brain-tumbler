@@ -175,6 +175,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         transport_.close();
         return false;
     }
+    if (dedicated_server_) load_server_bans();
+    if (!room_key_.valid()) room_key_ = new_room_key();
     role_ = NetworkRole::Host;
     connected_ = true;
     local_global_index_ = 0;
@@ -739,6 +741,7 @@ void CoopNetworkManager::choose_next_host() {
     }
     session_.global_sync_table().set("nextHost", next);
     session_.global_sync_table().set("nextHostAt", address);
+    if (next > 0) send_bans_to_next_host(static_cast<std::uint8_t>(next));
 }
 
 // Whether everything that happened before this player joined has arrived. The host marks the end of it.
@@ -937,6 +940,13 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     legacy_overflow_.fill(false);
     peer_endpoints_.fill(Endpoint{});
     peer_client_nonces_.fill(0);
+    player_ids_.fill({});
+    bans_ = std::move(next_bans_);
+    next_bans_.clear();
+    room_key_ = next_room_key_.valid() ? next_room_key_ : new_room_key();
+    next_room_key_ = {};
+    bans_version_ = bans_.size() > 0 ? 1 : 0;
+    sent_bans_version_ = sent_bans_to_ = 0;
     peer_last_heard_sec_.fill(elapsed_sec_);
     world_event_budget_.fill({});
     combat_event_budget_.fill({});
@@ -1958,7 +1968,16 @@ void CoopNetworkManager::stop() {
     own_event_budget_ = {};
     story_full_told_ = false;
     catching_up_ = false;
-    banned_peers_.clear();
+    bans_.clear();
+    room_key_ = {};
+    room_proof_.clear();
+    room_proof_for_.clear();
+    player_ids_.fill({});
+    player_check_budget_.clear();
+    bans_version_ = sent_bans_version_ = sent_bans_to_ = 0;
+    next_room_key_ = {};
+    next_bans_.clear();
+    host_room_.clear();
     dropped_.clear();
     seats_.fill({});
     left_seats_.clear();
@@ -4092,18 +4111,12 @@ bool CoopNetworkManager::kick_player(const std::string& query,
                                          ? clean_reason
                                          : (ban ? "Banned by Host" : "Kicked by Host");
     if (ban) {
-        std::string ban_key;
-        if (relay_enabled_) {
-            ban_key = "relay:";
-            // The name they asked for is what they'll send again, not the "(2)" shown in the room
-            for (unsigned char c : peer_requested_names_[target]) ban_key.push_back(static_cast<char>(std::tolower(c)));
-        } else {
-            ban_key = psynet_.address_of(peer_endpoints_[target]).ip;
-        }
-        if (!ban_key.empty()) {
-            banned_peers_.insert(ban_key);
-        }
+        // The name they asked for is what they'll send again, not the "(2)" shown in the room
+        if (dedicated_server()) load_server_bans();   // another server on this computer can have added some
+        bans_.add({player_ids_[target], peer_requested_names_[target],
+                   relay_enabled_ ? std::string() : psynet_.address_of(peer_endpoints_[target]).ip});
     }
+    const bool only_by_name = ban && relay_enabled_ && player_ids_[target].empty();
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::PeerDisconnect, 0, 0});
@@ -4119,10 +4132,11 @@ bool CoopNetworkManager::kick_player(const std::string& query,
     adapter.play_sound_cue("AlertDefault");
     const std::string verb = ban ? "banned" : "kicked";
     send_chat(tname + " was " + verb + " by Host (" + final_reason + ").");
-    // Online players have no lasting identity, so a ban there only knows their name
-    if (ban && relay_enabled_) {
-        adapter.show_hud_message("[multiplayer] Online bans go by name. Use /lock on to stop new joins.");
+    if (only_by_name) {
+        adapter.show_hud_message("[multiplayer] Their game sent no ID, so this ban goes by name. Use /lock on to stop new joins.");
     }
+    if (ban) bans_changed(&adapter);
+    choose_next_host();
     return true;
 }
 
@@ -4131,13 +4145,175 @@ std::size_t CoopNetworkManager::clear_bans(EngineAdapter* adapter) {
         if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can manage bans.");
         return 0;
     }
-    const std::size_t n = banned_peers_.size();
-    banned_peers_.clear();
+    if (dedicated_server()) load_server_bans();
+    const std::size_t n = bans_.size();
+    bans_.clear();
+    if (n > 0) bans_changed(adapter);
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
-        adapter->show_hud_message("[multiplayer] Cleared " + std::to_string(n) + " session ban(s).");
+        adapter->show_hud_message("[multiplayer] Cleared " + std::to_string(n) + (n == 1 ? " ban." : " bans."));
     }
     return n;
+}
+
+bool CoopNetworkManager::unban_player(const std::string& name, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) {
+        if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can manage bans.");
+        return false;
+    }
+    if (dedicated_server()) load_server_bans();
+    const bool found = bans_.remove(name) > 0;
+    if (found) bans_changed(adapter);
+    if (adapter) {
+        adapter->play_sound_cue(found ? "MenuPopup" : "MenuCancel");
+        adapter->show_hud_message(found ? "[multiplayer] " + name + " can join again."
+                                        : "[multiplayer] Nobody called " + name + " is banned (see /banlist).");
+    }
+    return found;
+}
+
+void CoopNetworkManager::show_bans(EngineAdapter& adapter) const {
+    if (role_ != NetworkRole::Host) {
+        adapter.show_hud_message("[multiplayer] Only the Host can see bans.");
+        return;
+    }
+    if (bans_.size() == 0) {
+        adapter.show_hud_message("[multiplayer] Nobody is banned.");
+        return;
+    }
+    // The newest first, as many as fit in a message
+    constexpr std::size_t kShown = 10;
+    std::string names;
+    std::size_t shown = 0;
+    for (auto it = bans_.all().rbegin(); it != bans_.all().rend() && shown < kShown; ++it, ++shown) {
+        names += (names.empty() ? "" : ", ") + it->name;
+    }
+    if (bans_.size() > shown) names += " and " + std::to_string(bans_.size() - shown) + " more";
+    adapter.show_hud_message("[multiplayer] Banned: " + names + ". /unban <player> lets one back in, /unban all of them.");
+}
+
+void CoopNetworkManager::set_player_key_file(const std::filesystem::path& file) {
+    if (file == player_key_file_) return;
+    player_key_file_ = file;
+    player_secret_.clear();
+}
+
+const std::string& CoopNetworkManager::player_secret() {
+    if (!player_secret_.empty()) return player_secret_;
+    std::error_code ec;
+    const bool there = !player_key_file_.empty() && std::filesystem::exists(player_key_file_, ec);
+    const auto text = there ? read_small_file(player_key_file_) : std::nullopt;
+    if (text) player_secret_ = text->substr(0, text->find_first_of("\r\n"));
+    if (valid_player_secret(player_secret_)) return player_secret_;
+    player_secret_ = new_player_secret();
+    // One that's there and can't be read stays as it is, for the next time
+    if (!player_key_file_.empty() && (!there || text)) write_private_file(player_key_file_, player_secret_ + "\n");
+    return player_secret_;
+}
+
+const std::string& CoopNetworkManager::room_proof() {
+    if (const std::string host = psynet_.fingerprint(); room_proof_.empty() || room_proof_for_ != host) {
+        room_proof_ = sign_room(room_key_, host);
+        room_proof_for_ = host;
+    }
+    return room_proof_;
+}
+
+// Takes over what the file says. Its first line is the room's key, so a player has the same ID after a restart.
+void CoopNetworkManager::load_server_bans() {
+    if (server_bans_file_.empty()) return;
+    std::error_code ec;
+    if (!std::filesystem::exists(server_bans_file_, ec)) {
+        if (!room_key_.valid()) room_key_ = new_room_key();
+        save_server_bans(nullptr);
+        return;
+    }
+    const auto text = read_small_file(server_bans_file_);
+    if (!text) return;
+    BanList bans;
+    std::istringstream in(*text);
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind("room ", 0) == 0) {
+            const RoomKey key = read_room_key(line.substr(5, line.find_last_not_of("\r") - 4));
+            if (key.valid() && key.open != room_key_.open) {
+                room_key_ = key;
+                room_proof_.clear();
+            }
+        } else if (const auto ban = BanList::read_line(line)) {
+            bans.add(*ban);
+        }
+    }
+    bans_ = std::move(bans);
+}
+
+void CoopNetworkManager::save_server_bans(EngineAdapter* adapter) {
+    if (server_bans_file_.empty()) return;
+    std::error_code ec;
+    const bool readable = !std::filesystem::exists(server_bans_file_, ec) || read_small_file(server_bans_file_);
+    if (readable && write_private_file(server_bans_file_, "room " + room_key_.secret + "\n" + bans_.text())) return;
+    if (adapter) adapter->show_hud_message("[multiplayer] Couldn't save the bans, so they end when the server stops.");
+}
+
+void CoopNetworkManager::bans_changed(EngineAdapter* adapter) {
+    ++bans_version_;
+    if (dedicated_server()) save_server_bans(adapter);
+}
+
+// Only the player who's next gets them, with the key that makes the IDs the same for the new host. Addresses stay here.
+void CoopNetworkManager::send_bans_to_next_host(std::uint8_t slot) {
+    if (bans_version_ == 0 || slot >= kMaxPlayers || (sent_bans_to_ == join_ids_[slot] && sent_bans_version_ == bans_version_)) return;
+    sent_bans_to_ = join_ids_[slot];
+    sent_bans_version_ = bans_version_;
+    const auto& all = bans_.all();
+    constexpr std::size_t kPerPacket = 20;
+    std::size_t at = all.size() > kMaxSentBans ? all.size() - kMaxSentBans : 0;
+    bool first = true;
+    do {
+        const std::size_t end = std::min(all.size(), at + kPerPacket);
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::RoomBans, 0, 0});
+        w.write_bool(first);
+        w.write_string(first ? room_key_.secret : std::string());
+        w.write_u8(static_cast<std::uint8_t>(end - at));
+        for (; at < end; ++at) {
+            w.write_string(all[at].id);
+            w.write_string(all[at].name);
+        }
+        w.finalize_header();
+        send_packet_to_peer(slot, w.bytes());
+        first = false;
+    } while (at < all.size());
+}
+
+void CoopNetworkManager::receive_room_bans(PacketReader& r) {
+    if (role_ != NetworkRole::Client || !connected_) return;
+    const bool first = r.read_bool();
+    const std::string secret = r.read_string();
+    const std::uint8_t count = r.read_u8();
+    std::vector<Ban> bans;
+    for (std::uint8_t i = 0; i < count && r.ok(); ++i) {
+        Ban ban;
+        ban.id = r.read_string();
+        ban.name = r.read_string();
+        const bool good_id = ban.id.empty() || (ban.id.size() == kPlayerIdSize &&
+                                                ban.id.find_first_not_of("0123456789abcdef") == std::string::npos);
+        if (good_id && valid_public_name(ban.name, 32)) bans.push_back(std::move(ban));
+    }
+    if (!r.ok()) return;
+    if (first) {
+        next_bans_.clear();
+        next_room_key_ = read_room_key(secret);
+    }
+    for (const Ban& ban : bans) if (next_bans_.size() < kMaxSentBans) next_bans_.add(ban);
+}
+
+// Checking a signature takes a while, so each link gets only so many
+bool CoopNetworkManager::may_check_player(const Endpoint& from) {
+    if (player_check_budget_.size() > 256) {
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        std::erase_if(player_check_budget_, [&](const auto& entry) { return now - entry.second.last_sec > 10.0; });
+    }
+    return take_sender_budget(player_check_budget_[from.ip], 10.0f, 2.0f);
 }
 
 void CoopNetworkManager::set_lobby_locked(bool locked, EngineAdapter* adapter) {
@@ -4778,10 +4954,13 @@ void CoopNetworkManager::send_handshake_hello() {
     w.write_u32(local_client_nonce_);
     w.write_u8(kNetFeatureChannel);
     w.write_u16(kProtocolVersion);   // older hosts ignore this
-    // The first one is filled up, because the host doesn't answer with more than it was sent
-    w.write_string(challenged ? host_challenge_ : std::string(32, '0'));
+    w.write_string(challenged ? host_challenge_ : std::string());
     w.write_string(challenged ? join_proof("seat", host_challenge_, my_seat_token_) : std::string());
     w.write_string(challenged ? my_token_key_.open : std::string());
+    const bool asked_who = challenged && !host_room_.empty();
+    const PlayerProof me = asked_who ? prove_player(player_secret(), host_room_, psynet_.fingerprint(), host_challenge_) : PlayerProof{};
+    w.write_string(me.key);
+    w.write_string(me.signature);
     w.finalize_header();
     send_packet_to_host(w.bytes());
 }
@@ -5463,6 +5642,7 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     }
     seats_[peer_index] = {};
     join_ids_[peer_index] = 0;
+    player_ids_[peer_index].clear();
 
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
@@ -6127,8 +6307,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ != NetworkRole::Client || connected_) return;
             const std::uint32_t nonce = r.read_u32();
             const std::string challenge = r.read_string();
+            const std::string room = r.remaining() >= 2 ? r.read_string() : std::string();
+            const std::string proof = r.remaining() >= 2 ? r.read_string() : std::string();
             if (!r.ok() || nonce != local_client_nonce_ || challenge.size() != 32 || challenge == host_challenge_) return;
             host_challenge_ = challenge;
+            // A host that shows another room's key gets no ID
+            host_room_ = check_room(room, proof, psynet_.fingerprint()) ? room : std::string();
             send_handshake_hello();
             return;
         }
@@ -6173,6 +6357,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string challenge = r.remaining() >= 2 ? r.read_string() : std::string();
             const std::string seat_proof = r.remaining() >= 2 ? r.read_string() : std::string();
             const std::string token_key = r.remaining() >= 2 ? r.read_string() : std::string();
+            PlayerProof who;
+            who.key = r.remaining() >= 2 ? r.read_string() : std::string();
+            who.signature = r.remaining() >= 2 ? r.read_string() : std::string();
             if (!r.ok()) return;
             if (challenge_secret_.empty()) challenge_secret_ = PsyNet::random_hex(32);
             if (challenge_secret_.empty()) {   // anyone could work out the challenge
@@ -6185,7 +6372,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 cw.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeChallenge, 0, 0});
                 cw.write_u32(client_nonce);
                 cw.write_string(join_challenge(dgram.from, client_nonce));
-                if (cw.bytes().size() <= dgram.payload.size()) answer(cw);
+                cw.write_string(room_key_.open);
+                cw.write_string(room_proof());
+                answer(cw);
                 return;
             }
             if (!password_hash_.empty()) {
@@ -6246,19 +6435,18 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 return;
             }
 
-            // Enforce Host session banlist and Lobby Lock before allocating a slot
-            if (!banned_peers_.empty()) {
-                std::string ban_key;
-                if (relay_enabled_) {
-                    ban_key = "relay:";
-                    for (unsigned char c : safe_name) ban_key.push_back(static_cast<char>(std::tolower(c)));
-                } else {
-                    ban_key = psynet_.address_of(dgram.from).ip;
-                }
-                if (banned_peers_.find(ban_key) != banned_peers_.end()) {
-                    send_reject("Banned from this lobby");
+            std::string id;
+            if (!who.key.empty()) {
+                if (!may_check_player(dgram.from)) return;   // the joiner asks again by itself
+                id = check_player(who, room_key_.open, psynet_.fingerprint(), challenge);
+                if (id.empty()) {
+                    send_reject("The host couldn't check who you are");
                     return;
                 }
+            }
+            if (bans_.has(id, safe_name, relay_enabled_ ? std::string() : psynet_.address_of(dgram.from).ip)) {
+                send_reject("Banned from this lobby");
+                return;
             }
             // Someone who dropped out gets back in, also when the room is locked or their old place is still held
             std::optional<Seat> seat;
@@ -6350,6 +6538,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 purse_ids_[assigned] = 0;
                 players[assigned].display_name = unique_player_name(safe_name, assigned);
                 peer_requested_names_[assigned] = safe_name;
+                player_ids_[assigned] = id;
                 log_names().add_player(players[assigned].display_name);
                 log_names().add_player(safe_name);
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
@@ -6493,6 +6682,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 rejoined_ = host_reconnecting_;
                 if (!rejoined_) unsent_world_events_.clear();
                 for (const WorldEvent& ev : unsent_world_events_) keep_world_event(ev);
+                next_bans_.clear();   // this host sends its own if this player is next
+                next_room_key_ = {};
                 own_event_budget_ = {};
                 catching_up_ = true;
                 catch_up_sec_ = 0.0f;
@@ -6717,6 +6908,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             break;
         }
+
+        case PacketType::RoomBans:
+            receive_room_bans(r);
+            break;
 
         case PacketType::Purse:
             receive_purse(r, hdr.sender_global_index);
