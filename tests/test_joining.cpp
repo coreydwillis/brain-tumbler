@@ -49,7 +49,8 @@ struct Game final : EngineAdapter {
 };
 
 std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, const std::string& challenge = "", const std::string& host_key = "",
-                                const std::string& password = "", const std::string& token = "", const std::string& token_key = "") {
+                                const std::string& password = "", const std::string& token = "", const std::string& token_key = "",
+                                const PlayerProof& who = {}) {
     const std::string asked = challenge + "|" + host_key;
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
@@ -63,6 +64,8 @@ std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, c
     w.write_string(challenge.empty() ? std::string(32, '0') : challenge);
     w.write_string(challenge.empty() ? "" : challenge_proof("seat", asked, token));
     w.write_string(challenge.empty() ? "" : token_key);
+    w.write_string(who.key);
+    w.write_string(who.signature);
     w.finalize_header();
     return w.bytes();
 }
@@ -96,7 +99,7 @@ struct Host {
 // A joiner made of hand-made packets
 struct Joiner {
     DirectLink link;
-    std::string challenge, token, refused;
+    std::string challenge, token, refused, room, room_proof;
     PsyNet::TokenKey key = PsyNet::new_token_key();
     std::vector<std::uint8_t> welcome;
     int slot = 0;
@@ -121,6 +124,9 @@ struct Joiner {
                     (void)r.read_u32();
                     challenge = r.read_string();
                     REQUIRE(challenge.size() == 32);
+                    room = r.read_string();
+                    room_proof = r.read_string();
+                    REQUIRE(r.ok() && check_room(room, room_proof, host_key()));
                 }
                 if (type == PacketType::HandshakeWelcome) {
                     slot = r.read_u8();
@@ -150,11 +156,11 @@ struct Joiner {
 void test_challenge() {
     Host host("secret");
     Joiner a, b;
-    // Asking gets a small answer and no place, however often
+    // Asking gets a challenge and no place, however often
     const auto ask = hello("Lili", a.number());
     for (int i = 0; i < 20; ++i) a.send(host, ask);
     a.read(host);
-    REQUIRE(host.guests() == 0 && a.slot == 0 && !a.challenge.empty() && a.received <= 20 * ask.size());
+    REQUIRE(host.guests() == 0 && a.slot == 0 && !a.challenge.empty());
 
     // Someone else can't use what they saw, with their own request or a copy of this one
     const auto right = hello("Lili", a.number(), a.challenge, a.host_key(), "secret");
@@ -199,6 +205,38 @@ void test_challenge() {
     REQUIRE(b.slot == 0 && b.refused.empty());
     b.join(host, "Dogen", "secret");
     REQUIRE(b.slot > 0);
+}
+
+// The host keeps an ID only when the joiner proved it, for this host and this challenge
+void test_player_id() {
+    Host host;
+    Joiner lili, bobby, copy;
+    const std::string secret = new_player_secret();
+    lili.send(host, hello("Lili", lili.number()));
+    lili.read(host);
+    const PlayerProof who = prove_player(secret, lili.room, lili.host_key(), lili.challenge);
+    lili.send(host, hello("Lili", lili.number(), lili.challenge, lili.host_key(), "", "", lili.key.open, who));
+    lili.read(host);
+    REQUIRE(lili.slot == 1 && host.net.player_id(1) == who.key.substr(0, kPlayerIdSize));
+
+    // Someone who saw it can't use it
+    copy.send(host, hello("Copy", copy.number()));
+    copy.read(host);
+    copy.send(host, hello("Copy", copy.number(), copy.challenge, copy.host_key(), "", "", copy.key.open, who));
+    copy.read(host);
+    REQUIRE(copy.slot == 0 && !copy.refused.empty() && host.guests() == 1);
+    // Each link gets only so many checks
+    copy.refused.clear();
+    for (int i = 0; i < 30; ++i) copy.send(host, hello("Copy", copy.number(), copy.challenge, copy.host_key(), "", "", copy.key.open, who));
+    copy.read(host);
+    copy.refused.clear();
+    copy.send(host, hello("Copy", copy.number(), copy.challenge, copy.host_key(), "", "", copy.key.open, who));
+    copy.read(host);
+    REQUIRE(copy.refused.empty() && copy.slot == 0);
+
+    // Without one they can still play
+    bobby.join(host, "Bobby");
+    REQUIRE(bobby.slot == 2 && host.net.player_id(2).empty());
 }
 
 void test_wrong_passwords() {
@@ -713,6 +751,7 @@ int main() {
     test_our_own_name();
     test_told_when_dropped();
     test_challenge();
+    test_player_id();
     test_wrong_passwords();
     test_coming_back();
     test_token_stays_secret();

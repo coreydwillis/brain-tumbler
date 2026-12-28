@@ -111,6 +111,10 @@ void load_session_mods(Runtime& s, const std::filesystem::path& mods_dir, Log&& 
 // start, such as when another program has the port.
 template <typename Runtime, typename Log, typename Tell>
 bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
+    if (const auto saves = CoopSaveStore::default_saves_dir(); !saves.empty()) {
+        s.net.set_player_key_file(saves / "player.key");
+        s.net.set_server_bans_file(saves / "server-bans.txt");
+    }
     if (cfg.mode == "host") {
         if (!cfg.hosting_error.empty()) {
             // Starting anyway could open a room without the password the file sets
