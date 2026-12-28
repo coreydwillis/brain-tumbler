@@ -40,7 +40,12 @@ public:
         if (line.compare(0, 9, "[Whisper ") == 0) return "[Whisper] (left out)";
         if (line.compare(0, 9, "[server] ") == 0) return "[server] (left out)";
         for (const auto& w : words_) {
-            if (line.compare(0, w.text.size() + 3, "[" + w.text + "] ") == 0) return "[" + w.shown + "] (left out)";
+            const std::string from = "[" + w.text + "] ";
+            if (line.size() >= from.size() && std::equal(from.begin(), from.end(), line.begin(), same)) return "[" + w.shown + "] (left out)";
+        }
+        // Chat from someone who didn't pick a name
+        if (const std::size_t end = line.find("] "); end != std::string::npos && line[0] == '[' && is_plain(line.substr(1, end - 1))) {
+            return line.substr(0, end + 2) + "(left out)";
         }
         return replace(line);
     }
