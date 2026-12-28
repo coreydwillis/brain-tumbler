@@ -261,15 +261,22 @@ jobs:
         run: |
           gcc -Wall -Wextra -o "$RUNNER_TEMP/test_symbols" tests/native/test_symbols.c -ldl
           "$RUNNER_TEMP/test_symbols"
-      - name: Get the Lua 4.0 source that the game is built on
+      - name: Find the pinned decomp commit
+        id: pin
+        run: python3 -c 'from brain_tumbler.core.recomp import PINNED_DECOMP_COMMIT as c; print("commit=" + c)' >> "$GITHUB_OUTPUT"
+      - name: Get Recomp and the Lua 4.0 source that the game is built on
         uses: actions/checkout@v7
         with:
           repository: coreydwillis/psychonauts-decomp
-          ref: d02d5cd86863b81e573ca206f908dc38661de88c
-          sparse-checkout: src/lua
+          ref: ${{ steps.pin.outputs.commit }}
+          sparse-checkout: |
+            recomp/runtime
+            src/lua
           path: brain-tumbler/decomp
       - name: Run the gameplay script in Lua 4.0
         run: ./scripts/test_tweaks.sh decomp/src/lua
+      - name: Check that Recomp uses every option the launchers send
+        run: python3 ../scripts/check_recomp_options.py decomp
 
   linux-ui:
     if: inputs.linux

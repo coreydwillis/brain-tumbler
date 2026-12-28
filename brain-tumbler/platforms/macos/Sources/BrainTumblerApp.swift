@@ -1973,9 +1973,16 @@ struct ContentView: View {
     /// The Windows copy's folder when multiplayer plays in Recomp. Until Recomp is built from a version that can load
     /// multiplayer, the original Mac version plays it, if there is one.
     private var recompMultiplayerDir: URL? {
-        guard engineKind == .recomp, canLaunchSelectedEngine, recompReadiness.supportsMultiplayer else { return nil }
+        guard engineKind == .recomp, canLaunchSelectedEngine, recompReadiness.supportsLibrary else { return nil }
         return RecompBuilder.runtimeGameDir(
             windowsSource: URL(fileURLWithPath: windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
+    /// The copy of the game that single player starts. Leftover levels go there.
+    private var playingFolder: String {
+        guard engineKind == .recomp else { return gameDir }
+        return RecompBuilder.runtimeGameDir(
+            windowsSource: URL(fileURLWithPath: windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)))?.path ?? ""
     }
 
     private var playButtonTitle: String {
@@ -2431,7 +2438,7 @@ struct ContentView: View {
                     notify: { showToast($0) }
                 )
             case .cutContent:
-                CutContentSections(gameDir: gameDir, changingFiles: $changingCutLevels,
+                CutContentSections(gameDir: playingFolder, changingFiles: $changingCutLevels,
                                    gameRunning: { gameState != nil || GameProcess.isRunning() },
                                    play: playCutLevel, notify: { showToast($0) })
             }
@@ -3464,8 +3471,7 @@ struct ContentView: View {
     /// Starts single player, in a leftover level if there's one
     @discardableResult
     private func play(cutLevel: String = "") -> Bool {
-        // The converted levels are in the original game, so it plays them
-        if engineKind == .recomp && cutLevel.isEmpty {
+        if engineKind == .recomp {
             let trimmed = windowsGameDir.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 showToast("Choose your Windows Steam/GOG Psychonauts folder first.")
@@ -3493,29 +3499,33 @@ struct ContentView: View {
                     fixControllerSpin: fixes.fix_controller_spin,
                     gameDir: RecompBuilder.saveDirURL().path
                 )
+                // The game looks in the save folder first, so its own folder isn't changed
+                try FileManager.default.createDirectory(at: RecompBuilder.saveDirURL(), withIntermediateDirectories: true)
+                MacLauncherCore.applyControllerPromptPack(
+                    gameDir: RecompBuilder.saveDirURL().path, style: controls.controller_prompts)
 
                 var envOverrides = enhancedGraphics.envVars()
-                envOverrides["SDL_GAMECONTROLLERCONFIG"] = MacLauncherCore.buildSDLGameControllerConfig(
-                    swapABXY: controls.controller_swap_abxy
-                )
+                envOverrides["PSY_CTRL_SWAP_ABXY"] = controls.controller_swap_abxy ? "1" : "0"
                 if !controls.auto_level_camera_pitch {
                     envOverrides["PSY_CAM_NO_AUTO_LEVEL"] = "1"
                 }
-                let tweaks = gameplay.tweakList(fixes: fixes)
+                let tweaks = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
+                    .filter { !$0.isEmpty }.joined(separator: ",")
                 if !tweaks.isEmpty {
                     envOverrides["PSY_TWEAKS"] = tweaks
                 }
                 envOverrides["PSY_RECOMP_FULLSCREEN"] = s.fullscreen ? "1" : "0"
                 envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
-                envOverrides["PSY_RECOMP_GAMMA"] = String(format: "%.4f", s.gamma_correction)
 
                 let pid = try RecompBuilder.launch(
                     windowsSource: URL(fileURLWithPath: trimmed),
                     displaySettingsINI: iniContent,
                     environmentOverrides: envOverrides,
-                    extraArgs: MacLauncherCore.splitShellArgs(extraArgs)
+                    extraArgs: MacLauncherCore.splitShellArgs(extraArgs),
+                    needsLibrary: !cutLevel.isEmpty
                 )
-                showToast("Launching Apple Silicon Psychonauts…")
+                showToast(recompReadiness.supportsLibrary ? "Launching Apple Silicon Psychonauts…"
+                    : "Launching this older build without your gameplay options and fixes. Rebuild it to get them.")
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: pid) {
                         running.activate(options: [.activateIgnoringOtherApps])

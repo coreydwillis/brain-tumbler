@@ -19,8 +19,19 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Callable
 
+from .controller_prompts import apply_controller_prompt_pack
+from .controls import ControlSettings
+from .fixes import ModernizationFixes, apply_profile_fixes
+from .gameplay import GameplaySettings, build_tweak_list
+from .graphics import EnhancedGraphicsSettings, build_graphics_env_vars
+from .multiplayer import LAUNCHER_DIR
+from .settings import DisplaySettings, display_settings_text
+
 EXPECTED_WINDOWS_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
 PINNED_DECOMP_COMMIT = "d02d5cd86863b81e573ca206f908dc38661de88c"
+# Recomp and the library it loads have to agree on this number, in src/adapter/recomp_plugin.h. A finished build
+# contains this text.
+PLUGIN_VERSION = b"RECOMP_PLUGIN_VERSION=3"
 REQUIRED_TOOLS = ("git", "python3", "make", "cmake", "pkg-config", "clang", "clang++")
 # The Flatpak brings its own tools, because it can't use the computer's. packaging/recomp-tools.sh gathers them.
 FLATPAK_TOOLS = Path("/app/lib/recomp-tools")
@@ -127,14 +138,23 @@ def is_build_outdated(cache_home: Path | None = None) -> bool:
         return True
 
 
-def supports_multiplayer(cache_home: Path | None = None) -> bool:
-    """Whether there's a finished build that can load multiplayer. Older ones don't mention the setting that
-    names it."""
+def supports_library(cache_home: Path | None = None) -> bool:
+    """Whether there's a finished build that can load our library, which has multiplayer, the gameplay options and
+    fixes, and some of the graphics options. An older one would refuse to start with it."""
     try:
         with recomp_binary_path(cache_home).open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            return data.find(b"RECOMP_PLUGIN\0") >= 0
+            return data.find(PLUGIN_VERSION) >= 0
     except (OSError, ValueError):
         return False
+
+
+def find_library(launcher_dir: Path = LAUNCHER_DIR) -> Path | None:
+    """The library that Recomp loads: installed beside the launcher, or built in the source checkout."""
+    for folder in ("brain-tumbler-multiplayer", "build-recomp"):
+        library = launcher_dir.parent / folder / "libbraintumbler_recomp.so"
+        if library.is_file():
+            return library
+    return None
 
 
 def clear_build_cache(cache_home: Path | None = None) -> None:
@@ -504,6 +524,67 @@ def build_recomp_local(
     return False, f"Build exited with status {rc}."
 
 
+def game_folder(source_path: Path | None, data_home: Path | None = None) -> Path | None:
+    """The Windows copy of the game that Recomp plays from. None when there isn't one."""
+    kind, resolved = detect_source(source_path)
+    if kind == SourceKind.INSTALLED_FOLDER:
+        return resolved
+    return extracted_game_data_dir(data_home) if kind == SourceKind.GOG_OFFLINE_INSTALLER else None
+
+
+def options_environment(
+    settings: DisplaySettings,
+    fixes: ModernizationFixes,
+    controls: ControlSettings,
+    graphics: EnhancedGraphicsSettings,
+    gameplay: GameplaySettings,
+    cut_level: str = "",
+) -> dict[str, str]:
+    """Every option of the launcher's that isn't in a file. scripts/check_recomp_options.py checks that each is used."""
+    env = build_graphics_env_vars(graphics)
+    if not controls.auto_level_camera_pitch:
+        env["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+    tweaks = build_tweak_list(gameplay, fixes)
+    if cut_level:
+        tweaks = f"cut_level_{cut_level},{tweaks}".rstrip(",")
+    if tweaks:
+        env["PSY_TWEAKS"] = tweaks
+    env["PSY_RECOMP_FULLSCREEN"] = "1" if settings.fullscreen else "0"
+    env["PSY_RECOMP_VSYNC"] = "1" if settings.vsync else "0"
+    env["PSY_CTRL_SWAP_ABXY"] = "1" if controls.controller_swap_abxy else "0"
+    return env
+
+
+def play(
+    source_path: Path,
+    settings: DisplaySettings,
+    fixes: ModernizationFixes,
+    controls: ControlSettings,
+    graphics: EnhancedGraphicsSettings,
+    gameplay: GameplaySettings,
+    cut_level: str = "",
+    extra_args: list[str] | None = None,
+    cache_home: Path | None = None,
+    data_home: Path | None = None,
+) -> subprocess.Popen:
+    """Starts single player with the launcher's options, in a leftover level if there's one."""
+    if cut_level and not (supports_library(cache_home) and find_library()):
+        raise RuntimeError("Rebuild Linux Recomp first. This build can't start the museum or leftover levels.")
+    saves = recomp_save_dir(data_home)
+    saves.mkdir(parents=True, exist_ok=True)
+    apply_profile_fixes(fixes, data_dir=saves, game_dir=None, controls=controls)
+    # The game looks in the save folder first, so its own folder isn't changed
+    apply_controller_prompt_pack(saves, controls.controller_prompts)
+    return launch_recomp(
+        source_path,
+        cache_home=cache_home,
+        data_home=data_home,
+        display_settings_ini=display_settings_text(settings),
+        env_overrides=options_environment(settings, fixes, controls, graphics, gameplay, cut_level),
+        extra_args=extra_args,
+    )
+
+
 def launch_recomp(
     source_path: Path,
     cache_home: Path | None = None,
@@ -515,20 +596,21 @@ def launch_recomp(
     bin_path = recomp_binary_path(cache_home)
     if not (bin_path.is_file() and os.access(bin_path, os.X_OK)):
         raise FileNotFoundError("Build the Linux Recomp executable first before launching.")
-    kind, resolved = detect_source(source_path)
-    if kind == SourceKind.INSTALLED_FOLDER and resolved is not None:
-        runtime_game_dir = resolved
-    elif kind == SourceKind.GOG_OFFLINE_INSTALLER:
-        runtime_game_dir = extracted_game_data_dir(data_home)
-    else:
+    runtime_game_dir = game_folder(source_path, data_home)
+    if runtime_game_dir is None:
         raise ValueError("Choose a valid Windows Psychonauts folder or GOG offline installer first.")
     saves = recomp_save_dir(data_home)
     saves.mkdir(parents=True, exist_ok=True)
     if display_settings_ini is not None:
         (saves / "DisplaySettings.ini").write_text(display_settings_ini, encoding="utf-8")
     env = os.environ.copy()
+    for name in ("RECOMP_PLUGIN", "BRAIN_TUMBLER_MULTIPLAYER"):
+        env.pop(name, None)
     if env_overrides:
         env.update(env_overrides)
+    library = find_library()
+    if library is not None and supports_library(cache_home):
+        env["RECOMP_PLUGIN"] = str(library)
     cmd = [str(bin_path), str(runtime_game_dir), str(saves)]
     if extra_args:
         cmd.extend(extra_args)

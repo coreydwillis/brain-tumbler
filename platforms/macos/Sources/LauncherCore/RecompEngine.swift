@@ -92,10 +92,13 @@ public enum RecompEngine {
         appSupport.appendingPathComponent("BrainTumbler/saves", isDirectory: true)
     }
 
-    /// Whether the finished build can load multiplayer. Older ones don't mention the setting that names it.
-    public static func supportsMultiplayer(appSupport: URL = defaultAppSupport()) -> Bool {
+    /// A build that can load our library contains this. The number is the one in src/adapter/recomp_plugin.h.
+    public static let pluginVersion = "RECOMP_PLUGIN_VERSION=3"
+
+    /// Whether the finished build can load multiplayer. An older one would refuse to start with it.
+    public static func supportsLibrary(appSupport: URL = defaultAppSupport()) -> Bool {
         guard let program = try? Data(contentsOf: cachedBinaryURL(appSupport: appSupport), options: .mappedIfSafe) else { return false }
-        return program.range(of: Data("RECOMP_PLUGIN\0".utf8)) != nil
+        return program.range(of: Data(pluginVersion.utf8)) != nil
     }
 
     /// The settings in a DisplaySettings.ini that Recomp takes from the environment
@@ -108,7 +111,6 @@ public enum RecompEngine {
             switch line[..<eq].trimmingCharacters(in: .whitespaces).lowercased() {
             case "fullscreen": env["PSY_RECOMP_FULLSCREEN"] = on
             case "vsync": env["PSY_RECOMP_VSYNC"] = on
-            case "gammacorrection" where Double(value) != nil: env["PSY_RECOMP_GAMMA"] = value
             default: break
             }
         }

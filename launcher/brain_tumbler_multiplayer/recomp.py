@@ -108,11 +108,15 @@ def extracted_game_data_dir(data_home: Path | None = None) -> Path:
     return base / "brain-tumbler" / "game-data"
 
 
-def supports_multiplayer(binary: Path) -> bool:
-    """Builds from before Recomp could load plugins don't mention the setting that names one."""
+# A build that can load our library contains this. The number is the one in src/adapter/recomp_plugin.h.
+PLUGIN_VERSION = b"RECOMP_PLUGIN_VERSION=3"
+
+
+def supports_library(binary: Path) -> bool:
+    """An older build would refuse to start with it."""
     try:
         with binary.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            return data.find(b"RECOMP_PLUGIN\0") >= 0
+            return data.find(PLUGIN_VERSION) >= 0
     except (OSError, ValueError):
         return False
 
@@ -121,14 +125,14 @@ def multiplayer_game_dir(
     engine_mode: str, source: str, cache_home: Path | None = None, data_home: Path | None = None
 ) -> Path | None:
     """The Windows copy to play multiplayer from in Recomp. None when Brain Tumbler isn't set to use
-    Recomp, or it hasn't been built since multiplayer was added to it."""
+    Recomp, or its build is too old to load multiplayer."""
     binary = recomp_binary_path(cache_home)
     if EngineMode.parse(engine_mode) != EngineMode.RECOMP or not os.access(binary, os.X_OK):
         return None
     for folder in ([Path(source).expanduser()] if source else []) + [extracted_game_data_dir(data_home)]:
         exe = find_windows_exe(folder)
         if exe is not None and is_supported_windows_exe(exe):
-            return exe.parent if supports_multiplayer(binary) else None
+            return exe.parent if supports_library(binary) else None
     return None
 
 
@@ -145,8 +149,6 @@ def display_environment(ini: Path) -> dict[str, str]:
     for key, name in (("fullscreen", "PSY_RECOMP_FULLSCREEN"), ("vsync", "PSY_RECOMP_VSYNC")):
         if key in settings:
             env[name] = "1" if settings[key] in ("true", "1", "yes") else "0"
-    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", settings.get("gammacorrection", "")):
-        env["PSY_RECOMP_GAMMA"] = settings["gammacorrection"]
     return env
 
 
