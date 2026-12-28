@@ -653,6 +653,27 @@ int main(void) {
     scenario("museum with saving on", "cut_level_museum", MUSEUM_BEFORE, "expect(getn(log) == 0, 'stays out')\n");
 
     g_psy_saves_switch = switch_saves;
+    scenario("standard brain", "standard_brain,unlimited_lives", DOOR_BEFORE, "expect(doors == 0, 'no extra door')\n");
+    setenv("BRAIN_TUMBLER_MULTIPLAYER", "asleep", 1);
+    scenario("shared brain", "shared_brain", DOOR_BEFORE,
+             "local m = Global.levelScript expect(m.Doors[6] and getn(m.PsyEntries) == 4, 'join and three objects')\n"
+             "for i=1,4 do m.currentDoor=i m:onItemSelected() expect(picked==i, 'original door') end\n"
+             "Global.StringTable={Global={GLZZ001TO='new',GLZZ002TO='continue',GLZZ003TO='load',GLZZ004TO='options'}}\n"
+             "function PlaySound() end function DrawMainMenuText() end function HideMainMenuText() end\n"
+             "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
+             "m.bStartPressed=1 m.bDiableTriggers=0\n"
+             "for i,spot in m.PsyEntries do px,py,pz=spot.x,spot.y,spot.z PsyBrainTick(m) m:onItemSelected()\n"
+             " expect(Global.StringTable.Global.GLZZ001TO=='new' and Global.StringTable.Global.GLZZ002TO=='continue' and Global.StringTable.Global.GLZZ003TO=='load', 'original door labels untouched')\n"
+             " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
+             " else expect(BrainTumblerMultiplayer==spot.key, 'requested panel') BrainTumblerMultiplayer=nil end\n"
+             " px=0 PsyBrainTick(m) expect(Global.StringTable.Global.GLZZ004TO=='options', 'options label restored') end\n"
+             "PsyBrainTick(m) m.currentDoor=2\n"
+             "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
+             "px,py,pz=m.PsyEntries[2].x,m.PsyEntries[2].y,m.PsyEntries[2].z PsyBrainTick(m)\n"
+             "px=0 PsyBrainTick(m) expect(m.currentDoor==2, 'join to profile restores real door')\n"
+             "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
+             "px=0 PsyBrainTick(m) PsyBrainTick(m) expect(m.currentDoor==2, 'leaving join restores real door')\n");
+    unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
     g_psy_saves_blocked = 0;
     scenario("museum door, but the lodge won't load", "unlimited_lives", DOOR_BEFORE, DOOR_FAILS);

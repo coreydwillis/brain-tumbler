@@ -93,14 +93,20 @@ APPLESCRIPT
 has() { if grep -q -- "$1" "$report"; then echo "ok: $2"; else cat "$report"; echo "FAILED: $2"; exit 1; fi; }
 hasnt() { if grep -q -- "$1" "$report"; then cat "$report"; echo "FAILED: $2"; exit 1; else echo "ok: $2"; fi; }
 
-press "Single Player"
-has "folder .*/Psychonauts.app/Contents$" "Single Player starts in the game's data folder"
-has "library .*libpsygraphics.dylib" "Single Player loads the graphics library"
-hasnt "library .*libbraintumbler.dylib" "Single Player leaves multiplayer out"
-has "setting PSY_TWEAKS=.*fix" "Single Player has the bug fixes on"
-has "save written" "Single Player can save"
+press "Launch"
+has "folder .*/Psychonauts.app/Contents$" "Launch starts in the game's data folder"
+has "library .*libpsygraphics.dylib" "Launch loads the graphics library"
+has "library .*libbraintumbler.dylib" "Launch loads the mod"
+has "setting BRAIN_TUMBLER_MULTIPLAYER=asleep" "Launch starts on the shared brain"
+has "setting PSY_TWEAKS=shared_brain,.*fix" "Launch enables the shared brain and bug fixes"
+hasnt "setting BRAIN_TUMBLER_HOST_FILE=." "Launch opens the menu without hosting"
+has "save written" "Launch can save"
 report="$support/Psychonauts/psygraphics.log"
 has "lua=1" "The bug fixes find the game's functions"
+report="$HOME/Library/Logs/brain-tumbler.log"
+has "Resolved gGameApp via Mach-O symtab" "The mod finds the game's functions"
+hasnt "Resolved .* via slide" "The mod guesses no addresses"
+pkill -f "$app/Contents/Helpers/BrainTumblerMultiplayer.app" || true
 
 press "Host a Game" "Cut Content tab" "Play Level"
 has "setting PSY_TWEAKS=cut_level_actionland," "Play Level starts the level"
@@ -110,29 +116,20 @@ press "Host a Game" "Cut Content tab" "Visit"
 has "setting PSY_TWEAKS=cut_level_museum_doors," "Visit starts the museum"
 has "save kept out" "The museum can't save"
 
-press "Multiplayer"
-has "folder .*/Psychonauts.app/Contents$" "Multiplayer starts in the game's data folder"
-has "library .*libbraintumbler.dylib" "Multiplayer loads the mod"
-has "library .*libpsygraphics.dylib" "Multiplayer loads the graphics library"
-has "setting BRAIN_TUMBLER_FIX_KNOWN_BUGS=1" "Multiplayer has the bug fixes on"
-hasnt "setting PSY_TWEAKS=" "Multiplayer leaves the rules to the host"
-hasnt "setting BRAIN_TUMBLER_HOST_FILE=." "Multiplayer opens the menu without hosting"
-report="$HOME/Library/Logs/brain-tumbler.log"
-has "Resolved gGameApp via Mach-O symtab" "The mod finds the game's functions"
-hasnt "Resolved .* via slide" "The mod guesses no addresses"
-pkill -f "$app/Contents/Helpers/BrainTumblerMultiplayer.app" || true
-
 press "Host a Game" "Start Hosting"
 has "library .*libbraintumbler.dylib" "Start Hosting loads the mod"
+hasnt "setting BRAIN_TUMBLER_MULTIPLAYER=asleep" "Start Hosting turns multiplayer on"
+hasnt "setting PSY_TWEAKS=" "Start Hosting leaves the rules to the host"
 has "setting BRAIN_TUMBLER_HOST_FILE=.*/hosting.json" "Start Hosting gives the game its setup"
 report="$support/BrainTumblerMultiplayer/hosting.json"
 has '"brain-tumbler-hosting"' "The hosting setup is saved"
 hasnt '"password"' "The hosting setup has no password"
 pkill -f "$app/Contents/Helpers/BrainTumblerMultiplayer.app" || true
 
-press "Single Player"
-hasnt "library .*libbraintumbler.dylib" "Single Player works after Multiplayer"
-hasnt "cut_level" "Single Player goes back to the story"
+press "Launch"
+has "setting BRAIN_TUMBLER_MULTIPLAYER=asleep" "Launch goes back to the shared brain after hosting"
+hasnt "cut_level" "Launch goes back to the story"
+pkill -f "$app/Contents/Helpers/BrainTumblerMultiplayer.app" || true
 
 # A dedicated server starts from the command line
 start_server() {
@@ -152,10 +149,8 @@ has "setting BRAIN_TUMBLER_SERVER_FILE=.*my server.ini" "The dedicated server ge
 
 # Some copies keep their data in Contents/Resources, as a package
 make_game Resources Psychonautsdata2.pkg
-press "Single Player"
-has "folder .*/Psychonauts.app/Contents/Resources$" "Single Player finds data in Resources"
-press "Multiplayer"
-has "folder .*/Psychonauts.app/Contents/Resources$" "Multiplayer finds data in Resources"
+press "Launch"
+has "folder .*/Psychonauts.app/Contents/Resources$" "Launch finds data in Resources"
 pkill -f "$app/Contents/Helpers/BrainTumblerMultiplayer.app" || true
 start_server
 has "folder .*/Psychonauts.app/Contents/Resources$" "The dedicated server finds data in Resources"

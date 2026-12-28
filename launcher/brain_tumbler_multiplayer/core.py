@@ -1011,7 +1011,9 @@ def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     env.update(recomp.display_environment(saves / "DisplaySettings.ini"))
     env.update(item.split("=", 1) for item in multiplayer_settings(cfg))
     env["RECOMP_PLUGIN"] = str(library)
-    env["BRAIN_TUMBLER_MULTIPLAYER"] = "1"
+    env["BRAIN_TUMBLER_MULTIPLAYER"] = "asleep" if os.environ.get("BT_SHARED_BRAIN") else "1"
+    if os.environ.get("BT_SHARED_BRAIN"):
+        env["PSY_TWEAKS"] = os.environ["BT_SHARED_BRAIN"]
     extra = parse_safe_extra_args(settings.extra_args) if settings.found else []
     return start_and_log(
         recomp.launch_recomp_command(recomp.recomp_binary_path(), game_dir, saves, extra), game_dir, env, cfg)
@@ -1121,6 +1123,10 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
     ]
     if is_steam_install:
         launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
+    if os.environ.get("BT_SHARED_BRAIN"):
+        if not staged_so or not pl_settings.graphics_lib_path:
+            raise RuntimeError("The shared start menu needs the multiplayer and graphics libraries.")
+        launch_settings.extend(["BRAIN_TUMBLER_MULTIPLAYER=asleep", "PSY_TWEAKS=" + os.environ["BT_SHARED_BRAIN"]])
     if staged_so:
         preload_parts = [str(staged_so)]
         if pl_settings.found and pl_settings.graphics_env and pl_settings.graphics_lib_path:

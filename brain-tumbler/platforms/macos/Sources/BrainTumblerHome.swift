@@ -137,7 +137,7 @@ private struct HeroLaunchCard<Icon: View>: View {
     @State private var isHovering = false
 
     /// This button started the game
-    private var isBusy: Bool { game?.multiplayer == isMultiplayer }
+    private var isBusy: Bool { game != nil }
 
     var body: some View {
         Button(action: action) {
@@ -205,7 +205,6 @@ private struct HeroLaunchCard<Icon: View>: View {
 /// Polished Brain Tumbler Home screen harmonized with the navy/gold/cyan Brain Tumbler icon palette.
 struct BrainTumblerHomeView: View {
     let version: String
-    let singleBadge: String
     let multiBadge: String
     let statusReady: Bool
     let statusTitle: String
@@ -215,15 +214,12 @@ struct BrainTumblerHomeView: View {
     let canCancelBuild: Bool
     let onCancelBuild: () -> Void
     let statusAction: HomeAction?
-    let multiSubtitle: String
-    let canPlaySingle: Bool
     let canPlayMulti: Bool
     let game: HomeGameState?
     let update: ReleaseUpdate?
     let isUpdating: Bool
     let updateError: String?
     let onUpdate: () -> Void
-    let onSinglePlayer: () -> Void
     let onMultiplayer: () -> Void
     let onHostGame: () -> Void
     let onOpenSettings: () -> Void
@@ -328,23 +324,8 @@ struct BrainTumblerHomeView: View {
 
                 HStack(spacing: 22) {
                     HeroLaunchCard(
-                        title: "Single Player",
-                        subtitle: "Play the original story with your graphics, controls, and fixes",
-                        badge: singleBadge,
-                        topColor: Self.goldTop,
-                        bottomColor: Self.goldBottom,
-                        ink: Self.goldInk,
-                        enabled: canPlaySingle,
-                        game: game,
-                        isMultiplayer: false,
-                        action: onSinglePlayer
-                    ) {
-                        SingleGogglesIcon(color: Self.goldInk)
-                    }
-
-                    HeroLaunchCard(
-                        title: "Multiplayer",
-                        subtitle: multiSubtitle,
+                        title: "Launch",
+                        subtitle: "Choose what to play on the brain",
                         badge: multiBadge,
                         topColor: Self.cyanTop,
                         bottomColor: Self.cyanBottom,

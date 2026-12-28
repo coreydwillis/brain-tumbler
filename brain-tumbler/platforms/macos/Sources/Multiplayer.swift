@@ -19,7 +19,7 @@ enum Multiplayer {
 
     /// Starts Psychonauts on the multiplayer menu, or hosting with a setup when there's a `hostFile`.
     /// It plays in Recomp when there's a `recompDir`, the Windows copy's folder. The password goes in the environment, so it's never in a file or in the list of running programs.
-    static func launch(_ app: URL, gameApp: URL?, recompDir: URL? = nil, hostFile: URL? = nil, password: String = "",
+    static func launch(_ app: URL, gameApp: URL?, recompDir: URL? = nil, hostFile: URL? = nil, password: String = "", shared: String? = nil,
                        completion: @escaping (Error?) -> Void) {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
@@ -28,6 +28,7 @@ enum Multiplayer {
         } else if let gameApp {
             config.arguments = ["--game-dir", gameApp.path]
         }
+        if let shared, hostFile == nil { config.environment = ["BT_SHARED_BRAIN": shared] }
         if let hostFile {
             config.arguments += ["--host", hostFile.path]
             if !password.isEmpty { config.environment = ["BRAIN_TUMBLER_HOST_PASSWORD": password] }

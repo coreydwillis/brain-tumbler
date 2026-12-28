@@ -7,6 +7,7 @@
 
 #include "core/config.h"
 #include "core/menu_settings.h"
+#include "core/multiplayer_switch.h"
 #include "core/session_start.h"
 #include "core/version.h"
 #include "mods/character_registry.h"
@@ -438,6 +439,25 @@ public:
             if (!setup_note_.empty()) adapter.show_hud_message("[multiplayer] " + setup_note_);
         }
 
+        // A request from the shared brain survives one panel visit. Direct invites,
+        // hosting setups and the standalone multiplayer launcher retain their usual behavior.
+        if (offline && adapter.is_lua_ready() && !is_open() && !host_now_ && !pending_join_) {
+            if (shared_entry_ && state_ != State::Jumping && state_ != State::Connecting && !net.needs_password_prompt()) {
+                shared_entry_ = false;
+                adapter.execute_game_lua("BrainTumblerMultiplayer = 0");
+                return;
+            }
+            if (!shared_entry_) {
+                const int entry = adapter.read_script_number("BrainTumblerEntry");
+                if (entry >= 1 && entry <= 3) {
+                    adapter.execute_game_lua("BrainTumblerEntry = nil");
+                    shared_brain_mode_ = true;
+                    shared_entry_ = true;
+                    open_door(entry, adapter);
+                }
+            }
+        }
+
         // Leaving a session puts Raz back on the brain, so show the player's character again
         if (offline && !was_offline_) shown_.reset();
         was_offline_ = offline;
@@ -500,7 +520,8 @@ public:
             poll_sec_ = 0.0f;
             const bool leave_alone = state_ == State::Jumping || state_ == State::Entering;
             adapter.execute_game_lua("if __psycoop_brain_menu_tick then __psycoop_brain_menu_tick(" +
-                                     std::string(leave_alone ? "-1" : (hold_raz ? "1" : "0")) + ") end");
+                                     std::string(leave_alone ? "-1" : (hold_raz ? "1" : "0")) + ", " +
+                                     std::string(shared_brain_mode_ ? "1" : "0") + ") end");
             const int door = adapter.read_script_number("__psycoop_menu_door");
             if (door > 0) {
                 adapter.execute_game_lua("__psycoop_menu_door = 0");
@@ -2583,6 +2604,8 @@ private:
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
 
+    bool shared_brain_mode_ = starts_shared_brain();
+    bool shared_entry_ = false;
     bool enabled_ = false;
     std::string settings_file_;
     std::string hosting_file_;

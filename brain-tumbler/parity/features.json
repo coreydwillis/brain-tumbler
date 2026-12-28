@@ -252,7 +252,7 @@
       "linux": [
         [
           "brain_tumbler/ui/window.py",
-          "Host or join a game with friends"
+          "Choose what to play on the brain"
         ],
         [
           "brain_tumbler/core/multiplayer.py",

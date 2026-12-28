@@ -92,14 +92,17 @@ def main() -> None:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "PSY", "BRAIN_TUMBLER_"))}
         env.update(HOME=str(home), GDK_BACKEND="x11", GTK_A11Y="none", XDG_RUNTIME_DIR=str(home))
 
-        lines = play(game, env, "bt-card-single")
+        lines = play(game, env, "bt-card-multi")
         libraries = [line for line in lines if line.startswith("library ")]
-        check(any("libpsygraphics.so" in line for line in libraries), "Single Player loads the graphics library", lines)
-        check(not any("libbraintumbler.so" in line for line in libraries), "Single Player leaves multiplayer out", lines)
-        check(any(line.startswith("setting PSY_TWEAKS=") and "fix" in line for line in lines),
-              "Single Player has the bug fixes on", lines)
-
-        check("save written" in lines, "Single Player can save", lines)
+        check(any("libpsygraphics.so" in line for line in libraries), "Launch loads the graphics library", lines)
+        check(any("libbraintumbler.so" in line for line in libraries), "Launch loads the mod", lines)
+        check("setting BRAIN_TUMBLER_MULTIPLAYER=asleep" in lines, "Launch starts on the shared brain", lines)
+        check(any(line.startswith("setting PSY_TWEAKS=shared_brain,") and "fix" in line for line in lines),
+              "Launch enables the shared brain and bug fixes", lines)
+        check((game / "brain-tumbler.ini").is_file(), "Launch writes multiplayer settings", lines)
+        check(not any(line.startswith("setting BRAIN_TUMBLER_HOST_FILE=") for line in lines),
+              "Launch opens the menu without hosting", lines)
+        check("save written" in lines, "Launch can save", lines)
 
         lines = play(game, env, "tab 7", "Visit")
         check(any(line.startswith("setting PSY_TWEAKS=cut_level_museum,") for line in lines), "Visit starts the museum", lines)
@@ -118,26 +121,18 @@ def main() -> None:
         lines = play(game, env, "tab 7", "Visit")
         check(any(line.startswith("setting PSY_TWEAKS=cut_level_museum_doors,") for line in lines), "The museum opens its door with the levels", lines)
 
-        lines = play(game, env, "bt-card-multi")
-        libraries = [line for line in lines if line.startswith("library ")]
-        check(any("libbraintumbler.so" in line for line in libraries), "Multiplayer loads the mod", lines)
-        check(any("libpsygraphics.so" in line for line in libraries), "Multiplayer loads the graphics library", lines)
-        check("setting BRAIN_TUMBLER_FIX_KNOWN_BUGS=1" in lines, "Multiplayer has the bug fixes on", lines)
-        check(not any(line.startswith("setting PSY_TWEAKS=") for line in lines),
-              "Multiplayer leaves the rules to the host", lines)
-        check((game / "brain-tumbler.ini").is_file(), "Multiplayer writes its settings", lines)
-        check(not any(line.startswith("setting BRAIN_TUMBLER_HOST_FILE=") for line in lines),
-              "Multiplayer opens the menu without hosting", lines)
-
         lines = play(game, env, "Host a Game", "Start Hosting")
         check(any("libbraintumbler.so" in line for line in lines), "Start Hosting loads the mod", lines)
+        check(not any("BRAIN_TUMBLER_MULTIPLAYER=asleep" in line for line in lines), "Start Hosting turns multiplayer on", lines)
+        check(not any(line.startswith("setting PSY_TWEAKS=") for line in lines),
+              "Start Hosting leaves the rules to the host", lines)
         setups = [Path(line.split("=", 1)[1]) for line in lines if line.startswith("setting BRAIN_TUMBLER_HOST_FILE=")]
         check(len(setups) == 1 and json.loads(setups[0].read_text(encoding="utf-8"))["format"] == "brain-tumbler-hosting",
               "Start Hosting gives the game its setup", lines)
 
-        lines = play(game, env, "bt-card-single")
-        check(not any("libbraintumbler.so" in line for line in lines), "Single Player works after Multiplayer", lines)
-        check(not any("cut_level" in line for line in lines), "Single Player goes back to the story", lines)
+        lines = play(game, env, "bt-card-multi")
+        check("setting BRAIN_TUMBLER_MULTIPLAYER=asleep" in lines, "Launch goes back to the shared brain after hosting", lines)
+        check(not any("cut_level" in line for line in lines), "Launch goes back to the story", lines)
         configs = list(home.rglob("config.json"))
         check(bool(configs) and all(json.loads(p.read_text(encoding="utf-8")) for p in configs),
               "The settings are saved", [str(p) for p in configs])

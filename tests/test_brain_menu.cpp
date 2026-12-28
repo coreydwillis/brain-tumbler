@@ -135,7 +135,8 @@ public:
         return true;
     }
     bool execute_game_lua(const std::string& chunk) override {
-        if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos) run(chunk);
+        if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos ||
+            chunk.find("BrainTumbler") != std::string::npos) run(chunk);
         return true;
     }
     int read_script_number(const char* name) const override {
@@ -315,6 +316,47 @@ void test_invite_with_password() {
     p.menu.request_join("braintumbler://127.0.0.1:9/CAMP-482#" + fp + pw);
     p.frames(3);
     PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" && p.started[0].lobby_password == "camp #1");
+}
+
+// The single-player menu reloaded and handed us a panel, not a request to start a session.
+// Starting asleep keeps the original doors untouched from the very first tick, and reopening
+// Join, Profile or Host later in the same process still works.
+void test_shared_entries() {
+    set_multiplayer_variable(false);
+#ifdef _WIN32
+    _putenv_s("PSY_TWEAKS", "shared_brain");
+#else
+    setenv("PSY_TWEAKS", "shared_brain", 1);
+#endif
+    Player p(base_config(27950), 0);
+#ifdef _WIN32
+    _putenv_s("PSY_TWEAKS", "");
+#else
+    unsetenv("PSY_TWEAKS");
+#endif
+    set_multiplayer_variable(true);
+    p.game.run("Global.StringTable.Global.GLZZ001TO = 'New Game'");
+    p.game.run("Global.StringTable.Global.GLZZ002TO = 'Continue'");
+    p.game.run("Global.StringTable.Global.GLZZ003TO = 'Load Game'");
+    p.frames(5);
+    PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ001TO") == "New Game");
+    PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ002TO") == "Continue");
+    PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ003TO") == "Load Game");
+    for (int door = 1; door <= 3; ++door) {
+        p.game.run("BrainTumblerMultiplayer = nil");
+        p.game.run("BrainTumblerEntry = " + std::to_string(door));
+        p.frames(5);
+        PSY_CHECK(p.menu.is_open() && p.list.open && !p.list.items.empty());
+        PSY_CHECK(p.game.get("BrainTumblerEntry") == "nil");
+        PSY_CHECK(p.game.get("BrainTumblerMultiplayer") == "nil");
+        p.press(&OverlayKeySnapshot::escape);
+        p.frames(4);
+        PSY_CHECK(!p.menu.is_open() && p.started.empty());
+        PSY_CHECK(p.game.get("BrainTumblerMultiplayer") == "0");
+        PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ001TO") == "New Game");
+        PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ002TO") == "Continue");
+        PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ003TO") == "Load Game");
+    }
 }
 
 void test_doors() {
@@ -2570,24 +2612,24 @@ void test_other_modes() {
 
 // The HUD's size: automatic for the screen, times UI Scale, and never too big to fit
 void test_ui_scale() {
-    auto near = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
-    PSY_CHECK(near(ui_scale_factor(1280, 720, 100), 1.0f));
-    PSY_CHECK(near(ui_scale_factor(1920, 1080, 100), 1.5f));
-    PSY_CHECK(near(ui_scale_factor(2560, 1440, 100), 2.0f));
-    PSY_CHECK(near(ui_scale_factor(3840, 2160, 100), 3.0f));
-    PSY_CHECK(near(ui_scale_factor(3840, 2160, 50), 1.5f));
+    auto approx = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+    PSY_CHECK(approx(ui_scale_factor(1280, 720, 100), 1.0f));
+    PSY_CHECK(approx(ui_scale_factor(1920, 1080, 100), 1.5f));
+    PSY_CHECK(approx(ui_scale_factor(2560, 1440, 100), 2.0f));
+    PSY_CHECK(approx(ui_scale_factor(3840, 2160, 100), 3.0f));
+    PSY_CHECK(approx(ui_scale_factor(3840, 2160, 50), 1.5f));
     // Lower resolutions shrink, but not past readable
-    PSY_CHECK(near(ui_scale_factor(1024, 576, 100), 0.8f));
-    PSY_CHECK(near(ui_scale_factor(640, 480, 100), 0.75f));
+    PSY_CHECK(approx(ui_scale_factor(1024, 576, 100), 0.8f));
+    PSY_CHECK(approx(ui_scale_factor(640, 480, 100), 0.75f));
     // Big settings stop where the menu would no longer fit
-    PSY_CHECK(near(ui_scale_factor(1280, 720, 200), 720.0f / 420.0f));
-    PSY_CHECK(near(ui_scale_factor(1920, 1080, 200), 1080.0f / 420.0f));
+    PSY_CHECK(approx(ui_scale_factor(1280, 720, 200), 720.0f / 420.0f));
+    PSY_CHECK(approx(ui_scale_factor(1920, 1080, 200), 1080.0f / 420.0f));
     PSY_CHECK(ui_scale_factor(3440, 1440, 200) <= 1440.0f / 420.0f + 0.001f); // x87 floats round differently
-    PSY_CHECK(near(ui_scale_factor(1280, 1440, 100), 2.0f)); // a tall, narrow window is held by its width
+    PSY_CHECK(approx(ui_scale_factor(1280, 1440, 100), 2.0f)); // a tall, narrow window is held by its width
     PSY_CHECK(ui_scale_factor(320, 200, 100) <= 200.0f / 420.0f + 0.001f); // a tiny window still fits the menu
     // Anything that isn't a choice is the automatic size
     PSY_CHECK(valid_ui_scale(0) == 100 && valid_ui_scale(1000) == 100 && valid_ui_scale(75) == 75);
-    PSY_CHECK(near(ui_scale_factor(1920, 1080, 37), 1.5f) && near(ui_scale_factor(0, 0, 100), 1.0f));
+    PSY_CHECK(approx(ui_scale_factor(1920, 1080, 37), 1.5f) && approx(ui_scale_factor(0, 0, 100), 1.0f));
     PSY_CHECK(ui_scale_text(100) == "100% (Auto)" && ui_scale_text(125) == "125%");
 
     // The ini file and the environment can set it too; a value that isn't a choice is ignored
@@ -2671,12 +2713,17 @@ void test_fresh_install_warps_to_stmu() {
     PSY_CHECK(game.warped.empty());
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--shared-only") {
+        test_shared_entries();
+        return 0;
+    }
 #ifdef __linux__
     test_copy_time_limit();
 #endif
     test_join_text();
     test_invite_with_password();
+    test_shared_entries();
     test_doors();
     test_held_key_and_player();
     test_online_choices();
