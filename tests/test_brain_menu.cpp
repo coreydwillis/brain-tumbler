@@ -1493,10 +1493,10 @@ void test_options_and_help() {
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::backspace);
         p.type("28000");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[7] == "Game Port: 28000" && p.menu.choices().port == 28000);
+        PSY_CHECK(p.list.items[11] == "Game Port: 28000" && p.menu.choices().port == 28000);
 
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[8] == "PsyNet Server: 127.0.0.1:9 (default)");
+        PSY_CHECK(p.list.items[12] == "PsyNet Server: 127.0.0.1:9 (default)");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS / PSYNET SERVER" && p.list.items.size() == 3 && p.list.selected_index == 1 &&
                   p.list.items[1] == "Usual Server: 127.0.0.1:9  (in use)");
@@ -1513,7 +1513,7 @@ void test_options_and_help() {
         PSY_CHECK(p.list.items.size() == 4 && p.list.selected_index == 2 && p.list.items[2] == "psynet.example.com:4000  (in use)");
         p.press(&OverlayKeySnapshot::up);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.title == "OPTIONS" && p.list.selected_index == 8 && p.menu.choices().relay_host == "127.0.0.1");
+        PSY_CHECK(p.list.title == "OPTIONS" && p.list.selected_index == 12 && p.menu.choices().relay_host == "127.0.0.1");
         p.press(&OverlayKeySnapshot::enter);
         // Typing the usual one doesn't list it twice
         p.press(&OverlayKeySnapshot::up);
@@ -1525,7 +1525,7 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.title == "OPTIONS" && p.menu.choices().relay_host == "psynet.example.com");
 
-        PSY_CHECK(p.list.items.size() == 10);
+        PSY_CHECK(p.list.items.size() == 14);
 
         // Back to Profile, turn off the character in cutscenes, which starts on, then Help
         p.press(&OverlayKeySnapshot::escape);

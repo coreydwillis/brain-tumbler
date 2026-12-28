@@ -112,17 +112,71 @@ inline std::pair<float, float> look_stick(float x, float y) {
     return {x / push * speed, y / push * speed};
 }
 
+// Pitch, yaw and roll as the game's SetOrientation and SetCameraOrientation take them, for something whose
+// own x, y and z axes point these ways. The game turns by pitch first, then yaw, then roll.
+inline Vec3 game_angles(const Vec3& x, const Vec3& y, const Vec3& z) {
+    constexpr float kDeg = 57.2957795f;
+    const float flat = std::sqrt(x.x * x.x + x.y * x.y);
+    if (flat < 0.0005f) {
+        const float side = x.z < 0.0f ? 1.0f : -1.0f;
+        return {std::atan2(side * y.x, y.y) * kDeg, side * 90.0f, 0.0f};
+    }
+    return {std::atan2(y.z, z.z) * kDeg, std::atan2(-x.z, flat) * kDeg, std::atan2(x.y, x.x) * kDeg};
+}
+
 class FirstPersonView {
 public:
     static constexpr float kDegreesPerCount = 0.066f;   // of mouse movement, at 100%
     static constexpr float kPadYawPerSec = 200.0f;      // with the stick at the rim, at 100%
     static constexpr float kPadPitchPerSec = 130.0f;
+    static constexpr float kRollPerSec = 360.0f;        // when which way is up changes
     static constexpr float kMaxPitch = 88.0f;           // nearly straight up and down, but never over the top
 
     // The way a character faces, in the game's degrees, is half a turn from the camera's
     void face(float body_yaw) {
         yaw_ = wrap(body_yaw + 180.0f);
         pitch_ = 0.0f;
+    }
+
+    // The same, for a direction in the level
+    void face_along(const Vec3& way) {
+        const float x = dot(way, x_), z = dot(way, z_);
+        if (x * x + z * z < 0.0001f) return;
+        yaw_ = wrap(std::atan2(-x, -z) * 57.2957795f);
+        pitch_ = 0.0f;
+    }
+
+    // Which way is up for the player. In the Milkman Conspiracy, streets and rooms are on their sides or
+    // upside down. The view rolls over with the player, and keeps looking at the same thing as it does.
+    void set_up(Vec3 up, float dt) {
+        const float size = std::sqrt(dot(up, up));
+        if (!(size > 0.5f) || !std::isfinite(size)) return;
+        up = {up.x / size, up.y / size, up.z / size};
+        if (up.y > 0.9998f) up = {0.0f, 1.0f, 0.0f};
+        const float cosine = std::clamp(dot(up, y_), -1.0f, 1.0f);
+        if (cosine < 0.9999995f) {
+            Vec3 axis = cross(y_, up);
+            float len = std::sqrt(dot(axis, axis));
+            if (len < 0.001f) {
+                axis = right();   // from the floor to the ceiling
+                len = 1.0f;
+            }
+            axis = {axis.x / len, axis.y / len, axis.z / len};
+            const float whole = std::acos(cosine);
+            const float step = std::min(whole, kRollPerSec * 0.0174532925f * std::max(0.0f, dt));
+            z_ = spin(z_, axis, step);
+            y_ = step >= whole ? up : spin(y_, axis, step);
+            x_ = unit(cross(y_, z_));
+            z_ = cross(x_, y_);
+        }
+        if (y_.y == 1.0f && x_.x != 1.0f) {
+            // The right way up again, so it's back to the level's own directions
+            const Vec3 way = ahead();
+            x_ = {1.0f, 0.0f, 0.0f};
+            y_ = {0.0f, 1.0f, 0.0f};
+            z_ = {0.0f, 0.0f, 1.0f};
+            yaw_ = wrap(std::atan2(-way.x, -way.z) * 57.2957795f);
+        }
     }
 
     // dx is right and dy is down, in the mouse's own counts
@@ -144,7 +198,19 @@ public:
     Vec3 forward() const {
         constexpr float kRad = 0.0174532925f;
         const float flat = std::cos(pitch_ * kRad);
-        return Vec3{-std::sin(yaw_ * kRad) * flat, std::sin(pitch_ * kRad), -std::cos(yaw_ * kRad) * flat};
+        return in_level({-std::sin(yaw_ * kRad) * flat, std::sin(pitch_ * kRad), -std::cos(yaw_ * kRad) * flat});
+    }
+    Vec3 right() const {
+        constexpr float kRad = 0.0174532925f;
+        return in_level({std::cos(yaw_ * kRad), 0.0f, -std::sin(yaw_ * kRad)});
+    }
+    Vec3 above() const { return cross(right(), forward()); }   // the top of the picture
+    Vec3 up() const { return y_; }                             // away from the ground
+    Vec3 ahead() const { return cross(y_, right()); }          // where you'd walk, however far up or down you look
+    Vec3 camera_angles() const {
+        if (x_.x == 1.0f && y_.y == 1.0f) return {pitch_, yaw_, 0.0f};
+        const Vec3 f = forward();
+        return game_angles(right(), above(), {-f.x, -f.y, -f.z});
     }
 
 private:
@@ -158,6 +224,27 @@ private:
         pitch_ = std::clamp(pitch_ + (invert ? -up : up), -kMaxPitch, kMaxPitch);
     }
 
+    static float dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+    static Vec3 cross(const Vec3& a, const Vec3& b) {
+        return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+    }
+    static Vec3 unit(const Vec3& v) {
+        const float len = std::max(0.000001f, std::sqrt(dot(v, v)));
+        return {v.x / len, v.y / len, v.z / len};
+    }
+    static Vec3 spin(const Vec3& v, const Vec3& axis, float rad) {
+        const float c = std::cos(rad), s = std::sin(rad), d = dot(axis, v) * (1.0f - c);
+        const Vec3 o = cross(axis, v);
+        return {v.x * c + o.x * s + axis.x * d, v.y * c + o.y * s + axis.y * d, v.z * c + o.z * s + axis.z * d};
+    }
+    Vec3 in_level(const Vec3& v) const {
+        return {x_.x * v.x + y_.x * v.y + z_.x * v.z, x_.y * v.x + y_.y * v.y + z_.y * v.z, x_.z * v.x + y_.z * v.y + z_.z * v.z};
+    }
+
+    // What yaw and pitch are measured from: the level's own directions, turned over with the player
+    Vec3 x_{1.0f, 0.0f, 0.0f};
+    Vec3 y_{0.0f, 1.0f, 0.0f};
+    Vec3 z_{0.0f, 0.0f, 1.0f};
     float yaw_ = 0.0f;
     float pitch_ = 0.0f;
 };

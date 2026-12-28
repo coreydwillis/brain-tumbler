@@ -57,11 +57,12 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
 | How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
+| First-person view | `src/ui/first_person_view.h` turns the mouse and stick into a direction, and `src/adapter/first_person.h` holds the camera there. Its scripts are in `first_person_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
 | Characters | `src/mods/character_registry.h` |
 | Emote animations and voice lines | `src/mods/emote_tables.h` |
 | Levels | `src/mods/world_registry.h` |
-| Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `gamemode_team_modes.cpp` and `gamemode_scavenger_hunt.cpp` next to it, `src/net/network_manager.cpp` |
+| Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `gamemode_team_modes.cpp`, `gamemode_scavenger_hunt.cpp` and `gamemode_web_busters.cpp` next to it, `src/net/network_manager.cpp` |
 | Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |
 | Effects on other players | [Effects on Other Players](#effects-on-other-players) |
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
@@ -144,6 +145,8 @@ Not shown on other players: the rings and trail of a rolling ball, the sparks wh
 - **Use Lua 4.0 only.** No `#`, `string.`, `table.`, `for ... in pairs`, `true` or `false`. Use `strlen`, `strsub`, `strfind`, `while`, `next`, and `1` or `nil`.
 - **Zero is true.** Compare with `== 1`.
 - **Count time with `__psycoop_countdown`.** The script runs more than once a frame, so subtracting 1 each run makes a timer faster at a higher frame rate.
+- **Up isn't always the same way.** In the Milkman Conspiracy, players walk on walls and ceilings. `GetEntityGravityDir(ent)` gives the way up for someone, away from their ground.
+- **Look for entities with `foreach_entity(callback, 1)`** when you need the whole map. `ForEachEntityInRadius` only finds those in the part of the map the player is in.
 - **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.
 - Check that a game function exists before calling it: `if PausePlayerControls then`.
 - Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
@@ -164,6 +167,8 @@ Pausing doesn't hide the mouse or keyboard from the game's own menus and camera,
 | Windows | DirectInput `GetDeviceData` (mouse) and `GetDeviceState` (keyboard) |
 | Linux | `SDL_PollEvent` and `SDL_GetRelativeMouseState` |
 | macOS | `-[NSApplication nextEventMatchingMask:untilDate:inMode:dequeue:]` |
+
+In first person, the mouse's movement and its left button, and the right stick and `RT`, go to the view and not to the game.
 
 These rules keep input from getting stuck:
 
@@ -224,7 +229,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
-| `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause, where the radar goes |
+| `test_overlay_mouse` | Emote wheel mouse, the first-person view, hidden input, control pause, where the radar goes |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), save slots and earlier saves |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |

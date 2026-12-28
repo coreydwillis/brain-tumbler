@@ -488,20 +488,20 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     const PlayerState& my_state = net.latest_player_state(me_idx);
     // Psychonauts yaw is in degrees around Y; rotate world (dx, dz) into local forward/right radar space
     constexpr float kDegToRad = 0.0174532925f;
+    const float yaw_rad = my_state.rotation_deg.y * kDegToRad;
     // In first person the radar turns with the view, since the body goes its own way
-    const float yaw_rad = (first_person().on ? first_person().view.body_yaw() : my_state.rotation_deg.y) * kDegToRad;
-    const float sin_y = std::sin(yaw_rad);
-    const float cos_y = std::cos(yaw_rad);
+    const bool look = first_person().on;
+    const Vec3 ahead = look ? first_person().view.ahead() : Vec3{std::sin(yaw_rad), 0.0f, std::cos(yaw_rad)};
+    const Vec3 right_of = look ? first_person().view.right() : Vec3{-ahead.z, 0.0f, ahead.x};
     constexpr float kRadarRange = 2400.0f; // ~24m radius before clamping to edge
 
     auto project_point = [&](const Vec3& pos, float& out_rx, float& out_ry, float& out_dist_m) {
         const float dx = pos.x - my_state.position.x;
+        const float dy = pos.y - my_state.position.y;
         const float dz = pos.z - my_state.position.z;
-        const float dist = std::sqrt(dx * dx + dz * dz);
-        out_dist_m = dist / 100.0f;
-        // Forward vector in Psychonauts: (sin(yaw), cos(yaw)), Right: (cos(yaw), -sin(yaw))
-        const float fwd = dx * sin_y + dz * cos_y;
-        const float right = dx * cos_y - dz * sin_y;
+        const float fwd = dx * ahead.x + dy * ahead.y + dz * ahead.z;
+        const float right = dx * right_of.x + dy * right_of.y + dz * right_of.z;
+        out_dist_m = std::sqrt(fwd * fwd + right * right) / 100.0f;
         float nx = right / kRadarRange;
         float ny = fwd / kRadarRange;
         const float mag = std::sqrt(nx * nx + ny * ny);

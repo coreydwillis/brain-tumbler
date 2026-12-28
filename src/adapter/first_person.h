@@ -152,13 +152,23 @@ inline void tick_first_person(CoopNetworkManager& net, EngineAdapter& adapter, G
     const auto number = g.get("roundNumber");
     const std::int64_t round = number && std::holds_alternative<std::int64_t>(*number) ? std::get<std::int64_t>(*number) : 0;
 
+    const auto way = [&](const char* name) {
+        const std::string n = name;
+        return Vec3{static_cast<float>(adapter.read_script_number((n + "x").c_str())) / 1000.0f,
+                    static_cast<float>(adapter.read_script_number((n + "y").c_str())) / 1000.0f,
+                    static_cast<float>(adapter.read_script_number((n + "z").c_str())) / 1000.0f};
+    };
+    adapter.execute_game_lua("if __psycoop_fp_ground then __psycoop_fp_ground() end");
     if (!fp.wanted) {
         fp.wanted = true;
+        fp.view.set_up(way("__psycoop_fp_up_"), 1.0f);
         fp.view.face(net.latest_player_state(me).rotation_deg.y);
+        fp.view.face_along(way("__psycoop_fp_body_"));
         fp.last = now;
     }
     const float dt = std::clamp(std::chrono::duration<float>(now - fp.last).count(), 0.0f, 0.25f);
     fp.last = now;
+    fp.view.set_up(way("__psycoop_fp_up_"), dt);
 
     // Movement that came in while a panel was open or the game was in a cutscene isn't for the view
     const bool look = fp.on && !in_panel;
@@ -209,14 +219,15 @@ inline void tick_first_person(CoopNetworkManager& net, EngineAdapter& adapter, G
     }
 
     // The camera
-    constexpr float kRad = 0.0174532925f;
-    const float yaw = fp.view.yaw() * kRad, pitch = fp.view.pitch() * kRad;
-    char lua[320];
+    const Vec3 r = fp.view.right(), a = fp.view.above(), o = fp.view.ahead(), u = fp.view.up(), cam = fp.view.camera_angles();
+    // The duster's nozzle points down when it's held by the handle, so down is where you look
+    const Vec3 hand = game_angles({-r.x, -r.y, -r.z}, {-f.x, -f.y, -f.z}, a);
+    char lua[512];
     std::snprintf(lua, sizeof(lua),
-                  "if __psycoop_fp_frame then __psycoop_fp_frame(%.3f,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%.1f,%.2f) __psycoop_webs_tick() end",
-                  fp.view.yaw(), fp.view.pitch(), valid_look_fov(options.fov), f.x, f.y, f.z, std::cos(yaw), -std::sin(yaw),
-                  std::sin(yaw) * std::sin(pitch), std::cos(pitch), std::cos(yaw) * std::sin(pitch), dusting ? 1 : 0, reach,
-                  std::min(1.0f, fp.held_sec / kDustSec));
+                  "if __psycoop_fp_frame then __psycoop_fp_frame(%.3f,%.3f,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,"
+                  "%.4f,%.4f,%.4f,%.2f,%.2f,%.2f,%d,%.1f,%.2f) __psycoop_webs_tick() end",
+                  cam.x, cam.y, cam.z, valid_look_fov(options.fov), f.x, f.y, f.z, r.x, r.y, r.z, a.x, a.y, a.z, o.x, o.y, o.z,
+                  u.x, u.y, u.z, hand.x, hand.y, hand.z, dusting ? 1 : 0, reach, std::min(1.0f, fp.held_sec / kDustSec));
     adapter.execute_game_lua(lua);
     fp.on = adapter.read_script_number("__psycoop_fp_on") == 1;
     overlay_mouse().set_looking(fp.on && !in_panel);

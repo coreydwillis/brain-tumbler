@@ -27,6 +27,36 @@ constexpr const char* kFirstPersonLua = R"lua(
         return 0
     end
 
+    -- Which way is up for the player, and which way the body faces, in thousandths. Up isn't always the
+    -- level's: in the Milkman Conspiracy you walk on walls and ceilings.
+    function __psycoop_fp_ground()
+        local p = Global and Global.player
+        if not p or (IsDead and IsDead(p) == 1) then return end
+        local x, y, z
+        -- Despite its name, this points away from the ground
+        if GetEntityGravityDir then x, y, z = GetEntityGravityDir(p) end
+        if x and y and z and x * x + y * y + z * z > 0.25 then
+            __psycoop_fp_up_x, __psycoop_fp_up_y, __psycoop_fp_up_z = 1000 * x, 1000 * y, 1000 * z
+        end
+        if GetEntityOrientationVector then x, y, z = GetEntityOrientationVector(p, 0, 0, 1) end
+        if x and y and z then __psycoop_fp_body_x, __psycoop_fp_body_y, __psycoop_fp_body_z = 1000 * x, 1000 * y, 1000 * z end
+    end
+    __psycoop_fp_up_x, __psycoop_fp_up_y, __psycoop_fp_up_z = 0, 1000, 0
+    __psycoop_fp_body_x, __psycoop_fp_body_y, __psycoop_fp_body_z = 0, 0, 0
+
+    -- Turns ent so that its own up is y and its front is z. The two are at right angles, and 1 long.
+    function __psycoop_fp_turn(ent, yx, yy, yz, zx, zy, zz)
+        local xx, xy, xz = yy * zz - yz * zy, yz * zx - yx * zz, yx * zy - yy * zx
+        local flat = sqrt(xx * xx + xy * xy)
+        if flat < 0.001 then
+            local s = -1
+            if xz < 0 then s = 1 end
+            SetOrientation(ent, __psycoop_atan2_deg(s * yx, yy), 90 * s, 0)
+        else
+            SetOrientation(ent, __psycoop_atan2_deg(yz, zz), __psycoop_atan2_deg(-xz, flat), __psycoop_atan2_deg(xy, xx))
+        end
+    end
+
     -- How high the eyes are. Taken once, from the head of whoever this player looks like, so that walking
     -- and jumping animations don't shake the view.
     function __psycoop_fp_measure(p)
@@ -37,7 +67,9 @@ constexpr const char* kFirstPersonLua = R"lua(
             if id and id >= 0 then
                 local px, py, pz = GetPosition(p)
                 local bx, by, bz = GetBoneWorldPosition(a, "headJA_1")
-                if by and py then eye = by - py + 8 end
+                if bx and px then
+                    eye = ((bx - px) * __psycoop_fp_up_x + (by - py) * __psycoop_fp_up_y + (bz - pz) * __psycoop_fp_up_z) / 1000 + 8
+                end
             end
         else
             eye = eye * (__psycoop_player_scale_pct or 100) / 100
@@ -77,7 +109,11 @@ constexpr const char* kFirstPersonLua = R"lua(
                 local hide = 0
                 if x then
                     local ax, ay, az = GetPosition(ent)
-                    if ax and (ax - x) * (ax - x) + (az - z) * (az - z) < 6400 and ay - y < 60 and y - ay < 220 then hide = 1 end
+                    if ax then
+                        local dx, dy, dz = ax - x, ay - y, az - z
+                        local high = (dx * __psycoop_fp_up_x + dy * __psycoop_fp_up_y + dz * __psycoop_fp_up_z) / 1000
+                        if dx * dx + dy * dy + dz * dz - high * high < 6400 and high < 60 and high > -220 then hide = 1 end
+                    end
                 end
                 if hide == 1 then
                     __psycoop_fp_near[id] = 1
@@ -114,9 +150,27 @@ constexpr const char* kFirstPersonLua = R"lua(
         end
     end
 
-    -- Every frame while it's on. yaw, pitch and fov are the camera's. f, r and u are its forward, right and up.
+    -- A level's opening scene that's cut short can leave the screen black. When no scene is playing and it's
+    -- still black after two and a half seconds, this brings the picture back.
+    function __psycoop_fp_unfade()
+        if not FadeGetCurrentState or not FadeToColor then return end
+        local r, g, b, a, left = FadeGetCurrentState()
+        local now = GetGameTimeSecs()
+        if (a or 0) < 250 then
+            __psycoop_fp_dark = nil
+        elseif not __psycoop_fp_dark or now < __psycoop_fp_dark then
+            __psycoop_fp_dark = now
+        elseif now - __psycoop_fp_dark > 2.5 then
+            __psycoop_fp_dark = nil
+            FadeToColor(r, g, b, a, left, 0, 0, 0, 0, nil, 0.3)
+            if HideHUD then HideHUD(0) end
+        end
+    end
+
+    -- Every frame while it's on. pitch, yaw, roll and fov are the camera's. f, r and u are its forward, right and
+    -- up, o is level with the ground, and g is up from the ground. h turns the duster.
     -- dust is 1 while the button is held, and reach is how far away the web in the crosshair is, or 0.
-    function __psycoop_fp_frame(yaw, pitch, fov, fx, fy, fz, rx, rz, ux, uy, uz, dust, reach, fill)
+    function __psycoop_fp_frame(pitch, yaw, roll, fov, fx, fy, fz, rx, ry, rz, ux, uy, uz, ox, oy, oz, gx, gy, gz, hx, hy, hz, dust, reach, fill)
         if __psycoop_fp_busy() == 1 then
             __psycoop_fp_off()
             return
@@ -143,12 +197,13 @@ constexpr const char* kFirstPersonLua = R"lua(
             cam.lost = 1
             SetCamera(1, 1)
         end
-        local ex, ey, ez = px, py + cam.eye, pz
-        SetCameraOrientation(pitch, yaw, 0)
+        local ex, ey, ez = px + gx * cam.eye, py + gy * cam.eye, pz + gz * cam.eye
+        SetCameraOrientation(pitch, yaw, roll)
         SetCameraPosition(ex, ey, ez)
         if SetCameraFieldOfView then SetCameraFieldOfView(fov, 0, 0, 0) end
         __psycoop_fp_x, __psycoop_fp_y, __psycoop_fp_z = ex, ey, ez
         __psycoop_fp_on = 1
+        __psycoop_fp_unfade()
         __psycoop_fp_dust = dust
         __psycoop_fp_show_self(0)
         __psycoop_fp_hide_near(ex, ey, ez)
@@ -159,29 +214,32 @@ constexpr const char* kFirstPersonLua = R"lua(
         if __psycoop_atan2_deg and GetControlHandler and kCONTROL_PLAYER and GetControlHandler() == kCONTROL_PLAYER then
             local mx, my, mz = 0, 0, 0
             if GetPlayerControlCameraRelativeVector then mx, my, mz = GetPlayerControlCameraRelativeVector() end
-            if not mx or not mz or mx * mx + mz * mz < 0.01 then
-                -- Level, however far up or down you look
-                mx, mz = rz, -rx
+            if not mx or not my or not mz then mx, my, mz = 0, 0, 0 end
+            local up = mx * gx + my * gy + mz * gz
+            mx, my, mz = mx - gx * up, my - gy * up, mz - gz * up
+            local far = sqrt(mx * mx + my * my + mz * mz)
+            if far < 0.1 then
+                mx, my, mz, far = ox, oy, oz, 1
             end
-            local ox, oy, oz = GetOrientation(p)
-            SetOrientation(p, ox or 0, __psycoop_atan2_deg(mx, mz), oz or 0)
+            if gy > 0.999 then
+                local bx, by, bz = GetOrientation(p)
+                SetOrientation(p, bx or 0, __psycoop_atan2_deg(mx, mz), bz or 0)
+            else
+                __psycoop_fp_turn(p, gx, gy, gz, mx / far, my / far, mz / far)
+            end
         end
-        __psycoop_fp_duster(ex, ey, ez, yaw, pitch, fx, fy, fz, rx, rz, ux, uy, uz, dust, reach, fill)
+        __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, hx, hy, hz, dust, reach, fill)
     end
 
     -- The Cobweb Duster in your hand. Its spinners shoot out to the web in the crosshair.
-    function __psycoop_fp_duster(ex, ey, ez, yaw, pitch, fx, fy, fz, rx, rz, ux, uy, uz, dust, reach, fill)
+    function __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, hx, hy, hz, dust, reach, fill)
         local body = __psycoop_fp_prop("Duster", "GlobalModels/Objects/HeldObjects/Duster.plb", nil)
         local tip = __psycoop_fp_prop("Tip", "GlobalModels/Objects/HeldObjects/Duster_Spinners.plb", "anims/objects/duster/Duster_spinner_SpinCycle.jan")
         if not body or not tip then return end
-        -- Its nozzle points down when it's held by the handle, so it's tipped forward by a quarter turn
         local ahead, side, low = 52, 26, 34
-        local turn = yaw + 180
-        if turn >= 360 then turn = turn - 360 end
-        local tilt = -90 - pitch
-        local bx, by, bz = ex + fx * ahead + rx * side - ux * low, ey + fy * ahead - uy * low, ez + fz * ahead + rz * side - uz * low
+        local bx, by, bz = ex + fx * ahead + rx * side - ux * low, ey + fy * ahead + ry * side - uy * low, ez + fz * ahead + rz * side - uz * low
         SetPosition(body, bx, by, bz)
-        SetOrientation(body, tilt, turn, 0)
+        SetOrientation(body, hx, hy, hz)
         __psycoop_set_ent_visible(body, 1)
         local tx, ty, tz = bx + fx * 23.5 + ux * 16, by + fy * 23.5 + uy * 16, bz + fz * 23.5 + uz * 16
         if dust == 1 then
@@ -194,7 +252,7 @@ constexpr const char* kFirstPersonLua = R"lua(
             end
         end
         SetPosition(tip, tx, ty, tz)
-        SetOrientation(tip, tilt, turn, 0)
+        SetOrientation(tip, hx, hy, hz)
         __psycoop_set_ent_visible(tip, 1)
     end
 )lua";
@@ -242,7 +300,8 @@ constexpr const char* kWebBustersLua = R"lua(
             local rx, ry, rz = GetOrientation(ent)
             c.rx, c.ry, c.rz = rx or 0, ry or 0, rz or 0
         else
-            c.y = y + 30
+            -- A little off the ground
+            c.x, c.y, c.z = x + __psycoop_fp_up_x * 0.05, y + __psycoop_fp_up_y * 0.05, z + __psycoop_fp_up_z * 0.05
         end
         tinsert(__psycoop_web_found, c)
     end
@@ -423,8 +482,13 @@ constexpr const char* kWebBustersLua = R"lua(
                 if w.up == 1 then
                     -- One that isn't on a wall turns to whoever is looking, so it's never seen edge on. The model lies
                     -- flat, so it's stood up first.
-                    if w.rx == -999 and ex and __psycoop_atan2_deg then
-                        SetOrientation(ent, 90, __psycoop_atan2_deg(ex - w.x, ez - w.z), 0)
+                    if w.rx == -999 and ex and __psycoop_fp_turn then
+                        local gx, gy, gz = __psycoop_fp_up_x / 1000, __psycoop_fp_up_y / 1000, __psycoop_fp_up_z / 1000
+                        local dx, dy, dz = ex - w.x, ey - w.y, ez - w.z
+                        local up = dx * gx + dy * gy + dz * gz
+                        dx, dy, dz = dx - gx * up, dy - gy * up, dz - gz * up
+                        local far = sqrt(dx * dx + dy * dy + dz * dz)
+                        if far > 1 then __psycoop_fp_turn(ent, dx / far, dy / far, dz / far, -gx, -gy, -gz) end
                     end
                 else
                     local t = (now - (w.gone or 0)) / 0.25

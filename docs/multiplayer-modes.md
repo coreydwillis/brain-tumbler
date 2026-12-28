@@ -141,7 +141,23 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 
 ### 15. Web Busters (`web_busters` / `webs`)
 - Everyone has the Cobweb Duster, and the whole round is in first person. Mental cobwebs hang all over the map. Point the duster at one and suck it in for a point. Whoever has the most when time runs out wins, and on a tie the first to get there does.
-- It's played on the 13 maps that come with cobwebs.
+- Hold the left mouse button to use the duster, or `RT` on a controller. A web takes about a third of a second.
+- A web counts once. It's gone for everyone, and a new one appears somewhere else.
+- It's played on the 13 maps that come with cobwebs, and moves to another after each round. The map's own webs count too. They're back after the round, and none of it changes your story save or your cobweb count.
+- The panel shows the time, your webs and who leads. The radar shows the webs and the other players.
+- Webs hang near the map's figments and baggage. If the host has used `/markspot` on the map, those places come first.
+
+### First-Person View
+Web Busters is played in first person. Move the mouse, or the right stick, to look. The left stick or the movement keys walk where you look and to the sides. Everything else works as usual, and the normal view is back when the round ends or a story scene plays.
+
+To change how it turns, open **Profile & Options > Options** in the main menu, or use `/look`:
+
+| Setting | Command | Usual value |
+| :--- | :--- | :--- |
+| Mouse Speed | `/look mouse 120` | 100% |
+| Controller Speed | `/look controller 80` | 100% |
+| Field of View | `/look fov 90` | 104, the game's own |
+| Invert Up and Down | `/look invert` | Off |
 
 ### Starting and Finishing Rounds
 - **Starting:** the host presses `F10` (`⌥0` on macOS) or picks **Start Round** in the `F2` menu. Rounds don't start just because someone joined. To have them start by themselves, set **Start a Round** to a number of players (`/autostart 4`). Once that many are in the game, the round starts 10 seconds later. A round also starts once everyone is ready (`/ready`). On a [dedicated server](dedicated-server.md) and with the Party Playlist on, rounds start by themselves with 2 players.
@@ -182,6 +198,8 @@ To keep a setting, change it before hosting in **Host > Rules**.
 | `brain_goal` | Capture the Brain | Brains a team needs to win | 3 | 1 to 10 |
 | `scav_items` | Scavenger Hunt | Items to find | 16 | 4 to 16 |
 | `br_hits` | Battle Royale | Hits until you're out (0 uses health) | 0 | 0 to 10 |
+| `web_count` | Web Busters | Webs out at once | 10 | 2 to 20 |
+| `web_maps` | Web Busters | Whether each round is on a new map | 1 | 0 or 1 |
 | `hide_censors` | Hide & Seek | Whether Seekers look like Censors | 0 | 0 or 1 |
 | `koth_teams`, `crown_teams`, `br_teams` | King of the Mind, Psychic Crown, Battle Royale | Red and blue [teams](#teams) | 0 | 0 or 1 |
 
@@ -189,7 +207,7 @@ Distances are in game units, with 100 to a metre.
 
 ### Your Own Spots
 
-King of the Mind, Mental Race and Capture the Brain place their beacons, checkpoints and jars around a map's collectibles, and on some maps that's an odd place. To choose the places yourself, host a game, stand somewhere good and send `/markspot`. Do it at least twice on a map, up to 12 times. From then on your spots are used there, whenever you host. Mental Race needs at least four, each 6 m from the start.
+King of the Mind, Mental Race, Capture the Brain and Web Busters place their beacons, checkpoints, jars and webs around a map's collectibles, and on some maps that's an odd place. To choose the places yourself, host a game, stand somewhere good and send `/markspot`. Do it at least twice on a map, up to 12 times. From then on your spots are used there, whenever you host. Mental Race needs at least four, each 6 m from the start.
 
 They're kept in `arena-spots.txt`, in the same folder as the Co-op saves, one per line: the level, then x, y and z. You can copy lines from a friend's file.
 
@@ -217,7 +235,7 @@ A mod can add its own game modes. They appear in the mode lists with the built-i
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
 - **Per-Mode & Role 3-Slot PSI Power Loadouts (`/loadout`):** Every mode and role (such as Hide & Seek Hiders getting Invisibility/Levitation/Confusion while Seekers get Clairvoyance/Levitation/PSI-Blast, or Battle Royale fighters getting PSI-Blast/Shield/Levitation) automatically maps its 3 best powers into `RMB`, `E`, and `Q` once per round without overwriting manual remaps mid-round or touching Gated Story Co-op progression.
-- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 14 modes (**First Catch**, **Crown Thief**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
+- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 15 modes (**First Catch**, **Crown Thief**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
 - **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **I'm Ready** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting).
 - **Chaos Mutators (`/chaos`):** sets of silly rules for everyone. The host picks one in the `F2` menu or with `/chaos <number>`:
 
@@ -403,7 +421,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
 - `/merits` / `/title <name|next|clear>` - View all 10 Psychic Merit Badges and equip/cycle/clear your synced Roster title badge
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|freeroam|hide_and_seek|figment_hunt|koth|race|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|battle_royale|capture_brain|scavenger_hunt>` - Change lobby gamemode across all 14 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|freeroam|hide_and_seek|figment_hunt|koth|race|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|battle_royale|capture_brain|scavenger_hunt|web_busters>` - Change lobby gamemode across all 15 modes (Host; broadcasts a synced objective briefing and chime to all players)
 - `/brstart [world] [seconds]` (aliases `/battleroyale`, `/br`, `/royale`) - Start a Psychic Battle Royale sky-drop survival round (Host)
 - `/hangout` (alias `/chill`) - Switch to Free-Roam Hangout open sandbox mode (Host)
 - `/loadout` (aliases `/powers`, `/kit`) - Re-equip the recommended 3-slot PSI power kit (`RMB`, `E`, `Q`) for the active mode and role
@@ -411,6 +429,8 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/freezestart [world] [seconds]` - Start a Psychic Freeze Tag round (Host)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
 - `/brainstart [world]`, `/scavengerstart` - Start a Capture the Brain or Scavenger Hunt round (Host)
+- `/webstart [world] [seconds]` - Start a Web Busters round (Host)
+- `/look [mouse|controller|fov <number>]`, `/look invert [on|off]` - Show or change how the [first-person view](#first-person-view) turns
 - `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown round (Host)
 - `/chaos [number] [number]` (alias `/mutator`) - Turn on the next Chaos Mutator, or the ones you name. `/chaos list` shows them, `/chaos off` goes back to normal rules, and `/chaos vote` lets everyone pick after each round (Host)
 - `/pick <number>` - Pick the next round's chaos rules while there's a vote

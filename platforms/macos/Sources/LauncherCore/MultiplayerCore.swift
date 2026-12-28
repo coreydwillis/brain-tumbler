@@ -447,12 +447,18 @@ public enum MultiplayerCatalog {
             badge: "SCAVENGER HUNT",
             summary: "Everyone gets the same list of 16 items across eight maps around camp and Asylum Grounds. Finding one doesn't take it from anyone else, and the first with all of them wins."
         ),
+        .init(
+            id: "web_busters",
+            displayName: "Web Busters (First-Person Cobweb Race)",
+            badge: "WEB BUSTERS",
+            summary: "Everyone carries the Cobweb Duster and sees through their own eyes. Dust off cobwebs all over the map. The most when time runs out wins, and on a tie, whoever got there first."
+        ),
     ]
 
     public static let timedModes: Set<String> = [
         "hide_and_seek", "figment_hunt", "king_of_the_mind",
         "mental_race", "keep_away", "floor_is_lava", "freeze_tag",
-        "battle_royale", "capture_brain",
+        "battle_royale", "capture_brain", "web_busters",
     ]
     public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away"]
 

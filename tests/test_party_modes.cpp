@@ -426,7 +426,7 @@ void test_party_deck(Lobby& lobby) {
     GameModeManager gm;
     std::set<GameMode> seen;
     GameMode last = GameMode::Coop;
-    for (int i = 0; i < 11; ++i) {
+    for (int i = 0; i < 12; ++i) {
         const GameMode m = gm.pick_random_party_mode(lobby.net[0], nullptr);
         REQUIRE(m != last);
         seen.insert(last = m);
@@ -1389,7 +1389,7 @@ void test_chaos(Lobby& lobby) {
     gm.handle_chat_command(host, nullptr, "/playlist twice potato");
     REQUIRE(gm.playlist_share("hot_potato") == 2 && gm.playlist_share("keep_away") == 1);
     int bombs = 0;
-    for (int i = 0; i < 24; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::HotPotato) ++bombs;
+    for (int i = 0; i < 26; ++i) if (gm.advance_playlist_mode(host, nullptr, false) == GameMode::HotPotato) ++bombs;
     REQUIRE(bombs == 4);
     gm.handle_chat_command(host, nullptr, "/playlist twice potato");
     REQUIRE(gm.playlist_share("hot_potato") == 1);

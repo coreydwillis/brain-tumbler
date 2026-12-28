@@ -851,6 +851,45 @@ void test_first_person() {
     }
     PSY_CHECK(std::fabs(turned[0] - turned[1]) < 0.1f);
 
+    // The game's angles for a set of directions, put back together the way the game does: pitch, yaw, then roll
+    const auto spun = [](const Vec3& deg, Vec3 v) {
+        const float p = deg.x * 0.0174532925f, y = deg.y * 0.0174532925f, r = deg.z * 0.0174532925f;
+        v = {v.x, v.y * std::cos(p) - v.z * std::sin(p), v.y * std::sin(p) + v.z * std::cos(p)};
+        v = {v.x * std::cos(y) + v.z * std::sin(y), v.y, v.z * std::cos(y) - v.x * std::sin(y)};
+        return Vec3{v.x * std::cos(r) - v.y * std::sin(r), v.x * std::sin(r) + v.y * std::cos(r), v.z};
+    };
+    const auto same = [](const Vec3& a, const Vec3& b) {
+        return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.z - b.z) < 0.01f;
+    };
+    // On walls and ceilings the view stands on them, and turning and looking up work the same there
+    for (const Vec3 up : {Vec3{0, 0, 1}, Vec3{0, 0, -1}, Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, -1, 0}, Vec3{0.6f, 0.0f, 0.8f}, Vec3{0, 1, 0}}) {
+        for (const float facing : {0.0f, 40.0f, 90.0f, 200.0f, 270.0f}) {
+            FirstPersonView v;
+            v.face(facing);
+            v.set_up(up, 10.0f);
+            PSY_CHECK(same(v.up(), up));
+            PSY_CHECK(same(spun(v.camera_angles(), {0, 0, -1}), v.forward()) && same(spun(v.camera_angles(), {1, 0, 0}), v.right()));
+            const Vec3 before = v.ahead(), side = v.right();
+            v.mouse(90.0f / 0.066f, -30.0f / 0.066f, normal);
+            PSY_CHECK(same(v.ahead(), side) && same(v.right(), Vec3{-before.x, -before.y, -before.z}));
+            const Vec3 f = v.forward();
+            PSY_CHECK(std::fabs(f.x * up.x + f.y * up.y + f.z * up.z - 0.5f) < 0.01f);
+            PSY_CHECK(same(spun(v.camera_angles(), {0, 0, -1}), f) && same(spun(v.camera_angles(), {0, 1, 0}), v.above()));
+        }
+    }
+    // It rolls over in a moment, not at once, and coming back leaves nothing crooked
+    view.face(30.0f);
+    const Vec3 was = view.ahead();
+    view.set_up({0, 0, 1}, 0.1f);
+    PSY_CHECK(view.up().y > 0.5f && view.up().z > 0.5f);
+    view.set_up({0, 0, 1}, 1.0f);
+    view.set_up({0, 0, 0}, 1.0f);   // nothing to go by, so it stays
+    PSY_CHECK(same(view.up(), {0, 0, 1}));
+    view.set_up({0, 1, 0}, 1.0f);
+    PSY_CHECK(same(view.ahead(), was) && view.camera_angles().z == 0.0f && close(view.body_yaw(), 30.0f));
+    view.face_along({1.0f, 0.3f, 0.0f});
+    PSY_CHECK(close(view.body_yaw(), 90.0f));
+
     OverlayMouse mouse;
     std::uint8_t motion[12] = {4};
     const std::int16_t rel[2] = {9, -4};
