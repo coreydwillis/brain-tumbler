@@ -26,6 +26,7 @@ jobs:
       - name: Mark this build as an official release
         env:
           PSYNET_RELEASE_KEY: ${{ secrets.PSYNET_RELEASE_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: python3 scripts/mark_official.py
 
       - name: Configure and build libbraintumbler.so (Linux 32-bit)
@@ -93,7 +94,7 @@ jobs:
           mv out/*.flatpak out/*.deb out/*.pkg.tar.zst ..
 
       - name: Check where the release key went
-        run: python3 scripts/mark_official.py --done --in build-linux32/libbraintumbler.so $(ls build-recomp/libbraintumbler_recomp.so 2>/dev/null) --not-in build-linux32/brain_tumbler_relay
+        run: python3 scripts/mark_official.py --done --in build-linux32/libbraintumbler.so build-recomp/libbraintumbler_recomp.so --not-in build-linux32/brain_tumbler_relay
 
       - uses: actions/upload-artifact@v7
         with:
@@ -112,6 +113,7 @@ jobs:
       - name: Mark this build as an official release
         env:
           PSYNET_RELEASE_KEY: ${{ secrets.PSYNET_RELEASE_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: python scripts/mark_official.py
 
       - name: Build the Brain Tumbler installer
@@ -144,6 +146,7 @@ jobs:
       - name: Mark this build as an official release
         env:
           PSYNET_RELEASE_KEY: ${{ secrets.PSYNET_RELEASE_KEY }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: python3 scripts/mark_official.py
 
       - name: Install the GOG unpacking tools that go inside the app
@@ -154,7 +157,7 @@ jobs:
           mv brain-tumbler/platforms/macos/out/*.dmg .
 
       - name: Check where the release key went
-        run: python3 scripts/mark_official.py --done --in build-macos/libbraintumbler.dylib $(ls build-recomp/libbraintumbler_recomp.dylib 2>/dev/null) --not-in build-macos/brain_tumbler_relay
+        run: python3 scripts/mark_official.py --done --in build-macos/libbraintumbler.dylib build-recomp/libbraintumbler_recomp.dylib --not-in build-macos/brain_tumbler_relay
 
       - name: Package macOS CLI archive (optional)
         run: |

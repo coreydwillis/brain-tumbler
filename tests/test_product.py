@@ -69,6 +69,15 @@ class ProductTests(unittest.TestCase):
                                 ("someone/brain-tumbler", "refs/tags/v2.2.0"), ("", "refs/tags/v2.2.0")):
             self.assertFalse(mark_official.is_official(repository, ref), (repository, ref))
 
+    def test_a_release_runs_on_its_own_tag(self) -> None:
+        mark_official.check_tag("refs/tags/v2.2.0", "v2.2.0")
+        mark_official.check_tag("refs/heads/main", "")  # not the Release workflow
+        for ref in ("refs/heads/main", "refs/tags/v2.1.0", "refs/heads/v2.2.0", ""):
+            with self.assertRaises(SystemExit):
+                mark_official.check_tag(ref, "v2.2.0")
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertEqual(release.count("RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}"), 3)
+
     def test_the_mark_is_never_committed(self) -> None:
         self.assertIn("/src/official_build.h", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")

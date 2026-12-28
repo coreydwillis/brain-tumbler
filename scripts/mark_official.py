@@ -33,6 +33,13 @@ def is_official(repository: str, ref: str) -> bool:
     return repository == HOME and ref.startswith("refs/tags/v")
 
 
+def check_tag(ref: str, tag: str) -> None:
+    """A release started by hand on main would publish main's code, unofficial, under the tag's name."""
+    if tag and ref != f"refs/tags/{tag}":
+        raise SystemExit(f"This runs on {ref or 'no tag'}, not on the tag {tag}. "
+                         "Start it again, and choose the tag under Use workflow from")
+
+
 def header(repository: str, ref: str, key: str) -> str:
     if not ref.startswith("refs/tags/v"):
         return ""
@@ -75,7 +82,9 @@ def main() -> None:
     if args.done:
         finish(HEADER, args.inside, args.outside)
         return
-    text = header(os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_REF", ""),
+    ref = os.environ.get("GITHUB_REF", "")
+    check_tag(ref, os.environ.get("RELEASE_TAG", ""))
+    text = header(os.environ.get("GITHUB_REPOSITORY", ""), ref,
                   os.environ.get("PSYNET_RELEASE_KEY", "").strip())
     HEADER.unlink(missing_ok=True)
     if text:

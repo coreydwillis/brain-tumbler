@@ -305,7 +305,7 @@ Bazaar, `flatpak update` and **Update Now** all use this source. Flatpak doesn't
 
 `brain-tumbler/scripts/test_flatpak_repo.sh` installs, updates and restarts a built Flatpak from a source of its own. CI Build runs it when the packaging changes, which every release does.
 
-Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions with the tag's name.
+Pushing a `v*` tag yourself still starts a release too, and `release.yml` can be run by hand from Actions: choose the tag under **Use workflow from**, and give its name too.
 
 ## Build Workflows
 
