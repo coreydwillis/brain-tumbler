@@ -185,6 +185,13 @@ struct SavedProgression {
     std::uint32_t scavenger_items_mask = 0;   // 16 scavenger hunt items
 };
 
+// What the group spends: arrowheads, PSI cards, PSI cores and cobwebs. Everyone shares one amount of each.
+struct Purse {
+    std::array<std::int32_t, 4> count{};
+    // The game holds the shared amounts, so a different number means this player found or spent something
+    bool placed = false;
+};
+
 // Replicated game-world events (puzzles, doors, switches, goals, saved flags, destructibles, shared inventory)
 enum class WorldEventKind : std::uint8_t {
     SavedVar       = 1, // Global:save(key, val, scope) / Global:saveGlobal(key, val)

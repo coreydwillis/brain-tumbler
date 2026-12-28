@@ -60,6 +60,8 @@ struct TeamCheckpoint {
     bool active = false;
 };
 
+class PacketReader;
+
 class CoopNetworkManager {
 public:
     CoopNetworkManager() = default;
@@ -497,6 +499,11 @@ private:
     bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
     void flush_dirty_sync_tables();
     void check_peer_timeouts(EngineAdapter& adapter);
+    void rejoin_host(EngineAdapter& adapter, double unsure_since);
+    struct DroppedPeer { Endpoint at; std::uint32_t nonce = 0; double since = 0.0, told = 0.0; };
+    std::vector<DroppedPeer> dropped_;
+    void remember_dropped(std::uint8_t slot);
+    void tell_dropped(const Endpoint& from);
     void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);
     void broadcast_from_host(const std::vector<std::uint8_t>& bytes, std::uint8_t exclude_index = 0xFF);
     void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
@@ -522,6 +529,30 @@ private:
     LanDiscovery lan_discovery_;
     CoopSession session_;
     SavedProgression saved_{};
+
+    // One purse for everyone. The host's count is in saved_. Each game keeps the sum of what its player found and
+    // spent, and sends that, so a message that's lost or arrives twice changes nothing. The host remembers how much
+    // of each sum it has counted, and shares that too: a player who takes over goes on from there.
+    using PurseCount = std::array<std::int32_t, 4>;
+    struct PurseAccount { std::uint32_t id = 0; PurseCount sum{}; };
+    static constexpr std::size_t kMaxPurseAccounts = 64;
+    std::vector<PurseAccount> purse_accounts_;               // the one that changed last is at the end
+    std::array<std::uint32_t, kMaxPlayers> purse_ids_{};     // the host: whose account each player has
+    PurseAccount purse_mine_{};
+    PurseCount purse_seen_{};      // what the game had at the last look
+    bool purse_known_ = false;
+    bool purse_asked_ = false;     // the game was given the amounts in this level
+    bool purse_placed_ = false;    // and has them
+    bool purse_changed_ = false;   // still to be sent
+    float purse_settle_sec_ = 0.0f;
+    float purse_send_sec_ = 0.0f;
+    std::string purse_level_;
+    void reset_purse();
+    void tick_purse(EngineAdapter& adapter, const std::string& level, bool playing, float dt);
+    void send_purse(std::uint8_t to_player = 0xFF);
+    void receive_purse(PacketReader& r, std::uint8_t sender);
+    bool count_purse(const PurseAccount& account);
+    PurseCount shared_purse() const;
     EntitySyncStore entity_store_;
 
     NetworkRole role_ = NetworkRole::Disconnected;
@@ -542,7 +573,8 @@ private:
     std::string follow_story_level_;
     float follow_story_sec_ = 0.0f;
     std::string told_next_level_;     // the host's next level, as shown to this player
-    bool told_next_after_scene_ = false;
+    std::string loading_level_;       // what this game was asked to load
+    double host_moved_at_ = 0.0;      // when the host's last position arrived
     std::string asked_level_;         // what the host's own game was asked to load, and for how long
     float asked_level_sec_ = 0.0f;
     std::string last_played_level_;      // the last level that wasn't a menu
@@ -608,6 +640,8 @@ private:
     void tick_next_level(EngineAdapter& adapter, const std::string& current_level, const std::string& host_level,
                          const std::string& host_name, float dt);
     std::string host_next_level() const;
+    std::string host_loading_level() const;
+    bool ahead_of_host() const;
     bool is_same_level(const std::string& code, const std::string& loaded) const;
     void warp_and_track_level(EngineAdapter& adapter, const std::string& level_code);
     std::string normalize_observed_level(const std::string& raw_level);
@@ -739,7 +773,7 @@ private:
     // The host repeats these to every player, so each sender may only cause so many.
     enum FloodKind : std::size_t {
         kFloodHello, kFloodLevel, kFloodCharacter, kFloodSaved, kFloodPortal, kFloodSync,
-        kFloodSnapshot, kFloodNpc, kFloodEntity, kFloodKinds
+        kFloodSnapshot, kFloodNpc, kFloodEntity, kFloodPurse, kFloodKinds
     };
     std::array<std::array<SenderBudget, kFloodKinds>, kMaxPlayers> flood_budget_{};
     bool within_flood_limit(std::uint8_t sender, FloodKind kind);
@@ -768,7 +802,7 @@ private:
     bool world_event_waiting(const std::string& dkey) const;
     void drop_waiting_world_event(const std::string& dkey);
     void send_waiting_world_events();
-    void requeue_lost_world_events();
+    void requeue_lost_world_events(double unsure_since);
     bool story_full_told_ = false;
     void tell_story_full(const std::string& text);
     // Set from joining until everything that happened before has arrived

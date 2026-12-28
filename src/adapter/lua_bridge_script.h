@@ -3100,6 +3100,8 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_cards = 0
     __psycoop_cores = 0
     __psycoop_webs = 0
+    __psycoop_purse_placed = 0
+    __psycoop_purse_stats = nil
     __psycoop_powers = 0
     if __psycoop_keep_cutscenes == nil then __psycoop_keep_cutscenes = 1 end
     if __psycoop_cutscene_character == nil then __psycoop_cutscene_character = 1 end
@@ -3735,6 +3737,10 @@ R"lua(                Global.goalManager:deactivate(key)
         if not obj then return end
         if obj == (Global and Global.player) or obj == __psycoop_local_avatar then return end
         __psycoop_remote_collecting = 1
+        -- The player who found it has added it to what everyone shares, so it mustn't count here too
+        local st = Global and Global.player and Global.player.stats
+        local arrowheads, cards, cores, webs
+        if st then arrowheads, cards, cores, webs = st.arrowheads, st.cardsInInv, st.coresInInv, st.websInInv end
         if CollectiblePickedUp then
             CollectiblePickedUp(obj)
         end
@@ -3743,6 +3749,7 @@ R"lua(                Global.goalManager:deactivate(key)
         elseif KillScript then
             KillScript(obj)
         end
+        if st then st.arrowheads, st.cardsInInv, st.coresInInv, st.websInInv = arrowheads, cards, cores, webs end
         __psycoop_remote_collecting = 0
     end
 
@@ -5771,6 +5778,28 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         end
     end
 
+    -- Everyone in a room shares one amount of arrowheads, cards, cores and cobwebs. add = 1 changes what the
+    -- game has by these amounts, and otherwise they replace it.
+    function __psycoop_put_count(stats, key, n, add)
+        local now = stats[key] or 0
+        if add == 1 then n = now + n end
+        if n < 0 then n = 0 end
+        if n ~= now then stats[key] = n end
+        return n
+    end
+
+    function __psycoop_set_purse(add, arrowheads, cards, cores, webs)
+        __psycoop_purse_placed = 0
+        local p = Global and Global.player
+        if not p or not p.stats then return end
+        __psycoop_arrowheads = __psycoop_put_count(p.stats, "arrowheads", arrowheads, add)
+        __psycoop_cards = __psycoop_put_count(p.stats, "cardsInInv", cards, add)
+        __psycoop_cores = __psycoop_put_count(p.stats, "coresInInv", cores, add)
+        __psycoop_webs = __psycoop_put_count(p.stats, "websInInv", webs, add)
+        __psycoop_purse_stats = p.stats
+        __psycoop_purse_placed = 1
+    end
+
     function __psycoop_poll_player_stats(p)
         if p.stats then
             if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
@@ -5780,6 +5809,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             if p.stats.cardsInInv then __psycoop_cards = p.stats.cardsInInv end
             if p.stats.coresInInv then __psycoop_cores = p.stats.coresInInv end
             if p.stats.websInInv then __psycoop_webs = p.stats.websInInv end
+            -- A new game brings new numbers, which nobody found or spent
+            if p.stats ~= __psycoop_purse_stats then __psycoop_purse_placed = 0 end
         end
         if IsPowerEnabled then
             local mask = 0

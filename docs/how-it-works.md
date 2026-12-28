@@ -97,8 +97,9 @@ A place is safe when the floor leads there without a gap or a step, it isn't at 
 
 Even when players are in different minds, progression is merged across the whole lobby through `SavedProgression` deltas. This includes:
 
-- PSI powers, PSI rank, and arrowheads
-- PSI cards and cores, cobwebs, figments, and other collectibles
+- PSI powers and PSI rank, which only go up
+- Arrowheads, PSI cards, PSI cores and cobwebs, as [one purse](networking.md#the-shared-purse) that anyone can spend from
+- Figments and other collectibles
 - Unlocked minds, Camper Brains, Scavenger Hunt items, baggage, and vaults
 - Quest objectives and shared inventory items
 

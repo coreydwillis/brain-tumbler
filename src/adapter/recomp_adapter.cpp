@@ -15,6 +15,7 @@
 #include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
+#include "core/log_names.h"
 #include "core/log_tag.h"
 #include "core/menu_settings.h"
 #include "core/profile_settings_sync.h"
@@ -61,7 +62,7 @@ std::filesystem::path save_file(const char* name) { return std::filesystem::path
 void write_log(const std::string& line) {
     g_host->log(line.c_str());
     std::ofstream out(save_file("brain-tumbler.log"), std::ios::app);
-    if (out.is_open()) out << log_tag().text(g_role, std::time(nullptr)) << line << "\n";
+    if (out.is_open()) out << log_tag().text(g_role, std::time(nullptr)) << log_names().clean(line) << "\n";
 }
 
 float seconds_between(Clock::time_point from, Clock::time_point to) { return std::chrono::duration<float>(to - from).count(); }
@@ -544,7 +545,7 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
     if (cfg.mode == "host" || cfg.mode == "client") g_role = cfg.mode;
     {
         std::ofstream out(save_file("brain-tumbler.log"), std::ios::app);
-        if (out.is_open()) out << "\n--- multiplayer session (" << g_role << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << " ---\n";
+        if (out.is_open()) out << "\n--- multiplayer session (" << g_role << ") " << log_time(std::time(nullptr), "%Y-%m-%d %H:%M") << LogNames::kMark << " ---\n";
     }
     s.adapter.movies.multiplayer = is_session_mode(cfg) || is_menu_mode(cfg);
     set_movie_rules(s, cfg);

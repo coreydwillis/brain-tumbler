@@ -12,11 +12,13 @@ enum class PacketType : std::uint8_t {
     HandshakeReject     = 0x05, // Host -> Client: join rejected (e.g. wrong password or lobby full)
     Bundle              = 0x06, // Several messages in one datagram, some acknowledged (peer_channel.h)
     HandshakeChallenge  = 0x07, // Host -> Client: a random value to send back in the next Hello
+    Dropped             = 0x08, // Host -> Client: you lost your place because nothing came from you for a while
     PlayerSnapshot      = 0x10, // Unreliable 30 Hz transform/anim/PSI state
     PlayerLevelChange   = 0x11, // Reliable level transition (e.g., CASA -> MMI1)
     PlayerCharacter     = 0x12, // Reliable character/model selection
     SavedDelta          = 0x20, // Reliable shared progression flag update
     EntitySnapshot      = 0x21, // Area-host entity/enemy state update
+    Purse               = 0x24, // Arrowheads, cards, cores and cobwebs: what a player found and spent, or what's left
     WorldEvent          = 0x22, // Replicated world event (Global:save, goals, doors/switches/kills)
     NpcStateBatch       = 0x23, // Area-host 10 Hz batch of live NPC & enemy positions/yaws/anims
     SyncTableDelta      = 0x30, // gGlobalSyncTable / gPlayerSyncTable delta

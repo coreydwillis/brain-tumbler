@@ -9,6 +9,12 @@
 
 namespace psycoop {
 
+// Where the game's helpers keep what a Purse holds, in its order
+inline constexpr const char* kPurseGlobals[] = {"__psycoop_arrowheads", "__psycoop_cards", "__psycoop_cores", "__psycoop_webs"};
+inline std::int32_t purse_count(float v) {
+    return std::isfinite(v) ? static_cast<std::int32_t>(std::clamp(v, 0.0f, 99999.0f)) : 0;
+}
+
 inline float sanitize_net_float(float v) {
     if (!std::isfinite(v)) return 0.0f;
     return std::clamp(v, -1000000.0f, 1000000.0f);
@@ -49,6 +55,18 @@ public:
     // Shared progression (Lua Saved table bridge)
     virtual SavedProgression read_local_saved_progression() const { return SavedProgression{}; }
     virtual void apply_saved_progression(const SavedProgression& progression) = 0;
+
+    // The arrowheads, cards, cores and cobwebs that the game holds now
+    virtual Purse read_purse() const { return {}; }
+    // Gives the game these amounts, or changes what it has by them when add is true. Adding keeps something
+    // that was found or spent since the last look.
+    virtual void set_purse(const std::array<std::int32_t, 4>& count, bool add) {
+        char code[160];
+        std::snprintf(code, sizeof(code), "if __psycoop_set_purse then __psycoop_set_purse(%d, %d, %d, %d, %d) end",
+                      add ? 1 : 0, static_cast<int>(count[0]), static_cast<int>(count[1]), static_cast<int>(count[2]),
+                      static_cast<int>(count[3]));
+        execute_game_lua(code);
+    }
 
     // Optional level warp, local teleport, character mesh swap, and on-screen HUD notification hooks
     virtual void warp_to_level(const std::string& /*level_code*/) {}
