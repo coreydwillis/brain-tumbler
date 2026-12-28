@@ -18,6 +18,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -75,9 +76,9 @@ public:
     void configure_relay(const std::string& relay_host,
                          std::uint16_t relay_port,
                          const std::string& room_code);
-    // The host key fingerprint from an invite (CODE@relay#FINGERPRINT). With it, a client joins
-    // only the host the invite came from.
-    void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
+    // The host key fingerprint from an invite (CODE@relay#FINGERPRINT or ip:port#FINGERPRINT). With it,
+    // a client joins only the host the invite came from.
+    void set_host_pin(const std::string& pin) { host_pin_ = pin; }
     // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online,
     // and until the relay confirms the room is this host's.
     // It never has the password in it, so it's safe to show, log or write to a file.
@@ -99,9 +100,11 @@ public:
     }
     // The host's key fingerprint: a host's own, or the one a client accepted. Empty until known.
     std::string host_fingerprint() const { return psynet_.fingerprint(); }
+    // The same, in the groups that players see and compare
+    std::string host_code() const { return PsyNet::readable(psynet_.fingerprint()); }
     // Host: how often this player has been knocked down, so a quick revive can't hide one.
     std::uint32_t down_count(std::uint8_t slot) const { return slot < kMaxPlayers ? down_count_[slot] : 0; }
-    bool relay_host_verified() const { return psynet_.host_verified(); }
+    bool host_verified() const { return psynet_.host_verified(); }
     // Dedicated server: the host is the authority but not a player. It never sends its own
     // position and reports no level, so no client draws it and nobody treats it as an area host.
     void set_dedicated_server(bool enabled) { dedicated_server_ = enabled; }
@@ -251,9 +254,17 @@ public:
                 loaded_from_save_ = false;
             }
         }
+        const bool other_mode = gamemode_ != (gamemode.empty() ? "coop" : gamemode);
         gamemode_ = gamemode.empty() ? "coop" : gamemode;
         if (role_ == NetworkRole::Host) {
             session_.global_sync_table().set("gamemode", gamemode_);
+            if (other_mode) {
+                // What a party mode unlocks isn't part of the story, so guests stop keeping it before that arrives
+                story_id_.clear();
+                if (gamemode_ == "coop") start_new_story();
+                share_story_id();
+                flush_dirty_sync_tables();
+            }
         }
     }
     void configure_world_entry(bool skip_intro,
@@ -315,7 +326,8 @@ public:
         show_radar_ = show_radar;
         compact_hud_ = compact_hud;
     }
-    void configure_coop_support(bool coop_revive, bool shared_healing) {
+    void configure_coop_support(bool coop_revive, bool shared_healing, int revive_sec = 3) {
+        revive_sec_ = std::clamp(revive_sec, 0, kMaxReviveSec);
         coop_revive_ = coop_revive;
         shared_healing_ = shared_healing;
     }
@@ -344,6 +356,12 @@ public:
     bool story_has_slot() const {
         return !coop_save_slot_.empty() && last_story_save_ != StorySave::SlotTaken && last_story_save_ != StorySave::Failed;
     }
+    // A guest can keep a copy of the story, or bring their own older save of it up to date
+    bool can_keep_story() const;
+    bool keeping_story() const { return !kept_id_.empty() && kept_id_ == host_story().id; }
+    const CoopStory& my_copy() const { return my_copy_; }   // what this computer has of the story. No slot when it has nothing
+    std::string story_level_now() const;                    // where the group is
+    void toggle_keep_story(EngineAdapter& adapter);
     std::int64_t story_saved_at() const { return story_saved_at_; } // seconds since 1970, or 0 when it hasn't been saved
     bool hub_warp_portal() const { return hub_warp_portal_; }
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
@@ -399,6 +417,10 @@ public:
 
     bool coop_revive() const;
     void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
+    // How long a rescuer has to stay close to a downed player. 0 revives them at once.
+    static constexpr int kMaxReviveSec = 5;
+    int revive_sec() const;
+    void set_revive_sec(int seconds, EngineAdapter* adapter = nullptr);
     bool shared_healing() const;
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
@@ -469,13 +491,13 @@ private:
                               bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
+    void register_room(const std::string& proof = "");
     void tell_not_listed(const char* why, EngineAdapter& adapter); // once for each room
     bool may_list_publicly() const; // on the server in use. See net/public_listing.h
     // Keep a hosted game findable, online and on the local network
     void tick_relay_room(EngineAdapter& adapter, float dt_seconds);
     void tick_lan_beacon(float dt_seconds);
     bool waiting_for_code() const;
-    void send_relay_join();
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
     // Straight onto the network, for the handshake and goodbyes
     // Both return true when the packet went through the relay.
@@ -489,6 +511,7 @@ private:
     void send_sync_snapshot_to_peer(std::uint8_t target_index);
     void send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code);
     void send_world_events_to_peer(std::uint8_t target_index);
+    void send_collected_to_peer(std::uint8_t target_index);
     static std::string world_event_dedup_key(const WorldEvent& ev);
     static bool sanitize_world_event(WorldEvent& ev);
     bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
@@ -512,6 +535,25 @@ private:
     bool wait_for_network(EngineAdapter& adapter, float dt);
     void keep_story_after_takeover(EngineAdapter& adapter);
     void keep_story_copy();
+    std::filesystem::path saves_dir() const { return coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_; }
+    // The host shares which story this is, the room it's played in, and when it was saved before that
+    struct SharedStory { std::string id, session; std::int64_t base = 0; };
+    SharedStory host_story() const;
+    void start_new_story();
+    void share_story_id();
+    void fill_story(CoopSaveData& data) const;
+    bool write_kept_story();
+    void tick_kept_story(EngineAdapter& adapter);
+    void tick_newer_copies(EngineAdapter& adapter);
+    bool copy_is_newer() const;
+    std::string story_id_, story_session_, story_with_;
+    std::int64_t story_base_ = 0;
+    std::string kept_id_;             // the story this guest keeps a copy of, until they leave
+    CoopStory my_copy_;
+    std::string copy_checked_;        // the shared story that my_copy_ was looked up for
+    bool kept_story_whole_ = false;   // everything from the host has arrived
+    bool replace_asked_ = false;
+    std::array<std::string, kMaxPlayers> told_copy_{};
     bool alone() const;
     void adopt_host_rules();
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
@@ -595,7 +637,9 @@ private:
     bool following_host_ = false;     // the host left, and this player is joining the next one
     float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
     Endpoint lost_host_{};            // whose place this player took on a LAN, while it may still be there
-    bool lost_host_answered_ = false;
+    std::string lost_host_key_;
+    std::unique_ptr<PsyNet> lost_host_link_;   // asks it for proof that it's the same one
+    void forget_lost_host();
     float lost_host_accum_ = 0.0f;
     static constexpr float kLostHostSec = 300.0f;   // as long as the last host keeps this player's place
     float took_over_for_sec_ = 0.0f;
@@ -604,6 +648,7 @@ private:
     float network_check_accum_ = 0.0f;
     std::function<bool()> has_network_;
     bool coop_revive_ = true;
+    int revive_sec_ = 3;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
     std::string last_published_hit_by_;
@@ -646,17 +691,20 @@ private:
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
     std::optional<std::chrono::steady_clock::time_point> relay_asked_; // when the room was last registered
+    bool relay_proving_ = false;        // asked for a proof of this address, and has no answer yet
+    std::optional<std::chrono::steady_clock::time_point> relay_proof_asked_; // the first time for this room
     bool relay_registered_ = false;
     bool signature_required_ = false;   // the server lists only rooms that official releases signed
     bool told_not_listed_ = false;
     bool relay_answered_ = false;       // the PsyNet server has said anything about this room
     float relay_unanswered_sec_ = 0.0f; // since hosting started. Negative once the player has been told
     std::array<std::uint32_t, kMaxPlayers> down_count_{};
-    bool relay_peer_resolved_ = false;
+    bool host_link_ready_ = false;      // client: the encrypted link to the host is open
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
     std::string relay_host_name_;
-    std::string relay_host_pin_;
+    std::string host_pin_;   // from the invite
+    std::string link_pin_;   // the host this session holds to. It changes with the host.
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;
@@ -675,7 +723,13 @@ private:
     std::string local_name_;
     std::string last_local_level_;
 
-    Endpoint host_endpoint_{};
+    Endpoint host_endpoint_{};   // the encrypted link to the host (PsyNet), and the same for each peer below
+    Endpoint host_address_{};    // direct games: where the host was when this link was started
+    Endpoint host_address() const;
+    bool open_host_link();
+    void receive_direct(const ReceivedDatagram& dgram);
+    void refuse_older_version(const ReceivedDatagram& dgram);
+    std::string join_proof(const std::string& kind, const std::string& challenge, const std::string& secret) const;
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
     std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
     std::array<std::string, kMaxPlayers> peer_requested_names_{}; // before a "(2)" was added; bans check this

@@ -77,6 +77,7 @@ struct CoopConfig {
     bool attack_passive_animals_set = false;
     bool peaceful_aggressive_animals_set = false;
     bool coop_revive = true;          // Co-op Psychic Revive: downed stasis & teammate rescue instead of instant KO
+    int revive_sec = 3;               // How long a rescuer has to stay close (0..5, 0 = instant)
     bool host_migration = true;       // When the host leaves, another player becomes the host
     bool rules_popup = true;          // Players see a short pop-up with the rules when they join, or when the mode or rules change
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
@@ -107,14 +108,15 @@ struct NumberLimit {
     int max;
 };
 
-inline const std::array<NumberLimit, 12>& number_limits() {
-    static constexpr std::array<NumberLimit, 12> kLimits = {{
+inline const std::array<NumberLimit, 13>& number_limits() {
+    static constexpr std::array<NumberLimit, 13> kLimits = {{
         {&CoopConfig::enemy_damage_pct, 0, 400},
         {&CoopConfig::enemy_health_pct, 50, 500},
         {&CoopConfig::enemy_speed_pct, 50, 250},
         {&CoopConfig::gravity_pct, 25, 200},
         {&CoopConfig::player_speed_pct, 50, 250},
         {&CoopConfig::player_scale_pct, 50, 175},
+        {&CoopConfig::revive_sec, 0, 5},
         {&CoopConfig::hide_time_sec, 5, 120},
         {&CoopConfig::round_time_sec, 30, 1800},
         {&CoopConfig::auto_start_players, 0, 16},
@@ -180,6 +182,7 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "hide_time" || key == "hide_time_sec") cfg.hide_time_sec = std::atoi(val.c_str());
     else if (key == "round_time" || key == "round_time_sec") cfg.round_time_sec = std::atoi(val.c_str());
     else if (key == "auto_start_players") cfg.auto_start_players = std::atoi(val.c_str());
+    else if (key == "revive_sec") cfg.revive_sec = std::atoi(val.c_str());
     else if (key == "round_break_sec") cfg.round_break_sec = std::atoi(val.c_str());
     else if (key == "caught_join_seekers") cfg.caught_join_seekers = parse_bool_str(val, cfg.caught_join_seekers);
     else if (key == "initial_seekers") cfg.initial_seekers = std::atoi(val.c_str());
@@ -417,6 +420,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.
     if (const char* v = std::getenv("BRAIN_TUMBLER_HIDE_TIME")) cfg.hide_time_sec = std::atoi(v);
     if (const char* v = std::getenv("BRAIN_TUMBLER_ROUND_TIME")) cfg.round_time_sec = std::atoi(v);
     if (const char* v = std::getenv("BRAIN_TUMBLER_AUTO_START_PLAYERS")) cfg.auto_start_players = std::atoi(v);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_REVIVE_SEC")) cfg.revive_sec = std::atoi(v);
     if (const char* v = std::getenv("BRAIN_TUMBLER_ROUND_BREAK")) cfg.round_break_sec = std::atoi(v);
     if (const char* v = std::getenv("BRAIN_TUMBLER_CAUGHT_SEEKERS")) cfg.caught_join_seekers = parse_bool_str(v, cfg.caught_join_seekers);
     if (const char* v = std::getenv("BRAIN_TUMBLER_INITIAL_SEEKERS")) cfg.initial_seekers = std::atoi(v);

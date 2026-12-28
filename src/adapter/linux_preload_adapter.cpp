@@ -444,8 +444,8 @@ void init_linux_log_files(const std::string& role) {
 }
 
 void write_linux_log(const std::string& msg) {
-    std::fprintf(stderr, "%s\n", msg.c_str());
     const std::string clean = log_names().clean(msg);
+    std::fprintf(stderr, "%s\n", clean.c_str());   // the starter keeps this in a file too
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/.local/share/brain-tumbler-multiplayer/";
         std::error_code ec;
@@ -1111,6 +1111,11 @@ static bool keep_autosave(const char* path) {
 }
 
 } // namespace psycoop
+
+// The launcher's graphics library asks for this, and leaves Show Framerate to the overlay here
+extern "C" __attribute__((visibility("default"), used)) int brain_tumbler_shows_framerate() {
+    return 1;
+}
 
 extern "C" void SDL_GL_SwapBuffers(void) {
     using SwapFn = void (*)(void);

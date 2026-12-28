@@ -178,8 +178,8 @@ void init_macos_log_files(const std::string& role) {
 }
 
 void write_log_line(const std::string& msg) {
-    std::fprintf(stderr, "%s\n", msg.c_str());
     const std::string clean = log_names().clean(msg);
+    std::fprintf(stderr, "%s\n", clean.c_str());   // the starter keeps this in a file too
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/Library/Logs/";
         {
@@ -1533,6 +1533,11 @@ static int psycoop_macos_open(const char* path, int flags, ...) {
         return ::open(path, flags, mode);
     }
     return ::open(path, flags);
+}
+
+// The launcher's graphics library asks for this, and leaves Show Framerate to the overlay here
+extern "C" __attribute__((visibility("default"), used)) int brain_tumbler_shows_framerate() {
+    return 1;
 }
 
 struct PsyCoopDyldInterposePair {

@@ -1,5 +1,6 @@
 #include "adapter/recomp_options.h"
 
+#include "../../brain-tumbler/native/shared/psyframerate.h"
 #include "../../brain-tumbler/native/shared/psyhud.h"
 #include "../../brain-tumbler/native/shared/psyscene.h"
 #include "../../brain-tumbler/native/shared/psytweaks.h"
@@ -30,6 +31,7 @@ int g_frames = 0;
 int g_width = 0, g_height = 0;
 bool g_tweaks_failed = false;
 bool g_no_bloom = false, g_no_distortion = false, g_keep_pitch = false, g_hud_aspect = false;
+bool g_show_framerate = false;
 float g_hud_scale = 1.0f, g_shadow_distance = 1.0f;
 
 std::uint32_t word(std::uint32_t address) {
@@ -152,6 +154,26 @@ void scale_sprites(std::uint32_t manager) {
     }
 }
 
+// Single player's Show Framerate, over the picture that's about to be shown
+void show_framerate() {
+    static PsyFramerate rate;
+    static PsyRect rects[PSYFPS_MAX_RECTS];
+    static std::vector<RecompCorner> corners;
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const int count = psyfps_rects(rects, psyfps_frame(&rate, now), g_width, g_height);
+    corners.clear();
+    for (int i = 0; i < count; ++i) {
+        const PsyRect& r = rects[i];
+        const auto corner = [i](float x, float y) {
+            return i == 0 ? RecompCorner{x, y, 10, 13, 28, 184} : RecompCorner{x, y, 255, 255, 255, 255};
+        };
+        const RecompCorner a = corner(r.left, r.top), b = corner(r.right, r.top);
+        const RecompCorner c = corner(r.right, r.bottom), d = corner(r.left, r.bottom);
+        corners.insert(corners.end(), {a, b, c, a, c, d});
+    }
+    if (count) g_host->draw(corners.data(), static_cast<std::uint32_t>(corners.size()));
+}
+
 } // namespace
 
 void load(const RecompHost* host, bool multiplayer) {
@@ -181,6 +203,7 @@ void load(const RecompHost* host, bool multiplayer) {
     g_hud_aspect = is_on("PSY_GFX_HUD_ASPECT");
     g_hud_scale = between("PSY_GFX_HUD_SCALE", 0.5f, 1.0f);
     g_shadow_distance = between("PSY_GFX_SHADOW_DIST", 1.0f, 10.0f);
+    g_show_framerate = is_on("PSY_GFX_SHOW_FPS") && !multiplayer;   // a room's own overlay shows it
     // How far away other characters still have a shadow
     if (g_shadow_distance > 1.01f && real(kShadowDistance) == 100.0f) {
         const float distance = 100.0f * g_shadow_distance;
@@ -202,6 +225,7 @@ void load(const RecompHost* host, bool multiplayer) {
 
 void frame() {
     g_host->picture_size(&g_width, &g_height);
+    if (g_show_framerate) show_framerate();
     if (++g_frames < 5) return;
     apply_scene();
     run_tweaks();

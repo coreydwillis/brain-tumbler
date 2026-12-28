@@ -67,7 +67,7 @@ inline constexpr std::string_view kRoomCodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23
 
 // Reads what a player can type to join: a room code (CAMP-482), an invite (CODE@server:port, with an
 // optional #FINGERPRINT), a direct invite (PSY-XXXX-XXXX-XXXX) or an address (IP or name, with an
-// optional port).
+// optional port). Those two can have a #FINGERPRINT too.
 inline std::optional<JoinTarget> parse_join_target(const std::string& typed, const std::string& relay_host,
                                                    std::uint16_t relay_port) {
     std::string text = trim_copy(typed);
@@ -247,6 +247,11 @@ public:
     void set_discord(const DiscordPresence* discord) { discord_ = discord; }
     // Reads the clipboard for Join by Code. Tests pass their own.
     void set_clipboard_reader(std::function<std::string()> fn) { read_clipboard_ = std::move(fn); }
+    // Asks a PsyNet server for one room, off the game thread. Tests pass their own.
+    using RoomLookup = std::function<OnlineRoom(const std::string& host, std::uint16_t port, const std::string& code)>;
+    void set_room_lookup(RoomLookup fn) { look_up_room_ = std::move(fn); }
+    // Whether it's waiting for that answer
+    bool checking_room() const { return panel_ == Panel::Room && room_checking_; }
     // Where a second start leaves an invite for this game. Empty never looks.
     void set_join_request_file(std::string path) { join_request_file_ = std::move(path); }
     // The PsyNet server to use when brain-tumbler.ini and the launcher name none, as host:port
@@ -450,7 +455,9 @@ public:
             const JoinTarget target = *pending_join_;
             pending_join_.reset();
             replaces_password_ = false;
-            join(target, target.room_code.empty() ? target.host : target.room_code, adapter);
+            if (password) net.clear_password_prompt(); // the room it was for has been left
+            release_keys_ = true;
+            open_room(target, target.room_code.empty() ? target.host : target.room_code, Panel::None, adapter);
         }
 
         // Started with a hosting setup: open the room without a stop at the menu
@@ -523,6 +530,7 @@ public:
             if (panel_ == Panel::JoinOnline || panel_ == Panel::Rooms) update_online(dt);
             if (panel_ == Panel::Servers) update_servers();
             if (panel_ == Panel::JoinLocal) update_lan(dt);
+            if (panel_ == Panel::Room) update_room(adapter);
             if (is_open()) draw(out_chat, out_menu);
         }
         update_menu_players(offline && level == "STMU", dt, adapter);
@@ -535,13 +543,13 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, HostStart, Stories, StoryCopies, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
+    enum class Panel { None, HostStart, Stories, StoryCopies, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Room, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
     // What the Typing panel is for
-    enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode };
+    enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode, JoinPassword };
     enum class Action {
         QuickCoop, PickStory, OpenCopies, PickCopy, OpenStories, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleCutsceneCharacter, ToggleOption, StepMenuPlayers, StepUiScale, StepLook, EditPort, EditServer,
-        OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved,
+        OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved, JoinRoom, CheckRoom,
         OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
         JoinLan, EditName, PickCharacter, Back
     };
@@ -640,7 +648,8 @@ private:
     static std::string story_text(const CoopStory& story) {
         if (story.state == CoopStory::State::Empty) return "Empty";
         if (story.state == CoopStory::State::Unreadable) return "Can't Be Read";
-        return WorldRegistry::friendly_name(story.last_level) + ", Rank " + std::to_string(story.psi_rank);
+        return WorldRegistry::friendly_name(story.last_level) + ", Rank " + std::to_string(story.psi_rank) +
+               (story.with.empty() ? std::string() : ", With " + story.with);
     }
     // The slot Advanced uses, with what's in it
     std::string save_slot_text() const {
@@ -790,6 +799,13 @@ private:
                                saved_room_badge(rooms[i]), Action::JoinSaved, i});
             }
             out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Room) {
+            if (!room_checking_ && room_.answer == RoomAnswer::Found) {
+                out.push_back({"Join", room_badge(room_.lobby.compatible(), room_.lobby.players, room_.lobby.capacity), Action::JoinRoom});
+            } else if (!room_checking_) {
+                out.push_back({"Try Again", "", Action::CheckRoom});
+            }
+            out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const bool online = panel_ == Panel::JoinOnline;
             out.push_back({online ? "Switch to Local Games" : "Switch to Online Games", "", Action::SwitchServerList});
@@ -896,6 +912,8 @@ private:
                    (panel_ == Panel::Characters || panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage ||
                     panel_ == Panel::Servers || panel_ == Panel::Rooms)) {
             back_from_sub_panel(adapter);
+        } else if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Room) {
+            back_from_room(adapter);
         } else if (back) {
             leave_panel(adapter);
         } else if (up || down) {
@@ -1420,7 +1438,25 @@ private:
             break;
         case Action::JoinSaved: {
             const SavedRoom room = saved_rooms()[row.index];
-            join({room.host, room.port, room.code, "", ""}, room.name, adapter);
+            room_row_ = selected_;
+            open_room({room.host, room.port, room.code, "", ""}, room.name, Panel::Rooms, adapter);
+            return;
+        }
+        case Action::CheckRoom:
+            check_room();
+            break;
+        case Action::JoinRoom: {
+            const OnlineLobby& room = room_.lobby;
+            if (!room.compatible()) {
+                error_ = version_mismatch(kProtocolVersion, room.version);
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            if (room.has_password && room_target_.password.empty()) {
+                start_typing(Field::JoinPassword, "");
+                break;
+            }
+            join(room_target_, room.name, adapter);
             return;
         }
         case Action::EditRoomName:
@@ -1519,11 +1555,24 @@ private:
         if (field_ == Field::Code) {
             code_text_ = typed_;
             if (const auto target = parse_join_target(typed_, cfg_.relay_host, cfg_.relay_port)) {
-                join(*target, target->room_code.empty() ? target->host : target->room_code, adapter);
+                open_room(*target, target->room_code.empty() ? target->host : target->room_code, Panel::Typing, adapter);
             } else {
                 error_ = "That isn't a room code, invite or address.";
                 adapter.play_sound_cue("AlertDefault");
             }
+            return;
+        }
+        if (field_ == Field::JoinPassword) {
+            if (typed_.empty()) {
+                error_ = "Type the room's password.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            panel_ = Panel::Room;
+            JoinTarget target = room_target_; // the card forgets it, so a wrong one is asked for again
+            target.password = typed_.substr(0, 64);
+            typed_.clear();
+            join(target, room_.lobby.name, adapter);
             return;
         }
         if (field_ == Field::Name) {
@@ -1713,6 +1762,100 @@ private:
               "Couldn't host. Is another game already using UDP port " + std::to_string(cfg.port) + "?", adapter);
     }
 
+    // Shows what's in a room before joining it. A direct address has no room to ask about, so it joins at once.
+    // `back` is where Back goes: the code being typed, the saved rooms, or nowhere for an invite.
+    void open_room(const JoinTarget& target, const std::string& shown, Panel back, EngineAdapter& adapter) {
+        if (target.room_code.empty()) {
+            join(target, shown, adapter);
+            return;
+        }
+        room_target_ = target;
+        room_shown_ = shown;
+        room_back_ = back;
+        room_list_ = typing_back_;
+        panel_ = Panel::Room;
+        check_room();
+        adapter.play_sound_cue("MenuPopup");
+    }
+
+    void check_room() {
+        room_ = {};
+        room_checking_ = true;
+        room_checked_at_ = std::chrono::steady_clock::now();
+        selected_ = 0;
+        error_.clear();
+    }
+
+    void update_room(EngineAdapter& adapter) {
+        if (!room_checking_) return;
+        const std::string key = room_target_.host + ":" + std::to_string(room_target_.port) + "/" + room_target_.room_code;
+        std::optional<OnlineRoom> answer;
+        if (room_query_.valid() && room_query_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            OnlineRoom room = room_query_.get();
+            if (room_asked_ == key) answer = std::move(room); // or else it was for a code from before
+        }
+        if (!answer && !room_query_.valid()) {
+            room_asked_ = key;
+            try {
+                room_query_ = std::async(std::launch::async, look_up_room_, room_target_.host, room_target_.port, room_target_.room_code);
+            } catch (const std::system_error&) {
+                answer = OnlineRoom{};
+            }
+        }
+        // Finding the server's address can take longer than its answer
+        if (!answer && std::chrono::steady_clock::now() - room_checked_at_ >= kRoomCheckTime) answer = OnlineRoom{};
+        if (!answer) return;
+        room_checking_ = false;
+        room_ = std::move(*answer);
+        if (room_.answer == RoomAnswer::None) {
+            join(room_target_, room_shown_, adapter); // it can't say, so joining shows what happens
+            return;
+        }
+        adapter.play_sound_cue(room_.answer == RoomAnswer::Found ? "MenuPopup" : "AlertDefault");
+    }
+
+    void back_from_room(EngineAdapter& adapter) {
+        if (room_back_ == Panel::None) {
+            leave_panel(adapter);
+            return;
+        }
+        if (room_back_ == Panel::Typing) {
+            panel_ = room_list_;
+            start_typing(Field::Code, code_text_);
+        } else {
+            panel_ = room_back_;
+            selected_ = room_row_;
+            error_.clear();
+        }
+        adapter.play_sound_cue("MenuCancel");
+    }
+
+    // The room in one line, or why there's none to show
+    std::string room_text() const {
+        if (room_checking_) return "Looking for this room...";
+        switch (room_.answer) {
+        case RoomAnswer::Found: {
+            const std::string details = room_details(room_.lobby);
+            return room_.lobby.name + (room_.lobby.host.empty() ? "" : ", hosted by " + room_.lobby.host) +
+                   (details.empty() ? "" : " - " + details);
+        }
+        case RoomAnswer::NotFound: return "There's no room with this code. Check it, or ask the host.";
+        case RoomAnswer::OtherGame: return "This code is for a room in another game, not Psychonauts.";
+        case RoomAnswer::TooMany: return "Too many codes were tried from here. Wait a minute and try again.";
+        case RoomAnswer::None: break;
+        }
+        return "The PsyNet server didn't answer.";
+    }
+    // What to know before joining, as the title over Join
+    std::string room_note() const {
+        const OnlineLobby& room = room_.lobby;
+        if (room_checking_ || room_.answer != RoomAnswer::Found) return "";
+        if (!room.compatible()) return kProtocolVersion < room.version ? "UPDATE BRAIN TUMBLER TO JOIN" : "THE HOST NEEDS TO UPDATE";
+        if (room.players >= room.capacity) return "THIS ROOM IS FULL";
+        if (room.has_password) return room_target_.password.empty() ? "NEEDS A PASSWORD" : "THE INVITE HAS THE PASSWORD";
+        return "";
+    }
+
     void join(const JoinTarget& target, const std::string& shown, EngineAdapter& adapter) {
         // The host's rules apply, so start from the defaults and keep only what belongs to the player
         CoopConfig cfg;
@@ -1733,8 +1876,8 @@ private:
             cfg.relay_host = target.host;
             cfg.relay_port = target.port;
             cfg.room_code = target.room_code;
-            cfg.host_fingerprint = target.fingerprint;
         }
+        cfg.host_fingerprint = target.fingerprint;
         begin(cfg, shown, "Couldn't find " + target.host + ".", adapter);
     }
 
@@ -2229,24 +2372,25 @@ private:
         out_menu = QuickMenuOverlayState{};
         if (panel_ == Panel::Typing) {
             static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
-                                                      "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE"};
+                                                      "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE", "ROOM PASSWORD"};
             static constexpr const char* kHelp[] = {
-                "Room code, invite or address. Games joined by address aren't encrypted.",
+                "Room code, invite or address. A host's code can follow an address: 192.168.1.5#ABCD-...",
                 "The name other players see, up to 32 letters",
                 "The name in the server list. Leave it empty to use your own name.",
                 "Players need this to join. Leave it empty for an open room.",
                 "The UDP port for local and direct games. The usual one is 27777.",
                 "A PsyNet server as name:port. Leave it empty for the usual one.",
                 "Part of a room, host, mode or world name. Leave it empty to see every game.",
-                "Your own code, such as CAMP-RAZ. Leave it empty for a new one each time."};
+                "Your own code, such as CAMP-RAZ. Leave it empty for a new one each time.",
+                "This room needs a password. The host has it."};
             const auto f = static_cast<std::size_t>(field_);
             out_chat = ChatOverlayState{};
             out_chat.open = true;
             out_chat.prompt_title = kTitles[f];
-            out_chat.mask_input = field_ == Field::Password;
+            out_chat.mask_input = field_ == Field::Password || field_ == Field::JoinPassword;
             out_chat.input_text = typed_;
             out_chat.recent_lines.push_back(error_.empty() ? kHelp[f] : error_);
-            out_chat.hint_line = field_ == Field::Code ? "TYPE | ENTER JOIN | ESC BACK" : "TYPE | ENTER SAVE | ESC CANCEL";
+            out_chat.hint_line = field_ == Field::Code || field_ == Field::JoinPassword ? "TYPE | ENTER JOIN | ESC BACK" : "TYPE | ENTER SAVE | ESC CANCEL";
             if (hints_.pad()) {
                 for (auto& line : keyboard_.lines()) out_chat.recent_lines.push_back(std::move(line));
                 out_chat.hint_line = ScreenKeyboard::kHint;
@@ -2315,6 +2459,10 @@ private:
             out_menu.title = "JOIN A GAME / FAVORITE AND RECENT";
             out_menu.subtitle = "Rooms you marked, then ones you joined. A private room can be open without being listed.";
             out_menu.footer_hint = "UP/DOWN SELECT | ENTER JOIN | F FAVORITE | ESC BACK";
+        } else if (panel_ == Panel::Room) {
+            out_menu.title = "JOIN A GAME / " + room_target_.room_code;
+            out_menu.subtitle = room_text();
+            out_menu.steady = true;
         } else if (panel_ == Panel::JoinOnline) {
             out_menu.title = "JOIN A GAME / ONLINE";
             out_menu.footer_hint = selected_ >= kFirstGameRow && selected_ < kFirstGameRow + game_rows()
@@ -2378,6 +2526,9 @@ private:
             for (std::size_t i = 0; i < list.size(); ++i) {
                 if (list[i].action == Action::OpenHelp) out_menu.section_breaks[i] = "-";
             }
+        } else if (panel_ == Panel::Room) {
+            out_menu.section_breaks.assign(list.size(), "");
+            out_menu.section_breaks[0] = room_note();
         } else if (panel_ == Panel::Characters) {
             out_menu.section_breaks = character_titles();
         } else if (panel_ == Panel::Rooms || panel_ == Panel::Servers || panel_ == Panel::StoryCopies) {
@@ -2505,6 +2656,18 @@ private:
     bool replaces_password_ = false;       // the pending join drops the password question on screen
     std::string session_host_;             // the PsyNet room this session is in, if any
     std::string session_room_;
+    static constexpr std::chrono::milliseconds kRoomCheckTime{1500};
+    RoomLookup look_up_room_ = query_online_room;
+    JoinTarget room_target_;               // the room shown before joining
+    std::string room_shown_;               // its name or code until the server has said more
+    Panel room_back_ = Panel::None;        // where Back goes
+    Panel room_list_ = Panel::JoinOnline;  // the list that the code was typed from
+    int room_row_ = 0;                     // its row in the saved rooms
+    bool room_checking_ = false;
+    std::chrono::steady_clock::time_point room_checked_at_{};
+    OnlineRoom room_;
+    std::future<OnlineRoom> room_query_;
+    std::string room_asked_;               // the server and code it asked for
     std::future<OnlineLobbyList> online_query_;
     std::string online_asked_;   // the server it asked
     OnlineLobbyList online_games_;

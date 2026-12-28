@@ -236,6 +236,56 @@ void test_signing() {
     rules = before;
 }
 
+// A host proves its address before it opens a room, so a server that's full of others still has a place for it
+void test_proven_host() {
+    const auto open_room = [](CoopNetworkManager& net, std::uint16_t port) {
+        net.set_lan_broadcast_enabled(false);
+        net.configure_lobby_options("Camp", "", false);
+        net.configure_relay("127.0.0.1", port, "CAMP-1");
+        PSY_CHECK(net.start_host(0, "Raz"));
+    };
+    {
+        RelayServer relay;
+        relay.set_max_rooms(1);
+        PSY_CHECK(relay.start(0));
+        UdpTransport unproven;
+        PSY_CHECK(unproven.bind(0));
+        const std::string msg = "PSYRELAY1|REGISTER3|OTHER-1|1|8|coop|CAMA|Ann|0|0|Room|" + std::string(kGameId) + "|" + std::to_string(kProtocolVersion);
+        PSY_CHECK(unproven.send_to({"127.0.0.1", relay.local_port()}, {msg.begin(), msg.end()}));
+        CoopNetworkManager net;
+        QuietGame game;
+        for (int i = 0; i < 200 && relay.active_room_count() < 1; ++i) {
+            relay.poll_once();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(relay.active_room_count() == 1);
+        open_room(net, relay.local_port());
+        for (int i = 0; i < 5; ++i) net.tick(game, 0.01f); // the answer takes a few frames
+        for (int i = 0; i < 300 && !net.relay_registered(); ++i) {
+            relay.poll_once();
+            net.tick(game, 0.01f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(net.relay_registered() && game.told("busy") == 0);
+    }
+    // A server that doesn't know the question gets the room as before
+    UdpTransport old_server;
+    PSY_CHECK(old_server.bind(0));
+    CoopNetworkManager net;
+    QuietGame game;
+    open_room(net, old_server.local_port());
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<std::string> heard;
+    while (heard.size() < 2 && std::chrono::steady_clock::now() - start < std::chrono::seconds(5)) {
+        net.tick(game, 0.005f);
+        ReceivedDatagram d;
+        while (old_server.poll_receive(d)) heard.emplace_back(d.payload.begin(), d.payload.end());
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    PSY_CHECK(heard.size() >= 2 && heard[1] == "PSYRELAY1|PROVE" && heard[0].rfind("PSYRELAY1|REGISTER3|CAMP-1|", 0) == 0);
+    PSY_CHECK(heard[0].ends_with("|" + std::to_string(kProtocolVersion))); // and no proof at the end
+}
+
 // In a release build: the key has to be there, and be the one that servers know. Otherwise its rooms
 // would drop out of the list on every server that takes only official releases.
 void test_the_real_key() {
@@ -294,6 +344,7 @@ int main() {
     test_the_real_key();
     test_hosting();
     test_signing();
+    test_proven_host();
     test_foreign_levels_are_hidden();
     std::cout << "All public listing tests passed\n";
     return 0;

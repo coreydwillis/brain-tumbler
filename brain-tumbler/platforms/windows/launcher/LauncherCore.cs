@@ -135,6 +135,7 @@ namespace BrainTumbler
         public bool TrilinearFiltering = false;
         public bool NoBloom = false;
         public bool NoMotionBlur = false;
+        public bool ShowFramerate = false; // on the Display page, so resetting Enhanced Graphics keeps it
 
         // What new installs and Reset to Recommended use. The same on every platform.
         public static EnhancedGraphicsData Recommended()
@@ -170,7 +171,8 @@ namespace BrainTumbler
                     && !AlphaToCoverage
                     && !TrilinearFiltering
                     && !NoBloom
-                    && !NoMotionBlur;
+                    && !NoMotionBlur
+                    && !ShowFramerate;
             }
         }
 
@@ -191,6 +193,7 @@ namespace BrainTumbler
                 { "PSY_GFX_TRILINEAR", TrilinearFiltering ? "1" : "0" },
                 { "PSY_GFX_NO_BLOOM", NoBloom ? "1" : "0" },
                 { "PSY_GFX_NO_MOTION_BLUR", NoMotionBlur ? "1" : "0" },
+                { "PSY_GFX_SHOW_FPS", ShowFramerate ? "1" : "0" },
             };
         }
     }
@@ -1291,6 +1294,7 @@ namespace BrainTumbler
                             enh.TrilinearFiltering = MiniJson.Bool(eg, "trilinear_filtering", enh.TrilinearFiltering);
                             enh.NoBloom = MiniJson.Bool(eg, "disable_bloom", enh.NoBloom);
                             enh.NoMotionBlur = MiniJson.Bool(eg, "disable_motion_blur", enh.NoMotionBlur);
+                            enh.ShowFramerate = MiniJson.Bool(eg, "show_framerate", enh.ShowFramerate);
                         }
                         if (oldDefaults && enh.IsDefault) enh = EnhancedGraphicsData.Recommended();
                     }
@@ -1447,6 +1451,7 @@ namespace BrainTumbler
                         { "trilinear_filtering", enh.TrilinearFiltering },
                         { "disable_bloom", enh.NoBloom },
                         { "disable_motion_blur", enh.NoMotionBlur },
+                        { "show_framerate", enh.ShowFramerate },
                     }
                 },
             };

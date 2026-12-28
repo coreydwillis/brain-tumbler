@@ -107,7 +107,8 @@
       "trilinear_filtering": true,
       "disable_bloom": false,
       "disable_motion_blur": false,
-      "disable_screen_distortion": false
+      "disable_screen_distortion": false,
+      "show_framerate": false
     },
     "controls": {
       "modern_cam_horiz": true,

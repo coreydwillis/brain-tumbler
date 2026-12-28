@@ -673,6 +673,7 @@ private:
         VisitCollectiveUnconscious,
         ReturnToHub,
         SaveCoopProgress,
+        KeepStory,
         OpenChat,
         DropPing,
         QuickEmote,
@@ -714,6 +715,7 @@ private:
         TogglePlayerCollision,
         ToggleFriendlyFire,
         ToggleCoopRevive,
+        CycleReviveTime,
         ToggleHostMigration,
         ToggleSharedHealing,
         CycleGravity,
@@ -774,7 +776,7 @@ private:
             case A::OpenChat: case A::QuickEmote: case A::DropPing: case A::WarpToTeammate: case A::ToggleSpectate:
             case A::NextSpectateTarget:
                 return kPlayPage * 10 + 3;
-            case A::SaveCoopProgress: case A::Unstuck: case A::OpenHelp: case A::LeaveMultiplayer:
+            case A::SaveCoopProgress: case A::KeepStory: case A::Unstuck: case A::OpenHelp: case A::LeaveMultiplayer:
                 return kPlayPage * 10 + 4;
             case A::InviteDiscord: case A::CopyInvite: case A::CopyCode: case A::ShowInvite:
                 return kInvitePage * 10;
@@ -804,7 +806,7 @@ private:
             case A::ToggleHostMigration: case A::ShowRules: case A::ToggleRulesPopup:
             case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ResetScores:
                 return kHostPage * 10 + 2;
-            case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::ToggleSharedHealing:
+            case A::TogglePlayerCollision: case A::ToggleFriendlyFire: case A::ToggleCoopRevive: case A::CycleReviveTime: case A::ToggleSharedHealing:
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: case A::ToggleOneHitKo: case A::ToggleSharedOption:
                 return kRulesPage * 10 + 1;
             case A::ToggleEnemiesAttack: case A::ToggleAttackPassiveAnimals: case A::TogglePeacefulAggressiveAnimals:
@@ -880,6 +882,15 @@ private:
                 const std::string when = CoopSaveStore::ago(net.story_saved_at(), CoopSaveStore::now_epoch());
                 return (when.empty() ? std::string() : "Saved " + when + ". ") + "It also saves by itself every minute, and when you leave.";
             }
+            case A::KeepStory: {
+                const CoopStory& mine = net.my_copy();
+                if (net.keeping_story()) return "It goes on saving until you leave. Pick this to stop.";
+                if (mine.slot.empty()) return "Saves this story on your computer too, so you can host it another time. " + net.session().network_players()[0].display_name + " keeps theirs.";
+                const std::string when = CoopSaveStore::ago(mine.saved_at, CoopSaveStore::now_epoch());
+                const auto place = [](const std::string& level, int rank) { return WorldRegistry::friendly_name(level) + ", Rank " + std::to_string(rank); };
+                return "Yours: " + place(mine.last_level, mine.psi_rank) + (when.empty() ? "" : ", " + when) + ". This game: " +
+                       place(net.story_level_now(), net.saved_progression().psi_rank) + ". Yours moves to Earlier Saves.";
+            }
             case A::Unstuck: return "Moves you to a safe spot when you're stuck.";
             case A::OpenHelp: return "How to play, the hotkeys, chat commands and what each mode is.";
             case A::LeaveMultiplayer:
@@ -943,6 +954,7 @@ private:
             case A::ToggleFriendlyFire: return "Whether players can hurt each other.";
             case A::ToggleHostMigration: return "Another player becomes the host when you leave. Off ends the game for everyone.";
             case A::ToggleCoopRevive: return "Teammates can pick you up when you're knocked out.";
+            case A::CycleReviveTime: return "How long a teammate has to stay close to revive someone. Being hit starts it over.";
             case A::ToggleSharedHealing: return "Health one player picks up heals the whole group.";
             case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: return "Changes it for everyone. Enter steps through the choices.";
             case A::ToggleOneHitKo: return "One hit knocks you out.";
@@ -1096,6 +1108,11 @@ private:
         if (is_host && mode == GameMode::Coop) {
             items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
                              net.story_has_slot() ? CoopSaveStore::slot_name(net.coop_save_slot()) : std::string("NOT SAVED")});
+        }
+        if (net.can_keep_story()) {
+            const bool update = !net.keeping_story() && !net.my_copy().slot.empty();
+            items.push_back({MenuActionId::KeepStory, update ? "Update My Save" : "Keep a Copy of This Story",
+                             net.keeping_story() || update ? CoopSaveStore::slot_name(net.my_copy().slot) : std::string("OFF")});
         }
         items.push_back({MenuActionId::OpenChat, "Chat", kChatKey});
         items.push_back({MenuActionId::DropPing, "Mark This Spot", kPingKey});
@@ -1281,6 +1298,10 @@ private:
             items.push_back({MenuActionId::ToggleFriendlyFire, std::string("Friendly Fire: ") + (net.friendly_fire() ? "ON" : "OFF"), ""});
             if (mode == GameMode::Coop || mode == GameMode::BossRush) {
                 items.push_back({MenuActionId::ToggleCoopRevive, std::string("Psychic Revive: ") + (net.coop_revive() ? "ON" : "OFF"), ""});
+                if (net.coop_revive()) {
+                    items.push_back({MenuActionId::CycleReviveTime,
+                                     "Revive Time: " + (net.revive_sec() ? std::to_string(net.revive_sec()) + " S" : std::string("INSTANT")), ""});
+                }
                 items.push_back({MenuActionId::ToggleSharedHealing, std::string("Shared Healing: ") + (net.shared_healing() ? "ON" : "OFF"), ""});
             }
             const int gpct = net.gravity_pct();
@@ -1458,6 +1479,10 @@ private:
                 break;
             case MenuActionId::SaveCoopProgress:
                 net.save_coop_progress(&adapter, false);
+                menu_open_ = false;
+                break;
+            case MenuActionId::KeepStory:
+                net.toggle_keep_story(adapter);
                 menu_open_ = false;
                 break;
             case MenuActionId::OpenChat:
@@ -1677,6 +1702,10 @@ private:
             }
             case MenuActionId::ToggleCoopRevive: {
                 net.set_coop_revive(!net.coop_revive(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleReviveTime: {
+                net.set_revive_sec((net.revive_sec() + 1) % (CoopNetworkManager::kMaxReviveSec + 1), &adapter);
                 break;
             }
             case MenuActionId::ToggleSharedHealing: {
@@ -2176,7 +2205,7 @@ private:
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ", "/markspot",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/revivetime ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ", "/regen ", "/lives ", "/ammo ", "/fixbugs ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",

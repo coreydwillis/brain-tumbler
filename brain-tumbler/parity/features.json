@@ -44,6 +44,26 @@
         ]
       ]
     },
+    "show framerate": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "title=\"Show Framerate\""
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "Show Framerate"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Show Framerate"
+        ]
+      ]
+    },
     "graphics settings": {
       "linux": [
         [

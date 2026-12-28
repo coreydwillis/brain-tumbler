@@ -91,6 +91,7 @@ class EnhancedGraphicsSettings:
     disable_bloom: bool = False
     disable_motion_blur: bool = False
     disable_screen_distortion: bool = False
+    show_framerate: bool = False  # on the Display page, so resetting Enhanced Graphics keeps it
 
     @classmethod
     def recommended(cls) -> "EnhancedGraphicsSettings":
@@ -133,6 +134,7 @@ class EnhancedGraphicsSettings:
             and not self.disable_bloom
             and not self.disable_motion_blur
             and not self.disable_screen_distortion
+            and not self.show_framerate
         )
 
     def needs_native_hook(self) -> bool:
@@ -155,6 +157,7 @@ class EnhancedGraphicsSettings:
             or self.disable_bloom
             or self.disable_motion_blur
             or self.disable_screen_distortion
+            or self.show_framerate
         )
 
     @classmethod
@@ -237,6 +240,7 @@ class EnhancedGraphicsSettings:
         no_bloom = bool(raw.get("disable_bloom", defaults.disable_bloom))
         no_motion_blur = bool(raw.get("disable_motion_blur", defaults.disable_motion_blur))
         no_distortion = bool(raw.get("disable_screen_distortion", defaults.disable_screen_distortion))
+        show_framerate = bool(raw.get("show_framerate", defaults.show_framerate))
 
         return cls(
             lod_mode=lod,
@@ -256,6 +260,7 @@ class EnhancedGraphicsSettings:
             disable_bloom=no_bloom,
             disable_motion_blur=no_motion_blur,
             disable_screen_distortion=no_distortion,
+            show_framerate=show_framerate,
         )
 
 
@@ -325,6 +330,7 @@ def build_graphics_env_vars(enh: EnhancedGraphicsSettings) -> dict[str, str]:
         "PSY_GFX_NO_BLOOM": "1" if enh.disable_bloom else "0",
         "PSY_GFX_NO_MOTION_BLUR": "1" if enh.disable_motion_blur else "0",
         "PSY_GFX_NO_DISTORTION": "1" if enh.disable_screen_distortion else "0",
+        "PSY_GFX_SHOW_FPS": "1" if enh.show_framerate else "0",
     }
 
 

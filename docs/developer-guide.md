@@ -55,7 +55,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
 | Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
-| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS, Recomp) and `src/ui/win32_hud_overlay.h` (Windows). `src/ui/hud_layout.h` places the radar clear of the game's speech box, abilities and ammo. `src/ui/framerate.h` counts frames for **Show Framerate**, with the counter that single player uses too |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | First-person view | `src/ui/first_person_view.h` turns the mouse and stick into a direction, and `src/adapter/first_person.h` holds the camera there. Its scripts are in `first_person_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
@@ -105,7 +105,8 @@ Brain Tumbler controls the game by running Lua text in the game's own Lua 4.0. T
 | `Places` | A place for each player after a scene, a level change or a warp |
 | `Lava`, `Exits`, `Ghost` | The lava's surface, keeping players on the round's map, and players who are out |
 | `Fx` | Starting, keeping and ending effects on other players |
-| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
+| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, checkpoints |
+| `Revive` | Going down in co-op, and being rescued |
 
 ### Effects on Other Players
 
@@ -126,7 +127,7 @@ Use the class the game uses for the same move, and play it as often as the game 
 | Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Once per jump |
 | PSI Blast | `PsiBlastFX`, `PsiRailFX` | Once per shot, every 0.57 seconds at most |
 | Pyrokinesis | `FireStartFX`, then `FireStartExplodeFX` | While it builds up, then when `firestart_end` starts |
-| Confusion | `ConfusionBombFX` | When the throw is over |
+| Confusion | `ConfusionBombFX` | When and where the grenade goes off, which the thrower's game tells the others |
 | Invisibility | `invisibilityShockwaveFX` | When it starts and ends |
 | Cobweb Duster | `DusterEndFX` | While it's in use |
 | Hit | `RazDamageFX` | Once per hit |
@@ -223,17 +224,19 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_security` | Overlay, characters, emotes, untrusted input, and which saves multiplayer leaves alone |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
 | `test_party_modes` | Mode rules in a four-player lobby |
-| `test_joining` | Who gets a place: join checks, passwords, and coming back after dropping out |
+| `test_joining` | Who gets a place: join checks, passwords, coming back after dropping out, and that LAN and direct games are encrypted |
 | `test_purse` | The [shared purse](networking.md#the-shared-purse): finding and spending at the same moment, new levels, dropping out, a new host and resuming a story |
-| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, and where the story is saved |
+| `test_host_migration` | Another player taking over when the host leaves, on a LAN and through PsyNet: going back after a mistaken takeover, where the story is saved, and the copies that guests keep |
 | `test_coop_scenes` | Story start, shared pickups and powers, save and rejoin, level following, the host's next level, independent travel, cutscenes, and places for up to 16 players after one |
+| `test_coop_revive` | Going down and being rescued, with several games at once, and who enemies go for |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, the first-person view, hidden input, control pause, where the radar goes |
+| `test_framerate` | **Show Framerate**: the counter, where single player shows it, and that OpenGL is left as it was |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
-| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), save slots and earlier saves |
+| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), the room shown before joining, save slots and earlier saves |
 | `test_hosting_file` | [Hosting setups](hosting-setups.md): bad files, and that the launcher's list is up to date |
-| `test_public_listing` | Which builds are in the public list, and signing a room with the [release key](release-key.md) |
+| `test_public_listing` | Which builds are in the public list, signing a room with the [release key](release-key.md), and hosts proving their address |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |

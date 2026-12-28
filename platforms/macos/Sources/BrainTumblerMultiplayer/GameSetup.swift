@@ -278,8 +278,8 @@ struct GameSetupView: View {
         VStack(alignment: .leading, spacing: 16) {
             banner
             Picker("Engine", selection: $model.engine) {
-                Text("Native macOS App").tag(GameEngineKind.native)
-                Text("Apple Silicon Recomp").tag(GameEngineKind.recomp)
+                Text("Original Mac Version").tag(GameEngineKind.native)
+                Text("Recomp").tag(GameEngineKind.recomp)
             }
             .pickerStyle(.segmented)
             .disabled(model.isBuilding)
@@ -335,9 +335,9 @@ struct GameSetupView: View {
                     Button("Choose Folder…") { model.browseWindowsFolder() }
                         .disabled(model.isBuilding)
                 }
-                row(title: "Native Apple Silicon Build (Metal)",
+                row(title: "Recomp Build",
                     detail: (RecompEngine.cachedBinaryURL().path as NSString).abbreviatingWithTildeInPath) {
-                    Button(model.isBuilding ? "Building…" : "Build Apple Silicon Version") {
+                    Button(model.isBuilding ? "Building…" : "Build Recomp") {
                         model.buildAppleSiliconRecomp()
                     }
                     .disabled(model.isBuilding || model.windowsGameDir == nil || {
@@ -367,7 +367,7 @@ struct GameSetupView: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text("BRAIN TUMBLER").font(.caption)
             Text("Choose Your Game").font(.title.bold())
-            Text("Play from your native macOS copy or build the native Apple Silicon recomp from your Windows copy.")
+            Text("Play the original Mac version, or build Recomp from your Windows copy.")
         }
         .foregroundColor(.white)
         .padding(.horizontal, 24)
@@ -401,7 +401,7 @@ struct GameSetupView: View {
             switch model.recompStatus {
             case .needFolder:
                 return ("info.circle.fill", .accentColor,
-                        "Pick your Windows Steam or GOG Psychonauts folder to build and run natively on Apple Silicon.")
+                        "Pick your Windows Steam or GOG Psychonauts folder to build Recomp from it.")
             case .invalidExe(let path):
                 return ("xmark.octagon.fill", .red,
                         "No supported Steam/GOG Psychonauts.exe found in \(path).")
@@ -410,15 +410,15 @@ struct GameSetupView: View {
                         "Missing build tools: \(tools.joined(separator: ", ")). Install Xcode Command Line Tools and CMake (brew install cmake).")
             case .readyToBuild:
                 return ("hammer.fill", .accentColor,
-                        "Windows Psychonauts.exe verified. Click Build Apple Silicon Version to compile it locally (takes 1 to 2 minutes once).")
+                        "Found your Windows copy. Click Build Recomp. It takes a few minutes.")
             case .building:
                 return ("gearshape.2.fill", .accentColor,
-                        "Translating and building native Apple Silicon executable...")
+                        "Building Recomp…")
             case .buildFailed(let err):
                 return ("xmark.octagon.fill", .red, err)
             case .readyToPlay:
                 return ("checkmark.circle.fill", .green,
-                        "Apple Silicon build is ready to play (standalone native engine; multiplayer hooks in progress).")
+                        "Recomp is ready to play.")
             }
         }()
         return statusCard(icon: icon, color: color, text: text)

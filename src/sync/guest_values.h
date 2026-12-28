@@ -9,9 +9,9 @@ namespace psycoop {
 
 // The values a player's own game may set in its player table. Everything else there belongs to
 // the host. Add a name here when a guest's game has to tell the others something.
-inline constexpr std::array<std::string_view, 15> kGuestValues = {
+inline constexpr std::array<std::string_view, 16> kGuestValues = {
     "ready", "voteReq", "voteChoice", "chaosPick", "duelReq", "duelResp",
-    "teamPick", "titlePick", "meritAsk", "hostKey", "hitBy", "bossInfo", "huntOffer",
+    "teamPick", "titlePick", "meritAsk", "hostKey", "hitBy", "bossInfo", "huntOffer", "storyCopy",
     "webOffer", "webTake",
 };
 
