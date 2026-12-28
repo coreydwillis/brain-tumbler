@@ -52,7 +52,8 @@ namespace BrainTumbler
         readonly FluentButton btnInstallUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload);
 
         // Display controls
-        FluentCombo cbResolution;
+        FluentCombo cbResolution, cbFrameLimit;
+        static readonly int[] FrameLimits = { 0, 60, 120, 144, 240 };
         Surface customResCard;
         TextField tbWidth, tbHeight;
         ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
@@ -497,6 +498,7 @@ namespace BrainTumbler
 
             y = AddToggleRow(page, y, "Fullscreen", "Run Psychonauts in fullscreen mode", out tgFullscreen);
             y = AddToggleRow(page, y, "Vertical Sync (VSync)", "Off by default to avoid mouse input lag", out tgVSync);
+            y = AddComboRow(page, y, "Frame rate limit", "VSync can also limit the frame rate", new[] { "Unlimited", "60 FPS", "120 FPS", "144 FPS", "240 FPS" }, out cbFrameLimit);
             y = AddToggleRow(page, y, "Show Framerate", "Frames per second, in the top left corner of the game", out tgFramerate);
             y = AddSliderRow(page, y, "Gamma Correction", "Adjust display brightness (0.50 to 2.00)", 50, 200, 100, out slGamma, out lblGamma);
             slGamma.ValueChanged += (o, e) =>
@@ -913,6 +915,7 @@ namespace BrainTumbler
             ShowResolution(new Size(st.Settings.ScreenWidth, st.Settings.ScreenHeight));
             tgFullscreen.Checked = st.Settings.Fullscreen;
             tgVSync.Checked = st.Settings.VSync;
+            cbFrameLimit.SelectedIndex = Math.Max(0, Array.IndexOf(FrameLimits, st.Settings.FrameLimit));
             tgShadows.Checked = st.Settings.Shadows;
             tgFsaa.Checked = st.Settings.Fsaa;
             tgFsfx.Checked = st.Settings.Fsfx;
@@ -986,6 +989,7 @@ namespace BrainTumbler
                 ScreenHeight = Math.Max(480, Math.Min(4320, h)),
                 Fullscreen = tgFullscreen.Checked,
                 VSync = tgVSync.Checked,
+                FrameLimit = FrameLimits[Math.Max(0, cbFrameLimit.SelectedIndex)],
                 Shadows = tgShadows.Checked,
                 Fsaa = tgFsaa.Checked,
                 Fsfx = tgFsfx.Checked,
@@ -1186,6 +1190,7 @@ namespace BrainTumbler
             ShowResolution(Screen.FromControl(this).Bounds.Size);
             tgFullscreen.Checked = true;
             tgVSync.Checked = false;
+            cbFrameLimit.SelectedIndex = 0;
             tgShadows.Checked = true;
             tgFsaa.Checked = true;
             tgFsfx.Checked = true;
@@ -1228,6 +1233,7 @@ namespace BrainTumbler
             ShowResolution(new Size(1920, 1080));
             tgFullscreen.Checked = true;
             tgVSync.Checked = false;
+            cbFrameLimit.SelectedIndex = 0;
             tgShadows.Checked = true;
             tgFsaa.Checked = true;
             tgFsfx.Checked = true;

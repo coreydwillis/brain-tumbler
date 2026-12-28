@@ -342,10 +342,11 @@ def build_linux_graphics_env(
     no_auto_level_camera: bool = False,
     fix_wayland_textinput: bool = False,
     tweaks: str = "",
+    force_hook: bool = False,
 ) -> dict[str, str]:
     """Build environment variables to activate libpsygraphics.so on Linux."""
     needs_gfx = enh is not None and enh.needs_native_hook()
-    needed = needs_gfx or no_auto_level_camera or fix_wayland_textinput or bool(tweaks)
+    needed = needs_gfx or no_auto_level_camera or fix_wayland_textinput or bool(tweaks) or force_hook
     if not sys.platform.startswith("linux") or not needed:
         return {}
     so_path = stage_linux_graphics_library(data_dir=data_dir)
@@ -399,7 +400,7 @@ def sync_windows_d3d9_proxy(
     game_dir: Path | str | None,
     enh: EnhancedGraphicsSettings | None,
     tweaks: str = "",
-    *, require_proxy: bool = False,
+    *, require_proxy: bool = False, frame_limit: int = 0,
 ) -> bool:
     """Install or remove the Windows d3d9.dll proxy and psygraphics.ini inside game_dir.
 
@@ -445,6 +446,7 @@ def sync_windows_d3d9_proxy(
         lines = ["[EnhancedGraphics]"]
         for k, v in build_graphics_env_vars(enh or EnhancedGraphicsSettings()).items():
             lines.append(f"{k}={v}")
+        lines.append(f"PSY_FRAME_LIMIT={frame_limit}")
         if tweaks:
             lines.append(f"PSY_TWEAKS={tweaks}")
         dst_ini.write_text("\n".join(lines) + "\n", encoding="utf-8")

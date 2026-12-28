@@ -6,6 +6,7 @@
 // (multiplayer_switch.h). Otherwise this is single player with the player's options (recomp_options.h). In multiplayer,
 // both run: the options for the picture are the player's, and the rules are the host's.
 
+#include "../../brain-tumbler/native/shared/psyframe_limit.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/recomp_input.h"
@@ -480,6 +481,7 @@ void on_frame(int can_call_game) {
         s.last_frame = s.last_net_tick = now;
         return;
     }
+    psyframe_limit(); // Never wait while holding the multiplayer lock.
     const std::lock_guard<std::mutex> lock(s.mutex);
     in_frame = true;
     if (!s.started) {
@@ -544,7 +546,10 @@ void on_gamepad(std::uint32_t index, int connected, std::uint32_t* packet, Recom
 
 // Single player
 void on_single_player_frame(int can_call_game) {
-    if (can_call_game) recomp_options::frame();
+    if (can_call_game) {
+        psyframe_limit();
+        recomp_options::frame();
+    }
 }
 int keeps_single_player_file(const char* name) { return recomp_options::keeps_saves() && recomp_options::is_save(name); }
 int can_save_in_single_player(int) { return !recomp_options::keeps_saves(); }

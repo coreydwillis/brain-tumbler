@@ -60,6 +60,7 @@ class DisplaySettings:
     screen_height: int = 1080
     fullscreen: bool = True
     vsync: bool = False
+    frame_limit: int = 0
     fsaa: bool = True
     fsfx: bool = True
     advanced_shading: bool = True
@@ -250,6 +251,8 @@ def load_display_settings(path: Path | None = None) -> DisplaySettings:
         settings.fullscreen = _parse_bool(kv["fullscreen"], settings.fullscreen)
     if "vsync" in kv:
         settings.vsync = _parse_bool(kv["vsync"], settings.vsync)
+    if kv.get("framelimit") in ("60", "120", "144", "240"):
+        settings.frame_limit = int(kv["framelimit"])
     if "fsaa" in kv:
         settings.fsaa = _parse_bool(kv["fsaa"], settings.fsaa)
     if "fsfx" in kv:
@@ -271,6 +274,7 @@ def display_settings_text(settings: DisplaySettings) -> str:
         f"ScreenHeight={int(settings.screen_height)}\n"
         f"FullScreen={_b(settings.fullscreen)}\n"
         f"VSync={_b(settings.vsync)}\n"
+        f"FrameLimit={settings.frame_limit}\n"
         f"FSAA={_b(settings.fsaa)}\n"
         f"FSFX={_b(settings.fsfx)}\n"
         f"AdvancedShading={_b(settings.advanced_shading)}\n"
@@ -481,6 +485,7 @@ def launch_psychonauts(
         existing_compat_layer=os.environ.get("__COMPAT_LAYER", ""),
     )
 
+    active_settings = settings or load_display_settings(display_settings_path(game_dir))
     if os_name == "windows":
         exe = game_dir / "Psychonauts.exe"
         if not exe.is_file():
@@ -492,12 +497,13 @@ def launch_psychonauts(
         for k in os_env_unset:
             env.pop(k, None)
         env.update(os_env_set)
+        env["PSY_FRAME_LIMIT"] = str(active_settings.frame_limit)
         # Only the game process gets the temporary level. Never persist it in the INI.
-        if sync_windows_d3d9_proxy(game_dir, active_gfx, saved_tweaks, require_proxy=bool(cut_level)):
+        if sync_windows_d3d9_proxy(game_dir, active_gfx, saved_tweaks, require_proxy=bool(cut_level or active_settings.frame_limit), frame_limit=active_settings.frame_limit):
             env.update(build_graphics_env_vars(active_gfx))
             env["PSY_TWEAKS"] = tweaks
-        elif cut_level:
-            raise RuntimeError("The graphics library could not be installed, so the level can't start.")
+        elif cut_level or active_settings.frame_limit:
+            raise RuntimeError("The graphics library could not be installed, so the requested graphics options cannot be applied.")
         proc = subprocess.Popen(
             cmd,
             cwd=str(game_dir),
@@ -518,6 +524,7 @@ def launch_psychonauts(
             for k in os_env_unset:
                 env.pop(k, None)
             env.update(os_env_set)
+            env["PSY_FRAME_LIMIT"] = str(active_settings.frame_limit)
             if active_controls is not None:
                 sdl_cfg = build_sdl_gamecontroller_config(swap_abxy=active_controls.controller_swap_abxy)
                 existing_sdl = env.get("SDL_GAMECONTROLLERCONFIG", "").strip()
@@ -608,7 +615,10 @@ def launch_psychonauts(
             no_auto_level_camera=no_auto_level,
             fix_wayland_textinput=using_wayland,
             tweaks=tweaks,
+            force_hook=bool(active_settings.frame_limit),
         )
+        if active_settings.frame_limit and not gfx_env:
+            raise RuntimeError("The graphics library is missing, so the frame limit cannot be applied.")
         if cut_level and not gfx_env:
             raise RuntimeError("the graphics library is missing, so the level can't start")
         if gfx_env:
@@ -626,6 +636,7 @@ def launch_psychonauts(
     for k in os_env_unset:
         env.pop(k, None)
     env.update(env_overrides)
+    env["PSY_FRAME_LIMIT"] = str(active_settings.frame_limit)
 
     if Path("/.flatpak-info").exists():
         # Point Psychonauts to ~/.local/share/Psychonauts so it reads the launcher's

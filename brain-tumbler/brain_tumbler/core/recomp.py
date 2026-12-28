@@ -571,6 +571,7 @@ def options_environment(
     env["PSY_TWEAKS"] = tweaks
     env["PSY_RECOMP_FULLSCREEN"] = "1" if settings.fullscreen else "0"
     env["PSY_RECOMP_VSYNC"] = "1" if settings.vsync else "0"
+    env["PSY_FRAME_LIMIT"] = str(settings.frame_limit)
     env["PSY_CTRL_SWAP_ABXY"] = "1" if controls.controller_swap_abxy else "0"
     return env
 

@@ -16,6 +16,7 @@
 #include <cstring>
 
 #include "../../../src/core/frame_stack.h"
+#include "../shared/psyframe_limit.h"
 #include "../shared/psyscene.h"
 #include "../shared/psytweaks.h"
 #include "psyframerate_d3d9.h"
@@ -41,6 +42,7 @@ static int   g_no_bloom = 0;
 static int   g_no_bloom_patched = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_show_fps = 0;
+static int   g_frame_limit = 0;
 static int   g_cam_no_auto_level_patched = 0;
 
 /* Gameplay options and original-game fixes (shared/tweaks/tweaks.lua) */
@@ -160,6 +162,8 @@ static void apply_kv(const char *key, const char *val) {
         g_no_bloom = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_CAM_NO_AUTO_LEVEL") == 0) {
         g_cam_no_auto_level = (atoi(val) != 0) ? 1 : 0;
+    } else if (_stricmp(key, "PSY_FRAME_LIMIT") == 0) {
+        g_frame_limit = psyframe_limit_value(val);
     } else if (_stricmp(key, "PSY_GFX_SHOW_FPS") == 0) {
         g_show_fps = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_TWEAKS") == 0) {
@@ -210,7 +214,7 @@ static void load_config_once() {
         "PSY_GFX_MSAA", "PSY_GFX_MIP_BIAS", "PSY_GFX_FOV", "PSY_GFX_BLUR_QUALITY",
         "PSY_GFX_SHADOW_RES", "PSY_GFX_ALPHA_TO_COV", "PSY_GFX_TRILINEAR",
         "PSY_GFX_NO_BLOOM", "PSY_GFX_NO_MOTION_BLUR", "PSY_CAM_NO_AUTO_LEVEL",
-        "PSY_GFX_SHOW_FPS", "PSY_TWEAKS",
+        "PSY_GFX_SHOW_FPS", "PSY_FRAME_LIMIT", "PSY_TWEAKS",
     };
     for (size_t i = 0; i < sizeof(env_keys) / sizeof(env_keys[0]); i++) {
         char buf[512];
@@ -707,6 +711,7 @@ static HRESULT STDMETHODCALLTYPE hook_Present(
         write_diag_log(msg, false);
     }
     if (g_show_fps && !psytweaks_in_multiplayer()) show_framerate(dev);   /* multiplayer's overlay shows it */
+    psyframe_limit_at(g_frame_limit);
     return orig_Present(dev, src, dst, wnd, dirty);
 }
 

@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include <sys/syscall.h>
 #include <time.h>
+#include "../shared/psyframe_limit.h"
 #include "../shared/psysymbols.h"
 #include "../shared/psytweaks.h"
 #include "../shared/psyhud.h"
@@ -1194,6 +1195,7 @@ void SDL_GL_SwapBuffers(void) {
     }
     if (g_show_fps && g_is_psychonauts && (!g_multiplayer_has_fps || psytweaks_multiplayer_asleep())) psyfps_gl_frame(find_gl);
     if (real_SDL_GL_SwapBuffers) {
+        if (g_is_psychonauts) psyframe_limit();
         real_SDL_GL_SwapBuffers();
     }
 }

@@ -50,6 +50,7 @@ struct DisplaySettingsData: Codable, Equatable {
     var screen_height: Int = 800
     var fullscreen: Bool = true
     var vsync: Bool = false
+    var frameLimit: Int = 0
     var fsaa: Bool = true
     var fsfx: Bool = true
     var advanced_shading: Bool = true
@@ -682,6 +683,7 @@ enum MacLauncherCore {
         if let v = kv["gammacorrection"], let d = Double(v) { s.gamma_correction = max(0.5, min(2.0, d)) }
         if let v = kv["fullscreen"] { s.fullscreen = parseBool(v, fallback: s.fullscreen) }
         if let v = kv["vsync"] { s.vsync = parseBool(v, fallback: s.vsync) }
+        if let v = kv["framelimit"], let n = Int(v), [60, 120, 144, 240].contains(n) { s.frameLimit = n }
         if let v = kv["fsaa"] { s.fsaa = parseBool(v, fallback: s.fsaa) }
         if let v = kv["fsfx"] { s.fsfx = parseBool(v, fallback: s.fsfx) }
         if let v = kv["advancedshading"] { s.advanced_shading = parseBool(v, fallback: s.advanced_shading) }
@@ -698,6 +700,7 @@ enum MacLauncherCore {
             "ScreenHeight=\(s.screen_height)",
             "FullScreen=\(b(s.fullscreen))",
             "VSync=\(b(s.vsync))",
+            "FrameLimit=\(s.frameLimit)",
             "FSAA=\(b(s.fsaa))",
             "FSFX=\(b(s.fsfx))",
             "AdvancedShading=\(b(s.advanced_shading))",
@@ -1535,7 +1538,8 @@ enum MacLauncherCore {
         }
         let tweaks = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
             .filter { !$0.isEmpty }.joined(separator: ",")
-        let needsNativeHook = !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch || !tweaks.isEmpty
+        env["PSY_FRAME_LIMIT"] = String(settings.frameLimit)
+        let needsNativeHook = settings.frameLimit != 0 || !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch || !tweaks.isEmpty
         if needsNativeHook,
            let dylibURL = Bundle.main.resourceURL?.appendingPathComponent("libpsygraphics.dylib"),
            FileManager.default.fileExists(atPath: dylibURL.path) {
@@ -1553,7 +1557,7 @@ enum MacLauncherCore {
             } else {
                 env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
             }
-        } else if !cutLevel.isEmpty {
+        } else if !cutLevel.isEmpty || settings.frameLimit != 0 {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 2,
@@ -2609,6 +2613,10 @@ struct ContentView: View {
                 }
             }
             Toggle("Vertical Sync (VSync, disable to fix mouse lag)", isOn: $s.vsync)
+            Picker("Frame rate limit", selection: $s.frameLimit) {
+                Text("Unlimited").tag(0)
+                ForEach([60, 120, 144, 240], id: \.self) { Text("\($0) FPS").tag($0) }
+            }
             Toggle("Show Framerate (in the top left corner)", isOn: $enhancedGraphics.show_framerate)
             Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
                 Text(String(format: "Gamma (%.2f)", s.gamma_correction))
@@ -3680,6 +3688,7 @@ struct ContentView: View {
                     "ScreenHeight=\(s.screen_height)",
                     "FullScreen=\(b(s.fullscreen))",
                     "VSync=\(b(s.vsync))",
+                    "FrameLimit=\(s.frameLimit)",
                     "FSAA=\(b(s.fsaa))",
                     "FSFX=\(b(s.fsfx))",
                     "AdvancedShading=\(b(s.advanced_shading))",
@@ -3706,6 +3715,7 @@ struct ContentView: View {
                     .filter { !$0.isEmpty }.joined(separator: ",")
                 envOverrides["PSY_RECOMP_FULLSCREEN"] = s.fullscreen ? "1" : "0"
                 envOverrides["PSY_RECOMP_VSYNC"] = s.vsync ? "1" : "0"
+                envOverrides["PSY_FRAME_LIMIT"] = String(s.frameLimit)
 
                 let pid = try RecompBuilder.launch(
                     windowsSource: windowsSource(at: trimmed),
