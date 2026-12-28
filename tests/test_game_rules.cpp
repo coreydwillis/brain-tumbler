@@ -113,6 +113,7 @@ void test_text() {
         for (const bool most : {false, true}) {
             for (const auto& def : GameModeManager::mode_settings()) cfg.mode_settings[def.key] = most ? def.max : def.min;
             cfg.round_time_sec = most ? 600 : 30;
+            cfg.revive_sec = most ? 5 : 0;
             for (const auto& line : how_to_play(cfg)) {
                 if (line.size() > 62 || line.find("  ") != std::string::npos) std::fprintf(stderr, "%s\n", line.c_str());
                 REQUIRE(line.size() <= 62); // longer ones don't fit the menu

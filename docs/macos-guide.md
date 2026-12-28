@@ -4,6 +4,8 @@
 
 GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) Macs. Because the executable is unstripped, Brain Tumbler injects via `DYLD_INSERT_LIBRARIES` with `libbraintumbler.dylib` without Wine or CrossOver.
 
+On Apple Silicon, Brain Tumbler starts [Recomp](../brain-tumbler/README.md#recomp-preview-for-mac-and-linux) by default, in multiplayer too. The steps below are for the original Mac version. Choose it under **Choose Game**.
+
 ### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
 2. Download `Brain_Tumbler_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/brain-tumbler/releases), open it, and drag **Brain Tumbler** to **Applications**.

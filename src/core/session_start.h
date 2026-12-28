@@ -36,7 +36,7 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals);
     s.net.configure_cutscene_character(cfg.cutscene_character);
     s.net.configure_hud_prefs(cfg.show_radar, cfg.compact_hud);
-    s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
+    s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing, cfg.revive_sec);
     s.net.configure_host_migration(cfg.host_migration);
     s.net.configure_rules_popup(cfg.rules_popup);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
@@ -168,7 +168,7 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         return true;
     }
     if (cfg.mode == "client") {
-        s.net.set_relay_host_pin(cfg.host_fingerprint);
+        s.net.set_host_pin(cfg.host_fingerprint);
         const bool relay = uses_relay(cfg);
         const bool started = relay
             ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)

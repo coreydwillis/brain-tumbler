@@ -1061,6 +1061,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(env["PSY_GFX_LOD"], "ultra")
         self.assertEqual(env["PSY_GFX_AF"], "16")
         self.assertEqual(env["PSY_GFX_HUD_ASPECT"], "1")
+        self.assertEqual(env["PSY_GFX_SHOW_FPS"], "0")
+        self.assertEqual(build_inherited_graphics_env({"show_framerate": True})["PSY_GFX_SHOW_FPS"], "1")
 
         # Linux Flatpak shares ~/.local/share/Psychonauts via XDG_DATA_HOME + preloads libpsygraphics.so
         self.assertIn('inherited_env["XDG_DATA_HOME"]', core_py)

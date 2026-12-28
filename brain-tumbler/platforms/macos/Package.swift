@@ -5,5 +5,8 @@ let package = Package(
     name: "BrainTumbler",
     platforms: [.macOS(.v14)],
     products: [.executable(name: "BrainTumbler", targets: ["BrainTumbler"])],
-    targets: [.executableTarget(name: "BrainTumbler", path: "Sources")]
+    targets: [
+        .executableTarget(name: "BrainTumbler", path: "Sources"),
+        .testTarget(name: "BrainTumblerTests", dependencies: ["BrainTumbler"], path: "Tests/BrainTumblerTests"),
+    ]
 )

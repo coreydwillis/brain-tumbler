@@ -1887,6 +1887,7 @@ inline std::vector<WorldEvent> parse_world_events_wire(const std::string& wire) 
                 else if (parts[0] == "ED") ev.kind = WorldEventKind::EnemyDamage;
                 else if (parts[0] == "TH") ev.kind = WorldEventKind::TeamHeal;
                 else if (parts[0] == "REV") ev.kind = WorldEventKind::ReviveAction;
+                else if (parts[0] == "FX") ev.kind = WorldEventKind::PowerLanded;
                 else {
                     if (nl == std::string::npos) break;
                     pos = nl + 1;
@@ -1917,6 +1918,7 @@ inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
     else if (ev.kind == WorldEventKind::EnemyDamage) kind_code = "ED";
     else if (ev.kind == WorldEventKind::TeamHeal) kind_code = "TH";
     else if (ev.kind == WorldEventKind::ReviveAction) kind_code = "REV";
+    else if (ev.kind == WorldEventKind::PowerLanded) kind_code = "FX";
     return std::string("__psycoop_apply_world_event('") + kind_code + "', '" +
            escape_lua_single_quoted_str(ev.scope, 32) + "', '" +
            escape_lua_single_quoted_str(ev.key, 96) + "', '" +
@@ -2057,6 +2059,7 @@ struct GameModeFxState {
     bool local_slot_synced = false;
     bool last_coop_revive = true;
     bool coop_revive_synced = false;
+    int last_revive_sec = -1;
     bool last_shared_healing = true;
     bool shared_healing_synced = false;
     std::string last_synced_level;
@@ -2251,6 +2254,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             adapter.execute_game_lua("if __psycoop_set_places then __psycoop_set_places(0, 0, 0) end");
         }
         fx.coop_revive_synced = false;
+        fx.last_revive_sec = -1;
         fx.shared_healing_synced = false;
         fx.last_synced_level.clear();
         fx.resync_tick_counter = 0;
@@ -2339,6 +2343,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.local_slot_synced = false;
         fx.last_places.clear();
         fx.coop_revive_synced = false;
+        fx.last_revive_sec = -1;
         fx.shared_healing_synced = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             fx.last_world_portal_sig[i].clear();
@@ -2487,6 +2492,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.coop_revive_synced = true;
         fx.last_coop_revive = want_revive;
         adapter.set_coop_revive(want_revive);
+    }
+    if (net.revive_sec() != fx.last_revive_sec) {
+        fx.last_revive_sec = net.revive_sec();
+        adapter.set_revive_sec(fx.last_revive_sec);
     }
     const bool want_shared_heal = is_coop_team_mode && net.shared_healing();
     if (!fx.shared_healing_synced || want_shared_heal != fx.last_shared_healing) {
@@ -3286,7 +3295,7 @@ if __psycoop_helpers_loaded == 1 then return end
             end
             __psycoop_last_world_values[id] = line
             __psycoop_sent_world_events[line] = 1
-        elseif kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
+        elseif kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" and kind ~= "FX" then
             if __psycoop_sent_world_events[line] then return end
             __psycoop_sent_world_events[line] = 1
         end
@@ -3730,6 +3739,8 @@ R"lua(                Global.goalManager:deactivate(key)
             if __psycoop_apply_revive_event then
                 __psycoop_apply_revive_event(scope, key, val)
             end
+        elseif kind == "FX" then
+            if __psycoop_show_cloud then __psycoop_show_cloud(scope, val) end
         end
         __psycoop_remote_event = 0
     end
@@ -5957,6 +5968,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             __psycoop_fx_moves = {}
             __psycoop_fx_clock = {}
             __psycoop_fx_shock = {}
+            __psycoop_own_throw = nil
             __psycoop_fx_live = {} -- the old level took its effects with it, so don't touch them
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
@@ -6418,6 +6430,9 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         end
         if __psycoop_puppet_downed then
             __psycoop_puppet_downed[id] = nil
+            __psycoop_puppet_rescue[id] = nil
+            __psycoop_puppet_dying[id] = nil
+            __psycoop_puppet_down_time[id] = nil   -- someone else may get this place
         end
         if __psycoop_puppet_ghost then __psycoop_puppet_ghost[id] = nil end
         if __psycoop_aside_at then __psycoop_aside_at[id] = nil end
@@ -7149,6 +7164,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if strfind and (strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1)) then
             f = f + 64
         end
+        if __psycoop_watch_own_throw then __psycoop_watch_own_throw(p, a) end
         if strfind and (strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)) then
             f = f + 128
         end
@@ -7210,13 +7226,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if __psycoop_fx_starts(key, "fire", strfind(a, "firestart_end", 1, 1), seq) == 1 then
             __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry, key)
         end
-        -- Confusion: the cloud, once the throw is over. Where the grenade lands isn't shared, so it's in front of the player.
-        local confusing = hb(f, 128) == 1 or strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)
         local hurt = hb(f, 8192) == 1 or strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)
-        if not confusing and not hurt and __psycoop_fx_going(key, "conf") == 1 then
-            __psycoop_burst_fx('Global.Effects.ConfusionBombFX', x + fxv * 400, y + 40, z + fzv * 400, ry, key)
-        end
-        __psycoop_fx_starts(key, "conf", confusing, seq)
         -- Double jump. The rings that follow a rolling ball are left out: they stayed behind under other players.
         local djump = hb(f, 512) == 1 or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
         if __psycoop_fx_starts(key, "djump", djump and not bubble_slam, seq) == 1 then
@@ -7670,9 +7680,6 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     __psycoop_bleeding_out = 0
     __psycoop_in_team_heal = 0
     __psycoop_team_heal_cd = 0
-    __psycoop_local_downed = 0
-    __psycoop_downed_ticks = 0
-    __psycoop_puppet_downed = {}
     __psycoop_player_dmg_accum = 0.0
     __psycoop_boss_scan_ticks = 0
     __psycoop_boss_aggro_ticks = 0
@@ -7700,9 +7707,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         __psycoop_boss_rot_ticks = 0
         __psycoop_boss_hit_iframes = 0
         __psycoop_boss_hud_info = ""
-        __psycoop_local_downed = 0
-        __psycoop_downed_ticks = 0
-        __psycoop_puppet_downed = {}
+        if __psycoop_reset_revive then __psycoop_reset_revive() end
         __psycoop_player_dmg_accum = 0.0
         __psycoop_local_atk_pending_seq = ""
         __psycoop_local_atk_pending_anim = ""
@@ -7835,28 +7840,12 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         if __psycoop_coop_revive ~= 1 or (__psycoop_local_downed or 0) == 1 or (__psycoop_bleeding_out or 0) == 1 then return 0 end
         if not p or not p.stats or not p.stats.psiHealth then return 0 end
         if (p.stats.psiHealth - incomingDmg) > 0 then return 0 end
-        -- Only enter Psychic Stasis when at least 1 remote teammate is alive in this map
-        local has_mate = 0
-        if __psycoop_puppets and next then
-            local k, pup = next(__psycoop_puppets, nil)
-            while k ~= nil do
-                if pup and (not IsDead or IsDead(pup) ~= 1) and (__psycoop_puppet_downed[k] or 0) == 0 then
-                    has_mate = 1
-                    break
-                end
-                k, pup = next(__psycoop_puppets, k)
-            end
+        if __psycoop_mate_standing() == 0 then
+            -- Nobody can help, so this player dies. That ends the wait of those who are already down.
+            if next(__psycoop_puppet_downed, nil) then __psycoop_tell_revive("BLEED") end
+            return 0
         end
-        if has_mate == 0 then return 0 end
-        __psycoop_local_downed = 1
-        __psycoop_downed_ticks = 600
-        p.stats.psiHealth = 1
-        if PausePlayerControls then PausePlayerControls(1) end
-        __psycoop_play_sfx("AlertDefault")
-        __psycoop_hud_msg("DOWNED! A teammate can walk up to revive you (20s)!")
-        if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-            __psycoop_queue_world_event("REV", __psycoop_level, "DOWN", "", 0)
-        end
+        __psycoop_go_down(p)
         return 1
     end
 
@@ -7888,6 +7877,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                     if scaled <= 0 then return end
 )lua"
 R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+                    __psycoop_rescuer_hurt()
                     __psycoop_in_player_dmg_hook = 1
                     local res = orig(self, scaled, a2, a3)
                     __psycoop_in_player_dmg_hook = 0
@@ -7909,6 +7899,7 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
                     local scaled = __psycoop_scale_incoming_dmg(-delta)
                     if scaled <= 0 then return end
                     if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+                    __psycoop_rescuer_hurt()
                     __psycoop_in_player_dmg_hook = 1
                     local res = orig(self, -scaled, a2, a3)
                     __psycoop_in_player_dmg_hook = 0
@@ -7932,6 +7923,7 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
                     local scaled = __psycoop_scale_incoming_dmg(-delta)
                     if scaled <= 0 then return end
                     if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+                    __psycoop_rescuer_hurt()
                     __psycoop_in_player_dmg_hook = 1
                     local res = orig(self, -scaled, a2, a3)
                     __psycoop_in_player_dmg_hook = 0
@@ -8206,11 +8198,6 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         return step
     end
 
-    function __psycoop_fx_going(key, move)
-        local moves = __psycoop_fx_moves[key]
-        return (moves and moves[move]) and 1 or 0
-    end
-
     -- 1 when a move starts, however often this is asked while it lasts. seq is the number that the player's game
     -- gives some moves, so the next punch counts even if it follows at once. With a gap, a long move counts again
     -- after that many seconds.
@@ -8387,6 +8374,73 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
         if SetPosition then SetPosition(wave, x, y, z) end
         if SetOrientation then SetOrientation(wave, 0, ry or 0, 0) end
         if wave.explode then wave:explode() end
+    end
+
+    -- Confusion: the others see the cloud where the grenade goes off, which this player's game tells them.
+    function __psycoop_share_cloud(x, y, z)
+        if not x or not __psycoop_queue_world_event or (__psycoop_level or "") == "" then return end
+        __psycoop_queue_world_event("FX", __psycoop_level, "CLOUD",
+            (__psycoop_local_slot or 0) .. ":" .. floor(x) .. ":" .. floor(y) .. ":" .. floor(z), 0)
+    end
+
+    -- The game keeps its grenades and uses them again, so each one is changed only once
+    function __psycoop_find_grenade_cb(ent)
+        local throw = __psycoop_own_throw
+        if not throw or not ent or type(ent.Type) ~= "string" or not ent.explode then return end
+        if not strfind(strlower(ent.Type), "confusiongrenade", 1, 1) then return end
+        if throw.before_it == 1 then throw.before[ent] = 1 end
+        if throw.before[ent] then return end
+        throw.found = 1
+        ent.__psycoop_own_until = __psycoop_fx_now() + 10
+        if ent.explode == ent.__psycoop_cloud_explode then return end
+        ent.__psycoop_orig_explode = ent.explode
+        ent.__psycoop_cloud_explode = function(self, a, b, c)
+            -- An enemy's grenade isn't this player's, and neither is this one once it's used again
+            if __psycoop_fx_now() < (self.__psycoop_own_until or 0) then __psycoop_share_cloud(GetPosition(self)) end
+            self.__psycoop_own_until = nil
+            return self:__psycoop_orig_explode(a, b, c)
+        end
+        ent.explode = ent.__psycoop_cloud_explode
+    end
+
+    -- Called all the time with this player's animation. Looks for the grenade from the start of a throw.
+    function __psycoop_watch_own_throw(p, a)
+        if not p or not GetPosition or not strfind then return end
+        local throw = __psycoop_own_throw
+        local now = __psycoop_fx_now()
+        if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then
+            if not throw then
+                throw = {look_at = now, before = {}, before_it = 1}
+                __psycoop_own_throw = throw
+            end
+        elseif not throw then
+            return
+        end
+        local x, y, z = GetPosition(p)
+        if not x then return end
+        if now >= throw.look_at and ForEachEntityInRadius then
+            throw.look_at = now + 0.1
+            -- One that's there as the throw starts is an enemy's. After that only near the hand counts
+            local reach = 400
+            if throw.before_it == 1 then reach = 1500 end
+            ForEachEntityInRadius(x, y, z, reach, __psycoop_find_grenade_cb)
+            throw.before_it = nil
+        end
+        if strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then return end
+        -- The throw is over. Without a grenade to follow, the cloud is shown in front, unless a hit cut the throw short.
+        __psycoop_own_throw = nil
+        if not throw.found and not strfind(a, "damage", 1, 1) and not strfind(a, "flinch", 1, 1) and sin and cos then
+            local rx, ry = 0, 0
+            if GetOrientation then rx, ry = GetOrientation(p) end
+            __psycoop_share_cloud(x + sin(ry or 0) * 400, y + 40, z + cos(ry or 0) * 400)
+        end
+    end
+
+    function __psycoop_show_cloud(lvl, val)
+        if lvl ~= (__psycoop_level or "") then return end
+        local a, b, slot, x, y, z = strfind(val or "", "^(%d+):(%-?%d+):(%-?%d+):(%-?%d+)$")
+        if not a or tonumber(slot) == __psycoop_local_slot then return end
+        __psycoop_burst_fx('Global.Effects.ConfusionBombFX', tonumber(x), tonumber(y), tonumber(z), 0, "p" .. slot)
     end
 
     -- A revived teammate glows as they do on their own screen
@@ -9570,13 +9624,8 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
         __psycoop_ghost_clock = nil
         __psycoop_ghost_keep_home()
         if (__psycoop_local_downed or 0) == 1 then
-            __psycoop_local_downed = 0
-            __psycoop_downed_ticks = 0
-            __psycoop_game_paused = nil
-            if __psycoop_controls_held ~= 1 and PausePlayerControls then PausePlayerControls(0) end
-            if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-                __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(__psycoop_local_slot or 0), 0)
-            end
+            __psycoop_end_downed()
+            __psycoop_tell_revive("UP")
         end
         __psycoop_ghost_hp = p.stats.psiHealth
         -- Already dying the game's own way. Let that finish.
@@ -9796,6 +9845,315 @@ constexpr const char* kSharedLuaHelperChunkGhost = R"lua(
     end
 )lua";
 
+// Going down in co-op, and being rescued by a teammate
+constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
+    -- Going down in co-op, and being rescued. The downed player's own game decides when they're up. It tells the
+    -- others how far along a rescue is, so that every screen shows the same bar and two rescuers don't count twice.
+    if __psycoop_revive_sec == nil then __psycoop_revive_sec = 3 end
+
+    function __psycoop_reset_revive()
+        __psycoop_local_downed = 0
+        __psycoop_downed_ticks = 0
+        __psycoop_downed_alone = 0       -- how long nobody has been left to help
+        __psycoop_rescue_by = nil        -- who is rescuing this player
+        __psycoop_rescue_ticks = 0       -- how long they still have to stay
+        __psycoop_rescue_step = 0        -- how full the bar is, from 0 to 10
+        __psycoop_rescue_told = ""
+        __psycoop_rescue_tell = 0
+        __psycoop_puppet_downed = {}
+        __psycoop_puppet_dying = {}      -- others who lost all health with nobody to help, for a few seconds
+        __psycoop_puppet_rescue = {}     -- how the rescue of each downed player is going
+        __psycoop_puppet_down_time = __psycoop_puppet_down_time or {} -- see __psycoop_enemies_spare
+    end
+    __psycoop_reset_revive()
+
+    -- What happened to this player: "DOWN", "HELP", "HURT", "UP" or "BLEED". The value is the player's number, and
+    -- for some who is rescuing them and how full the bar is, such as "2:0:7".
+    function __psycoop_tell_revive(what, more)
+        if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
+            __psycoop_queue_world_event("REV", __psycoop_level, what, tostring(__psycoop_local_slot or 0) .. (more or ""), 0)
+        end
+    end
+
+    function __psycoop_is_standing(id)
+        local pup = __psycoop_puppets and __psycoop_puppets[id]
+        if not pup or (IsDead and IsDead(pup) == 1) then return 0 end
+        if __psycoop_puppet_downed[id] == 1 or (__psycoop_puppet_dying[id] or 0) > 0 then return 0 end
+        return 1
+    end
+
+    -- Enemies leave a downed player alone, but not for more than 40 seconds in all, which is longer than being down
+    -- lasts. Each game says itself when its player is down, so a changed one can't stay out of a fight that way.
+    -- The time goes back while they're up.
+    function __psycoop_enemies_spare(id)
+        if __psycoop_puppet_downed[id] == 1 and (__psycoop_puppet_down_time[id] or 0) < 1200 then return 1 end
+        return 0
+    end
+
+    function __psycoop_count_down_time()
+        local id, spent = next(__psycoop_puppet_down_time, nil)
+        while id ~= nil do
+            if __psycoop_puppet_downed[id] == 1 then
+                spent = spent + (__psycoop_steps or 1)
+                if spent > 1800 then spent = 1800 end
+            else
+                spent = __psycoop_countdown(spent)
+            end
+            __psycoop_puppet_down_time[id] = spent
+            id, spent = next(__psycoop_puppet_down_time, id)
+        end
+    end
+
+    function __psycoop_mate_standing()
+        if not __psycoop_puppets then return 0 end
+        local k = next(__psycoop_puppets, nil)
+        while k ~= nil do
+            if __psycoop_is_standing(k) == 1 then return 1 end
+            k = next(__psycoop_puppets, k)
+        end
+        return 0
+    end
+
+    function __psycoop_go_down(p)
+        __psycoop_local_downed = 1
+        __psycoop_downed_ticks = 600
+        __psycoop_downed_alone = 0
+        __psycoop_rescue_by = nil
+        __psycoop_rescue_step = 0
+        __psycoop_rescue_told = ""
+        __psycoop_rescue_tell = 0
+        p.stats.psiHealth = 1
+        if PausePlayerControls then PausePlayerControls(1) end
+        __psycoop_play_sfx("AlertDefault")
+        __psycoop_hud_msg("DOWNED! A teammate can stay close to revive you (20s)!")
+        __psycoop_tell_revive("DOWN")
+    end
+
+    -- Gives the controls back, unless a menu or the mode holds them too
+    function __psycoop_end_downed()
+        __psycoop_local_downed = 0
+        __psycoop_downed_ticks = 0
+        __psycoop_rescue_by = nil
+        __psycoop_game_paused = nil
+        if __psycoop_controls_held ~= 1 and PausePlayerControls then PausePlayerControls(0) end
+    end
+
+    function __psycoop_get_up(by)
+        __psycoop_end_downed()
+        __psycoop_tell_revive("UP", ":" .. by)
+        local p = Global.player
+        if p.stats then
+            local mh = p.stats.maxHealth or 8
+            local target_hp = floor and floor(mh * 0.5 + 0.5) or 4
+            if target_hp < 2 then target_hp = 2 end
+            local cur = p.stats.psiHealth or 1
+            if target_hp > cur then
+                __psycoop_in_team_heal = 1
+                if p.addHealth then p:addHealth(target_hp - cur)
+                else p.stats.psiHealth = target_hp end
+                __psycoop_in_team_heal = 0
+            end
+        end
+        local tgt = __psycoop_local_avatar or p
+        if tgt and SetEntityAuraColor then
+            if EnableAuras then EnableAuras(1) end
+            SetEntityAuraColor(tgt, 0.25, 1.0, 0.70, 1.0)
+            __psycoop_emote_aura_ticks = 35
+        end
+        __psycoop_play_sfx("RankUpPsi")
+        __psycoop_hud_msg((__psycoop_puppet_names[by] or "A teammate") .. " revived you!")
+    end
+
+    function __psycoop_set_coop_revive(enabled)
+        __psycoop_coop_revive = (enabled == 1) and 1 or 0
+        if __psycoop_coop_revive == 0 and (__psycoop_local_downed or 0) == 1 then
+            __psycoop_end_downed()
+            __psycoop_tell_revive("UP")
+        end
+    end
+
+    function __psycoop_set_revive_sec(sec)
+        if not sec or sec < 0 then sec = 0 elseif sec > 5 then sec = 5 end
+        if sec ~= __psycoop_revive_sec then __psycoop_rescue_by = nil end   -- a rescue that's going on starts again
+        __psycoop_revive_sec = sec
+    end
+
+    -- This player was hurt. Whoever they were rescuing has to hear that.
+    function __psycoop_rescuer_hurt()
+        __psycoop_just_hurt = 10
+        local k, r = next(__psycoop_puppet_rescue, nil)
+        while k ~= nil do
+            if r.by == __psycoop_local_slot then
+                __psycoop_just_hurt = 0
+                __psycoop_tell_revive("HURT")
+                return
+            end
+            k, r = next(__psycoop_puppet_rescue, k)
+        end
+    end
+
+    function __psycoop_apply_revive_event(lvl, action, val)
+        if lvl and lvl ~= "" and lvl ~= (__psycoop_level or "") then return end
+        local a, b, slot, by, step = strfind(val or "", "^(%d+):?(%d*):?(%d*)$")
+        if not a then return end
+        slot, by, step = tonumber(slot), tonumber(by), tonumber(step)
+        if slot == __psycoop_local_slot then return end
+        if action == "DOWN" or action == "HELP" then
+            __psycoop_puppet_downed[slot] = 1
+            __psycoop_puppet_down_time[slot] = __psycoop_puppet_down_time[slot] or 0
+            __psycoop_puppet_dying[slot] = nil
+            __psycoop_puppet_rescue[slot] = {by = by, step = step or 0, ttl = 150}
+            -- Hurt just before this player heard that they're the rescuer
+            if by and by == __psycoop_local_slot and (__psycoop_just_hurt or 0) > 0 then __psycoop_rescuer_hurt() end
+        elseif action == "HURT" then
+            if __psycoop_rescue_by == slot then __psycoop_rescue_by = nil end
+        elseif action == "BLEED" then
+            __psycoop_puppet_downed[slot] = nil
+            __psycoop_puppet_rescue[slot] = nil
+            __psycoop_puppet_dying[slot] = 150
+        elseif action == "UP" then
+            __psycoop_puppet_downed[slot] = nil
+            __psycoop_puppet_rescue[slot] = nil
+            if by then __psycoop_show_revived(slot) end
+            if by and by == __psycoop_local_slot then
+                __psycoop_play_sfx("RankUpPsi")
+                __psycoop_hud_msg("You revived " .. (__psycoop_puppet_names[slot] or ("Player " .. slot)) .. "!")
+            end
+        end
+    end
+
+    function __psycoop_revive_bar(step)
+        if step < 0 then step = 0 elseif step > 10 then step = 10 end
+        return strsub(">>>>>>>>>>", 1, step) .. strsub("----------", 1, 10 - step)
+    end
+
+    -- How far a standing teammate is, squared
+    function __psycoop_mate_distance(id, lx, ly, lz)
+        local px, py, pz = __psycoop_puppet_last_x[id], __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id]
+        if not px or not py or not pz or __psycoop_is_standing(id) ~= 1 then return nil end
+        return (lx - px) * (lx - px) + (ly - py) * (ly - py) + (lz - pz) * (lz - pz)
+    end
+
+    -- Moves this player's rescue along, and returns 1 when they're up
+    function __psycoop_tick_rescue(lx, ly, lz)
+        local by = __psycoop_rescue_by
+        if by then
+            -- It starts within 2.4 meters and holds to 3, so that a small step doesn't end it
+            local d2 = __psycoop_mate_distance(by, lx, ly, lz)
+            if not d2 or d2 > 90000.0 then by = nil end
+        end
+        local total = __psycoop_revive_sec * 30
+        if not by then
+            local best = 57600.0
+            local k = next(__psycoop_puppets, nil)
+            while k ~= nil do
+                local d2 = __psycoop_mate_distance(k, lx, ly, lz)
+                if d2 and d2 <= best then
+                    by = k
+                    best = d2
+                end
+                k = next(__psycoop_puppets, k)
+            end
+            __psycoop_rescue_ticks = total
+        else
+            __psycoop_rescue_ticks = __psycoop_countdown(__psycoop_rescue_ticks)
+        end
+        __psycoop_rescue_by = by
+        __psycoop_rescue_step = 0
+        if by then
+            if __psycoop_rescue_ticks <= 0 then
+                __psycoop_get_up(by)
+                return 1
+            end
+            __psycoop_rescue_step = floor((total - __psycoop_rescue_ticks) * 10 / total)
+        end
+        -- The others hear of each step, and once a second so that someone who just came here knows too
+        local news = ":" .. (by or "") .. ":" .. __psycoop_rescue_step
+        __psycoop_rescue_tell = __psycoop_countdown(__psycoop_rescue_tell)
+        if news ~= __psycoop_rescue_told or __psycoop_rescue_tell <= 0 then
+            __psycoop_rescue_told = news
+            __psycoop_rescue_tell = 30
+            __psycoop_tell_revive("HELP", news)
+        end
+        return 0
+    end
+
+    function __psycoop_tick_downed(lx, ly, lz)
+        local tgt = __psycoop_local_avatar or Global.player
+        if tgt and SetEntityAuraColor then
+            if EnableAuras then EnableAuras(1) end
+            SetEntityAuraColor(tgt, 1.0, 0.45, 0.10, 1.0)
+        end
+        if __psycoop_tick_rescue(lx, ly, lz) == 1 then return end
+        -- The time left stands still during a rescue
+        if not __psycoop_rescue_by then __psycoop_downed_ticks = __psycoop_countdown(__psycoop_downed_ticks) end
+        if __psycoop_mate_standing() == 1 then
+            __psycoop_downed_alone = 0
+        else
+            __psycoop_downed_alone = __psycoop_downed_alone + (__psycoop_steps or 1)
+        end
+        if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
+            local text = "[ DOWNED! NOBODY IS LEFT TO HELP ]"
+            if __psycoop_rescue_by then
+                text = "[ " .. (__psycoop_puppet_names[__psycoop_rescue_by] or "A teammate") .. " IS REVIVING YOU " ..
+                       __psycoop_revive_bar(__psycoop_rescue_step) .. " ]"
+            elseif __psycoop_downed_alone == 0 then
+                text = "[ DOWNED! " .. floor((__psycoop_downed_ticks + 29) / 30) .. "s - A TEAMMATE HAS TO STAY CLOSE ]"
+            end
+            __psycoop_draw_text(lx, ly + 210, lz, text)
+        end
+        -- Out of time, or nobody has been left for 2 seconds: die the game's own way
+        if __psycoop_downed_ticks <= 0 or __psycoop_downed_alone >= 60 then
+            __psycoop_end_downed()
+            __psycoop_tell_revive("BLEED")
+            if Global.player.subtractHealth then
+                __psycoop_bleeding_out = 1
+                __psycoop_in_ff_dmg = 1
+                Global.player:subtractHealth(99)
+                __psycoop_in_ff_dmg = 0
+                __psycoop_bleeding_out = 0
+            end
+        end
+    end
+
+    function __psycoop_tick_coop_revive()
+        if (__psycoop_team_heal_cd or 0) > 0 then
+            __psycoop_team_heal_cd = __psycoop_countdown(__psycoop_team_heal_cd)
+        end
+        local k, t = next(__psycoop_puppet_dying, nil)
+        while k ~= nil do
+            __psycoop_puppet_dying[k] = __psycoop_countdown(t)
+            k, t = next(__psycoop_puppet_dying, k)
+        end
+        __psycoop_count_down_time()
+        if (__psycoop_just_hurt or 0) > 0 then __psycoop_just_hurt = __psycoop_countdown(__psycoop_just_hurt) end
+        if not Global or not Global.player or not GetPosition or not floor then return end
+        local lx, ly, lz = GetPosition(Global.player)
+        if not lx then return end
+        if (__psycoop_local_downed or 0) == 1 then __psycoop_tick_downed(lx, ly, lz) end
+
+        local id, r = next(__psycoop_puppet_rescue, nil)
+        while id ~= nil do
+            r.ttl = __psycoop_countdown(r.ttl)
+            if r.ttl <= 0 then
+                -- Their game stopped saying so, for example because it closed
+                __psycoop_puppet_downed[id] = nil
+                __psycoop_puppet_rescue[id] = nil
+            elseif __psycoop_puppets[id] and __psycoop_puppet_last_x[id] and DrawText and
+                   (__psycoop_local_downed or 0) ~= 1 and (__psycoop_photo_mode or 0) ~= 1 then
+                local text = "[ DOWNED! STAY CLOSE TO REVIVE ]"
+                if r.by and r.by == __psycoop_local_slot then
+                    text = "[ REVIVING " .. __psycoop_revive_bar(r.step) .. " STAY CLOSE ]"
+                elseif r.by then
+                    text = "[ BEING REVIVED " .. __psycoop_revive_bar(r.step) .. " ]"
+                end
+                __psycoop_draw_text(__psycoop_puppet_last_x[id], __psycoop_puppet_last_y[id] + 230, __psycoop_puppet_last_z[id], text)
+            end
+            id, r = next(__psycoop_puppet_rescue, id)
+        end
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_client_check_local_hit()
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 or (__psycoop_ghost_state or 0) ~= 0 then return end
@@ -9950,7 +10308,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_tick_boss_aggro()
         if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
-        -- Build list of alive player targets in this level (Host = slot -1, remote puppets = slot id)
+        -- Players enemies can go after in this level (Host = slot -1, remote puppets = slot id). A downed one can't be hurt
         local cands_slot = {}
         local cands_ent = {}
         local cands_x = {}
@@ -9958,7 +10316,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local cands_z = {}
         local n = 0
         local hx, hy, hz = GetPosition(Global.player)
-        if hx then
+        if hx and (__psycoop_local_downed or 0) ~= 1 then
             n = n + 1
             cands_slot[n] = -1
             cands_ent[n] = Global.player
@@ -9969,7 +10327,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local remote_cnt = 0
         local pid, puppet = next(__psycoop_puppets, nil)
         while pid ~= nil do
-            if puppet and (not IsDead or IsDead(puppet) ~= 1) then
+            if puppet and (not IsDead or IsDead(puppet) ~= 1) and __psycoop_enemies_spare(pid) ~= 1 then
                 local px = __psycoop_puppet_last_x[pid]
                 local py = __psycoop_puppet_last_y[pid]
                 local pz = __psycoop_puppet_last_z[pid]
@@ -9985,7 +10343,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             end
             pid, puppet = next(__psycoop_puppets, pid)
         end
-        if n == 0 then return end
+        if n == 0 and not hx then return end
 
         -- Rotate fair aggro focus every ~8 seconds across all players in the arena
         __psycoop_boss_rot_ticks = (__psycoop_boss_rot_ticks or 0) + 15
@@ -9994,7 +10352,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             __psycoop_boss_rot_idx = (__psycoop_boss_rot_idx or 0) + 1
         end
         local rot_pick = __psycoop_boss_rot_idx
-        while rot_pick >= n do rot_pick = rot_pick - n end
+        while n > 0 and rot_pick >= n do rot_pick = rot_pick - n end
         rot_pick = rot_pick + 1
 
         -- Decay threat gently every 0.5s
@@ -10016,7 +10374,10 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                     __psycoop_enemy_target_slot[k] = nil
                 else
                 local chosen_slot = -1
-                if remote_cnt == 0 then
+                if n == 0 then
+                    -- Everyone is down, so enemies stay on whoever they were after
+                    chosen_slot = __psycoop_enemy_target_slot[k] or -1
+                elseif remote_cnt == 0 then
                     __psycoop_assign_enemy_target(ent, Global.player)
                     __psycoop_enemy_target_slot[k] = -1
                 else
@@ -10122,15 +10483,6 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         end
     end
 
-    function __psycoop_set_coop_revive(enabled)
-        __psycoop_coop_revive = (enabled == 1) and 1 or 0
-        if __psycoop_coop_revive == 0 and (__psycoop_local_downed or 0) == 1 then
-            __psycoop_local_downed = 0
-            __psycoop_downed_ticks = 0
-            if PausePlayerControls then PausePlayerControls(0) end
-        end
-    end
-
     function __psycoop_set_shared_healing(enabled)
         __psycoop_shared_healing = (enabled == 1) and 1 or 0
     end
@@ -10174,138 +10526,6 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                 __psycoop_enemy_target_slot[k] = -1
             end
             k, s = next(__psycoop_enemy_target_slot, k)
-        end
-    end
-
-    function __psycoop_apply_revive_event(lvl, action, slotStr)
-        if lvl and lvl ~= "" and lvl ~= (__psycoop_level or "") then return end
-        local slot = tonumber and tonumber(slotStr) or -1
-        if action == "DOWN" then
-            if slot >= 0 then __psycoop_puppet_downed[slot] = 1 end
-        elseif action == "BLEED" then
-            if slot >= 0 then __psycoop_puppet_downed[slot] = 0 end
-        elseif action == "UP" then
-            if slot >= 0 then
-                __psycoop_puppet_downed[slot] = 0
-                __psycoop_show_revived(slot)
-            end
-            local is_for_me = (slot < 0 or slot == (__psycoop_local_slot or -2))
-            if is_for_me and (__psycoop_local_downed or 0) == 1 then
-                __psycoop_local_downed = 0
-                __psycoop_downed_ticks = 0
-                if PausePlayerControls then PausePlayerControls(0) end
-                local p = Global and Global.player
-                if p and p.stats then
-                    local mh = p.stats.maxHealth or 8
-                    local target_hp = floor and floor(mh * 0.5 + 0.5) or 4
-                    if target_hp < 2 then target_hp = 2 end
-                    local cur = p.stats.psiHealth or 1
-                    if target_hp > cur then
-                        __psycoop_in_team_heal = 1
-                        if p.addHealth then p:addHealth(target_hp - cur)
-                        else p.stats.psiHealth = target_hp end
-                        __psycoop_in_team_heal = 0
-                    end
-                end
-                local tgt = __psycoop_local_avatar or (Global and Global.player)
-                if tgt and SetEntityAuraColor then
-                    if EnableAuras then EnableAuras(1) end
-                    SetEntityAuraColor(tgt, 0.25, 1.0, 0.70, 1.0)
-                    __psycoop_emote_aura_ticks = 35
-                end
-                __psycoop_play_sfx("RankUpPsi")
-                __psycoop_hud_msg("You were REVIVED by a teammate!")
-            end
-        end
-    end
-
-    function __psycoop_tick_coop_revive()
-        if (__psycoop_team_heal_cd or 0) > 0 then
-            __psycoop_team_heal_cd = __psycoop_countdown(__psycoop_team_heal_cd)
-        end
-        if not Global or not Global.player or not GetPosition or not sqrt then return end
-        local lx, ly, lz = GetPosition(Global.player)
-        if not lx then return end
-
-        -- If local player is downed in Psychic Stasis, pulse distress aura and check teammate proximity
-        if (__psycoop_local_downed or 0) == 1 then
-            __psycoop_downed_ticks = __psycoop_countdown(__psycoop_downed_ticks)
-            local tgt = __psycoop_local_avatar or Global.player
-            if tgt and SetEntityAuraColor then
-                if EnableAuras then EnableAuras(1) end
-                SetEntityAuraColor(tgt, 1.0, 0.45, 0.10, 1.0)
-            end
-            if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
-                local secs = floor and floor((__psycoop_downed_ticks + 29) / 30) or 1
-                __psycoop_draw_text(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]")
-            end
-            -- Check if any alive remote puppet walked within 240 cm -> revive!
-            local k, pup = next(__psycoop_puppets, nil)
-            while k ~= nil do
-                if pup and (not IsDead or IsDead(pup) ~= 1) and (__psycoop_puppet_downed[k] or 0) == 0 then
-                    local px = __psycoop_puppet_last_x[k]
-                    local py = __psycoop_puppet_last_y[k]
-                    local pz = __psycoop_puppet_last_z[k]
-                    if px and py and pz then
-                        local dx = lx - px
-                        local dy = ly - py
-                        local dz = lz - pz
-                        if (dx * dx + dy * dy + dz * dz) <= 57600.0 then
-                            __psycoop_apply_revive_event(__psycoop_level or "", "UP", "-1")
-                            if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-                                __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(__psycoop_local_slot or 0), 0)
-                            end
-                            return
-                        end
-                    end
-                end
-                k, pup = next(__psycoop_puppets, k)
-            end
-            -- Bleedout timeout -> release controls and bypass downed hook so normal death/respawn happens
-            if __psycoop_downed_ticks <= 0 then
-                __psycoop_local_downed = 0
-                if PausePlayerControls then PausePlayerControls(0) end
-                if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-                    __psycoop_queue_world_event("REV", __psycoop_level, "BLEED", tostring(__psycoop_local_slot or 0), 0)
-                end
-                if Global.player.subtractHealth then
-                    __psycoop_bleeding_out = 1
-                    __psycoop_in_ff_dmg = 1
-                    Global.player:subtractHealth(99)
-                    __psycoop_in_ff_dmg = 0
-                    __psycoop_bleeding_out = 0
-                end
-            end
-            return
-        end
-
-        -- Draw overhead revive prompts above any downed teammate puppets
-        local dk, dflag = next(__psycoop_puppet_downed, nil)
-        while dk ~= nil do
-            if dflag == 1 and __psycoop_puppets[dk] then
-                local px = __psycoop_puppet_last_x[dk]
-                local py = __psycoop_puppet_last_y[dk]
-                local pz = __psycoop_puppet_last_z[dk]
-                if px and py and pz then
-                    if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
-                        __psycoop_draw_text(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]")
-                    end
-                    local dx = lx - px
-                    local dy = ly - py
-                    local dz = lz - pz
-                    if (dx * dx + dy * dy + dz * dz) <= 57600.0 then
-                        __psycoop_puppet_downed[dk] = 0
-                        __psycoop_show_revived(dk)
-                        __psycoop_play_sfx("RankUpPsi")
-                        local mname = __psycoop_puppet_names[dk] or ("Player " .. dk)
-                        __psycoop_hud_msg("You revived " .. mname .. "!")
-                        if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-                            __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(dk), 0)
-                        end
-                    end
-                end
-            end
-            dk, dflag = next(__psycoop_puppet_downed, dk)
         end
     end
 
@@ -10431,6 +10651,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunkRing,
     kSharedLuaHelperChunkExits,
     kSharedLuaHelperChunkGhost,
+    kSharedLuaHelperChunkRevive,
     kSharedLuaHelperChunk4b,
 };
 

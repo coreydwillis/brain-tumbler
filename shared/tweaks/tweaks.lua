@@ -827,6 +827,32 @@ function PsyLauncherLeave()
   PsyLauncherLeft = 1
 end
 
+-- Shows a line in the start menu, once, until the player picks a door.
+function PsyLauncherSay(text)
+  local menu = Global.levelScript
+  if PsyLauncherSaid or not DisplayText or not RemoveText or not menu or not menu.onItemSelected then
+    return
+  end
+  PsyLauncherSaid = 1
+  -- Centered on the game's 640 by 480 screen: size 0.8, font 1, fades in and out, light yellow on black
+  PsyLauncherText = DisplayText(text, 320, 60, 0.8, 0.8, 1, 0.5, 0.5, 255, 240, 170, 0, 0, 0, 0, 1, 0, 560, 1)
+  local pick = menu.onItemSelected
+  menu.onItemSelected = function(self, item)
+    if PsyLauncherText then
+      RemoveText(PsyLauncherText)
+      PsyLauncherText = nil
+    end
+    return %pick(self, item)
+  end
+end
+
+-- Says in the start menu why a visit didn't start. Without this, the menu just looks as usual.
+function PsyLauncherSayBlocked()
+  if strupper(GetCurrentLevelName() or "") == "STMU" then
+    PsyLauncherSay("The level can't start, because Brain Tumbler couldn't keep your saves safe.")
+  end
+end
+
 -- Takes the player from the start menu to a level, until they quit to the menu. there is 1 in the levels
 -- that belong to the visit. Returns 1 in those.
 function PsyLauncherVisit(name, there)
@@ -855,6 +881,7 @@ function PsyLauncherVisit(name, there)
   if menu and PsyLauncherTries > 6 then
     -- The level won't load.
     PsyLauncherLeave()
+    PsyLauncherSay("The level didn't load. Quit the game and start it again from Brain Tumbler.")
   elseif PsyLauncherReached or PsyLauncherTries > 6 then
     -- A save loaded during a visit, or a way out of the level. Saving comes back in the start menu.
     ReturnToStartMenu()
@@ -883,7 +910,9 @@ end
 -- "cut_level_actionland" starts a leftover level, which cut-levels made from the player's own disc.
 function PsyLauncherCutLevel()
   local first, last, name = strfind(PsyLauncherTweaks or "", ",cut_level_([%w_]+),")
-  if name and PsyLauncherSavesBlocked and Global.levelScript then
+  if name and not PsyLauncherSavesBlocked then
+    PsyLauncherSayBlocked()
+  elseif name and PsyLauncherSavesBlocked and Global.levelScript then
     name = strupper(name)
     -- The game only gives the first four letters of a level's name.
     if PsyLauncherVisit(name, strupper(GetCurrentLevelName() or "") == strsub(name, 1, 4)) then

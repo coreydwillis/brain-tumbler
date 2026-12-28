@@ -154,7 +154,7 @@ jobs:
         run: python3 scripts/mark_official.py
 
       - name: Install the GOG unpacking tools that go inside the app
-        run: brew install innoextract unar dylibbundler
+        run: ./brain-tumbler/platforms/macos/install-gog-tools.sh
       - name: Build the Brain Tumbler app and disk image
         run: |
           ./brain-tumbler/platforms/macos/build.sh

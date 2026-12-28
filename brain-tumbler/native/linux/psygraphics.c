@@ -20,6 +20,7 @@
 #include "../shared/psytweaks.h"
 #include "../shared/psyhud.h"
 #include "../shared/psysaves.h"
+#include "../shared/psyframerate_gl.h"
 
 #define SDL_GL_MULTISAMPLESAMPLES_ATTR 14
 #define GL_TEXTURE_FILTER_CONTROL_ENUM 0x8500u
@@ -109,6 +110,7 @@ static int   g_no_motion_blur = 0;
 static int   g_no_distortion = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_fix_wayland_textinput = 0;
+static int   g_show_fps = 0;
 
 /* Resolved real SDL / GL functions */
 static fn_SDL_GL_SetAttribute   real_SDL_GL_SetAttribute = NULL;
@@ -218,13 +220,13 @@ static void reset_diag_log(void) {
     if (!fp) return;
     fprintf(
         fp,
-        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx shadow_res=%dx shadow_dist=%.1fx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d wl_textfix=%d tweaks=%s lua=%d\n",
+        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx shadow_res=%dx shadow_dist=%.1fx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d wl_textfix=%d show_fps=%d tweaks=%s lua=%d\n",
         (int)getpid(), g_lod_mode, g_draw_dist_scale, g_fog_mode,
         g_af_level, g_msaa_samples, g_mip_bias, g_fov_override,
         g_hud_scale, g_hud_fix_aspect, g_blur_quality,
         g_shadow_res, g_shadow_dist_scale, g_alpha_to_cov, g_trilinear,
         g_no_bloom, g_no_motion_blur, g_no_distortion,
-        g_cam_no_auto_level, g_fix_wayland_textinput,
+        g_cam_no_auto_level, g_fix_wayland_textinput, g_show_fps,
         psytweaks_enabled() ? g_psy_tweaks : "off", (g_lua.dostring && sym_ScriptVM) ? 1 : 0
     );
     fclose(fp);
@@ -337,6 +339,11 @@ static void parse_env_config(void) {
 
     v = getenv("PSY_CAM_NO_AUTO_LEVEL");
     if (v && *v) g_cam_no_auto_level = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_GFX_SHOW_FPS");
+    if (v && *v) g_show_fps = (atoi(v) != 0) ? 1 : 0;
+    /* Multiplayer's own overlay shows it */
+    if (dlsym(RTLD_DEFAULT, "brain_tumbler_shows_framerate")) g_show_fps = 0;
 
     v = getenv("PSY_WAYLAND_FIX_TEXTINPUT");
     if (v && *v) {
@@ -750,7 +757,7 @@ static void init_once(void) {
     real_SDL_PollEvent = (fn_SDL_PollEvent)dlsym(RTLD_NEXT, "SDL_PollEvent");
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
-    if (!sym_gGameApp && psytweaks_enabled()) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
+    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps)) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
     if (!sym_gGameApp) {
         g_is_psychonauts = 0;
         return;
@@ -1169,6 +1176,11 @@ int SDL_PollEvent(void *event) {
     return res;
 }
 
+static void *find_gl(const char *name) {
+    void *fn = real_SDL_GL_GetProcAddress ? real_SDL_GL_GetProcAddress(name) : NULL;
+    return fn ? fn : dlsym(RTLD_DEFAULT, name);
+}
+
 void SDL_GL_SwapBuffers(void) {
     init_once();
     g_swap_count++;
@@ -1180,6 +1192,7 @@ void SDL_GL_SwapBuffers(void) {
         apply_frame_enhancements(NULL);
         run_tweaks();
     }
+    if (g_show_fps && g_is_psychonauts) psyfps_gl_frame(find_gl);
     if (real_SDL_GL_SwapBuffers) {
         real_SDL_GL_SwapBuffers();
     }

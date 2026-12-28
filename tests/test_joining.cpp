@@ -1,11 +1,14 @@
 // Who gets a place in a game: joiners have to answer the host's challenge, one person's wrong
 // passwords don't keep others out, and players who drop out get back in.
 #include "adapter/engine_adapter.h"
+#include "direct_link.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 #include "net/psynet.h"
 #include "net/security_utils.h"
 #include "net/serializer.h"
+
+#include <hydrogen.h>
 
 #include <chrono>
 #include <cstdio>
@@ -45,19 +48,20 @@ struct Game final : EngineAdapter {
     void apply_remote_world_event(const WorldEvent& ev) override { applied.push_back(ev); }
 };
 
-std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, const std::string& challenge = "",
+std::vector<std::uint8_t> hello(const std::string& name, std::uint32_t number, const std::string& challenge = "", const std::string& host_key = "",
                                 const std::string& password = "", const std::string& token = "", const std::string& token_key = "") {
+    const std::string asked = challenge + "|" + host_key;
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
     w.write_string(name);
     w.write_string("CAMA");
     w.write_u16(0);
-    w.write_string(challenge.empty() ? "" : challenge_proof("password", challenge, hash_lobby_password(password)));
+    w.write_string(challenge.empty() ? "" : challenge_proof("password", asked, hash_lobby_password(password)));
     w.write_u32(number);
     w.write_u8(0);
     w.write_u16(kProtocolVersion);
     w.write_string(challenge.empty() ? std::string(32, '0') : challenge);
-    w.write_string(challenge.empty() ? "" : challenge_proof("seat", challenge, token));
+    w.write_string(challenge.empty() ? "" : challenge_proof("seat", asked, token));
     w.write_string(challenge.empty() ? "" : token_key);
     w.finalize_header();
     return w.bytes();
@@ -89,21 +93,26 @@ struct Host {
     }
 };
 
-// A joiner made of plain packets
+// A joiner made of hand-made packets
 struct Joiner {
-    UdpTransport socket;
+    DirectLink link;
     std::string challenge, token, refused;
     PsyNet::TokenKey key = PsyNet::new_token_key();
     std::vector<std::uint8_t> welcome;
     int slot = 0;
     std::size_t received = 0;
 
-    Joiner() { REQUIRE(socket.bind(0)); }
+    std::uint32_t number() const { return link.socket.local_port(); }
+    std::string host_key() const { return link.link.fingerprint(); }
+    void send(Host& host, const std::vector<std::uint8_t>& bytes) {
+        REQUIRE(link.open(host.address(), [&] { host.run(1, 0.005f); }));
+        link.send(bytes);
+    }
     void read(Host& host) {
         for (int i = 0; i < 10; ++i) {
             host.run(1, 0.005f);
             ReceivedDatagram d;
-            while (socket.poll_receive(d)) {
+            while (link.poll(d)) {
                 received += d.payload.size();
                 PacketReader r(d.payload.data(), d.payload.size());
                 const PacketType type = r.read_header().type;
@@ -130,11 +139,10 @@ struct Joiner {
         refused.clear();
         slot = 0;
         token = old_token;
-        const std::uint32_t number = socket.local_port();
-        socket.send_to(host.address(), hello(name, number));
+        send(host, hello(name, number()));
         read(host);
         REQUIRE(!challenge.empty() && slot == 0);
-        socket.send_to(host.address(), hello(name, number, challenge, password, old_token, key.open));
+        send(host, hello(name, number(), challenge, host_key(), password, old_token, key.open));
         read(host);
     }
 };
@@ -143,14 +151,14 @@ void test_challenge() {
     Host host("secret");
     Joiner a, b;
     // Asking gets a small answer and no place, however often
-    const auto ask = hello("Lili", a.socket.local_port());
-    for (int i = 0; i < 20; ++i) a.socket.send_to(host.address(), ask);
+    const auto ask = hello("Lili", a.number());
+    for (int i = 0; i < 20; ++i) a.send(host, ask);
     a.read(host);
     REQUIRE(host.guests() == 0 && a.slot == 0 && !a.challenge.empty() && a.received <= 20 * ask.size());
 
     // Someone else can't use what they saw, with their own request or a copy of this one
-    const auto right = hello("Lili", a.socket.local_port(), a.challenge, "secret");
-    b.socket.send_to(host.address(), right);
+    const auto right = hello("Lili", a.number(), a.challenge, a.host_key(), "secret");
+    b.send(host, right);
     b.read(host);
     REQUIRE(host.guests() == 0 && b.slot == 0 && b.refused.empty() && b.challenge != a.challenge);
 
@@ -161,24 +169,24 @@ void test_challenge() {
     w.write_string("CAMA");
     w.write_u16(0);
     w.write_string(hash_lobby_password("secret"));
-    w.write_u32(a.socket.local_port());
+    w.write_u32(a.number());
     w.write_u8(0);
     w.write_u16(kProtocolVersion);
     w.write_string(a.challenge);
     w.write_string("");
     w.finalize_header();
-    a.socket.send_to(host.address(), w.bytes());
+    a.send(host, w.bytes());
     a.read(host);
     REQUIRE(host.guests() == 0 && a.refused.find("Incorrect") == 0);
 
-    a.socket.send_to(host.address(), right);
+    a.send(host, right);
     a.read(host);
     REQUIRE(host.guests() == 1 && a.slot == 1);
 
     // The same request sent again doesn't bring them back after they left
     REQUIRE(host.net.kick_player("Lili", "", host.game));
     a.slot = 0;
-    a.socket.send_to(host.address(), right);
+    a.send(host, right);
     a.read(host);
     REQUIRE(host.guests() == 0 && a.slot == 0);
 
@@ -186,7 +194,7 @@ void test_challenge() {
     b.join(host, "Dogen", "wrong");
     host.run(70, 1.0f);
     b.refused.clear();
-    b.socket.send_to(host.address(), hello("Dogen", b.socket.local_port(), b.challenge, "secret"));
+    b.send(host, hello("Dogen", b.number(), b.challenge, b.host_key(), "secret"));
     b.read(host);
     REQUIRE(b.slot == 0 && b.refused.empty());
     b.join(host, "Dogen", "secret");
@@ -212,16 +220,27 @@ void test_wrong_passwords() {
         REQUIRE(::bind(s, reinterpret_cast<sockaddr*>(&from), sizeof from) == 0 &&
                 ::getsockname(s, reinterpret_cast<sockaddr*>(&from), &size) == 0);
         ports[address] = from.sin_port;
-        std::string challenge;
-        for (int round = 0; round < 2; ++round) {
-            const auto bytes = hello("Guesser", 7, challenge, "wrong");
-            (void)!::sendto(s, bytes.data(), bytes.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof to);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        // The link's own socket has this computer's usual address, so its packets go out again through the other one
+        UdpTransport front;
+        DirectLink guesser;
+        REQUIRE(front.bind(0));
+        const auto pump = [&] {
+            ReceivedDatagram d;
+            while (front.poll_receive(d)) (void)!::sendto(s, d.payload.data(), d.payload.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof to);
             host.net.tick(host.game, 0.001f);
             std::uint8_t buffer[2048];
-            const auto got = ::recv(s, buffer, sizeof buffer, 0);
-            if (got <= 0) continue;
-            PacketReader r(buffer, static_cast<std::size_t>(got));
+            for (auto got = ::recv(s, buffer, sizeof buffer, 0); got > 0; got = ::recv(s, buffer, sizeof buffer, 0)) {
+                front.send_to({"127.0.0.1", guesser.socket.local_port()}, {buffer, buffer + got});
+            }
+        };
+        REQUIRE(guesser.open({"127.0.0.1", front.local_port()}, pump));
+        std::string challenge;
+        for (int round = 0; round < 2; ++round) {
+            guesser.send(hello("Guesser", 7, challenge, guesser.link.fingerprint(), "wrong"));
+            pump();
+            ReceivedDatagram d;
+            if (!guesser.poll(d)) continue;
+            PacketReader r(d.payload.data(), d.payload.size());
             const PacketType type = r.read_header().type;
             if (type == PacketType::HandshakeChallenge) {
                 (void)r.read_u32();
@@ -418,7 +437,216 @@ void test_old_connection() {
     REQUIRE(wins && std::get<std::int64_t>(*wins) == 4);
 }
 
-} // namespace
+// Everything between two games on a LAN, as someone else on it sees it
+struct Between {
+    UdpTransport to_guest, to_host;
+    Endpoint guest, host;
+    std::string seen;
+    bool copy = false;       // passes on every packet twice
+    int packets = 0;
+
+    explicit Between(const Endpoint& h) : host(h) { REQUIRE(to_guest.bind(0) && to_host.bind(0)); }
+    void pump() {
+        ReceivedDatagram d;
+        const auto pass = [&](UdpTransport& out, const Endpoint& to) {
+            seen.append(d.payload.begin(), d.payload.end());
+            ++packets;
+            for (int n = 0; n < (copy ? 2 : 1); ++n) out.send_to(to, d.payload);
+        };
+        while (to_guest.poll_receive(d)) {
+            guest = d.from;
+            pass(to_host, host);
+        }
+        while (to_host.poll_receive(d)) pass(to_guest, guest);
+    }
+};
+
+void test_encrypted() {
+    Host host("secret");
+    Between wire(host.address());
+    wire.copy = true;
+    CoopNetworkManager guest;
+    Game guest_game;
+    guest.configure_lobby_options("", "secret");
+    guest.set_host_pin(host.net.host_code());
+    REQUIRE(guest.start_client("127.0.0.1", wire.to_guest.local_port(), "Milkavanilla"));
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            host.run(1);
+            wire.pump();
+            guest.tick(guest_game, 0.035f);
+            wire.pump();
+        }
+    };
+    for (int i = 0; i < 200 && !guest.is_connected(); ++i) run(1);
+    REQUIRE(guest.is_connected() && guest.host_verified() && guest.host_code() == host.net.host_code() && host.net.host_code().size() == 19);
+    guest.send_chat("meet at the lodge");
+    host.net.send_chat("bring arrowheads");
+    run(20);
+    REQUIRE(host.net.chat_log().size() == 1 + 1 && guest.chat_log().size() == 1 + 1);   // once each, though all came twice
+    for (const char* text : {"Milkavanilla", "Camp", "CAMA", "gamemode", "meet at the lodge", "bring arrowheads"}) {
+        REQUIRE(wire.seen.find(text) == std::string::npos);
+    }
+
+    // The player's address changes, as when Wi-Fi reconnects. Nobody has to join again.
+    const auto join = host.net.join_id(1);
+    wire.to_host.close();
+    REQUIRE(wire.to_host.bind(0));
+    run(20);
+    guest.send_chat("still here");
+    run(10);
+    REQUIRE(host.net.join_id(1) == join && host.net.chat_log().back().text == "still here");
+    host.net.send_chat("good");
+    run(10);
+    REQUIRE(guest.chat_log().back().text == "good");
+    guest.stop();
+}
+
+// Someone in between who shows each side a key of their own
+void test_someone_in_between() {
+    const auto attack = [](const std::string& password, bool invited) {
+        Host host(password);
+        UdpTransport front;
+        PsyNet to_guest;
+        DirectLink to_host;
+        REQUIRE(front.bind(0) && to_guest.start_direct(front, {}, true));
+        CoopNetworkManager guest;
+        Game guest_game;
+        guest.configure_lobby_options("", password);
+        if (invited) guest.set_host_pin(host.net.host_code());
+        REQUIRE(to_host.open(host.address(), [&] { host.run(1, 0.005f); }));
+        REQUIRE(guest.start_client("127.0.0.1", front.local_port(), "Lili"));
+        Endpoint victim;
+        for (int i = 0; i < 150 && guest.role() != NetworkRole::Disconnected && !guest.is_connected(); ++i) {
+            guest.tick(guest_game, 0.035f);
+            host.run(1);
+            ReceivedDatagram d;
+            while (front.poll_receive(d)) to_guest.input(d.payload, d.from);
+            to_guest.tick();
+            while (to_guest.poll(d)) {
+                victim = d.from;
+                to_host.send(d.payload);
+            }
+            while (to_host.poll(d)) to_guest.send(victim, d.payload);
+        }
+        // Both see the attacker's code in place of the host's
+        REQUIRE(guest.is_connected() ? guest.host_code() != host.net.host_code() : host.guests() == 0);
+        const bool in = guest.is_connected();
+        const std::string why = guest.last_disconnect_reason();
+        guest.stop();
+        return in ? std::string("in") : why;
+    };
+    REQUIRE(attack("", false) == "in");   // only the codes on the two screens show it
+    REQUIRE(attack("", true).find("match the invite") != std::string::npos);
+    REQUIRE(attack("secret", false).find("Incorrect") == 0);
+}
+
+// Before the link is open, the host keeps nothing and sends no more than it got
+void test_direct_link_requests() {
+    Host host;
+    UdpTransport socket, other;
+    REQUIRE(socket.bind(0) && other.bind(0));
+    std::size_t got = 0, sent = 0;
+    std::vector<std::uint8_t> answer;
+    const auto packet = [](char type, char id, const std::vector<std::uint8_t>& data) {
+        std::vector<std::uint8_t> p{'P', 'S', 'Y', '2', static_cast<std::uint8_t>(type), 0};
+        p.insert(p.end(), 16, static_cast<std::uint8_t>(id));
+        p.insert(p.end(), data.begin(), data.end());
+        return p;
+    };
+    const auto say = [&](UdpTransport& from, const std::vector<std::uint8_t>& bytes) {
+        answer.clear();
+        sent += bytes.size();
+        from.send_to(host.address(), bytes);
+        for (int i = 0; i < 5; ++i) {
+            host.run(1, 0.001f);
+            ReceivedDatagram d;
+            while (from.poll_receive(d)) {
+                got += d.payload.size();
+                answer = d.payload;
+            }
+        }
+        return answer.size() > 4 ? static_cast<char>(answer[4]) : ' ';
+    };
+    REQUIRE(say(socket, packet('Q', 1, {})) == ' ');   // too short to be answered
+    REQUIRE(say(socket, packet('Q', 1, std::vector<std::uint8_t>(48))) == 'K' && answer.size() == 70);
+    const std::vector<std::uint8_t> cookie(answer.end() - 16, answer.end());
+    std::vector<std::uint8_t> reply = cookie;
+    reply.resize(64, 7);
+    REQUIRE(say(other, packet('R', 1, reply)) == 'K');    // the cookie is for one address
+    REQUIRE(say(socket, packet('R', 2, reply)) == 'K');   // and one link
+    REQUIRE(say(socket, packet('R', 1, reply)) == ' ');   // right, but there's no key exchange in it
+    for (char type : {'K', 'D', 'P', 'X'}) REQUIRE(say(socket, packet(type, 1, std::vector<std::uint8_t>(80))) == ' ');
+    REQUIRE(got <= sent && host.guests() == 0);
+
+    // Once a link is open, only the whole request gets the answer again
+    REQUIRE(say(socket, packet('Q', 3, std::vector<std::uint8_t>(48))) == 'K');
+    std::vector<std::uint8_t> whole(answer.end() - 16, answer.end());
+    std::uint8_t exchange[hydro_kx_N_PACKET1BYTES];
+    hydro_kx_session_keypair keys;
+    REQUIRE(hydro_kx_n_1(&keys, exchange, nullptr, answer.data() + 22) == 0);
+    whole.insert(whole.end(), exchange, exchange + sizeof exchange);
+    REQUIRE(say(socket, packet('R', 3, whole)) == 'D');
+    REQUIRE(say(socket, packet('R', 3, {})) == ' ' && say(socket, packet('R', 3, std::vector<std::uint8_t>(63))) == ' ');
+    REQUIRE(say(socket, packet('R', 3, whole)) == 'D');
+    REQUIRE(got <= sent && host.guests() == 0);
+
+    // People who start and never finish don't keep a friend out
+    std::vector<DirectLink> idle(36);
+    for (auto& link : idle) REQUIRE(link.open(host.address(), [&] { host.run(1, 0.001f); }));
+    Joiner late;
+    late.join(host, "Lili");
+    REQUIRE(late.slot == 1);
+}
+
+// Versions up to 2.1.5 ask without encryption. They're told to update and get nothing else.
+void test_older_version() {
+    Host host;
+    UdpTransport old;
+    REQUIRE(old.bind(0));
+    const auto ask = [&](std::uint16_t version) {
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::HandshakeHello, 0, 0});
+        w.write_string("Lili");
+        w.write_string("CAMA");
+        w.write_u16(0);
+        w.write_string("");
+        w.write_u32(77);
+        w.write_u8(kNetFeatureChannel);
+        if (version > 1) w.write_u16(version);
+        w.finalize_header();
+        old.send_to(host.address(), w.bytes());
+        std::string text;
+        for (int i = 0; i < 20; ++i) {
+            host.run(1);
+            ReceivedDatagram d;
+            while (old.poll_receive(d)) {
+                PacketReader r(d.payload.data(), d.payload.size());
+                REQUIRE(r.read_header().type == PacketType::HandshakeReject);
+                text = r.read_string();
+                REQUIRE(r.read_u32() == 77);
+            }
+        }
+        REQUIRE(host.guests() == 0);
+        return text;
+    };
+    REQUIRE(ask(1).find("needs a newer version") != std::string::npos);
+    REQUIRE(ask(kProtocolVersion - 1).find("needs a newer version") != std::string::npos);
+    REQUIRE(ask(kProtocolVersion).empty());   // nothing on this version joins without encryption
+}
+
+// Nobody's chat can look like our own "[multiplayer]" lines, also when the next name is taken
+void test_our_own_name() {
+    Host host;
+    Joiner a, b, c;
+    a.join(host, "multiplayer (2)");
+    b.join(host, "multiplayer");
+    c.join(host, "multiplayer");
+    const auto& players = host.net.session().network_players();
+    REQUIRE(a.slot > 0 && b.slot > 0 && c.slot > 0);
+    REQUIRE(players[a.slot].display_name == "multiplayer (2)" && players[b.slot].display_name == "multiplayer (2) (2)" &&
+            players[c.slot].display_name == "multiplayer (2) (3)");
+}
 
 // A guest's computer is busy for longer than the host waits, for example while it loads a level
 void test_told_when_dropped() {
@@ -455,11 +683,11 @@ void test_told_when_dropped() {
     const auto answers = [&](Joiner& who) {
         int n = 0;
         ReceivedDatagram d;
-        while (who.socket.poll_receive(d)) {}
+        while (who.link.poll(d)) {}
         for (int i = 0; i < 40; ++i) {   // 1.4 seconds
-            who.socket.send_to(host.address(), w.bytes());
+            who.send(host, w.bytes());
             host.run(1);
-            while (who.socket.poll_receive(d)) n += d.payload[3] == static_cast<std::uint8_t>(PacketType::Dropped) ? 1 : 0;
+            while (who.link.poll(d)) n += d.payload[3] == static_cast<std::uint8_t>(PacketType::Dropped) ? 1 : 0;
         }
         return n;
     };
@@ -475,7 +703,14 @@ void test_told_when_dropped() {
     REQUIRE(answers(dropped) == 0);
 }
 
+} // namespace
+
 int main() {
+    test_encrypted();
+    test_someone_in_between();
+    test_direct_link_requests();
+    test_older_version();
+    test_our_own_name();
     test_told_when_dropped();
     test_challenge();
     test_wrong_passwords();

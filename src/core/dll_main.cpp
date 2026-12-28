@@ -98,8 +98,8 @@ void init_win_log_files(const std::string& role) {
 }
 
 void write_win_log(const std::string& msg) {
-    OutputDebugStringA((msg + "\n").c_str());
     const std::string clean = log_names().clean(msg);
+    OutputDebugStringA((clean + "\n").c_str());
     {
         std::ofstream out(resolve_win_path(("brain-tumbler-" + g_win_log_role + ".log").c_str()), std::ios::app);
         if (out.is_open()) {
@@ -347,6 +347,7 @@ HRESULT WINAPI hooked_d3d9_present(
         write_win_log("[multiplayer] IDirect3DDevice9::Present active on main thread tid=" +
                       std::to_string(cur_tid) + " (main-thread Lua ticking enabled)");
     }
+    g_win_hud.count_frame();
     const HRESULT hr = g_real_d3d9_present
         ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
         : S_OK;

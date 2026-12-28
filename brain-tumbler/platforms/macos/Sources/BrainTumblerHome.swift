@@ -9,6 +9,12 @@ struct HomeGameState: Equatable {
     let status: String
 }
 
+/// What the player can do next, on the front page's status bar
+struct HomeAction {
+    let title: String
+    let perform: () -> Void
+}
+
 /// Finds the running game: the original Mac version, also when multiplayer started it, or the Recomp build
 enum GameProcess {
     private static func pids() -> [pid_t] {
@@ -204,6 +210,12 @@ struct BrainTumblerHomeView: View {
     let statusReady: Bool
     let statusTitle: String
     let statusSubtitle: String
+    /// How much of a Recomp build is done, while there's one
+    let buildProgress: Double?
+    let canCancelBuild: Bool
+    let onCancelBuild: () -> Void
+    let statusAction: HomeAction?
+    let multiSubtitle: String
     let canPlaySingle: Bool
     let canPlayMulti: Bool
     let game: HomeGameState?
@@ -332,7 +344,7 @@ struct BrainTumblerHomeView: View {
 
                     HeroLaunchCard(
                         title: "Multiplayer",
-                        subtitle: "Host or join an online co-op or party game with friends",
+                        subtitle: multiSubtitle,
                         badge: multiBadge,
                         topColor: Self.cyanTop,
                         bottomColor: Self.cyanBottom,
@@ -348,26 +360,49 @@ struct BrainTumblerHomeView: View {
                 .padding(.horizontal, 34)
 
                 HStack(spacing: 16) {
-                    Circle()
-                        .fill(statusReady ? Color.green : Color.orange)
-                        .frame(width: 10, height: 10)
+                    if buildProgress != nil {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Circle()
+                            .fill(statusReady ? Color.green : Color.orange)
+                            .frame(width: 10, height: 10)
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(game?.status ?? statusTitle)
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(.primary)
+                        if let buildProgress {
+                            ProgressView(value: buildProgress)
+                                .progressViewStyle(.linear)
+                                .accessibilityLabel("Building Recomp")
+                        }
                         Text(statusSubtitle)
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)
+                    if buildProgress != nil {
+                        Button("Cancel", action: onCancelBuild)
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .disabled(!canCancelBuild)
+                            .accessibilityIdentifier("Cancel Build")
+                    } else if let statusAction {
+                        Button(statusAction.title, action: statusAction.perform)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .accessibilityIdentifier(statusAction.title)
+                    }
                     Button(action: onChooseGame) {
                         Label("Choose Game", systemImage: "folder.badge.gearshape")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .accessibilityIdentifier("Choose Game")
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 15)
