@@ -482,7 +482,7 @@ static const char PSY_MUSEUM_LUA[] =
     "SetPhysicsFlag(prop, PHYSICS_COLLIDEE, 0)\n"
     "prop:setPosition(spot.x, spot.y, spot.z)\n"
     "prop:setOrientation(0, 0, 45)\n"
-    "SetScale(prop, 1.5, 1.5, 1.5)\n"
+    "if SetScale then SetScale(prop, 1.5, 1.5, 1.5) end\n"
     "end\n"
     "end\n"
     "end\n"
