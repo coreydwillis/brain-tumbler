@@ -585,6 +585,12 @@ end
 
 function PsyBrainTick(menu)
   if menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or not Global.player then return end
+  if menu.PsyClosingJoin and not menu.PsyNear then
+    menu.PsyClosingJoin = nil
+    if menu.currentDoor == 6 and menu.PsyPrevious and menu.PsyPrevious ~= 6 then
+      menu.currentDoor = menu.PsyPrevious
+    end
+  end
   local x, y, z = Global.player:getPosition()
   local near
   for i, spot in menu.PsyEntries do
@@ -594,13 +600,18 @@ function PsyBrainTick(menu)
   if menu.PsyNear then
     PsyMuseumDoorText(nil)
     if menu.currentDoor == 6 then
-      if menu.PsyNear.key == "join" then menu:setState("CloseCrackedDoor")
-      else menu.currentDoor = menu.PsyPrevious end
+      if menu.PsyNear.key == "join" then
+        menu:setState("CloseCrackedDoor")
+        if not near then menu.PsyClosingJoin = 1 end
+      else
+        menu.currentDoor = menu.PsyPrevious
+      end
     end
   end
   menu.PsyNear = near
   if near then
-    menu.PsyPrevious = menu.currentDoor
+    if menu.currentDoor ~= 6 then menu.PsyPrevious = menu.currentDoor end
+    menu.PsyClosingJoin = nil
     menu.currentDoor = 6
     local text = Global.StringTable.Global
     if not PsyMuseumOldText then PsyMuseumOldText = text.GLZZ004TO end

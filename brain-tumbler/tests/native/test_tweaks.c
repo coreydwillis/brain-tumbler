@@ -666,7 +666,13 @@ int main(void) {
              " expect(Global.StringTable.Global.GLZZ001TO=='new' and Global.StringTable.Global.GLZZ002TO=='continue' and Global.StringTable.Global.GLZZ003TO=='load', 'original door labels untouched')\n"
              " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
              " else expect(BrainTumblerMultiplayer==spot.key, 'requested panel') BrainTumblerMultiplayer=nil end\n"
-             " px=0 PsyBrainTick(m) expect(Global.StringTable.Global.GLZZ004TO=='options', 'options label restored') end\n");
+             " px=0 PsyBrainTick(m) expect(Global.StringTable.Global.GLZZ004TO=='options', 'options label restored') end\n"
+             "PsyBrainTick(m) m.currentDoor=2\n"
+             "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
+             "px,py,pz=m.PsyEntries[2].x,m.PsyEntries[2].y,m.PsyEntries[2].z PsyBrainTick(m)\n"
+             "px=0 PsyBrainTick(m) expect(m.currentDoor==2, 'join to profile restores real door')\n"
+             "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
+             "px=0 PsyBrainTick(m) PsyBrainTick(m) expect(m.currentDoor==2, 'leaving join restores real door')\n");
     unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
     g_psy_saves_blocked = 0;

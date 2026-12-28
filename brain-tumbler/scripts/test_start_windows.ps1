@@ -71,11 +71,14 @@ function Assert([bool]$ok, [string]$what, $lines) {
 $graphics = "library $game\d3d9.dll"
 $mod = "library $game\dinput8.dll"
 
-$lines = Start-Game "Single Player"
-Assert ($lines -contains $graphics) "Single Player loads the graphics library" $lines
-Assert ($lines -notcontains $mod) "Single Player leaves multiplayer out" $lines
-Assert ($lines -contains "save written") "Single Player can save" $lines
-Assert ([bool]($lines -like "setting PSY_TWEAKS=*fix*")) "Single Player has the bug fixes on" $lines
+$lines = Start-Game "Launch"
+Assert ($lines -contains $graphics) "Launch loads the graphics library" $lines
+Assert ($lines -contains $mod) "Launch loads the mod" $lines
+Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Launch starts on the shared brain" $lines
+Assert ($lines -contains "save written") "Launch can save" $lines
+Assert ([bool]($lines -like "setting PSY_TWEAKS=shared_brain,*fix*")) "Launch enables the shared brain and bug fixes" $lines
+Assert ([bool](Select-String -Path (Join-Path $game "brain-tumbler.ini") -SimpleMatch "fix_known_bugs = true")) "Launch writes multiplayer settings" $lines
+Assert (-not ($lines -like "setting BRAIN_TUMBLER_HOST_FILE=?*")) "Launch opens the menu without hosting" $lines
 
 # A leftover level, with empty files in place of converted ones
 $packs = Join-Path $game "WorkResource\PCLevelPackFiles"
@@ -92,26 +95,18 @@ $lines = Start-Game "Settings", "Cut Content", "Visit"
 Assert ([bool]($lines -like "setting PSY_TWEAKS=cut_level_museum_doors,*")) "Visit starts the museum" $lines
 Assert ($lines -contains "save kept out") "The museum can't save" $lines
 
-$lines = Start-Game "Multiplayer"
-Assert ($lines -contains $mod) "Multiplayer loads the mod" $lines
-Assert ($lines -contains $graphics) "Multiplayer loads the graphics library" $lines
-Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=1") "Multiplayer turns the mod on" $lines
-Assert (-not ($lines -like "setting PSY_TWEAKS=?*")) "Multiplayer leaves the rules to the host" $lines
-Assert ([bool](Select-String -Path (Join-Path $game "brain-tumbler.ini") -SimpleMatch "fix_known_bugs = true")) "Multiplayer has the bug fixes on" $lines
-
-Assert (-not ($lines -like "setting BRAIN_TUMBLER_HOST_FILE=?*")) "Multiplayer opens the menu without hosting" $lines
-
 $lines = Start-Game "Host a Game", "Start Hosting"
 $setup = Join-Path $env:APPDATA "BrainTumblerMultiplayer\hosting.json"
 Assert ($lines -contains $mod) "Start Hosting loads the mod" $lines
+Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=1") "Start Hosting turns multiplayer on" $lines
+Assert (-not ($lines -like "setting PSY_TWEAKS=?*")) "Start Hosting leaves the rules to the host" $lines
 Assert ($lines -contains "setting BRAIN_TUMBLER_HOST_FILE=$setup") "Start Hosting gives the game its setup" $lines
 Assert ((Get-Content $setup -Raw | ConvertFrom-Json).format -eq "brain-tumbler-hosting") "The hosting setup is saved" $lines
 Assert (-not (Select-String -Path $setup -SimpleMatch '"password"')) "The hosting setup has no password" $lines
 
-$lines = Start-Game "Single Player"
-# GitHub sets BRAIN_TUMBLER_VERSION for the build itself
-Assert (-not ($lines -like "setting BRAIN_TUMBLER_*" -notlike "*BRAIN_TUMBLER_VERSION=*")) "Single Player works after Multiplayer, with the mod off" $lines
-Assert (-not ($lines -like "*cut_level*") -and -not (Select-String -Path (Join-Path $game "psygraphics.ini") -SimpleMatch "cut_level")) "Single Player goes back to the story" $lines
+$lines = Start-Game "Launch"
+Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Launch goes back to the shared brain after hosting" $lines
+Assert (-not ($lines -like "*cut_level*") -and -not (Select-String -Path (Join-Path $game "psygraphics.ini") -SimpleMatch "cut_level")) "Launch goes back to the story" $lines
 
 # A dedicated server starts from the command line
 $profiles = Join-Path $game "Profiles"
