@@ -595,6 +595,14 @@ void test_host_going_ahead() {
     host.game.level = "CAJA", host.game.next_level.clear();
     run({&host, &guest}, 60);
     REQUIRE(host.net.session().network_players()[0].level_code == "CAJA_NIGHT" && guest.game.log.empty());
+
+    // The game's own script goes from a night level to the same one by day, and the guest follows
+    host.game.next_level = "CAJA";
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAJA_NIGHT" && guest.game.level == "CAJA_NIGHT");
+    host.game.next_level.clear();
+    run({&host, &guest}, 100);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAJA" && guest.game.level == "CAJA");
 }
 
 void test_independent_travel() {

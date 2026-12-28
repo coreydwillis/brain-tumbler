@@ -2135,6 +2135,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 if (loading_level_ == level + "_NIGHT") {
                     active_night_level_ = loading_level_;
                     active_night_base_ = level;
+                } else if (loading_level_ == level && active_night_base_ == level) {
+                    active_night_level_.clear();   // from the night level to the same one by day
+                    active_night_base_.clear();
                 }
                 loading_level_.clear();
             }
