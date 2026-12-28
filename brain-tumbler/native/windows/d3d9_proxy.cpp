@@ -53,6 +53,7 @@ static int   g_shadow_res = 1;
 static int   g_alpha_to_cov = 0;
 static int   g_trilinear = 0;
 static int   g_no_bloom = 0;
+static int   g_no_bloom_patched = 0;
 static int   g_no_motion_blur = 0;
 static int   g_cam_no_auto_level = 0;
 static int   g_cam_no_auto_level_patched = 0;
@@ -552,6 +553,35 @@ static void resolve_engine_once() {
         }
     }
 
+    /* 6. Leave out GameApp::renderGlareToScreen, which adds the glow to the picture (PSY_GFX_NO_BLOOM) */
+    if (g_no_bloom) {
+        static const int pat[] = {
+            0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x89, 0x4D, 0xF8,           /* its start; [ebp-8] = this */
+            0x68, -1, -1, -1, -1, 0x68, -1, -1, -1, -1, 0x8D, 0x4D, 0xFF, 0xE8, -1, -1, -1, -1, /* a timer */
+            0x8B, 0x45, 0xF8, 0x0F, 0xB6, 0x48, 0x7A, 0x85, 0xC9, 0x74, 0x1F, /* if (this->...7a) */
+            0x51, 0xD9, 0xE8, 0xD9, 0x1C, 0x24, 0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x01, /* ClearRenderTarget(1, 0, 0, 1.0f) */
+        };
+        static const uint8_t leave[] = {0xC2, 0x08, 0x00}; /* ret 8 */
+        const size_t n = sizeof(pat) / sizeof(pat[0]);
+        uint8_t *found = nullptr;
+        int matches = 0;
+        for (size_t i = 0; i + n <= text_size && matches < 2; i++) {
+            size_t k = 0;
+            while (k < n && (pat[k] < 0 || text_base[i + k] == (uint8_t)pat[k])) k++;
+            if (k == n) {
+                found = (uint8_t *)(text_base + i);
+                matches++;
+            }
+        }
+        DWORD old_prot = 0;
+        if (matches == 1 && VirtualProtect(found, sizeof(leave), PAGE_EXECUTE_READWRITE, &old_prot)) {
+            memcpy(found, leave, sizeof(leave));
+            FlushInstructionCache(GetCurrentProcess(), found, sizeof(leave));
+            VirtualProtect(found, sizeof(leave), old_prot, &old_prot);
+            g_no_bloom_patched = 1;
+        }
+    }
+
     g_engine_resolved = (g_game_app_ptr != nullptr && g_off_scene_mgr != 0);
 }
 
@@ -697,10 +727,7 @@ static void apply_engine_enhancements() {
             }
         }
 
-        /* Optional Bloom / Motion Blur toggles */
-        if (g_no_bloom) {
-            *((int *)((char *)scene + 0xd0)) = 0;
-        }
+        /* Optional Motion Blur toggle */
         if (g_no_motion_blur) {
             *((uint8_t *)((char *)scene + 0xec)) = 0;
         }
@@ -710,10 +737,10 @@ static void apply_engine_enhancements() {
             char msg[512];
             _snprintf_s(
                 msg, sizeof(msg), _TRUNCATE,
-                "[psygraphics-win] engine active: gGameApp=%p sceneMgr=0x%x freezeMgr=0x%x cam=%p farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f) camPatch=%d lua=%d\n",
+                "[psygraphics-win] engine active: gGameApp=%p sceneMgr=0x%x freezeMgr=0x%x cam=%p farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f) camPatch=%d bloomPatch=%d lua=%d\n",
                 (void *)g_game_app_ptr, (unsigned)g_off_scene_mgr, (unsigned)g_off_freeze_mgr,
                 cam, g_last_applied_farz, g_last_cull_max, g_last_cull_min,
-                g_last_thaw_sq, g_last_freeze_sq, g_cam_no_auto_level_patched,
+                g_last_thaw_sq, g_last_freeze_sq, g_cam_no_auto_level_patched, g_no_bloom_patched,
                 g_lua.dostring ? 1 : 0
             );
             write_diag_log(msg, false);
