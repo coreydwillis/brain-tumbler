@@ -7,6 +7,7 @@
 
 #include "core/config.h"
 #include "core/menu_settings.h"
+#include "core/multiplayer_switch.h"
 #include "core/session_start.h"
 #include "core/version.h"
 #include "mods/character_registry.h"
@@ -2572,7 +2573,7 @@ private:
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
 
-    bool shared_brain_mode_ = false;
+    bool shared_brain_mode_ = starts_asleep();
     bool shared_entry_ = false;
     bool enabled_ = false;
     std::string settings_file_;

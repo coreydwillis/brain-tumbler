@@ -319,12 +319,19 @@ void test_invite_with_password() {
 }
 
 // The single-player menu reloaded and handed us a panel, not a request to start a session.
-// Reopening Join, Profile or Host later in the same process still works and never rewrites the original doors.
+// Starting asleep keeps the original doors untouched from the very first tick, and reopening
+// Join, Profile or Host later in the same process still works.
 void test_shared_entries() {
+    set_multiplayer_variable(false);
     Player p(base_config(27950), 0);
+    set_multiplayer_variable(true);
     p.game.run("Global.StringTable.Global.GLZZ001TO = 'New Game'");
     p.game.run("Global.StringTable.Global.GLZZ002TO = 'Continue'");
     p.game.run("Global.StringTable.Global.GLZZ003TO = 'Load Game'");
+    p.frames(5);
+    PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ001TO") == "New Game");
+    PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ002TO") == "Continue");
+    PSY_CHECK(p.game.get("Global.StringTable.Global.GLZZ003TO") == "Load Game");
     for (int door = 1; door <= 3; ++door) {
         p.game.run("BrainTumblerMultiplayer = nil");
         p.game.run("BrainTumblerEntry = " + std::to_string(door));
