@@ -294,6 +294,11 @@ void test_invite_with_password() {
     PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#" + fp + ".!!", "", 0));
     PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#" + fp + ".", "", 0));
     PSY_CHECK(!parse_join_target("CAMP-482@psynet.example.com#ABC" + pw, "", 0));
+    // A host's code after an address or a direct invite
+    for (const char* address : {"192.168.1.5:27777#", "PSY-C0A8-0105-6C81#"}) {
+        const auto t = parse_join_target(address + fp, "", 0);
+        PSY_CHECK(t && t->host == "192.168.1.5" && t->port == 27777 && t->room_code.empty() && t->fingerprint == "ABCDEFGHJKMNPQRS");
+    }
 
     // The invite's password is used to join, and the player isn't asked
     Player p(base_config(27971));

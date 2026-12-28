@@ -168,7 +168,7 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
         return true;
     }
     if (cfg.mode == "client") {
-        s.net.set_relay_host_pin(cfg.host_fingerprint);
+        s.net.set_host_pin(cfg.host_fingerprint);
         const bool relay = uses_relay(cfg);
         const bool started = relay
             ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)

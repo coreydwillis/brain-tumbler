@@ -18,6 +18,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -75,9 +76,9 @@ public:
     void configure_relay(const std::string& relay_host,
                          std::uint16_t relay_port,
                          const std::string& room_code);
-    // The host key fingerprint from an invite (CODE@relay#FINGERPRINT). With it, a client joins
-    // only the host the invite came from.
-    void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
+    // The host key fingerprint from an invite (CODE@relay#FINGERPRINT or ip:port#FINGERPRINT). With it,
+    // a client joins only the host the invite came from.
+    void set_host_pin(const std::string& pin) { host_pin_ = pin; }
     // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online,
     // and until the relay confirms the room is this host's.
     // It never has the password in it, so it's safe to show, log or write to a file.
@@ -99,9 +100,11 @@ public:
     }
     // The host's key fingerprint: a host's own, or the one a client accepted. Empty until known.
     std::string host_fingerprint() const { return psynet_.fingerprint(); }
+    // The same, in the groups that players see and compare
+    std::string host_code() const { return PsyNet::readable(psynet_.fingerprint()); }
     // Host: how often this player has been knocked down, so a quick revive can't hide one.
     std::uint32_t down_count(std::uint8_t slot) const { return slot < kMaxPlayers ? down_count_[slot] : 0; }
-    bool relay_host_verified() const { return psynet_.host_verified(); }
+    bool host_verified() const { return psynet_.host_verified(); }
     // Dedicated server: the host is the authority but not a player. It never sends its own
     // position and reports no level, so no client draws it and nobody treats it as an area host.
     void set_dedicated_server(bool enabled) { dedicated_server_ = enabled; }
@@ -475,7 +478,6 @@ private:
     void tick_relay_room(EngineAdapter& adapter, float dt_seconds);
     void tick_lan_beacon(float dt_seconds);
     bool waiting_for_code() const;
-    void send_relay_join();
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
     // Straight onto the network, for the handshake and goodbyes
     // Both return true when the packet went through the relay.
@@ -595,7 +597,9 @@ private:
     bool following_host_ = false;     // the host left, and this player is joining the next one
     float takeover_wait_sec_ = 0.0f;  // how long this new host has waited for the room code
     Endpoint lost_host_{};            // whose place this player took on a LAN, while it may still be there
-    bool lost_host_answered_ = false;
+    std::string lost_host_key_;
+    std::unique_ptr<PsyNet> lost_host_link_;   // asks it for proof that it's the same one
+    void forget_lost_host();
     float lost_host_accum_ = 0.0f;
     static constexpr float kLostHostSec = 300.0f;   // as long as the last host keeps this player's place
     float took_over_for_sec_ = 0.0f;
@@ -652,11 +656,12 @@ private:
     bool relay_answered_ = false;       // the PsyNet server has said anything about this room
     float relay_unanswered_sec_ = 0.0f; // since hosting started. Negative once the player has been told
     std::array<std::uint32_t, kMaxPlayers> down_count_{};
-    bool relay_peer_resolved_ = false;
+    bool host_link_ready_ = false;      // client: the encrypted link to the host is open
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
     std::string relay_host_name_;
-    std::string relay_host_pin_;
+    std::string host_pin_;   // from the invite
+    std::string link_pin_;   // the host this session holds to. It changes with the host.
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;
@@ -675,7 +680,13 @@ private:
     std::string local_name_;
     std::string last_local_level_;
 
-    Endpoint host_endpoint_{};
+    Endpoint host_endpoint_{};   // the encrypted link to the host (PsyNet), and the same for each peer below
+    Endpoint host_address_{};    // direct games: where the host was when this link was started
+    Endpoint host_address() const;
+    bool open_host_link();
+    void receive_direct(const ReceivedDatagram& dgram);
+    void refuse_older_version(const ReceivedDatagram& dgram);
+    std::string join_proof(const std::string& kind, const std::string& challenge, const std::string& secret) const;
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
     std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
     std::array<std::string, kMaxPlayers> peer_requested_names_{}; // before a "(2)" was added; bans check this
