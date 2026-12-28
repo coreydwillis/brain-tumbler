@@ -168,9 +168,9 @@ constexpr const char* kFirstPersonLua = R"lua(
     end
 
     -- Every frame while it's on. pitch, yaw, roll and fov are the camera's. f, r and u are its forward, right and
-    -- up, o is level with the ground, and g is up from the ground. h turns the duster.
+    -- up, o is level with the ground, and g is up from the ground.
     -- dust is 1 while the button is held, and reach is how far away the web in the crosshair is, or 0.
-    function __psycoop_fp_frame(pitch, yaw, roll, fov, fx, fy, fz, rx, ry, rz, ux, uy, uz, ox, oy, oz, gx, gy, gz, hx, hy, hz, dust, reach, fill)
+    function __psycoop_fp_frame(pitch, yaw, roll, fov, fx, fy, fz, rx, ry, rz, ux, uy, uz, ox, oy, oz, gx, gy, gz, dust, reach, fill)
         if __psycoop_fp_busy() == 1 then
             __psycoop_fp_off()
             return
@@ -228,31 +228,62 @@ constexpr const char* kFirstPersonLua = R"lua(
                 __psycoop_fp_turn(p, gx, gy, gz, mx / far, my / far, mz / far)
             end
         end
-        __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, hx, hy, hz, dust, reach, fill)
+        __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, dust, reach, fill)
     end
 
-    -- The Cobweb Duster in your hand. Its spinners shoot out to the web in the crosshair.
-    function __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, hx, hy, hz, dust, reach, fill)
+    -- The Cobweb Duster in your hand, low and to the right, with its spinners in front of the nozzle. The
+    -- model's nozzle is along its +z and its handle along +y; the spinners turn around their +z.
+    -- Its spinners shoot out to the web in the crosshair, and only turn while you dust.
+    __psycoop_fp_spin = 0
+    __psycoop_fp_spin_at = 0
+    function __psycoop_fp_duster(ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, dust, reach, fill)
         local body = __psycoop_fp_prop("Duster", "GlobalModels/Objects/HeldObjects/Duster.plb", nil)
-        local tip = __psycoop_fp_prop("Tip", "GlobalModels/Objects/HeldObjects/Duster_Spinners.plb", "anims/objects/duster/Duster_spinner_SpinCycle.jan")
+        local tip = __psycoop_fp_prop("Tip", "GlobalModels/Objects/HeldObjects/Duster_Spinners.plb", nil)
         if not body or not tip then return end
-        local ahead, side, low = 52, 26, 34
+        local ahead, side, low = 58, 15, 9
         local bx, by, bz = ex + fx * ahead + rx * side - ux * low, ey + fy * ahead + ry * side - uy * low, ez + fz * ahead + rz * side - uz * low
+        -- Turned a little in toward the crosshair, so more than its back end shows. (ax, ay, az) is along the
+        -- barrel and (vx, vy, vz) is the handle's way, at right angles to it.
+        local ax, ay, az = ex + fx * 86 - bx, ey + fy * 86 - by, ez + fz * 86 - bz
+        local far = sqrt(ax * ax + ay * ay + az * az)
+        ax, ay, az = ax / far, ay / far, az / far
+        local lean = ux * ax + uy * ay + uz * az
+        local vx, vy, vz = ux - ax * lean, uy - ay * lean, uz - az * lean
+        far = sqrt(vx * vx + vy * vy + vz * vz)
+        vx, vy, vz = vx / far, vy / far, vz / far
+        if SetScale then SetScale(body, 0.24, 0.24, 0.24) end
         SetPosition(body, bx, by, bz)
-        SetOrientation(body, hx, hy, hz)
+        __psycoop_fp_turn(body, vx, vy, vz, ax, ay, az)
         __psycoop_set_ent_visible(body, 1)
-        local tx, ty, tz = bx + fx * 23.5 + ux * 16, by + fy * 23.5 + uy * 16, bz + fz * 23.5 + uz * 16
+
+        -- On the barrel's line, past the nozzle
+        local on, down = 15, 7.9
+        local tx, ty, tz = bx + ax * on - vx * down, by + ay * on - vy * down, bz + az * on - vz * down
+        local size = 0.16
         if dust == 1 then
             if reach > 0 then
-                local out = 60 + (reach - 60) * (0.35 + 0.65 * fill)
-                tx, ty, tz = ex + fx * out, ey + fy * out, ez + fz * out
+                local to = 0.35 + 0.65 * fill
+                local wx, wy, wz = ex + fx * reach, ey + fy * reach, ez + fz * reach
+                tx, ty, tz = tx + (wx - tx) * to, ty + (wy - ty) * to, tz + (wz - tz) * to
+                size = 0.16 + 0.24 * fill
             else
-                -- Nothing to dust: it only pokes out, so it stays off the crosshair
-                tx, ty, tz = tx + fx * 25, ty + fy * 25, tz + fz * 25
+                -- Nothing to dust: they only poke out, so they stay off the crosshair
+                tx, ty, tz = tx + ax * 8, ty + ay * 8, tz + az * 8
             end
         end
+        local now = GetGameTimeSecs()
+        local passed = now - __psycoop_fp_spin_at
+        __psycoop_fp_spin_at = now
+        if dust == 1 and passed > 0 and passed < 0.25 then
+            __psycoop_fp_spin = __psycoop_fp_spin + 300 * passed
+            if __psycoop_fp_spin >= 360 then __psycoop_fp_spin = __psycoop_fp_spin - 360 end
+        end
+        -- (qx, qy, qz) is at right angles to both
+        local qx, qy, qz = ay * vz - az * vy, az * vx - ax * vz, ax * vy - ay * vx
+        local c, n = cos(__psycoop_fp_spin), sin(__psycoop_fp_spin)
+        if SetScale then SetScale(tip, size, size, size) end
         SetPosition(tip, tx, ty, tz)
-        SetOrientation(tip, hx, hy, hz)
+        __psycoop_fp_turn(tip, vx * c + qx * n, vy * c + qy * n, vz * c + qz * n, ax, ay, az)
         __psycoop_set_ent_visible(tip, 1)
     end
 )lua";

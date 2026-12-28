@@ -935,6 +935,7 @@ static void tick_from_macos_loop() {
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::chrono::duration<float>(now - s.last_frame).count();
     if (dt < 0.005f) {
+        frame_first_person(s.net, s.adapter, s.gamemode, s.overlay.locks_controls(), s.brain_menu.first_person());
         return;
     }
     s.last_frame = now;

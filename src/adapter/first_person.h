@@ -220,17 +220,23 @@ inline void tick_first_person(CoopNetworkManager& net, EngineAdapter& adapter, G
 
     // The camera
     const Vec3 r = fp.view.right(), a = fp.view.above(), o = fp.view.ahead(), u = fp.view.up(), cam = fp.view.camera_angles();
-    // The duster's nozzle points down when it's held by the handle, so down is where you look
-    const Vec3 hand = game_angles({-r.x, -r.y, -r.z}, {-f.x, -f.y, -f.z}, a);
     char lua[512];
     std::snprintf(lua, sizeof(lua),
                   "if __psycoop_fp_frame then __psycoop_fp_frame(%.3f,%.3f,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,"
-                  "%.4f,%.4f,%.4f,%.2f,%.2f,%.2f,%d,%.1f,%.2f) __psycoop_webs_tick() end",
+                  "%.4f,%.4f,%.4f,%d,%.1f,%.2f) __psycoop_webs_tick() end",
                   cam.x, cam.y, cam.z, valid_look_fov(options.fov), f.x, f.y, f.z, r.x, r.y, r.z, a.x, a.y, a.z, o.x, o.y, o.z,
-                  u.x, u.y, u.z, hand.x, hand.y, hand.z, dusting ? 1 : 0, reach, std::min(1.0f, fp.held_sec / kDustSec));
+                  u.x, u.y, u.z, dusting ? 1 : 0, reach, std::min(1.0f, fp.held_sec / kDustSec));
     adapter.execute_game_lua(lua);
     fp.on = adapter.read_script_number("__psycoop_fp_on") == 1;
     overlay_mouse().set_looking(fp.on && !in_panel);
+}
+
+// On the drawn frames the mod's own tick skips. The game moves the player on every frame it draws, so a
+// camera that's only set on some of them moves in uneven steps.
+inline void frame_first_person(CoopNetworkManager& net, EngineAdapter& adapter, const GameModeManager& gm, bool in_panel,
+                               const FirstPersonOptions& options) {
+    if (!first_person().on || !net.is_connected()) return;
+    tick_first_person(net, adapter, gm.current_mode(net), gm.round_state(net), in_panel, options);
 }
 
 } // namespace psycoop
