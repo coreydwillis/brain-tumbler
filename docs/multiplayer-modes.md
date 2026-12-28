@@ -7,7 +7,7 @@
 Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)
-**Host a Game > Play Co-op** starts or resumes one shared story. The host leads the group between areas. When the host leaves, the others see where it's going, and follow once it's there and their own scene has ended. Explore the current area together, collect items and unlock PSI powers as you play. Everyone shares story flags, goals, inventory pickups, collectibles and powers, including players who join later.
+**Host a Game > Play Co-op** starts or resumes one shared story. The host leads the group between areas. When the host leaves, the others load the next area at the same time. Someone who's still watching a scene sees where the host is going, and follows after it. Explore the current area together, collect items and unlock PSI powers as you play. Everyone shares story flags, goals, inventory pickups, collectibles and powers, including players who join later.
 
 - **Moving between areas:** Take the normal exits. If a guest is still in another area after a short wait, their game loads the host's area. A guest watching a scene finishes it first. If the group takes different exits, the host's destination wins. Use **Go to a Teammate** to meet up within the area.
 - **Independent travel:** Pick **Free-Roam Hangout** to explore different levels. The advanced Free-Roam Override and dedicated servers also allow independent travel.

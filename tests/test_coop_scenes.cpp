@@ -40,6 +40,11 @@ struct Game final : EngineAdapter {
     std::function<void()> movie;
     bool in_scene = false;
     PlayerState state{};
+    Purse has{{}, true};
+    Purse read_purse() const override { return has; }
+    void set_purse(const std::array<std::int32_t, 4>& count, bool add) override {
+        for (std::size_t i = 0; i < count.size(); ++i) has.count[i] = add ? has.count[i] + count[i] : count[i];
+    }
     int teleports = 0;
     bool cutscenes = true, movie_allowed = false;
     std::vector<std::string> collected;
@@ -512,18 +517,33 @@ void test_host_going_ahead() {
             run({&guest}, 1);
         }
     };
+    const auto saves = [](const char* key, const char* area) { return WorldEvent{WorldEventKind::SavedVar, area, key, "1", true}; };
     guest.game.hud.clear();
-    host.game.next_level = "BBA1";
-    run({&host}, 1);                        // the last frame before the load
-    loading(100);
-    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("once they're there") && guest.game.hud.size() == 1);
-    REQUIRE(guest.game.level == "CAKC");    // the story's order stays the host's
+    guest.game.log.clear();
     guest.game.in_scene = true;
+    host.game.next_level = "BBA1";
+    host.game.events = {saves("bLastMoment", "CA")};
+    host.game.earned.unlocked_powers = kPsiLevitation;
+    host.game.has.count[0] = 12;
+    run({&host}, 1);                        // the last frame before the load
     loading(50);
-    REQUIRE(guest.game.said("after this scene") && guest.game.hud.size() == 2);
+    REQUIRE(guest.game.said("Raz is going to Basic Braining") && guest.game.said("after this scene") && guest.game.hud.size() >= 1);
+    REQUIRE(guest.game.level == "CAKC");
     guest.game.in_scene = false;
+    loading(25);
+    // Loading at the same time, with everything from before
+    REQUIRE((guest.game.log == Log{"save bLastMoment", "load BBA1"}));
+    REQUIRE(guest.net.saved_progression().unlocked_powers == kPsiLevitation && guest.net.saved_progression().arrowheads == 12);
+    // The level's first scene is over here, and the host still has to see it
+    guest.game.events = {saves("bIntroPlayed", "BB")};
+    loading(75);
     host.game.level = "BBA1", host.game.next_level.clear();
+    REQUIRE(host.net.world_event_count() == 1);
+    run({&host}, 1);
+    REQUIRE(host.net.world_event_count() == 1);
     run({&host, &guest}, 60);
+    REQUIRE(host.net.world_event_count() == 2 && guest.net.world_event_count() == 2);
+    REQUIRE((guest.game.log == Log{"save bLastMoment", "load BBA1"}));
     REQUIRE(guest.game.level == "BBA1" && host.net.session().global_sync_table().get("nextLevel") == SyncValue{std::string()});
 
     // A guest who gets there first waits for the host. Before, it was sent back to the level the host was leaving.
@@ -547,10 +567,11 @@ void test_host_going_ahead() {
     run({&host, &guest}, 60);
     REQUIRE(guest.game.level == "CAJA");
 
-    // The game ignored the load, so the host stays, and the guest comes back to it
+    // The game ignored the load, so the host stays, and the guest with it
     host.game.next_level = "MMI1";
-    run({&host, &guest}, 5);
-    guest.game.level = "MMI1";
+    run({&host, &guest}, 60);
+    REQUIRE(guest.game.level == "CAJA");
+    guest.game.level = "MMI1";   // or comes back to it
     run({&host, &guest}, 60);
     REQUIRE(guest.game.level == "MMI1");
     run({&host, &guest}, 60, 0.2f);
@@ -564,6 +585,16 @@ void test_host_going_ahead() {
     host.game.next_level = "BBA1";
     run({&host, &guest}, 60);
     REQUIRE(host.net.session().network_players()[0].level_code == "CAMA_NIGHT" && guest.game.level == "CAMA_NIGHT");
+
+    // From one night level to another. The host is in the night one too, though its game doesn't say so.
+    host.game.next_level = "CAJA_NIGHT";
+    run({&host, &guest}, 5);
+    loading(25);
+    REQUIRE(guest.game.level == "CAJA_NIGHT");
+    guest.game.log.clear();
+    host.game.level = "CAJA", host.game.next_level.clear();
+    run({&host, &guest}, 60);
+    REQUIRE(host.net.session().network_players()[0].level_code == "CAJA_NIGHT" && guest.game.log.empty());
 }
 
 void test_independent_travel() {

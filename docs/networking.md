@@ -31,6 +31,14 @@ How it works:
 
 What doesn't carry over: bans, the lobby lock, the playlist and chaos mutators. A mod's game mode needs its mod on the new host. Without it, the game changes to Free-Roam Hangout and says so in the chat. In Co-op, the story goes on saving in a free slot on the new host's computer (`keep_story_after_takeover`), never over another story. See [Saving a Co-op Story](multiplayer-modes.md#saving-a-co-op-story). When the last host may still be there, that starts after a minute, so a short dropout doesn't use up a slot. A dedicated server, or a game joined over the internet by IP address, still ends when its host does.
 
+## Loading the Next Level Together
+
+In a co-op story the host leads. In its last frame before a load, it shares the next level as `nextLevel`, after everything else from that frame. Messages arrive in order, so a guest who reads it has the whole story, and starts the same load.
+
+- A guest waits for the end of their own scene, and until the host's positions stop. If they go on, the game ignored the load, and everyone stays.
+- A guest who gets there first keeps their own story changes until the host is there. Otherwise the host's game could learn that a level's first scene has played before it plays it.
+- Without `nextLevel`, or when the load failed, a guest follows a second after the host arrives, as before.
+
 ## Coming Back After Dropping Out
 
 The host and each player agree on a random token as the player joins (`PsyNet::make_token`). The token itself is never sent, so nobody on the same network can read it. The game keeps it until it's closed, and proves it has it the next time it joins. For 5 minutes after someone drops out, their token gets them back in when the room is locked, or when a full room still holds their old place. They keep their place, wins and score, even under a new name. A kick or ban ends the token. After a restart, or with a new host, wins go by name.

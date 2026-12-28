@@ -1466,7 +1466,12 @@ void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::stri
         asked_level_sec_ += dt;
         if (!is_safe_level_name(next) || is_intro_or_menu_level(next) || is_same_level(next, current_level) ||
             asked_level_sec_ >= 10.0f) next.clear();
-        if (host_next_level() != next) session_.global_sync_table().set("nextLevel", next);
+        if (host_next_level() != next) {
+            session_.global_sync_table().set("nextLevel", next);
+            // The others leave as soon as they read this. It's sent after everything else from this frame, so
+            // they have the whole story by then. These two would otherwise wait for their next turn.
+            progression_poll_accum_ = purse_send_sec_ = 1.0f;
+        }
         return;
     }
     if (!follows_story_host() || !client_joined_host_level_ || story_waiting() || current_level.empty() ||
@@ -1476,17 +1481,32 @@ void CoopNetworkManager::tick_next_level(EngineAdapter& adapter, const std::stri
     if (there) next = host_level;
     if (!is_safe_level_name(next) || is_same_level(next, current_level)) {
         told_next_level_.clear();
-        told_next_after_scene_ = false;
         return;
     }
     const bool scene = adapter.is_in_cutscene();
-    if (there && !scene) return;       // following in a second, which says so itself
-    if (told_next_level_ == next && (told_next_after_scene_ || !scene)) return;
+    if (!scene) return;                // following in a second, which says so itself
+    if (told_next_level_ == next) return;
     told_next_level_ = next;
-    told_next_after_scene_ = scene;
     const std::string where = WorldRegistry::friendly_name(next);
     adapter.show_hud_message("[multiplayer] " + host_name + (there ? " is in " : " is going to ") + where +
-                             (scene ? ". You'll follow after this scene." : ". You'll follow once they're there."));
+                             ". You'll follow after this scene.");
+}
+
+// Where the host's game is loading, or nothing. The host names the level in its last frame before the load, and
+// sends no more positions until it's there. If they go on, the game ignored the load.
+std::string CoopNetworkManager::host_loading_level() const {
+    const std::string next = host_next_level();
+    if (!is_safe_level_name(next) || is_intro_or_menu_level(next)) return {};
+    const std::string& host_level = session_.network_players()[0].level_code;
+    const bool sees_host = !host_level.empty() && is_same_level(host_level, last_local_level_);   // or gets no positions
+    return sees_host && elapsed_sec_ - host_moved_at_ < 0.4 ? std::string{} : next;
+}
+
+// This player is in the level that the host is still on its way to
+bool CoopNetworkManager::ahead_of_host() const {
+    const std::string next = host_next_level();
+    return role_ == NetworkRole::Client && connected_ && follows_story_host() && !next.empty() &&
+           is_same_level(next, last_local_level_) && !is_same_level(session_.network_players()[0].level_code, last_local_level_);
 }
 
 void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std::string& level_code) {
@@ -1717,7 +1737,8 @@ void CoopNetworkManager::stop() {
     follow_story_level_.clear();
     follow_story_sec_ = 1.0f;
     told_next_level_.clear();
-    told_next_after_scene_ = false;
+    loading_level_.clear();
+    host_moved_at_ = 0.0;
     asked_level_.clear();
     asked_level_sec_ = 0.0f;
     story_was_waiting_ = false;
@@ -1908,6 +1929,22 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.apply_saved_progression(saved_);
         }
     }
+    if (lua_ready) {
+        // The game calls a night level by its day name once it's there, so remember what was asked for
+        const std::string next = adapter.get_next_level_code();
+        if (!next.empty()) {
+            loading_level_ = next;
+        } else if (!loading_level_.empty()) {
+            const std::string level = adapter.get_current_level_code();
+            if (!level.empty()) {
+                if (loading_level_ == level + "_NIGHT") {
+                    active_night_level_ = loading_level_;
+                    active_night_base_ = level;
+                }
+                loading_level_.clear();
+            }
+        }
+    }
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
     if (lua_ready) tick_story_wait(adapter, current_level, dt);
 
@@ -2064,12 +2101,20 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         host_has_gameplay_level && is_safe_level_name(host_lvl) && !current_level.empty() &&
         !is_intro_or_menu_level(current_level) && current_level != host_lvl &&
         !is_same_level(host_next_level(), current_level);   // the host is on its way here, so wait for it
-    if (!away_from_story || !lua_ready || adapter.is_in_cutscene()) {
+    // Loading at the same time as the host saves waiting for two loads in a row
+    std::string follow_to = away_from_story ? host_lvl : std::string{};
+    if (client_joined_host_level_ && follows_story_host() && !world_entry_held_ && story_pending_level_.empty() && !story_waiting() &&
+        story_start() != StoryStart::Starting && session_.network_players()[0].connected && connected_ && story_received() &&
+        !current_level.empty() && !is_intro_or_menu_level(current_level)) {
+        const std::string loading = host_loading_level();
+        if (!loading.empty() && !is_same_level(loading, current_level)) follow_to = loading;
+    }
+    if (follow_to.empty() || !lua_ready || adapter.is_in_cutscene()) {
         follow_story_level_.clear();
         follow_story_sec_ = 1.0f;
-    } else if (follow_story_level_ != host_lvl || current_level != last_local_level_) {
-        follow_story_level_ = host_lvl;
-        follow_story_sec_ = 1.0f;
+    } else if (follow_story_level_ != follow_to || current_level != last_local_level_) {
+        follow_story_level_ = follow_to;
+        follow_story_sec_ = follow_to == host_lvl ? 1.0f : 0.25f;
     } else {
         follow_story_sec_ -= dt;
         if (follow_story_sec_ <= 0.0f) {
@@ -2078,9 +2123,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             pending_arrival_target_ = 0xFF;
             pending_arrival_level_.clear();
             adapter.show_hud_message("[multiplayer] Following " + host_name + " to " +
-                                     WorldRegistry::friendly_name(host_lvl) + "...");
+                                     WorldRegistry::friendly_name(follow_to) + "...");
             stage_story(adapter);
-            warp_and_track_level(adapter, host_lvl);
+            warp_and_track_level(adapter, follow_to);
         }
     }
 
@@ -4831,6 +4876,9 @@ void CoopNetworkManager::queue_world_event(const WorldEvent& ev) {
 // would otherwise arrive later and undo them here.
 void CoopNetworkManager::send_waiting_world_events() {
     if (role_ != NetworkRole::Client || !connected_ || (catching_up_ && catch_up_sec_ < 30.0f)) return;
+    // What a level's script saves as it starts ("the first scene has played") must not reach the host before its own
+    // script has started, or the host would miss the scene
+    if (ahead_of_host()) return;
     while (!sent_world_events_.empty() && elapsed_sec_ - sent_world_events_.front().at > 30.0) sent_world_events_.pop_front();
     while (!unsent_world_events_.empty() && take_sender_budget(own_event_budget_, 40.0f, 10.0f)) {
         send_packet_to_host(world_event_packet(unsent_world_events_.front(), local_global_index_).bytes());
@@ -6249,6 +6297,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[hdr.sender_global_index].character = state.character;
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
                 latest_states_[hdr.sender_global_index] = state;
+                if (hdr.sender_global_index == 0) host_moved_at_ = elapsed_sec_;
                 if (state.health > 0 && state.health <= 3 &&
                     low_hp_alert_cooldown_[hdr.sender_global_index] <= 0.0f &&
                     players[hdr.sender_global_index].level_code == last_local_level_) {
