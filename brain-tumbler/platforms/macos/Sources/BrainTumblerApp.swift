@@ -1863,7 +1863,34 @@ enum Snapshot {
         return URL(fileURLWithPath: args[i + 1], isDirectory: true)
     }
 
-    /// The front page, Choose Your Game and each tab
+    /// The question before an older Recomp starts, at each step
+    private static func recompUpdatePictures() -> [(String, NSView)] {
+        let offer = RecompUpdateOffer.make(for: .story, supportsLibrary: false, hasOriginal: false)
+        let phases: [(String, RecompUpdateView.Phase)] = [
+            ("ask", .ask), ("tools", .needsTools),
+            ("building", .building(.init(fraction: 0.62, stage: "Compiling…"), cancelling: false)),
+            ("failed", .failed("The build stopped with an error (1). The build log says why.")),
+        ]
+        return phases.map { name, phase in
+            let view = RecompUpdateView(
+                phase: phase, offer: offer, onRebuild: {}, onInstallTools: {}, onCancelBuild: {}, onPlay: {}, onClose: {})
+            return ("recompUpdate-\(name)", NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor))))
+        }
+    }
+
+    private static func save(_ view: NSView, _ name: String, in folder: URL) {
+        guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try picture.representation(using: .png, properties: [:])?
+                .write(to: folder.appendingPathComponent("macos-\(name).png"))
+        } catch {
+            exit(1)
+        }
+    }
+
+    /// The front page, Choose Your Game, each tab, and the question about a rebuild
     static func take(into folder: URL, show: (BrainTumblerScreen, LauncherTab?) -> Void) async {
         NSApp.appearance = NSAppearance(named: CommandLine.arguments.contains("--dark") ? .darkAqua : .aqua)
         let pages: [(String, BrainTumblerScreen, LauncherTab?)] =
@@ -1872,16 +1899,17 @@ enum Snapshot {
             show(screen, tab)
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard let content = NSApp.windows.first(where: { $0.isVisible })?.contentView else { exit(1) }
-            let view = content.superview ?? content // with the title bar
-            guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
-            view.cacheDisplay(in: view.bounds, to: picture)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try picture.representation(using: .png, properties: [:])?
-                    .write(to: folder.appendingPathComponent("macos-\(name).png"))
-            } catch {
-                exit(1)
-            }
+            save(content.superview ?? content, name, in: folder) // with the title bar
+        }
+        for (name, view) in recompUpdatePictures() {
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            window.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            save(view, name, in: folder)
+            window.close()
         }
         exit(0)
     }
@@ -1944,6 +1972,10 @@ struct ContentView: View {
     @State private var isFindingWindowsCopy = false
     /// The running build replaces one that can be played meanwhile
     @State private var isUpdatingRecomp = false
+    /// A game that waits for the player's answer about a rebuild, or for the build
+    @State private var recompUpdate: RecompUpdateRequest?
+    /// What the player already chose to start without a rebuild
+    @State private var keepsRecompBuild: Set<RecompPlay> = []
     @State private var isBuildingRecomp = false
     @State private var recompBuildProgress = RecompBuildProgress.idle
     @State private var recompBuildLog = ""
@@ -2001,11 +2033,16 @@ struct ContentView: View {
 
     private var canPlayMultiplayer: Bool { validGame || recompMultiplayerDir != nil }
 
+    private var multiplayerBadge: String {
+        if let onlinePlayers { return OnlinePlayers.label(onlinePlayers) }
+        return engineKind == .recomp && recompMultiplayerDir == nil && validGame ? "Original Mac Version" : "Online & LAN"
+    }
+
     private var multiplayerSubtitle: String {
         guard engineKind == .recomp, !canPlayMultiplayer else {
             return "Host or join an online co-op or party game with friends"
         }
-        return recompReadiness.canLaunch ? "Ready when Recomp is updated" : "Ready when Recomp is built"
+        return recompReadiness.canLaunch ? "Needs a newer Recomp" : "Ready when Recomp is built"
     }
 
     /// The copy of the game that single player starts. Leftover levels go there.
@@ -2033,65 +2070,7 @@ struct ContentView: View {
     // The same frame as on Windows and Linux: a banner with the menu, tabs down the left side, and a
     // bottom bar with the status and Play.
     var body: some View {
-        Group {
-            switch screen {
-            case .home:
-                BrainTumblerHomeView(
-                    version: MacLauncherCore.currentVersion,
-                    singleBadge: engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp
-                        ? "Building \(recompBuildProgress.percent)%" : engineKind.title,
-                    multiBadge: onlinePlayers.map(OnlinePlayers.label)
-                        ?? (engineKind == .recomp && recompMultiplayerDir == nil && validGame ? "Original Mac Version" : "Online & LAN"),
-                    statusReady: canLaunchSelectedEngine,
-                    statusTitle: launchBarTitle,
-                    statusSubtitle: launchBarSubtitle,
-                    buildProgress: engineKind == .recomp && isBuildingRecomp ? recompBuildProgress.fraction : nil,
-                    canCancelBuild: !isCancellingRecomp && recompBuildProgress.fraction > 0,
-                    onCancelBuild: { cancelRecompBuild() },
-                    statusAction: engineKind == .recomp ? homeRecompAction : nil,
-                    multiSubtitle: multiplayerSubtitle,
-                    canPlaySingle: canLaunchSelectedEngine,
-                    canPlayMulti: canPlayMultiplayer,
-                    game: gameState,
-                    update: availableUpdate,
-                    isUpdating: isUpdating,
-                    updateError: updateError,
-                    onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
-                    onSinglePlayer: { launchFromHome(multiplayerMode: false) },
-                    onMultiplayer: { launchFromHome(multiplayerMode: true) },
-                    onHostGame: {
-                        activeTab = .hosting
-                        screen = .settings
-                    },
-                    onOpenSettings: { screen = .settings },
-                    onChooseGame: { screen = .chooseGame }
-                )
-            case .chooseGame:
-                BrainTumblerGameChooserView(
-                    engineKind: engineChoice,
-                    originalGameDir: $gameDir,
-                    originalValid: validGame,
-                    windowsGameDir: $windowsGameDir,
-                    recompReadiness: recompReadiness,
-                    recompStatus: recompStatus,
-                    recompAction: recompAction,
-                    isBuildingRecomp: isBuildingRecomp,
-                    recompBuildProgress: recompBuildProgress,
-                    recompBuildLog: recompBuildLog,
-                    isCancellingRecomp: isCancellingRecomp,
-                    hasRecompBuildCache: hasRecompBuildCache,
-                    hasEarlierRecompWork: hasEarlierRecompWork,
-                    onChooseOriginal: { chooseGameDir() },
-                    onChooseWindowsOrGog: { chooseWindowsGameDir() },
-                    onCancelRecomp: { cancelRecompBuild() },
-                    onClearRecompCache: { clearRecompBuildCache() },
-                    onStartFreshRecomp: { startFreshRecomp(rebuild: $0) },
-                    onBack: { screen = .home }
-                )
-            case .settings:
-                settingsShell
-            }
-        }
+        shownScreen
         .overlay(alignment: .bottom) { toast }
         .onAppear {
             load()
@@ -2199,8 +2178,11 @@ struct ContentView: View {
         }
     }
 
-    private func launchFromHome(multiplayerMode: Bool, host: Bool = false) {
+    private func launchFromHome(multiplayerMode: Bool, host: Bool = false, asked: Bool = false) {
         guard gameState == nil else { return }
+        if askToRebuild(for: multiplayerMode ? .multiplayer : .story, play: {
+            launchFromHome(multiplayerMode: multiplayerMode, host: host, asked: true)
+        }, asked: asked) { return }
         if multiplayerMode {
             guard canPlayMultiplayer else {
                 screen = .chooseGame
@@ -2226,6 +2208,68 @@ struct ContentView: View {
             }
             return play()
         }
+    }
+
+    private var shownScreen: some View {
+        Group {
+            switch screen {
+            case .home:
+                BrainTumblerHomeView(
+                    version: MacLauncherCore.currentVersion,
+                    singleBadge: engineKind == .recomp && isBuildingRecomp && !isUpdatingRecomp
+                        ? "Building \(recompBuildProgress.percent)%" : engineKind.title,
+                    multiBadge: multiplayerBadge,
+                    statusReady: canLaunchSelectedEngine,
+                    statusTitle: launchBarTitle,
+                    statusSubtitle: launchBarSubtitle,
+                    buildProgress: engineKind == .recomp && isBuildingRecomp ? recompBuildProgress.fraction : nil,
+                    canCancelBuild: !isCancellingRecomp && recompBuildProgress.fraction > 0,
+                    onCancelBuild: { cancelRecompBuild() },
+                    statusAction: engineKind == .recomp ? homeRecompAction : nil,
+                    multiSubtitle: multiplayerSubtitle,
+                    canPlaySingle: canLaunchSelectedEngine,
+                    canPlayMulti: canPlayMultiplayer || wantsRecompUpdate,
+                    game: gameState,
+                    update: availableUpdate,
+                    isUpdating: isUpdating,
+                    updateError: updateError,
+                    onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
+                    onSinglePlayer: { launchFromHome(multiplayerMode: false) },
+                    onMultiplayer: { launchFromHome(multiplayerMode: true) },
+                    onHostGame: {
+                        activeTab = .hosting
+                        screen = .settings
+                    },
+                    onOpenSettings: { screen = .settings },
+                    onChooseGame: { screen = .chooseGame }
+                )
+            case .chooseGame:
+                BrainTumblerGameChooserView(
+                    engineKind: engineChoice,
+                    originalGameDir: $gameDir,
+                    originalValid: validGame,
+                    windowsGameDir: $windowsGameDir,
+                    recompReadiness: recompReadiness,
+                    recompStatus: recompStatus,
+                    recompAction: recompAction,
+                    isBuildingRecomp: isBuildingRecomp,
+                    recompBuildProgress: recompBuildProgress,
+                    recompBuildLog: recompBuildLog,
+                    isCancellingRecomp: isCancellingRecomp,
+                    hasRecompBuildCache: hasRecompBuildCache,
+                    hasEarlierRecompWork: hasEarlierRecompWork,
+                    onChooseOriginal: { chooseGameDir() },
+                    onChooseWindowsOrGog: { chooseWindowsGameDir() },
+                    onCancelRecomp: { cancelRecompBuild() },
+                    onClearRecompCache: { clearRecompBuildCache() },
+                    onStartFreshRecomp: { startFreshRecomp(rebuild: $0) },
+                    onBack: { screen = .home }
+                )
+            case .settings:
+                settingsShell
+            }
+        }
+        .sheet(item: $recompUpdate) { request in recompUpdateSheet(request) }
     }
 
     /// Shows on the pressed button that the game is starting, and locks both until it closes or fails to start.
@@ -2517,7 +2561,7 @@ struct ContentView: View {
             // The same words for both versions, because it starts whichever is selected
             ProminentPlayButton(isEnabled: canLaunchSelectedEngine, waitingFor: launchBarTitle) {
                 saveImmediate()
-                play()
+                if !askToRebuild(for: .story, play: { play() }) { play() }
             }
         }
         .padding(.horizontal, 20)
@@ -3333,6 +3377,7 @@ struct ContentView: View {
                         // A copy that was moved or deleted may be somewhere else now
                         if isFirstCheck, !pathSnapshot.isEmpty { findWindowsCopy() }
                         buildRecompIfWanted()
+                        playAfterRecompUpdate()
                     }
                 }
             }
@@ -3384,12 +3429,14 @@ struct ContentView: View {
             return HomeAction(title: title) { buildRecomp() }
         }
         guard recompReadiness.step == .needsTools else { return nil }
-        return HomeAction(title: "Install Tools") {
-            do {
-                try RecompBuilder.installSystemTools()
-            } catch {
-                showToast("Apple's installer didn't open: \(error.localizedDescription)")
-            }
+        return HomeAction(title: "Install Tools") { installRecompTools() }
+    }
+
+    private func installRecompTools() {
+        do {
+            try RecompBuilder.installSystemTools()
+        } catch {
+            showToast("Apple's installer didn't open: \(error.localizedDescription)")
         }
     }
 
@@ -3414,6 +3461,7 @@ struct ContentView: View {
         RecompBuilder.isRunning = true
         isBuildingRecomp = true
         isUpdatingRecomp = recompReadiness.canLaunch
+        recompUpdate?.waiting = true
         recompBuildError = nil
         recompBuildLog = ""
         let dirURL = windowsSource(at: trimmed)
@@ -3453,7 +3501,10 @@ struct ContentView: View {
                     recompBuildError = job.isCancelled ? nil : err
                     refreshRecompReadiness()
                     if job.isCancelled {
+                        recompUpdate = nil
                         showToast("Build cancelled.")
+                    } else if recompUpdate != nil {
+                        // The question about it shows how it went, or the game starts
                     } else if err != nil {
                         showToast("Recomp wasn't built. Choose Game has the build log.")
                     } else {
@@ -3462,6 +3513,56 @@ struct ContentView: View {
                 }
             }
         )
+    }
+
+    /// An older build that can be played, or one that's being replaced
+    private var wantsRecompUpdate: Bool {
+        engineKind == .recomp && canLaunchSelectedEngine && (recompReadiness.buildOutdated || isUpdatingRecomp)
+    }
+
+    /// Offers to rebuild an older Recomp before the game starts, or to wait for the build that's running. Returns
+    /// whether it asked. `play` runs once the player has decided, and never if they close the question.
+    private func askToRebuild(for what: RecompPlay, play: @escaping () -> Void, asked: Bool = false) -> Bool {
+        // A newer build does everything, so one answer covers it all. An older one is missing different things.
+        let answered = keepsRecompBuild.contains(what)
+            || (recompReadiness.supportsLibrary && !keepsRecompBuild.isEmpty)
+        guard !asked, wantsRecompUpdate, !answered, !GameProcess.isRunning() else { return false }
+        recompUpdate = RecompUpdateRequest(what: what, play: play, waiting: isBuildingRecomp)
+        return true
+    }
+
+    private func recompUpdateSheet(_ request: RecompUpdateRequest) -> some View {
+        let phase: RecompUpdateView.Phase
+        if let error = recompBuildError, request.waiting {
+            phase = .failed(error)
+        } else if request.waiting {
+            phase = .building(recompBuildProgress, cancelling: isCancellingRecomp)
+        } else {
+            phase = recompReadiness.canBuild ? .ask : .needsTools
+        }
+        return RecompUpdateView(
+            phase: phase,
+            offer: .make(for: request.what, supportsLibrary: recompReadiness.supportsLibrary, hasOriginal: validGame),
+            onRebuild: { buildRecomp() },
+            onInstallTools: { installRecompTools() },
+            onCancelBuild: { cancelRecompBuild() },
+            onPlay: {
+                keepsRecompBuild.insert(request.what)
+                recompUpdate = nil
+                request.play()
+            },
+            onClose: {
+                recompUpdate = nil
+                if isBuildingRecomp { showToast("Recomp keeps building. Press play again when it's done.") }
+            }
+        )
+    }
+
+    private func playAfterRecompUpdate() {
+        guard let request = recompUpdate, request.waiting, !isBuildingRecomp, recompBuildError == nil,
+              recompReadiness.canLaunch, !recompReadiness.buildOutdated else { return }
+        recompUpdate = nil
+        request.play()
     }
 
     private func cancelRecompBuild() {
@@ -3555,11 +3656,14 @@ struct ContentView: View {
             showToast("Close Psychonauts first.")
             return
         }
-        startFromHome(multiplayerMode: false) {
-            multiplayer = false
-            saveImmediate()
-            return play(cutLevel: name)
+        let start = {
+            startFromHome(multiplayerMode: false) {
+                multiplayer = false
+                saveImmediate()
+                return play(cutLevel: name)
+            }
         }
+        if !askToRebuild(for: .level, play: start) { start() }
     }
 
     /// Starts single player, in a leftover level if there's one

@@ -145,6 +145,7 @@ macOS asks whether Brain Tumbler may look in Downloads, Desktop and Documents. I
   The Flatpak keeps its folders under `~/.var/app/io.github.coreydwillis.brain-tumbler`.
 
 - **Cancel** stops a build. **Clear Build Cache** deletes the downloaded source, tools and compiled files, and keeps your finished build, game files and saves. **Start Fresh** also deletes the finished build, and can build again right after. It deletes the unpacked GOG files too if the game you chose can replace them. It keeps your saves and your own copy of the game. On Linux, the launcher tells you to rebuild when an update brings a newer Recomp.
+- **When your build is older than your launcher,** it asks before the game starts. **Rebuild and Play** builds the newer Recomp and then starts the game. **Play This Build** starts the one you have, and it doesn't ask again until you reopen Brain Tumbler.
 - **Multiplayer** plays in Recomp when that's the version you chose, and uses the same rooms as the original game. It's new: two copies on Linux have played together in it, and it hasn't been tried on a Mac or with someone on the original game yet. A build from an earlier launcher can't load it or use the graphics and gameplay options, so it has to be built again once. A Mac does that by itself. Until then, multiplayer starts the original game if you have it. The dedicated server always uses the original game.
 
 ## Documentation
