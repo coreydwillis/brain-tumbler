@@ -7,7 +7,7 @@
 - **15 game modes,** including the story in co-op. See [Game Modes & Characters](multiplayer-modes.md).
 - **100 characters** on Windows, Linux and macOS, with portraits, animations and voice lines from the player's own game files.
 - **Always-on lobbies** with mode rotation and player voting. See the [Host Admin Guide](server-admin-guide.md).
-- **Straight into the game:** **Multiplayer** starts the game on its own [multiplayer menu](in-game-menu.md), where players host, join, pick a character and set their options.
+- **Straight into the game:** **Launch** opens the game's start menu, with [multiplayer](in-game-menu.md) on it, where players host, join, pick a character and set their options.
 - **Recomp in single player and multiplayer,** as a [preview](../brain-tumbler/README.md#recomp-preview-for-mac-and-linux) on Mac and Linux, with sound and videos working on both (versions up to 2.1.3 had no sound and skipped videos).
 - **Lua mods,** which can add their own game modes. See the [Modding API](modding-api.md).
 

@@ -40,7 +40,7 @@
 - **Fix bugs in the original game.** **Fix Known Bugs** is on from the start. Turn it off or pick the fixes one by one on the **Fixes** tab.
 - **Play cut content.** Convert 11 leftover test levels and early maps from your own PS2 disc. See [Cut Content](../docs/cut-content.md).
 - **Visit the museum.** Walk around the Main Lodge and read how the game changed between its early builds, Xbox, PS2 and PC. See [Museum](../docs/museum.md).
-- **Play online with friends.** Click **Multiplayer** to host or join a game with the same settings, or **Host a Game** to set up your room first. It's included, so there's nothing else to install.
+- **Play online with friends.** Click **Launch** and pick **Join** or **Host** on the start menu, or **Host a Game** to set up your room first. It's included, so there's nothing else to install.
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
 
@@ -80,12 +80,12 @@ Then open **Brain Tumbler** from your app menu. If you use [Nebula](https://gith
 ## How to Use It
 
 1. **Open Brain Tumbler.** It looks for your game automatically. If it doesn't find it, choose the folder where *Psychonauts* is installed.
-2. **Click Single Player or Multiplayer.** The first time, the launcher uses your screen's resolution, the recommended graphics, the bug fixes, and button prompts that match your controller.
+2. **Click Launch.** The first time, the launcher uses your screen's resolution, the recommended graphics, the bug fixes, and button prompts that match your controller.
 3. **Change anything you like in Settings.** **Gameplay** has optional tweaks and cheats for single player, all off by default. To start over, use **Reset to Recommended** or **Reset to Game Defaults** in **Launch**. Your settings are saved.
 
 ### Play Online
 
-Click **Multiplayer**. The game opens on the multiplayer menu, where you host or join a room. **Single Player** starts the normal game.
+Click **Launch**. On the game's start menu, walk to the extra door to join a room or to the bacon to host one. The game's own New Game, Continue and Load doors play single player.
 
 > [!TIP]
 > Always start the game from Brain Tumbler. Some fixes only work when the launcher starts the game.

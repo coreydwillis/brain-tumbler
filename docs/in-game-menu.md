@@ -7,7 +7,9 @@ Launch starts the game with multiplayer waiting in the background. New Game, Con
 Picking a multiplayer entry reloads the menu before opening its panel. Back out of the panel to return to the shared brain. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
 
 
-Host or join from Psychonauts' own main menu, the brain with four doors. **Multiplayer** in Brain Tumbler starts the game on this menu, with no other window.
+## Multiplayer menu
+
+Invitations and hosting setups open the multiplayer menu, the brain with four doors. So does the multiplayer starter below.
 
 ## Starting Multiplayer
 

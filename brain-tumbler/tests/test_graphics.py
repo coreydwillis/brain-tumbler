@@ -72,12 +72,14 @@ class TestEnhancedGraphics(unittest.TestCase):
             ("anisotropic_filtering", str(best.anisotropic_filtering)),
             ("fov_override", str(best.fov_override)),
             ("blur_quality", str(best.blur_quality)),
-            ("shadow_resolution", str(best.shadow_resolution)),
             ("alpha_to_coverage", "true"),
             ("trilinear_filtering", "true"),
         ):
             self.assertIn(f"{name}: {value}", macos)
             self.assertIn(f"{name.title().replace('_', '')} = {value},", windows)
+        # Macs start without larger shadows: Recomp on a Mac turns the ground purple (issue 384)
+        self.assertIn("shadow_resolution: 1,", macos)
+        self.assertIn(f"ShadowResolution = {best.shadow_resolution},", windows)
 
     def test_from_dict_sanitizes_and_clamps(self) -> None:
         eg = EnhancedGraphicsSettings.from_dict({

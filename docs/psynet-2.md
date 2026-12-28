@@ -16,7 +16,7 @@ Releases can also sign their rooms with a [key](release-key.md) when a server as
 
 You can point Brain Tumbler at any PsyNet server, such as your own or a friend's if the default one is down.
 
-1. In the game, at the middle door, open **Options** and set **PsyNet Server** to the server's address, such as `YOUR_PUBLIC_IPV4:27779` or a hostname. The game remembers it. The online list, hosting and room codes all use that server. Clear it to go back to the usual one.
+1. In the game, open **Profile** (the luggage tag) and set **PsyNet Server** to the server's address, such as `YOUR_PUBLIC_IPV4:27779` or a hostname. The game remembers it. The online list, hosting and room codes all use that server. Clear it to go back to the usual one.
 2. Share the invite string (for example `CAMP-571@YOUR_PUBLIC_IPV4:27779`) with a friend. They enter it in **Join by Code** without changing their own server setting.
 3. Try moving, changing levels, disconnecting, and rejoining. The HUD shows whether you're on ICE or the encrypted relay. To test a direct connection, turn off **Keep My IP Private** in Options before joining.
 

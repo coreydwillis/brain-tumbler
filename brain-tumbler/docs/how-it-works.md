@@ -284,7 +284,7 @@ New installs start with these, and **Reset to Recommended** brings them back. **
 | Anisotropic filtering | 16x | Off |
 | Trilinear filtering, alpha-to-coverage | On | Off |
 | Anti-aliasing, MSAA (Windows, Linux) | 8x | Off |
-| Character shadow and blur resolution | 8x | 1x |
+| Character shadow and blur resolution (shadows start at 1x on a Mac) | 8x | 1x |
 | NPC shadow distance (Linux) | 4x | 1x |
 | Widescreen HUD fix (Linux) | On | Off |
 
@@ -316,7 +316,7 @@ The launcher saves it as `show_framerate` in `enhanced_graphics` and passes it o
 
 ## Online Player Count
 
-The **Multiplayer** button shows how many people are playing online. It adds up the players in every public Psychonauts game on the PsyNet server, including games with a password and games on another multiplayer version. A dedicated server doesn't count as a player.
+The **Launch** button shows how many people are playing online. It adds up the players in every public Psychonauts game on the PsyNet server, including games with a password and games on another multiplayer version. A dedicated server doesn't count as a player.
 
 It doesn't include unlisted games, local games, or people who are still in the multiplayer menu. The server lists up to 64 games, so more than that aren't counted.
 
@@ -362,7 +362,7 @@ The 32-bit files come from Flathub. Flatpak doesn't look for them there when an 
 
 Multiplayer is installed with the launcher and updated with it. Its files never go in the game folder.
 
-**Multiplayer** saves your settings and starts the multiplayer starter, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
+**Launch** and **Host a Game** save your settings and start the multiplayer starter, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
 
 | Platform | Where it is | How it's started |
 | :--- | :--- | :--- |
@@ -372,7 +372,7 @@ Multiplayer is installed with the launcher and updated with it. Its files never 
 
 It also opens `braintumbler://` invite links and Discord's **Join**. Windows sets the links up during installation, macOS when Brain Tumbler first opens, and Linux through `io.github.coreydwillis.brain-tumbler.Multiplayer.desktop`. The `.deb` and Arch packages replace the separate PsyCoopDX package.
 
-**Single Player** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older multiplayer file in the game folder.
+With **Standard Brain** on, **Launch** starts the game on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older multiplayer file in the game folder.
 
 The code is in `brain_tumbler/core/multiplayer.py`, `platforms/windows/launcher/Multiplayer.cs`, and `platforms/macos/Sources/Multiplayer.swift`.
 

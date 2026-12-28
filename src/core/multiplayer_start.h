@@ -46,7 +46,8 @@ void start_multiplayer(Runtime& s, const CoopConfig& cfg, const std::filesystem:
     if (is_session_mode(cfg)) {
         start_session(s, cfg, log, tell);
     } else if (is_menu_mode(cfg)) {
-        tell("[multiplayer] Walk to a door to host or join");
+        // The shared brain opens the panel that was picked, and has one door only
+        if (!uses_shared_brain()) tell("[multiplayer] Walk to a door to host or join");
     } else {
         tell("[multiplayer] Standby mode (set mode = host, client or menu in brain-tumbler.ini)");
     }

@@ -580,8 +580,12 @@ void test_ghost() {
         ticks(5) assert(raz.stats.psiHealth == 10 and not raz.anim)
         __psycoop_set_ghost(1, 0) ticks(1)
         assert(__psycoop_ghost_state == 1 and paused == 1 and raz.anim == "anims/dartnew/death.jan")
-        ticks(20) assert(raz.stats.psiHealth > 0.01 and raz.stats.psiHealth < 6)
-        ticks(25) assert(raz.stats.psiHealth == 0.01)              -- never 0, which would cost a life
+        -- Never 0, which would cost a life. And it changes once: the game's health bar makes a halo for
+        -- every frame it sees a change, and crashes after 25
+        assert(raz.stats.psiHealth == 0.01)
+        local changes, was = 0, raz.stats.psiHealth
+        for i = 1, 45 do ticks(1) if raz.stats.psiHealth ~= was then changes, was = changes + 1, raz.stats.psiHealth end end
+        assert(changes == 0)
         ticks(20) assert(__psycoop_ghost_state == 2 and raz.sz < 0.2 and raz.tint > 0)
         assert(raz.flags[1] == 0 and raz.flags[2] == 0 and fx["Global.Effects.FigmentFX"] == 1)
         local y = raz.y

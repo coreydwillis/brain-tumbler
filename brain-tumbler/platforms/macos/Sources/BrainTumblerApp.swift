@@ -161,7 +161,8 @@ struct EnhancedGraphicsData: Codable, Equatable {
     /// On the Display page, so resetting Enhanced Graphics keeps it
     var show_framerate: Bool = false
 
-    /// What new installs and Reset to Recommended use. The same on every platform.
+    /// What new installs and Reset to Recommended use. The same on every platform,
+    /// except shadows: Recomp on a Mac draws purple ground above 1x (issue 384).
     static let recommended = EnhancedGraphicsData(
         lod_mode: "max",
         draw_distance_scale: 4.0,
@@ -169,7 +170,7 @@ struct EnhancedGraphicsData: Codable, Equatable {
         anisotropic_filtering: 16,
         fov_override: 90,
         blur_quality: 8,
-        shadow_resolution: 8,
+        shadow_resolution: 1,
         alpha_to_coverage: true,
         trilinear_filtering: true
     )

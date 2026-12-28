@@ -9,8 +9,8 @@ On Apple Silicon, Brain Tumbler starts [Recomp](../brain-tumbler/README.md#recom
 ### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
 2. Download `Brain_Tumbler_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/brain-tumbler/releases), open it, and drag **Brain Tumbler** to **Applications**.
-3. Open **Brain Tumbler** and choose **Multiplayer**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
-4. Psychonauts starts on its main menu. Walk to the left door, **Join a Game**, to pick a public room or type a room code (like `CAMP-571`), or to the right door, **Host a Game**, to make your own. If Brain Tumbler can't find Psychonauts, or finds more than one copy, it [asks which one to use](in-game-menu.md#choosing-your-game).
+3. Open **Brain Tumbler** and choose **Launch**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
+4. Psychonauts starts on its main menu. Walk to the extra door, **Join Multiplayer**, to pick a public room or type a room code (like `CAMP-571`), or to the bacon, **Host Multiplayer**, to make your own. Press the action button there. If Brain Tumbler can't find Psychonauts, or finds more than one copy, it [asks which one to use](in-game-menu.md#choosing-your-game).
 
 ### macOS In-Game Controls
 On macOS, use **Option (`⌥`) + number** instead of F-keys:
@@ -43,4 +43,4 @@ If you only have the Windows copy of *Psychonauts*, you can still play on macOS 
 ### Firewall & Online Crossplay
 - For internet play across different networks without port forwarding or a VPN, use the default **Online (PsyNet)** mode. It goes through the encrypted PsyNet 2 relay. To connect directly when possible, turn off **Keep My IP Private** in Options.
 - For **LAN / Direct IP** hosting, allow **UDP `27777`** (gameplay) and **UDP `27778`** (LAN discovery) in macOS Firewall, or connect over [Tailscale](https://tailscale.com) using the host's Tailscale IP or `PSY-...` Invite Code.
-- To connect to a self-hosted PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options, at the middle door.
+- To connect to a self-hosted PsyNet 2 server instead of the community directory, set **PsyNet Server** in **Profile**, the luggage tag.

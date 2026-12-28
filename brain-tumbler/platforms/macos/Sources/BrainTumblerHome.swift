@@ -85,41 +85,6 @@ struct SingleGogglesIcon: View {
     }
 }
 
-/// Three goggles glyph for Multiplayer.
-struct MultiGogglesIcon: View {
-    let color: Color
-
-    var body: some View {
-        Canvas { ctx, size in
-            // Bounds in logical coords: x in [4..308] (w=304), y in [16..112] (h=96)
-            let s = min(size.width / 314.0, size.height / 104.0)
-            let ox = (size.width - 304.0 * s) / 2.0 - 4.0 * s
-            let oy = (size.height - 96.0 * s) / 2.0 - 16.0 * s
-            let stroke = StrokeStyle(lineWidth: 9 * s, lineCap: .butt, lineJoin: .miter)
-
-            func drawPair(cx1: CGFloat, cx2: CGFloat, cy: CGFloat, leftStrap: CGFloat, rightStrap: CGFloat) {
-                var straps = Path()
-                straps.move(to: CGPoint(x: ox + leftStrap * s, y: oy + cy * s))
-                straps.addLine(to: CGPoint(x: ox + (leftStrap + 18) * s, y: oy + cy * s))
-                straps.move(to: CGPoint(x: ox + rightStrap * s, y: oy + cy * s))
-                straps.addLine(to: CGPoint(x: ox + (rightStrap + 18) * s, y: oy + cy * s))
-                ctx.stroke(straps, with: .color(color), style: stroke)
-
-                let r: CGFloat = 22 * s
-                let p1 = Path(ellipseIn: CGRect(x: ox + cx1 * s - r, y: oy + cy * s - r, width: r * 2, height: r * 2))
-                let p2 = Path(ellipseIn: CGRect(x: ox + cx2 * s - r, y: oy + cy * s - r, width: r * 2, height: r * 2))
-                ctx.stroke(p1, with: .color(color), style: stroke)
-                ctx.stroke(p2, with: .color(color), style: stroke)
-            }
-
-            drawPair(cx1: 46, cx2: 94, cy: 38, leftStrap: 4, rightStrap: 118)
-            drawPair(cx1: 218, cx2: 266, cy: 38, leftStrap: 176, rightStrap: 290)
-            drawPair(cx1: 132, cx2: 180, cy: 90, leftStrap: 90, rightStrap: 204)
-        }
-        .frame(width: 244, height: 84)
-    }
-}
-
 /// Tactile hero launch card with layered gradient, specular highlight, hover elevation, and mode pill.
 private struct HeroLaunchCard<Icon: View>: View {
     let title: String
@@ -325,7 +290,7 @@ struct BrainTumblerHomeView: View {
                 HStack(spacing: 22) {
                     HeroLaunchCard(
                         title: "Launch",
-                        subtitle: "Choose what to play on the brain",
+                        subtitle: "Play single player, multiplayer or the museum",
                         badge: multiBadge,
                         topColor: Self.cyanTop,
                         bottomColor: Self.cyanBottom,
@@ -335,7 +300,7 @@ struct BrainTumblerHomeView: View {
                         isMultiplayer: true,
                         action: onMultiplayer
                     ) {
-                        MultiGogglesIcon(color: Self.cyanInk)
+                        SingleGogglesIcon(color: Self.cyanInk)
                     }
                 }
                 .padding(.horizontal, 34)

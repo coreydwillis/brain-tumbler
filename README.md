@@ -28,7 +28,7 @@
 
 ## What Is This?
 
-Brain Tumbler sets up the original game for modern computers and adds online multiplayer. It opens with two buttons, **Single Player** and **Multiplayer**.
+Brain Tumbler sets up the original game for modern computers and adds online multiplayer. Its **Launch** button starts the game, where one start menu covers single player, multiplayer and the museum.
 
 > [!IMPORTANT]
 > Versions marked **Pre-release** on the [Releases page](https://github.com/coreydwillis/brain-tumbler/releases) are newer, but less tested in the real game. The release notes say what hasn't been tried yet. This page describes the newest version, including test versions.
@@ -92,11 +92,11 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 
 ## Play with Friends
 
-Open Brain Tumbler and click **Multiplayer**. It starts Psychonauts on its main menu, the brain with doors. Walk Raz to a door:
+Open Brain Tumbler and click **Launch**. It starts Psychonauts on its main menu, the brain. Walk Raz to one of these and press the action button:
 
-- **Join a Game** (left door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Switch to Local Games** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
-- **Profile & Options** (middle door) sets your character, name and settings.
-- **Host a Game** (right door) starts a co-op story, or goes on with a saved one, with **Play Co-op**. It [saves by itself](docs/multiplayer-modes.md#saving-a-co-op-story). **Other Game Modes** picks another mode, and **Advanced** has every setting. In the game, `/invite` or the quick menu shows the room code to share.
+- **Join Multiplayer** (the extra door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Switch to Local Games** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
+- **Profile** (the luggage tag) sets your character, name and settings.
+- **Host Multiplayer** (the bacon) starts a co-op story, or goes on with a saved one, with **Play Co-op**. It [saves by itself](docs/multiplayer-modes.md#saving-a-co-op-story). **Other Game Modes** picks another mode, and **Advanced** has every setting. In the game, `/invite` or the quick menu shows the room code to share.
 
 You can also set up and start your room in Brain Tumbler with **Host a Game**, and save the settings as a file. See [Hosting Setups](docs/hosting-setups.md).
 
@@ -134,7 +134,7 @@ Want the full list of chat commands, modes, and characters? See [Game Modes & Ch
 Yes, it's free. No, it doesn't include the game. It works with the copy you already own, and it contains no copyrighted game files.
 
 **Will it mess up my game?**
-Brain Tumbler doesn't replace or edit any of the game's own files. On Windows, multiplayer puts one extra file (`dinput8.dll`) in your game folder so it can load itself. **Multiplayer** sets `BRAIN_TUMBLER_MULTIPLAYER=1` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Press **Multiplayer** once to replace an older copy of the file.
+Brain Tumbler doesn't replace or edit any of the game's own files. On Windows, multiplayer puts one extra file (`dinput8.dll`) in your game folder so it can load itself. Brain Tumbler sets `BRAIN_TUMBLER_MULTIPLAYER` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Press **Launch** once to replace an older copy of the file.
 
 **Windows Defender or my antivirus flagged a file.**
 This is a common false alarm. Antivirus tools are often suspicious of the `dinput8.dll` loading trick that Brain Tumbler (and many other game mods) use. See [Troubleshooting](docs/troubleshooting.md) for how to allow it.

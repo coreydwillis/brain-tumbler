@@ -8,7 +8,7 @@ It's a fan project. It isn't made or endorsed by Double Fine.
 
 There are two ways in:
 
-- **From the game:** start **Single Player**, and go through the museum door on the brain.
+- **From the game:** click **Launch**, walk to the duster on the brain, **Museum**, and press the action button.
 - **From Brain Tumbler:** open **Settings > Cut Content**, and choose **Visit** under **Museum**.
 
 Walk up to a stand and press the Use button to start a talk. Press Jump, or Use again, for the next page. It ends after the last one, or when you walk away. Quit from the pause menu to go to the main menu.

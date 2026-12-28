@@ -29,7 +29,7 @@ Versions up to 2.0.3 used the names of the older apps, Psychonauts Launcher and 
 PsyNet lets 8 players from one internet connection join a room (4 on servers older than 2.3.1, where the game only says the connection timed out). When someone leaves, their place opens after a few seconds. If you're all in the same building, play on the local network instead: the Host picks **My Network Only** under **Who Can Join**.
 
 ## Local Games Don't Appear in "Join a Game"
-- At the left door, **Join a Game**, choose **Switch to Local Games**.
+- At the extra door, **Join Multiplayer**, choose **Switch to Local Games**.
 - Make sure both machines are on the same local network/subnet (not isolated guest Wi-Fi).
 - Allow **UDP port `27778`** (LAN discovery) and **UDP port `27777`** (game traffic) in your firewall:
   - **Linux (firewalld / Bazzite / Fedora):**
@@ -50,7 +50,7 @@ The Windows files aren't signed yet, and each version is a new file that browser
 - If your antivirus names a specific threat, don't run the file. [Open an issue](https://github.com/coreydwillis/brain-tumbler/issues/new/choose) with the name.
 
 ## Windows Antivirus Blocking `dinput8.dll`
-- If Windows Defender quarantines `dinput8.dll` (a common false positive for DLL proxies), add your *Psychonauts* folder to Windows Security exclusions and choose **Multiplayer** in Brain Tumbler again to put `dinput8.dll` back.
+- If Windows Defender quarantines `dinput8.dll` (a common false positive for DLL proxies), add your *Psychonauts* folder to Windows Security exclusions and choose **Launch** in Brain Tumbler again to put `dinput8.dll` back.
 - If *Psychonauts* is installed inside a read-only `Program Files (x86)` folder and you see a permissions error about `brain-tumbler.ini`, run **Brain Tumbler** as administrator or move the game to a user-writable folder.
 
 ## macOS Gatekeeper ("Unidentified Developer")

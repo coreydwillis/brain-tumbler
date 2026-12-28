@@ -542,7 +542,7 @@ function PsyBrainAdd(menu)
   local join = SpawnScript("Global.Props.Geometry", "PsyJoinDoor",
     "self.meshName='Levels/Menu/Props/Door2.plb' self.idleAnimation='Anims/MenuBrain/Door2ClosedIdle.jan'", 1)
   if not join then return end
-  SetPhysicsFlag(join, PHYSICS_COLLIDEE, 0)
+  SetPhysicsFlag(join, PHYSICS_COLLIDEE, 1)
   if SetBaseTexture then SetBaseTexture(join, "Textures/Characters/MindDoor/MindDoor_Sasha.dds") end
   join:setOrientation(0, 0, 21)
   join:setPosition(-73, -33, 0)
@@ -550,21 +550,25 @@ function PsyBrainAdd(menu)
   for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
     menu[list][6] = menu[list][2]
   end
+  -- x, y, z is where Raz stands. at, turn and scale place the object, clear of the game's own doors.
   menu.PsyEntries = {
     {key="join", prompt="Press /AButton/ to Join Multiplayer", x=-434, y=187, z=30},
-    {key="profile", prompt="Press /AButton/ for Profile & Options", model="Suitcase_Tag", x=-354, y=225, z=224},
-    {key="host", prompt="Press /AButton/ to Host Multiplayer", model="Raz_Bacon", x=-354, y=225, z=-224},
-    {key="museum", prompt="Press /AButton/ to Visit the Museum", model="Duster", x=-211, y=419, z=-183}
+    {key="profile", prompt="Press /AButton/ for Profile & Options", model="Suitcase_Tag", x=-515, y=5, z=170,
+      at={-550, -24, 164}, turn={20, 90, 95}, scale=4},
+    {key="host", prompt="Press /AButton/ to Host Multiplayer", model="Raz_Bacon", x=-495, y=0, z=-142,
+      at={-534, -22, -162}, turn={-16, 90, 95}, scale=5},
+    {key="museum", prompt="Press /AButton/ to Visit the Museum", model="Duster", x=-211, y=419, z=-183,
+      at={-211, 419, -183}, turn={0, 0, 45}, scale=3}
   }
   for i, spot in menu.PsyEntries do
     if spot.model then
       local prop = SpawnScript("Global.Props.Geometry", "PsyBrain" .. spot.key,
         "self.meshName='GlobalModels/Objects/HeldObjects/" .. spot.model .. ".plb'", 1)
       if prop then
-        SetPhysicsFlag(prop, PHYSICS_COLLIDEE, 0)
-        prop:setPosition(spot.x, spot.y, spot.z)
-        prop:setOrientation(0, 0, 45)
-        if SetScale then SetScale(prop, 1.5, 1.5, 1.5) end
+        SetPhysicsFlag(prop, PHYSICS_COLLIDEE, 1)
+        prop:setPosition(spot.at[1], spot.at[2], spot.at[3])
+        prop:setOrientation(spot.turn[1], spot.turn[2], spot.turn[3])
+        if SetScale then SetScale(prop, spot.scale, spot.scale, spot.scale) end
       end
     end
   end

@@ -52,9 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.1.7-alpha.0" type="development" date="2026-12-28">
+    <release version="2.1.7" date="2026-12-28">
       <description>
-        <p>Test builds of the next version. Each one has its own build number.</p>
+        <p>Adds Web Busters, a first-person cobweb race, and new emote animations for every character. Bans survive a name change, and new Mac installs avoid purple ground in Recomp. Everyone in a group needs 2.1.7: it can't play with 2.1.6 or older.</p>
       </description>
     </release>
     <release version="2.1.6" date="2026-12-28">

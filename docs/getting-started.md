@@ -8,7 +8,7 @@ Download the installer for your platform from [Releases](https://github.com/core
 
 ### Windows
 1. Download and run `Brain_Tumbler_<version>_Windows_Setup.exe` (no extra runtimes required).
-2. Open **Brain Tumbler** from the Start Menu or Desktop shortcut and choose **Multiplayer**. It finds Steam and GOG copies of the game by itself.
+2. Open **Brain Tumbler** from the Start Menu or Desktop shortcut and choose **Launch**. It finds Steam and GOG copies of the game by itself.
 
 ### Linux and Steam Deck
 - **Ubuntu, Debian, and Linux Mint (`.deb`):**
@@ -23,7 +23,7 @@ Download the installer for your platform from [Releases](https://github.com/core
 - **Steam Deck, Bazzite, and other Flatpak desktops:** Use the [Linux install page](https://coreydwillis.github.io/brain-tumbler/linux.html).
 - **Standalone archive (`.tar.gz`):** Extract `brain-tumbler-multiplayer-linux-x86.tar.gz`, copy `brain-tumbler.ini.example` to `brain-tumbler.ini` in your game directory, and run `./launch_linux_gog.sh`.
 
-Open **Brain Tumbler** from your application menu and choose **Multiplayer**.
+Open **Brain Tumbler** from your application menu and choose **Launch**.
 
 ### macOS
 1. Install *Psychonauts* from GOG to `/Applications/Psychonauts.app`.
@@ -34,19 +34,19 @@ Open **Brain Tumbler** from your application menu and choose **Multiplayer**.
 
 ## 2. How to Join a Game
 
-Brain Tumbler starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
+Brain Tumbler starts Psychonauts on its main menu, the brain. Walk Raz to the extra door, **Join Multiplayer**, and press the action button. It lists public rooms from the community PsyNet 2 directory.
 
 - **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. You see who is hosting and what they play before you join. Your game goes through the PsyNet server, encrypted. To connect directly when possible, turn off **Keep My IP Private** in Options. No port forwarding or VPN is needed.
 - **Switch to Local Games:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play. These games are encrypted too. To check that it's the right host, compare the code you see when you join with the one `/invite` shows the host, or add it to the address: `192.168.1.5:27777#ABCD-EFGH-JKMN-PQRS`.
-- **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options (middle door).
+- **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in **Profile** (the luggage tag).
 
-Set your name and character (100 playable characters) at the middle door, **Profile & Options**. **Choose a Character** there opens the list.
+Set your name and character (100 playable characters) in **Profile**, the luggage tag. **Choose a Character** there opens the list.
 
 ---
 
 ## 3. How to Host a Game
 
-1. Walk to the right door, **Host a Game**.
+1. In the game, walk to the bacon on the brain, **Host Multiplayer**, and press the action button.
 2. Choose **Play Co-op** to pick a save slot and start or go on with a story, **Other Game Modes** to pick another mode, or **Advanced** for every setting. The modes are `Free-Roam Hangout`, `Co-op Campaign`, `Psychic Battle Royale`, `Hide & Seek`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, `Capture the Brain`, or `Scavenger Hunt`. **Start In** picks the world. In Free-Roam Hangout, people can gather, and you can switch to another mode at any time from the `F2` menu. It starts with peaceful enemies and animals, which you can change in **Rules**.
 3. Set **Who Can Join**:
    - **Anyone Online** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`, and shows it in the public list.
@@ -70,4 +70,4 @@ You can also set up and start your room in Brain Tumbler, with **Host a Game** o
 - `B`: Emote Wheel. Point with the mouse and click.
 - `E`: Enter Hub and World Portals.
 
-**Help** at the middle door lists the keys, and `/help` in chat lists every command.
+**Help** in **Profile** lists the keys, and `/help` in chat lists every command.

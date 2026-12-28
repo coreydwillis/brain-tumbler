@@ -2,9 +2,25 @@ Co-op players share one purse and can lose a fight together, and Apple Silicon M
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-**Everyone you play with needs 2.1.6.** Update together, because 2.1.5 and older can't play with it.
+**Everyone you play with needs 2.1.7.** Update together, because 2.1.6 and older can't play with it.
 
-This version comes out as a test version first. Most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+Some of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+
+## New since 2.1.6
+
+- **One start menu for everything.** **Launch** opens the game's brain with its own New Game, Continue and Load doors, plus a door to **Join Multiplayer** and objects on the brain: a luggage tag for **Profile**, bacon for **Host Multiplayer** and a duster for the **Museum**. Turn on **Standard Brain** in **Gameplay** for the original menu, which has no multiplayer or museum.
+- **Web Busters** is a new first-person mode for 2 or more players, on 13 maps. Dust more purple cobwebs than anyone else with the Cobweb Duster. On a tie, whoever reached that many first wins. Mouse speed, controller speed, field of view and invert are in the main menu's options and `/look`.
+- **The radar** had left and right swapped in every mode.
+- **Losing a round no longer crashes the game.** Whoever was knocked out could crash in Battle Royale and other modes that put players out, as host or guest.
+- **The rules pop-up** has a new layout and plainer wording in every mode.
+- **Room bans** still apply after a player changes their name. `/banlist` and `/unban <player>` are new.
+- **Emotes.** All 100 characters have their own animation for each of the 8 emotes.
+- **Animals only a guest could see** attacking are fixed, and players no longer stand inside each other on the brain or in cutscenes.
+- **Leaving the museum's levels.** Hold **Backspace** (**Delete** on a Mac), or both sticks, for one second.
+- **Recomp** offers to rebuild an older build before the game starts.
+- **Recomp on a Mac** takes **Option** with a number for the multiplayer hotkeys.
+- **Smoother multiplayer.** The game does less work every frame with other players around.
+- **Character Shadow Resolution** on a new Mac install now starts at **Default (1x)**.
 
 ## New since 2.1.5
 
@@ -25,7 +41,7 @@ This version comes out as a test version first. Most of it hasn't been tried by 
 
 ## Known problem
 
-- **Purple ground in Recomp on a Mac.** Parts of the ground turn purple with **Character Shadow Resolution** on anything but **Default (1x)**. New installs start at 8x, so set it to **Default (1x)** before you play. A fix isn't ready yet. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
+- **Purple ground in Recomp on a Mac.** Parts of the ground turn purple with **Character Shadow Resolution** on anything but **Default (1x)**. New installs now start there. If you installed an earlier version, set it to **Default (1x)**. [Follow it here](https://github.com/coreydwillis/brain-tumbler/issues/384).
 
 ## New in 2.1.5
 
@@ -33,7 +49,7 @@ This version comes out as a test version first. Most of it hasn't been tried by 
 - **Multiplayer in Recomp.** On Linux and Apple Silicon Macs, **Multiplayer** plays in Recomp when that's the version you chose. If you built Recomp with 2.1.4 or older, it has to be built again first. A Mac does that by itself. Until then, Multiplayer starts the original game.
 - **Every setting works in Recomp,** the same as on Windows.
 - **Turning off bloom on Windows** can no longer freeze the game.
-- **A museum door.** The single player start menu has a fifth door, higher up, that leads into the museum. Nothing is saved in there. Copy your saves folder before you try it, because the finished version hasn't been tried in the real game yet.
+- **The museum.** A talk-to-it museum level you open from the game's start menu. Nothing is saved in there.
 - **When the host leaves a co-op story,** the next host's game goes on saving it. Their own stories stay as they are.
 - **Earlier saves.** Each co-op slot keeps its last five. Go back to one in **Host a Game > Play Co-op > Earlier Saves**.
 - **Losing your own connection on a LAN** no longer leaves you hosting a second copy of the game. You go back to the group's game when the connection returns.
@@ -115,6 +131,13 @@ The `brain-tumbler-multiplayer-*.tar.gz` files are only for starting multiplayer
 
 ## What was tested
 
+In the real game on Windows with the Steam version, a test build of 2.1.7:
+
+- The new start menu showed **Join**, **Profile**, **Host** and **Museum**, and each opened. New Game, Continue and Load showed their own prompts, and **Standard Brain** showed the original menu.
+- Two copies on one computer hosted and joined, and played Web Busters. Knocked out in Battle Royale, neither the host nor the guest crashed.
+- The rules pop-up, getting back in after leaving, a ban after a name change, `/banlist`, `/unban` and the Wave emote worked.
+- No save file changed.
+
 In the real game on Windows with the GOG version, a test build of 2.1.4 showed the picked character in cutscenes and no green rings. The museum opened and led back, campers kept to their paths, and saving and resuming a co-op story seemed right.
 
 Hosting a game and joining one with the launcher's settings worked there too, 5 times out of 5 each.
@@ -129,7 +152,13 @@ The museum's door, and keeping the autosave in a room, worked on Windows in earl
 
 ## Not tried
 
-Nothing that's new in 2.1.6 has been tried in the real game yet:
+Not tried in the real game, in what's new since 2.1.6:
+
+- The new start menu on the GOG version, Linux or Mac, in Recomp, or with a controller, and playing on from its New Game, Continue and Load doors
+- The other seven emotes, and leaving a museum level by holding Backspace
+- Web Busters on a Mac or the original Linux game, with a controller, on ladders, rails and ledges, joining mid-round, another player leaving mid-round, the duster's final place on the screen, the look settings, the maps BBA2, NIMP, MILL, WWMA, BVRB and MCTC, and the fix for jitter on a Mac
+
+Nothing that was new in 2.1.6 had been tried in the real game when it came out:
 
 - Buying and trading with a second player in the room, and the number changing while the store is open
 - A boss fight with one of two players down, and whether 3 seconds is the right time for a rescue
@@ -161,7 +190,7 @@ No test in the real game has been recorded for these either:
 - Recomp from an installed Linux package
 - Save being off in rooms, and the museum's door, in their finished versions
 - Saving a co-op story after the host leaves, going back to an earlier save, and going back to the host's game after losing a LAN connection
-- The museum's door on Linux, Mac or Steam, or with a controller
+- The museum on Linux or Mac, or with a controller
 - The radar's new place during dialogue and boss fights
 - Removing 2.0.3 and installing this on someone's own computer, or moving a co-op story by hand
 - Installing or updating in Bazaar

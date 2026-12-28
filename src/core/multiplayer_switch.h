@@ -39,8 +39,8 @@ inline std::string multiplayer_variable() {
 
 inline bool starts_asleep() { return multiplayer_variable() == "asleep"; }
 
-inline bool starts_shared_brain() {
-    if (!starts_asleep()) return false;
+// The launcher asked for one start menu for every mode, whether or not multiplayer is awake yet
+inline bool uses_shared_brain() {
     auto has_shared_tweak = [](const char* name) {
 #if defined(_WIN32)
         char buf[512] = {};
@@ -55,6 +55,8 @@ inline bool starts_shared_brain() {
     };
     return has_shared_tweak("PSY_TWEAKS") || has_shared_tweak("BT_SHARED_BRAIN");
 }
+
+inline bool starts_shared_brain() { return starts_asleep() && uses_shared_brain(); }
 
 inline void set_multiplayer_variable(bool on) {
     const char* value = on ? "1" : "asleep";
