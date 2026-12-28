@@ -2666,14 +2666,6 @@ void test_fresh_install_warps_to_stmu() {
 }
 
 int main() {
-    // Never the saves of whoever runs this
-    const std::string saves = (std::filesystem::temp_directory_path() / "psycoop_brain_menu_saves").string();
-    std::filesystem::remove_all(saves);
-#ifdef _WIN32
-    _putenv_s("BRAIN_TUMBLER_SAVES_DIR", saves.c_str());
-#else
-    setenv("BRAIN_TUMBLER_SAVES_DIR", saves.c_str(), 1);
-#endif
 #ifdef __linux__
     test_copy_time_limit();
 #endif
