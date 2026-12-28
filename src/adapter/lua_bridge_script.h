@@ -7129,6 +7129,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if __psycoop_fx_starts(key, "fire", strfind(a, "firestart_end", 1, 1), seq) == 1 then
             __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry, key)
         end
+        local hurt = hb(f, 8192) == 1 or strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)
         -- Double jump. The rings that follow a rolling ball are left out: they stayed behind under other players.
         local djump = hb(f, 512) == 1 or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
         if __psycoop_fx_starts(key, "djump", djump and not bubble_slam, seq) == 1 then
