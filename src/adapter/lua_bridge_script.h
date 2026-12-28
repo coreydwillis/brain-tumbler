@@ -6229,13 +6229,13 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if (not af) or (__psycoop_puppet_anim_raw[id] ~= p_asig) then
             __psycoop_puppet_anim_raw[id] = p_asig
             af = {
-                hurt = (__psycoop_is_hurt_anim and __psycoop_is_hurt_anim(animName) == 1) or false,
-                act = (__psycoop_is_combat_or_psi_anim and __psycoop_is_combat_or_psi_anim(animName) == 1) or false,
-                djmp = (__psycoop_is_doublejump_anim and __psycoop_is_doublejump_anim(animName) == 1) or false,
-                jmp = (__psycoop_is_jump_anim and __psycoop_is_jump_anim(animName) == 1) or false,
-                land = (__psycoop_is_land_anim and __psycoop_is_land_anim(animName) == 1) or false,
-                mov = (__psycoop_is_moving_anim and __psycoop_is_moving_anim(animName) == 1) or false,
-                ball = (__psycoop_is_levitate_ball_anim and __psycoop_is_levitate_ball_anim(animName) == 1) or false,
+                hurt = (__psycoop_is_hurt_anim and __psycoop_is_hurt_anim(animName) == 1) and 1 or nil,
+                act = (__psycoop_is_combat_or_psi_anim and __psycoop_is_combat_or_psi_anim(animName) == 1) and 1 or nil,
+                djmp = (__psycoop_is_doublejump_anim and __psycoop_is_doublejump_anim(animName) == 1) and 1 or nil,
+                jmp = (__psycoop_is_jump_anim and __psycoop_is_jump_anim(animName) == 1) and 1 or nil,
+                land = (__psycoop_is_land_anim and __psycoop_is_land_anim(animName) == 1) and 1 or nil,
+                mov = (__psycoop_is_moving_anim and __psycoop_is_moving_anim(animName) == 1) and 1 or nil,
+                ball = (__psycoop_is_levitate_ball_anim and __psycoop_is_levitate_ball_anim(animName) == 1) and 1 or nil,
                 seq = __psycoop_anim_seq_tag and __psycoop_anim_seq_tag(animName) or "",
             }
             __psycoop_puppet_anim_flags[id] = af
