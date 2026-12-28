@@ -2,9 +2,20 @@ Co-op players share one purse and can lose a fight together, and Apple Silicon M
 
 **Coming from 2.0.3 or older? Uninstall it first.** The app's folders and IDs have new names, so this version can't take over from it. Your settings start fresh. See [Moving from 2.0.3 or older](#moving-from-203-or-older). From 2.1.0 or newer, update as usual.
 
-**Everyone you play with needs 2.1.6.** Update together, because 2.1.5 and older can't play with it.
+**Everyone you play with needs 2.1.7.** Update together, because 2.1.6 and older can't play with it.
 
-This version comes out as a test version first. Most of it hasn't been tried by two players in the real game yet. See [Not tried](#not-tried). You need your own copy of Psychonauts from GOG or Steam.
+You need your own copy of Psychonauts from GOG or Steam.
+
+## New since 2.1.6
+
+- **Web Busters** is a first-person race. Aim the Cobweb Duster at purple cobwebs and collect more than your rivals before time runs out. The camera follows movement between multiplayer updates, and the blades spin only while you dust.
+- **Room rules** are easier to read before a round.
+- **Recomp** offers to rebuild an older engine before you start playing.
+- **Room bans** still apply after a player changes their name.
+- Fixes cover emotes, spacing in the brain menu and cutscenes, leaving the museum and animals that only guests could see.
+- The multiplayer library can now start and stop in a running game. There is no new in-game switch yet.
+
+Earlier Web Busters builds ran with two players in Recomp on Linux. The final camera and duster adjustments still need play-testing. A black screen was reported around a round transition. If it happens, please report the map and whether anyone left the room.
 
 ## New since 2.1.5
 
