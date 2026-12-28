@@ -36,8 +36,14 @@ inline bool write_private_file(const std::filesystem::path& path, const std::str
         if (!out) return false;
     }
     std::filesystem::rename(tmp, path, ec);
-    if (ec) std::filesystem::remove(tmp, ec);
-    return !ec;
+    if (ec) {
+        // Some Windows runtimes won't rename over an existing file
+        std::filesystem::remove(path, ec);
+        std::filesystem::rename(tmp, path, ec);
+    }
+    const bool written = !ec;
+    if (!written) std::filesystem::remove(tmp, ec);
+    return written;
 }
 
 // Empty when there's no such file, or it's too big to be one of ours
