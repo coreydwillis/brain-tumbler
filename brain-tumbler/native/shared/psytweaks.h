@@ -5,7 +5,11 @@
 #ifndef PSYTWEAKS_H
 #define PSYTWEAKS_H
 
+#include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "museum_lua.h"
 #include "tweaks_lua.h"
@@ -57,6 +61,18 @@ static void psytweaks_configure(const char *list) {
     }
     g_psy_tweaks[n++] = ',';
     g_psy_tweaks[n] = '\0';
+}
+
+/* True while multiplayer is on. It has its own copy of the script, with the host's rules. Multiplayer can start and stop
+ * while the game runs, and keeps this variable up to date (src/core/multiplayer_switch.h). */
+static int psytweaks_in_multiplayer(void) {
+#ifdef _WIN32
+    char value[8];
+    return GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", value, sizeof(value)) == 1 && value[0] == '1';
+#else
+    const char *value = getenv("BRAIN_TUMBLER_MULTIPLAYER");
+    return value && strcmp(value, "1") == 0;
+#endif
 }
 
 static int psytweaks_enabled(void) {
@@ -127,6 +143,7 @@ static int psytweaks_load_museum(const PsyLua *lua, void *L) {
 static int psytweaks_run(const PsyLua *lua, void *L) {
     int top, loaded, ready, rc = 0;
     if (!lua->gettop || !lua->settop || !lua->getglobal || !lua->type || !lua->dostring || !L) return 0;
+    if (psytweaks_in_multiplayer()) return 0;
 
     top = lua->gettop(L);
     ready = psytweaks_has(lua, L, "Global");

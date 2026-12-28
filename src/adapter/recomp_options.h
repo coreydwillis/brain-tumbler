@@ -10,8 +10,8 @@
 
 namespace psycoop::recomp_options {
 
-// Reads them from the environment. In a room, the host decides about gameplay, so those are left out.
-void load(const RecompHost* host, bool multiplayer);
+// Reads them from the environment. In multiplayer the host decides about gameplay, so those wait until it stops.
+void load(const RecompHost* host);
 
 // Once per frame(1)
 void frame();

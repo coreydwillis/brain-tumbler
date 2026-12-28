@@ -215,11 +215,9 @@ static void load_config_once() {
         }
     }
 
-    /* 3. The INI holds single-player options. In multiplayer the host picks the rules, and multiplayer applies them. */
-    char multiplayer[2] = {};
-    if (GetEnvironmentVariableA("BRAIN_TUMBLER_MULTIPLAYER", multiplayer, sizeof(multiplayer)) == 1 && multiplayer[0] == '1') {
-        psytweaks_configure("");
-    }
+    /* 3. The INI holds single-player options, which wait while multiplayer is on (psytweaks_run). A leftover level is
+     * only for a game that starts in single player. */
+    if (psytweaks_in_multiplayer()) psytweaks_leave_level();
 
     char msg[1024];
     _snprintf_s(

@@ -314,6 +314,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     # Listens on the real LAN discovery port, which tests that host a game also open
     set_tests_properties(test_brain_menu PROPERTIES RUN_SERIAL TRUE)
 
+    add_executable(test_multiplayer_switch tests/test_multiplayer_switch.cpp)
+    target_link_libraries(test_multiplayer_switch PRIVATE brain_tumbler_core brain_tumbler_lua54)
+    add_test(NAME test_multiplayer_switch COMMAND test_multiplayer_switch)
+
     add_executable(test_hosting_file tests/test_hosting_file.cpp)
     target_link_libraries(test_hosting_file PRIVATE brain_tumbler_core)
     add_test(NAME test_hosting_file COMMAND test_hosting_file
