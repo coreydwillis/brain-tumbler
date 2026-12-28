@@ -214,6 +214,7 @@ class TestEnhancedGraphics(unittest.TestCase):
             "../platforms/macos/Sources/LauncherCore/MultiplayerCore.swift",
             "../platforms/windows/launcher/MultiplayerCore.cs",
             "../src/ui/framerate.h",
+            "../src/adapter/recomp_options.cpp",
         ):
             self.assertIn('"PSY_GFX_SHOW_FPS"', (root / path).read_text(encoding="utf-8"), path)
         for path in (

@@ -303,7 +303,8 @@ If the game runs slowly, lower object detail and draw distance first.
 **Show Framerate** on the **Display** tab shows how many frames per second the game draws, in the top left corner above Raz's health. It's the average of the last half second. Loading doesn't count.
 
 - In single player, the enhancer draws the number just before each frame is shown, and puts back every OpenGL or Direct3D setting it changed. The letters come from the public domain [stb_easy_font](https://github.com/nothings/stb). The code is in `native/shared/psyframerate.h`, with `psyframerate_gl.h` for Linux and macOS and `native/windows/psyframerate_d3d9.h` for Windows.
-- In multiplayer, [its own overlay](../../docs/how-it-works.md#the-in-game-overlay) shows the number, and the enhancer leaves it out.
+- In Recomp, `src/adapter/recomp_options.cpp` gives Recomp the same shapes to draw. It isn't shown over videos.
+- In multiplayer, [its own overlay](../../docs/how-it-works.md#the-in-game-overlay) shows the number, and single player's is left out.
 
 The launcher saves it as `show_framerate` in `enhanced_graphics` and passes it on as `PSY_GFX_SHOW_FPS=1`. The reset buttons for **Enhanced Graphics** leave it as it is.
 

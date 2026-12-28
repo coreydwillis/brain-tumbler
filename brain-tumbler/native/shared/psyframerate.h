@@ -49,7 +49,7 @@ static inline int psyfps_frame(PsyFramerate *f, double now) {
 }
 
 static inline const char *psyfps_text(char *out, size_t size, int fps) {
-    snprintf(out, size, "%d FPS", fps > 9999 ? 9999 : fps);
+    snprintf(out, size, "%d FPS", fps < 0 ? 0 : fps > 9999 ? 9999 : fps);
     return out;
 }
 
