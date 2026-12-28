@@ -34,7 +34,7 @@ runs:
         cd "$RUNNER_TEMP"
         curl -sSfL -o ccache.zip https://github.com/ccache/ccache/releases/download/v4.11.3/ccache-4.11.3-windows-x86_64.zip
         echo "bfd031cad091b7db7e68c3303be542b0f7fee7a3e716d76ec6f7e6c7ef4b3526  ccache.zip" | sha256sum -c -
-        unzip -q -o ccache.zip
+        7z x -y ccache.zip > /dev/null
         # Visual Studio runs a file named cl.exe, so ccache takes that name and finds the real compiler itself
         mkdir -p ccache-cl
         cp ccache-4.11.3-windows-x86_64/ccache.exe ccache-cl/cl.exe
