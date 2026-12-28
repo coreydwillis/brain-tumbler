@@ -74,7 +74,7 @@ namespace BrainTumbler
                 "Launch",
                 "Choose what to play on the brain",
                 MultiplayerBadge,
-                CyanTop, CyanBottom, CyanInk, true)
+                CyanTop, CyanBottom, CyanInk)
             {
                 AccessibleName = "Launch Psychonauts",
                 TabIndex = 2,
@@ -360,14 +360,13 @@ namespace BrainTumbler
             readonly string heading, subtitle;
             string badge;
             readonly Color topColor, bottomColor, ink;
-            readonly bool multi;
             bool isHovered, isPressed;
             float angle;
 
             public string Busy { get; set; } // replaces the badge while the game starts or runs
             public bool Spinning { get; set; }
 
-            public HeroCardButton(string heading, string subtitle, string badge, Color topColor, Color bottomColor, Color ink, bool multi)
+            public HeroCardButton(string heading, string subtitle, string badge, Color topColor, Color bottomColor, Color ink)
             {
                 this.heading = heading;
                 this.subtitle = subtitle;
@@ -375,7 +374,6 @@ namespace BrainTumbler
                 this.topColor = topColor;
                 this.bottomColor = bottomColor;
                 this.ink = ink;
-                this.multi = multi;
                 Text = heading;
                 FlatStyle = FlatStyle.Flat;
                 FlatAppearance.BorderSize = 0;
@@ -473,39 +471,16 @@ namespace BrainTumbler
                 int artTop = badgeBottom + Theme.S(8);
                 int artAvailH = Math.Max(Theme.S(40), titleY - Theme.S(12) - artTop);
                 int artAvailW = Math.Max(Theme.S(80), Width - pad * 2);
-                if (multi)
+                // Bounds in logical coords: x in [4..152] (w=148), y in [27..77] (h=50)
+                float s = Math.Min(0.95f * Theme.Scale, Math.Min(artAvailW / 160f, artAvailH / 60f));
+                float ox = (Width - 148f * s) / 2f - 4f * s;
+                float oy = artTop + (artAvailH - 50f * s) / 2f - 27f * s;
+                using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
                 {
-                    // Bounds in logical coords: x in [4..308] (w=304), y in [16..112] (h=96)
-                    float s = Math.Min(0.76f * Theme.Scale, Math.Min(artAvailW / 316f, artAvailH / 104f));
-                    float ox = (Width - 304f * s) / 2f - 4f * s;
-                    float oy = artTop + (artAvailH - 96f * s) / 2f - 16f * s;
-                    using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
-                    {
-                        Action<float, float, float, float, float> pair = (cx1, cx2, cy, ls, rs) =>
-                        {
-                            g.DrawLine(pen, ox + ls * s, oy + cy * s, ox + (ls + 18) * s, oy + cy * s);
-                            g.DrawLine(pen, ox + rs * s, oy + cy * s, ox + (rs + 18) * s, oy + cy * s);
-                            g.DrawEllipse(pen, ox + (cx1 - 22) * s, oy + (cy - 22) * s, 44 * s, 44 * s);
-                            g.DrawEllipse(pen, ox + (cx2 - 22) * s, oy + (cy - 22) * s, 44 * s, 44 * s);
-                        };
-                        pair(46, 94, 38, 4, 118);
-                        pair(218, 266, 38, 176, 290);
-                        pair(132, 180, 90, 90, 204);
-                    }
-                }
-                else
-                {
-                    // Bounds in logical coords: x in [4..152] (w=148), y in [27..77] (h=50)
-                    float s = Math.Min(0.95f * Theme.Scale, Math.Min(artAvailW / 160f, artAvailH / 60f));
-                    float ox = (Width - 148f * s) / 2f - 4f * s;
-                    float oy = artTop + (artAvailH - 50f * s) / 2f - 27f * s;
-                    using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
-                    {
-                        g.DrawLine(pen, ox + 4 * s, oy + 52 * s, ox + 26 * s, oy + 52 * s);
-                        g.DrawLine(pen, ox + 130 * s, oy + 52 * s, ox + 152 * s, oy + 52 * s);
-                        g.DrawEllipse(pen, ox + 25 * s, oy + 27 * s, 50 * s, 50 * s);
-                        g.DrawEllipse(pen, ox + 81 * s, oy + 27 * s, 50 * s, 50 * s);
-                    }
+                    g.DrawLine(pen, ox + 4 * s, oy + 52 * s, ox + 26 * s, oy + 52 * s);
+                    g.DrawLine(pen, ox + 130 * s, oy + 52 * s, ox + 152 * s, oy + 52 * s);
+                    g.DrawEllipse(pen, ox + 25 * s, oy + 27 * s, 50 * s, 50 * s);
+                    g.DrawEllipse(pen, ox + 81 * s, oy + 27 * s, 50 * s, 50 * s);
                 }
 
                 // The other button fades while the game starts or runs
