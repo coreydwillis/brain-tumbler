@@ -1406,6 +1406,11 @@ void test_open_doors_keep_the_story() {
         -- Without the rule, the doors are the story's own
         __psycoop_level = "CAMA" __psycoop_set_unlock_cu_doors(0)
         LoadNewLevel("CASA") assert(levels[4] == "CASA:1-")
+
+        -- The rule goes off while they're among the doors, and the level loads again
+        __psycoop_set_unlock_cu_doors(1) LoadNewLevel("CASA") assert(levels[5] == "CASA:11")
+        __psycoop_level = "CASA" __psycoop_set_unlock_cu_doors(0)
+        LoadNewLevel("CASA") assert(levels[6] == "CASA:1-")
     )";
     lua_State* L = luaL_newstate();
     luaL_requiref(L, "_G", luaopen_base, 1);

@@ -2635,6 +2635,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
+    if (!want_koth_beacon && fx.last_koth_ring >= 0) {
+        fx.last_koth_ring = -1;
+        adapter.execute_game_lua("if __psycoop_hide_ring then __psycoop_hide_ring() end");
+    }
     if (want_koth_beacon) {
         if (fx.active_beacon_slot == 91) {
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
@@ -6826,8 +6830,8 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
 
     -- Before a level loads, because its script reads the story while loading
     function __psycoop_door_flags_for(level)
-        if level == 'CASA' then
-            if __psycoop_unlock_cu_doors == 1 then __psycoop_lend_door_flags(1) end
+        if level == 'CASA' and __psycoop_unlock_cu_doors == 1 then
+            __psycoop_lend_door_flags(1)
         else
             __psycoop_lend_door_flags(0)
         end

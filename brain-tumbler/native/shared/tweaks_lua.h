@@ -744,7 +744,7 @@ static const char PSY_TWEAKS_LUA[] =
     "function PsyLauncherWayOut(place, leave)\n"
     "PsyLauncherWayTicks = (PsyLauncherWayTicks or 0) + 1\n"
     "if PsyLauncherWayTicks == 3 and PrintMessage then\n"
-    "PrintMessage(\"Hold Backspace, or press in both sticks, to go back to \" .. place, 0, 8)\n"
+    "PrintMessage(\"Hold Backspace (Delete on a Mac), or press in both sticks, to go back to \" .. place, 0, 8)\n"
     "end\n"
     "if PsyLauncherKey then\n"
     "PsyLauncherKey = nil\n"

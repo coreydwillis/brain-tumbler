@@ -6,6 +6,7 @@
 #include "adapter/win32_scanner.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -86,7 +87,7 @@ void use_lua() {
     };
 }
 
-std::array<bool, 4> g_both_sticks{};
+std::array<std::atomic<bool>, 4> g_both_sticks{};   // set by the game's input callback
 
 // Backspace, or both sticks pressed in, while the game's window is in front
 bool way_out_down() {

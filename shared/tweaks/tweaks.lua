@@ -872,7 +872,7 @@ function PsyLauncherWayOut(place, leave)
   PsyLauncherWayTicks = (PsyLauncherWayTicks or 0) + 1
   if PsyLauncherWayTicks == 3 and PrintMessage then
     -- 0 lets this go on while the message is up
-    PrintMessage("Hold Backspace, or press in both sticks, to go back to " .. place, 0, 8)
+    PrintMessage("Hold Backspace (Delete on a Mac), or press in both sticks, to go back to " .. place, 0, 8)
   end
   if PsyLauncherKey then
     PsyLauncherKey = nil
