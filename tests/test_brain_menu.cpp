@@ -1026,6 +1026,39 @@ void test_save_slots() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.started.size() == 1 && p.started[0].coop_save_slot == "none");
     }
+    { // going back to an earlier save, which keeps the one that's there
+        save("slot2", "CAKC", 5, now - 2 * 86400);
+        PSY_CHECK(CoopSaveStore::keep_copy(dir, "slot2"));
+        save("slot2", "MMI1", 18, now - 5 * 60);
+        Player p(cfg);
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items.size() == 6 && p.list.items[4] == "Earlier Saves");
+        while (p.list.selected_index != 4) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "EARLIER SAVES" && p.list.items.size() == 2 && p.list.items[0] == "Slot 2: Kids' Cabins, Rank 5" &&
+                  p.list.shortcuts[0] == "2 DAYS AGO");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "CHOOSE A SAVE SLOT" && p.list.selected_index == 4);
+        p.press(&OverlayKeySnapshot::enter);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.subtitle.find("Go back to this in Slot 2?") == 0 && p.list.title == "EARLIER SAVES");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "CHOOSE A SAVE SLOT" && p.list.selected_index == 1 && p.list.items[1] == "Slot 2: Kids' Cabins, Rank 5");
+        PSY_CHECK(p.started.empty() && CoopSaveStore::copies(dir, "slot2")[0].story.psi_rank == 18);
+        // Picking a slot that can't be read shows its newest copy
+        std::ofstream(CoopSaveStore::slot_path(dir, "slot2"), std::ios::trunc) << "broken";
+        Player q(cfg);
+        q.open_door(kHostDoor);
+        q.press(&OverlayKeySnapshot::enter);
+        while (q.list.selected_index != 1) q.press(&OverlayKeySnapshot::down);
+        q.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(q.list.title == "EARLIER SAVES" && q.list.selected_index == 0 && q.list.items[0].find(", Rank 18") != std::string::npos &&
+                  q.list.subtitle.find("Slot 2 can't be read.") == 0);
+        for (int i = 0; i < 2; ++i) q.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(q.list.items[1].find(", Rank 18") != std::string::npos);
+        for (const auto& copy : CoopSaveStore::copies(dir, "slot2")) std::filesystem::remove(copy.file);
+    }
     // Advanced sets the slot without starting, and doesn't repeat it in Rules
     Player p(cfg);
     p.open_advanced();

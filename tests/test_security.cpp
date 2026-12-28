@@ -958,7 +958,90 @@ int main() {
             PSY_CHECK(snet.world_event_count() == 1);
             PSY_CHECK(snet.save_coop_progress(&sad, true));
             snet.stop();
+            // As it was before the session, though the session saved over it
+            const auto kept = CoopSaveStore::copies(save_tmp, "slot1");
+            PSY_CHECK(kept.size() == 1 && kept[0].story.saved_at == 1766000000 && kept[0].story.last_level == "MMI1");
             PSY_CHECK(CoopSaveStore::remove(save_tmp.string(), "slot1"));
+        }
+        std::filesystem::remove_all(save_tmp, ec);
+
+        // Older copies of a co-op story
+        {
+            const auto put = [&](const char* slot, int rank, std::int64_t at) {
+                CoopSaveData d{};
+                d.slot_id = slot;
+                d.progression.psi_rank = static_cast<std::uint16_t>(rank);
+                d.saved_at_epoch = at;
+                return CoopSaveStore::save(save_tmp, d);
+            };
+            const auto rank = [&](const char* slot) {
+                CoopSaveData d{};
+                return CoopSaveStore::load(save_tmp, slot, d) ? static_cast<int>(d.progression.psi_rank) : -1;
+            };
+            const auto ranks = [&](const char* slot) {
+                std::string out;
+                for (const auto& copy : CoopSaveStore::copies(save_tmp, slot)) out += std::to_string(copy.story.psi_rank) + " ";
+                return out;
+            };
+            const auto path = [&](const char* name) { return save_tmp / name; };
+            // One for each session. The 7th drops the oldest and nothing else, and other slots keep theirs.
+            PSY_CHECK(put("slot2", 50, 500) && CoopSaveStore::keep_copy(save_tmp, "slot2") && put("slot2", 51, 501));
+            for (int session = 1; session <= 7; ++session) {
+                PSY_CHECK(put("slot1", session, 1000 + session) && CoopSaveStore::keep_copy(save_tmp, "slot1"));
+                if (session == 6) PSY_CHECK(ranks("slot1") == "5 4 3 2 1 ");
+            }
+            PSY_CHECK(ranks("slot1") == "6 5 4 3 2 " && ranks("slot2") == "50 " && CoopSaveStore::all_copies(save_tmp).size() == 6);
+            // Files that only look like one, or were cut short, aren't offered
+            std::ofstream(path("slot1-copy-9999.save")) << CoopSaveStore::kHeader << "\nslot=slot1\n";
+            std::filesystem::copy_file(CoopSaveStore::slot_path(save_tmp, "slot2"), path("slot1-copy-mine.save"));
+            PSY_CHECK(ranks("slot1") == "6 5 4 3 2 ");
+
+            // A damaged slot gives back the last session, and the damaged file is kept too
+            std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot1"), std::ios::trunc) << "broken";
+            PSY_CHECK(ranks("slot1") == "7 6 5 4 3 2 ");
+            PSY_CHECK(CoopSaveStore::restore(save_tmp, CoopSaveStore::copies(save_tmp, "slot1")[0]) && rank("slot1") == 7);
+            int damaged = 0;
+            for (const auto& file : std::filesystem::directory_iterator(save_tmp)) damaged += file.path().filename().string().rfind("slot1-damaged-", 0) == 0;
+            PSY_CHECK(damaged == 1);
+
+            // Going back to the oldest keeps what was there
+            PSY_CHECK(put("slot1", 8, 2000));
+            const auto oldest = CoopSaveStore::copies(save_tmp, "slot1").back();
+            PSY_CHECK(oldest.story.psi_rank == 3 && CoopSaveStore::restore(save_tmp, oldest) && rank("slot1") == 3);
+            PSY_CHECK(CoopSaveStore::copies(save_tmp, "slot1")[0].story.psi_rank == 8 &&
+                      CoopSaveStore::latest_slot(CoopSaveStore::stories(save_tmp)) == "slot1");
+
+            // When nothing can be written (a full disk), the slot and its copies stay as they were
+            const std::string before = ranks("slot1");
+            for (const char* blocked : {".slot1-copy.tmp", ".slot1.save.tmp"}) {
+                std::filesystem::create_directories(path(blocked) / "in the way");
+                PSY_CHECK(!CoopSaveStore::restore(save_tmp, CoopSaveStore::copies(save_tmp, "slot1")[1]));
+                std::filesystem::remove_all(path(blocked));
+                PSY_CHECK(rank("slot1") == 3 && ranks("slot1") == before);
+            }
+            std::ofstream(CoopSaveStore::slot_path(save_tmp, "slot1"), std::ios::trunc) << "broken again";
+            std::filesystem::create_directories(path(".slot1.save.tmp") / "in the way");
+            PSY_CHECK(!CoopSaveStore::restore(save_tmp, CoopSaveStore::copies(save_tmp, "slot1")[0]) && CoopSaveStore::exists(save_tmp, "slot1"));
+            std::filesystem::remove_all(path(".slot1.save.tmp"));
+
+            // The game closed while it was replacing a file. The old one is offered, and isn't written over later.
+            PSY_CHECK(put("slot3", 30, 3000));
+            std::filesystem::rename(CoopSaveStore::slot_path(save_tmp, "slot3"), path("slot3-previous.save"));
+            PSY_CHECK(ranks("slot3") == "30 " && put("slot3", 1, 3001) && ranks("slot3") == "30 " && !std::filesystem::exists(path("slot3-previous.save")));
+
+            // Two in the same second are both kept, and the same one only once
+            PSY_CHECK(put("slot3", 40, 3001) && CoopSaveStore::keep_copy(save_tmp, "slot3") && CoopSaveStore::keep_copy(save_tmp, "slot3"));
+            PSY_CHECK(put("slot3", 41, 3001) && CoopSaveStore::keep_copy(save_tmp, "slot3") && ranks("slot3") == "40 30 ");
+            std::filesystem::rename(CoopSaveStore::slot_path(save_tmp, "slot3"), path("slot3-previous.save"));
+            PSY_CHECK(put("slot3", 42, 3002) && !std::filesystem::exists(path("slot3-previous.save")) && ranks("slot3") == "41 41 40 30 ");
+
+            // With every slot taken there are three more, listed only while they have a story
+            PSY_CHECK(CoopSaveStore::empty_slot(save_tmp).empty() && CoopSaveStore::empty_or_extra_slot(save_tmp) == "extra1");
+            PSY_CHECK(CoopSaveStore::stories(save_tmp).size() == 3 && put("extra1", 9, 4000));
+            const auto all = CoopSaveStore::stories(save_tmp);
+            PSY_CHECK(all.size() == 4 && CoopSaveStore::slot_name(all[3].slot) == "Extra Slot 1" && all[3].psi_rank == 9);
+            PSY_CHECK(CoopSaveStore::empty_or_extra_slot(save_tmp) == "extra2" && put("extra2", 9, 1) && put("extra3", 9, 1));
+            PSY_CHECK(CoopSaveStore::empty_or_extra_slot(save_tmp).empty());
         }
         std::filesystem::remove_all(save_tmp, ec);
 
