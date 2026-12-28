@@ -1143,6 +1143,11 @@ public:
             return EmoteVoice{std::string(pick.substr(0, at)),
                               at == std::string_view::npos ? std::string() : std::string(pick.substr(at + 1))};
         };
+        for (const auto& row : kEmoteSoundRows) {
+            if (row.character == cdef.short_name && !row.slots[s].empty()) {
+                return {std::string(row.slots[s]), std::string(row.bank)};
+            }
+        }
         const std::string first = cdef.sfx_emote.substr(0, cdef.sfx_emote.find('|'));
         // Voice cues are named AAAA000XX, where XX is the speaker
         if (first.size() == 9 && first.find_first_of("0123456789") == 4) {
@@ -1152,11 +1157,6 @@ public:
                 const std::string_view pick = s == 7 && row.slots[s].empty() ? row.slots[1] : row.slots[s];
                 if (!pick.empty()) return split(pick);
                 break;
-            }
-        }
-        for (const auto& row : kEmoteSoundRows) {
-            if (row.character == cdef.short_name && !row.slots[s].empty()) {
-                return {std::string(row.slots[s]), std::string(row.bank)};
             }
         }
         return split(kSharedEmoteSounds[s]);

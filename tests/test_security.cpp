@@ -770,6 +770,16 @@ int main() {
             PSY_CHECK(!parsed_out.root.children.empty());
             PSY_CHECK(std::fabs(parsed_out.root.children[0].rot_keys[0].q.x) > 0.15f);
 
+            // Dogen's joints end in an underscore, and still take the campers' moves
+            const auto dogen_idle = make_synth_jan("ROOTJ_1", {"SPINEJA__1"}, 2, 0.0f);
+            const auto kid_idle = make_synth_jan("ROOTJ_1", {"SPINEJA_1"}, 2, 0.0f);
+            const auto kid_dance = make_synth_jan("ROOTJ_1", {"SPINEJA_1"}, 320, 25.0f);
+            detail::XajpAnim danced{};
+            PSY_CHECK(detail::retarget_xajp_anim(dogen_idle, kid_idle, kid_dance, retargeted));
+            PSY_CHECK(detail::parse_xajp_anim(retargeted, danced));
+            PSY_CHECK(danced.root.children[0].raw_name == "SPINEJA__1" && danced.num_frames == 300);
+            PSY_CHECK(std::fabs(danced.root.children[0].rot_keys[0].q.x) > 0.15f);
+
             // A nod that only covers the head is completed with the idle animation's other joints
             const auto full_idle = make_synth_jan("ROOTJ_1", {"SPINEJ_1", "NECKJ_1"}, 9, 10.0f);
             const auto nod = make_synth_jan("NECKJ_1", {}, 3, 0.0f);
