@@ -157,6 +157,11 @@ bool is_lan_address(const std::string& ip) {
 }
 } // namespace
 
+// "[multiplayer] " starts our own lines on screen and in the log, so a player's chat can't look like one
+static std::string chat_name(const std::string& name) {
+    return name == "multiplayer" ? name + " (2)" : name;
+}
+
 bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& display_name) {
     stop();
     if (!transport_.bind(port)) {
@@ -170,13 +175,13 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     role_ = NetworkRole::Host;
     connected_ = true;
     local_global_index_ = 0;
-    local_name_ = display_name;
+    local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
 
     auto& np = session_.network_players()[0];
     np.connected = true;
     np.global_index = 0;
-    np.display_name = display_name;
+    np.display_name = local_name_;
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
@@ -1398,7 +1403,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     retry_room_code_ = room_code;
     retry_display_name_ = display_name;
     local_global_index_ = 0;
-    local_name_ = display_name;
+    local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
     new_client_nonce();
     host_endpoint_ = relay_endpoint_;
@@ -1610,7 +1615,7 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     retry_host_port_ = host_port;
     retry_display_name_ = display_name;
     local_global_index_ = 0;
-    local_name_ = display_name;
+    local_name_ = chat_name(display_name);
     log_names().add_player(display_name);
     new_client_nonce();
     host_endpoint_ = Endpoint{resolved_ip, host_port};
@@ -5356,7 +5361,7 @@ std::string CoopNetworkManager::unique_player_name(const std::string& name, std:
             return std::tolower(x) == std::tolower(y);
         });
     };
-    std::string candidate = name;
+    std::string candidate = chat_name(name);
     for (int n = 2;; ++n) {
         bool taken = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
