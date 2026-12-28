@@ -1,5 +1,6 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
+#include "adapter/recomp_input.h"
 #include "adapter/sdl2_pads.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/hud_layout.h"
@@ -880,6 +881,81 @@ void test_sdl2_pads() {
     PSY_CHECK(next_button() == 7);
 }
 
+void test_recomp_option_hotkeys() {
+    // Every F2..F12 hotkey must have a macOS Option alias (2..9, 0, -, Delete) and work with Left or Right Option.
+    for (int f_num = 2; f_num <= 12; ++f_num) {
+        const std::uint8_t alias = RecompKeys::option_alias_scan(f_num);
+        PSY_CHECK(alias != 0);
+        for (const std::uint8_t opt_scan : {std::uint8_t{0x38}, std::uint8_t{0xB8}}) {
+            RecompKeys k{};
+            k.down[opt_scan] = 0x80;
+            k.down[alias] = 0x80;
+            PSY_CHECK(k.f(f_num, true));
+            PSY_CHECK(!k.f(f_num, false)); // Linux Alt+number must not trigger F-keys
+            for (int other = 2; other <= 12; ++other) {
+                if (other != f_num) PSY_CHECK(!k.f(other, true));
+            }
+        }
+        // Without Option, the alias key alone must not trigger the F-key.
+        RecompKeys alone{};
+        alone.down[alias] = 0x80;
+        PSY_CHECK(!alone.f(f_num, true));
+    }
+
+    // Menu (Option+2) and Chat (Option+3) set f2/f3 on macOS while suppressing digits, minus, and backspace.
+    {
+        RecompKeys k{};
+        k.down[0x38] = 0x80; // Left Option
+        k.down[0x03] = 0x80; // '2'
+        k.down[0x04] = 0x80; // '3'
+        k.down[0x0C] = 0x80; // '-'
+        k.down[0x0E] = 0x80; // Delete / Backspace
+        const OverlayKeySnapshot mac = read_recomp_input(k, true);
+        PSY_CHECK(mac.f2 && mac.f3 && mac.alt);
+        PSY_CHECK(!mac.digits[2] && !mac.digits[3] && !mac.minus && !mac.backspace);
+
+        const OverlayKeySnapshot lin = read_recomp_input(k, false);
+        PSY_CHECK(!lin.f2 && !lin.f3 && lin.alt);
+        PSY_CHECK(lin.digits[2] && lin.digits[3] && lin.minus && lin.backspace);
+    }
+
+    // Game keyboard filter hides Option+2..0 / - / Delete from the game on macOS, even if Option is lifted first.
+    {
+        std::array<bool, 256> suppressed{};
+        std::uint8_t down[256] = {};
+        down[0x38] = 0x80; // Option
+        down[0x05] = 0x80; // '4' (Rally)
+        filter_recomp_option_keys(down, suppressed, true);
+        PSY_CHECK(down[0x05] == 0);
+
+        // Lifting Option before '4' keeps '4' suppressed until released.
+        down[0x38] = 0;
+        down[0x05] = 0x80;
+        filter_recomp_option_keys(down, suppressed, true);
+        PSY_CHECK(down[0x05] == 0);
+
+        // Once '4' is released and pressed again without Option, the game receives it normally.
+        down[0x05] = 0;
+        filter_recomp_option_keys(down, suppressed, true);
+        down[0x05] = 0x80;
+        filter_recomp_option_keys(down, suppressed, true);
+        PSY_CHECK(down[0x05] == 0x80);
+
+        // On Linux, Alt+4 is not filtered.
+        std::array<bool, 256> lin_suppressed{};
+        std::uint8_t lin_down[256] = {};
+        lin_down[0x38] = 0x80;
+        lin_down[0x05] = 0x80;
+        filter_recomp_option_keys(lin_down, lin_suppressed, false);
+        PSY_CHECK(lin_down[0x05] == 0x80);
+    }
+
+    // Leave prompt mentions OPT+DELETE on macOS and F12 on Linux.
+    PSY_CHECK(std::string(recomp_leave_confirm_alert(true)).find("OPT+DELETE") != std::string::npos);
+    PSY_CHECK(std::string(recomp_leave_confirm_alert(false)).find("F12") != std::string::npos);
+    PSY_CHECK(std::string(recomp_leave_confirm_alert(false)).find("OPT+DELETE") == std::string::npos);
+}
+
 int main() {
     test_control_lock();
     test_lava_sheet();
@@ -901,5 +977,6 @@ int main() {
     test_hint_device();
     test_hat_filter();
     test_sdl2_pads();
+    test_recomp_option_hotkeys();
     std::cout << "test_overlay_mouse: ok\n";
 }

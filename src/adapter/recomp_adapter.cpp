@@ -8,6 +8,7 @@
 
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_adapter.h"
+#include "adapter/recomp_input.h"
 #include "adapter/recomp_options.h"
 #include "adapter/recomp_plugin.h"
 #include "adapter/save_block.h"
@@ -330,39 +331,20 @@ void sync_profile(Runtime& s) {
     if (s.profile_settings.should_apply()) s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
 }
 
-struct Keys {
-    std::uint8_t down[256] = {};
-    Keys() { g_host->keys(down); }
-    bool operator[](std::size_t scan) const { return (down[scan] & 0x80) != 0; }
-    // F1 to F12
-    bool f(int n) const { return (*this)[static_cast<std::size_t>(n <= 10 ? 0x3A + n : 0x4C + n)]; }
-};
+#ifdef __APPLE__
+constexpr bool kRecompMacOS = true;
+#else
+constexpr bool kRecompMacOS = false;
+#endif
 
-OverlayKeySnapshot read_input(const Keys& k) {
-    OverlayKeySnapshot snap{};
-    snap.f2 = k.f(2);
-    snap.f3 = k.f(3);
-    snap.slash = k[0x35];
-    snap.enter = k[0x1C] || k[0x9C];
-    snap.escape = k[0x01];
-    snap.backspace = k[0x0E];
-    snap.tab = k[0x0F];
-    snap.up = k[0xC8];
-    snap.down = k[0xD0];
-    snap.left = k[0xCB];
-    snap.right = k[0xCD];
-    snap.shift = k[0x2A] || k[0x36];
-    snap.alt = k[0x38] || k[0xB8];
-    snap.space = k[0x39];
-    snap.minus = k[0x0C];
-    snap.period = k[0x34];
-    snap.comma = k[0x33];
-    snap.quote = k[0x28];
-    snap.semicolon = k[0x27];
-    static constexpr std::uint8_t kLetters[26] = {0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
-                                                  0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C};
-    for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = k[kLetters[i]];
-    for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = k[i == 0 ? 0x0B : i + 1];
+RecompKeys poll_keys() {
+    RecompKeys k{};
+    g_host->keys(k.down);
+    return k;
+}
+
+OverlayKeySnapshot read_input(const RecompKeys& k) {
+    OverlayKeySnapshot snap = read_recomp_input(k, kRecompMacOS);
     snap.mouse = overlay_mouse().take();
     snap.pad = pad_input().held();
     return snap;
@@ -439,7 +421,7 @@ void tick(Runtime& s) {
     ChatOverlayState chat{};
     QuickMenuOverlayState menu{};
     const bool takes_input = focused && !game_menu;
-    const Keys keys;
+    const RecompKeys keys = poll_keys();
     OverlayKeySnapshot snap{};
     if (takes_input) {
         snap = read_input(keys);
@@ -450,9 +432,11 @@ void tick(Runtime& s) {
     s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat, menu, &s.mods);
     s.brain_menu.tick(snap, ui_dt, s.net, s.adapter, chat, menu);
     if (takes_input && !s.overlay.locks_controls()) {
-        // F9 for the player list, since Tab is the game's own stats screen
-        show_roster = s.hotkeys.process(keys.f(6), keys.f(7), keys.f(8), keys.f(9), false, s.net, s.adapter, keys.f(10),
-                                        &s.gamemode, keys.f(12), ui_dt, keys.f(4), keys.f(5), keys.f(11));
+        // F9 (or Option+9 on Mac) for the player list, since Tab is the game's own stats screen
+        show_roster = s.hotkeys.process(keys.f(6, kRecompMacOS), keys.f(7, kRecompMacOS), keys.f(8, kRecompMacOS),
+                                        keys.f(9, kRecompMacOS), false, s.net, s.adapter, keys.f(10, kRecompMacOS),
+                                        &s.gamemode, keys.f(12, kRecompMacOS), ui_dt, keys.f(4, kRecompMacOS),
+                                        keys.f(5, kRecompMacOS), keys.f(11, kRecompMacOS));
     } else {
         s.hotkeys.process(false, false, false, false, false, s.net, s.adapter, false, &s.gamemode, false, ui_dt, false, false, false);
         if (s.overlay.locks_controls() || game_menu) show_roster = false;
@@ -465,7 +449,7 @@ void tick(Runtime& s) {
     if (leaving) {
         panel.visible = true;
         panel.accent = ModeHudAccent::Red;
-        panel.center_alert = "PRESS F12 AGAIN TO LEAVE MULTIPLAYER -> MAIN MENU";
+        panel.center_alert = recomp_leave_confirm_alert(kRecompMacOS);
     }
     // The game's journal and pause menu fill the screen, so the HUD makes way for them
     if (game_menu && !leaving) panel = ModeHudPanel{};
@@ -532,6 +516,8 @@ int keeps_file(const char* name) {
 
 void on_keyboard(std::uint8_t down[256]) {
     static KeyboardStateFilter filter;
+    static std::array<bool, 256> option_suppressed{};
+    filter_recomp_option_keys(down, option_suppressed, kRecompMacOS);
     filter.apply(overlay_mouse().capturing(), down);
 }
 
