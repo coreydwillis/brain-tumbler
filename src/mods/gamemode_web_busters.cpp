@@ -156,12 +156,12 @@ bool GameModeManager::put_up_web(const CoopNetworkManager& net, int not_here) {
     for (std::size_t i = 0; i < webs_.spots.size(); ++i) {
         if ((webs_.up >> i & 1u) != 0 || static_cast<int>(i) == not_here) continue;
         open.push_back(i);
-        bool near = false;
+        bool too_close = false;
         for (std::uint8_t p = 0; p < kMaxPlayers; ++p) {
-            near = near || (mode_player(net, p) && net.has_player_state(p) &&
+            too_close = too_close || (mode_player(net, p) && net.has_player_state(p) &&
                             apart(net.latest_player_state(p).position, webs_.spots[i].pos) < kWebClearance);
         }
-        if (!near) clear.push_back(i);
+        if (!too_close) clear.push_back(i);
     }
     const auto& from = clear.empty() ? open : clear;
     if (from.empty()) return false;
@@ -209,8 +209,8 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
     std::vector<WebSpot> ring;
     for (int i = 0; i < 9; ++i) {
         const float angle = static_cast<float>(i) * 6.2831853f / 9.0f;
-        const float far = i % 2 == 0 ? 450.0f : 750.0f;
-        ring.push_back({Vec3{race_start_.x + std::cos(angle) * far, race_start_.y + 110.0f, race_start_.z + std::sin(angle) * far}, Vec3{}, false});
+        const float out = i % 2 == 0 ? 450.0f : 750.0f;
+        ring.push_back({Vec3{race_start_.x + std::cos(angle) * out, race_start_.y + 110.0f, race_start_.z + std::sin(angle) * out}, Vec3{}, false});
     }
     use_web_spots(net, ring);
 }

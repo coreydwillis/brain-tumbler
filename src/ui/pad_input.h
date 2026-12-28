@@ -59,7 +59,7 @@ public:
     // The controller whose stick is pushed furthest. Any controller's trigger counts.
     Look look() const {
         Look best;
-        long far = -1;
+        long most = -1;
         bool trigger = false;
         for (const auto& l : look_) {
             const std::uint32_t v = l.load(std::memory_order_relaxed);
@@ -67,8 +67,8 @@ public:
             const long y = static_cast<long>(v & 0xFFFEu) - 32768;
             trigger = trigger || (v & 1u) != 0;
             const long push = (x < 0 ? -x : x) + (y < 0 ? -y : y);
-            if (push <= far) continue;
-            far = push;
+            if (push <= most) continue;
+            most = push;
             best.x = static_cast<std::int16_t>(x);
             best.y = static_cast<std::int16_t>(y);
         }

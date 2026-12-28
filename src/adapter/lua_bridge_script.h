@@ -655,20 +655,22 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     if (mode == GameMode::WebBusters && rs == RoundState::Active && read_sync_str(gst, "arenaLevel") == my_lvl) {
         const auto spots = GameModeManager::web_spots(net);
         const std::uint32_t up = GameModeManager::webs_up(net);
-        std::vector<std::pair<float, std::size_t>> near;
+        std::vector<std::pair<float, std::size_t>> closest;
         for (std::size_t i = 0; i < spots.size(); ++i) {
-            if (up >> i & 1u) near.emplace_back(std::hypot(spots[i].pos.x - my_state.position.x, spots[i].pos.z - my_state.position.z), i);
+            if (up >> i & 1u) closest.emplace_back(std::hypot(spots[i].pos.x - my_state.position.x, spots[i].pos.y - my_state.position.y, spots[i].pos.z - my_state.position.z), i);
         }
-        std::sort(near.begin(), near.end());
-        for (std::size_t n = 0; n < near.size() && n < 5; ++n) {
+        std::sort(closest.begin(), closest.end());
+        for (std::size_t n = 0; n < closest.size() && n < 5; ++n) {
             RadarBlip blip{};
-            const Vec3& at = spots[near[n].second].pos;
+            const Vec3& at = spots[closest[n].second].pos;
             project_point(at, blip.rel_x, blip.rel_y, blip.dist_meters);
             blip.is_ping = n == 0;
             blip.r = 0.85f; blip.g = 0.95f; blip.b = 1.0f;
             if (n == 0) {
                 blip.label = "WEB";
-                const float higher = at.y - my_state.position.y;
+                const Vec3 above = look ? first_person().view.up() : Vec3{0.0f, 1.0f, 0.0f};
+                const float higher = (at.x - my_state.position.x) * above.x + (at.y - my_state.position.y) * above.y +
+                                     (at.z - my_state.position.z) * above.z;
                 char text[64];
                 std::snprintf(text, sizeof(text), "WEB %.0fm%s", blip.dist_meters, higher > 250.0f ? ", ABOVE" : higher < -250.0f ? ", BELOW" : "");
                 objective_footer = text;
