@@ -1,4 +1,5 @@
 #include "adapter/engine_adapter.h"
+#include "core/log_names.h"
 #include "net/network_manager.h"
 
 #include <cassert>
@@ -18,6 +19,9 @@ public:
     PlayerState local_state{};
     SavedProgression applied_saved{};
     std::unordered_map<std::uint8_t, PlayerState> puppets;
+    std::string log;   // as the real adapters write it
+
+    void show_hud_message(const std::string& message) override { log += log_names().clean(message) + "\n"; }
 
     bool initialize() override { return true; }
     void shutdown() override {}
@@ -129,6 +133,15 @@ int main() {
     host.stop();
     c1.stop();
     c2.stop();
+
+    // Everything that happened is in the log, without a name or what was said
+    for (const auto* ad : {&host_ad, &c1_ad, &c2_ad}) {
+        assert(ad->log.find("(left out)") != std::string::npos);
+        assert(ad->log.find("joined the game!") != std::string::npos || ad != &host_ad);
+        for (const char* hidden : {"HostRaz", "ClientLili", "ClientSasha", "Found a figment"}) {
+            assert(ad->log.find(hidden) == std::string::npos);
+        }
+    }
 
     std::cout << "All test_loopback_session (3-player live UDP loopback) assertions passed!\n";
     return 0;

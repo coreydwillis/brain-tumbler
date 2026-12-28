@@ -62,7 +62,7 @@ To try the list with a test build, set `BRAIN_TUMBLER_LIST_TEST_BUILD=1` before 
 
 ## Bug Reports & Logs
 
-When reporting an issue, attach the logs: `~/.local/share/brain-tumbler-multiplayer/*.log` on Linux, `~/Library/Logs/brain-tumbler-multiplayer*.log` on macOS, or `brain-tumbler.log` in the game folder on Windows.
+When reporting an issue, attach a [problem report](docs/troubleshooting.md#reporting-a-bug): **Settings > Menu > Advanced > Make a Problem Report**. Don't post the logs themselves, because they can have addresses and folder names in them.
 
 ## Pull Requests
 
