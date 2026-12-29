@@ -29,7 +29,7 @@ inline std::string without_log_tag(const std::string& message) {
 // Decouples multiplayer networking/sync/mods from how we talk to Psychonauts:
 // - Phase 1 implementation: Runtime memory hooks + Lua 4.0 VM bridge on Psychonauts.exe
 // - Phase 2 implementation: Direct calls into native psychonauts-decomp build
-enum class RemotePuppetRole : int { None = 0, Seeker = 1, Bomb = 2, HuntSeeker = 3 };
+enum class RemotePuppetRole : int { None = 0, Seeker = 1, Bomb = 2, HuntSeeker = 3, Crown = 4, Brain = 5 };
 
 class EngineAdapter {
 public:
