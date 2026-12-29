@@ -49,6 +49,7 @@ namespace BrainTumblerMultiplayer
         public int PlayerSpeedPct = 100;
         public int PlayerScalePct = 100;
         public bool OneHitKo = false;
+        public bool DisableCameraShake = false;
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
@@ -739,7 +740,7 @@ namespace BrainTumblerMultiplayer
 
         // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
         const string PsyNetGame = "psychonauts";
-        const string ProtocolVersion = "8";
+        const string ProtocolVersion = "9";
 
         static RelayQueryResult UnsupportedGame(Tuple<string, int> server)
         {
@@ -1165,6 +1166,7 @@ namespace BrainTumblerMultiplayer
                 "player_speed_pct = " + Clamp(opts.PlayerSpeedPct, 50, 250),
                 "player_scale_pct = " + Clamp(opts.PlayerScalePct, 50, 175),
                 "one_hit_ko = " + (opts.OneHitKo ? "true" : "false"),
+                "disable_camera_shake = " + (opts.DisableCameraShake ? "true" : "false"),
                 "regenerate_health = " + (opts.RegenerateHealth ? "true" : "false"),
                 "unlimited_lives = " + (opts.UnlimitedLives ? "true" : "false"),
                 "unlimited_ammo = " + (opts.UnlimitedAmmo ? "true" : "false"),

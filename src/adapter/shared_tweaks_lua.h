@@ -672,11 +672,31 @@ PsyCoopTweakScan = 1
 end
 end
 end
+function PsyCoopTweakCameraShake()
+if not GetCameraShakeEnable or not SetCameraShakeEnable then
+return
+end
+if PsyCoopTweakOn("disable_camera_shake") then
+local enabled = GetCameraShakeEnable()
+if PsyCoopTweakOldCameraShake == nil then
+PsyCoopTweakOldCameraShake = enabled
+if enabled ~= 0 then PsyCoopTweakOldCameraShakeOn = 1 end
+end
+if enabled ~= 0 then
+SetCameraShakeEnable(0)
+end
+elseif PsyCoopTweakOldCameraShake ~= nil then
+SetCameraShakeEnable(PsyCoopTweakOldCameraShake)
+PsyCoopTweakOldCameraShake = nil
+PsyCoopTweakOldCameraShakeOn = nil
+end
+end
 function PsyCoopTweakRun()
 if not Global or not Global.player or not Global.levelScript then
 return
 end
 PsyCoopTweakReadOptions()
+PsyCoopTweakCameraShake()
 PsyCoopTweakPlayer(Global.player)
 PsyCoopTweakBody(Global.player, Global.levelScript)
 if PsyCoopTweakOn("unlock_powers") then

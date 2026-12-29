@@ -1315,6 +1315,12 @@ void test_shared_options(Lobby& lobby) {
     REQUIRE(guest.shared_tweak_list().find(",unlimited_ammo,fix_all,") != std::string::npos);
     REQUIRE(guest.shared_tweak_list().find("regenerate_health") == std::string::npos);
     REQUIRE(guest.enemy_damage_pct() == 0);
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/noshake on"));
+    lobby.run();
+    REQUIRE(guest.shared_tweak_list().find(",disable_camera_shake,") != std::string::npos);
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/noshake off"));
+    lobby.run();
+    REQUIRE(guest.shared_tweak_list().find("disable_camera_shake") == std::string::npos);
     host.set_enemies_attack(false, nullptr);
     REQUIRE(host.shared_tweak_list().find(",calm_predators,") != std::string::npos);
     host.set_enemies_attack(true, nullptr);
