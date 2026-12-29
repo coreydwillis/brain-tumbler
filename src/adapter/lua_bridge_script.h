@@ -2955,6 +2955,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (i == me_idx || !players[i].connected) continue;
         const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) &&
                                 (mode != GameMode::HotPotato || rs == RoundState::Active) &&
+                                (mode != GameMode::HideAndSeek || rs == RoundState::Hiding || rs == RoundState::Active) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i)) ||
@@ -2962,8 +2963,12 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                 (read_sync_int(gst, "brain1Carrier", -1) == static_cast<std::int64_t>(i) ||
                                  read_sync_int(gst, "brain2Carrier", -1) == static_cast<std::int64_t>(i)));
         const bool bomb = show_aura && mode == GameMode::HotPotato && rs == RoundState::Active;
+        const bool hunt_seeker = show_aura && mode == GameMode::HideAndSeek &&
+                                 (rs == RoundState::Hiding || rs == RoundState::Active) &&
+                                 !read_sync_bool(gst, "seekerCensors");
         adapter.set_remote_puppet_role(i, bomb ? RemotePuppetRole::Bomb :
-                                       (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None));
+                                       (hunt_seeker ? RemotePuppetRole::HuntSeeker :
+                                        (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None)));
     }
 
     // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
@@ -4394,6 +4399,7 @@ R"lua(    function __psycoop_set_frozen(frozen)
 
     function __psycoop_role_prefix(role)
         if role == 2 then return "[BOMB] " end
+        if role == 3 then return "[SEEKER] " end
         if role == 1 then return "[!] " end
         return ""
     end
@@ -4403,7 +4409,7 @@ R"lua(    function __psycoop_set_frozen(frozen)
         if not puppet then return end
         if __psycoop_puppet_seeker[id] == isSeeker then return end
         __psycoop_puppet_seeker[id] = isSeeker
-        if isSeeker == 1 or isSeeker == 2 then
+        if isSeeker == 1 or isSeeker == 2 or isSeeker == 3 then
             if EnableAuras then EnableAuras(1) end
             if SetEntityAuraColor then SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, 1.0) end
         else

@@ -502,6 +502,8 @@ void test_puppet_role_transitions() {
         assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[BOMB] ")
         __psycoop_set_puppet_seeker(1, 1)
         assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[!] ")
+        __psycoop_set_puppet_seeker(1, 3)
+        assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[SEEKER] ")
         __psycoop_set_puppet_seeker(1, 0)
         assert(not puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "")
     )");
