@@ -222,6 +222,17 @@ static const char MEAT[] =
 static const char MULTIPLAYER_CHECK[] =
     "expect(raz.stats.dartLives == 2 and getn(log) == 0 and not scans, 'multiplayer is left alone')\n";
 
+static const char SHAKE_API[] =
+    "shake = 1 function GetCameraShakeEnable() return shake end\n"
+    "function SetCameraShakeEnable(on) shake = on end\n";
+
+static const char SHAKE_CHECK[] =
+    "expect(shake == 0, 'camera shake disabled')\n"
+    "shake = 1 PsyLauncherRun() expect(shake == 0, 'game reset is suppressed')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 1, 'original setting restored')\n"
+    "shake = 0 PsyLauncherTweaks = ',disable_camera_shake,' PsyLauncherRun()\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 0, 'originally disabled stays disabled')\n";
+
 static int g_failures = 0;
 
 static void must(lua_State *L, const char *code) {
@@ -506,6 +517,7 @@ int main(void) {
     test_held();
 
     scenario("all options", all, NULL, ALL_ON);
+    scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
     scenario("half damage", "damage_50", NULL, HALF);
     scenario("no damage", "damage_0", NULL, NONE);
     scenario("high rank", all, HIGH_RANK, HIGH_RANK_CHECK);

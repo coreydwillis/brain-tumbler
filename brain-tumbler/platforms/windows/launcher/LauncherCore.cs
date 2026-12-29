@@ -64,6 +64,7 @@ namespace BrainTumbler
         public int PlayerSpeed = 100;
         public int PlayerSize = 100;
         public int DamageTaken = 100;
+        public bool DisableCameraShake = false;
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
@@ -87,6 +88,7 @@ namespace BrainTumbler
             if (Gravity != 100) on.Add("gravity_" + Gravity);
             if (PlayerSpeed != 100) on.Add("player_speed_" + PlayerSpeed);
             if (PlayerSize != 100) on.Add("player_size_" + PlayerSize);
+            if (DisableCameraShake) on.Add("disable_camera_shake");
             if (RegenerateHealth) on.Add("regenerate_health");
             if (UnlimitedLives) on.Add("unlimited_lives");
             if (UnlimitedAmmo) on.Add("unlimited_ammo");
@@ -1276,6 +1278,7 @@ namespace BrainTumbler
                             gameplay.Gravity = GameplayData.Percent(g, "gravity", GameplayData.GravityChoices);
                             gameplay.PlayerSpeed = GameplayData.Percent(g, "player_speed", GameplayData.PlayerSpeedChoices);
                             gameplay.PlayerSize = GameplayData.Percent(g, "player_size", GameplayData.PlayerSizeChoices);
+                            gameplay.DisableCameraShake = MiniJson.Bool(g, "disable_camera_shake", gameplay.DisableCameraShake);
                             gameplay.RegenerateHealth = MiniJson.Bool(g, "regenerate_health", gameplay.RegenerateHealth);
                             gameplay.UnlimitedLives = MiniJson.Bool(g, "unlimited_lives", gameplay.UnlimitedLives);
                             gameplay.UnlimitedAmmo = MiniJson.Bool(g, "unlimited_ammo", gameplay.UnlimitedAmmo);
@@ -1445,6 +1448,7 @@ namespace BrainTumbler
                         { "gravity", gameplay.Gravity },
                         { "player_speed", gameplay.PlayerSpeed },
                         { "player_size", gameplay.PlayerSize },
+                        { "disable_camera_shake", gameplay.DisableCameraShake },
                         { "regenerate_health", gameplay.RegenerateHealth },
                         { "unlimited_lives", gameplay.UnlimitedLives },
                         { "unlimited_ammo", gameplay.UnlimitedAmmo },

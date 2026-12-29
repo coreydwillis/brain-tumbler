@@ -33,6 +33,7 @@ class GameplaySettings:
     player_speed: int = 100
     player_size: int = 100
     damage_taken: int = 100
+    disable_camera_shake: bool = False
     regenerate_health: bool = False
     unlimited_lives: bool = False
     unlimited_ammo: bool = False
@@ -58,6 +59,7 @@ class GameplaySettings:
             enemies_attack=bool(raw.get("enemies_attack", d.enemies_attack)),
             one_hit_ko=bool(raw.get("one_hit_ko", d.one_hit_ko)),
             original_meat_circus=bool(raw.get("original_meat_circus", d.original_meat_circus)),
+            disable_camera_shake=bool(raw.get("disable_camera_shake", d.disable_camera_shake)),
             regenerate_health=bool(raw.get("regenerate_health", d.regenerate_health)),
             unlimited_lives=bool(raw.get("unlimited_lives", d.unlimited_lives)),
             unlimited_ammo=bool(raw.get("unlimited_ammo", d.unlimited_ammo)),
@@ -89,6 +91,7 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
         (f"gravity_{gameplay.gravity}", gameplay.gravity != 100),
         (f"player_speed_{gameplay.player_speed}", gameplay.player_speed != 100),
         (f"player_size_{gameplay.player_size}", gameplay.player_size != 100),
+        ("disable_camera_shake", gameplay.disable_camera_shake),
         ("regenerate_health", gameplay.regenerate_health),
         ("unlimited_lives", gameplay.unlimited_lives),
         ("unlimited_ammo", gameplay.unlimited_ammo),

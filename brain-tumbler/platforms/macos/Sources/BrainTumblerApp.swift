@@ -107,6 +107,7 @@ struct GameplayData: Equatable {
     var player_speed: Int = 100
     var player_size: Int = 100
     var damage_taken: Int = 100
+    var disable_camera_shake: Bool = false
     var regenerate_health: Bool = false
     var unlimited_lives: Bool = false
     var unlimited_ammo: Bool = false
@@ -129,6 +130,7 @@ struct GameplayData: Equatable {
             ("gravity_\(gravity)", gravity != 100),
             ("player_speed_\(player_speed)", player_speed != 100),
             ("player_size_\(player_size)", player_size != 100),
+            ("disable_camera_shake", disable_camera_shake),
             ("regenerate_health", regenerate_health),
             ("unlimited_lives", unlimited_lives),
             ("unlimited_ammo", unlimited_ammo),
@@ -1041,6 +1043,7 @@ enum MacLauncherCore {
                 gameplay.gravity = GameplayData.percent(g, "gravity")
                 gameplay.player_speed = GameplayData.percent(g, "player_speed")
                 gameplay.player_size = GameplayData.percent(g, "player_size")
+                if let v = g["disable_camera_shake"] as? Bool { gameplay.disable_camera_shake = v }
                 if let v = g["regenerate_health"] as? Bool { gameplay.regenerate_health = v }
                 if let v = g["unlimited_lives"] as? Bool { gameplay.unlimited_lives = v }
                 if let v = g["unlimited_ammo"] as? Bool { gameplay.unlimited_ammo = v }
@@ -1175,6 +1178,7 @@ enum MacLauncherCore {
                 "gravity": gameplay.gravity,
                 "player_speed": gameplay.player_speed,
                 "player_size": gameplay.player_size,
+                "disable_camera_shake": gameplay.disable_camera_shake,
                 "regenerate_health": gameplay.regenerate_health,
                 "unlimited_lives": gameplay.unlimited_lives,
                 "unlimited_ammo": gameplay.unlimited_ammo,
@@ -2598,6 +2602,8 @@ struct ContentView: View {
                 Text("Standard").tag(false)
                 Text("Inverted").tag(true)
             }
+            Toggle("Auto-Center Camera Behind Raz", isOn: $controls.auto_center_camera)
+            Toggle("Auto-Level Camera Pitch While Moving", isOn: $controls.auto_level_camera_pitch)
             Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
                 Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
             }
@@ -2613,6 +2619,7 @@ struct ContentView: View {
             percentPicker("Enemy Health", "Shared with Gameplay.", "enemy_health", $gameplay.enemy_health)
             percentPicker("Enemy Speed", "Shared with Gameplay.", "enemy_speed", $gameplay.enemy_speed)
             percentPicker("Damage Taken", "Shared with Gameplay.", "damage_taken", $gameplay.damage_taken)
+            Toggle("Disable Camera Shake", isOn: $gameplay.disable_camera_shake)
             Toggle("Regenerate Health", isOn: $gameplay.regenerate_health)
             Toggle("Unlimited Lives", isOn: $gameplay.unlimited_lives)
             Button("Apply Narrative Combat") {
@@ -2907,6 +2914,7 @@ struct ContentView: View {
                    "Raz gets every shop item and tool, but no story items. They stay in your save.",
                    isOn: $gameplay.unlock_items)
             percentPicker("Damage Taken", "How much health Raz loses when he gets hurt.", "damage_taken", $gameplay.damage_taken)
+            toggle("Disable Camera Shake", "Suppress camera shake during gameplay.", isOn: $gameplay.disable_camera_shake)
             toggle("Regenerate Health",
                    "Raz slowly heals, as he does at a high rank.",
                    isOn: $gameplay.regenerate_health)
