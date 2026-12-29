@@ -34,6 +34,7 @@ struct Game final : EngineAdapter {
     bool scenes_at_warp = true;
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
+    std::vector<std::string> zone;
     std::string locked;            // the last map lock sent
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
@@ -67,6 +68,8 @@ struct Game final : EngineAdapter {
         if (code.find("__psycoop_push_only = ") == 0) push_only = code;
         if (code.find("__psycoop_local_emote_fx(") != std::string::npos) ++emotes;
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
+        if (code.find("__psycoop_set_br_zone") != std::string::npos ||
+            code.find("__psycoop_clear_br_zone") != std::string::npos) zone.push_back(code);
         return true;
     }
     std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
@@ -889,6 +892,44 @@ void test_chasing_modes(Lobby& lobby) {
         gm.stop_round(host, nullptr);
         lobby.spread_out();
     }
+}
+
+// The safe zone is sent to each player in the arena and removed on leaving or stopping.
+void test_royale_zone_surface() {
+    Lobby lobby;
+    GameModeManager gm;
+    auto& host = lobby.net[0];
+    std::array<GameModeFxState, 4> fx{};
+    const auto draw = [&](std::size_t i) {
+        lobby.game[i].zone.clear();
+        tick_gamemode_effects(lobby.net[i], gm, lobby.game[i], fx[i]);
+        return lobby.game[i].zone;
+    };
+    REQUIRE(draw(0).empty() && draw(1).empty());
+    gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) {
+        auto calls = draw(i);
+        REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
+        REQUIRE(fx[i].br_zone_active && draw(i).empty());
+    }
+    gm.tick(host, 20.0f, &lobby.game[0]);
+    gm.tick(host, 5.0f, &lobby.game[0]);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) {
+        auto calls = draw(i);
+        REQUIRE(!calls.empty() && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
+    }
+    lobby.game[1].level = "MMI1";
+    lobby.run();
+    fx[1].resync_tick_counter = 179;
+    auto calls = draw(1);
+    REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_clear_br_zone") != std::string::npos);
+    gm.stop_round(host, nullptr);
+    lobby.run();
+    fx[0].resync_tick_counter = 179;
+    calls = draw(0);
+    REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_clear_br_zone") != std::string::npos);
 }
 
 // Everyone in the arena is told where to draw the lava, whether it can hurt yet, and when to remove it
@@ -2505,6 +2546,7 @@ void test_ghosts_and_winner(Lobby& lobby) {
 int main() {
     test_hangout_to_story();
     test_lava_surface();
+    test_royale_zone_surface();
     test_lava_climb();
     test_locked_map();
     Lobby lobby;
