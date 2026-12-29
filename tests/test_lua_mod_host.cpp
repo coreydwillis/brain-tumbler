@@ -299,17 +299,18 @@ int main() {
             if (m.find("Test Community Mod") != std::string::npos) saw_mod_list = true;
         }
         assert(saw_mod_list);
-        bool saw_requirements = false;
+        std::string requirements_pages;
         for (int page = 1; page <= 10; ++page) {
             host_ad.hud_messages.clear();
             press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
             type_str("mods test_mod --page " + std::to_string(page));
             press_rel([](OverlayKeySnapshot& k) { k.enter = true; });
             for (const auto& m : host_ad.hud_messages) {
-                if (m.find("Requires: Brain Tumbler 2") != std::string::npos) saw_requirements = true;
+                const auto end = m.find("] ");
+                if (end != std::string::npos) requirements_pages += m.substr(end + 2) + " ";
             }
         }
-        assert(saw_requirements);
+        assert(requirements_pages.find("Requires: Brain Tumbler 2") != std::string::npos);
 
         // 3. Load all bundled repository example mods from mods/ directory cleanly
         const auto tmp_mods = std::filesystem::temp_directory_path() / "brain_tumbler_test_mods_dir";
