@@ -777,6 +777,7 @@ function PsyLauncherCameraShake()
     local enabled = GetCameraShakeEnable()
     if PsyLauncherOldCameraShake == nil then
       PsyLauncherOldCameraShake = enabled
+      if enabled ~= 0 then PsyLauncherOldCameraShakeOn = 1 end
     end
     if enabled ~= 0 then
       SetCameraShakeEnable(0)
@@ -784,6 +785,7 @@ function PsyLauncherCameraShake()
   elseif PsyLauncherOldCameraShake ~= nil then
     SetCameraShakeEnable(PsyLauncherOldCameraShake)
     PsyLauncherOldCameraShake = nil
+    PsyLauncherOldCameraShakeOn = nil
   end
 end
 

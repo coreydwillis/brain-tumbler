@@ -518,6 +518,12 @@ int main(void) {
 
     scenario("all options", all, NULL, ALL_ON);
     scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
+    /* The engine keeps shake off while a new level replaces the Lua globals. */
+    scenario("camera shake before level load", "disable_camera_shake", SHAKE_API,
+             "expect(shake == 0, 'shake is suppressed before loading')\n");
+    scenario_next("camera shake after level load", SHAKE_API, "shake = 0\n",
+                  "expect(shake == 0, 'shake stays suppressed') "
+                  "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 1, 'original restored after loading')\n");
     scenario("half damage", "damage_50", NULL, HALF);
     scenario("no damage", "damage_0", NULL, NONE);
     scenario("high rank", all, HIGH_RANK, HIGH_RANK_CHECK);

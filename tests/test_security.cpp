@@ -57,6 +57,8 @@ public:
     Vec3 last_puppet_pos{};
     int puppet_updates = 0;
     int lua_calls = 0;
+    std::string shake_read;
+    std::string last_lua;
     std::vector<std::string> hud_messages;
 
     bool initialize() override { return true; }
@@ -75,7 +77,8 @@ public:
         ++warp_count;
     }
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
-    bool execute_game_lua(const std::string&) override { ++lua_calls; return true; }
+    std::string ask_game(const char*, const char*) override { return shake_read; }
+    bool execute_game_lua(const std::string& code) override { ++lua_calls; last_lua = code; return true; }
 };
 
 void send_str(UdpTransport& tx, const Endpoint& to, const std::string& s) {
@@ -191,6 +194,20 @@ static void check_save_block() {
 }
 
 int main() {
+    {
+        SecAdapter adapter;
+        adapter.shake_read = "1";
+        adapter.set_shared_tweaks(",disable_camera_shake,");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 1") != std::string::npos);
+        // A level reload can clear Lua globals and leave the engine setting suppressed.
+        adapter.shake_read = "0";
+        adapter.set_shared_tweaks(",disable_camera_shake,");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 1") != std::string::npos);
+        adapter.set_shared_tweaks("");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 1") != std::string::npos);
+        adapter.set_shared_tweaks(",disable_camera_shake,");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 0") != std::string::npos);
+    }
     using namespace psycoop;
 
     // 1. Lua string escaping, level code validation, and anim path traversal checks

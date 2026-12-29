@@ -30,6 +30,8 @@ static char g_psy_tweaks[512] = "";
 
 /* Set by a library once the game can't write saves. A leftover level doesn't start without it. */
 static int g_psy_saves_blocked = 0;
+/* The game's Lua globals disappear on level loads. -1 means no camera setting was saved. */
+static int g_psy_camera_shake_original = -1;
 
 /* Set by the library. It writes what happened to the log, and lets the game write saves again when
  * saving is 1. */
@@ -46,6 +48,7 @@ static void (*g_psy_saves_switch)(int blocked) = NULL;
  * value can't close the Lua string that it is placed in. */
 static void psytweaks_configure(const char *list) {
     size_t n = 0;
+    g_psy_camera_shake_original = -1;
     g_psy_tweaks[0] = '\0';
     if (!list || !*list) return;
     g_psy_tweaks[n++] = ',';
@@ -193,6 +196,12 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     int top, loaded, ready, rc = 0;
     if (!lua->gettop || !lua->settop || !lua->getglobal || !lua->type || !lua->dostring || !L) return 0;
     if (psytweaks_in_multiplayer()) {
+        if (g_psy_camera_shake_original >= 0) {
+            lua->dostring(L, g_psy_camera_shake_original ?
+                "if SetCameraShakeEnable then SetCameraShakeEnable(1) end" :
+                "if SetCameraShakeEnable then SetCameraShakeEnable(0) end");
+            g_psy_camera_shake_original = -1;
+        }
         psytweaks_end_visit(lua, L);
         return 0;
     }
@@ -203,12 +212,17 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (!ready) return 0;
 
     if (!loaded) {
-        char set[sizeof(g_psy_tweaks) + 96];
+        char set[sizeof(g_psy_tweaks) + 192];
         strcpy(set, "PsyLauncherTweaks = \"");
         strcat(set, g_psy_tweaks);
         strcat(set, "\"");
         if (g_psy_saves_blocked) strcat(set, " PsyLauncherSavesBlocked = 1");
         if (g_psy_level_reached) strcat(set, " PsyLauncherReached = 1");
+        if (g_psy_camera_shake_original >= 0) {
+            strcat(set, g_psy_camera_shake_original ?
+                " PsyLauncherOldCameraShake = 1 PsyLauncherOldCameraShakeOn = 1" :
+                " PsyLauncherOldCameraShake = 0");
+        }
         rc = lua->dostring(L, set);
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
         if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door())) rc = psytweaks_load_museum(lua, L);
@@ -218,6 +232,9 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         g_psy_leave = 0;
         lua->settop(L, top);
         if (rc == 0) {
+            if (g_psy_camera_shake_original < 0 && psytweaks_has(lua, L, "PsyLauncherOldCameraShake")) {
+                g_psy_camera_shake_original = psytweaks_has(lua, L, "PsyLauncherOldCameraShakeOn") ? 1 : 0;
+            }
             rc = psytweaks_switch_saves(lua, L);
         } else {
             /* The library stops running the script after an error. During a visit, that would leave saving off for the

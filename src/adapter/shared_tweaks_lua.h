@@ -680,6 +680,7 @@ if PsyCoopTweakOn("disable_camera_shake") then
 local enabled = GetCameraShakeEnable()
 if PsyCoopTweakOldCameraShake == nil then
 PsyCoopTweakOldCameraShake = enabled
+if enabled ~= 0 then PsyCoopTweakOldCameraShakeOn = 1 end
 end
 if enabled ~= 0 then
 SetCameraShakeEnable(0)
@@ -687,6 +688,7 @@ end
 elseif PsyCoopTweakOldCameraShake ~= nil then
 SetCameraShakeEnable(PsyCoopTweakOldCameraShake)
 PsyCoopTweakOldCameraShake = nil
+PsyCoopTweakOldCameraShakeOn = nil
 end
 end
 function PsyCoopTweakRun()

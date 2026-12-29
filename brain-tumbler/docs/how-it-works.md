@@ -180,6 +180,7 @@ These are the same options, cheats, and fixes that hosts have in [multiplayer](.
 | **Unlock All Abilities** | Turns on every PSI power in each level, like the game's own cheat. It isn't saved, so turning it off brings back the powers Raz has earned. | `unlock_powers` |
 | **Unlock All Items** | Gives Raz the Cobweb Duster, Mental Magnet, PSI-Ball Colorizer, smelling salts, bacon, and three Dream Fluffs. The Dowsing Rod and the mind door come in the first level outside a mind. Story items aren't included. Items stay in the save after you turn this off. | `unlock_items` |
 | **Damage Taken** | None to 4x. Health is counted in whole points, so at 0.5x a hit of 1 point counts every second time. | `damage_50` |
+| **Disable Camera Shake** | Suppresses gameplay camera shake. Multiplayer uses the host's setting. | `disable_camera_shake` |
 | **Regenerate Health** | Starts the healing timer that the game itself uses at a high rank. | `regenerate_health` |
 | **Unlimited Lives** | Refills the astral projection layers. | `unlimited_lives` |
 | **Unlimited PSI Blast and Confusion** | Refills the ammo. | `unlimited_ammo` |
