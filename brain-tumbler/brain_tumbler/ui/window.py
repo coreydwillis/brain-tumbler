@@ -1132,6 +1132,31 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         invincible.connect("notify::active", set_invincible)
         group.add(invincible)
+
+        combat = Adw.PreferencesGroup(title="Combat Assistance", description="Shared with Gameplay. Multiplayer rules are set by the host.")
+        accessibility.add(combat)
+        for key, title in (("enemy_health", "Enemy Health"), ("enemy_speed", "Enemy Speed"), ("damage_taken", "Damage Taken")):
+            source = self.percent_rows[key]
+            row = _make_combo_row(title, [label for _, label in PERCENT_CHOICES[key]])
+            row.set_sensitive(self.has_graphics_mod)
+            row.set_selected(source.get_selected())
+            source.connect("notify::selected", lambda *_, source=source, row=row: row.set_selected(source.get_selected()))
+            row.connect("notify::selected", lambda *_, source=source, row=row: source.set_selected(row.get_selected()))
+            combat.add(row)
+        for title, source in (("Regenerate Health", self.regen_row), ("Unlimited Lives", self.lives_row)):
+            row = Adw.SwitchRow(title=title, sensitive=self.has_graphics_mod)
+            row.set_active(source.get_active())
+            source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
+            row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
+            combat.add(row)
+        preset = Adw.ActionRow(title="Narrative Combat", subtitle="Halves enemy health and damage taken. Changes the shared Gameplay settings.")
+        apply = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER, sensitive=self.has_graphics_mod)
+        def apply_narrative(*_):
+            for key in ("enemy_health", "damage_taken"):
+                self.percent_rows[key].set_selected([value for value, _ in PERCENT_CHOICES[key]].index(50))
+        apply.connect("clicked", apply_narrative)
+        preset.add_suffix(apply)
+        combat.add(preset)
         # The Controls rows own the values and handle swaps and preset application.
         for title, preset, labels, sources in (
             ("Keyboard & Mouse Bindings", self.kb_preset_row, _KB_LABELS, self.kb_rows),
