@@ -409,9 +409,9 @@ namespace BrainTumbler
                 pages[i].Visible = (i == idx);
                 navItems[i].Selected = (i == idx);
             }
-            LayoutPage(pages[idx]);
-            if (idx == HostingPageIndex) ReloadHosting();
+            if (idx == HostingPageIndex) ReloadHosting(false);
             if (idx == CutContentPageIndex) ReloadCutLevels();
+            LayoutPage(pages[idx]);
         }
 
         int AddToggleRow(Surface page, int y, string title, string subtitle, out ToggleSwitch toggle)

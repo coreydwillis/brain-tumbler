@@ -100,12 +100,18 @@ namespace BrainTumbler
             page.ResumeLayout(true);
         }
 
+        // Updates row visibility without relayout, returning true if it changed
+        bool SetRowVisible(Control row, bool show)
+        {
+            if (!(show ? hiddenRows.Remove(row) : hiddenRows.Add(row))) return false;
+            row.Visible = show;
+            return true;
+        }
+
         // Rows that don't apply are hidden, and the ones below move up
         void ShowRow(Control row, bool show)
         {
-            if (!(show ? hiddenRows.Remove(row) : hiddenRows.Add(row))) return;
-            row.Visible = show;
-            LayoutPage((Surface)row.Parent);
+            if (SetRowVisible(row, show)) LayoutPage((Surface)row.Parent);
         }
 
         int AddHeading(Surface page, string text, int y)
