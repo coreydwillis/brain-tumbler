@@ -722,6 +722,8 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
 }
 
 void GameModeManager::reset_session() {
+    local_history_.flush();
+    local_history_sample_sec_ = 0;
     mode_ = GameMode::Coop;
     settings_ = default_settings();
     rules_.match_wins = 0;
@@ -1936,6 +1938,28 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     std::string cmd;
     iss >> cmd;
     for (char& c : cmd) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    if (cmd == "/profile") {
+        std::string action, confirm;
+        iss >> action >> confirm;
+        std::string message;
+        if (action == "on" || action == "off") {
+            message = local_history_.set_enabled(action == "on")
+                ? (action == "on" ? "Local play history enabled." : "Local play history paused.")
+                : "Local play history could not be saved.";
+        } else if (action == "clear") {
+            message = confirm != "confirm" ? "Use /profile clear confirm to erase local history."
+                : (local_history_.clear() ? "Local play history erased." : "Local play history could not be erased.");
+        } else {
+            const auto t = local_history_.totals(action);
+            message = (action.empty() ? "My local profile" : "My local profile " + action) +
+                ": " + std::to_string(t.seconds / 60) + " min, " + std::to_string(t.rounds) +
+                " rounds, " + std::to_string(t.wins) + " wins. ";
+            message += local_history_.enabled() ? "Tracking on." : "Tracking off. Use /profile on to enable.";
+        }
+        if (adapter) adapter->show_hud_message("[profile] " + message);
+        return true;
+    }
 
     auto resolve_optional_arena = [&](std::string& out_arena) -> bool {
         std::string raw_arg;
@@ -3928,7 +3952,38 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
     return mode_;
 }
 
+void GameModeManager::track_local_history(const CoopNetworkManager& net, float dt, EngineAdapter* adapter) {
+    if (!local_history_.enabled()) return;
+    if (!net.is_connected() || net.server_is_dedicated()) {
+        local_history_.observe({}, -1, LocalPlayHistory::Phase::Other, false, nullptr, 0, 0, 0, 0);
+        local_history_sample_sec_ = 0;
+        return;
+    }
+    local_history_sample_sec_ += std::clamp(dt, 0.0f, 1.0f);
+    if (local_history_sample_sec_ < 1.0f) return;
+    local_history_sample_sec_ = 0;
+    const auto& globals = net.session().global_sync_table();
+    const auto mode = globals.get("gamemode"), round = globals.get("roundNumber");
+    if (!mode || !round || !std::holds_alternative<std::string>(*mode) ||
+        !std::holds_alternative<std::int64_t>(*round)) return;
+    const auto state = round_state(net);
+    const auto phase = state == RoundState::Active ? LocalPlayHistory::Phase::Active :
+        (state == RoundState::Ended ? LocalPlayHistory::Phase::Ended : LocalPlayHistory::Phase::Other);
+    const unsigned slot = net.local_global_index();
+    if (slot >= kMaxPlayers) return;
+    const auto winners = globals.get("winnerSlots");
+    const std::string* list = winners && std::holds_alternative<std::string>(*winners) &&
+        !std::get<std::string>(*winners).empty() ? &std::get<std::string>(*winners) : nullptr;
+    const auto& player = net.session().network_players()[slot];
+    PlayerState local{};
+    const bool in_world = adapter && player.connected && !player.level_code.empty() && !net.is_spectating();
+    if (in_world && phase == LocalPlayHistory::Phase::Active) local = adapter->read_local_player_state();
+    local_history_.observe(std::get<std::string>(*mode), std::get<std::int64_t>(*round), phase,
+        in_world && !local.in_cutscene, list, slot, local.position.x, local.position.y, local.position.z);
+}
+
 void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    track_local_history(net, dt_seconds, adapter);
     if (net.role() != NetworkRole::Host) return;
     if (takeovers_seen_ != net.takeovers()) {
         takeovers_seen_ = net.takeovers();

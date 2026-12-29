@@ -504,3 +504,16 @@ To show routine status on screen, turn on **Options > Show All Messages** in the
 - `/mods` / `/reloadmods` - List or live hot-reload sandboxed Lua 5.4 community mods
 - `/leave` - Leave the multiplayer session and return to Main Menu
 - `/help` - Display available slash commands in the HUD
+
+# Local play history
+
+The in-game View menu offers **My Local Profile** and **Local Play History**.
+Tracking is off by default. Turning it on saves active play time, completed
+rounds and wins by built-in game mode on this computer. Lobby, spectator and
+cutscene time is excluded. Tracking pauses after about a minute without movement.
+The totals are local and are never submitted to a server or public leaderboard.
+
+Use `/profile` for the combined totals and `/profile <mode>` for one mode,
+such as `/profile mental_race`. Use `/profile on` or `/profile off` to change
+tracking, and `/profile clear confirm` to erase the local totals. The history
+is stored alongside the local multiplayer saves.

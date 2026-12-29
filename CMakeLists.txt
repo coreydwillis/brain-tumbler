@@ -281,6 +281,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_purse PRIVATE brain_tumbler_core)
     add_test(NAME test_purse COMMAND test_purse)
 
+    add_executable(test_local_play_history tests/test_local_play_history.cpp)
+    target_include_directories(test_local_play_history PRIVATE src)
+    add_test(NAME test_local_play_history COMMAND test_local_play_history)
+
     add_executable(test_host_migration tests/test_host_migration.cpp)
     target_link_libraries(test_host_migration PRIVATE brain_tumbler_core psynet::relay)
     add_test(NAME test_host_migration COMMAND test_host_migration)
@@ -381,6 +385,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_overlay_mouse
         test_character_fit
         test_remote_effects
+        test_local_play_history
         test_framerate
         test_coop_scenes
     )
