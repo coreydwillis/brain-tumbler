@@ -162,9 +162,12 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"SD", {"", "WWAW002SD@wwvoice", "", "WWBS005SD@wwvoice", "WWAV002SD@wwvoice", "WWBA004SD@wwvoice", "", ""}},
 };
 
-// Sounds of their own, for characters who never speak. They come before the lines above, so the
-// demon bunny growls instead of introducing himself as Oleander.
+// Character-specific sounds override the speaker defaults. Non-speaking characters use
+// their own effects, and individual slots can select a better-fitting voice line.
 inline constexpr EmoteSoundRow kEmoteSoundRows[] = {
+    {"boyd", "asvoice", {"ASBR122BO", "", "", "", "", "", "ASBR121BO", "ASBR197BO"}},
+    {"pokeylope", "asvoice", {"", "", "", "ASBH004PL", "", "", "", ""}},
+    {"elton", "cavoice", {"", "", "", "", "", "", "CAQT001EF", ""}},
     {"censor", "commonmentalfx|commonmenfxmem", {"CensorPatrol", "censor_no2", "CensorGeronimo", "censor_no1", "CensorRecovery", "CensorConfused", "CensorAlert", "censor_no5"}},
     {"burlycensor", "commonmentalfx|commonmenfxmem", {"BurlyCensorPatrol", "BurlyCensorJumpUp", "BurlyCensorLifted", "BurlyCensorNo", "BurlyCensorRecovery", "BurlyCensorConfused", "BurlyCensorPatrol", "BurlyCensorRecovery"}},
     {"bigcensor", "commonmentalfx|commonmenfxmem", {"CensorAlert", "censor_no3", "CensorSonicAttack", "censor_no1", "CensorRecovery", "Censor2L_Damage", "CensorPatrol", "censor_no2"}},
