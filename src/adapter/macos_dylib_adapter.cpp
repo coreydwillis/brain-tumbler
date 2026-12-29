@@ -564,6 +564,7 @@ public:
     bool set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        dressed_up_ = character != CharacterId::Raz;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         const std::string cmd = format_set_local_char_lua(def);
@@ -740,6 +741,7 @@ public:
     }
 
     void restore_game_settings() override {
+        dressed_up_ = false;
         GameApp* app = resolved_game_app();
         std::uint8_t* prefs = app && preload_only_ != 0 ? syms_.get_prefs(app) : nullptr;
         if (prefs) prefs[0x10] = preload_only_;
@@ -797,7 +799,7 @@ private:
     }
 
     void ensure_helpers(lua_State* L) const {
-        if (g_mp_active.load(std::memory_order_relaxed) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
+        if ((g_mp_active.load(std::memory_order_relaxed) || dressed_up_) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
             std::uint8_t* prefs = syms_.get_prefs(*syms_.game_app_slot);
             if (prefs && prefs[0x10] != 0) {
                 preload_only_ = prefs[0x10];
@@ -837,6 +839,7 @@ private:
 
     MacSymbols syms_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;
     mutable std::string cached_level_;

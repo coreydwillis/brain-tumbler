@@ -657,6 +657,7 @@ public:
     bool set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        dressed_up_ = character != CharacterId::Raz;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         do_string(L, format_set_local_char_lua(def).c_str());
@@ -832,6 +833,7 @@ public:
     }
 
     void restore_game_settings() override {
+        dressed_up_ = false;
         GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
         std::uint8_t* prefs = app && preload_only_ != 0 ? reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs)(app) : nullptr;
         if (prefs) prefs[0x10] = preload_only_;
@@ -877,7 +879,7 @@ private:
     // Whenever LoadNewLevel resets Lua globals, immediately re-apply keep_cutscenes_
     // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
     void ensure_helpers(lua_State* L) const {
-        if (g_mp_active.load(std::memory_order_relaxed)) {
+        if (g_mp_active.load(std::memory_order_relaxed) || dressed_up_) {
             GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
             if (app) {
                 auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
@@ -934,6 +936,7 @@ private:
     }
 
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;
     mutable std::string cached_level_;

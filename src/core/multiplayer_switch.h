@@ -198,6 +198,7 @@ private:
         check_sec_ -= dt;
         if (!dressed_ && check_sec_ > 0.0f) return;
         if (game.ask_game(kLevel, kAnswer) != "STMU") {
+            game.restore_game_settings(); // single player loads its files as the game had it
             dressed_ = false;
             check_sec_ = kAgainSec;
             return;
@@ -215,6 +216,8 @@ private:
         const auto picked = CharacterRegistry::find_by_short_name(
             saved.character.empty() ? default_character_ : saved.character);
         if (!picked || picked->id == CharacterId::Raz) return;
+        // The helpers' first pass in a level clears out any stand-in, so it runs before this one is made
+        game.get_current_level_code();
         if (game.set_local_character(picked->id)) {
             game.ask_game(kMarkDressed, kAnswer);
             dressed_ = true;
