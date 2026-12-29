@@ -9639,6 +9639,8 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     end
 
     function __psycoop_clear_br_zone()
+        -- Leave the ring alone if another mode has already taken it over.
+        if __psycoop_ring and __psycoop_ring.state == 5 and __psycoop_hide_ring then __psycoop_hide_ring() end
         if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
         __psycoop_br_zone_ent = nil
         __psycoop_br_zone = nil
@@ -9663,7 +9665,7 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
             if not ez or ez < 5 or ez > 500 then ez = 60 end
             __psycoop_br_zone_size = {ex, ey, ez}
             if SetEntityColor then SetEntityColor(ent, 1.0, 0.75, 0.15) end
-            if SetEntityAlpha then SetEntityAlpha(ent, 0.08, 0) end
+            if SetEntityAlpha then SetEntityAlpha(ent, 0.16, 0) end
             __psycoop_br_zone_radius = nil
         end
         if __psycoop_br_zone_radius ~= zone.r then
@@ -9673,6 +9675,8 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         end
         SetPosition(ent, zone.x, zone.y, zone.z)
         __psycoop_set_ent_visible(ent, 1)
+        -- The ground boundary is visible from either side of the translucent sphere.
+        if __psycoop_show_ring then __psycoop_show_ring(zone.x, zone.y, zone.z, zone.r, 5) end
     end
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
@@ -9826,18 +9830,22 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
 constexpr const char* kSharedLuaHelperChunkRing = R"lua(
     if __psycoop_ring_ents == nil then __psycoop_ring_ents = {} end
     if __psycoop_ring_tries == nil then __psycoop_ring_tries = 0 end
+    if __psycoop_ring_sizes == nil then __psycoop_ring_sizes = {} end
     __psycoop_ring = nil
 
     -- state: 0 free, 1 held, 2 shared by rivals, 3 held by red, 4 held by blue
     function __psycoop_show_ring(x, y, z, r, state)
-        if not (r > 40 and r < 5000) then return end
+        if not (r > 40 and (r < 5000 or (state == 5 and r <= 6000))) then return end
         local ring = __psycoop_ring
         if not ring or ring.x ~= x or ring.y ~= y or ring.z ~= z or ring.r ~= r then
             ring = {x = x, y = y, z = z, r = r, paint = -1}
             __psycoop_ring = ring
             __psycoop_ring_placed = {}
         end
-        if ring.state ~= state then ring.paint = -1 end
+        if ring.state ~= state then
+            ring.paint = -1
+            if ring.state == 5 or state == 5 then __psycoop_ring_placed = {} end
+        end
         ring.state = state
         ring.ttl = 240
     end
@@ -9865,6 +9873,7 @@ constexpr const char* kSharedLuaHelperChunkRing = R"lua(
         if not ex or ex < 5 or ex > 500 then ex = 60 end
         if not ey or ey < 5 or ey > 500 then ey = 60 end
         if not ez or ez < 5 or ez > 500 then ez = 60 end
+        __psycoop_ring_sizes[i] = {24 / ex, 3 / ey, 8 / ez}
         SetScale(ent, 24 / ex, 3 / ey, 8 / ez)
         return ent
     end
@@ -9914,8 +9923,22 @@ constexpr const char* kSharedLuaHelperChunkRing = R"lua(
             if ent and not at then
                 -- The outer edge is where the scoring area ends
                 local turn = 360 * (i - 1) / count
-                local x = ring.x + sin(turn) * (ring.r - 8)
-                local z = ring.z + cos(turn) * (ring.r - 8)
+                local radius = ring.r - 8
+                if ring.state == 5 then
+                    -- Chords meet at the boundary even at the largest Royale radius.
+                    radius = radius * cos(180 / count)
+                end
+                local x = ring.x + sin(turn) * radius
+                local z = ring.z + cos(turn) * radius
+                local size = __psycoop_ring_sizes[i]
+                if size then
+                    local length = 1
+                    if ring.state == 5 then
+                        length = (ring.r - 8) * sin(180 / count) * 1.03 / 24
+                        if length < 1 then length = 1 end
+                    end
+                    SetScale(ent, size[1] * length, size[2], size[3])
+                end
                 local y = __psycoop_ring_floor(x, z, near)
                 at = {y = y or near, on = y and 1 or 0}
                 __psycoop_ring_placed[i] = at
