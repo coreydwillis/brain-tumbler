@@ -298,13 +298,15 @@ int main() {
             if (m.find("Test Community Mod") != std::string::npos) saw_mod_list = true;
         }
         assert(saw_mod_list);
-        host_ad.hud_messages.clear();
-        press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
-        type_str("mods test_mod 3");
-        press_rel([](OverlayKeySnapshot& k) { k.enter = true; });
         bool saw_requirements = false;
-        for (const auto& m : host_ad.hud_messages) {
-            if (m.find("Requires: Brain Tumbler 2") != std::string::npos) saw_requirements = true;
+        for (int page = 1; page <= 6; ++page) {
+            host_ad.hud_messages.clear();
+            press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
+            type_str("mods test_mod " + std::to_string(page));
+            press_rel([](OverlayKeySnapshot& k) { k.enter = true; });
+            for (const auto& m : host_ad.hud_messages) {
+                if (m.find("Requires: Brain Tumbler 2") != std::string::npos) saw_requirements = true;
+            }
         }
         assert(saw_requirements);
 
