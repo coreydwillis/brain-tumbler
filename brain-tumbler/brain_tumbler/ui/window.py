@@ -70,6 +70,7 @@ from ..core.settings import (  # noqa: E402
     display_settings_path,
     find_game_dir,
     gamescope_available,
+    in_gamescope_session,
     is_valid_game_dir,
     launch_psychonauts,
     launcher_config_path,
@@ -1027,6 +1028,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.gamescope_row = Adw.SwitchRow(
             title="Use Gamescope (Fixes Fullscreen &amp; HiDPI Zoom)",
             subtitle=(
+                "Gamescope is already running. This setting applies outside the current session."
+                if in_gamescope_session() else
                 "Runs Psychonauts inside Gamescope so fullscreen, scaling, and mouse alignment work cleanly on Wayland/Bazzite."
                 if self.has_gamescope
                 else "Gamescope was not detected on this system."

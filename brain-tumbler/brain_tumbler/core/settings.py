@@ -501,8 +501,13 @@ def resolve_macos_bundle_executable(app_bundle: Path) -> Path | None:
     return None
 
 
+def in_gamescope_session() -> bool:
+    """Whether Gamescope has provided a Wayland display to this process."""
+    return current_os() == "linux" and bool(os.environ.get("GAMESCOPE_WAYLAND_DISPLAY"))
+
+
 def gamescope_available() -> bool:
-    """Checks whether gamescope is installed on Linux."""
+    """Whether Gamescope is installed on Linux."""
     if current_os() != "linux":
         return False
     return shutil.which("gamescope") is not None
@@ -703,7 +708,8 @@ def launch_psychonauts(
     except OSError:
         pass
     active_settings = settings or load_display_settings()
-    enable_gs = bool(use_gamescope) and gamescope_available()
+    existing_gs = os_name == "linux" and in_gamescope_session()
+    enable_gs = bool(use_gamescope) and not existing_gs and gamescope_available()
     raw_cmd, env_overrides = build_launch_command(
         exe,
         active_settings,
@@ -714,6 +720,8 @@ def launch_psychonauts(
         fixes=active_fixes,
         os_name=os_name,
     )
+    if existing_gs and video_driver == "auto":
+        env_overrides["SDL_VIDEODRIVER"] = "x11"
 
     if os_name == "linux":
         if active_controls is not None:
@@ -727,6 +735,7 @@ def launch_psychonauts(
         )
         using_wayland = (
             not enable_gs
+            and (not existing_gs or video_driver == "wayland")
             and video_driver != "x11"
             and bool(os.environ.get("WAYLAND_DISPLAY"))
         )
@@ -779,7 +788,7 @@ def launch_psychonauts(
         if "/app/lib/i386-linux-gnu" not in ld_parts and "/app/lib/i386-linux-gnu" not in existing_ld:
             ld_parts.append("/app/lib/i386-linux-gnu")
         env["LD_LIBRARY_PATH"] = ":".join(ld_parts)
-        if has_sdl_compat and not enable_gs:
+        if has_sdl_compat and not enable_gs and not existing_gs:
             env["SDL12COMPAT_OPENGL_SCALING"] = "0"
             if video_driver == "auto":
                 if env.get("WAYLAND_DISPLAY"):

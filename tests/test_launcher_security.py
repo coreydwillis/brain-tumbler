@@ -89,6 +89,25 @@ class LauncherSecurityTests(unittest.TestCase):
                     self.assertNotIn("test-only-room-password", str(args[0]))
                     self.assertEqual(kwargs["env"]["BRAIN_TUMBLER_PASSWORD"], " test-only-room-password ")
 
+    def test_multiplayer_reuses_existing_gamescope(self):
+        from unittest.mock import patch
+        from brain_tumbler_multiplayer import core
+
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp)
+            (game / "Psychonauts").touch()
+            injected = game / "libbraintumbler.so"
+            injected.touch()
+            with patch.dict(os.environ, {"GAMESCOPE_WAYLAND_DISPLAY": "gamescope-0", "WAYLAND_DISPLAY": "wayland-0"}), \
+                 patch.object(core.Path, "home", return_value=game), \
+                 patch.object(core, "stage_so_for_host", return_value=injected), \
+                 patch.object(core, "_gamescope_available", return_value=True), \
+                 patch.object(core.subprocess, "Popen") as spawn:
+                core.launch_psychonauts(game, core.LauncherConfig())
+                args, kwargs = spawn.call_args
+                self.assertEqual(args[0][0], "./Psychonauts")
+                self.assertEqual(kwargs["env"]["SDL_VIDEODRIVER"], "x11")
+
     def test_public_name_character_policy(self):
         from brain_tumbler_multiplayer.content_filter import valid_public_name
 
