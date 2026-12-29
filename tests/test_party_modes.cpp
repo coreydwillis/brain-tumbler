@@ -297,7 +297,7 @@ void test_battle_royale(Lobby& lobby) {
     for (std::size_t i = 0; i < 4; ++i) lobby.place(i, x, z);
     lobby.place(1, x + 6000.0f, z);   // far outside, but never at 0 health
     lobby.run();
-    gm.tick(host, 12.5f, &lobby.game[0]);
+    gm.tick(host, 30.5f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Active);
     const auto hits = lobby.global("brStormTick");
     gm.tick(host, 6.0f, &lobby.game[0]); // delayed update includes all three ticks
@@ -576,7 +576,7 @@ void test_knockout_credit(Lobby& lobby) {
         lobby.place(2, x + 40.0f, z);    // right next to the victim
         lobby.place(3, x + 200.0f, z);
         lobby.run();
-        gm.tick(host, 12.5f, &lobby.game[0]);
+        gm.tick(host, 30.5f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Active);
         gm.tick(host, 0.1f, &lobby.game[0]);
     };
@@ -944,10 +944,20 @@ void test_royale_zone_surface() {
     REQUIRE(draw(0).empty() && draw(1).empty());
     gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
     lobby.run();
+    const auto has_zone_blip = [&](std::size_t i) {
+        const auto panel = build_mode_hud_panel(lobby.net[i], gm);
+        for (const auto& blip : panel.radar_blips) if (blip.label == "ZONE") return true;
+        return false;
+    };
+    for (std::size_t i = 0; i < 2; ++i) {
+        REQUIRE(draw(i).empty() && !fx[i].br_zone_active && !has_zone_blip(i));
+    }
+    gm.tick(host, 30.5f, &lobby.game[0]);
+    lobby.run();
     for (std::size_t i = 0; i < 2; ++i) {
         auto calls = draw(i);
         REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
-        REQUIRE(fx[i].br_zone_active && draw(i).empty());
+        REQUIRE(fx[i].br_zone_active && draw(i).empty() && has_zone_blip(i));
     }
     gm.tick(host, 20.0f, &lobby.game[0]);
     gm.tick(host, 5.0f, &lobby.game[0]);
@@ -1778,7 +1788,7 @@ void test_royale_hits_and_teams(Lobby& lobby) {
         gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
         for (std::size_t i = 0; i < 4; ++i) lobby.place(i, lobby.coordinate("brZoneX") + 50.0f * static_cast<float>(i), lobby.coordinate("brZoneZ"));
         lobby.run(20);
-        gm.tick(host, 12.5f, &lobby.game[0]);
+        gm.tick(host, 30.5f, &lobby.game[0]);
         gm.tick(host, 0.1f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Active);
     };
@@ -2613,7 +2623,7 @@ void test_ghosts_and_winner(Lobby& lobby) {
 
     // Only in Battle Royale does losing all health put you out
     gm.start_battle_royale(host, nullptr, "", 300.0f);
-    for (int t = 0; t < 40 && gm.round_state(host) != RoundState::Active; ++t) gm.tick(host, 0.5f);
+    for (int t = 0; t < 70 && gm.round_state(host) != RoundState::Active; ++t) gm.tick(host, 0.5f);
     effects();
     REQUIRE(gm.round_state(host) == RoundState::Active && lobby.game[1].elim_rule == "__psycoop_elim_rule = 1");
     gm.stop_round(host, nullptr);

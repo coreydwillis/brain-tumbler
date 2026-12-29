@@ -728,6 +728,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # =====================================================================
         controls_page = Adw.PreferencesPage()
         self._add_tab(controls_page, "controls", "Controls", "input-gaming-symbolic")
+        accessibility = Adw.PreferencesPage()
+        self._add_tab(accessibility, "accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic")
 
         self.view_stack.connect("notify::visible-child-name", self._on_stack_tab_changed)
 
@@ -1085,8 +1087,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self._add_tab(self.cut_content_page, "cut-content", "Cut Content", "media-optical-symbolic")
 
-        accessibility = Adw.PreferencesPage()
-        group = Adw.PreferencesGroup(title="Accessibility", description="These settings are shared with Display, Graphics, Controls and Gameplay.")
+        navigation = Adw.PreferencesGroup()
+        accessibility.add(navigation)
+        controls_link = Adw.ActionRow(title="Keyboard and Controller Bindings", subtitle="Rebind keys and buttons on the Controls page.")
+        controls_link.set_activatable(True)
+        controls_link.connect("activated", lambda *_: self._show_tab(2))
+        controls_link.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        navigation.add(controls_link)
+        group = Adw.PreferencesGroup(title="Audio & Subtitles")
         accessibility.add(group)
         self.subtitles_row = Adw.SwitchRow(title="Subtitles", subtitle="Show dialogue subtitles")
         def change_subtitles(row, *_):
@@ -1102,8 +1110,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save subtitles: {exc}"))
         self.subtitles_row.connect("notify::active", change_subtitles)
         group.add(self.subtitles_row)
-        audio = Adw.PreferencesGroup(title="Audio Volume", description="Apply changes before starting the game.")
-        accessibility.add(audio)
+        audio = group
         self.audio_volume_scales = {}
         for key, title in zip(AUDIO_VOLUME_KEYS, ("Master", "Effects", "Music", "Voice")):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
@@ -1135,18 +1142,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             row.connect("notify::selected", lambda *_: source.set_selected(row.get_selected()))
             group.add(row)
 
-        mirror_combo("Horizontal Camera (X)", self.cam_horiz_row, ["Modern", "Inverted"])
-        mirror_combo("Vertical Camera (Y)", self.cam_vert_row, ["Modern", "Inverted"])
-        mirror_combo("First-Person Vertical Aim", self.fp_vert_row, ["Standard", "Inverted"])
-        mirror_combo("In-Game Button Prompts", self.controller_prompts_row, [label for _, label in PROMPT_STYLES])
-        for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
-                              ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
-            row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())
-            row.set_active(source.get_active())
-            source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
-            row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
-            group.add(row)
-
         def mirror_scale(title, source, low, high, step):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
             scale.set_size_request(160, -1)
@@ -1159,19 +1154,43 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             row.add_suffix(scale)
             group.add(row)
 
-        mirror_scale("Mouse Sensitivity", self.sens_scale, 0.10, 2.00, 0.05)
-        mirror_scale("Controller Stick Deadzone", self.dz_scale, 0.05, 0.40, 0.01)
+        group = Adw.PreferencesGroup(title="Display & Graphics")
+        accessibility.add(group)
         mirror_scale("Brightness", self.gamma_scale, 0.5, 2.0, 0.05)
         blur = Adw.SwitchRow(title="Disable Motion Blur", sensitive=self.has_graphics_mod)
         blur.set_active(self.no_mblur_row.get_active())
         self.no_mblur_row.connect("notify::active", lambda *_: blur.set_active(self.no_mblur_row.get_active()))
         blur.connect("notify::active", lambda *_: self.no_mblur_row.set_active(blur.get_active()))
         group.add(blur)
+        group = Adw.PreferencesGroup(title="Camera")
+        accessibility.add(group)
+        mirror_combo("Horizontal Camera (X)", self.cam_horiz_row, ["Modern", "Inverted"])
+        mirror_combo("Vertical Camera (Y)", self.cam_vert_row, ["Modern", "Inverted"])
+        mirror_combo("First-Person Vertical Aim", self.fp_vert_row, ["Standard", "Inverted"])
+        shake = Adw.SwitchRow(title="Disable Camera Shake", sensitive=self.has_graphics_mod)
+        shake.set_active(self.camera_shake_row.get_active())
+        self.camera_shake_row.connect("notify::active", lambda *_: shake.set_active(self.camera_shake_row.get_active()))
+        shake.connect("notify::active", lambda *_: self.camera_shake_row.set_active(shake.get_active()))
+        group.add(shake)
+        for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
+                              ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
+            row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())
+            row.set_active(source.get_active())
+            source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
+            row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
+            group.add(row)
+        group = Adw.PreferencesGroup(title="Input")
+        accessibility.add(group)
+        mirror_scale("Mouse Sensitivity", self.sens_scale, 0.10, 2.00, 0.05)
+        mirror_scale("Controller Stick Deadzone", self.dz_scale, 0.05, 0.40, 0.01)
+        mirror_combo("In-Game Button Prompts", self.controller_prompts_row, [label for _, label in PROMPT_STYLES])
         vibration = Adw.SwitchRow(title="Controller Vibration (Rumble)")
         vibration.set_active(self.rumble_row.get_active())
         self.rumble_row.connect("notify::active", lambda *_: vibration.set_active(self.rumble_row.get_active()))
         vibration.connect("notify::active", lambda *_: self.rumble_row.set_active(vibration.get_active()))
         group.add(vibration)
+        combat = Adw.PreferencesGroup(title="Gameplay", description="Shared with Gameplay. Multiplayer rules are set by the host.")
+        accessibility.add(combat)
         damage = self.percent_rows["damage_taken"]
         invincible = Adw.SwitchRow(title="Invincibility", subtitle="Uses Damage Taken: None in Gameplay", sensitive=self.has_graphics_mod)
         invincible.set_active(damage.get_selected() == 0)
@@ -1184,10 +1203,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 damage.set_selected([value for value, _ in PERCENT_CHOICES["damage_taken"]].index(100))
 
         invincible.connect("notify::active", set_invincible)
-        group.add(invincible)
-
-        combat = Adw.PreferencesGroup(title="Combat Assistance", description="Shared with Gameplay. Multiplayer rules are set by the host.")
-        accessibility.add(combat)
+        combat.add(invincible)
         for key, title in (("enemy_health", "Enemy Health"), ("enemy_speed", "Enemy Speed"), ("damage_taken", "Damage Taken")):
             source = self.percent_rows[key]
             row = _make_combo_row(title, [label for _, label in PERCENT_CHOICES[key]])
@@ -1196,7 +1212,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             source.connect("notify::selected", lambda *_, source=source, row=row: row.set_selected(source.get_selected()))
             row.connect("notify::selected", lambda *_, source=source, row=row: source.set_selected(row.get_selected()))
             combat.add(row)
-        for title, source in (("Disable Camera Shake", self.camera_shake_row), ("Regenerate Health", self.regen_row), ("Unlimited Lives", self.lives_row)):
+        for title, source in (("Regenerate Health", self.regen_row), ("Unlimited Lives", self.lives_row)):
             row = Adw.SwitchRow(title=title, sensitive=self.has_graphics_mod)
             row.set_active(source.get_active())
             source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
@@ -1210,25 +1226,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         apply.connect("clicked", apply_narrative)
         preset.add_suffix(apply)
         combat.add(preset)
-        # The Controls rows own the values and handle swaps and preset application.
-        for title, preset, labels, sources in (
-            ("Keyboard & Mouse Bindings", self.kb_preset_row, _KB_LABELS, self.kb_rows),
-            ("Controller / Gamepad Bindings", self.gp_preset_row, _GP_LABELS, self.gp_rows),
-        ):
-            bindings = Adw.PreferencesGroup(title=title, description="Shared with Controls.")
-            accessibility.add(bindings)
-            def mirror_binding(source, labels, title):
-                row = _make_combo_row(title, labels)
-                row.set_selected(source.get_selected())
-                source.connect("notify::selected", lambda *_: row.set_selected(source.get_selected()))
-                row.connect("notify::selected", lambda *_: source.set_selected(row.get_selected()))
-                bindings.add(row)
-            preset_labels = (["Modern PC", "Classic PC", "ESDF", "Custom"]
-                             if sources is self.kb_rows else ["Modern Controller", "Classic Gamepad", "Custom"])
-            mirror_binding(preset, preset_labels, "Layout Preset")
-            for key, label, _ in INPUT_ACTIONS:
-                mirror_binding(sources[key], labels, label)
-        self._add_tab(accessibility, "accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic")
 
         self._populate_ui()
         self.connect("realize", self._on_realize)
@@ -1339,15 +1336,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not q:
             return
         keywords = (
+            (3, ("accessibility", "accessible", "invincibility", "subtitles", "audio volume", "camera shake")),
             (0, ("display", "resolution", "fullscreen", "vsync", "gamma", "framerate", "fps")),
             (1, ("graphics", "lod", "fog", "fov", "shadow", "bloom", "fsaa", "fsfx", "shading", "draw", "anisotropic", "msaa", "blur")),
             (2, ("camera", "control", "invert", "mouse", "gamepad", "xbox", "playstation", "switch", "deadzone", "rumble", "key", "bind")),
-            (3, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
-            (4, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
-            (5, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
-            (6, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
-            (7, ("cut content", "ps2", "disc", "iso", "level", "unused")),
-            (8, ("accessibility", "invincibility", "accessible", "keyboard", "controller", "bindings", "layout")),
+            (4, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
+            (5, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
+            (6, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
+            (7, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
+            (8, ("cut content", "ps2", "disc", "iso", "level", "unused")),
         )
         for tab_idx, words in keywords:
             if any(w in q or q in w for w in words):
@@ -1468,7 +1465,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False, css_classes=["bt-pill"])
         self.home_join.add_suffix(self.home_online)
         self.home_host = host = row("Host a Game", "Set up your room, then start it", "network-server-symbolic",
-                   lambda: self._show_settings(6))
+                   lambda: self._show_settings(7))
         settings = row("Settings", "Display, controls, gameplay and fixes", "preferences-system-symbolic",
                        self._show_settings)
         for item in (host, settings):  # these open another page
@@ -1485,7 +1482,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         status_text.append(self.home_status_sub)
         status_bar.append(status_text)
         change_btn = Gtk.Button(label="Change Game Copy", valign=Gtk.Align.CENTER)
-        change_btn.connect("clicked", lambda *_: self._show_settings(5))
+        change_btn.connect("clicked", lambda *_: self._show_settings(6))
         status_bar.append(change_btn)
         column.append(status_bar)
 
@@ -1628,7 +1625,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             in_recomp = mode == recomp.EngineMode.RECOMP and self._recomp_readiness.can_launch and recomp.supports_library()
             gdir = None if in_recomp else self.cfg.get("game_dir", "")
             if not in_recomp and not is_valid_game_dir(gdir):
-                self._show_settings(5)
+                self._show_settings(6)
                 self.toast_overlay.add_toast(Adw.Toast.new(
                     "Build Recomp here first to play multiplayer in it." if mode == recomp.EngineMode.RECOMP
                     else "Choose your Psychonauts folder here first."
@@ -1645,13 +1642,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
-                self._show_settings(5)
+                self._show_settings(6)
                 return
             self._start_from_home(False, self._on_play)
             return
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
-            self._show_settings(5)
+            self._show_settings(6)
             return
         self._start_from_home(False, self._on_play)
 
@@ -1955,6 +1952,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("<Control>6", lambda: self._show_tab(5)),
             ("<Control>7", lambda: self._show_tab(6)),
             ("<Control>8", lambda: self._show_tab(7)),
+            ("<Control>9", lambda: self._show_tab(8)),
             ("<Control>Tab", lambda: self._next_tab(1)),
             ("<Control><Shift>ISO_Left_Tab", lambda: self._next_tab(-1)),
         ):

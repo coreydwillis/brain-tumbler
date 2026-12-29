@@ -11,6 +11,12 @@ from pathlib import Path
 
 Size = tuple[int, int]
 
+
+def resolution_sort_key(size: Size) -> tuple[int, int, int]:
+    """Order resolutions by pixel count, then width and height."""
+    width, height = size
+    return width * height, width, height
+
 COMMON_SIZES: tuple[Size, ...] = (
     (1280, 720), (1280, 800), (1366, 768), (1600, 900), (1920, 1080), (1920, 1200), (2560, 1080),
     (2560, 1440), (2560, 1600), (2880, 1800), (3440, 1440), (3840, 1600), (3840, 2160), (5120, 1440),

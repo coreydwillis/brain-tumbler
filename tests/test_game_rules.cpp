@@ -243,11 +243,38 @@ void test_round_friendly_fire() {
         REQUIRE(room.host.gm.handle_chat_command(room.host.net, &room.host.game, std::string("/mode ") + mode));
         REQUIRE(room.host.gm.start_active_mode_round(room.host.net, &room.host.game));
         room.run(0.5f);
-        for (int i = 0; i < 15 && !room.guest.net.friendly_fire(); ++i) room.run(1.0f); // Battle Royale waits for the sky drop
+        for (int i = 0; i < 40 && !room.guest.net.friendly_fire(); ++i) room.run(1.0f); // Battle Royale waits for the sky drop
         REQUIRE(room.guest.net.friendly_fire());
         const CoopConfig cfg = rules_in_use(room.guest.net, room.guest.gm);
         REQUIRE(normal_rules(cfg).friendly_fire);
     }
+}
+
+void test_wildlife_defaults() {
+    Room room;
+    auto& host = room.host;
+    REQUIRE(!host.net.attack_passive_animals() && host.net.peaceful_aggressive_animals());
+    host.gm.set_mode(host.net, GameMode::HideAndSeek, &host.game);
+    REQUIRE(!host.net.attack_passive_animals() && host.net.peaceful_aggressive_animals());
+    host.gm.set_mode(host.net, GameMode::Coop, &host.game);
+    REQUIRE(host.net.attack_passive_animals() && !host.net.peaceful_aggressive_animals());
+    host.gm.set_mode(host.net, GameMode::BattleRoyale, &host.game);
+    REQUIRE(!host.net.attack_passive_animals() && host.net.peaceful_aggressive_animals());
+    host.net.set_attack_passive_animals(true, &host.game);
+    host.net.set_peaceful_aggressive_animals(false, &host.game);
+    host.gm.set_mode(host.net, GameMode::MentalRace, &host.game);
+    REQUIRE(host.net.attack_passive_animals() && !host.net.peaceful_aggressive_animals());
+}
+
+void test_wildlife_explicit_defaults() {
+    Room room;
+    auto& host = room.host;
+    host.gm.set_mode(host.net, GameMode::Coop, &host.game);
+    // Choosing the current default is still an explicit host choice.
+    host.net.set_attack_passive_animals(true);
+    host.net.set_peaceful_aggressive_animals(false);
+    host.gm.set_mode(host.net, GameMode::FreezeTag, &host.game);
+    REQUIRE(host.net.attack_passive_animals() && !host.net.peaceful_aggressive_animals());
 }
 
 void test_host_choices() {
@@ -337,6 +364,8 @@ int main() {
     test_text();
     test_guest_reads_the_rules();
     test_round_friendly_fire();
+    test_wildlife_defaults();
+    test_wildlife_explicit_defaults();
     test_host_choices();
     test_playlist_boss();
     test_mod_mode();

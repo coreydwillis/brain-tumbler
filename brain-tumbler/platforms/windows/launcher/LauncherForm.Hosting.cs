@@ -11,7 +11,7 @@ namespace BrainTumbler
     // The Hosting tab: set up a multiplayer room, start it, and import or export the setup
     partial class LauncherForm
     {
-        const int HostingPageIndex = 6;
+        const int HostingPageIndex = 7;
 
         // One line of the page. Lines that don't apply are hidden, and the ones below move up.
         class HostingLine
@@ -84,10 +84,10 @@ namespace BrainTumbler
                     var rule = each;
                     Func<bool> applies = () => rule.AppliesTo(hosting.Mode);
                     if (rule.IsSwitch)
-                        HostingSwitch(rule.Label, rule.Help.TrimEnd('.'), applies, () => (bool)hosting.Rules[rule.Key], v => hosting.Rules[rule.Key] = v);
+                        HostingSwitch(rule.Label, rule.Help.TrimEnd('.'), applies, () => (bool)hosting.Rules[rule.Key], v => hosting.SetRule(rule.Key, v));
                     else
                         HostingCombo(rule.Label, () => rule.Help.TrimEnd('.'), applies, rule.Choices,
-                            () => hosting.Rules[rule.Key], v => hosting.Rules[rule.Key] = v);
+                            () => hosting.Rules[rule.Key], v => hosting.SetRule(rule.Key, v));
                 }
             }
             return hostingPage;
@@ -241,7 +241,7 @@ namespace BrainTumbler
 
         void StartHosting()
         {
-            if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim())) ShowPage(5); // Launch, where the game folder is
+            if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim())) ShowPage(6); // Launch, where the game folder is
             else if (SaveHosting()) LaunchFromHome(true, true);
         }
 

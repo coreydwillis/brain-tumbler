@@ -45,7 +45,7 @@ def split_host_fingerprint(raw: str) -> tuple[str, str]:
 
 # PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
 PSYNET_GAME = "psychonauts"
-PROTOCOL_VERSION = 10
+PROTOCOL_VERSION = 11
 
 
 @dataclass

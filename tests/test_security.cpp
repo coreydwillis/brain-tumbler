@@ -3829,8 +3829,8 @@ int main() {
             PSY_CHECK(br_hud.role_banner.find("[WASD]") != std::string::npos);
         }
 
-        // Advance past 12s Sky Drop -> Active shrinking Safe Zone with PvP enabled!
-        for (int i = 0; i < 32; ++i) {
+        // Advance past the 30s Sky Drop -> Active shrinking Safe Zone with PvP enabled!
+        for (int i = 0; i < 70; ++i) {
             hgm.tick(hnet, 0.45f, &had);
             hnet.tick(had, 0.04f);
             cnet.tick(cad, 0.04f);

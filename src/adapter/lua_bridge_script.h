@@ -389,7 +389,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         }
         if (mode == GameMode::BattleRoyale) {
             panel.hotkey_strip = (rs == RoundState::Hiding)
-                ? ("[WASD] STEER SKY-DROP  [RMB/E/Q] BLAST/LEV/SHIELD  |  " + panel.hotkey_strip)
+                ? ("[WASD/STICK] STEER SKY-DROP  [RMB/E/Q] BLAST/LEV/SHIELD  |  " + panel.hotkey_strip)
                 : ("[RMB/E/Q] BLAST/LEV/SHIELD  [LMB] FIGHT  |  " + panel.hotkey_strip);
         } else if (mode == GameMode::FloorIsLava) {
             panel.hotkey_strip = "[RMB] LEVITATE HIGH  [SPACE] JUMP  [E] SHIELD  |  " + panel.hotkey_strip;
@@ -609,8 +609,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             objective_footer = obuf;
             panel.radar_blips.push_back(std::move(blip));
         }
-    } else if (mode == GameMode::BattleRoyale &&
-               (rs == RoundState::Hiding || rs == RoundState::Active) && in_arena_lvl) {
+    } else if (mode == GameMode::BattleRoyale && rs == RoundState::Active && in_arena_lvl) {
         Vec3 zone_pos{
             static_cast<float>(read_sync_double(gst, "brZoneX")),
             static_cast<float>(read_sync_double(gst, "brZoneY")),
@@ -1581,9 +1580,9 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         } else if (rs == RoundState::Hiding) {
             panel.accent = ModeHudAccent::Cyan;
             panel.subtitle = "SKY DROP: " + std::to_string(timer) + "s  |  " + std::to_string(alive) + " DROPPING";
-            panel.role_banner = "STEER WITH [WASD] TOWARD GOLDEN SAFE ZONE - PVP ON LANDING!";
+            panel.role_banner = "STEER WITH [WASD] OR [STICK] - PVP AFTER THE DROP!";
             panel.center_alert = "SKY DROP! GLIDE INTO THE MAP (" + std::to_string(timer) + "s)";
-            panel.progress_fraction = phase_share(timer, 12);
+            panel.progress_fraction = phase_share(timer, 30);
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
         } else if (rs == RoundState::Active) {
             bool outside_storm = false;
@@ -2729,7 +2728,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         const double ang = static_cast<double>(me_idx) * 1.15;
         const Vec3 drop_pos{
             static_cast<float>(zx + std::cos(ang) * 520.0),
-            static_cast<float>(zy + 1350.0),
+            static_cast<float>(zy + 4500.0),
             static_cast<float>(zz + std::sin(ang) * 520.0),
         };
         adapter.set_sky_drop_mode(true, drop_pos);
@@ -2778,7 +2777,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind, Crown, Race & Battle Royale Safe Zone
     const bool want_koth_beacon = in_arena_lvl && (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
     const bool want_crown_beacon = in_arena_lvl && (mode == GameMode::PsychicCrown && rs == RoundState::Active && crown_holder < 0);
-    const bool want_br_beacon = in_arena_lvl && (mode == GameMode::BattleRoyale && (rs == RoundState::Hiding || rs == RoundState::Active));
+    const bool want_br_beacon = in_arena_lvl && (mode == GameMode::BattleRoyale && rs == RoundState::Active);
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
@@ -6236,6 +6235,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_ghost_want = 0
             __psycoop_puppet_ghost = {}
             __psycoop_sky_drop = 0
+            if __psycoop_restore_drop_camera then __psycoop_restore_drop_camera() end
             __psycoop_sky_drop_ticks = 0
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
         else
@@ -9148,7 +9148,52 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
         __psycoop_tick_power_loadout()
     end
 
-    -- Battle Royale Slow Sky-Drop: lifts player above drop zone and slows fall velocity so everyone glides in!
+    -- Use a separate script camera while there is a clear view above the player.
+    -- Restore only the camera we own, so another camera mode can take over safely.
+    function __psycoop_restore_drop_camera()
+        local cam = __psycoop_drop_cam
+        __psycoop_drop_cam = nil
+        if cam and GetCurrentCamera and SetCurrentCamera and GetCurrentCamera() == cam.slot then
+            SetCurrentCamera(cam.prev)
+        end
+    end
+
+    function __psycoop_update_drop_camera(p)
+        if not p or (IsDead and IsDead(p) == 1) or __psycoop_menu_cam or __psycoop_in_cutscene == 1
+            or (ControlsArePaused and ControlsArePaused() == 1)
+            or not (GetCurrentCamera and SetCurrentCamera and SetCamera
+            and SetCameraPosition and SetCameraOrientation and GetPosition and CheckForCollision) then
+            __psycoop_restore_drop_camera()
+            return
+        end
+        local px, py, pz = GetPosition(p)
+        local current = GetCurrentCamera()
+        if not (px and py and pz and current) then __psycoop_restore_drop_camera() return end
+        local cam = __psycoop_drop_cam
+        if cam and current ~= cam.slot then
+            __psycoop_drop_cam = nil
+            return
+        end
+        local hit, hx, hy, hz = CheckForCollision(px, py + 95, pz, px, py + 795, pz + 600, 8, 0, p)
+        local fraction = 1
+        if hit and hit ~= 0 then
+            if not (hx and hy and hz) then __psycoop_restore_drop_camera() return end
+            fraction = ((hy - py - 95) * 700 + (hz - pz) * 600) / (700 * 700 + 600 * 600) - 0.08
+            if fraction < 0.35 then __psycoop_restore_drop_camera() return end
+            if fraction > 1 then fraction = 1 end
+        end
+        if not cam then
+            local slot = (current == 2) and 3 or 2
+            cam = {prev = current, slot = slot}
+            __psycoop_drop_cam = cam
+            SetCurrentCamera(slot)
+            SetCamera(1, 1)
+        end
+        SetCameraOrientation(-49, 0, 0)
+        SetCameraPosition(px, py + 95 + 700 * fraction, pz + 600 * fraction)
+    end
+
+    -- Battle Royale Slow Sky-Drop: lift the player and limit fall velocity.
     function __psycoop_set_sky_drop(active, dx, dy, dz)
         if active == 1 then
             __psycoop_sky_drop = 1
@@ -9169,6 +9214,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
                 end
             end
         else
+            __psycoop_restore_drop_camera()
             if __psycoop_sky_drop == 1 then
                 __psycoop_sky_drop = 0
                 __psycoop_phys_dirty = 1
@@ -9181,6 +9227,8 @@ R"lua(                    SetPosition(p, dx, dy, dz)
         if (__psycoop_sky_drop or 0) ~= 1 then return end
         if not Global or not Global.player then return end
         local p = Global.player
+        if IsDead and IsDead(p) == 1 then __psycoop_restore_drop_camera() return end
+        __psycoop_update_drop_camera(p)
         __psycoop_sky_drop_ticks = (__psycoop_sky_drop_ticks or 0) + (__psycoop_steps or 1)
         if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
             SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
@@ -9448,6 +9496,7 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     __psycoop_menu_cam = nil
     function __psycoop_brain_menu_camera(on)
         if on == 1 then
+            if __psycoop_restore_drop_camera then __psycoop_restore_drop_camera() end
             if __psycoop_menu_cam then return end
             local p = Global and Global.player
             if not p or (IsDead and IsDead(p) == 1) then return end

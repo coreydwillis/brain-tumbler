@@ -11,7 +11,7 @@ namespace BrainTumbler
     // The Cut Content tab: convert leftover levels from the player's own disc image, and play them
     partial class LauncherForm
     {
-        const int CutContentPageIndex = 7;
+        const int CutContentPageIndex = 8;
         const string DiscHelp = "An .iso file of your own US copy. It's only read, never changed";
 
         readonly List<Control> cutLevelCards = new List<Control>();

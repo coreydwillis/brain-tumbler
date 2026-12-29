@@ -328,9 +328,12 @@ public:
     void configure_enemies_attack(bool enabled) {
         enemies_attack_ = enabled;
     }
-    void configure_wildlife_rules(bool attack_passive_animals, bool peaceful_aggressive_animals) {
+    void configure_wildlife_rules(bool attack_passive_animals, bool peaceful_aggressive_animals,
+                                  bool passive_chosen = true, bool aggressive_chosen = true) {
         attack_passive_animals_ = attack_passive_animals;
         peaceful_aggressive_animals_ = peaceful_aggressive_animals;
+        passive_animals_chosen_ = passive_chosen;
+        aggressive_animals_chosen_ = aggressive_chosen;
     }
     void configure_shared_options(const SharedOptionValues& values) { shared_options_ = values; }
     void configure_cutscene_character(bool enabled) { cutscene_character_ = enabled; }
@@ -399,9 +402,11 @@ public:
     bool enemies_attack() const;
     void set_enemies_attack(bool enabled, EngineAdapter* adapter = nullptr);
     bool attack_passive_animals() const;
-    void set_attack_passive_animals(bool enabled, EngineAdapter* adapter = nullptr);
+    void set_attack_passive_animals(bool enabled, EngineAdapter* adapter = nullptr, bool chosen = true);
     bool peaceful_aggressive_animals() const;
-    void set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter = nullptr);
+    bool passive_animals_chosen() const { return passive_animals_chosen_; }
+    bool aggressive_animals_chosen() const { return aggressive_animals_chosen_; }
+    void set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter = nullptr, bool chosen = true);
     // The rules in core/shared_options.h, by their place in that list
     bool shared_option(std::size_t index) const;
     void set_shared_option(std::size_t index, bool enabled, EngineAdapter* adapter = nullptr);
@@ -915,6 +920,8 @@ private:
     bool enemies_attack_ = true;
     bool attack_passive_animals_ = true;
     bool peaceful_aggressive_animals_ = false;
+    bool passive_animals_chosen_ = false;
+    bool aggressive_animals_chosen_ = false;
     SharedOptionValues shared_options_{};
     std::string pending_spawn_voice_cues_;
     float pending_spawn_voice_delay_sec_ = 0.0f;
