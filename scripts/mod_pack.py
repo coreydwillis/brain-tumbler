@@ -231,7 +231,8 @@ def init_project(kind, mod_id, destination):
     return manifest
 
 
-def pack(folder, destination):
+def build_project(folder):
+    """Build and validate a project in memory without changing the source."""
     root = Path(folder)
     if not root.is_dir() or is_link_or_reparse(root):
         raise PackError("Source must be a directory, not a link")
@@ -257,8 +258,13 @@ def pack(folder, destination):
                 archive.writestr(path.relative_to(root).as_posix(), path.read_bytes())
     buffer.seek(0)
     manifest = validate(buffer)
+    return buffer.getvalue(), manifest
+
+
+def pack(folder, destination):
+    data, manifest = build_project(folder)
     with Path(destination).open("xb") as out:
-        out.write(buffer.getvalue())
+        out.write(data)
     return manifest
 
 
@@ -266,6 +272,11 @@ def install(source, mods_dir):
     """Install a validated pack into the runtime's mods directory without replacing anything."""
     with Path(source).open("rb") as stream:
         data = stream.read(MAX_ARCHIVE + 1)
+    return install_data(data, mods_dir)
+
+
+def check_runtime_pack(data):
+    """Check the additional constraints imposed by the current Lua runtime."""
     if len(data) > MAX_ARCHIVE:
         raise PackError("Archive exceeds size limit")
     manifest = validate(io.BytesIO(data))
@@ -287,6 +298,26 @@ def install(source, mods_dir):
             key, colon, value = line[2:].lstrip(" \t").partition(":")
             if colon and key.lower() in ("requires", "incompatible") and value.strip():
                 raise PackError("Lua compatibility headers need checks before installation")
+    return manifest
+
+
+def validate_project(folder):
+    data, _ = build_project(folder)
+    return check_runtime_pack(data)
+
+
+def stage_project(folder, mods_dir):
+    """Install a project into an explicitly chosen test mods directory."""
+    project = Path(folder).resolve()
+    destination = Path(mods_dir).resolve()
+    if destination == project or project in destination.parents:
+        raise PackError("Test mods directory must be outside the project")
+    data, _ = build_project(folder)
+    return install_data(data, mods_dir)
+
+
+def install_data(data, mods_dir):
+    manifest = check_runtime_pack(data)
 
     root = Path(mods_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -400,6 +431,11 @@ def main():
     init.add_argument("kind", choices=("lua", "mode"))
     init.add_argument("id")
     init.add_argument("folder", type=Path)
+    project_check = commands.add_parser("validate-project")
+    project_check.add_argument("folder", type=Path)
+    stage = commands.add_parser("stage")
+    stage.add_argument("folder", type=Path)
+    stage.add_argument("mods_dir", type=Path)
     local = commands.add_parser("install")
     local.add_argument("archive", type=Path)
     local.add_argument("mods_dir", type=Path)
@@ -421,6 +457,10 @@ def main():
             return 0
         if args.command == "init":
             manifest = init_project(args.kind, args.id, args.folder)
+        elif args.command == "validate-project":
+            manifest = validate_project(args.folder)
+        elif args.command == "stage":
+            manifest = stage_project(args.folder, args.mods_dir)
         elif args.command == "validate":
             manifest = validate(args.archive)
         elif args.command == "pack":
@@ -430,7 +470,7 @@ def main():
     except (PackError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    action = {"install": "Installed", "init": "Created project"}.get(args.command, "Valid pack")
+    action = {"install": "Installed", "init": "Created project", "stage": "Staged"}.get(args.command, "Valid pack")
     print(f"{action}: {manifest['name']} {manifest['version']} ({manifest['id']})")
     return 0
 

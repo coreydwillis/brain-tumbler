@@ -30,6 +30,35 @@ def archive(extra=(), metadata=None, main=b"print('hello')"):
 
 
 class ModPackTests(unittest.TestCase):
+    def test_project_validation_and_staging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods = root / "project", root / "test-mods"
+            packs.init_project("mode", "sample-mode", project)
+            before = {p.name: p.read_bytes() for p in project.iterdir()}
+            self.assertEqual(packs.validate_project(project)["id"], "sample-mode")
+            self.assertFalse(mods.exists())
+            with self.assertRaises(packs.PackError):
+                packs.stage_project(project, project / "test-mods")
+            self.assertEqual(packs.stage_project(project, mods)["id"], "sample-mode")
+            self.assertEqual((mods / "sample-mode" / "main.lua").read_bytes(), before["main.lua"])
+            self.assertEqual({p.name: p.read_bytes() for p in project.iterdir()}, before)
+            with self.assertRaises(packs.PackError):
+                packs.stage_project(project, mods)
+            self.assertEqual((mods / "sample-mode" / "main.lua").read_bytes(), before["main.lua"])
+
+    def test_project_validation_rejects_runtime_incompatibility(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods = root / "project", root / "test-mods"
+            packs.init_project("lua", "sample", project)
+            (project / "helper.lua").write_text("return 1", encoding="utf-8")
+            with self.assertRaises(packs.PackError):
+                packs.validate_project(project)
+            with self.assertRaises(packs.PackError):
+                packs.stage_project(project, mods)
+            self.assertFalse(mods.exists())
+
     def test_init_templates_export_and_install(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

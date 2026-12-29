@@ -12,9 +12,22 @@ python scripts/mod_pack.py init mode touch-rush path/to/touch-rush
 
 The destination must be a new directory. The Lua template adds a chat command.
 The mode template awards a point for touching another player, with a one-second
-cooldown per player. Edit main.lua and manifest.json, then use the pack command
-below to export the project. Template IDs use up to 24 lowercase letters,
+cooldown per player. Edit main.lua and manifest.json, then validate the project
+and use the pack command below to export it. Template IDs use up to 24 lowercase letters,
 digits, underscores or hyphens and must begin with a letter or digit.
+
+To check a project and stage it in a separate test mods directory, run
+
+~~~text
+python scripts/mod_pack.py validate-project path/to/touch-rush
+python scripts/mod_pack.py stage path/to/touch-rush path/to/test-mods
+~~~
+
+Validation checks the pack and current runtime restrictions without writing
+files. Staging installs into the directory you specify and refuses to replace
+an existing mod. Set `BRAIN_TUMBLER_MODS_DIR` to the absolute path of that
+directory in the environment used to launch the game. The commands do not start
+the game or change launcher settings. Close the game before changing test mods.
 
 A source folder contains a root manifest.json and main.lua. Additional .txt or
 .md documentation may be included in subdirectories. The exporter can include
