@@ -72,7 +72,12 @@ if (($volumes -join ",") -ne "0.2,0.4,0.6,0.8" -or
       !$savedAudio.Contains("ShowSubtitles=false")) { throw "Audio streaming settings were not preserved" }
   $invalidRejected = $false
   try { $saveStreaming.Invoke($null, [object[]]@([string]$audioFixture, [int]25, [int]1001, $true)) }
-  catch [Reflection.TargetInvocationException] { $invalidRejected = $true }
+  catch {
+    $cause = $_.Exception
+    while ($cause.InnerException) { $cause = $cause.InnerException }
+    if ($cause -isnot [ArgumentException]) { throw }
+    $invalidRejected = $true
+  }
   if (!$invalidRejected -or [IO.File]::ReadAllText($audioFile) -ne $savedAudio) {
     throw "Invalid audio packet sizes were not rejected safely"
   }
