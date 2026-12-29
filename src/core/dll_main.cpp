@@ -365,12 +365,13 @@ HRESULT WINAPI hooked_d3d9_present(
                       std::to_string(cur_tid) + " (main-thread Lua ticking enabled)");
     }
     g_win_hud.count_frame();
-    draw_win_hud_in_frame(device);
+    const bool usual_stack = on_this_threads_stack();
+    if (usual_stack) draw_win_hud_in_frame(device);
     const HRESULT hr = g_real_d3d9_present
         ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
         : S_OK;
     static thread_local bool in_present_tick = false;
-    if (!on_this_threads_stack()) {
+    if (!usual_stack) {
         tick_win32_script_movie_frame();
         return hr;
     }
