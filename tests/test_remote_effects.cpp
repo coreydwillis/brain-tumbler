@@ -131,7 +131,7 @@ const char* const kGame = R"(
         end
         for key, move in pairs(players) do
             actors[key] = actors[key] or {}
-            local ok, why = pcall(__psycoop_sync_actor_fx, key, actors[key], 0, 0, 0, 0, 0, 0, move[1], 0, move[2] or 0)
+            local ok, why = pcall(__psycoop_sync_actor_fx, key, actors[key], move[3] or 0, move[4] or 0, move[5] or 0, 0, 0, 0, move[1], 0, move[2] or 0)
             if not ok then errors = errors + 1 print(why) end
         end
         clock = clock + frame_time
@@ -358,11 +358,17 @@ void test_following_rings() {
         play({p1 = {"anims/dartnew/ballroll.jan", 32 + 65536}}, 1)
         assert(count("PsiBallRingsFX") == 1)
         assert(seen.PsiBallRingsFX.last.y == 15)
+        play({p1 = {"anims/dartnew/ballroll.jan", 32 + 65536, 120, 50, -80}}, 0.2)
+        local ball = seen.PsiBallRingsFX.last
+        assert(ball.x == 120 and ball.y == 65 and ball.z == -80 and count("PsiBallRingsFX") == 1)
         play({p1 = {"anims/dartnew/standstill.jan", 32 + 65536}}, 5)
         assert(#playing() == 0 and count("PsiBallRingsFX") == 1)
         fresh()
         play({p1 = {"anims/dartnew/shield_loop.jan", 64}}, 1)
         assert(count("PsiShieldFX") == 1 and seen.PsiShieldFX.last.y == 55)
+        play({p1 = {"anims/dartnew/shield_loop.jan", 64, -60, 20, 110}}, 0.2)
+        local shield = seen.PsiShieldFX.last
+        assert(shield.x == -60 and shield.y == 75 and shield.z == 110 and count("PsiShieldFX") == 1)
         play({p1 = {"anims/dartnew/standstill.jan", 64}}, 5)
         assert(#playing() == 0 and count("PsiShieldFX") == 1)
         fresh()
