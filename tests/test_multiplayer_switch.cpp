@@ -80,7 +80,8 @@ struct Game final : EngineAdapter {
     bool initialize() override { return true; }
     void shutdown() override {}
     bool is_lua_ready() const override { return lua_ready; }
-    std::string get_current_level_code() const override { return level; }
+    mutable int polls = 0;                     // the helpers' pass, which moves the model with Raz
+    std::string get_current_level_code() const override { ++polls; return level; }
     PlayerState read_local_player_state() const override { return {}; }
     bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
     void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
@@ -238,6 +239,9 @@ void test_shows_the_picked_character() {
         s.frame();
         s.frames(120);
         REQUIRE((game.characters == std::vector<CharacterId>{lili, lili}));
+        const int polls = game.polls;
+        s.frames(10);
+        REQUIRE(game.polls >= polls + 10); // every frame, so the model follows Raz
         // The launcher's script runs again, although multiplayer's helpers may still be loaded
         REQUIRE(game.text("BrainTumblerStopped") == "1");
     }

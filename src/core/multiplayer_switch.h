@@ -203,7 +203,7 @@ private:
             return;
         }
         if (dressed_ && game.ask_game(kIsDressed, kAnswer) == "yes") {
-            game.read_local_player_state();
+            game.get_current_level_code(); // runs the helpers' pass over Raz, which moves the model with him
             return;
         }
         dressed_ = false;
