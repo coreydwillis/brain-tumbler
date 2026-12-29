@@ -22,6 +22,7 @@ Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233)
 | Build | Size (bytes) | SHA-256 | Machine | Timestamp | PE Sections | Markers |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | CD (unpatched) | `13,221,888` | `4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a` | `0x014c` (x86) | `2005-04-04 18:11:15 UTC` | `.text` (3,084,288), `.dfluatx` (12,288), `.rdata` (618,496), `.data` (61,440), `.dflua` (45,056), `.rsrc` (204,800), `.text` (6,590,464), `.init` (24,576), `.data` (2,445,312), `.securom` (131,072) | `SecuROM`, `Majesco` |
+| CD (patch 1.04) | `6,864,896` | `8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5` | `0x014c` (x86) | `2005-09-27 00:27:34 UTC` | `.text` (2,334,720), `.dfluatx` (12,288), `.rdata` (532,480), `.data` (20,480), `.dflua` (45,056), `.rsrc` (217,088), `.text` (2,367,488), `.init` (61,440), `.data` (671,744), `.securom` (598,016) | `SecuROM`, `Majesco` |
 | Modern GOG | `4,150,272` | `cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3` | `0x014c` (x86) | `2016-01-05 23:53:22 UTC` | `.text` (3,124,736), `.dfluatx` (15,872), `.rdata` (513,536), `.data` (16,384), `.dflua` (45,056), `.rsrc` (433,664) | `Majesco` |
 
 ### Disc Check Behavior
@@ -29,12 +30,21 @@ Launching the unpatched CD executable without Disc 1 inserted displays a Windows
 
 > `"Psychonauts" Disc 1 not inserted. Please insert "Psychonauts" Disc 1.` (Retry / Cancel)
 
-The duplicate `.text`/`.init`/`.data` sections and `.securom` section confirm this build is wrapped with SecuROM. Status after installing Double Fine's official patch 1.04 still needs to be measured and recorded here. Brain Tumbler does not bypass copy protection or distribute modified executables.
+The duplicate `.text`/`.init`/`.data` sections and `.securom` section confirm both unpatched and **1.04** executables are wrapped with SecuROM (the `.securom` section grows from `131,072` B to `598,016` B in 1.04). Brain Tumbler does not bypass copy protection or distribute modified executables.
 
-### Official Patch 1.04 Installer
+### Official Patch 1.04 (`Psychonauts-v104-comprehensive.exe`)
 | File | Size (bytes) | SHA-256 | Machine | Stub PE Timestamp | PE Sections |
 | :--- | ---: | :--- | :--- | :--- | :--- |
 | `Psychonauts-v104-comprehensive.exe` | `10,754,246` | `d8c19c661e44f242cace81c8790851091e4cfd0c6407b13c03499066f629ddfd` | `0x014c` (x86) | `2004-10-22 07:20:02 UTC` | `.text`, `.rdata`, `.data`, `.rsrc` |
+
+Applying 1.04 straight over the unpatched CD install updates **38 files** total:
+- **`Psychonauts.exe`** → `6,864,896` B (`8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5`)
+- **All 28 English `.lub` string tables** → now **identical to modern GOG**
+- **All 6 `.dff` fonts** → now **identical to modern GOG**
+- **`WorkResource/Scripts/packfile/common.lpf`** → `397,971` B (`8aa89d363563400bae3104162bd9b47d86eb04623a47c974b2d207a2029c2b5c`)
+- **`WorkResource/Textures/Icons/UI_Icons/IconPrefsPC.ini`** → `9,065` B (`6596a7469a6af0671a328054b765775ba76cb07ea5820b5a0ca8fe2c33d70596`)
+- **`ReadMe.txt`** → `15,742` B (`3fad74917775ddb6afd1175b8695aec0116e74574214b7333049e8870435e714`)
+- **Zero `.ppf` level packs changed** — all 50 `.ppf` files keep their exact unpatched CD hashes, confirming every `.ppf` diff (including Meat Circus) occurred after 1.04.
 
 ### Audio DLLs Changed
 | File | CD Size | CD SHA-256 | Modern Size | Modern SHA-256 |
@@ -104,5 +114,5 @@ Comparing compiled Lua 4.0 chunk constants (both strings and 32-bit float number
   - Add optional **4:3 Videos** pillarbox toggle so full-frame cutscenes play at original proportions on widescreen displays.
   - Keep **Original Meat Circus** toggles modular on modern Steam/GOG installs alongside widescreen and modern fixes.
 - **Still needed:**
-  1. Repeat the metadata/hash comparison after applying official patch **1.04** to record its hashes and check whether it removes the SecuROM disc prompt.
+  1. Launch 1.04 without Disc 1 to confirm whether the SecuROM prompt still fires in practice, and test Brain Tumbler single-player/multiplayer on 1.04.
   2. Inspect the exact `MCTC` branch inside `global.props.DeathPlane` to decide how `Original Meat Circus` should restore falling deaths (including co-op behavior).
