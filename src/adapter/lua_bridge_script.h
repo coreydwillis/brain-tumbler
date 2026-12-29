@@ -5599,7 +5599,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_local_avatar_action_seq = ""
         end
 
-        if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' then
+        local standIn = __psycoop_want_raz_stand_in
+        __psycoop_want_raz_stand_in = nil
+        __psycoop_raz_stand_in = standIn
+        if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' and not standIn then
             __psycoop_set_ent_visible(Global.player, 1)
             if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
             __psycoop_local_char_applied = 1
@@ -9290,6 +9293,14 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         local p = Global and Global.player
         if not p or not GetOrientation or not SetOrientation then return end
         if deg >= 0 then __psycoop_brain_menu_stage(1) end
+        -- Raz himself jitters on the stage, where his physics works against the turn, so a model stands in for him
+        local raz = "__psycoop_set_local_char('characters/dartnew.plb', '', 1, 1, 1, 1, '', '', '', '', '', '', '', 1)"
+        if deg >= 0 and __psycoop_menu_stage and not __psycoop_local_avatar and __psycoop_set_local_char then
+            __psycoop_want_raz_stand_in = 1
+            dostring(raz)
+        elseif deg < 0 and __psycoop_raz_stand_in and __psycoop_set_local_char then
+            dostring(raz)
+        end
         local from = __psycoop_menu_turn_from
         if deg < 0 or __psycoop_local_avatar then
             if from then
