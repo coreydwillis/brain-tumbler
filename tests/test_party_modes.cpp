@@ -1879,7 +1879,7 @@ void test_web_busters(Lobby& lobby) {
         tick();
         return GameModeManager::web_spots(host).size();
     };
-    REQUIRE(offer("nan,0,0;0,0,0;5,5,5") == 0 && offer("1,2,3;4,5") == 0 && offer("900000,0,0;0,0,0;1,1,1") == 0 && offer("1,1,1") == 0);
+    REQUIRE(offer("nan,0,0;0,0,0;5,5,5") == 0 && offer("1,2,3;4,5") == 0 && offer("900000,0,0;0,0,0;1,1,1") == 0 && offer("1,1") == 0);
     std::vector<WebSpot> spots;
     const Vec3 at = lobby.game[2].state.position;
     for (int i = 0; i < 40; ++i) spots.push_back({Vec3{at.x + 1000.0f * static_cast<float>(i + 1), at.y, at.z}, Vec3{0.0f, 90.0f, 0.0f}, i % 2 == 0});
@@ -1949,6 +1949,23 @@ void test_web_busters(Lobby& lobby) {
     for (int i = 0; i < 90 && gm.round_state(host) == RoundState::Active; ++i) gm.tick(host, 1.0f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "Player3" && lobby.number(3, "wins") == 1);
     REQUIRE(GameModeManager::web_spots(host).empty() && GameModeManager::webs_up(host) == 0);
+
+    // A small room can have just one reachable spot. It must return after
+    // being collected, so the round remains playable.
+    gm.start_web_busters(host, &lobby.game[0], level, 60.0f);
+    lobby.run(20);
+    const Vec3 sole = lobby.game[2].state.position;
+    GameModeManager::offer_web_spots(lobby.net[2], {{sole, Vec3{}, false}});
+    for (int i = 0; i < 200 && (GameModeManager::web_spots(host).empty() || lobby.flag_of("raceHold")); ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).size() == 1 && GameModeManager::webs_up(host) == 1u);
+    put(lobby, 2, sole);
+    lobby.run(20);
+    GameModeManager::claim_web(lobby.net[2], 0);
+    tick();
+    REQUIRE(GameModeManager::webs_up(host) == 0 && lobby.number(2, "score") == 1);
+    for (int i = 0; i < 20; ++i) tick();
+    REQUIRE(GameModeManager::webs_up(host) == 1u);
+    gm.stop_round(host, nullptr);
 }
 
 void test_scavenger_hunt(Lobby& lobby) {

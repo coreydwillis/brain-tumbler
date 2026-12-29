@@ -164,7 +164,15 @@ bool GameModeManager::put_up_web(const CoopNetworkManager& net, int not_here) {
         if (!too_close) clear.push_back(i);
     }
     const auto& from = clear.empty() ? open : clear;
-    if (from.empty()) return false;
+    if (from.empty()) {
+        // A tiny room may have only one reachable spot. Reuse it after the
+        // normal respawn delay so the round can continue.
+        if (webs_.spots.size() == 1 && not_here == 0 && webs_.up == 0) {
+            webs_.up = 1u;
+            return true;
+        }
+        return false;
+    }
     webs_.up |= 1u << from[round_rng_() % from.size()];
     return true;
 }
@@ -200,19 +208,14 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         if (!(offer >> round >> level >> list) || round != round_number_ || level != arena) continue;
         const std::vector<WebSpot> spots = read_web_spots(list);
         const Vec3 there = net.latest_player_state(i).position;
-        if (spots.size() < 3 || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
+        if (spots.empty() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
         use_web_spots(net, spots);
         return;
     }
     if (web_wait_sec_ < kNoSpotsSec) return;
-    // Nobody's game found any, so they go in a ring around the start
-    std::vector<WebSpot> ring;
-    for (int i = 0; i < 9; ++i) {
-        const float angle = static_cast<float>(i) * 6.2831853f / 9.0f;
-        const float out = i % 2 == 0 ? 450.0f : 750.0f;
-        ring.push_back({Vec3{race_start_.x + std::cos(angle) * out, race_start_.y + 110.0f, race_start_.z + std::sin(angle) * out}, Vec3{}, false});
-    }
-    use_web_spots(net, ring);
+    // No geometry was reported. The known start is reachable; arbitrary
+    // offsets can put webs outside small rooms or behind walls.
+    use_web_spots(net, {{Vec3{race_start_.x, race_start_.y + 80.0f, race_start_.z}, Vec3{}, false}});
 }
 
 void GameModeManager::take_claimed_webs(CoopNetworkManager& net, float dt_seconds, const std::string& arena) {

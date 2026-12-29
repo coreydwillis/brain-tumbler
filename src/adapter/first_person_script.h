@@ -350,6 +350,47 @@ constexpr const char* kWebBustersLua = R"lua(
         ["global.collectibles.maxlivesup"] = 1, ["global.collectibles.oneup"] = 1
     }
 
+    -- In small rooms there may be only one web and no collectibles. Sample nearby floors
+    -- when the authored positions are sparse. Only use a spot with headroom and a
+    -- clear path from the player, so a wall or a closed door cannot hide the web.
+    function __psycoop_web_floor_spots(picked, n)
+        if not CheckForCollision or not sin or not cos then return n end
+        -- This sampler casts along world Y. Wall-walking levels use a different up axis.
+        local ux, uy, uz = __psycoop_fp_up_x or 0, __psycoop_fp_up_y or 1000, __psycoop_fp_up_z or 0
+        if uy < 999 or ux * ux + uz * uz > 1 then return n end
+        local px, py, pz = __psycoop_web_px, __psycoop_web_py, __psycoop_web_pz
+        local radii = {180, 300, 450, 650, 900, 1200, 1800}
+        local r = 1
+        while r <= getn(radii) and n < 12 do
+            local i = 0
+            while i < 12 and n < 12 do
+                local turn = i * 30 + r * 13
+                local x, z = px + sin(turn) * radii[r], pz + cos(turn) * radii[r]
+                local hit, hx, hy, hz, nx, ny = CheckForCollision(x, py + 150, z, x, py - 200, z, 8, 0, Global.player)
+                if hit == 1 and hy and ny and (ny >= 0.8 or ny <= -0.8) and hy <= py + 100 and hy >= py - 150 then
+                    local ceiling = CheckForCollision(x, hy + 15, z, x, hy + 110, z, 8, 0, Global.player)
+                    local path = CheckForCollision(px, py + 60, pz, x, hy + 60, z, 8, 0, Global.player)
+                    if ceiling == 0 and path == 0 then
+                        local ok, j = 1, 1
+                        while j <= n do
+                            local o = picked[j]
+                            local dx, dy, dz = x - o.x, hy + 80 - o.y, z - o.z
+                            if dx * dx + dy * dy + dz * dz < 140 * 140 then ok = 0 break end
+                            j = j + 1
+                        end
+                        if ok == 1 then
+                            n = n + 1
+                            picked[n] = {x = x, y = hy + 80, z = z, rx = -999, ry = 0, rz = 0}
+                        end
+                    end
+                end
+                i = i + 1
+            end
+            r = r + 1
+        end
+        return n
+    end
+
     -- Finds up to 30 places for webs, not far from here and spread out: the level's own first, then by its
     -- collectibles, which players can always get to. The answer is in __psycoop_web_count and
     -- __psycoop_web_v0_0 on, six numbers for each.
@@ -402,6 +443,13 @@ constexpr const char* kWebBustersLua = R"lua(
                 gap = gap * 0.6
             end
             reach = reach * 2
+        end
+        if n < 12 then n = __psycoop_web_floor_spots(picked, n) end
+        if n == 0 and __psycoop_fp_up_y and __psycoop_fp_up_y < 999 then
+            -- The player's current position is reachable even on a wall or ceiling.
+            n = 1
+            picked[n] = {x = px + (__psycoop_fp_up_x or 0) * 0.08, y = py + __psycoop_fp_up_y * 0.08,
+                         z = pz + (__psycoop_fp_up_z or 0) * 0.08, rx = -999, ry = 0, rz = 0}
         end
         local i = 1
         while i <= n do
