@@ -7975,7 +7975,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     mode_ = GameMode::BattleRoyale;
     pending_arena_reanchor_level_.clear();
     br_round_duration_sec_ = std::clamp(round_seconds, 60.0f, 360.0f);
-    br_drop_duration_sec_ = 12.0f;
+    br_drop_duration_sec_ = 30.0f;
     br_zone_initial_radius_ = settings_[ZoneStart];
     br_zone_min_radius_ = settings_[ZoneEnd];
     net.session().global_sync_table().set("brZoneStart", static_cast<double>(br_zone_initial_radius_));
@@ -8049,7 +8049,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     gather_in_arena(net, adapter, arena_level, true);
     net.send_chat("PSYCHIC BATTLE ROYALE Round #" + std::to_string(round_number_) +
                   "! SKY DROP (" + std::to_string(static_cast<int>(br_drop_duration_sec_)) +
-                  "s): Glide slowly into the map & steer with WASD! PvP activates on touchdown - stay inside the shrinking Safe Zone!");
+                  "s): Glide slowly into the map & steer with WASD or the controller stick! PvP activates after the drop - watch for the shrinking Safe Zone!");
 }
 
 void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {

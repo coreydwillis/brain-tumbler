@@ -1397,6 +1397,69 @@ void test_meat_circus_tweaks() {
     lua_close(L);
 }
 
+void test_royale_drop_camera() {
+    const char* start = std::strstr(kSharedLuaHelperChunk4a, "    function __psycoop_restore_drop_camera()");
+    PSY_CHECK(start);
+    if (!start) return;
+    const char* end = std::strstr(start, "    -- Battle Royale Slow Sky-Drop:");
+    PSY_CHECK(end);
+    if (!end) return;
+    const std::string script = R"(
+        local current, mode, pos, angles, collision = 1, 0, nil, nil, 0
+        function GetCurrentCamera() return current end
+        function SetCurrentCamera(slot) current = slot end
+        function SetCamera(a, b) mode = a end
+        local dead = false
+        function IsDead(p) return dead and 1 or 0 end
+        function GetPosition(p) assert(not dead) return 10, 20, 30 end
+        function SetCameraPosition(x, y, z) pos = {x, y, z} end
+        function SetCameraOrientation(x, y, z) angles = {x, y, z} end
+        function CheckForCollision(...)
+            if collision == 1 then return 1, 10, 120, 80 end
+            if collision == 2 then return 1, 10, 520, 430 end
+            return 0
+        end
+    )" + std::string(start, end) + R"(
+        __psycoop_update_drop_camera({})
+        assert(current == 2 and mode == 1 and pos[2] == 815 and pos[3] == 630 and angles[1] == -49)
+        collision = 2
+        __psycoop_update_drop_camera({})
+        assert(current == 2 and pos[3] < 630 and pos[3] > 30)
+        collision = 1
+        __psycoop_update_drop_camera({})
+        assert(current == 1 and not __psycoop_drop_cam)
+        collision = 0
+        __psycoop_update_drop_camera({})
+        current = 3
+        __psycoop_restore_drop_camera()
+        assert(current == 3 and not __psycoop_drop_cam)
+        __psycoop_menu_cam = {}
+        __psycoop_update_drop_camera({})
+        assert(current == 3 and not __psycoop_drop_cam)
+        __psycoop_menu_cam = nil
+        __psycoop_in_cutscene = 1
+        __psycoop_update_drop_camera({})
+        assert(current == 3 and not __psycoop_drop_cam)
+        __psycoop_in_cutscene = 0
+        __psycoop_update_drop_camera({})
+        assert(current == 2)
+        dead = true
+        __psycoop_update_drop_camera({})
+        assert(current == 3 and not __psycoop_drop_cam)
+        dead = false
+        __psycoop_update_drop_camera({})
+        __psycoop_restore_drop_camera()
+        assert(current == 3)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_settop(L, 0);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 void test_small_web_room() {
     const std::string script = R"(
         function getn(t) return #t end
@@ -1467,6 +1530,7 @@ int main() {
     test_control_lock();
     test_lava_sheet();
     test_king_ring();
+    test_royale_drop_camera();
     test_small_web_room();
     test_lava_push();
     test_ghost();
