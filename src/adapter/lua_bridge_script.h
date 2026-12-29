@@ -2053,6 +2053,7 @@ struct GameModeFxState {
     std::int64_t last_radio_state = 0;
     std::string last_radio_level;
     bool radio_seen_playing = false;
+    std::chrono::steady_clock::time_point radio_next_poll{};
     double br_zone_radius = -1.0;
     int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
@@ -2267,6 +2268,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.last_radio_state != 0) {
             fx.last_radio_state = 0;
             fx.last_radio_level.clear();
+            fx.radio_seen_playing = false;
+            fx.radio_next_poll = {};
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
         }
         if (fx.br_zone_active) {
@@ -2633,6 +2636,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const int track = radio_track(radio);
     if (in_menu_lvl || adapter.is_in_cutscene()) {
         fx.radio_seen_playing = false;
+        fx.radio_next_poll = {};
         if (fx.last_radio_state != 0) {
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
             fx.last_radio_state = 0;
@@ -2642,6 +2646,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.last_radio_state = radio;
         fx.last_radio_level = local_lvl;
         fx.radio_seen_playing = false;
+        fx.radio_next_poll = {};
         std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil ";
         if (track) {
             script += "if LoadSound and PlaySound then local s = LoadSound('";
@@ -2656,10 +2661,15 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     }
     // IsSoundPlaying checks the sound, not an individual instance. Only advance
     // after this host has observed the selected sound playing at least once.
-    if (!radio_auto_enabled(gst)) fx.radio_seen_playing = false;
+    if (!radio_auto_enabled(gst)) {
+        fx.radio_seen_playing = false;
+        fx.radio_next_poll = {};
+    }
+    const auto radio_now = std::chrono::steady_clock::now();
     if (track && !in_menu_lvl && net.role() == NetworkRole::Host &&
-        read_sync_bool(gst, "hostRadioAuto") && fx.resync_tick_counter == 0 &&
-        fx.last_radio_state == radio && !adapter.is_in_cutscene()) {
+        radio_auto_enabled(gst) && fx.last_radio_state == radio && !adapter.is_in_cutscene() &&
+        radio_now >= fx.radio_next_poll) {
+        fx.radio_next_poll = radio_now + std::chrono::milliseconds(250);
         const auto status = adapter.ask_game(
             "__psycoop_radio_status = 'unavailable'; "
             "if __psycoop_radio_snd and IsSoundPlaying then "
