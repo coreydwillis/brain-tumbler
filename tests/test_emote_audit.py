@@ -35,7 +35,7 @@ class EmoteAuditTests(unittest.TestCase):
             ("fred", "Wave"): "ASWV001FR@asvoice",
             ("fredtshirt", "Wave"): "ASWV001FR@asvoice",
             ("maloof", "Wave"): "CAFE001MF@cavoice",
-            ("vernon", "Wave"): "CABA062VE@cavoice",
+            ("vernon", "Wave"): "CACO001VE@cavoice",
             ("chloe", "Dance"): "MIAB006CH@mivoice",
         }.items():
             self.assertEqual(cues[key], expected)
@@ -47,6 +47,7 @@ class EmoteAuditTests(unittest.TestCase):
         cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
         self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["collie", "Follow"], "LungfishWhistle")
 
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
