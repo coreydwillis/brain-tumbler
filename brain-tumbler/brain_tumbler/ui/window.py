@@ -1465,7 +1465,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False, css_classes=["bt-pill"])
         self.home_join.add_suffix(self.home_online)
         self.home_host = host = row("Host a Game", "Set up your room, then start it", "network-server-symbolic",
-                   lambda: self._show_settings(6))
+                   lambda: self._show_settings(7))
         settings = row("Settings", "Display, controls, gameplay and fixes", "preferences-system-symbolic",
                        self._show_settings)
         for item in (host, settings):  # these open another page
