@@ -41,6 +41,20 @@ int main() {
     assert(!radio_observed_end(seen_playing, "playing"));
     assert(radio_observed_end(seen_playing, "ended") && !seen_playing);
     assert(!radio_shuffle_enabled(host_table) && !radio_repeat_enabled(host_table));
+    assert(!enqueue_radio_track(host_table, 0));
+    assert(enqueue_radio_track(host_table, 5));
+    assert(enqueue_radio_track(host_table, 7));
+    host_table.set("hostRadioRepeat", true);
+    assert(take_next_radio_track(3, host_table, true) == 5);
+    assert(take_next_radio_track(5, host_table, false) == 7);
+    assert(take_next_radio_track(7, host_table, true) == 7);
+    host_table.set("hostRadioRepeat", false);
+    for (std::size_t i = 0; i < kRadioQueueLimit; ++i) assert(enqueue_radio_track(host_table, 1));
+    assert(!enqueue_radio_track(host_table, 2));
+    set_radio_queue(host_table, {});
+    host_table.set("hostRadioQueue", std::string("1,99"));
+    assert(radio_queue(host_table).empty());
+    set_radio_queue(host_table, {});
     for (int current = 0; current <= static_cast<int>(kRadioTracks.size()); ++current) {
         bool seen[kRadioTracks.size() + 1]{};
         const auto choices = kRadioTracks.size() - (current ? 1 : 0);

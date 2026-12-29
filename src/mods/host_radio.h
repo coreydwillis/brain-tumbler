@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace psycoop {
 
@@ -81,6 +82,57 @@ inline int select_next_radio_track(int current, const SyncTable& table) {
 }
 inline int radio_auto_next_track(int current, const SyncTable& table) {
     return radio_repeat_enabled(table) && current > 0 ? current : select_next_radio_track(current, table);
+}
+
+// The host owns the queue. Replicate its bounded representation for the menu
+// and late joiners. Reject malformed entries instead of playing a wrong cue.
+inline constexpr std::size_t kRadioQueueLimit = 12;
+inline std::vector<int> radio_queue(const SyncTable& table) {
+    const auto value = table.get("hostRadioQueue");
+    const auto encoded = value ? std::get_if<std::string>(&*value) : nullptr;
+    std::vector<int> tracks;
+    if (!encoded || encoded->empty()) return tracks;
+    int track = 0;
+    for (const char ch : *encoded) {
+        if (ch == ',') {
+            if (!track || tracks.size() >= kRadioQueueLimit) return {};
+            tracks.push_back(track);
+            track = 0;
+        } else {
+            if (ch < '0' || ch > '9') return {};
+            track = track * 10 + ch - '0';
+            if (track > static_cast<int>(kRadioTracks.size())) return {};
+        }
+    }
+    if (!track || tracks.size() >= kRadioQueueLimit) return {};
+    tracks.push_back(track);
+    return tracks;
+}
+inline void set_radio_queue(SyncTable& table, const std::vector<int>& tracks) {
+    std::string encoded;
+    for (const int track : tracks) {
+        if (!encoded.empty()) encoded += ',';
+        encoded += std::to_string(track);
+    }
+    table.set("hostRadioQueue", encoded);
+}
+inline bool enqueue_radio_track(SyncTable& table, int track) {
+    if (track < 1 || track > static_cast<int>(kRadioTracks.size())) return false;
+    auto queue = radio_queue(table);
+    if (queue.size() >= kRadioQueueLimit) return false;
+    queue.push_back(track);
+    set_radio_queue(table, queue);
+    return true;
+}
+inline int take_next_radio_track(int current, SyncTable& table, bool automatic) {
+    auto queue = radio_queue(table);
+    if (!queue.empty()) {
+        const int next = queue.front();
+        queue.erase(queue.begin());
+        set_radio_queue(table, queue);
+        return next;
+    }
+    return automatic ? radio_auto_next_track(current, table) : select_next_radio_track(current, table);
 }
 
 } // namespace psycoop

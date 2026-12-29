@@ -128,7 +128,7 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || radio_picker_open_ || help_open_ || rules_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
     // Where Invite on Discord goes. Without it, the row says Discord is off.
     void set_discord(DiscordPresence* discord) { discord_ = discord; }
@@ -147,7 +147,7 @@ public:
     int menu_page() const { return menu_page_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || radio_picker_open_ || help_open_ || rules_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
@@ -175,7 +175,7 @@ public:
         hints_.update(keys);
         // The game's own menu came up, such as from Start on a controller. Only one menu at a time.
         if (keys.game_menu) close_panels();
-        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_;
+        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || radio_picker_open_ || help_open_ || rules_open_;
         // Enter and A send or confirm typed text. In lists, Space and a left click pick too.
         const bool pad_a = (keys.pad & ~prev_.pad & kPadA) != 0;
         // A controller types with the keyboard on screen, where A picks a letter instead of sending
@@ -211,6 +211,7 @@ public:
             emote_wheel_open_ = false;
             char_picker_open_ = false;
             mode_picker_open_ = false;
+            radio_picker_open_ = false;
             help_open_ = false;
             rules_open_ = false;
             popup_ = RulesPopup{};
@@ -431,6 +432,24 @@ public:
                 emote_wheel_selected_ = aimed;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
+        } else if (radio_picker_open_) {
+            const int total = static_cast<int>(kRadioTracks.size());
+            if (f2_pressed) {
+                radio_picker_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (esc_pressed || left_pressed) {
+                radio_picker_open_ = false;
+                open_menu(net, adapter);
+            } else if (up_pressed || down_pressed) {
+                radio_picker_selected_ = (radio_picker_selected_ + (down_pressed ? 1 : total - 1)) % total;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (right_pressed) {
+                gm.handle_chat_command(net, &adapter, "/radio queue " + std::to_string(radio_picker_selected_ + 1));
+            } else if (enter_pressed) {
+                gm.handle_chat_command(net, &adapter, "/radio play " + std::to_string(radio_picker_selected_ + 1));
+                radio_picker_open_ = false;
+                open_menu(net, adapter);
+            }
         } else if (mode_picker_open_) {
             const auto modes = gm.list_modes(net);
             const int total = static_cast<int>(modes.size());
@@ -636,7 +655,7 @@ private:
     }
 
     void close_panels() {
-        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = help_open_ = rules_open_ = false;
+        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = radio_picker_open_ = help_open_ = rules_open_ = false;
         leave_confirm_armed_ = false;
         input_.clear();
         reset_tab_cycle();
@@ -703,6 +722,9 @@ private:
         RadioAuto,
         RadioShuffle,
         RadioRepeat,
+        RadioBrowse,
+        RadioQueueNext,
+        RadioQueueClear,
         ChooseMode,
         CycleMode,
         CycleMatchWins,
@@ -1117,6 +1139,7 @@ private:
             items.push_back({MenuActionId::ReturnToHub, "Camp", ""});
         }
         if (is_host) {
+            items.push_back({MenuActionId::RadioBrowse, "Radio: Browse Tracks", ""});
             const int radio = radio_track(radio_state(net.session().global_sync_table()));
             items.push_back({MenuActionId::RadioNext, "Radio: Next Track", radio ? kRadioTracks[radio - 1].name : "OFF"});
             if (radio) items.push_back({MenuActionId::RadioStop, "Radio: Stop", ""});
@@ -1126,6 +1149,9 @@ private:
                              radio_shuffle_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
             items.push_back({MenuActionId::RadioRepeat, "Radio: Repeat Track",
                              radio_repeat_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
+            const auto queue = radio_queue(net.session().global_sync_table());
+            items.push_back({MenuActionId::RadioQueueNext, "Radio: Queue Next Track", std::to_string(queue.size())});
+            if (!queue.empty()) items.push_back({MenuActionId::RadioQueueClear, "Radio: Clear Queue", ""});
         }
         if (is_host && mode == GameMode::Coop) {
             items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
@@ -1394,6 +1420,26 @@ private:
             case MenuActionId::RadioAuto: {
                 const bool enabled = radio_auto_enabled(net.session().global_sync_table());
                 gm.handle_chat_command(net, &adapter, enabled ? "/radio auto off" : "/radio auto on");
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioBrowse: {
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                radio_picker_open_ = true;
+                const int current = radio_track(radio_state(net.session().global_sync_table()));
+                radio_picker_selected_ = current ? current - 1 : 0;
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioQueueNext:
+            case MenuActionId::RadioQueueClear: {
+                const auto& table = net.session().global_sync_table();
+                const auto queue = radio_queue(table);
+                const int last = queue.empty() ? radio_track(radio_state(table)) : queue.back();
+                const std::string command = action.id == MenuActionId::RadioQueueClear
+                    ? "/radio queue clear" : "/radio queue " + std::to_string(next_radio_track(last));
+                gm.handle_chat_command(net, &adapter, command);
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }
@@ -2603,6 +2649,18 @@ private:
             }
             return st;
         }
+        if (radio_picker_open_) {
+            const int current = radio_track(radio_state(net.session().global_sync_table()));
+            st.open = true;
+            st.show_row_numbers = false;
+            st.title = "RADIO TRACKS";
+            st.subtitle = "Choose a track to play or queue.";
+            st.footer_hint = "UP/DOWN PICK | ENTER PLAY | RIGHT QUEUE | ESC BACK";
+            st.selected_index = radio_picker_selected_;
+            for (std::size_t i = 0; i < kRadioTracks.size(); ++i)
+                st.items.push_back(std::string(kRadioTracks[i].name) + (current == static_cast<int>(i + 1) ? "  (PLAYING)" : ""));
+            return st;
+        }
         if (mode_picker_open_) {
             const auto modes = gm.list_modes(net);
             const int pick = std::clamp(mode_picker_selected_, 0, static_cast<int>(modes.size()) - 1);
@@ -2728,6 +2786,8 @@ private:
     int menu_page_ = 0;
     int near_portal_ = -1;   // whose portal the player stood at when the menu opened
     std::optional<MenuAction> menu_selected_action_;
+    bool radio_picker_open_ = false;
+    int radio_picker_selected_ = 0;
     bool mode_picker_open_ = false;
     int mode_picker_selected_ = 0;
     float up_held_sec_ = 0.0f;
