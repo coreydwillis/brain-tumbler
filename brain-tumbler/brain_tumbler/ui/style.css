@@ -17,122 +17,42 @@
   color: @window_fg_color;
 }
 
-.bt-title {
+.bt-launch {
+  border-radius: 12px;
+  padding: 18px 24px;
+}
+
+.bt-launch-title {
   font-size: 24px;
   font-weight: 700;
-  color: @window_fg_color;
 }
 
-.bt-version-pill {
+.bt-launch-sub {
+  font-weight: 400;
+  opacity: 0.9;
+}
+
+/* It stays solid while it says that the game is starting or running */
+.bt-launch.bt-busy:disabled {
+  filter: none;
+  opacity: 1;
+}
+
+.bt-pill {
   background-color: alpha(@window_fg_color, 0.08);
-  color: alpha(@window_fg_color, 0.72);
   border-radius: 999px;
-  padding: 2px 10px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.bt-subtitle {
-  color: alpha(@window_fg_color, 0.72);
-}
-
-.bt-quiet-btn {
-  background-color: @card_bg_color;
-  color: @window_fg_color;
-  border: 1px solid alpha(@window_fg_color, 0.14);
-  border-radius: 10px;
-  padding: 8px 18px;
-  font-weight: 600;
-}
-
-.bt-quiet-btn:hover {
-  background-color: alpha(@window_fg_color, 0.08);
-}
-
-.bt-card-single {
-  background-image: linear-gradient(145deg, #f7c84c, #e0991d);
-  color: #1a1204;
-  border-radius: 22px;
-  padding: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
-}
-
-.bt-card-single:hover {
-  background-image: linear-gradient(145deg, #fbd261, #e8a328);
-}
-
-.bt-card-multi {
-  background-image: linear-gradient(145deg, #62d6e8, #2b9fb8);
-  color: #05191e;
-  border-radius: 22px;
-  padding: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
-}
-
-.bt-card-multi:hover {
-  background-image: linear-gradient(145deg, #74dfef, #34aec8);
-}
-
-.bt-card-single:active,
-.bt-card-multi:active {
-  filter: brightness(0.9);
-}
-
-.bt-card-single:disabled,
-.bt-card-multi:disabled {
-  filter: opacity(0.45);
-}
-
-.bt-card-single.bt-busy,
-.bt-card-multi.bt-busy {
-  filter: brightness(0.95);
-}
-
-.bt-card-badge {
-  background-color: rgba(0, 0, 0, 0.12);
-  border-radius: 999px;
-  padding: 4px 10px;
+  padding: 3px 10px;
   font-size: 11px;
   font-weight: 700;
-}
-
-.bt-card-heading {
-  font-size: 34px;
-  font-weight: 700;
-}
-
-.bt-card-sub {
-  font-size: 15px;
-  opacity: 0.88;
 }
 
 .bt-status-bar {
-  background-color: @card_bg_color;
-  border: 1px solid alpha(@window_fg_color, 0.12);
-  border-radius: 14px;
-  padding: 15px 20px;
+  padding: 12px 16px;
 }
 
 .bt-update-bar {
   background-color: alpha(@accent_bg_color, 0.14);
   border: 1px solid alpha(@accent_bg_color, 0.4);
-  border-radius: 14px;
-  padding: 10px 12px 10px 20px;
-}
-
-.bt-update-btn {
-  border-radius: 10px;
-  padding: 9px 19px;
-  font-weight: 600;
-}
-
-.bt-status-title {
-  font-weight: 600;
-  color: @window_fg_color;
-}
-
-.bt-status-sub {
-  color: alpha(@window_fg_color, 0.72);
+  border-radius: 12px;
+  padding: 10px 12px 10px 16px;
 }

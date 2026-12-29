@@ -139,6 +139,7 @@ namespace BrainTumbler
             homePanel.UpdateClicked += InstallUpdate;
             homePanel.WhatsNewClicked += OpenReleasePage;
             homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(6); };
+            homePanel.MenuClicked += ShowLauncherMenu;
             Controls.Add(homePanel);
             SetHomeVisible(AutomaticChecks);
             Theme.ScaleToDpi(this);
@@ -1588,7 +1589,7 @@ namespace BrainTumbler
             if (showHome) { homePanel.BringToFront(); RefreshOnlinePlayers(); }
         }
 
-        // Updates the Multiplayer button's count on the front page, at most every 5 seconds
+        // Updates the player count on the front page's Join a Game row, at most every 5 seconds
         void RefreshOnlinePlayers()
         {
             if (!AutomaticChecks || !IsHandleCreated || !homePanel.Visible || onlineChecking) return;
