@@ -28,8 +28,8 @@ int main() {
     CHECK(!fs::exists(dir));
     CHECK(!cache_cobweb_assets_from_pack(dir, {}));
     CHECK(cache_cobweb_assets_from_pack(dir, pack));
-    const auto mesh_path = dir / "globalmodels/co_collectibles/co_cobweb.plb";
-    const auto tex_path = dir / "Textures/collectibles/cobwebs/cobweb.dds";
+    const auto mesh_path = dir / "GlobalModels/CO_Collectibles/Co_Cobweb.plb";
+    const auto tex_path = dir / "Textures/Collectibles/Cobwebs/cobweb.dds";
     Bytes mesh_data, tex_data;
     CHECK(detail::read_file_bytes(mesh_path, mesh_data));
     CHECK(detail::read_file_bytes(tex_path, tex_data));

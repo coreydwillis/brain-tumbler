@@ -1064,8 +1064,8 @@ inline bool cache_cobweb_assets_from_pack(const std::filesystem::path& destinati
     if (destination.empty()) return false;
     constexpr const char* mesh_key = "globalmodels/co_collectibles/co_cobweb.plb";
     constexpr const char* texture_key = "textures/collectibles/cobwebs/cobweb.dds";
-    const auto mesh_path = destination / mesh_key;
-    const auto texture_path = destination / "Textures/collectibles/cobwebs/cobweb.dds";
+    const auto mesh_path = destination / "GlobalModels/CO_Collectibles/Co_Cobweb.plb";
+    const auto texture_path = destination / "Textures/Collectibles/Cobwebs/cobweb.dds";
     const auto marker = destination / ".brain_tumbler_cobweb_cache_v1";
     std::error_code ec;
     const auto exists = [&](const std::filesystem::path& p) {
@@ -1102,8 +1102,8 @@ inline bool ensure_cobweb_assets_cached(const std::filesystem::path& destination
     if (destination.empty()) return false;
     std::error_code ec;
     if (std::filesystem::is_regular_file(destination / ".brain_tumbler_cobweb_cache_v1", ec) &&
-        std::filesystem::is_regular_file(destination / "globalmodels/co_collectibles/co_cobweb.plb", ec) &&
-        std::filesystem::is_regular_file(destination / "Textures/collectibles/cobwebs/cobweb.dds", ec)) return true;
+        std::filesystem::is_regular_file(destination / "GlobalModels/CO_Collectibles/Co_Cobweb.plb", ec) &&
+        std::filesystem::is_regular_file(destination / "Textures/Collectibles/Cobwebs/cobweb.dds", ec)) return true;
     std::vector<std::uint8_t> pack;
     return detail::read_file_bytes(pack_dir / "BBLT.ppf", pack) && cache_cobweb_assets_from_pack(destination, pack);
 }
