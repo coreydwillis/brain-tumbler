@@ -92,7 +92,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 
 ### 7. Psychic Crown (`keep_away` / `crown`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
-- Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+5 pts/s** while evading rivals.
+- Touch the relic to claim the crown and earn **+5 pts/s** while evading rivals. Other players see a golden aura and a `[CROWN]` nameplate on the holder.
 - **Taking it:** touch the holder (`<= 1.55m`), once their **2.5-second steal shield** is over, or knock them out. A knockout gives the crown to whoever landed the last hit in the past 8 seconds. If nobody did, or the holder leaves, it drops where they stood. PvP is on during the round, and the host's own setting comes back after it.
 - **It gets more valuable:** whoever takes the crown gets **25 pts**, plus 15 for every 10 seconds the holder had it (`crown_step`), up to **150**. The panel shows what it's worth.
 - The host chooses the score goal, which defaults to **200 points**.
@@ -134,6 +134,7 @@ The game can restore a previous mode's bindings while loading. Brain Tumbler che
 - Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ### 13. Capture the Brain (`capture_brain` / `brain`)
+  - Carriers have a blue aura and a `[BRAIN]` nameplate for other players.
 - Always red against blue. Each team has a brain in a jar, about 45 m apart when the map has room, and everyone starts next to their own.
 - Walk up to the other team's jar to take their brain, then carry it to your own jar. The first team to 3 wins (`brain_goal`), or the one with the most when time runs out. A tie goes on for one more minute, and the next brain wins.
 - Touch a thief to stop them, and the brain goes straight home. They get a 2-second head start first. A thief who's knocked out drops the brain. Their team can pick it up again, yours can send it home by touching it, and after 15 seconds it goes back by itself.

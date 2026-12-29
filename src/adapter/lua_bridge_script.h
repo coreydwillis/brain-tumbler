@@ -2961,12 +2961,15 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                 (read_sync_int(gst, "brain1Carrier", -1) == static_cast<std::int64_t>(i) ||
                                  read_sync_int(gst, "brain2Carrier", -1) == static_cast<std::int64_t>(i)));
         const bool bomb = show_aura && mode == GameMode::HotPotato && rs == RoundState::Active;
+        const bool crown = show_aura && mode == GameMode::PsychicCrown;
+        const bool brain = show_aura && mode == GameMode::CaptureBrain;
         const bool hunt_seeker = show_aura && mode == GameMode::HideAndSeek &&
                                  (rs == RoundState::Hiding || rs == RoundState::Active) &&
                                  !read_sync_bool(gst, "seekerCensors");
-        adapter.set_remote_puppet_role(i, bomb ? RemotePuppetRole::Bomb :
+        adapter.set_remote_puppet_role(i, crown ? RemotePuppetRole::Crown :
+                                       (brain ? RemotePuppetRole::Brain : (bomb ? RemotePuppetRole::Bomb :
                                        (hunt_seeker ? RemotePuppetRole::HuntSeeker :
-                                        (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None)));
+                                        (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None)))));
     }
 
     // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
@@ -4428,6 +4431,8 @@ R"lua(    function __psycoop_set_frozen(frozen)
     function __psycoop_role_prefix(role)
         if role == 2 then return "[BOMB] " end
         if role == 3 then return "[SEEKER] " end
+        if role == 4 then return "[CROWN] " end
+        if role == 5 then return "[BRAIN] " end
         if role == 1 then return "[!] " end
         return ""
     end
@@ -4437,9 +4442,13 @@ R"lua(    function __psycoop_set_frozen(frozen)
         if not puppet then return end
         if __psycoop_puppet_seeker[id] == isSeeker then return end
         __psycoop_puppet_seeker[id] = isSeeker
-        if isSeeker == 1 or isSeeker == 2 or isSeeker == 3 then
+        if isSeeker >= 1 and isSeeker <= 5 then
             if EnableAuras then EnableAuras(1) end
-            if SetEntityAuraColor then SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, 1.0) end
+            if SetEntityAuraColor then
+                if isSeeker == 4 then SetEntityAuraColor(puppet, 1.0, 0.82, 0.16, 1.0)
+                elseif isSeeker == 5 then SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
+                else SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, 1.0) end
+            end
         else
             if SetEntityAuraColor then SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0) end
         end

@@ -1185,6 +1185,7 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_puppet_last_x = {}
         __psycoop_puppet_last_y = {}
         __psycoop_puppet_last_z = {}
+        local real_role_prefix = __psycoop_role_prefix
         __psycoop_role_prefix = function(role)
             if role == 2 then return "[BOMB] " end
             if role == 1 then return "[!] " end
@@ -1245,6 +1246,14 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
         assert(#__aura_calls == n)
         IsDead = nil
+        assert(real_role_prefix(4) == "[CROWN] " and real_role_prefix(5) == "[BRAIN] ")
+        local before_roles = #__aura_calls
+        __psycoop_set_puppet_seeker(1, 4)
+        assert(#__aura_calls == before_roles + 1 and __aura_calls[#__aura_calls][1] == 1.0)
+        __psycoop_set_puppet_seeker(1, 5)
+        assert(#__aura_calls == before_roles + 2 and __aura_calls[#__aura_calls][3] == 1.0)
+        __psycoop_set_puppet_seeker(1, 0)
+        assert(#__aura_calls == before_roles + 3 and __aura_calls[#__aura_calls][4] == 0)
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
