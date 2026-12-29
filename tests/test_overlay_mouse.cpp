@@ -500,6 +500,10 @@ void test_lava_sheet() {
         function SetEntityColor(e, r, g, b) e.r, e.g = r, g end
         function SetEntityAlpha(e, a) e.a = a end
         function __psycoop_countdown(t) return t - 1 end
+        function __psycoop_show_ring(x, y, z, r, state)
+            __psycoop_ring = {x = x, y = y, z = z, r = r, state = state}
+        end
+        function __psycoop_hide_ring() __psycoop_ring = nil end
         function near(a, b) return a - b < 0.6 and b - a < 0.6 end
         function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
     )" + std::string(kSharedLuaHelperChunkLava) + R"(
@@ -508,12 +512,14 @@ void test_lava_sheet() {
         __psycoop_tick_br_zone()
         local orb = __psycoop_br_zone_ent
         assert(orb and orb.x == 10 and orb.y == 20 and orb.z == 30)
-        assert(near(orb.sx * 50, 2800) and near(orb.sy * 40, 2800) and orb.a == 0.08)
+        assert(near(orb.sx * 50, 2800) and near(orb.sy * 40, 2800) and orb.a == 0.16)
+        assert(__psycoop_ring and __psycoop_ring.r == 2800 and __psycoop_ring.state == 5)
         __psycoop_set_br_zone(10, 20, 30, 260)
         __psycoop_tick_br_zone()
         assert(__psycoop_br_zone_ent == orb and near(orb.sx * 50, 260))
+        assert(__psycoop_ring.r == 260)
         __psycoop_set_br_zone(0, 0, 0, 0)
-        assert(not __psycoop_br_zone_ent and killed == 1)
+        assert(not __psycoop_br_zone_ent and not __psycoop_ring and killed == 1)
         __psycoop_set_br_zone(1, 2, 3, 10)
         for i = 1, 241 do __psycoop_tick_br_zone() end
         assert(not __psycoop_br_zone and killed == 2)

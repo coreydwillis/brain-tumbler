@@ -9590,6 +9590,8 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     end
 
     function __psycoop_clear_br_zone()
+        -- Leave the ring alone if another mode has already taken it over.
+        if __psycoop_ring and __psycoop_ring.state == 5 and __psycoop_hide_ring then __psycoop_hide_ring() end
         if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
         __psycoop_br_zone_ent = nil
         __psycoop_br_zone = nil
@@ -9614,7 +9616,7 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
             if not ez or ez < 5 or ez > 500 then ez = 60 end
             __psycoop_br_zone_size = {ex, ey, ez}
             if SetEntityColor then SetEntityColor(ent, 1.0, 0.75, 0.15) end
-            if SetEntityAlpha then SetEntityAlpha(ent, 0.08, 0) end
+            if SetEntityAlpha then SetEntityAlpha(ent, 0.16, 0) end
             __psycoop_br_zone_radius = nil
         end
         if __psycoop_br_zone_radius ~= zone.r then
@@ -9624,6 +9626,8 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         end
         SetPosition(ent, zone.x, zone.y, zone.z)
         __psycoop_set_ent_visible(ent, 1)
+        -- The ground boundary is visible from either side of the translucent sphere.
+        if __psycoop_show_ring then __psycoop_show_ring(zone.x, zone.y, zone.z, zone.r, 5) end
     end
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
