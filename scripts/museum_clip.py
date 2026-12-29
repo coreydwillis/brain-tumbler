@@ -1,0 +1,179 @@
+"""Prepare a local, authorized video segment for Museum TV texture packaging."""
+
+import argparse
+from decimal import Decimal, InvalidOperation
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+from urllib.parse import parse_qs, urlsplit
+
+
+ROOT = Path(__file__).resolve().parents[1]
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
+
+
+def time_seconds(value):
+    """Accept seconds, MM:SS or HH:MM:SS with optional fractional seconds."""
+    parts = value.strip().split(":")
+    if not 1 <= len(parts) <= 3 or any(not re.fullmatch(r"\d+(?:\.\d+)?", p) for p in parts):
+        raise ValueError("use seconds, MM:SS or HH:MM:SS")
+    if any("." in p for p in parts[:-1]):
+        raise ValueError("only seconds may have a fractional part")
+    try:
+        numbers = [Decimal(p) for p in parts]
+    except InvalidOperation as exc:
+        raise ValueError("invalid timecode") from exc
+    if len(numbers) > 1 and any(n >= 60 for n in numbers[1:]):
+        raise ValueError("minutes and seconds after a colon must be below 60")
+    total = Decimal(0)
+    for n in numbers:
+        total = total * 60 + n
+    return total
+
+
+def youtube_id(url):
+    """Validate a YouTube URL used solely as a source reference."""
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("https", "http") or parsed.username or parsed.password or parsed.port:
+        raise ValueError("expected a YouTube URL")
+    host = (parsed.hostname or "").lower()
+    parts = parsed.path.strip("/").split("/")
+    if host == "youtu.be" and len(parts) == 1:
+        video = parts[0]
+    elif host in ("youtube.com", "www.youtube.com", "m.youtube.com"):
+        if parts == ["watch"]:
+            video = parse_qs(parsed.query).get("v", [""])[0]
+        elif len(parts) == 2 and parts[0] in ("shorts", "embed"):
+            video = parts[1]
+        else:
+            video = ""
+    else:
+        video = ""
+    if not VIDEO_ID.fullmatch(video):
+        raise ValueError("expected a YouTube watch, short or embed URL with a video ID")
+    return video
+
+
+def run_checked(command):
+    try:
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    except FileNotFoundError as exc:
+        raise ValueError(f"required executable not found: {command[0]}") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ValueError((exc.stderr or "media processing failed").strip()[-1200:]) from exc
+
+
+def dds_header(width, height):
+    """Uncompressed A8R8G8B8 DDS, matching the game's supported texture format."""
+    header = bytearray(128)
+    header[:4] = b"DDS "
+    for offset, value in ((4, 124), (8, 0x100F), (12, height), (16, width),
+                          (20, width * 4), (28, 1), (76, 32), (80, 0x41),
+                          (88, 32), (92, 0x00FF0000), (96, 0x0000FF00),
+                          (100, 0x000000FF), (104, 0xFF000000), (108, 0x1000)):
+        struct.pack_into("<I", header, offset, value)
+    return bytes(header)
+
+
+def pack_dds_frames(raw, stage, width, height):
+    frame_size = width * height * 4
+    header = dds_header(width, height)
+    count = 0
+    with raw.open("rb") as frames:
+        while pixels := frames.read(frame_size):
+            if len(pixels) != frame_size:
+                raise ValueError("incomplete raw video frame")
+            (stage / f"frame_{count:06d}.dds").write_bytes(header + pixels)
+            count += 1
+    raw.unlink()
+    return count
+
+
+def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
+            audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png"):
+    source, output = Path(source).resolve(), Path(output).resolve()
+    video = youtube_id(url)
+    start, stop = time_seconds(start), time_seconds(stop)
+    if not source.is_file():
+        raise ValueError("the authorized source file does not exist")
+    if output == ROOT or ROOT in output.parents:
+        raise ValueError("output must be outside the repository")
+    if output.exists():
+        raise ValueError("output already exists; choose a new directory")
+    if stop <= start:
+        raise ValueError("stop must be later than start")
+    if not (1 <= width <= 4096 and 1 <= height <= 4096 and 1 <= fps <= 120):
+        raise ValueError("dimensions must be 1–4096 and frame rate 1–120")
+    if frame_format not in ("png", "dds"):
+        raise ValueError("frame format must be png or dds")
+    try:
+        info = json.loads(run_checked([ffprobe, "-v", "error", "-show_format",
+                                       "-show_streams", "-of", "json", str(source)]))
+        streams = info.get("streams", [])
+        if not any(s.get("codec_type") == "video" for s in streams):
+            raise ValueError("source has no video stream")
+        duration = Decimal(str(info["format"]["duration"]))
+        if not duration.is_finite() or stop > duration:
+            raise ValueError("stop exceeds the source duration")
+        if audio and not any(s.get("codec_type") == "audio" for s in streams):
+            raise ValueError("source has no audio stream")
+    except (KeyError, TypeError, InvalidOperation, json.JSONDecodeError) as exc:
+        raise ValueError("could not determine source duration or streams") from exc
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".museum-clip-", dir=output.parent) as temporary:
+        stage = Path(temporary) / "clip"
+        stage.mkdir()
+        common = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                  "-ss", str(start), "-i", str(source), "-t", str(stop - start)]
+        filters = (f"fps={fps},scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                   f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1")
+        video_args = common + ["-map", "0:v:0", "-an", "-vf", filters]
+        if frame_format == "dds":
+            raw = stage / ".frames.bgra"
+            run_checked(video_args + ["-pix_fmt", "bgra", "-f", "rawvideo", str(raw)])
+            frames = pack_dds_frames(raw, stage, width, height)
+        else:
+            run_checked(video_args + ["-start_number", "0", str(stage / "frame_%06d.png")])
+            frames = len(list(stage.glob("frame_*.png")))
+        if not frames:
+            raise ValueError("no frames were generated")
+        if audio:
+            run_checked(common + ["-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", str(stage / "audio.wav")])
+        manifest = {"source_url": url, "youtube_id": video, "start_seconds": str(start),
+                    "stop_seconds": str(stop), "width": width, "height": height,
+                    "fps": fps, "frame_count": frames, "audio": audio,
+                    "format": f"{frame_format}-frames"}
+        (stage / "clip.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        stage.rename(output)
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True, help="YouTube source reference; never downloaded")
+    parser.add_argument("--source", required=True, type=Path, help="Authorized local video file")
+    parser.add_argument("--start", required=True)
+    parser.add_argument("--stop", required=True)
+    parser.add_argument("--output", required=True, type=Path, help="New directory outside the repository")
+    parser.add_argument("--width", type=int, default=256)
+    parser.add_argument("--height", type=int, default=256)
+    parser.add_argument("--fps", type=int, default=15)
+    parser.add_argument("--frame-format", choices=("png", "dds"), default="png",
+                        help="Individual frame format; DDS frames are not a packed animation")
+    parser.add_argument("--audio", action="store_true", help="Also extract a local PCM WAV")
+    parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument("--ffprobe", default="ffprobe")
+    args = parser.parse_args()
+    try:
+        print(prepare(**vars(args)))
+    except (ValueError, OSError) as exc:
+        parser.exit(1, f"error: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

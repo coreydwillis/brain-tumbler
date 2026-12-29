@@ -1,0 +1,119 @@
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+SPEC = importlib.util.spec_from_file_location(
+    "museum_clip", Path(__file__).resolve().parents[1] / "scripts/museum_clip.py"
+)
+clip = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(clip)
+
+
+class MuseumClipTests(unittest.TestCase):
+    def test_timecodes(self):
+        self.assertEqual(str(clip.time_seconds("1:02:03.5")), "3723.5")
+        self.assertEqual(str(clip.time_seconds("02:05")), "125")
+        for value in ("-1", "1:60", "1:02:60", "1.5:02", "NaN", ""):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                clip.time_seconds(value)
+
+    def test_youtube_urls(self):
+        for url in ("https://www.youtube.com/watch?v=abcdefghijk&t=5",
+                    "https://youtu.be/abcdefghijk",
+                    "https://youtube.com/shorts/abcdefghijk"):
+            self.assertEqual(clip.youtube_id(url), "abcdefghijk")
+        for url in ("https://youtube.com.example/watch?v=abcdefghijk",
+                    "https://youtube.com@evil.example/watch?v=abcdefghijk",
+                    "file:///watch?v=abcdefghijk", "https://youtu.be/short"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                clip.youtube_id(url)
+
+    def test_prepare_and_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "input.mp4"
+            source.touch()
+            commands = []
+
+            def run(command):
+                commands.append(command)
+                if command[0] == "ffprobe":
+                    return json.dumps({"format": {"duration": "20"},
+                                       "streams": [{"codec_type": "video"}, {"codec_type": "audio"}]})
+                if command[-1].endswith(".png"):
+                    Path(command[-1].replace("%06d", "000000")).touch()
+                else:
+                    Path(command[-1]).touch()
+                return ""
+
+            with patch.object(clip, "run_checked", side_effect=run):
+                output = clip.prepare(source, "https://youtu.be/abcdefghijk", "2", "5",
+                                      root / "output", audio=True)
+            manifest = json.loads((output / "clip.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["frame_count"], 1)
+            self.assertEqual(manifest["start_seconds"], "2")
+            self.assertTrue((output / "audio.wav").exists())
+            self.assertEqual(len(commands), 3)
+            with self.assertRaises(ValueError):
+                clip.prepare(source, "https://youtu.be/abcdefghijk", "2", "5", output)
+
+    def test_failed_conversion_leaves_no_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "input.mp4"
+            source.touch()
+            info = json.dumps({"format": {"duration": "20"}, "streams": [{"codec_type": "video"}]})
+            with patch.object(clip, "run_checked", side_effect=[info, ValueError("conversion failed")]):
+                with self.assertRaisesRegex(ValueError, "conversion failed"):
+                    clip.prepare(source, "https://youtu.be/abcdefghijk", "2", "5", root / "output")
+            self.assertFalse((root / "output").exists())
+            self.assertEqual(list(root.iterdir()), [source])
+
+    def test_dds_frames(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            raw = root / "frames.bgra"
+            raw.write_bytes(bytes(range(16)) * 2)
+            self.assertEqual(clip.pack_dds_frames(raw, root, 2, 2), 2)
+            self.assertFalse(raw.exists())
+            data = (root / "frame_000001.dds").read_bytes()
+            self.assertEqual(data[:4], b"DDS ")
+            self.assertEqual(struct.unpack_from("<II", data, 12), (2, 2))
+            self.assertEqual(data[128:], bytes(range(16)))
+            raw.write_bytes(b"short")
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                clip.pack_dds_frames(raw, root, 2, 2)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg tools unavailable")
+    def test_real_conversion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.mkv"
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                            "-i", "color=c=blue:s=160x90:r=10", "-t", "2", "-c:v", "ffv1",
+                            str(source)], check=True)
+            output = clip.prepare(source, "https://youtu.be/abcdefghijk", "0.2", "1.2",
+                                  root / "out", width=32, height=32, fps=5, frame_format="dds")
+            self.assertEqual(len(list(output.glob("*.dds"))), 5)
+
+    def test_duration_and_repository_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.mp4"
+            source.touch()
+            with self.assertRaisesRegex(ValueError, "outside"):
+                clip.prepare(source, "https://youtu.be/abcdefghijk", "2", "5", clip.ROOT / "output")
+            info = json.dumps({"format": {"duration": "4"}, "streams": [{"codec_type": "video"}]})
+            with patch.object(clip, "run_checked", return_value=info):
+                with self.assertRaisesRegex(ValueError, "duration"):
+                    clip.prepare(source, "https://youtu.be/abcdefghijk", "2", "5", Path(directory) / "out")
+
+
+if __name__ == "__main__":
+    unittest.main()

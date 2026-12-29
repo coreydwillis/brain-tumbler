@@ -10,11 +10,30 @@ The game's [render Lua bindings](https://github.com/coreydwillis/psychonauts-dec
 
 ## Custom loops
 
+The decompiled [texture reader](https://github.com/coreydwillis/psychonauts-decomp/blob/main/src/game_extra/resource.cpp)
+reads an optional animation record and then one renderer texture per frame.
+The [renderer pack format](https://github.com/coreydwillis/psychonauts-decomp/blob/main/src/game_extra/texture_files.cpp)
+stores each texture's entry and mip surfaces. The animation record holds a
+frame count, current and loop frames, timing, frame rate and play mode.
+Individual PNG files are therefore preparation inputs and cannot be loaded
+as a single animated texture by `SetAnimatedTextureFrame`.
+
+The [Lua binding](https://github.com/coreydwillis/psychonauts-decomp/blob/main/src/game/render_lua.cpp)
+for `SetBaseTexture` takes a mesh and an already loaded texture. A prototype
+must first establish a valid packed texture and confirm the screen's UVs.
+Then test `SetBaseTexture`, `SetAnimatedTextureFrame` and
+`RestoreBaseTexture` on a disposable game copy. The pack writer, actual TV
+frame count and live behavior remain unverified.
+
 Start with an original, licensed short animation packaged as a game texture and a separate screen mesh or a reversible base-texture override. Test loading the texture and assigning it to the screen with `SetBaseTexture`. Confirm the texture's frame layout, rate, dimensions, UVs, and asset-loading requirements using the game's pack tools. Use `SetAnimatedTextureFrame` or the texture's play mode for looping where supported. Keep the original channels available and restore their material and audio when leaving the lodge.
 
 For multiplayer, share an allowlisted channel identifier and a host start time. Each client loads its own matching asset and derives the frame from elapsed time. Fall back to an original channel if the asset is missing. Test switching, looping, level reload, and two clients before enabling host control. Verify the same Lua calls and asset loading on Windows, Linux, macOS, and Recomp. Those runtime checks are still open.
 
 ## YouTube
+
+The local [clip preparation tool](museum-clip-tool.md) accepts an authorized
+source file, a reference URL and timecodes. It produces frames and optional
+audio for the remaining texture-packaging work.
 
 The [official iframe API](https://developers.google.com/youtube/iframe_api_reference) controls a browser player. Its [required functionality](https://developers.google.com/youtube/terms/required-minimum-functionality) includes visibility and control requirements, and [developer policies](https://developers.google.com/youtube/terms/developer-policies) require attribution and restrict background playback. A video URL alone does not supply an engine texture. The inspected Lua bindings provide no browser-to-texture bridge. A 3D screen also introduces occlusion and attribution problems for an embedded player.
 
