@@ -84,7 +84,7 @@ static inline void psyframe_limit_at(int fps) {
 }
 
 static inline void psyframe_limit(void) {
-    static int fps = -1;
+    PSYFRAME_THREAD_LOCAL static int fps = -1;
     if (fps < 0) fps = psyframe_limit_value(getenv("PSY_FRAME_LIMIT"));
     psyframe_limit_at(fps);
 }
