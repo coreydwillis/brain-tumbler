@@ -47,8 +47,10 @@ namespace BrainTumblerMultiplayer
             if (dir.IndexOf("gog", StringComparison.OrdinalIgnoreCase) >= 0 || Directory.GetFiles(dir, "goggame-*").Length > 0)
                 return "GOG";
             string exeHash = Sha256Of(Path.Combine(dir, "Psychonauts.exe"));
-            if (exeHash == PcCdUnpatchedSha256 || exeHash == PcCd104Sha256)
-                return "PC CD";
+            if (exeHash == PcCdUnpatchedSha256)
+                return "PC CD (unpatched)";
+            if (exeHash == PcCd104Sha256)
+                return "PC CD (1.04)";
             return "";
         }
 
