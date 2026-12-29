@@ -93,6 +93,8 @@ struct Game final : EngineAdapter {
         run("forgotten = 0");
         return text(global);
     }
+    int loose = 0;                             // times our own files were allowed
+    void allow_loose_files() override { ++loose; }
     void restore_game_settings() override { ++restored; }
     // Multiplayer loads its helpers the first time it asks for anything
     bool execute_game_lua(const std::string&) override {
@@ -231,7 +233,10 @@ void test_shows_the_picked_character() {
         s.power.set_character_file(file.string());
         s.power.set_default_character(saved ? "Raz" : "Lili");
         s.power.begin(false);
+        // The step under the Join door is asked for only once its model has been written
+        collision_box::door_box_ready = saved;
         s.frames(3);
+        REQUIRE((game.loose > 0) == saved && (game.text("BrainTumblerDoorBox") == "1") == saved);
         REQUIRE(game.characters == std::vector<CharacterId>{lili});
         game.run("BrainTumblerMultiplayer = 'profile'");
         s.frame();
@@ -246,6 +251,7 @@ void test_shows_the_picked_character() {
         REQUIRE(game.text("BrainTumblerStopped") == "1");
     }
     std::filesystem::remove(file);
+    collision_box::door_box_ready = false;
 #if defined(_WIN32)
     _putenv_s("PSY_TWEAKS", "");
 #else

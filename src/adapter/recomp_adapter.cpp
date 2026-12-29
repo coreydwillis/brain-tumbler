@@ -140,7 +140,16 @@ protected:
     }
 
     void before_helpers() const override {
-        if ((!movies.multiplayer && !dressed_up_) || !at_.game_app_preload_flag_offset) return;
+        if (movies.multiplayer || dressed_up_ || loose_files_) clear_preload_flag();
+    }
+
+    void allow_loose_files() override {
+        loose_files_ = true;
+        clear_preload_flag();
+    }
+
+    void clear_preload_flag() const {
+        if (!at_.is_complete() || !at_.game_app_preload_flag_offset) return;
         if (const std::uint32_t app = read(static_cast<std::uint32_t>(at_.script_vm_singleton))) {
             std::uint8_t& flag = g_host->memory[app + at_.game_app_preload_flag_offset];
             if (flag != 0) preload_only_ = flag;
@@ -150,6 +159,7 @@ protected:
 
     void restore_game_settings() override {
         dressed_up_ = false;
+        loose_files_ = false;
         if (preload_only_ == 0) return;
         if (const std::uint32_t app = read(static_cast<std::uint32_t>(at_.script_vm_singleton))) {
             g_host->memory[app + at_.game_app_preload_flag_offset] = preload_only_;
@@ -195,6 +205,7 @@ private:
 
     Win32LuaOffsets at_{};
     mutable std::uint8_t preload_only_ = 0;   // what the game had, while it's changed
+    bool loose_files_ = false;                 // our own files are wanted on the shared brain
     bool dressed_up_ = false;                  // the shared brain shows another character, whose files are cached ones
     std::optional<GameMenuLocation> menu_;
     mutable std::unordered_map<std::string, std::uint32_t> names_;

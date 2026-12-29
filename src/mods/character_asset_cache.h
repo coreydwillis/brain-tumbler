@@ -9,6 +9,7 @@
 // No copyrighted game assets are bundled with brain-tumbler-multiplayer; everything is read at runtime from
 // the local Psychonauts installation when WorkResource is writable.
 
+#include "mods/collision_box.h"
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -1043,6 +1044,19 @@ inline std::filesystem::path find_work_resource_dir(const std::filesystem::path&
     return {};
 }
 
+// The step under the shared brain's Join door (collision_box.h). Written again only when it has changed.
+inline void write_door_box(const std::filesystem::path& work_resource_dir) {
+    const auto model = collision_box::box_model();
+    const auto path = work_resource_dir / collision_box::kDoorBoxFile;
+    std::vector<std::uint8_t> there;
+    if (!detail::read_file_bytes(path, there) || there != model) {
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
+        if (ec || !detail::write_file_bytes(path, model.data(), model.size())) return;
+    }
+    collision_box::door_box_ready = true;
+}
+
 // Extracts playable character meshes, textures, and native animations into WorkResource. `from` is the game's
 // own WorkResource when that's another folder, as in Recomp, which never writes to the game's folder.
 inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesystem::path& work_resource_dir,
@@ -1056,6 +1070,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
     if (!std::filesystem::is_directory(pack_dir, ec)) {
         return stats;
     }
+
+    write_door_box(work_resource_dir);
 
     const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v21";
     if (std::filesystem::is_regular_file(marker, ec)) {

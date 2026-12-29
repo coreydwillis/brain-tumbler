@@ -216,6 +216,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_sync_table PRIVATE brain_tumbler_core)
     add_test(NAME test_sync_table COMMAND test_sync_table)
 
+    add_executable(test_collision_box tests/test_collision_box.cpp)
+    target_link_libraries(test_collision_box PRIVATE brain_tumbler_core)
+    add_test(NAME test_collision_box COMMAND test_collision_box)
+
     add_executable(test_log_names tests/test_log_names.cpp)
     target_link_libraries(test_log_names PRIVATE brain_tumbler_core)
     add_test(NAME test_log_names COMMAND test_log_names)

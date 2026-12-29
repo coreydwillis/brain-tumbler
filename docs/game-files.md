@@ -92,6 +92,34 @@ A model can hold simpler copies of itself for use far away. Drawing them all put
 
 This was worked out from the bear, cougar, squirrel and salamander in `CAGP.ppf`. Other models haven't been checked.
 
+#### Collision
+
+A model can carry its own collision, and 498 of the game's 1,064 do. The start menu's doors don't, and neither does any model in the `common` and `STMU` packs. `EMesh::HasCollision` is true when a mesh, or one inside it, has at least one collision triangle.
+
+It's stored in the mesh as a `u32`, 0 for none. Otherwise this follows, little-endian, as read from files of version 317:
+
+1. `u32` triangle count, then 20 bytes a triangle: `u32` flags (`0x400` on most props), three `u16` point numbers, `u16` 0, a float, and `u32` 255. With corners a, b and c, `(b - a) x (c - a)` points into the solid. The float is 1 divided by the length of that vector.
+2. `u32` point count, then three floats a point.
+3. A search tree, only if there are triangles:
+   - `u32` 0, three floats for the center of a cube around the mesh, and a float for half its size
+   - `u32` leaf count, `u32` node count
+   - 24 bytes a node: eight 3-byte entries, one for each eighth of the cube. `0x7fffff` is empty, `0x400000` + n is leaf n, and anything else is the number of another node. The entry's number is 4 if x is in the upper half, plus 2 for y, plus 1 for z.
+   - `u32`, not 0, then a `u32` a leaf: where its list starts in the low 19 bits, how many triangles in the high 13
+   - `u32` count, then that many `u32` triangle numbers, which the leaves point into
+4. Six floats: the lowest x, y, z and the highest
+
+The order comes from the game's code (`ECollisionTree::Read` at `0x00414210` and `EOctree::Read` at `0x0069ca70` in the Steam version) and was checked by reading all 498 models.
+
+##### Making a Shape of Our Own
+
+A model doesn't need anything to draw. [`src/mods/collision_box.h`](../src/mods/collision_box.h) writes one that has only a collision shape, and the shared brain's Join door uses it as its step:
+
+1. The multiplayer library writes it to `WorkResource/characters/`, and lets the menu load files that aren't in its packs.
+2. `museum.lua` spawns a second `Global.Props.Geometry` with that model, turned and placed like the door.
+3. `SetEntityCollideGeometry(entity)`, then `SetPhysicsFlag(entity, PHYSICS_COLLIDEE, 1)`. `HasCollideGeometry(entity)` is 1 when the game read the shape.
+
+A character climbs a step of 21 to 24 units at most, so the Join door's edges are drawn in by 45 on top and slope up to it.
+
 #### Joints and Skin
 
 Each joint in the tree is a `u16` number, a `u32` name length, the name, six floats, 2 unknown bytes and a `u32` child count, then the children. The floats are the position and the rotation in degrees (x, then y, then z) from the parent joint. A `u32` joint count comes before the tree. A file can have more than one tree: Raz's hat and backpack have their own.

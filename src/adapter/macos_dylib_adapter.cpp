@@ -744,8 +744,14 @@ public:
         return read_global_string(L, global);
     }
 
+    void allow_loose_files() override {
+        loose_files_ = true;
+        clear_preload_flag();
+    }
+
     void restore_game_settings() override {
         dressed_up_ = false;
+        loose_files_ = false;
         GameApp* app = resolved_game_app();
         std::uint8_t* prefs = app && preload_only_ != 0 ? syms_.get_prefs(app) : nullptr;
         if (prefs) prefs[0x10] = preload_only_;
@@ -802,14 +808,18 @@ private:
         return syms_.lua_dostring(L, code);
     }
 
-    void ensure_helpers(lua_State* L) const {
-        if ((g_mp_active.load(std::memory_order_relaxed) || dressed_up_) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
+    void clear_preload_flag() const {
+        if (syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
             std::uint8_t* prefs = syms_.get_prefs(*syms_.game_app_slot);
             if (prefs && prefs[0x10] != 0) {
                 preload_only_ = prefs[0x10];
                 prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
             }
         }
+    }
+
+    void ensure_helpers(lua_State* L) const {
+        if (g_mp_active.load(std::memory_order_relaxed) || dressed_up_ || loose_files_) clear_preload_flag();
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             for (const char* chunk : kSharedLuaHelperChunks) {
                 do_string(L, chunk);
@@ -843,6 +853,7 @@ private:
 
     MacSymbols syms_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool loose_files_ = false; // our own files are wanted on the shared brain
     bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;

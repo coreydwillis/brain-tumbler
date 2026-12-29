@@ -16,6 +16,7 @@
 
 #include "adapter/engine_adapter.h"
 #include "core/menu_settings.h"
+#include "mods/collision_box.h"
 #include "mods/character_registry.h"
 
 #include <cstdlib>
@@ -181,6 +182,7 @@ private:
     // While it's off, the launcher's script runs even with multiplayer's helpers loaded, and keeps Raz out of the objects on the shared brain. Elsewhere it does nothing.
     static constexpr char kSolid[] = "BrainTumblerAnswer = '' BrainTumblerStopped = 1 if PsyBrainSolid then PsyBrainSolid() end";
     static constexpr char kStarted[] = "BrainTumblerAnswer = '' BrainTumblerStopped = nil";
+    static constexpr char kDoorBox[] = "BrainTumblerAnswer = '' BrainTumblerDoorBox = 1";
     static constexpr char kMarkDressed[] = "BrainTumblerDressed = 1";
     static constexpr char kIsDressed[] = "BrainTumblerAnswer = BrainTumblerDressed and 'yes' or ''";
     static constexpr float kAgainSec = 1.0f;
@@ -202,6 +204,11 @@ private:
             dressed_ = false;
             check_sec_ = kAgainSec;
             return;
+        }
+        // The step under the Join door is a file of ours. A level clears the script's mark, so it's set again.
+        if (collision_box::door_box_ready) {
+            game.allow_loose_files();
+            game.ask_game(kDoorBox, kAnswer);
         }
         if (dressed_ && game.ask_game(kIsDressed, kAnswer) == "yes") {
             game.get_current_level_code(); // runs the helpers' pass over Raz, which moves the model with him

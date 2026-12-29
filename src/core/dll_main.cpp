@@ -1020,8 +1020,14 @@ public:
         return read_global_string(L, global);
     }
 
+    void allow_loose_files() override {
+        loose_files_ = true;
+        clear_preload_flag();
+    }
+
     void restore_game_settings() override {
         dressed_up_ = false;
+        loose_files_ = false;
         if (preload_only_ == 0) return;
         if (auto* game_app = *reinterpret_cast<std::uint8_t**>(offsets_.script_vm_singleton)) {
             game_app[offsets_.game_app_preload_flag_offset] = preload_only_;
@@ -1058,9 +1064,8 @@ private:
         return rc;
     }
 
-    void ensure_helpers(lua_State* L) const {
-        if ((g_mp_active.load(std::memory_order_relaxed) || dressed_up_) &&
-            offsets_.script_vm_singleton != 0 &&
+    void clear_preload_flag() const {
+        if (offsets_.script_vm_singleton != 0 &&
             offsets_.game_app_preload_flag_offset != 0) {
             auto* game_app = *reinterpret_cast<std::uint8_t**>(offsets_.script_vm_singleton);
             if (game_app) {
@@ -1071,6 +1076,10 @@ private:
                 }
             }
         }
+    }
+
+    void ensure_helpers(lua_State* L) const {
+        if (g_mp_active.load(std::memory_order_relaxed) || dressed_up_ || loose_files_) clear_preload_flag();
         const float loaded = read_global_float(L, "__psycoop_helpers_loaded");
         if (loaded != 1.0f) {
             std::size_t idx = 0;
@@ -1122,6 +1131,7 @@ private:
 
     Win32LuaOffsets offsets_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool loose_files_ = false; // our own files are wanted on the shared brain
     bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;
