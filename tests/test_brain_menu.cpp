@@ -961,8 +961,9 @@ void test_hangout_rules_at_start() {
                   p.menu.choices().peaceful_aggressive_animals);
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.menu.choices().gamemode != "freeroam");
+        PSY_CHECK(p.menu.choices().gamemode != "coop");
         PSY_CHECK(p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
-                  !p.menu.choices().peaceful_aggressive_animals);
+                  p.menu.choices().peaceful_aggressive_animals);
     }
 
     // Saved in Free-Roam by a version without the peaceful defaults: they apply. After that, the
