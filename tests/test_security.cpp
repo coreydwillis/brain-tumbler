@@ -433,7 +433,7 @@ int main() {
         PSY_CHECK(lua_src.find("ReturnToStartMenu()") != std::string::npos);
         // Single-channel voice gating & anti-echo deduplication must be present
         PSY_CHECK(lua_src.find("__psycoop_active_voice_snd") != std::string::npos);
-        PSY_CHECK(lua_src.find("StopSoundInstance(__psycoop_priority_voice_inst)") != std::string::npos);
+        PSY_CHECK(lua_src.find("StopSoundInstance(__psycoop_priority_voice_snd, __psycoop_priority_voice_inst)") != std::string::npos);
         // PlaySoundWithBabble signature is (lineCode, speakerEntity, soundHandle) -- passing snd as arg 2 segfaults!
         PSY_CHECK(lua_src.find("PlaySoundWithBabble(cue, speaker, snd)") != std::string::npos);
         PSY_CHECK(lua_src.find("PlaySoundWithBabble(speaker, snd, cue)") == std::string::npos);
@@ -2216,6 +2216,15 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 2).cue == "GLGO003DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 5).cue == "BBBI602DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 6).cue == "CAAW008DO");
+        const auto boyd = CharacterRegistry::find_by_short_name("boyd");
+        PSY_CHECK(boyd.has_value());
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*boyd, 0).cue == "ASBR122BO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*boyd, 6).cue == "ASBR121BO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*boyd, 7).cue == "ASBR197BO");
+        const auto pokeylope = CharacterRegistry::find_by_short_name("pokeylope");
+        PSY_CHECK(pokeylope && CharacterRegistry::select_emote_voice(*pokeylope, 3).cue == "ASBH004PL");
+        const auto elton = CharacterRegistry::find_by_short_name("elton");
+        PSY_CHECK(elton && CharacterRegistry::select_emote_voice(*elton, 6).cue == "CAQT001EF");
         // These voices have no matching spoken line for these slots.
         for (const char* name : {"ford", "ninjaford", "chefford", "scoutford", "skipperford", "vernon"}) {
             const auto character = CharacterRegistry::find_by_short_name(name);

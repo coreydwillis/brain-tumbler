@@ -67,20 +67,44 @@ static inline void psyframe_wait(double seconds) {
 #endif
 }
 
-/* Called once per displayed frame on the render thread. Each thread has its own clock. Long stalls start a
- * fresh interval, so loading screens never cause a burst of catch-up frames. */
-static inline void psyframe_limit_at(int fps) {
-    PSYFRAME_THREAD_LOCAL static double last = 0;
-    if (!fps) return;
-    double now = psyframe_now();
-    if (last) {
-        double deadline = last + 1.0 / (double)fps;
-        while (now < deadline) {
-            psyframe_wait(deadline - now);
-            now = psyframe_now();
-        }
+/* Keep deadlines on the same clock grid so timer oversleep is recovered on
+ * the next frame. A long stall or a rate change starts a fresh interval. */
+typedef struct PsyFrameSchedule {
+    double next;
+    int fps;
+} PsyFrameSchedule;
+
+static inline double psyframe_deadline_at(PsyFrameSchedule *schedule, int fps, double now) {
+    if (fps <= 0) {
+        schedule->next = 0;
+        schedule->fps = 0;
+        return now;
     }
-    last = now;
+    const double interval = 1.0 / (double)fps;
+    if (schedule->fps != fps || !schedule->next || now >= schedule->next + interval) {
+        schedule->fps = fps;
+        schedule->next = now + interval;
+        return now;
+    }
+    const double deadline = schedule->next;
+    schedule->next += interval;
+    return deadline;
+}
+
+/* Called once per displayed frame on the render thread. */
+static inline void psyframe_limit_at(int fps) {
+    PSYFRAME_THREAD_LOCAL static PsyFrameSchedule schedule = {0, 0};
+    if (fps <= 0) {
+        schedule.next = 0;
+        schedule.fps = 0;
+        return;
+    }
+    double now = psyframe_now();
+    const double deadline = psyframe_deadline_at(&schedule, fps, now);
+    while (now < deadline) {
+        psyframe_wait(deadline - now);
+        now = psyframe_now();
+    }
 }
 
 static inline void psyframe_limit(void) {

@@ -40,6 +40,26 @@ class EmoteAuditTests(unittest.TestCase):
         }.items():
             self.assertEqual(cues[key], expected)
 
+    def test_help_and_laugh_use_matching_lines(self):
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        self.assertEqual(cues["milla", "Help"], "MINO042MI@mivoice")
+        self.assertEqual(cues["kidcoach", "Laugh"], "MCVI002OL@mcvoice")
+
+    def test_boyd_and_pokeylope_use_their_own_voice(self):
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        self.assertEqual(cues["boyd", "Wave"], "ASBR122BO@asvoice")
+        self.assertEqual(cues["boyd", "Follow"], "ASBR121BO@asvoice")
+        self.assertEqual(cues["boyd", "GG"], "ASBR197BO@asvoice")
+        self.assertEqual(cues["pokeylope", "Taunt"], "ASBH004PL@asvoice")
+        self.assertEqual(cues["pokeylope", "Wave"], "ASAA001PL@asvoice")
+        self.assertEqual(cues["elton", "Follow"], "CAQT001EF@cavoice")
+
     def test_follow_uses_sound_when_character_has_no_fitting_line(self):
         mods = ROOT / "src/mods"
         rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
@@ -48,6 +68,8 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["collie", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["knight", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["stbernard", "Help"], "AlertDefault")
         self.assertEqual(cues["collie", "Help"], "AlertDefault")
         self.assertEqual(cues["bulldog", "Help"], "AlertDefault")
 

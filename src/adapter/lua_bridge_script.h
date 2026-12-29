@@ -4118,6 +4118,9 @@ constexpr const char* kSharedLuaHelperChunkScenes = R"lua(
 constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_is_voice_cue(cue)
         if not cue or not strlen or not strsub or not strfind then return 0 end
+        -- Dialogue cue IDs include many speakers beyond the common suffixes below.
+        -- Recognize the full ID so their babble and priority handling also work.
+        if strfind(cue, "^%u%u%u%u%d%d%d%u%u$") then return 1 end
         local low = strlower and strlower(cue) or cue
         if strfind(low, "censor_no", 1, 1) or low == "censorscream" or low == "censoralert" or low == "censorpatrol" or low == "censorspawn" then
             return 1
@@ -4140,6 +4143,20 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         return 0
     end
 
+    function __psycoop_stop_preview_voice()
+        if __psycoop_preview_snd and __psycoop_preview_inst and StopSoundInstance then
+            StopSoundInstance(__psycoop_preview_snd, __psycoop_preview_inst)
+        end
+        if __psycoop_preview_inst and __psycoop_priority_voice_inst == __psycoop_preview_inst then
+            __psycoop_priority_voice_snd = nil
+            __psycoop_priority_voice_inst = nil
+            __psycoop_priority_voice_cue = nil
+            __psycoop_priority_voice_ticks = 0
+        end
+        __psycoop_preview_snd = nil
+        __psycoop_preview_inst = nil
+    end
+
     function __psycoop_is_priority_voice_active()
         if (__psycoop_priority_voice_ticks or 0) <= 0 then return 0 end
         if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 and IsSoundPlaying then
@@ -4157,7 +4174,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_play_handle(cue, snd, isPriority, puppetId)
         if not snd or snd == 0 or not PlaySound then return 0 end
         local age = __psycoop_level_age or 0
-        if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
+        if __psycoop_preview_request ~= 1 and cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
             return 0
         end
         local is_voice = __psycoop_is_voice_cue(cue)
@@ -4165,8 +4182,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if is_voice == 1 then
             if prio == 1 then
                 -- Priority voice line (spawn greeting, Emote Wheel, Quick-Chat): only stop a previous priority instance
-                if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
-                    StopSoundInstance(__psycoop_priority_voice_inst)
+                if __psycoop_priority_voice_snd and __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
+                    StopSoundInstance(__psycoop_priority_voice_snd, __psycoop_priority_voice_inst)
                 end
                 __psycoop_priority_voice_snd = snd
                 __psycoop_priority_voice_cue = cue or ""
@@ -4184,8 +4201,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 __psycoop_voice_cd_ticks = 30
             end
         end
-        __psycoop_last_sfx_cue = cue or ""
-        __psycoop_last_sfx_age = age
+        if __psycoop_preview_request ~= 1 then
+            __psycoop_last_sfx_cue = cue or ""
+            __psycoop_last_sfx_age = age
+        end
         local inst = nil
         if is_voice == 1 and PlaySoundWithBabble and cue and cue ~= "" then
             local speaker = nil
@@ -4207,6 +4226,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
         if is_voice == 1 and prio == 1 then
             __psycoop_priority_voice_inst = inst
+        end
+        if __psycoop_preview_request == 1 then
+            __psycoop_preview_snd = snd
+            __psycoop_preview_inst = inst
         end
         return 1
     end
@@ -4306,6 +4329,14 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             return __psycoop_play_random_sfx(pipeList, 1, isPriority, puppetId)
         end
         return 0
+    end
+
+    function __psycoop_play_preview_sfx(pipeList)
+        __psycoop_stop_preview_voice()
+        __psycoop_preview_request = 1
+        local result = __psycoop_play_random_sfx(pipeList, 0, 1)
+        __psycoop_preview_request = nil
+        return result
     end
 
     function __psycoop_play_action_sfx(animName, defaultAttackCue, hurtCue, isRaz, puppetId)

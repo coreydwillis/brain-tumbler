@@ -832,11 +832,23 @@ class LauncherSecurityTests(unittest.TestCase):
                 for name, bank, slots in re.findall(r'\{"(\w+)", "([\w|]*)", \{([^}]*)\}\}', emotes)}
         shared = re.findall(r'"([^"]+)"', re.search(r"kSharedEmoteSounds\[8\] = \{([^}]*)\}", emotes).group(1))
         self.assertEqual(len(shared), 8)
+        spoken = re.compile(r"[A-Z]{4}\d{3}[A-Z]{2}")
+        entries = re.split(r"\{CharacterId::\w+,", registry)[1:]
+        entries = [e for e in entries if re.match(r'(?:\s*"[^"]*",){12}\s*(?:true|false)', e)]
+        self.assertEqual(len(entries), 100)
+        speakers = {re.match(r'\s*"(\w+)"', e).group(1): re.search(r'\{"(\w+)"', e).group(1)
+                    for e in entries}
         used = [(cue.partition("@")[0], cue.partition("@")[2]) for cue in shared]
         for name, (bank, slots) in rows.items():
             self.assertEqual(len(slots), 8, name)
-            self.assertTrue(all(slots), f"{name} would say someone's line for an emote")
-            used += [(cue, bank) for cue in slots if cue]
+            # Spoken characters can override individual slots; empty slots use the speaker table.
+            self.assertTrue(any(slots), f"{name} has no overrides")
+            for cue in filter(None, slots):
+                if spoken.fullmatch(cue):
+                    self.assertTrue(bank.endswith("voice"), f"{cue} needs a voice bank")
+                    self.assertEqual(cue[-2:], speakers[name][-2:], f"{name} uses another speaker")
+                else:
+                    used.append((cue, bank))
         for cue, bank in used:
             # The files that say which sounds exist don't always share a name with the bank they play from
             self.assertIn(cue, banks)
@@ -844,10 +856,6 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertTrue(files & banks[cue], f"{cue} isn't in {bank or 'commonfx'}")
 
         # Characters who never speak need a sound of their own for every emote
-        spoken = re.compile(r"[A-Z]{4}\d{3}[A-Z]{2}")
-        entries = re.split(r"\{CharacterId::\w+,", registry)[1:]
-        entries = [e for e in entries if re.match(r'(?:\s*"[^"]*",){12}\s*(?:true|false)', e)]
-        self.assertEqual(len(entries), 100)
         for entry in entries:
             name = re.match(r'\s*"(\w+)"', entry).group(1)
             first_line = re.search(r'\{"(\w+)"', entry).group(1)
