@@ -48,7 +48,7 @@ function Start-Game([string[]]$buttons) {
         # The app's own small buttons take the space bar, and a label with the same name ignores it
         foreach ($match in @($found)) {
             $window = [IntPtr]$match.Current.NativeWindowHandle
-            if ($button -eq "Launch" -or $button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
+            if ($button -eq "Launch" -or $button -eq "Join a Game" -or $button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
             else { $null = [Native.Window]::PostMessage($window, 0x100, [IntPtr]0x20, [IntPtr]::Zero) } # WM_KEYDOWN
         }
         }
@@ -79,6 +79,10 @@ Assert ($lines -contains "save written") "Launch can save" $lines
 Assert ([bool]($lines -like "setting PSY_TWEAKS=shared_brain,*fix*")) "Launch enables the shared brain and bug fixes" $lines
 Assert ([bool](Select-String -Path (Join-Path $game "brain-tumbler.ini") -SimpleMatch "fix_known_bugs = true")) "Launch writes multiplayer settings" $lines
 Assert (-not ($lines -like "setting BRAIN_TUMBLER_HOST_FILE=?*")) "Launch opens the menu without hosting" $lines
+
+$lines = Start-Game "Join a Game"
+Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Join starts on the shared brain" $lines
+Assert ([bool]($lines -like "setting PSY_TWEAKS=shared_brain,start_join,*")) "Join opens the in-game join menu" $lines
 
 # A leftover level, with empty files in place of converted ones
 $packs = Join-Path $game "WorkResource\PCLevelPackFiles"
