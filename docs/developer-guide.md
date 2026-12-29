@@ -61,7 +61,7 @@ A script in the game starts multiplayer with `BrainTumblerMultiplayer = 1` and s
 
 The library keeps the variable up to date. `psytweaks.h` reads it, so single player's gameplay options, fixes and museum door wait while multiplayer is on. If multiplayer starts during a visit to a leftover level or the museum, it ends the visit and turns saving back on. After stopping, the hooks stay in place and pass everything on.
 
-On Windows, a game that starts asleep already draws in a borderless window instead of exclusive fullscreen, because the overlay needs it and the game makes its picture once.
+On Windows, the game keeps the display mode it was set to. A window can't show over exclusive fullscreen, so there the HUD is drawn into the game's own frame (`src/ui/win32_frame_blit.h`), and in a window it uses the overlay window. Switching fullscreen to a borderless window made the picture stutter (#494).
 
 **The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
 
@@ -174,6 +174,7 @@ Rolling-ball and shield rings follow the remote player while those moves are act
 - **Use Lua 4.0 only.** No `#`, `string.`, `table.`, `for ... in pairs`, `true` or `false`. Use `strlen`, `strsub`, `strfind`, `while`, `next`, and `1` or `nil`.
 - **Zero is true.** Compare with `== 1`.
 - **Count time with `__psycoop_countdown`.** The script runs more than once a frame, so subtracting 1 each run makes a timer faster at a higher frame rate.
+- **Move things by the game's clock, on every frame.** The mod runs on each drawn frame, so a fixed step per run turns or slides faster at a higher frame rate, and skipping frames makes what it moves stutter. A chosen character's stand-in is attached to Raz (`__psycoop_ride`), so the game moves the two together.
 - **Up isn't always the same way.** In the Milkman Conspiracy, players walk on walls and ceilings. `GetEntityGravityDir(ent)` gives the way up for someone, away from their ground.
 - **Look for entities with `foreach_entity(callback, 1)`** when you need the whole map. `ForEachEntityInRadius` only finds those in the part of the map the player is in.
 - **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.

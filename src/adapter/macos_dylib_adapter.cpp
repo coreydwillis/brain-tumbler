@@ -892,6 +892,7 @@ struct MacRuntimeState {
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
+    std::atomic<std::int64_t> last_drawn_ms{0};  // flushBuffer can run off the main thread
     std::mutex tick_mutex;
     IMP orig_flush_buffer = nullptr;
 };
@@ -1031,10 +1032,6 @@ static void tick_from_macos_loop() {
     std::lock_guard<std::mutex> lock(s.tick_mutex);
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::chrono::duration<float>(now - s.last_frame).count();
-    if (dt < 0.005f) {
-        frame_first_person(s.net, s.adapter, s.gamemode, s.overlay.locks_controls(), s.brain_menu.first_person());
-        return;
-    }
     s.last_frame = now;
     struct InTick {
         InTick() { in_tick = true; }
@@ -1190,6 +1187,8 @@ static std::uint32_t read_macos_pads() {
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     auto& s = rt();
+    s.last_drawn_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
     // A script's own movie draws from that script's small stack, where a whole tick may not fit (#323)
     if (pthread_main_np()) {
         const char here = 0;
@@ -1447,11 +1446,20 @@ static void install_mouse_hook() {
     method_setImplementation(method, reinterpret_cast<IMP>(psycoop_next_event));
 }
 
+// The timers keep the game ticking only while it draws nothing
+static void tick_from_macos_timer() {
+    const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now_ms - rt().last_drawn_ms.load(std::memory_order_relaxed) >= 100) {
+        tick_from_macos_loop();
+    }
+}
+
 static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {
     if (!rt().orig_flush_buffer) {
         install_nsopengl_flush_hook();
     }
-    tick_from_macos_loop();
+    tick_from_macos_timer();
 }
 
 static bool is_psychonauts_macos_exe() {
@@ -1535,7 +1543,7 @@ static void psycoop_macos_on_load() {
                               33 * NSEC_PER_MSEC,
                               5 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(s.tick_timer, ^{
-        tick_from_macos_loop();
+        tick_from_macos_timer();
     });
     dispatch_resume(s.tick_timer);
 }

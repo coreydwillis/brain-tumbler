@@ -704,6 +704,8 @@ void run_lua(const std::string& body, const std::vector<const char*>& more_chunk
         objects.Crate = {Name = "Crate", Type = "ca.props.Crate"}
         scene = Global.cutsceneScript
         function apply(...) __psycoop_apply_world_event(...) end
+        -- One 30th of a second a tick
+        function __psycoop_countdown(t) return t > 1 and t - 1 or 0 end
         function ticks(n) for i = 1, n do __psycoop_tick_scenes() end end
     )");
     check(body);
