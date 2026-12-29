@@ -100,8 +100,10 @@ inline std::vector<int> radio_queue(const SyncTable& table) {
             track = 0;
         } else {
             if (ch < '0' || ch > '9') return {};
-            track = track * 10 + ch - '0';
-            if (track > static_cast<int>(kRadioTracks.size())) return {};
+            const int digit = ch - '0';
+            const int limit = static_cast<int>(kRadioTracks.size());
+            if ((!track && !digit) || digit > limit || track > (limit - digit) / 10) return {};
+            track = track * 10 + digit;
         }
     }
     if (!track || tracks.size() >= kRadioQueueLimit) return {};

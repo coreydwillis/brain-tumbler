@@ -52,6 +52,8 @@ int main() {
     for (std::size_t i = 0; i < kRadioQueueLimit; ++i) assert(enqueue_radio_track(host_table, 1));
     assert(!enqueue_radio_track(host_table, 2));
     set_radio_queue(host_table, {});
+    host_table.set("hostRadioQueue", std::string(1000, '9'));
+    assert(radio_queue(host_table).empty());
     host_table.set("hostRadioQueue", std::string("1,99"));
     assert(radio_queue(host_table).empty());
     set_radio_queue(host_table, {});
