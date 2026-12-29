@@ -961,7 +961,6 @@ private:
             draw_shadow_text(target_dc, rcx - 3, rcy - rad - 1, "^", accent_rgb);
             draw_shadow_text(target_dc, rx0 + kRadarSize - 25, ry0 + 2, "24M", RGB(144, 174, 202));
             // Distinct blip shapes: Diamond (ping/objective), Warning Triangle (seeker/bomb), Circle (ally)
-            const bool show_ally_tags = (mp.radar_blips.size() <= 5);
             for (const auto& blip : mp.radar_blips) {
                 const int bx = rcx + static_cast<int>(blip.rel_x * static_cast<float>(rad - 4));
                 const int by = rcy - static_cast<int>(blip.rel_y * static_cast<float>(rad - 4));
@@ -991,7 +990,7 @@ private:
                 SelectObject(target_dc, prev_pen);
                 DeleteObject(bbr);
                 DeleteObject(bpen);
-                if (!blip.label.empty() && (blip.is_ping || blip.is_seeker || show_ally_tags)) {
+                if (!blip.label.empty() && !blip.is_player) {
                     const std::size_t mlen = (blip.is_ping || blip.is_seeker) ? 7u : 3u;
                     const std::string short_lbl = blip.label.size() > mlen ? blip.label.substr(0, mlen) : blip.label;
                     const int ly_clamped = std::max(ry0 + 12, std::min(by - br - 13, ry0 + kRadarSize - 15));

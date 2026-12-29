@@ -557,7 +557,6 @@ public:
 
                 // Teammate (circle), Seeker/Bomb (warning triangle), & Objective/Ping (diamond) blips
                 const float b_lbl_px = std::max(1.25f, px * 0.55f);
-                const bool show_ally_tags = (mode_panel.radar_blips.size() <= 5);
                 for (const auto& blip : mode_panel.radar_blips) {
                     const float bx = rcx + blip.rel_x * rad;
                     const float by = rcy - blip.rel_y * rad; // positive rel_y = forward = UP on screen
@@ -612,7 +611,7 @@ public:
                         glVertex2f_(rcx + nx * (rad + 4.0f), rcy + ny * (rad + 4.0f));
                         glEnd_();
                     }
-                    if (!blip.label.empty() && (blip.is_ping || blip.is_seeker || show_ally_tags)) {
+                    if (!blip.label.empty() && !blip.is_player) {
                         const std::size_t max_len = (blip.is_ping || blip.is_seeker) ? 6u : 3u;
                         const std::string tag = blip.label.size() > max_len ? blip.label.substr(0, max_len) : blip.label;
                         const float tag_w = static_cast<float>(tag.size()) * 6.0f * b_lbl_px;

@@ -33,6 +33,8 @@ void run(const std::string& script) {
     lua_State* L = luaL_newstate();
     luaL_requiref(L, "_G", luaopen_base, 1);
     lua_pop(L, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    lua_pop(L, 1);
     // For scripts that take only a part of the helpers
     luaL_dostring(L, "function __psycoop_countdown(t) return t > 1 and t - 1 or 0 end");
     const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
@@ -82,57 +84,57 @@ void test_scale_and_lift() {
     )");
 }
 
-// DrawText works out the place in pixels but draws on a 640x480 screen. The label has to end up over the player anyway.
-void test_labels_on_any_screen() {
+// The game shows nothing for DrawText from here, so a label is a DisplayText where the point is on screen
+void test_labels_over_heads() {
     const std::string lua = all_helpers();
-    const auto begin = lua.find("function __psycoop_measure_screen");
+    const auto begin = lua.find("function __psycoop_label_text");
     const auto end = lua.find("function __psycoop_draw_hud");
     PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
-    run(R"(
-        abs = function(n) return n < 0 and -n or n end
-        local cam = {120, 340, -800}
-        local view = {0.48, -0.36, 0.8}
-        local right = {0.8571673007, 0, -0.5143003804}
-        local up = {right[2] * view[3] - right[3] * view[2], right[3] * view[1] - right[1] * view[3], right[1] * view[2] - right[2] * view[1]}
-        if up[2] < 0 then up = {-up[1], -up[2], -up[3]} end
-        local width, height, labels
+    run(R"lua(
+        strfind, gsub, strbyte, strchar, strlen = string.find, string.gsub, string.byte, string.char, string.len
+        local shown, made, removed = {}, 0, 0
         __psycoop_level = "CAKC"
-        function GetCameraPosition() return cam[1], cam[2], cam[3] end
-        function GetCameraViewVector() return view[1], view[2], view[3] end
-        function GetCameraRightVector() return right[1], right[2], right[3] end
-        local function project(x, y, z)
-            local d = {x - cam[1], y - cam[2], z - cam[3]}
-            local function along(v) return d[1] * v[1] + d[2] * v[2] + d[3] * v[3] end
-            local depth = along(view)
-            return width / 2 * (1 + 1.2 * along(right) / depth), height / 2 * (1 - 1.6 * along(up) / depth), depth
+        function GetCameraPosition() return 0, 0, 0 end
+        function GetCameraViewVector() return 0, 0, 1 end
+        function WorldCoordsToScreen(x, y, z) return 320 + 640 * x / z, 240 - 480 * y / z end
+        function DisplayText(text, sx, sy) made = made + 1 shown[made] = {text = text, x = sx, y = sy} return made end
+        function RemoveText(h) assert(shown[h]) shown[h] = nil removed = removed + 1 end
+        local function count() local n, k = 0, next(shown, nil) while k do n, k = n + 1, next(shown, k) end return n end
+        )lua" + lua.substr(begin, end - begin) + R"lua(
+        local function frame(all)
+            __psycoop_sweep_labels()
+            local i = 1
+            while all and all[i] do __psycoop_draw_text(all[i][1], 100, 1000, all[i][2]) i = i + 1 end
         end
-        function WorldCoordsToScreen(x, y, z)
-            local sx, sy = project(x, y, z)
-            if y ~= 0 then sx, sy = sx * 640 / width, sy * 480 / height end
-            return sx, sy
-        end
-        function DrawText(x, y, z, text) labels[text] = {project(x, y, z)} end
-        )" + lua.substr(begin, end - begin) + R"(
-        for _, size in ipairs({{640, 480}, {1280, 720}, {1920, 1080}, {3840, 2160}, {800, 600}}) do
-            width, height, labels, __psycoop_text_measure = size[1], size[2], {}, 0
-            for i = 0, 8 do
-                local x = cam[1] + view[1] * 900 + right[1] * (i - 4) * 120
-                local y = cam[2] + view[2] * 900 + (i - 4) * 30
-                local z = cam[3] + view[3] * 900 + right[3] * (i - 4) * 120
-                __psycoop_draw_text(x, y, z, i)
-                local wx, wy, depth = project(x, y, z)
-                assert(abs(labels[i][1] - wx * 640 / width) < 0.5, width)
-                assert(abs(labels[i][2] - wy * 480 / height) < 0.5, height)
-                assert(abs(labels[i][3] - depth) < 0.5)
-            end
-        end
-        -- Without the camera functions, the text is still drawn
-        GetCameraViewVector = nil
-        labels = {}
-        __psycoop_draw_text(cam[1] + 500, cam[2], cam[3] + 900, "plain")
-        assert(labels.plain)
-    )");
-    PSY_CHECK(lua.find(" DrawText(", 0) == lua.rfind(" DrawText("));
+        frame({{0, "Bob"}})
+        assert(made == 1 and shown[1].x == 320 and shown[1].y == 192 and shown[1].text == "Bob")
+        -- Standing still, the text is left as it is, and moving it takes the old one down
+        frame({{0, "Bob"}})
+        assert(made == 1 and removed == 0)
+        frame({{100, "Bob"}})
+        assert(made == 2 and removed == 1 and count() == 1 and shown[2].x == 384)
+        -- Two the same are two labels
+        frame({{100, "Bob"}, {-100, "Bob"}})
+        assert(count() == 2)
+        -- What nothing draws any more goes away
+        frame()
+        frame()
+        assert(count() == 0)
+        -- Behind the camera and off the screen
+        __psycoop_draw_text(0, 0, -1000, "behind")
+        __psycoop_draw_text(5000, 0, 1000, "aside")
+        assert(count() == 0)
+        -- Nothing is removed that a level load already took
+        frame({{0, "Bob"}})
+        shown = {}
+        __psycoop_level = "CAMA"
+        frame()
+        assert(count() == 0)
+        -- What the game would read as one of its own lines, and what its font can't show
+        assert(__psycoop_label_text("/GLZF000TO/") == "\\GLZF000TO\\")
+        assert(__psycoop_label_text("try /returncp") == "try /returncp")
+        assert(__psycoop_label_text("Ren\195\169\194\169 \230\151\165") == "Ren\233\169 ?")
+    )lua");
 }
 
 void test_both_kinds_are_raised() {
@@ -493,7 +495,7 @@ void test_sizes() {
 
 int main() {
     test_scale_and_lift();
-    test_labels_on_any_screen();
+    test_labels_over_heads();
     test_both_kinds_are_raised();
     test_visible_in_scenes();
     test_who_hid_the_player();

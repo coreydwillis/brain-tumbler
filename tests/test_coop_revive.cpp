@@ -37,7 +37,7 @@ const char* const kGames = R"(
         e.GetOrientation = function(o) return 0, 0, 0 end
         e.SetOrientation = function() end
         e.PausePlayerControls = function(on) g.paused = on == 1 end
-        e.DrawText = function() end
+        e.DisplayText = function() end
         for _, c in ipairs(chunks) do assert(load(c, "chunk", "t", e))() end
         for _, name in ipairs({"tick_shared_tweaks", "tick_one_hit_ko", "tick_power_loadout", "tick_sky_drop", "play_sfx", "enemy_scan_cb"}) do
             e["__psycoop_" .. name] = function() end
