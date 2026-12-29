@@ -81,6 +81,7 @@ struct CoopConfig {
     bool host_migration = true;       // When the host leaves, another player becomes the host
     bool rules_popup = true;          // Players see a short pop-up with the rules when they join, or when the mode or rules change
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
+    bool show_all_messages = false;    // Show routine network status on the HUD as well as in the log
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
     bool cutscene_character = true;   // Personal choice: live scenes show your character, not Raz
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
@@ -217,6 +218,7 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "rules_popup") cfg.rules_popup = parse_bool_str(val, cfg.rules_popup);
     else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
     else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
+    else if (key == "show_all_messages") cfg.show_all_messages = parse_bool_str(val, cfg.show_all_messages);
     else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
     else if (key == "cutscene_character") cfg.cutscene_character = parse_bool_str(val, cfg.cutscene_character);
     else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
@@ -394,6 +396,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.
     if (const char* v = std::getenv("BRAIN_TUMBLER_JOIN")) cfg.join_invite = v;
     if (const char* v = std::getenv("BRAIN_TUMBLER_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("BRAIN_TUMBLER_PASSWORD")) cfg.lobby_password = v;
+    if (const char* v = std::getenv("BRAIN_TUMBLER_SHOW_ALL_MESSAGES")) cfg.show_all_messages = parse_bool_str(v, cfg.show_all_messages);
     if (const char* v = std::getenv("BRAIN_TUMBLER_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
     if (const char* v = std::getenv("BRAIN_TUMBLER_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
     if (const char* v = std::getenv("BRAIN_TUMBLER_UI_SCALE")) cfg.ui_scale = valid_ui_scale(std::atoi(v));

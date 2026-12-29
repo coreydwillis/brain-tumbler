@@ -379,6 +379,7 @@ public:
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
         if (!enabled_) return;
+        adapter.set_show_all_messages(cfg_.show_all_messages);
         hints_.update(keys);
         join_again_sec_ = std::max(0.0f, join_again_sec_ - dt);
         request_poll_sec_ += dt;
@@ -785,7 +786,7 @@ private:
             }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Options) {
-            for (std::size_t i = 0; i < kOptionCount; ++i) {
+            for (std::size_t i = 0; i < kOptionCount - 1; ++i) {
                 if (i == 2) out.push_back({"UI Scale", ui_scale_text(cfg_.ui_scale), Action::StepUiScale});
                 out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
             }
@@ -796,6 +797,7 @@ private:
             }
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::OpenServers});
+            out.push_back({kOptionLabels[5], option(5) ? "ON" : "OFF", Action::ToggleOption, 5});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Help) {
             for (std::size_t i = 0; i < help_pages().size(); ++i) {
@@ -1074,15 +1076,16 @@ private:
         crowd_.show(menu_players_.people(), dt, adapter);
     }
 
-    static constexpr std::size_t kOptionCount = 5;
+    static constexpr std::size_t kOptionCount = 6;
     static constexpr const char* kOptionLabels[kOptionCount] = {
-        "Psychic Compass Radar", "Compact HUD", "Show My Game in Discord", "Discord Invites", "Keep My IP Private"};
+        "Psychic Compass Radar", "Compact HUD", "Show My Game in Discord", "Discord Invites", "Keep My IP Private", "Show All Messages"};
     bool option(std::size_t i) const {
         switch (i) {
         case 0: return cfg_.show_radar;
         case 1: return cfg_.compact_hud;
         case 2: return cfg_.discord_presence;
         case 3: return cfg_.discord_invites;
+        case 5: return cfg_.show_all_messages;
         default: return relay_only_;
         }
     }
@@ -1092,6 +1095,7 @@ private:
         case 1: cfg_.compact_hud = on; break;
         case 2: cfg_.discord_presence = on; break;
         case 3: cfg_.discord_invites = on; break;
+        case 5: cfg_.show_all_messages = on; break;
         default:
             relay_only_ = on;
             set_relay_only(on);
@@ -1420,6 +1424,7 @@ private:
             break;
         case Action::ToggleOption:
             set_option(row.index, !option(row.index));
+            adapter.set_show_all_messages(cfg_.show_all_messages);
             save_choices();
             break;
         case Action::StepMenuPlayers:
@@ -1883,6 +1888,7 @@ private:
         cfg.mode = "client";
         cfg.player_name = cfg_.player_name;
         cfg.character = cfg_.character;
+        cfg.show_all_messages = cfg_.show_all_messages;
         cfg.show_radar = cfg_.show_radar;
         cfg.compact_hud = cfg_.compact_hud;
         cfg.cutscene_character = cfg_.cutscene_character;
@@ -2134,6 +2140,7 @@ private:
         bool online_known = false;
         bool cutscene_character_known = false;
         for (const auto& [key, value] : c.rules) {
+            if (key == "show_all_messages") cfg_.show_all_messages = parse_bool_str(value, cfg_.show_all_messages);
             if (key == "peaceful_hangout") peaceful_known = true;
             if (key == "online_chosen") online_known = true;
             if (key == "cutscene_character_chosen") cutscene_character_known = true;
@@ -2178,6 +2185,7 @@ private:
         c.recent_characters = recent_characters_;
         for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         for (const auto& rule : menu_option_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
+        c.rules.emplace_back("show_all_messages", cfg_.show_all_messages ? "1" : "0");
         c.rules.emplace_back("port", std::to_string(cfg_.port));
         c.rules.emplace_back("room_code", cfg_.room_code);
         c.rules.emplace_back("online_show", std::to_string(online_show_));
@@ -2377,6 +2385,7 @@ private:
             if (r.action == Action::StepRule) group = rule_group(menu_rules()[r.index]);
             else if (r.action == Action::StepUiScale || (r.action == Action::ToggleOption && r.index < 2)) group = "SCREEN";
             else if (r.action == Action::StepLook) group = "FIRST PERSON";
+            else if (r.action == Action::ToggleOption && r.index == 5) group = "MESSAGES";
             else if (r.action == Action::ToggleOption && r.index < 4) group = discord_title();
             else if (r.action == Action::ToggleOption || r.action == Action::StepMenuPlayers || r.action == Action::EditPort || r.action == Action::OpenServers) group = "NETWORK";
             if (group != last) out[i] = group;

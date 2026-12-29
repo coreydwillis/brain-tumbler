@@ -38,6 +38,8 @@ struct DecompEngineHooks {
     SetRequirePreloadFn set_require_preload = nullptr;
     IsInCutsceneFn is_in_cutscene = nullptr;
     OnHudMessageFn on_hud_message = nullptr;
+    // Optional sink for multiplayer log messages in a native engine integration.
+    OnHudMessageFn on_log_message = nullptr;
 
     LuaDoStringFn lua_dostring = nullptr;
     LuaGetGlobalFn lua_getglobal = nullptr;
@@ -254,7 +256,13 @@ public:
         return read_global_float(L, "__psycoop_local_char_applied") == 1.0f;
     }
 
+    void write_hud_log(const std::string& message) override {
+        if (hooks_.on_log_message) hooks_.on_log_message(hooks_.user_data, message.c_str());
+        else std::fprintf(stderr, "%s\n", message.c_str());
+    }
+
     void show_hud_message(const std::string& message) override {
+        write_hud_log(message);
         if (hooks_.on_hud_message) {
             hooks_.on_hud_message(hooks_.user_data, without_log_tag(message).c_str());
         }

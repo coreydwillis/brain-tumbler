@@ -571,6 +571,8 @@ public:
         return read_global_float(L, "__psycoop_local_char_applied") == 1.0f;
     }
 
+    void write_hud_log(const std::string& message) override { write_log_line(message); }
+
     void show_hud_message(const std::string& message) override {
         write_log_line(message);
         g_hud().push_message(without_log_tag(message));

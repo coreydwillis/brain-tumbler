@@ -220,6 +220,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_log_names PRIVATE brain_tumbler_core)
     add_test(NAME test_log_names COMMAND test_log_names)
 
+    add_executable(test_hud_messages tests/test_hud_messages.cpp)
+    target_link_libraries(test_hud_messages PRIVATE brain_tumbler_core)
+    add_test(NAME test_hud_messages COMMAND test_hud_messages)
+
     add_executable(test_triangle_recorder tests/test_triangle_recorder.cpp)
     target_link_libraries(test_triangle_recorder PRIVATE brain_tumbler_core)
     add_test(NAME test_triangle_recorder COMMAND test_triangle_recorder)
@@ -352,6 +356,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     # Keep them active on test targets only, without leaking into production targets.
     set(BRAIN_TUMBLER_TEST_TARGETS
         test_log_names
+        test_hud_messages
         test_coop_revive
         test_sync_table
         test_net_protocol

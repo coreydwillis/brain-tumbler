@@ -82,7 +82,16 @@ public:
     }
     // Returns true once applied to Global.player (false if Global.player isn't spawned yet so caller retries)
     virtual bool set_local_character(CharacterId /*character*/) { return true; }
+    // Player-facing messages are visible by default. Routine connection and synchronization
+    // updates use show_hud_status so they remain available in the log.
     virtual void show_hud_message(const std::string& /*message*/) {}
+    virtual void write_hud_log(const std::string& /*message*/) {}
+    void set_show_all_messages(bool enabled) { show_all_messages_ = enabled; }
+    bool show_all_messages() const { return show_all_messages_; }
+    void show_hud_status(const std::string& message) {
+        if (show_all_messages_) show_hud_message(message);
+        else write_hud_log(message);
+    }
     virtual void set_cutscenes_enabled(bool /*enabled*/) {}
 
     // Live co-op collectible synchronization (CollectiblePickedUp hook)
@@ -371,6 +380,9 @@ public:
 
     // Lua 4.0 bridge for game-side helpers
     virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
+
+private:
+    bool show_all_messages_ = false;
 };
 
 } // namespace psycoop

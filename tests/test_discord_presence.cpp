@@ -195,6 +195,8 @@ public:
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string&) override {}
     void show_hud_message(const std::string& m) override { shown = m; }
+    void write_hud_log(const std::string& m) override { logged = m; }
+    std::string logged;
     std::string shown;
     bool execute_game_lua(const std::string&) override { return true; }
 };
@@ -267,18 +269,21 @@ void test_compute_state() {
     alone.set_lan_broadcast_enabled(false);
     alone.configure_relay("127.0.0.1", silent.local_port(), "CAMP-484");
     assert(alone.start_host(0, "AloneRaz"));
-    int told = 0;
+    int told = 0, warned = 0;
     for (int i = 0; i < 1500; ++i) {
         relay.poll_once();
         ad.shown.clear();
         host.tick(ad, 0.02f);
         assert(ad.shown.find("isn't answering") == std::string::npos);
         ad.shown.clear();
+        ad.logged.clear();
         alone.tick(ad, 0.02f);
-        if (ad.shown.find(silent_server) != std::string::npos) ++told;
+        assert(ad.shown.find(silent_server) == std::string::npos);
+        if (ad.logged.find(silent_server) != std::string::npos) ++told;
+        if (ad.shown.find("PsyNet isn't answering") != std::string::npos) ++warned;
         if (i < 500) assert(told == 0);
     }
-    assert(told == 1);
+    assert(told == 1 && warned == 1);
     alone.stop();
     DiscordPresence other;
     other.configure(ds);

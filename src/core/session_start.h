@@ -23,6 +23,7 @@ inline bool uses_relay(const CoopConfig& cfg) { return !cfg.relay_host.empty() &
 
 template <typename Runtime>
 void apply_session_config(Runtime& s, const CoopConfig& cfg) {
+    s.adapter.set_show_all_messages(cfg.show_all_messages);
     s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
     s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers, cfg.unlock_all_items);
@@ -160,7 +161,7 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
             for (const auto& ip : LanDiscovery::get_interface_broadcast_addresses()) targets += " " + ip;
             log("[multiplayer] Local network only, announced to" + targets);
         }
-        tell("[multiplayer] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
+        s.adapter.show_hud_status("[multiplayer] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
         if (cfg.dedicated_host) {
             if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {
                 s.gamemode.set_party_playlist(s.net, &s.adapter, true, false);
@@ -181,7 +182,7 @@ bool start_session(Runtime& s, const CoopConfig& cfg, Log&& log, Tell&& tell) {
             log("[multiplayer] ERROR: Failed to start joining (address not found, or no UDP socket)");
             return false;
         }
-        tell(relay ? "[multiplayer] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port)
+        s.adapter.show_hud_status(relay ? "[multiplayer] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port)
                    : "[multiplayer] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
         return true;
     }
