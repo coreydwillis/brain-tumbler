@@ -758,7 +758,7 @@ static void init_once(void) {
     real_SDL_PollEvent = (fn_SDL_PollEvent)dlsym(RTLD_NEXT, "SDL_PollEvent");
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
-    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps)) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
+    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps || psyframe_limit_value(getenv("PSY_FRAME_LIMIT")))) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
     if (!sym_gGameApp) {
         g_is_psychonauts = 0;
         return;

@@ -1573,7 +1573,15 @@ public enum GameLauncher {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
         }
-        if plSettings.found && !plSettings.graphicsEnv.isEmpty, let gfxDylib = plSettings.graphicsDylibPath {
+        let displayURL = BrainTumblerBridge.launcherDisplaySettings(gameDir: plSettings.gameDir)
+        let displayEnv = RecompEngine.displayEnvironment((try? String(contentsOf: displayURL, encoding: .utf8)) ?? "")
+        let frameLimit = displayEnv["PSY_FRAME_LIMIT"] ?? "0"
+        env["PSY_FRAME_LIMIT"] = frameLimit
+        let graphicsLibrary = plSettings.graphicsDylibPath ?? (frameLimit != "0" ? BrainTumblerBridge.findMacGraphicsDylib() : nil)
+        if frameLimit != "0" && graphicsLibrary == nil {
+            throw NSError(domain: "BrainTumbler", code: 2, userInfo: [NSLocalizedDescriptionKey: "The graphics library is missing, so the frame limit cannot be applied."])
+        }
+        if let gfxDylib = graphicsLibrary, frameLimit != "0" || !plSettings.graphicsEnv.isEmpty {
             for (k, v) in plSettings.graphicsEnv {
                 env[k] = v
             }

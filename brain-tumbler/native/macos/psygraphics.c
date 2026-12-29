@@ -1107,7 +1107,7 @@ static void psygraphics_init(void) {
     g_psy_level_changed = level_changed;
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
-    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps)) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
+    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps || psyframe_limit_value(getenv("PSY_FRAME_LIMIT")))) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
     if (!sym_gGameApp) {
         g_is_psychonauts = 0;
         return;

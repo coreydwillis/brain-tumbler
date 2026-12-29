@@ -1480,15 +1480,13 @@ namespace BrainTumbler
                 var exe = Multiplayer.FindExe();
                 if (exe == null)
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
-                string shared = null;
-                if (!host)
-                {
-                    DisplaySettingsData d; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
-                    Collect(out d, out f, out c, out eg, out g);
-                    shared = ("shared_brain," + g.TweakList(f)).TrimEnd(',');
-                    if (!LauncherCore.SyncD3D9Proxy(tbGameDir.Text.Trim(), eg, !c.AutoLevelCameraPitch, shared))
-                        throw new InvalidOperationException("Could not install the start menu. Close the game and try again.");
-                }
+                DisplaySettingsData d; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
+                Collect(out d, out f, out c, out eg, out g);
+                string shared = host ? null : ("shared_brain," + g.TweakList(f)).TrimEnd(',');
+                if ((!host || d.FrameLimit != 0) &&
+                    !LauncherCore.SyncD3D9Proxy(tbGameDir.Text.Trim(), eg, !c.AutoLevelCameraPitch, shared ?? g.TweakList(f),
+                        !host || d.FrameLimit != 0, d.FrameLimit))
+                    throw new InvalidOperationException("Could not install the graphics library. Close the game and try again.");
                 Multiplayer.Launch(exe, tbGameDir.Text.Trim(), host ? Hosting.FilePath : null, hostingPassword, shared);
                 statusLabel.Text = host ? "Opening your room..." : "Opening the brain...";
                 return true;

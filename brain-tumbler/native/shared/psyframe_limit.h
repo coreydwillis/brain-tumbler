@@ -10,6 +10,12 @@
 #include <errno.h>
 #endif
 
+#ifdef __cplusplus
+#define PSYFRAME_THREAD_LOCAL thread_local
+#else
+#define PSYFRAME_THREAD_LOCAL _Thread_local
+#endif
+
 static inline int psyframe_limit_value(const char *value) {
     if (!value) return 0;
     if (value[0] == '6' && value[1] == '0' && !value[2]) return 60;
@@ -36,18 +42,19 @@ static inline void psyframe_wait(double seconds) {
     if (seconds <= 0) return;
 #ifdef _WIN32
     /* A high-resolution waitable timer avoids changing the system timer resolution. */
-    static HANDLE timer = NULL;
-    static int tried = 0;
-    if (!tried) {
-        tried = 1;
-        timer = CreateWaitableTimerExW(NULL, NULL, 0x00000002, TIMER_ALL_ACCESS);
-        if (!timer) timer = CreateWaitableTimerW(NULL, TRUE, NULL);
-    }
-    if (timer) {
+    struct Timer {
+        HANDLE handle;
+        Timer() : handle(CreateWaitableTimerExW(NULL, NULL, 0x00000002, TIMER_ALL_ACCESS)) {
+            if (!handle) handle = CreateWaitableTimerW(NULL, TRUE, NULL);
+        }
+        ~Timer() { if (handle) CloseHandle(handle); }
+    };
+    static thread_local Timer timer;
+    if (timer.handle) {
         LARGE_INTEGER due;
         due.QuadPart = -(LONGLONG)ceil(seconds * 10000000.0);
-        if (SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
-            WaitForSingleObject(timer, INFINITE);
+        if (SetWaitableTimer(timer.handle, &due, 0, NULL, NULL, FALSE)) {
+            WaitForSingleObject(timer.handle, INFINITE);
             return;
         }
     }
@@ -60,10 +67,10 @@ static inline void psyframe_wait(double seconds) {
 #endif
 }
 
-/* Called once per displayed frame on the render thread. Long stalls start a
+/* Called once per displayed frame on the render thread. Each thread has its own clock. Long stalls start a
  * fresh interval, so loading screens never cause a burst of catch-up frames. */
 static inline void psyframe_limit_at(int fps) {
-    static double last = 0;
+    PSYFRAME_THREAD_LOCAL static double last = 0;
     if (!fps) return;
     double now = psyframe_now();
     if (last) {
