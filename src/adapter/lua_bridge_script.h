@@ -6078,6 +6078,12 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
         __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player
+            -- Raz himself, turned upright in Choose a Character, would fall off the curve of the brain
+            local from = __psycoop_menu_turning == 1 and __psycoop_menu_turn_from
+            if from and from[4] then
+                SetPosition(p, from[4], from[5], from[6])
+                if SetVelocity then SetVelocity(p, 0, 0, 0) end
+            end
             if GetPosition then
                 local x, y, z = GetPosition(p)
                 if x then
@@ -9244,7 +9250,10 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         if not p or not GetOrientation or not SetOrientation then return end
         local from = __psycoop_menu_turn_from
         if deg < 0 or __psycoop_local_avatar then
-            if from then SetOrientation(p, from[1], from[2], from[3]) end
+            if from then
+                SetOrientation(p, from[1], from[2], from[3])
+                if from[4] then SetPosition(p, from[4], from[5], from[6]) end
+            end
             __psycoop_menu_turn_from = nil
             __psycoop_menu_turn = 0
             __psycoop_menu_turning = 0
@@ -9258,6 +9267,7 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
             local rx, ry, rz = GetOrientation(p)
             if not ry then return end
             from = {rx, ry, rz}
+            if GetPosition and SetPosition then from[4], from[5], from[6] = GetPosition(p) end
             __psycoop_menu_turn_from = from
         end
         local ty = from[2] + deg

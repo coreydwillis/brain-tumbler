@@ -59,6 +59,8 @@ constexpr const char* kLevel = R"lua(
     function SetCurrentCamera(idx) if cams[cam_slot].t ~= 0 then cam_slot = idx end end
     function SetCamera(t, force) if cams[cam_slot].t ~= 0 or force == 1 then cams[cam_slot].t = t end end
     function GetPosition(e) return 10, 200, 30 end
+    placed = 0 -- Raz held in place while turned
+    function SetPosition(e, x, y, z) if e == Global.player then placed = placed + 1 end end
     function GetCameraPosition() local c = cams[cam_slot].pos return c[1], c[2], c[3] end
     function SetCameraPosition(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].pos = {x, y, z} end end
     function SetCameraOrientation(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].ori = {x, y, z} end end
@@ -502,6 +504,8 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
+    // Raz's place is kept, to hold him there: upright, he would fall off the curve of the brain
+    PSY_CHECK(p.game.get("__psycoop_menu_turn_from[5]") == "200");
     // A scripted camera (type 1) on its own slot, never the fly camera (type 0). It faces the
     // character from nearer, level, with the character to the right of the list.
     PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cams[2].t") == "1" && p.game.get("cams[2].fov") == "104");
