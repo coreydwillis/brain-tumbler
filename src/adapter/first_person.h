@@ -38,6 +38,7 @@ struct FirstPersonState {
     Clock::time_point taken_at{};
     std::string offer_level;
     std::int64_t offered_round = -1;
+    std::size_t offered_count = 0;
     Clock::time_point offered_at{};
 };
 
@@ -85,12 +86,17 @@ inline void stop_first_person(EngineAdapter& adapter, FirstPersonState& fp) {
 // Tells the host where webs can go on this map, once the map's objects are there
 inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPersonState& fp, const std::string& level,
                        std::int64_t round, FirstPersonState::Clock::time_point now) {
-    if (!GameModeManager::is_web_map(level) || (fp.offered_round == round && fp.offer_level == level)) return;
-    if (now - fp.offered_at < std::chrono::milliseconds(700)) return;
+    if (!GameModeManager::is_web_map(level)) return;
+    const bool same_offer = fp.offered_round == round && fp.offer_level == level;
+    if (same_offer && fp.offered_count >= GameModeManager::kMaxWebSpots) return;
+    // A sparse scan can improve as the player moves or the level finishes
+    // loading. Keep looking until the host selects a set.
+    if (now - fp.offered_at < (same_offer ? std::chrono::milliseconds(2000) : std::chrono::milliseconds(700))) return;
+    if (same_offer && !GameModeManager::web_spots(net).empty()) return;
     fp.offered_at = now;
     adapter.execute_game_lua("if __psycoop_web_scan then __psycoop_web_scan() end");
     const int count = std::min(adapter.read_script_number("__psycoop_web_count"), static_cast<int>(GameModeManager::kMaxWebSpots));
-    if (count < 1) return;
+    if (count < 1 || (same_offer && static_cast<std::size_t>(count) <= fp.offered_count)) return;
     std::vector<WebSpot> spots;
     for (int i = 0; i < count; ++i) {
         std::array<float, 6> v{};
@@ -101,9 +107,12 @@ inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPer
         const bool wall = v[3] > -900.0f;
         spots.push_back({Vec3{v[0], v[1], v[2]}, wall ? Vec3{v[3], v[4], v[5]} : Vec3{}, wall});
     }
+    const std::size_t sent_count = GameModeManager::read_web_spots(GameModeManager::web_spots_text(spots)).size();
+    if (sent_count == 0 || (same_offer && sent_count <= fp.offered_count)) return;
     GameModeManager::offer_web_spots(net, spots);
     fp.offered_round = round;
     fp.offer_level = level;
+    fp.offered_count = sent_count;
 }
 
 // Puts the webs into the game, and takes them out as they go

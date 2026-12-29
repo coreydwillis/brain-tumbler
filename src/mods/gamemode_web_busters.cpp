@@ -144,6 +144,8 @@ void GameModeManager::start_web_busters(CoopNetworkManager& net, EngineAdapter* 
     begin_round(net, GameMode::WebBusters, level, web_round_duration_sec_, 0);
     clear_webs(net);
     web_waiting_ = true;
+    web_wait_sec_ = 0.0f;
+    web_offer_seen_sec_ = -1.0f;
     begin_start_hold(net);
     gather_in_arena(net, adapter, level, true);
     net.send_chat("Web Busters Round #" + std::to_string(round_number_) + " in " + WorldRegistry::friendly_name(level) +
@@ -200,6 +202,7 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         use_web_spots(net, spots);
         return;
     }
+    std::vector<WebSpot> best;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i) || players[i].level_code != arena) continue;
         std::istringstream offer(text_of(net.session().player_sync_table(i), "webOffer"));
@@ -208,8 +211,15 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         if (!(offer >> round >> level >> list) || round != round_number_ || level != arena) continue;
         const std::vector<WebSpot> spots = read_web_spots(list);
         const Vec3 there = net.latest_player_state(i).position;
-        if (spots.empty() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
-        use_web_spots(net, spots);
+        if (spots.size() <= best.size() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
+        best = spots;
+    }
+    // Let other clients finish scanning and publish improvements before
+    // choosing. This also covers a sparse first scan in a small room.
+    if (!best.empty() && web_offer_seen_sec_ < 0.0f) web_offer_seen_sec_ = web_wait_sec_;
+    if (!best.empty() && (best.size() == kMaxWebSpots || web_wait_sec_ - web_offer_seen_sec_ >= 3.5f ||
+                          web_wait_sec_ >= kNoSpotsSec)) {
+        use_web_spots(net, best);
         return;
     }
     if (web_wait_sec_ < kNoSpotsSec) return;
