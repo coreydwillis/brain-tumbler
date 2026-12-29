@@ -6,6 +6,8 @@ and scaling that back up gives 2161 lines. The kernel's list of screen modes has
 from __future__ import annotations
 
 import math
+import os
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -16,6 +18,21 @@ def resolution_sort_key(size: Size) -> tuple[int, int, int]:
     """Order resolutions by pixel count, then width and height."""
     width, height = size
     return width * height, width, height
+
+def is_steam_deck() -> bool:
+    """Detect the Deck on Linux without changing Steam or system settings."""
+    if not sys.platform.startswith("linux"):
+        return False
+    if os.environ.get("SteamDeck") == "1":
+        return True
+    try:
+        dmi = Path("/sys/class/dmi/id")
+        vendor = (dmi / "board_vendor").read_text(encoding="ascii", errors="ignore").strip().lower()
+        board = (dmi / "board_name").read_text(encoding="ascii", errors="ignore").strip().lower()
+        return vendor == "valve" and board in ("jupiter", "galileo")
+    except OSError:
+        return False
+
 
 COMMON_SIZES: tuple[Size, ...] = (
     (1280, 720), (1280, 800), (1366, 768), (1600, 900), (1920, 1080), (1920, 1200), (2560, 1080),
