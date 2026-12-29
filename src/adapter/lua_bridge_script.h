@@ -5221,7 +5221,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
             end
         end
-        if isSeeker ~= 1 and SetEntityAuraColor then
+        if isSeeker == 0 and SetEntityAuraColor then
             if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or (hb and hb(f, 2) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.42, 0.08, 1.0)
