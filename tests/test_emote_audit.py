@@ -27,6 +27,7 @@ class EmoteAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "test.lub").write_bytes(b"CAAW003DO\0" + struct.pack("<I", 4) + b"Hi!\0" +
+                                               b"GLGO003DO\0" + struct.pack("<I", 10) + b"GLGO004MP\0" +
                                                b"CAAW004DO\0" + struct.pack("<I", 999))
             self.assertEqual(audit.localized_lines(folder), {"CAAW003DO": "Hi!"})
 

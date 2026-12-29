@@ -47,7 +47,10 @@ def localized_lines(folder):
                 continue
             size = struct.unpack_from("<I", data, pos)[0]
             if 0 < size <= 500 and pos + 4 + size <= len(data) and data[pos + 3 + size] == 0:
-                lines[match.group(1).decode()] = data[pos + 4:pos + 3 + size].decode("latin1")
+                value = data[pos + 4:pos + 3 + size].decode("latin1")
+                # Some entries alias another cue instead of containing subtitle text.
+                if not re.fullmatch(r"[A-Z]{4}\d{3}[A-Z]{2}", value):
+                    lines[match.group(1).decode()] = value
     return lines
 
 

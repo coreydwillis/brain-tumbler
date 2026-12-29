@@ -2186,6 +2186,9 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 3) == "BBAP008RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 5).cue == "BVWS002RA");
+        const auto oleander = CharacterRegistry::find_by_short_name("oleander");
+        PSY_CHECK(oleander && CharacterRegistry::select_emote_voice(*oleander, 5).cue == "LOAJ016CO");
         const auto dogen = CharacterRegistry::find_by_short_name("dogen");
         PSY_CHECK(dogen.has_value());
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 0) == "anims/dogen/psycoop_wave.jan");

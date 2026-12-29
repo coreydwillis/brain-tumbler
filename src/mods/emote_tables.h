@@ -94,14 +94,14 @@ inline constexpr EmoteAnimRow kEmoteAnimRows[] = {
 };
 
 inline constexpr EmoteCueRow kEmoteCueRows[] = {
-    {"RA", {"GLRA042RA@commonfx", "GLRA067RA@commonvoice", "MIAB007RA@mivoice", "BBAP008RA@bbvoice", "GLRA064RA@commonvoice", "CAIG001RA@cavoice", "FINI042RA@cavoice", "CAEM004RA@cavoice"}},
+    {"RA", {"GLRA042RA@commonfx", "GLRA067RA@commonvoice", "MIAB007RA@mivoice", "BBAP008RA@bbvoice", "GLRA064RA@commonvoice", "BVWS002RA@bvvoice", "FINI042RA@cavoice", "CAEM004RA@cavoice"}},
     {"LI", {"CALD002LI@cavoice", "CALK010LI@cavoice", "", "CALP008LI@cavoice", "ASLV017LI@asvoice", "ASAP004LI@asvoice", "ASAP004LI@asvoice", "ASCA073LI@asvoice"}},
     // Dogen's dance uses a nonverbal laugh. His help line is a distressed reaction.
     {"DO", {"CAAW003DO@cavoice", "BBBI603DO@bbvoice", "GLGO003DO@commonvoice", "CAGL004DO@cavoice", "GLGO003DO@commonvoice", "BBBI602DO@bbvoice", "CAAW008DO@cavoice", "BBBI122DO@bbvoice"}},
     {"SA", {"SAIN001SA@savoice", "CASE007SA@cavoice", "SAIN017SA@savoice", "ASCA012SA@asvoice", "ASCA063SA@asvoice", "SASS001SA@savoice", "ASAP010SA@asvoice", "SAFH002SA@savoice"}},
     {"MI", {"MITU106MI@mivoice", "MINO011MI@mivoice", "CAMD016MI@cavoice", "MINO003MI@mivoice", "ASCA057MI@asvoice", "MINO040MI@mivoice", "MINO005MI@mivoice", "MINO025MI@mivoice"}},
     {"FO", {"GLAG020FO@commonvoice", "CAKR000FO@cavoice", "GLGO024FO@commonvoice", "CAKK007FO@cavoice", "GLGO024FO@commonvoice", "CAHJ000FO@cavoice", "CAGA014FO@cavoice", "CAKO000FO@cavoice"}},
-    {"CO", {"BBBI084CO@bbvoice", "LOAJ027CO@lovoice", "BBBI141CO@bbvoice", "BBAB015CO@bbvoice", "BBAD036CO@bbvoice", "CAMZ031CO@cavoice", "BBAC030CO@bbvoice", "BBBO097CO@bbvoice"}},
+    {"CO", {"BBBI084CO@bbvoice", "LOAJ027CO@lovoice", "BBBI141CO@bbvoice", "BBAB015CO@bbvoice", "BBAD036CO@bbvoice", "LOAJ016CO@lovoice", "BBAC030CO@bbvoice", "BBBO097CO@bbvoice"}},
     {"BO", {"", "ASAY015BO@asvoice", "", "ASBR181BO@asvoice", "ASBR188BO@asvoice", "ASBR185BO@asvoice", "", "ASBR121BO@asvoice"}},
     {"BZ", {"CADN000BZ@cavoice", "BBBK200BZ@bbvoice", "", "BBLI009BZ@bbvoice", "CAHE000BZ@cavoice", "GLGO015BZ@commonvoice", "", "MIAC002BZ@mivoice"}},
     {"SH", {"", "ASLS023SH@asvoice", "ASLB002SH@asvoice", "ASUP012SH@asvoice", "ASLB007SH@asvoice", "ASUP005SH@asvoice", "", "ASSI001SH@asvoice"}},
@@ -111,7 +111,7 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"FR", {"ASAS001FR@asvoice", "WWBT009FR@wwvoice", "", "WWBT007FR@wwvoice", "WWBF015FR@wwvoice", "ASFD011FR@asvoice", "WWBT009FR@wwvoice", ""}},
     {"CH", {"CABG011CH@cavoice", "CABG013CH@cavoice", "MIAB014CH@mivoice", "CABG011CH@cavoice", "GLGO014CH@commonvoice", "CAMI015CH@cavoice", "", "CABG013CH@cavoice"}},
     {"BN", {"BBAG000BN@bbvoice", "CAHE018BN@cavoice", "", "CAAJ001BN@cavoice", "CAHE010BN@cavoice", "CAIC003BN@cavoice", "CACQ014BN@cavoice", "CAHE016BN@cavoice"}},
-    {"MF", {"CAFE001MF@cavoice", "GLGO008MF@commonvoice", "GLGO008MF@commonvoice", "", "GLGO008MF@commonvoice", "CAHA000MF@cavoice", "", "GLGO008MF@commonvoice"}},
+    {"MF", {"CAHA003MF@cavoice", "GLGO008MF@commonvoice", "GLGO008MF@commonvoice", "", "GLGO008MF@commonvoice", "CAHA000MF@cavoice", "", "GLGO008MF@commonvoice"}},
     {"MH", {"", "GLGO007MH@commonvoice", "GLGO007MH@commonvoice", "CAGR001MH@cavoice", "GLGO007MH@commonvoice", "", "", "Applause@thfx"}},
     {"PH", {"CACD089PH@cavoice", "CACH103PH@cavoice", "CACG099PH@cavoice", "CAGN000PH@cavoice", "GLGO018PH@commonvoice", "CACC088PH@cavoice", "CACI114PH@cavoice", "CABX045PH@cavoice"}},
     {"QU", {"CAGC019QU@cavoice", "CACM135QU@cavoice", "CABR014QU@cavoice", "CAGN001QU@cavoice", "LaughTrack@thfx", "", "CABW037QU@cavoice", "CABU027QU@cavoice"}},
@@ -121,7 +121,7 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"OL", {"MCCA000OL@mcvoice", "MCAS001OL@mcvoice", "MCAS001OL@mcvoice", "", "MCAP000OL@mcvoice", "MCAB009OL@mcvoice", "MCAA002OL@mcvoice", "MCAP000OL@mcvoice"}},
     {"CB", {"BVCI000CB@bvvoice", "", "", "BVAE018CB@bvvoice", "BVAE000CB@bvvoice", "", "", ""}},
     {"BU", {"", "MCAJ005BU@mcvoice", "MCFU022BU@mcvoice", "MCAM011BU@mcvoice", "MCAE008BU@mcvoice", "MCAJ001BU@mcvoice", "MCAE001BU@mcvoice", ""}},
-    {"CF", {"MIAC003CF@mivoice", "CABK200CF@cavoice", "MIAB001CF@mivoice", "CADH002CF@cavoice", "GLGO011CF@commonvoice", "", "", "CAMG050CF@cavoice"}},
+    {"CF", {"MIAC003CF@mivoice", "BBBO091CF@bbvoice", "MIAB001CF@mivoice", "CADH002CF@cavoice", "GLGO011CF@commonvoice", "", "", "CAMG050CF@cavoice"}},
     {"EL", {"", "GLGO002EL@commonvoice", "GLGO002EL@commonvoice", "BBBM040EL@bbvoice", "GLGO002EL@commonvoice", "CAQZ007EL@cavoice", "CAAX043EL@cavoice", "CAAE041EL@cavoice"}},
     {"EF", {"", "GLGO017EF@commonvoice", "MIAB003EF@mivoice", "MIAB003EF@mivoice", "GLGO017EF@commonvoice", "BBAD035EF@bbvoice", "", "CABH020EF@cavoice"}},
     {"LF", {"LLLV001LF@llvoice", "", "", "LLBF002LF@llvoice", "ASAH008LF@asvoice", "ASAH000LF@asvoice", "CALI006LF@cavoice", ""}},
