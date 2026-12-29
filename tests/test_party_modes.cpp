@@ -1897,6 +1897,18 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.tick(host, 0.1f);
     const auto spots = GameModeManager::hunt_spots(host, 1);
     REQUIRE(spots.size() == 2 && spots[0].x != spots[1].x && (spots[0].x == 9000.0f || spots[1].x == 9000.0f));
+    // Marker visibility is shared with guests and never affects collection.
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{2});
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).empty());
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{1});
+    host.session().global_sync_table().set("huntShown1", false);
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).empty());
+    host.session().global_sync_table().set("huntShown1", true);
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).size() == 2);
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{0});
 
     // Both players can have the same item, once each
     put(lobby, 1, spots[0]);
@@ -1983,6 +1995,13 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.set_arena_spots_file(marks.string());
     REQUIRE(same(next_hunt()[0], Vec3{100.0f, 0.0f, 100.0f}));
     std::filesystem::remove(marks);
+    gm.set_setting(host, GameModeManager::ScavSamePlaces, 1.0f);
+    gm.set_setting(host, GameModeManager::ScavMarkers, 1.0f);
+    gm.start_scavenger_hunt(host, &lobby.game[0]);
+    const auto fixed = next_hunt();
+    const auto repeated = next_hunt();
+    REQUIRE(same(fixed[0], repeated[0]) && same(fixed[1], repeated[1]));
+    REQUIRE(lobby.global("huntMarkers") == 1);
     gm.set_mode(host, GameMode::FreeRoam, &lobby.game[0]);
     lobby.run(20);
     REQUIRE(lobby.net[1].locked_map().empty() && lobby.net[1].round_maps().empty());

@@ -148,6 +148,8 @@ const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::
         {"race_air", GameMode::MentalRace, "Checkpoints Float This High", " units", 0, 600, 50, 0},
         {"web_count", GameMode::WebBusters, "Webs Out at Once", " webs", 2, 20, 1, 10},
         {"web_maps", GameMode::WebBusters, "New Map Each Round", "", 0, 1, 1, 1},
+        {"scav_markers", GameMode::ScavengerHunt, "Show Where Items Are (0 Always, 1 Later, 2 Never)", "", 0, 2, 1, 0},
+        {"scav_same", GameMode::ScavengerHunt, "Same Places as Last Time", "", 0, 1, 1, 0},
     }};
     return kSettings;
 }

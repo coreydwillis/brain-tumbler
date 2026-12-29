@@ -137,6 +137,14 @@ The game can restore a previous mode's bindings while loading. Brain Tumbler che
 - Friendly fire is on during the round, but teammates can't hurt each other. The radar and the markers in the world show where to go: the brain to take, your jar when you have it, and your own brain when it's gone.
 
 ### 14. Scavenger Hunt (`scavenger_hunt` / `scavenger`)
+
+The host can set **Show Where Items Are** to Always, After a Minute, or Never
+(`/modeset scav_markers 0|1|2`). Hidden items show a cold, warm, or hot hint
+with a warmer or colder direction. After a Minute reveals that map's markers
+after 60 seconds of players being there without a find. **Same Places as Last
+Time** (`/modeset scav_same 1`) reuses the previous hunt's locations on each
+map while the room remains open. Both rules default to the existing behavior.
+
 - 16 items are spread over the Kids' Cabins, Campgrounds, Lodge, GPC & Wilderness, Reception, Boathouse, Sasha's Lab and Asylum Grounds, two on each. The first player to find them all wins. `scav_items` sets a shorter list.
 - Everyone starts together at the Campgrounds, after 3, 2, 1, GO.
 - Everyone finds their own. Taking an item leaves it there for the others.

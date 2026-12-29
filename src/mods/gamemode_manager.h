@@ -151,7 +151,7 @@ public:
                            ZoneStart, ZoneEnd, CrownStep, HuntMaps, PotatoPass, RaceLaps,
                            BossCount, BossLives, BossPick, KothTeams = BossPick + kBossRushStageCount,
                            CrownTeams, BrainGoal, ScavItems, RoyaleHits, RoyaleTeams, HideCensors,
-                           HideSight, RaceAir, WebCount, WebMaps, kSettingCount };
+                           HideSight, RaceAir, WebCount, WebMaps, ScavMarkers, ScavSamePlaces, kSettingCount };
     static const std::array<ModeSetting, kSettingCount>& mode_settings();
     float setting(SettingId id) const { return settings_[id]; }
     // Clamped to the setting's range. Changes the next round, or the current one where it can.
@@ -660,7 +660,12 @@ private:
     std::uint32_t brain_placed_mask_ = 0;   // who was moved to their own jar
     float brain_round_duration_sec_ = 180.0f;
     std::array<float, kMaxPlayers> br_hit_safe_sec_{};     // one blast can't count twice
+    std::int64_t last_hint_second_ = -1;
     float hunt_elapsed_sec_ = 0.0f;
+    std::array<float, kHuntMapCount> hunt_wait_{};
+    std::array<bool, kHuntMapCount> hunt_revealed_{};
+    std::array<float, kMaxPlayers> hunt_hint_distance_{};
+    std::array<int, kMaxPlayers> hunt_hint_map_{};
 
     struct Webs {
         std::vector<WebSpot> spots;
