@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from brain_tumbler.core.screen import is_old_wrong_size, read_screen_modes, real_size, resolution_sort_key
-from brain_tumbler.core.settings import PRESET_RESOLUTIONS
+from brain_tumbler.core.screen import is_old_wrong_size, is_steam_deck, read_screen_modes, real_size, resolution_sort_key
+from brain_tumbler.core.settings import PRESET_RESOLUTIONS, load_display_settings
 
 
 def scaled(width: int, height: int, scale: float) -> tuple[int, int, float]:
@@ -16,6 +17,20 @@ def scaled(width: int, height: int, scale: float) -> tuple[int, int, float]:
 
 
 class TestScreen(unittest.TestCase):
+    def test_deck_detection_and_new_display_defaults(self) -> None:
+        with patch("brain_tumbler.core.screen.sys.platform", "linux"), patch.dict("os.environ", {"SteamDeck": "1"}):
+            self.assertTrue(is_steam_deck())
+        with patch("brain_tumbler.core.screen.sys.platform", "win32"), patch.dict("os.environ", {"SteamDeck": "1"}):
+            self.assertFalse(is_steam_deck())
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp) / "DisplaySettings.ini"
+            with patch("brain_tumbler.core.settings.is_steam_deck", return_value=True):
+                settings = load_display_settings(ini)
+                self.assertEqual((settings.screen_width, settings.screen_height), (1280, 800))
+                ini.write_text("ScreenWidth=1920\nScreenHeight=1080\n", encoding="utf-8")
+                settings = load_display_settings(ini)
+                self.assertEqual((settings.screen_width, settings.screen_height), (1920, 1080))
+
     def test_resolutions_are_sorted_by_pixel_count(self) -> None:
         sizes = [(1920, 1080), (2160, 3840), (3440, 1440), (3840, 2160), (1080, 1920)]
         self.assertEqual(sorted(sizes, key=resolution_sort_key, reverse=True),

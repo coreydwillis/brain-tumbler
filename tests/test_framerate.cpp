@@ -29,6 +29,25 @@ using namespace psycoop;
 
 namespace {
 
+void test_frame_schedule() {
+    for (const int fps : {60, 120, 144, 240}) {
+        PsyFrameSchedule schedule{};
+        double now = 100.0;
+        PSY_CHECK(psyframe_deadline_at(&schedule, fps, now) == now);
+        for (int frame = 1; frame <= 1000; ++frame) {
+            const double deadline = psyframe_deadline_at(&schedule, fps, now);
+            PSY_CHECK(std::abs(deadline - (100.0 + static_cast<double>(frame) / fps)) < 0.000001);
+            // Simulate a timer that consistently wakes 1 ms late.
+            now = deadline + 0.001;
+        }
+        now += 2.0; // loading screen
+        PSY_CHECK(psyframe_deadline_at(&schedule, fps, now) == now);
+        PSY_CHECK(psyframe_deadline_at(&schedule, 0, now) == now);
+        PSY_CHECK(psyframe_deadline_at(&schedule, fps, now) == now);
+        PSY_CHECK(psyframe_deadline_at(&schedule, 30, now) == now);
+    }
+}
+
 void test_frame_limit() {
     PSY_CHECK(psyframe_limit_value(nullptr) == 0);
     for (const char* value : {"", "0", "59", "999", "144x", "-60"}) PSY_CHECK(psyframe_limit_value(value) == 0);
@@ -218,6 +237,7 @@ void test_opengl_is_put_back() {
 } // namespace
 
 int main() {
+    test_frame_schedule();
     test_frame_limit();
     test_counter();
     test_counter_ignores_pauses();

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 
-from .screen import resolution_sort_key
+from .screen import is_steam_deck, resolution_sort_key
 
 from .controller_prompts import (
     apply_controller_prompt_pack,
@@ -313,6 +313,8 @@ def load_display_settings(path: Path | None = None) -> DisplaySettings:
     settings = DisplaySettings()
     ini_path = path or display_settings_path()
     if not ini_path.is_file():
+        if is_steam_deck():
+            settings.screen_width, settings.screen_height = 1280, 800
         return settings
 
     kv: dict[str, str] = {}

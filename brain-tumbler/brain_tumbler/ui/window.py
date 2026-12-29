@@ -55,7 +55,7 @@ from ..core.graphics import (  # noqa: E402
     load_enhanced_graphics,
 )
 from ..core import flatpak, hosting, multiplayer, online, problem_report, recomp  # noqa: E402
-from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noqa: E402
+from ..core.screen import is_old_wrong_size, is_steam_deck, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -197,7 +197,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
         self._picked_size = first_start or not display_settings_path().is_file()
-        if self._picked_size and self.monitor_size:
+        self._deck_default_size = is_steam_deck() and not display_settings_path().is_file()
+        if self._deck_default_size:
+            self.settings.screen_width, self.settings.screen_height = 1280, 800
+        elif self._picked_size and self.monitor_size:
             self.settings.screen_width, self.settings.screen_height = self.monitor_size
         self.fixes = load_modernization_fixes(self.cfg)
         self.enhanced_graphics = load_enhanced_graphics(self.cfg)
@@ -2502,7 +2505,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         previous = self.monitor_size
         self.monitor_size = self._monitor_pixels(monitor)
         current = (self.settings.screen_width, self.settings.screen_height)
-        if self._picked_size and current == previous and current != self.monitor_size:
+        if self._picked_size and not self._deck_default_size and current == previous and current != self.monitor_size:
             self.settings.screen_width, self.settings.screen_height = self.monitor_size
             self._populate_ui()
 
@@ -2563,7 +2566,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _restore_defaults(self) -> None:
         self.settings = DisplaySettings()
-        if self.monitor_size:
+        if is_steam_deck():
+            self.settings.screen_width, self.settings.screen_height = 1280, 800
+        elif self.monitor_size:
             self.settings.screen_width, self.settings.screen_height = self.monitor_size
         self.fixes = ModernizationFixes()
         self.enhanced_graphics = EnhancedGraphicsSettings.recommended()
