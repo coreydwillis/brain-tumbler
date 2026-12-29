@@ -674,7 +674,6 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         blip.is_ping = true;
         blip.r = 1.0f; blip.g = 0.85f; blip.b = 0.20f;
         blip.label = "!" + ping.sender_name;
-        blip.is_player = true;
         panel.radar_blips.push_back(std::move(blip));
     }
 
