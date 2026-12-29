@@ -933,7 +933,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.meat_circus_row = self._add_tweak_row(
             difficulty_group,
             "Original Meat Circus",
-            "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, and knives and fire knock Raz back.",
+            "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, water rises higher, and the camera stays with Raz.",
         )
         gameplay_page.add(difficulty_group)
 
