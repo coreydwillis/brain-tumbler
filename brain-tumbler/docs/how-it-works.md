@@ -130,7 +130,7 @@ On Linux, profiles are also re-checked while the game runs (every 3 seconds) and
 
 ### Layouts
 
-The Accessibility page also exposes keyboard and controller presets and individual bindings. Both pages edit the same values, including automatic swaps when a binding is already in use.
+Keyboard and controller presets and individual bindings are on the Controls page. The Accessibility page links to Controls for rebinding, including automatic swaps when a binding is already in use.
 
 17 actions can be bound: the four movement directions, Jump, Attack, Use, Cancel, Lock-On/Float, First Person, PSI Power 1 to 3, Inventory, PSI Powers menu, Stats, and Journal.
 
@@ -319,7 +319,7 @@ If the game runs slowly, lower object detail and draw distance first.
 
 Accessibility includes a subtitle toggle and master, effects, music and voice volume sliders. Use Apply to save volume changes to AudioSettings.ini. They take effect on the next game launch.
 
-The launcher's **Accessibility** page brings together camera inversion, mouse sensitivity, controller deadzone, vibration and button prompts, brightness, motion blur and invincibility. These controls share the settings on the Controls, Display, Graphics and Gameplay pages. Changing either copy updates the other immediately.
+The launcher's **Accessibility** page follows Controls and groups audio and subtitles, display and graphics, camera, and gameplay options. Camera inversion, brightness, motion blur and gameplay options share their values with the corresponding settings pages. Use the Controls link to rebind keys and buttons.
 
 Invincibility uses **Damage Taken: None**. Multiplayer gameplay rules are controlled by the host. Motion blur and damage changes require the graphics library where indicated.
 

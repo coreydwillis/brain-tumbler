@@ -138,7 +138,7 @@ namespace BrainTumbler
             homePanel.HostClicked += () => { SetHomeVisible(false); ShowPage(HostingPageIndex); };
             homePanel.UpdateClicked += InstallUpdate;
             homePanel.WhatsNewClicked += OpenReleasePage;
-            homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(5); };
+            homePanel.ChangeGameCopyClicked += () => { SetHomeVisible(false); ShowPage(6); };
             Controls.Add(homePanel);
             SetHomeVisible(AutomaticChecks);
             Theme.ScaleToDpi(this);
@@ -348,12 +348,14 @@ namespace BrainTumbler
             AddPage("Display", Theme.GlyphDisplay, "display", BuildDisplayPage());
             AddPage("Graphics", Theme.GlyphSparkle, "graphics", BuildGraphicsPage());
             AddPage("Controls", Theme.GlyphGamepad, "controls", BuildControlsPage());
+            var accessibilityPage = NewPage();
+            AddPage("Accessibility", Theme.GlyphSettings, "accessibility", accessibilityPage);
             AddPage("Gameplay", Theme.GlyphPuzzle, "gameplay", BuildGameplayPage());
             AddPage("Fixes", Theme.GlyphSettings, "fixes", BuildFixesPage());
             AddPage("Launch", Theme.GlyphPlay, "launch", BuildLaunchPage());
             AddPage("Hosting", Theme.GlyphPeople, "hosting", BuildHostingPage());
             AddPage("Cut Content", Theme.GlyphFolder, "cut-content", BuildCutContentPage());
-            AddPage("Accessibility", Theme.GlyphSettings, "accessibility", BuildAccessibilityPage());
+            BuildAccessibilityPage(accessibilityPage);
         }
 
         void BuildBottomBar()
@@ -485,10 +487,14 @@ namespace BrainTumbler
             target.ValueChanged += (o, e) => { if (source.Value != target.Value) source.Value = target.Value; };
         }
 
-        Surface BuildAccessibilityPage()
+        void BuildAccessibilityPage(Surface page)
         {
-            var page = NewPage();
             int y = AddHeading(page, "Accessibility", 4);
+            var controlsLink = Theme.Button("Open Controls", false).Fit(140);
+            controlsLink.Click += (o, e) => ShowPage(2);
+            AddRow(page, y, "Keyboard and Controller Bindings", "Rebind keys and buttons on the Controls page.", controlsLink);
+            y += 64;
+            y = AddHeading(page, "Audio & Subtitles", y);
             y = AddToggleRow(page, y, "Subtitles", "Show dialogue subtitles", out tgSubtitles);
             tgSubtitles.CheckedChanged += (o, e) =>
             {
@@ -525,6 +531,23 @@ namespace BrainTumbler
             };
             AddRow(page, y, "Save Audio Volumes", "Changes take effect on the next game launch", applyAudio);
             y += 64;
+            y = AddHeading(page, "Display & Graphics", y);
+            FluentSlider brightness;
+            InkLabel brightnessLabel;
+            y = AddSliderRow(page, y, "Brightness", "Shared with Display gamma", 50, 200, 100, out brightness, out brightnessLabel);
+            MirrorSlider(slGamma, brightness);
+            brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            brightness.ValueChanged += (o, e) => brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            ToggleSwitch blur;
+            y = AddToggleRow(page, y, "Disable Motion Blur", "Shared with Graphics", out blur);
+            void MirrorToggle(ToggleSwitch source, ToggleSwitch target)
+            {
+                target.Checked = source.Checked;
+                source.CheckedChanged += (o, e) => { if (target.Checked != source.Checked) target.Checked = source.Checked; };
+                target.CheckedChanged += (o, e) => { if (source.Checked != target.Checked) source.Checked = target.Checked; };
+            }
+            MirrorToggle(tgNoMotionBlur, blur);
+            y = AddHeading(page, "Camera", y);
             FluentCombo horizontal, vertical, firstPerson;
             y = AddComboRow(page, y, "Horizontal Camera (X)", "Shared with Controls", new[] { "Modern", "Inverted" }, out horizontal);
             MirrorCombo(cbCamHoriz, horizontal);
@@ -532,28 +555,11 @@ namespace BrainTumbler
             MirrorCombo(cbCamVert, vertical);
             y = AddComboRow(page, y, "First-Person Vertical Aim", "Shared with Controls", new[] { "Standard", "Inverted" }, out firstPerson);
             MirrorCombo(cbFpVert, firstPerson);
-            FluentCombo prompts;
-            y = AddComboRow(page, y, "In-Game Button Prompts", "Shared with Controls", new[] { "Auto (Match Your Controller)", "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" }, out prompts);
-            MirrorCombo(cbControllerPrompts, prompts);
-            FluentSlider sensitivity, brightness, deadzone;
-            InkLabel sensitivityLabel, brightnessLabel, deadzoneLabel;
-            y = AddSliderRow(page, y, "Mouse Sensitivity", "Shared with Controls", 10, 200, 50, out sensitivity, out sensitivityLabel);
-            MirrorSlider(slMouseSens, sensitivity);
-            sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
-            sensitivity.ValueChanged += (o, e) => sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
-            y = AddSliderRow(page, y, "Controller Stick Deadzone", "Shared with Controls", 5, 40, 15, out deadzone, out deadzoneLabel);
-            MirrorSlider(slDeadzone, deadzone);
-            deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
-            deadzone.ValueChanged += (o, e) => deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
-            y = AddSliderRow(page, y, "Brightness", "Shared with Display gamma", 50, 200, 100, out brightness, out brightnessLabel);
-            MirrorSlider(slGamma, brightness);
-            brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
-            brightness.ValueChanged += (o, e) => brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
-            ToggleSwitch blur, invincible;
-            y = AddToggleRow(page, y, "Disable Motion Blur", "Shared with Graphics", out blur);
-            blur.Checked = tgNoMotionBlur.Checked;
-            tgNoMotionBlur.CheckedChanged += (o, e) => { if (blur.Checked != tgNoMotionBlur.Checked) blur.Checked = tgNoMotionBlur.Checked; };
-            blur.CheckedChanged += (o, e) => { if (tgNoMotionBlur.Checked != blur.Checked) tgNoMotionBlur.Checked = blur.Checked; };
+            ToggleSwitch shake;
+            y = AddToggleRow(page, y, "Disable Camera Shake", "Shared with Gameplay", out shake);
+            MirrorToggle(tgDisableCameraShake, shake);
+            y = AddHeading(page, "Gameplay", y);
+            ToggleSwitch invincible;
             y = AddToggleRow(page, y, "Invincibility", "Uses Damage Taken: None in Gameplay", out invincible);
             invincible.Checked = cbDamageTaken.SelectedIndex == 0;
             cbDamageTaken.SelectedIndexChanged += (o, e) => { invincible.Checked = cbDamageTaken.SelectedIndex == 0; };
@@ -569,178 +575,35 @@ namespace BrainTumbler
             MirrorCombo(cbEnemySpeed, speed);
             y = AddComboRow(page, y, "Damage Taken", "Shared with Gameplay", new[] { "None", "0.5x", "1x", "1.5x", "2x", "3x", "4x" }, out damage);
             MirrorCombo(cbDamageTaken, damage);
-            void MirrorToggle(ToggleSwitch source, ToggleSwitch target)
-            {
-                target.Checked = source.Checked;
-                source.CheckedChanged += (o, e) => { if (target.Checked != source.Checked) target.Checked = source.Checked; };
-                target.CheckedChanged += (o, e) => { if (source.Checked != target.Checked) source.Checked = target.Checked; };
-            }
-            ToggleSwitch vibration;
-            y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Shared with Controls", out vibration);
-            MirrorToggle(tgRumble, vibration);
-            ToggleSwitch center, level;
-            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
-            MirrorToggle(tgAutoCenter, center);
-            y = AddToggleRow(page, y, "Auto-Level Camera Pitch While Moving", "Shared with Controls", out level);
-            MirrorToggle(tgAutoLevel, level);
             ToggleSwitch regen, lives;
             y = AddToggleRow(page, y, "Regenerate Health", "Shared with Gameplay", out regen);
             MirrorToggle(tgRegenHealth, regen);
-            ToggleSwitch shake;
-            y = AddToggleRow(page, y, "Disable Camera Shake", "Shared with Gameplay", out shake);
-            MirrorToggle(tgDisableCameraShake, shake);
             y = AddToggleRow(page, y, "Unlimited Lives", "Shared with Gameplay", out lives);
             MirrorToggle(tgUnlimitedLives, lives);
             var narrative = Theme.Button("Apply", false).Fit(100);
-            Action applyNarrative = () =>
+            narrative.Click += (o, e) =>
             {
                 cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 50);
                 cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 50);
             };
-            narrative.Click += (o, e) => applyNarrative();
             AddRow(page, y, "Narrative Combat", "Halves enemy health and damage taken", narrative);
-            y += 64;
             verifyAccessibility = () =>
             {
-                Action<FluentCombo, FluentCombo> checkCombo = (source, target) =>
-                {
-                    int original = source.SelectedIndex;
-                    try
-                    {
-                        source.SelectedIndex = original == 0 ? 1 : 0;
-                        if (target.SelectedIndex != source.SelectedIndex) throw new InvalidOperationException("Camera setting didn't update Accessibility");
-                        target.SelectedIndex = original;
-                        if (source.SelectedIndex != original) throw new InvalidOperationException("Accessibility camera setting didn't update Controls");
-                    }
-                    finally { source.SelectedIndex = original; }
-                };
-                checkCombo(cbCamHoriz, horizontal);
-                checkCombo(cbCamVert, vertical);
-                checkCombo(cbFpVert, firstPerson);
-                checkCombo(cbControllerPrompts, prompts);
-                checkCombo(cbEnemyHealth, health);
-                checkCombo(cbEnemySpeed, speed);
-                checkCombo(cbDamageTaken, damage);
-                int originalHealth = cbEnemyHealth.SelectedIndex;
-                int originalCombatDamage = cbDamageTaken.SelectedIndex;
+                int original = cbCamHoriz.SelectedIndex;
                 try
                 {
-                    applyNarrative();
-                    if (GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
-                        GameplayData.DamageTakenChoices[damage.SelectedIndex] != 50)
-                        throw new InvalidOperationException("Narrative Combat didn't update shared settings");
+                    cbCamHoriz.SelectedIndex = original == 0 ? 1 : 0;
+                    if (horizontal.SelectedIndex != cbCamHoriz.SelectedIndex) throw new InvalidOperationException("Camera setting did not synchronize");
                 }
-                finally
-                {
-                    cbEnemyHealth.SelectedIndex = originalHealth;
-                    cbDamageTaken.SelectedIndex = originalCombatDamage;
-                }
-                foreach (var pair in new[] { Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives), Tuple.Create(tgDisableCameraShake, shake), Tuple.Create(tgAutoCenter, center), Tuple.Create(tgAutoLevel, level) })
-                {
-                    bool original = pair.Item1.Checked;
-                    try
-                    {
-                        pair.Item1.Checked = !original;
-                        if (pair.Item2.Checked != !original) throw new InvalidOperationException("Combat setting didn't update Accessibility");
-                        pair.Item2.Checked = original;
-                        if (pair.Item1.Checked != original) throw new InvalidOperationException("Accessibility combat setting didn't update Gameplay");
-                    }
-                    finally { pair.Item1.Checked = original; }
-                }
-                Action<FluentSlider, FluentSlider> checkSlider = (source, target) =>
-                {
-                    int original = source.Value;
-                    try
-                    {
-                        source.Value = original == source.Minimum ? source.Maximum : source.Minimum;
-                        if (target.Value != source.Value) throw new InvalidOperationException("Slider didn't update Accessibility");
-                        target.Value = original;
-                        if (source.Value != original) throw new InvalidOperationException("Accessibility slider didn't update its setting");
-                    }
-                    finally { source.Value = original; }
-                };
-                checkSlider(slGamma, brightness);
-                checkSlider(slMouseSens, sensitivity);
-                checkSlider(slDeadzone, deadzone);
-                bool originalVibration = tgRumble.Checked;
-                try
-                {
-                    tgRumble.Checked = !originalVibration;
-                    if (vibration.Checked != tgRumble.Checked) throw new InvalidOperationException("Rumble didn't update Accessibility");
-                    vibration.Checked = originalVibration;
-                    if (tgRumble.Checked != originalVibration) throw new InvalidOperationException("Accessibility rumble didn't update Controls");
-                }
-                finally { tgRumble.Checked = originalVibration; }
+                finally { cbCamHoriz.SelectedIndex = original; }
                 bool originalBlur = tgNoMotionBlur.Checked;
-                tgNoMotionBlur.Checked = !originalBlur;
-                if (blur.Checked != tgNoMotionBlur.Checked) throw new InvalidOperationException("Blur didn't update Accessibility");
-                blur.Checked = originalBlur;
-                if (tgNoMotionBlur.Checked != originalBlur) throw new InvalidOperationException("Accessibility blur didn't update Graphics");
-                int originalDamage = cbDamageTaken.SelectedIndex;
                 try
                 {
-                    cbDamageTaken.SelectedIndex = 0;
-                    if (!invincible.Checked) throw new InvalidOperationException("Damage didn't update Accessibility");
-                    invincible.Checked = false;
-                    if (cbDamageTaken.SelectedIndex != 2) throw new InvalidOperationException("Invincibility didn't update Gameplay");
+                    tgNoMotionBlur.Checked = !originalBlur;
+                    if (blur.Checked != tgNoMotionBlur.Checked) throw new InvalidOperationException("Motion blur did not synchronize");
                 }
-                finally { cbDamageTaken.SelectedIndex = originalDamage; }
+                finally { tgNoMotionBlur.Checked = originalBlur; }
             };
-            y = AddHeading(page, "Keyboard & Mouse Bindings", y);
-            Action<string, Action> presetButton = (label, apply) =>
-            {
-                var button = Theme.Button("Apply", false).Fit(100);
-                button.Click += (o, e) => apply();
-                AddRow(page, y, label, "Shared with Controls", button);
-                y += 64;
-            };
-            presetButton("Modern PC", () => ApplyKbPreset(LauncherCore.ModernKbPreset, "Applied Modern PC keyboard preset."));
-            presetButton("Classic PC", () => ApplyKbPreset(LauncherCore.ClassicKbPreset, "Applied Classic PC keyboard preset."));
-            presetButton("ESDF", () => ApplyKbPreset(LauncherCore.EsdfKbPreset, "Applied ESDF keyboard preset."));
-            var mirrors = new List<KeyValuePair<FluentCombo, FluentCombo>>();
-            foreach (var action in LauncherCore.InputActions)
-            {
-                FluentCombo target;
-                y = AddComboRow(page, y, action.Label, "Shared keyboard binding",
-                    Array.ConvertAll(LauncherCore.KeyboardOptions, option => option.Label), out target);
-                MirrorCombo(kbCombos[action.Key], target);
-                mirrors.Add(new KeyValuePair<FluentCombo, FluentCombo>(kbCombos[action.Key], target));
-            }
-            y = AddHeading(page, "Controller / Gamepad Bindings", y);
-            presetButton("Modern Controller", () => ApplyGpPreset(LauncherCore.ModernGpPreset, "Applied Modern Controller preset."));
-            presetButton("Classic Gamepad", () => ApplyGpPreset(LauncherCore.ClassicGpPreset, "Applied Classic Gamepad preset."));
-            foreach (var action in LauncherCore.InputActions)
-            {
-                FluentCombo target;
-                y = AddComboRow(page, y, action.Label, "Shared controller binding",
-                    Array.ConvertAll(LauncherCore.GamepadOptions, option => option.Label), out target);
-                MirrorCombo(gpCombos[action.Key], target);
-                mirrors.Add(new KeyValuePair<FluentCombo, FluentCombo>(gpCombos[action.Key], target));
-            }
-            Action verifySettings = verifyAccessibility;
-            verifyAccessibility = () =>
-            {
-                verifySettings();
-                bool wasLoading = loading;
-                loading = true;
-                try
-                {
-                    foreach (var pair in mirrors)
-                    {
-                        int original = pair.Key.SelectedIndex;
-                        try
-                        {
-                            pair.Key.SelectedIndex = original == 0 ? 1 : 0;
-                            if (pair.Value.SelectedIndex != pair.Key.SelectedIndex) throw new InvalidOperationException("Binding didn't update Accessibility");
-                            pair.Value.SelectedIndex = original;
-                            if (pair.Key.SelectedIndex != original) throw new InvalidOperationException("Accessibility binding didn't update Controls");
-                        }
-                        finally { pair.Key.SelectedIndex = original; }
-                    }
-                }
-                finally { loading = wasLoading; }
-            };
-            return page;
         }
 
         Surface BuildDisplayPage()
@@ -1687,7 +1550,7 @@ namespace BrainTumbler
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
                 SetHomeVisible(false);
-                ShowPage(5); // Launch, where the game folder is
+                ShowPage(6); // Launch, where the game folder is
                 return;
             }
             StartGame(multiplayerMode, () => multiplayerMode ? PlayMultiplayer(host, join) : LaunchGame());

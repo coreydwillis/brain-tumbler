@@ -109,7 +109,7 @@ def main() -> None:
         check(any(line.startswith("setting PSY_TWEAKS=shared_brain,start_join,") for line in lines),
               "Join opens the in-game join menu", lines)
 
-        lines = play(game, env, "tab 7", "Visit")
+        lines = play(game, env, "tab 8", "Visit")
         check(any(line.startswith("setting PSY_TWEAKS=cut_level_museum,") for line in lines), "Visit starts the museum", lines)
         check("save kept out" in lines, "The museum can't save", lines)
 
@@ -119,11 +119,11 @@ def main() -> None:
         for name in ("common.ppf", "ACTIONLAND.ppf", "ACTIONLAND.apf"):
             (packs / name).write_bytes(b"x")
         (packs / "brain-tumbler-cut-content.txt").write_bytes(SOURCE.with_name("cut-content.txt").read_text().encode())
-        lines = play(game, env, "tab 7", "Play Level")
+        lines = play(game, env, "tab 8", "Play Level")
         check(any(line.startswith("setting PSY_TWEAKS=cut_level_actionland,") for line in lines), "Play Level starts the level", lines)
         check("save kept out" in lines, "A leftover level can't save", lines)
 
-        lines = play(game, env, "tab 7", "Visit")
+        lines = play(game, env, "tab 8", "Visit")
         check(any(line.startswith("setting PSY_TWEAKS=cut_level_museum_doors,") for line in lines), "The museum opens its door with the levels", lines)
 
         lines = play(game, env, "Host a Game", "Start Hosting")
