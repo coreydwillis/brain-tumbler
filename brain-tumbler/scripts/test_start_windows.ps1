@@ -48,7 +48,7 @@ function Start-Game([string[]]$buttons) {
         # The app's own small buttons take the space bar, and a label with the same name ignores it
         foreach ($match in @($found)) {
             $window = [IntPtr]$match.Current.NativeWindowHandle
-            if ($button -eq "Launch" -or $button -eq "Join a Game" -or $button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
+            if ($button -eq "Launch" -or $button -like "*Player") { $null = [Native.Window]::PostMessage($window, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) } # BM_CLICK
             else { $null = [Native.Window]::PostMessage($window, 0x100, [IntPtr]0x20, [IntPtr]::Zero) } # WM_KEYDOWN
         }
         }
