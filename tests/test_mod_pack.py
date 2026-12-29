@@ -30,6 +30,52 @@ def archive(extra=(), metadata=None, main=b"print('hello')"):
 
 
 class ModPackTests(unittest.TestCase):
+    def test_update_preserves_disabled_state_and_backs_up_local_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods, backups = root / "project", root / "mods", root / "backups"
+            packs.init_project("lua", "sample", project)
+            first, second = root / "first.zip", root / "second.zip"
+            packs.pack(project, first)
+            packs.install(first, mods)
+            packs.set_enabled(mods, "sample", False)
+            (mods / "sample" / "local.txt").write_text("local changes", encoding="utf-8")
+            (project / "main.lua").write_text("return 42", encoding="utf-8")
+            packs.pack(project, second)
+            manifest, saved = packs.update_pack(second, mods, backups)
+            self.assertEqual(manifest["id"], "sample")
+            self.assertEqual((saved / "local.txt").read_text(encoding="utf-8"), "local changes")
+            self.assertTrue((saved / "main.lua.disabled").exists())
+            self.assertEqual((mods / "sample" / "main.lua.disabled").read_text(encoding="utf-8"), "return 42")
+            self.assertFalse((mods / "sample" / "main.lua").exists())
+            removed = packs.remove_pack(mods, "sample", backups)
+            self.assertTrue((removed / "main.lua.disabled").exists())
+            self.assertEqual(packs.installed_packs(mods), [])
+
+    def test_update_rolls_back_and_remove_rejects_nested_backup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods, backups = root / "project", root / "mods", root / "backups"
+            packs.init_project("mode", "sample", project)
+            archive_path = root / "sample.zip"
+            packs.pack(project, archive_path)
+            packs.install(archive_path, mods)
+            original = (mods / "sample" / "main.lua").read_bytes()
+            with self.assertRaises(packs.PackError):
+                packs.remove_pack(mods, "sample", mods / "backups")
+            rename = Path.rename
+
+            def fail_publish(path, target):
+                if path.name == "sample" and path.parent.name.startswith(".brain-tumbler-stage-"):
+                    raise OSError("publish failed")
+                return rename(path, target)
+
+            with patch.object(Path, "rename", fail_publish):
+                with self.assertRaisesRegex(OSError, "publish failed"):
+                    packs.update_pack(archive_path, mods, backups)
+            self.assertEqual((mods / "sample" / "main.lua").read_bytes(), original)
+            self.assertEqual(list(backups.iterdir()), [])
+
     def test_project_validation_and_staging(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

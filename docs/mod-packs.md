@@ -63,6 +63,8 @@ python scripts/mod_pack.py install sample-mode.zip path/to/brain_tumbler_mods
 python scripts/mod_pack.py list path/to/brain_tumbler_mods
 python scripts/mod_pack.py disable path/to/brain_tumbler_mods sample-mode
 python scripts/mod_pack.py enable path/to/brain_tumbler_mods sample-mode
+python scripts/mod_pack.py update sample-mode-new.zip path/to/brain_tumbler_mods path/to/mod-backups
+python scripts/mod_pack.py remove path/to/brain_tumbler_mods sample-mode path/to/mod-backups
 ~~~
 
 The exporter refuses to overwrite an existing archive. Validation checks the
@@ -74,8 +76,13 @@ executable files, encrypted entries and paths outside the pack are rejected.
 Installation uses the same validation and creates a new directory named after
 the pack ID in the supplied mods directory. The game discovers the pack after
 all files have been written. Existing packs and loose mods with the same name
-are preserved. Remove an installed pack by moving its directory out of the
-mods directory while the game is closed.
+are preserved. Close the game before updating or removing a pack. Updates
+validate the replacement, retain the previous pack in the backup directory,
+and preserve the enabled or disabled state. Removal moves the entire pack
+to a new backup directory and prints its location. Use a backup directory
+outside the mods directory on the same filesystem. Local edits remain in the
+backup. To restore one, move its inner pack directory back into the mods
+directory after removing any conflicting pack.
 
 The list and toggle commands recognize installed packs by their manifest.
 Disabling renames the pack's entry point, and enabling restores it. Close the

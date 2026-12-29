@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import sys
+import tempfile
 import zipfile
 
 MAX_FILES = 512
@@ -419,6 +420,72 @@ def set_enabled(mods_dir, mod_id, enabled):
     source.rename(target)
 
 
+def recognized_pack(mods_dir, mod_id):
+    if not isinstance(mod_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", mod_id):
+        raise PackError("Invalid pack ID")
+    for manifest, active in installed_packs(mods_dir):
+        if manifest["id"] == mod_id:
+            return Path(mods_dir) / mod_id, active
+    raise PackError(f"Pack not found or invalid: {mod_id}")
+
+
+def backup_pack(folder, backup_dir):
+    """Move the complete pack to a new backup directory on the same filesystem."""
+    root = folder.parent.resolve()
+    requested = Path(backup_dir)
+    if (requested.exists() or requested.is_symlink()) and is_link_or_reparse(requested):
+        raise PackError("Backup directory must not be a link")
+    backup_root = requested.resolve()
+    if backup_root == root or root in backup_root.parents:
+        raise PackError("Backup directory must be outside the mods directory")
+    backup_root.mkdir(parents=True, exist_ok=True)
+    container = Path(tempfile.mkdtemp(prefix=folder.name + "-", dir=backup_root))
+    saved = container / folder.name
+    try:
+        folder.rename(saved)
+    except BaseException:
+        container.rmdir()
+        raise
+    return saved
+
+
+def remove_pack(mods_dir, mod_id, backup_dir):
+    folder, _ = recognized_pack(mods_dir, mod_id)
+    return backup_pack(folder, backup_dir)
+
+
+def update_pack(source, mods_dir, backup_dir):
+    """Validate and stage an update, retaining the previous pack as a backup."""
+    with Path(source).open("rb") as stream:
+        data = stream.read(MAX_ARCHIVE + 1)
+    manifest = check_runtime_pack(data)
+    folder, active = recognized_pack(mods_dir, manifest["id"])
+    root = Path(mods_dir)
+    with tempfile.TemporaryDirectory(prefix=".brain-tumbler-stage-", dir=root) as temp:
+        install_data(data, temp)
+        staged = Path(temp) / manifest["id"]
+        if not active:
+            (staged / "main.lua").rename(staged / "main.lua.disabled")
+        saved = backup_pack(folder, backup_dir)
+        try:
+            if folder.exists() or folder.is_symlink():
+                raise PackError("Pack destination was recreated during update")
+            staged.rename(folder)
+        except BaseException as exc:
+            try:
+                if folder.exists() or folder.is_symlink():
+                    raise OSError("pack destination already exists")
+                saved.rename(folder)
+            except OSError as restore_error:
+                raise PackError(f"Update failed. Previous pack is at {saved}: {restore_error}") from exc
+            try:
+                saved.parent.rmdir()
+            except OSError:
+                pass
+            raise
+    return manifest, saved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -439,6 +506,14 @@ def main():
     local = commands.add_parser("install")
     local.add_argument("archive", type=Path)
     local.add_argument("mods_dir", type=Path)
+    update = commands.add_parser("update")
+    update.add_argument("archive", type=Path)
+    update.add_argument("mods_dir", type=Path)
+    update.add_argument("backup_dir", type=Path)
+    remove = commands.add_parser("remove")
+    remove.add_argument("mods_dir", type=Path)
+    remove.add_argument("id")
+    remove.add_argument("backup_dir", type=Path)
     listing = commands.add_parser("list")
     listing.add_argument("mods_dir", type=Path)
     for command in ("enable", "disable"):
@@ -454,6 +529,13 @@ def main():
         if args.command in ("enable", "disable"):
             set_enabled(args.mods_dir, args.id, args.command == "enable")
             print(f"{args.command.capitalize()}: {args.id}")
+            return 0
+        if args.command == "remove":
+            print(f"Removed to backup: {remove_pack(args.mods_dir, args.id, args.backup_dir)}")
+            return 0
+        if args.command == "update":
+            manifest, saved = update_pack(args.archive, args.mods_dir, args.backup_dir)
+            print(f"Updated {manifest['id']}. Previous pack: {saved}")
             return 0
         if args.command == "init":
             manifest = init_project(args.kind, args.id, args.folder)
