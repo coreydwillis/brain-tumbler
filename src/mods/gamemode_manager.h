@@ -283,6 +283,9 @@ public:
     static constexpr float kWebReach = 600.0f;   // how far away a web can be dusted
     static const std::array<const char*, kWebMapCount>& web_maps();
     static bool is_web_map(const std::string& level);
+    static bool is_web_trial_map(const std::string& level);
+    static constexpr std::size_t kMinWebTrialSpots = 4;
+    static bool valid_web_trial_spots(const std::vector<WebSpot>& spots);
     // Where webs can be this round, and a bit for each that has one now. Empty until someone's game has
     // found places. Works on guests too.
     static std::vector<WebSpot> web_spots(const CoopNetworkManager& net);

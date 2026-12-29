@@ -1995,6 +1995,35 @@ void test_web_busters(Lobby& lobby) {
     for (int i = 0; i < 50 && GameModeManager::web_spots(host).empty(); ++i) tick();
     REQUIRE(GameModeManager::web_spots(host).size() == 6);
     gm.stop_round(host, nullptr);
+
+    // Explicit trials can use other registered maps, but only with enough
+    // distinct floor spots. The normal rotation still uses authored maps.
+    REQUIRE(GameModeManager::is_web_trial_map("CAMA"));
+    REQUIRE(!GameModeManager::is_web_trial_map("BBLT") && !GameModeManager::is_web_trial_map("UNKNOWN"));
+    REQUIRE(!GameModeManager::valid_web_trial_spots({{sole, Vec3{}, false}}));
+    auto invalid = initial;
+    invalid[1].pos = invalid[0].pos;
+    REQUIRE(!GameModeManager::valid_web_trial_spots(invalid));
+    invalid = initial;
+    invalid[0].on_wall = true;
+    REQUIRE(!GameModeManager::valid_web_trial_spots(invalid));
+    REQUIRE(GameModeManager::valid_web_trial_spots(initial));
+    gm.start_web_busters(host, &lobby.game[0], "CAMA", 60.0f);
+    for (int i = 0; i < 200 && lobby.text("arenaLevel") != lobby.game[2].level; ++i) tick();
+    lobby.run(20);
+    REQUIRE(lobby.text("arenaLevel") == "CAMA");
+    GameModeManager::offer_web_spots(lobby.net[2], {{sole, Vec3{}, false}});
+    for (int i = 0; i < 45; ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).empty());
+    GameModeManager::offer_web_spots(lobby.net[2], initial);
+    for (int i = 0; i < 60 && GameModeManager::web_spots(host).empty(); ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).size() == 4);
+    gm.stop_round(host, nullptr);
+
+    gm.start_web_busters(host, &lobby.game[0], "CAJA", 60.0f);
+    for (int i = 0; i < 180 && lobby.text("arenaLevel") == "CAJA"; ++i) tick();
+    REQUIRE(GameModeManager::is_web_map(lobby.text("arenaLevel")));
+    gm.stop_round(host, nullptr);
 }
 
 void test_scavenger_hunt(Lobby& lobby) {

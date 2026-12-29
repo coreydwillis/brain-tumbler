@@ -162,9 +162,10 @@ map while the room remains open. Both rules default to the existing behavior. Hu
 - Everyone has the Cobweb Duster, and the whole round is in first person. Purple mental cobwebs hang all over the map. Point the duster at one and suck it in for a point. Whoever has the most when time runs out wins. If it's a tie, whoever reached that many first wins.
 - Hold the left mouse button to use the duster, or `RT` on a controller. A web takes about a third of a second.
 - A web counts once. It's gone for everyone, and a new one appears somewhere else.
-- It's played on the 13 maps that come with cobwebs, and moves to another after each round. The map's own webs count too. They're back after the round, and none of it changes your story save or your cobweb count.
+- Automatic rotation uses the 13 maps that come with cobwebs. The map's own webs count too. They're back after the round, and none of it changes your story save or your cobweb count.
+- Hosts can try another registered world with `/webstart <world>`. The game samples nearby floors and requires at least four separate spots with headroom and a clear path. If it finds too few, it moves to an established map. These trial maps still need live playtesting.
 - The panel shows the time, your webs and who leads. The radar shows the webs and the other players.
-- Webs hang near the map's figments and baggage. If the host has saved at least four places there with `/markspot`, those are used instead.
+- On established maps, webs hang near the map's figments and baggage. If the host has saved at least four places there with `/markspot`, those are used instead. Trial maps use the floor scan.
 
 ### First-Person View
 Web Busters is played in first person. Move the mouse, or the right stick, to look. The left stick or the movement keys walk where you look and to the sides. Everything else works as usual, and the normal view is back when the round ends or a story scene plays.
