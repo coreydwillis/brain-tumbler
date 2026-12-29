@@ -3,8 +3,10 @@
 The offline mod pack tool validates, exports and installs Lua source packs.
 Launcher import and Mod Studio integration remain separate work.
 
-A source folder contains a root manifest.json and main.lua. Additional Lua
-source files and .txt or .md documentation may be included in subdirectories.
+A source folder contains a root manifest.json and main.lua. Additional .txt or
+.md documentation may be included in subdirectories. The exporter can include
+Lua source files, but the current runtime loads only the root main.lua, so the
+installer rejects additional Lua files.
 
 ~~~json
 {
@@ -54,5 +56,7 @@ Disabling renames the pack's entry point, and enabling restores it. Close the
 game before changing the enabled state.
 
 Packs with requirements, conflicts or client content are refused until the
-launcher can verify compatibility. Only install Lua source from authors you
+launcher can verify compatibility. This includes `requires` and `incompatible`
+headers in the leading comments of main.lua. The entry point must be at most
+256 KiB, matching the runtime limit. Only install Lua source from authors you
 trust. The runtime applies its existing Lua sandbox.

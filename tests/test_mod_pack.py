@@ -63,12 +63,12 @@ class ModPackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source, mods = root / "sample.zip", root / "brain_tumbler_mods"
-            source.write_bytes(archive([("lib/helper.lua", b"return 1")]).getvalue())
+            source.write_bytes(archive([("lib/helper.md", b"Notes")]).getvalue())
             replace = packs.os.replace
 
             def publish(pending, main):
                 self.assertFalse(main.exists())
-                self.assertEqual((main.parent / "lib/helper.lua").read_bytes(), b"return 1")
+                self.assertEqual((main.parent / "lib/helper.md").read_bytes(), b"Notes")
                 replace(pending, main)
 
             with patch.object(packs.os, "replace", side_effect=publish):
@@ -87,11 +87,28 @@ class ModPackTests(unittest.TestCase):
                 with self.subTest(changes=changes), self.assertRaises(packs.PackError):
                     packs.install(source, mods)
                 self.assertFalse(mods.exists())
-            source.write_bytes(archive([("lib/helper.lua", b"return 1")]).getvalue())
+            source.write_bytes(archive([("lib/notes.txt", b"Notes")]).getvalue())
             with patch.object(packs.os, "replace", side_effect=OSError("publish failed")):
                 with self.assertRaises(OSError):
                     packs.install(source, mods)
             self.assertEqual(list(mods.iterdir()), [])
+
+    def test_install_rejects_runtime_incompatibilities(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, mods = root / "sample.zip", root / "mods"
+            for data in (
+                archive(main=b"x" * (packs.MAX_RUNTIME_MOD + 1)),
+                archive([("lib/helper.lua", b"return 1")]),
+                archive(main=b"-- ReQuIrEs: another mod\nreturn 1"),
+                archive(main=b"\n  -- incompatible: another mod\nreturn 1"),
+            ):
+                source.write_bytes(data.getvalue())
+                with self.assertRaises(packs.PackError):
+                    packs.install(source, mods)
+                self.assertFalse(mods.exists())
+            source.write_bytes(archive(main=b"x" * packs.MAX_RUNTIME_MOD).getvalue())
+            self.assertEqual(packs.install(source, mods)["id"], "sample")
 
     def test_install_rejects_unsafe_archives_and_loose_mod_conflicts(self):
         with tempfile.TemporaryDirectory() as temp:

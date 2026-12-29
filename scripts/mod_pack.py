@@ -14,6 +14,7 @@ MAX_FILE = 4 * 1024 * 1024
 MAX_TOTAL = 16 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 MAX_ARCHIVE = 32 * 1024 * 1024
+MAX_RUNTIME_MOD = 256 * 1024  # LuaModHost::kMaxModFileBytes
 RESERVED = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)
 }
@@ -186,6 +187,22 @@ def install(source, mods_dir):
     manifest = validate(io.BytesIO(data))
     if manifest.get("requires") or manifest.get("incompatible") or manifest.get("clientRequired"):
         raise PackError("Packs with requirements, conflicts or client content need compatibility checks before installation")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if archive.getinfo("main.lua").file_size > MAX_RUNTIME_MOD:
+            raise PackError("main.lua exceeds the runtime's 256 KiB limit")
+        for entry in archive.infolist():
+            if not entry.is_dir() and entry.filename != "main.lua" and PurePosixPath(entry.filename).suffix.lower() == ".lua":
+                raise PackError("Additional Lua files cannot be loaded by the current runtime")
+        # Match the runtime's first 24 lines of leading comment headers.
+        for line in archive.read("main.lua").decode("utf-8").split("\n")[:24]:
+            line = line.lstrip(" \t\r")
+            if not line:
+                continue
+            if not line.startswith("--"):
+                break
+            key, colon, value = line[2:].lstrip(" \t").partition(":")
+            if colon and key.lower() in ("requires", "incompatible") and value.strip():
+                raise PackError("Lua compatibility headers need checks before installation")
 
     root = Path(mods_dir)
     root.mkdir(parents=True, exist_ok=True)
