@@ -2016,7 +2016,7 @@ private:
     static void introduce(CharacterId id, EngineAdapter& adapter) {
         const auto& def = CharacterRegistry::find_by_id(id);
         adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
-        adapter.play_random_sound_cue(def.joined_spawn_cues());
+        adapter.play_priority_random_sound_cue(def.joined_spawn_cues());
         const std::string anim = CharacterRegistry::select_emote_anim(def, 0);
         if (anim.empty() || anim.find_first_of("'\\") != std::string::npos) return;
         adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + anim + "') end");

@@ -352,6 +352,27 @@ void test_quiet_on_the_brain() {
     )");
 }
 
+void test_priority_voice_replacement() {
+    const std::string lua = kSharedLuaHelperChunk1;
+    const auto begin = lua.find("function __psycoop_play_handle");
+    const auto end = lua.find("function __psycoop_play_sfx", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos);
+    run(R"(
+        function __psycoop_is_voice_cue() return 1 end
+        local stopped, count = {}, 0
+        function PlaySound(_, sound) count = count + 1; return 100 + count end
+        function StopSoundInstance(sound, instance) stopped[#stopped + 1] = {sound, instance} end
+        __psycoop_level_age = 10
+    )" + lua.substr(begin, end - begin) + R"(
+        assert(__psycoop_play_handle("first", 11, 1) == 1)
+        assert(#stopped == 0)
+        __psycoop_level_age = 30
+        assert(__psycoop_play_handle("second", 22, 1) == 1)
+        assert(#stopped == 1 and stopped[1][1] == 11 and stopped[1][2] == 101)
+        assert(__psycoop_priority_voice_snd == 22 and __psycoop_priority_voice_inst == 102)
+    )");
+}
+
 void test_sizes() {
     for (const auto& c : CharacterRegistry::builtins()) {
         PSY_CHECK(c.visual_scale > 0.1f && c.visual_scale <= 6.0f);
@@ -372,6 +393,7 @@ int main() {
     test_quiet_in_scenes();
     test_player_voice_in_scenes();
     test_quiet_on_the_brain();
+    test_priority_voice_replacement();
     test_sizes();
     std::cout << "test_character_fit: ok\n";
 }
