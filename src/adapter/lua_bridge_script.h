@@ -7097,15 +7097,15 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         __psycoop_koth_cand = {}
         __psycoop_koth_cand_n = 0
         ForEachEntityInRadius(px, py, pz, 24000, __psycoop_koth_collect_cb)
-        -- Pick up to 10 well-spaced spots (>= 650 cm apart) prioritizing grounded collectibles/NPCs
+        -- Collect up to 24 well-spaced spots. Other modes still read only the first 10.
         local chosen = {}
         local chosen_n = 0
         local min_sep2 = 650.0 * 650.0
         local pass = 2
-        while pass >= 1 and chosen_n < 10 do
+        while pass >= 1 and chosen_n < 24 do
             local idx = 1
 )lua"
-R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
+R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
                 local c = __psycoop_koth_cand[idx]
                 if c and c.p == pass then
                     local ok = 1

@@ -108,7 +108,7 @@ void GameModeManager::offer_hunt_spots(CoopNetworkManager& net, EngineAdapter& a
     const std::uint8_t me = net.local_global_index();
     const int map = hunt_map_of(net.session().network_players()[me].level_code);
     if (map < 0 || seconds_on_map < 3.0f || !net.has_player_state(me) || !hunt_spots(net, map).empty()) return;
-    const std::vector<Vec3> found = read_map_spots(&adapter);
+    const std::vector<Vec3> found = read_map_spots(&adapter, 24);
     if (found.size() < 2 && seconds_on_map < 10.0f) return;   // the map's objects can take a moment to appear
     const auto& g = net.session().global_sync_table();
     const auto v = g.get("roundNumber");

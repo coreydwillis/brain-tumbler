@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "core/coop_save_store.h"
 #include "mods/gamemode_manager.h"
+#include "mods/gamemode_helpers.h"
 #include "net/network_manager.h"
 
 #include <algorithm>
@@ -1990,6 +1991,10 @@ void test_scavenger_hunt(Lobby& lobby) {
     const auto same = [](const Vec3& a, const Vec3& b) { return a.x == b.x && a.z == b.z; };
     const std::string ten = "1000,0,0;9000,0,0;1200,0,3000;1000,0,8000;9000,0,9000;5000,0,16000;0,0,12000;12000,0,4000;4000,0,1000;8000,0,14000";
     for (auto& g : lobby.game) g.spots = ten;
+    lobby.game[1].spots = ten + "15000,0,0;19000,0,0";
+    REQUIRE(read_map_spots(&lobby.game[1]).size() == 10);
+    REQUIRE(read_map_spots(&lobby.game[1], 24).size() == 12);
+    lobby.game[1].spots = ten;
     std::vector<Vec3> before = spots;
     std::set<std::string> seen;
     for (int hunt = 0; hunt < 8; ++hunt) {
