@@ -1186,6 +1186,23 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.camera_shake_row.connect("notify::active", lambda *_: shake.set_active(self.camera_shake_row.get_active()))
         shake.connect("notify::active", lambda *_: self.camera_shake_row.set_active(shake.get_active()))
         group.add(shake)
+        for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
+                              ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
+            row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())
+            row.set_active(source.get_active())
+            source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
+            row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
+            group.add(row)
+        group = Adw.PreferencesGroup(title="Input")
+        accessibility.add(group)
+        mirror_scale("Mouse Sensitivity", self.sens_scale, 0.10, 2.00, 0.05)
+        mirror_scale("Controller Stick Deadzone", self.dz_scale, 0.05, 0.40, 0.01)
+        mirror_combo("In-Game Button Prompts", self.controller_prompts_row, [label for _, label in PROMPT_STYLES])
+        vibration = Adw.SwitchRow(title="Controller Vibration (Rumble)")
+        vibration.set_active(self.rumble_row.get_active())
+        self.rumble_row.connect("notify::active", lambda *_: vibration.set_active(self.rumble_row.get_active()))
+        vibration.connect("notify::active", lambda *_: self.rumble_row.set_active(vibration.get_active()))
+        group.add(vibration)
         combat = Adw.PreferencesGroup(title="Gameplay", description="Shared with Gameplay. Multiplayer rules are set by the host.")
         accessibility.add(combat)
         damage = self.percent_rows["damage_taken"]

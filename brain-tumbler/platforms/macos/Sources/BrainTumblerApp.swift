@@ -2793,6 +2793,24 @@ struct ContentView: View {
                 Text("Inverted").tag(true)
             }
             Toggle("Disable Camera Shake", isOn: $gameplay.disable_camera_shake)
+            Toggle("Auto-Center Camera Behind Raz", isOn: $controls.auto_center_camera)
+            Toggle("Auto-Level Camera Pitch While Moving", isOn: $controls.auto_level_camera_pitch)
+        }
+        Section("Input") {
+            Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
+                Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
+            }
+            Slider(value: $controls.joystick_deadzone, in: 0.05...0.40, step: 0.01) {
+                Text(String(format: "Controller Deadzone (%.2f)", controls.joystick_deadzone))
+            }
+            Toggle("Controller Vibration (Rumble)", isOn: $controls.enable_rumble)
+            Picker("In-Game Button Prompts", selection: $controls.controller_prompts) {
+                Text("Auto (Match Your Controller)").tag("auto")
+                Text("Original (Game Default)").tag("original")
+                Text("Xbox (A / B / X / Y)").tag("xbox")
+                Text("PlayStation (Cross / Circle / Square / Triangle)").tag("playstation")
+                Text("Nintendo Switch (B / A / Y / X)").tag("switch")
+            }
         }
         Section("Gameplay") {
             percentPicker("Enemy Health", "Shared with Gameplay.", "enemy_health", $gameplay.enemy_health)

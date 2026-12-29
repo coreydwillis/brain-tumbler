@@ -558,6 +558,27 @@ namespace BrainTumbler
             ToggleSwitch shake;
             y = AddToggleRow(page, y, "Disable Camera Shake", "Shared with Gameplay", out shake);
             MirrorToggle(tgDisableCameraShake, shake);
+            ToggleSwitch center, level, vibration;
+            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
+            MirrorToggle(tgAutoCenter, center);
+            y = AddToggleRow(page, y, "Auto-Level Camera Pitch While Moving", "Shared with Controls", out level);
+            MirrorToggle(tgAutoLevel, level);
+            y = AddHeading(page, "Input", y);
+            FluentSlider sensitivity, deadzone;
+            InkLabel sensitivityLabel, deadzoneLabel;
+            y = AddSliderRow(page, y, "Mouse Sensitivity", "Shared with Controls", 10, 200, 50, out sensitivity, out sensitivityLabel);
+            MirrorSlider(slMouseSens, sensitivity);
+            sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            sensitivity.ValueChanged += (o, e) => sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            y = AddSliderRow(page, y, "Controller Stick Deadzone", "Shared with Controls", 5, 40, 15, out deadzone, out deadzoneLabel);
+            MirrorSlider(slDeadzone, deadzone);
+            deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            deadzone.ValueChanged += (o, e) => deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Shared with Controls", out vibration);
+            MirrorToggle(tgRumble, vibration);
+            FluentCombo prompts;
+            y = AddComboRow(page, y, "In-Game Button Prompts", "Shared with Controls", new[] { "Auto (Match Your Controller)", "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" }, out prompts);
+            MirrorCombo(cbControllerPrompts, prompts);
             y = AddHeading(page, "Gameplay", y);
             ToggleSwitch invincible;
             y = AddToggleRow(page, y, "Invincibility", "Uses Damage Taken: None in Gameplay", out invincible);
@@ -604,10 +625,11 @@ namespace BrainTumbler
                 checkCombo(cbCamHoriz, horizontal);
                 checkCombo(cbCamVert, vertical);
                 checkCombo(cbFpVert, firstPerson);
+                checkCombo(cbControllerPrompts, prompts);
                 checkCombo(cbEnemyHealth, health);
                 checkCombo(cbEnemySpeed, speed);
                 checkCombo(cbDamageTaken, damage);
-                foreach (var pair in new[] { Tuple.Create(tgDisableCameraShake, shake), Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives), Tuple.Create(tgNoMotionBlur, blur) })
+                foreach (var pair in new[] { Tuple.Create(tgDisableCameraShake, shake), Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives), Tuple.Create(tgNoMotionBlur, blur), Tuple.Create(tgAutoCenter, center), Tuple.Create(tgAutoLevel, level), Tuple.Create(tgRumble, vibration) })
                 {
                     bool original = pair.Item1.Checked;
                     try
@@ -628,6 +650,18 @@ namespace BrainTumbler
                     if (slGamma.Value != gamma) throw new InvalidOperationException("Accessibility brightness did not update Display");
                 }
                 finally { slGamma.Value = gamma; }
+                foreach (var pair in new[] { Tuple.Create(slMouseSens, sensitivity), Tuple.Create(slDeadzone, deadzone) })
+                {
+                    int original = pair.Item1.Value;
+                    try
+                    {
+                        pair.Item1.Value = original == pair.Item1.Minimum ? pair.Item1.Maximum : pair.Item1.Minimum;
+                        if (pair.Item2.Value != pair.Item1.Value) throw new InvalidOperationException("Input slider did not update Accessibility");
+                        pair.Item2.Value = original;
+                        if (pair.Item1.Value != original) throw new InvalidOperationException("Accessibility slider did not update Controls");
+                    }
+                    finally { pair.Item1.Value = original; }
+                }
                 int originalHealth = cbEnemyHealth.SelectedIndex;
                 int originalDamage = cbDamageTaken.SelectedIndex;
                 try
