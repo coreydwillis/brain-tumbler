@@ -256,7 +256,13 @@ inline void reset_rules(CoopConfig& cfg, const std::string& mode_id) {
         else if (r.text) cfg.*r.text = normal.*r.text;
     }
     cfg.mode_settings.clear();
-    set_peaceful(cfg, GameModeManager::mode_from_name(mode_id) == GameMode::FreeRoam);
+    cfg.attack_passive_animals_set = cfg.peaceful_aggressive_animals_set = false;
+    const GameMode mode = GameModeManager::mode_from_name(mode_id).value_or(GameMode::Custom);
+    set_peaceful(cfg, mode == GameMode::FreeRoam);
+    if (mode != GameMode::Coop) {
+        cfg.attack_passive_animals = false;
+        cfg.peaceful_aggressive_animals = true;
+    }
 }
 
 struct RuleRange {
@@ -514,6 +520,8 @@ inline std::string write_hosting_options() {
     reset_rules(normal, "coop");
     CoopConfig hangout;
     reset_rules(hangout, "freeroam");
+    CoopConfig party;
+    reset_rules(party, "hide_and_seek");
     const auto title = [](std::string group) { // "SPEED AND SIZE" as "Speed and Size"
         for (std::size_t i = 1; i < group.size(); ++i) {
             if (group[i - 1] != ' ' || group.compare(i, 4, "AND ") == 0) group[i] = static_cast<char>(group[i] + (group[i] >= 'A' && group[i] <= 'Z' ? 32 : 0));
@@ -525,6 +533,7 @@ inline std::string write_hosting_options() {
         out += "{\"key\": " + json_text(r.key) + ", \"label\": " + json_text(r.label) + ", \"group\": " + json_text(title(rule_group(r))) +
                ", \"help\": " + json_text(rule_help(r)) + ", \"type\": \"" +
                (is_switch(r) ? "switch" : r.text ? "text" : "number") + "\", \"normal\": " + rule_json(r, normal);
+        if (rule_json(r, party) != rule_json(r, normal)) out += ", \"normal_in_non_coop\": " + rule_json(r, party);
         if (rule_json(r, hangout) != rule_json(r, normal)) out += ", \"normal_in_freeroam\": " + rule_json(r, hangout);
         if (!is_switch(r) && !r.text) {
             const RuleRange range = rule_range(r);
