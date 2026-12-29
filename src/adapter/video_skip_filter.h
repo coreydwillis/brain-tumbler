@@ -38,6 +38,7 @@ inline bool is_opening_logo_bik(const char* path) {
     }
     return lower == "dflogo.bik" ||
            lower == "majesco.bik" ||
+           lower == "majescologo.bik" ||
            lower == "thq.bik" ||
            lower == "budcat.bik" ||
            lower == "bink.bik" ||

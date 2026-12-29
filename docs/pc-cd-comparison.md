@@ -1,6 +1,6 @@
 # Original 2005 PC CD vs. Modern GOG Comparison
 
-Verified comparison between an unpatched 2005 5-disc retail PC CD installation of *Psychonauts* and the modern GOG Windows release. Only metadata, hashes, structural layouts, and script identifier/constant diffs are recorded here—no game files, scripts, or copyrighted assets belong in this repository.
+Verified comparison between an unpatched 2005 5-disc retail PC CD installation of *Psychonauts* and the modern GOG Windows release. Only metadata, hashes, structural layouts, and script identifier/constant diffs are recorded here-no game files, scripts, or copyrighted assets belong in this repository.
 
 Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233) (original 2005 PC disc support), [#231](https://github.com/coreydwillis/brain-tumbler/issues/231) (Original Meat Circus difficulty).
 
@@ -44,7 +44,7 @@ Applying 1.04 straight over the unpatched CD install updates **38 files** total:
 - **`WorkResource/Scripts/packfile/common.lpf`** → `397,971` B (`8aa89d363563400bae3104162bd9b47d86eb04623a47c974b2d207a2029c2b5c`)
 - **`WorkResource/Textures/Icons/UI_Icons/IconPrefsPC.ini`** → `9,065` B (`6596a7469a6af0671a328054b765775ba76cb07ea5820b5a0ca8fe2c33d70596`)
 - **`ReadMe.txt`** → `15,742` B (`3fad74917775ddb6afd1175b8695aec0116e74574214b7333049e8870435e714`)
-- **Zero `.ppf` level packs changed** — all 50 `.ppf` files keep their exact unpatched CD hashes, confirming every `.ppf` diff (including Meat Circus) occurred after 1.04.
+- **Zero `.ppf` level packs changed**: all 50 `.ppf` files keep their exact unpatched CD hashes, confirming every `.ppf` diff (including Meat Circus) occurred after 1.04.
 
 ### Audio DLLs Changed
 | File | CD Size | CD SHA-256 | Modern Size | Modern SHA-256 |
@@ -80,7 +80,7 @@ Because game assets (including `MajescoLogo.bik`) are stored inside the multi-vo
 | `lo_breakingnews.bik` | `1,108,412` B, `640x480`, `29.970` fps, `90` frames, 1 audio | `1,064,080` B, `640x480`, `30.000` fps, `90` frames, 1 audio |
 
 ### Aspect Ratio: No Cropping (Stretching Only)
-In the decompilation (`psychonauts-decomp/src/firstpass/Video.cpp`, `GameApp::playVideoBink`), the engine draws every `.bik` texture via `BlitTexture` with UV coordinates `(0.0, 0.0) → (1.0, 1.0)` across the full viewport. Modern versions do **not** crop 4:3 videos to 16:9—they **stretch** them horizontally.
+In the decompilation (`psychonauts-decomp/src/firstpass/Video.cpp`, `GameApp::playVideoBink`), the engine draws every `.bik` texture via `BlitTexture` with UV coordinates `(0.0, 0.0) → (1.0, 1.0)` across the full viewport. Modern versions do **not** crop 4:3 videos to 16:9-they **stretch** them horizontally.
 
 A **4:3 Video** option in Brain Tumbler would pillarbox the video quad (centered 4:3 rectangle with black bars left and right) to restore the original aspect ratio with zero distortion.
 
@@ -97,14 +97,31 @@ Comparing compiled Lua 4.0 chunk constants (both strings and 32-bit float number
 | Class | Pack(s) | 2005 PC CD Only | Modern GOG Only | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `global.enemies.Knife` | `MCTC.ppf`, `MCBB.ppf` | `4000.0` | `2500.0`; `damageModifiers`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT` | Matches PS2/Xbox; already handled by `Original Meat Circus` in `shared/tweaks/tweaks.lua` |
-| `global.props.DamageTriggerVolume` | `MCBB.ppf` | — | `FieryEmbrace`, `Name`, `ff`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT`, `sendMessageEx`, `strfind` | Matches PS2/Xbox; already handled by `Original Meat Circus` |
-| `global.props.DeathPlane` | `MCTC.ppf`, `MCBB.ppf` | — | `GetCurrentLevelName`, `MCTC` | **New confirmed hook:** explains the post-2011 change that stopped falling in `MCTC` from counting as a death. Not yet restored by `Original Meat Circus` pending inspection of the exact `MCTC` branch inside `DeathPlane`. |
-| `mc.MCBB` | `MCBB.ppf` | — | `ACH_COMP_MC`, `UnlockAchievement`, `TriggerSphere_New`, `rUDRLCamSphere1`, `rUDRLCamSphere2`, `setUDRLCam`, `setSecondaryTarget`, `kSECONDARYFLAG_AUTO_ROTATE`, `onExitedTriggerVolume`, `tUDRLPlatformPos`, `CA.Props.FloatingPlatform`, `Levels/MC_MeatCircus/Props/meatplatform.plb`, plus coords/constants (`91.7`, `185.1`, `325.1`, `520.2`, `603.5`, `1138.5`, `1200.0`, `1247.7`, `1557.2`, `1737.2`, `3038.3999`, `31807.5`, `32025.1992`, `32222.0`, `32225.1992`, `32771.8984`, `33225.6992`) | Burning-climb secondary camera is already suppressed by `Original Meat Circus`; `tUDRLPlatformPos` remains unused |
-| `mc.props.RisingWater` | `MCBB.ppf` | — | `35048.6055`; `iGrabbedX`, `iGrabbedY`, `iGrabbedZ` | Height cap already bypassed by `Original Meat Circus` |
+| `global.props.DamageTriggerVolume` | `MCBB.ppf` |: | `FieryEmbrace`, `Name`, `ff`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT`, `sendMessageEx`, `strfind` | Matches PS2/Xbox; already handled by `Original Meat Circus` |
+| `global.props.DeathPlane` | `MCTC.ppf`, `MCBB.ppf` |: | `GetCurrentLevelName`, `MCTC` | **New confirmed hook:** explains the post-2011 change that stopped falling in `MCTC` from counting as a death. Not yet restored by `Original Meat Circus` pending inspection of the exact `MCTC` branch inside `DeathPlane`. |
+| `mc.MCBB` | `MCBB.ppf` |: | `ACH_COMP_MC`, `UnlockAchievement`, `TriggerSphere_New`, `rUDRLCamSphere1`, `rUDRLCamSphere2`, `setUDRLCam`, `setSecondaryTarget`, `kSECONDARYFLAG_AUTO_ROTATE`, `onExitedTriggerVolume`, `tUDRLPlatformPos`, `CA.Props.FloatingPlatform`, `Levels/MC_MeatCircus/Props/meatplatform.plb`, plus coords/constants (`91.7`, `185.1`, `325.1`, `520.2`, `603.5`, `1138.5`, `1200.0`, `1247.7`, `1557.2`, `1737.2`, `3038.3999`, `31807.5`, `32025.1992`, `32222.0`, `32225.1992`, `32771.8984`, `33225.6992`) | Burning-climb secondary camera is already suppressed by `Original Meat Circus`; `tUDRLPlatformPos` remains unused |
+| `mc.props.RisingWater` | `MCBB.ppf` |: | `35048.6055`; `iGrabbedX`, `iGrabbedY`, `iGrabbedZ` | Height cap already bypassed by `Original Meat Circus` |
 
 `mc.characters.KidCoach` and `mc.characters.EvilDad` remain verified from PS2 and the Feb 2005 Xbox build (already implemented in `shared/tweaks/tweaks.lua`).
 
-## 6. Decompilation & Launcher Notes
+## 6. Optional Original-vs-Modern Feature Matrix
+
+| Difference | 2005 PC CD | Modern Steam/GOG | Status in Brain Tumbler |
+| :--- | :--- | :--- | :--- |
+| Little Oly starting health (`KidCoach`) | `20` | `60` | **Done** (`Original Meat Circus` in `shared/tweaks/tweaks.lua`) |
+| Thrown knife speed (`global.enemies.Knife`) | `4000.0` | `2500.0` | **Done** (`Original Meat Circus`) |
+| Knife knockback & power interrupt | Enabled | Disabled | **Done** (`Original Meat Circus`) |
+| `FieryEmbrace` knockback & power interrupt | Enabled | Disabled | **Done** (`Original Meat Circus`) |
+| Evil Dad phase-2 second attack | Present | Empty | **Done** (`Original Meat Circus`) |
+| Rising water height cap (`RisingWater`) | Uncapped | Capped at `35048.6055` | **Done** (`Original Meat Circus`) |
+| Burning-climb secondary camera (`mc.MCBB`) | Disabled | Enabled | **Done** (`Original Meat Circus`) |
+| Falling in `MCTC` (`global.props.DeathPlane`) | Counts as death | Special `MCTC` branch | **Confirmed hook; pending branch inspection** (needs `MCTC` branch read before hooking safely) |
+| CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Done** (`detect_windows_exe_variant`, `detect_install_edition`, `is_official_patch_104` in `core.py`) |
+| Opening Majesco logo (`MajescoLogo.bik`) | Present | Removed | **Recognized** in `video_skip_filter.h`; optional user-supplied playback extra planned |
+| Prerendered video aspect ratio | 4:3 (`640x480`) | Stretched to viewport (no crop) | **Documented**; optional 4:3 pillarbox toggle planned |
+| Official patch 1.04 workflow | Unpatched → 1.04 | N/A | **Hash check done** (`OFFICIAL_PATCH_104_SHA256`); launcher UI + backup flow planned |
+
+## 7. Decompilation & Launcher Notes
 
 - **Future CD decompilation:** The unpatched CD executable is a separate binary (2005-04-04 build, wrapped in SecuROM). It is not compatible with the exact Steam/GOG static recompilation target hash. Any future decomp/analysis work would target the unpacked/1.04 executable separately and keep CD hashes out of Steam/GOG checks.
 - **Launcher CD install support (#233):**
