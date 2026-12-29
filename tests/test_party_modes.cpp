@@ -944,15 +944,20 @@ void test_royale_zone_surface() {
     REQUIRE(draw(0).empty() && draw(1).empty());
     gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
     lobby.run();
+    const auto has_zone_blip = [&](std::size_t i) {
+        const auto panel = build_mode_hud_panel(lobby.net[i], gm);
+        for (const auto& blip : panel.radar_blips) if (blip.label == "ZONE") return true;
+        return false;
+    };
     for (std::size_t i = 0; i < 2; ++i) {
-        REQUIRE(draw(i).empty() && !fx[i].br_zone_active);
+        REQUIRE(draw(i).empty() && !fx[i].br_zone_active && !has_zone_blip(i));
     }
     gm.tick(host, 30.5f, &lobby.game[0]);
     lobby.run();
     for (std::size_t i = 0; i < 2; ++i) {
         auto calls = draw(i);
         REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
-        REQUIRE(fx[i].br_zone_active && draw(i).empty());
+        REQUIRE(fx[i].br_zone_active && draw(i).empty() && has_zone_blip(i));
     }
     gm.tick(host, 20.0f, &lobby.game[0]);
     gm.tick(host, 5.0f, &lobby.game[0]);

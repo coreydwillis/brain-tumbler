@@ -609,8 +609,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             objective_footer = obuf;
             panel.radar_blips.push_back(std::move(blip));
         }
-    } else if (mode == GameMode::BattleRoyale &&
-               (rs == RoundState::Hiding || rs == RoundState::Active) && in_arena_lvl) {
+    } else if (mode == GameMode::BattleRoyale && rs == RoundState::Active && in_arena_lvl) {
         Vec3 zone_pos{
             static_cast<float>(read_sync_double(gst, "brZoneX")),
             static_cast<float>(read_sync_double(gst, "brZoneY")),
