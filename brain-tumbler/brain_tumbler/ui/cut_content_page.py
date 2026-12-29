@@ -49,15 +49,32 @@ class CutContentPage(Adw.PreferencesPage):
         self.disc_bar = Gtk.ProgressBar(valign=Gtk.Align.CENTER, width_request=140, visible=False)
         self._disc_done: float | None = None
         self.disc_row, self.choose_button = self._button_row("PS2 Disc Image", DISC_HELP, "Choose…", self._choose, self.disc_bar)
-        self.level_row = make_combo_row("Level", [], "")
+        self.level_row = make_combo_row("Installed Level", [], "")
         self.level_row.connect("notify::selected", lambda *_: self._show_about())
         self.play_row, self.play_button = self._button_row(
             "Play Level", "Starts single player in this level, with your gameplay options.", "Play Level", self._play_picked)
         self.play_button.add_css_class("suggested-action")
         self.remove_row, self.remove_button = self._button_row(
-            "Remove Levels", "Takes the converted levels out of the game folder.", "Remove", self._remove)
+            "Remove Levels", "Removes owned PS2 and Xbox levels from the game folder.", "Remove", self._remove)
         for row in (self.disc_row, self.level_row, self.play_row, self.remove_row):
             group.add(row)
+        self.add(group)
+        group = Adw.PreferencesGroup(
+            title="Xbox Prototypes",
+            description="Experimental level visits without saving or story progression. December scenes still need conversion.",
+        )
+        self.prototype_choose, self.prototype_choose_button = self._button_row(
+            "Prototype Folder", "Choose the folder containing the disc image.", "Choose…", self._choose_prototype)
+        self.prototype_row = make_combo_row("Prototype Level", [], "")
+        self.prototype_row.connect("notify::selected", lambda *_: self._prototype_about())
+        self.prototype_add, self.prototype_add_button = self._button_row(
+            "Prepare Level", "Adds the selected experimental level to the game folder.", "Prepare", self._add_prototype)
+        self._prototypes: list[cut_content.CutLevel] = []
+        self._prototype_folder: Path | None = None
+        for row in (self.prototype_choose, self.prototype_row, self.prototype_add):
+            group.add(row)
+        self.prototype_row.set_visible(False)
+        self.prototype_add.set_visible(False)
         self.add(group)
         self._show([])
 
@@ -114,6 +131,44 @@ class CutContentPage(Adw.PreferencesPage):
 
         Gtk.FileDialog(title="Choose Your PS2 Disc Image", filters=filters).open(self.get_root(), None, opened)
 
+    def _choose_prototype(self) -> None:
+        def opened(dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
+            try:
+                folder = dialog.select_folder_finish(result).get_path()
+            except GLib.Error:
+                return
+            if not folder:
+                return
+
+            def show(found: list[cut_content.CutLevel]) -> bool:
+                self._prototype_folder = Path(folder)
+                self._prototypes = found
+                self.prototype_row.set_model(Gtk.StringList.new([level.title for level in found]))
+                self.prototype_row.set_visible(bool(found))
+                self.prototype_add.set_visible(bool(found))
+                self._prototype_about()
+                return False
+
+            self._work(lambda: GLib.idle_add(show, cut_content.scan_prototype(folder)))
+
+        Gtk.FileDialog(title="Choose Xbox Prototype Folder").select_folder(self.get_root(), None, opened)
+
+    def _prototype_about(self) -> None:
+        index = self.prototype_row.get_selected()
+        self.prototype_row.set_subtitle(self._prototypes[index].about if index < len(self._prototypes) else "")
+
+    def _add_prototype(self) -> None:
+        index = self.prototype_row.get_selected()
+        if self._prototype_folder is None or index >= len(self._prototypes):
+            return
+        level = self._prototypes[index]
+        if level.about == "Scene conversion required":
+            self._notify("This scene needs a version conversion before the PC game can load it.")
+            return
+        folder, game = self._prototype_folder, self._game_dir()
+        self._work(lambda: cut_content.add_prototype(folder, game, level.name),
+                   done="The experimental level was added to the level list.")
+
     def convert(self, image: Path) -> None:
         def show(text: str, done: float | None) -> bool:
             self.disc_row.set_subtitle(GLib.markup_escape_text(text))
@@ -149,13 +204,15 @@ class CutContentPage(Adw.PreferencesPage):
             return False
         self.changing_files = not quiet
         self._busy = True
-        for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button):
+        for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button,
+                       self.prototype_choose_button, self.prototype_add_button):
             button.set_sensitive(False)
 
         def finish(levels: list[Any], error: str) -> bool:
             self.changing_files = False
             self._busy = False
-            for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button):
+            for button in (self.museum_button, self.choose_button, self.play_button, self.remove_button,
+                           self.prototype_choose_button, self.prototype_add_button):
                 button.set_sensitive(True)
             self.disc_row.set_subtitle(DISC_HELP)
             self.disc_bar.set_visible(False)

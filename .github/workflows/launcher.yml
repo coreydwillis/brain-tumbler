@@ -69,7 +69,7 @@ jobs:
             if (-not (Test-Path (Join-Path "$env:GITHUB_WORKSPACE\platforms\windows\out\obj\stage" $req))) { throw "Missing file: $req" }
           }
       - name: Test the built converter for leftover levels
-        run: python -m unittest -v tests.test_cut_levels
+        run: python -m unittest -v tests.test_cut_levels tests.test_prototype_content
         env:
           CUT_LEVELS: platforms/windows/out/obj/stage/native/cut-levels.exe
       - name: Check the controller proxy
@@ -208,7 +208,7 @@ jobs:
       - name: Build native SwiftUI frontend
         run: ./platforms/macos/build.sh
       - name: Test the built converter for leftover levels
-        run: CUT_LEVELS="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/cut-levels" python3 -m unittest -v tests.test_cut_levels
+        run: CUT_LEVELS="platforms/macos/out/Brain Tumbler.app/Contents/Helpers/cut-levels" python3 -m unittest -v tests.test_cut_levels tests.test_prototype_content
       - name: Check that the game's functions can be found by name
         run: |
           clang -Wall -Wextra -o "$RUNNER_TEMP/test_symbols" tests/native/test_symbols.c
