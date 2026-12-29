@@ -1874,7 +1874,8 @@ private:
                 } else {
                     std::string list = "[multiplayer] Lua Mods:";
                     for (const auto& m : mods->loaded_mods()) {
-                        list += " " + m.id + (m.version.empty() ? "" : "@" + m.version) + (m.loaded ? "" : "[ERR]");
+                        list += " " + m.name + " (" + m.id + (m.version.empty() ? "" : "@" + m.version) + ")" +
+                                (m.loaded ? "" : "[ERR]");
                     }
                     adapter.show_hud_message(list);
                     if (!mods->registered_commands().empty()) {
