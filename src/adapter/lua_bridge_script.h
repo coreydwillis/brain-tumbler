@@ -2601,6 +2601,13 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
     const bool in_menu_lvl = (local_lvl.empty() || local_lvl == "STMU" || local_lvl == "MENU" ||
                               local_lvl == "INIT" || local_lvl == "ST00");
+    const auto cancel_loadout = [&adapter]() {
+        adapter.execute_game_lua("if __psycoop_cancel_power_loadout then __psycoop_cancel_power_loadout() end");
+    };
+    if (in_menu_lvl && !fx.last_loadout_sig.empty()) {
+        fx.last_loadout_sig.clear();
+        cancel_loadout();
+    }
     if (!in_menu_lvl) {
         const bool is_special_role = (mode == GameMode::PsychicCrown)
             ? (crown_holder == static_cast<std::int64_t>(me_idx))
@@ -2611,7 +2618,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                         (can_unlock_powers ? "1" : "0") + "|" + local_lvl;
         if (loadout_sig != fx.last_loadout_sig) {
             fx.last_loadout_sig = loadout_sig;
-            if (can_unlock_powers) {
+            if (!can_unlock_powers) {
+                cancel_loadout(); // Story Co-op keeps earned powers and the player's bindings.
+            } else {
                 const auto kit = GameModeManager::recommended_loadout(mode, is_special_role);
                 adapter.set_power_loadout(static_cast<int>(kit.primary),
                                           static_cast<int>(kit.slot2),
@@ -8893,6 +8902,10 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
         else
             __psycoop_loadout_next = now + 0.5
         end
+    end
+
+    function __psycoop_cancel_power_loadout()
+        __psycoop_pending_loadout = nil
     end
 
     function __psycoop_set_power_loadout(p1, p2, p3, forceUnlock)

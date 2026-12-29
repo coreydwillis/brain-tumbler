@@ -1231,6 +1231,12 @@ void test_loadout_restoration() {
         buttons[2] = 7
         __psycoop_tick_power_loadout()
         assert(buttons[2] == 7) -- later manual changes are preserved
+        __psycoop_set_power_loadout(0, 6, 2, 1)
+        __psycoop_cancel_power_loadout() -- changing to gated Story Co-op
+        buttons[2] = 7
+        clock = 5
+        __psycoop_tick_power_loadout()
+        assert(buttons[2] == 7)
     )lua";
     const bool ok = luaL_dostring(L, check) == LUA_OK;
     if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
