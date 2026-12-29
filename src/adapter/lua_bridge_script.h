@@ -2601,6 +2601,13 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
     const bool in_menu_lvl = (local_lvl.empty() || local_lvl == "STMU" || local_lvl == "MENU" ||
                               local_lvl == "INIT" || local_lvl == "ST00");
+    const auto cancel_loadout = [&adapter]() {
+        adapter.execute_game_lua("if __psycoop_cancel_power_loadout then __psycoop_cancel_power_loadout() end");
+    };
+    if (in_menu_lvl && !fx.last_loadout_sig.empty()) {
+        fx.last_loadout_sig.clear();
+        cancel_loadout();
+    }
     if (!in_menu_lvl) {
         const bool is_special_role = (mode == GameMode::PsychicCrown)
             ? (crown_holder == static_cast<std::int64_t>(me_idx))
@@ -2611,7 +2618,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                         (can_unlock_powers ? "1" : "0") + "|" + local_lvl;
         if (loadout_sig != fx.last_loadout_sig) {
             fx.last_loadout_sig = loadout_sig;
-            if (can_unlock_powers) {
+            if (!can_unlock_powers) {
+                cancel_loadout(); // Story Co-op keeps earned powers and the player's bindings.
+            } else {
                 const auto kit = GameModeManager::recommended_loadout(mode, is_special_role);
                 adapter.set_power_loadout(static_cast<int>(kit.primary),
                                           static_cast<int>(kit.slot2),
@@ -8852,35 +8861,58 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
     if __psycoop_sky_drop == nil then __psycoop_sky_drop = 0 end
     if __psycoop_sky_drop_ticks == nil then __psycoop_sky_drop_ticks = 0 end
 
+    -- The game can restore its saved mappings after the level has started. Check
+    -- briefly after applying a kit, then leave the player's own changes alone.
     function __psycoop_tick_power_loadout()
         local lo = __psycoop_pending_loadout
         if not lo or not MapPowerToButton or not Global or not Global.player then return end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
-        if (__psycoop_level_age or 0) < 15 then return end
+        if (__psycoop_level_age or 0) < 18 then return end
+        -- The bridge may run several times per frame. Use the game clock so
+        -- repeated calls cannot shorten the verification window.
+        local now = GetGameTimeSecs and GetGameTimeSecs()
+        if now then
+            if __psycoop_loadout_last_time and now < __psycoop_loadout_last_time then
+                __psycoop_loadout_deadline = nil
+                __psycoop_loadout_next = nil
+            end
+            __psycoop_loadout_last_time = now
+            if __psycoop_loadout_next and now < __psycoop_loadout_next then return end
+            if not __psycoop_loadout_deadline then __psycoop_loadout_deadline = now + 4 end
+        end
         local slots = { kQUICKPICK_TRIGR or 2, kQUICKPICK_WHITE or 1, kQUICKPICK_BLACK or 0 }
-        local pwrs = { lo[1], lo[2], lo[3] }
         local forceUnlock = lo[4] or 0
         local i = 1
         while i <= 3 do
-            local p = pwrs[i]
+            local p = lo[i]
             if type(p) == "number" and p >= 0 and p <= 7 then
-                if forceUnlock == 1 and EnablePower then
-                    if not IsPowerEnabled or IsPowerEnabled(p) ~= 1 then
-                        EnablePower(p, 0)
-                    end
+                if forceUnlock == 1 and EnablePower and (not IsPowerEnabled or IsPowerEnabled(p) ~= 1) then
+                    EnablePower(p, 0)
                 end
-                if forceUnlock == 1 or (not IsPowerEnabled) or IsPowerEnabled(p) == 1 then
+                if (forceUnlock == 1 or not IsPowerEnabled or IsPowerEnabled(p) == 1) and
+                   (not GetMappedPower or GetMappedPower(slots[i]) ~= p) then
                     MapPowerToButton(p, slots[i])
                 end
             end
             i = i + 1
         end
+        if not now or now >= __psycoop_loadout_deadline or not GetMappedPower then
+            __psycoop_pending_loadout = nil
+        else
+            __psycoop_loadout_next = now + 0.5
+        end
+    end
+
+    function __psycoop_cancel_power_loadout()
         __psycoop_pending_loadout = nil
     end
 
     function __psycoop_set_power_loadout(p1, p2, p3, forceUnlock)
         __psycoop_pending_loadout = { p1, p2, p3, forceUnlock or 0 }
+        __psycoop_loadout_deadline = nil
+        __psycoop_loadout_next = nil
+        __psycoop_loadout_last_time = nil
         __psycoop_tick_power_loadout()
     end
 

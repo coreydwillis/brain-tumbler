@@ -19,6 +19,7 @@ extern "C" {
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -1187,7 +1188,64 @@ void test_frame_poll_and_puppet_cache() {
     lua_close(L);
 }
 
+// A level can restore the old slots after the recommended kit was first applied.
+void test_loadout_restoration() {
+    const char* start = std::strstr(kSharedLuaHelperChunk4a, "    function __psycoop_tick_power_loadout()");
+    PSY_CHECK(start != nullptr);
+    const char* end = std::strstr(start, "    -- Battle Royale Slow Sky-Drop");
+    PSY_CHECK(end != nullptr);
+    lua_State* L = luaL_newstate();
+    PSY_CHECK(L != nullptr);
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_settop(L, 0);
+    const char* setup = R"lua(
+        Global = {player = {}}
+        __psycoop_level = "CAMA"
+        __psycoop_level_age = 0
+        kQUICKPICK_TRIGR, kQUICKPICK_WHITE, kQUICKPICK_BLACK = 2, 1, 0
+        buttons = {[0] = 7, [1] = 6, [2] = 7}
+        function GetMappedPower(slot) return buttons[slot] end
+        function MapPowerToButton(power, slot) buttons[slot] = power end
+        function IsPowerEnabled(power) return 1 end
+        clock = 0
+        function GetGameTimeSecs() return clock end
+    )lua";
+    PSY_CHECK(luaL_dostring(L, setup) == LUA_OK);
+    PSY_CHECK(luaL_dostring(L, std::string(start, end).c_str()) == LUA_OK);
+    const char* check = R"lua(
+        __psycoop_set_power_loadout(0, 6, 2, 1)
+        assert(buttons[2] == 7)
+        __psycoop_level_age = 18
+        __psycoop_tick_power_loadout()
+        assert(buttons[2] == 0 and buttons[1] == 6 and buttons[0] == 2)
+        -- Simulate the game's late restore of the previous mode's primary.
+        buttons[2] = 7
+        for i = 1, 200 do __psycoop_tick_power_loadout() end
+        assert(__psycoop_pending_loadout ~= nil and buttons[2] == 7)
+        clock = 0.5
+        __psycoop_tick_power_loadout()
+        assert(buttons[2] == 0)
+        clock = 4
+        __psycoop_tick_power_loadout()
+        assert(__psycoop_pending_loadout == nil)
+        buttons[2] = 7
+        __psycoop_tick_power_loadout()
+        assert(buttons[2] == 7) -- later manual changes are preserved
+        __psycoop_set_power_loadout(0, 6, 2, 1)
+        __psycoop_cancel_power_loadout() -- changing to gated Story Co-op
+        buttons[2] = 7
+        clock = 5
+        __psycoop_tick_power_loadout()
+        assert(buttons[2] == 7)
+    )lua";
+    const bool ok = luaL_dostring(L, check) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 int main() {
+    test_loadout_restoration();
     test_control_lock();
     test_lava_sheet();
     test_king_ring();
