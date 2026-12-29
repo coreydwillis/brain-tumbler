@@ -353,10 +353,10 @@ if water.PsyCoopTweakWaterHooked then return end
 local moving = water.stateMoving
 local drop = water.listenerWaterCurseDropAtBeach
 PsyCoopTweakSwap(water, "stateMoving", function(self)
-%moving(self)
 local x, y, z = self:getPosition()
+%moving(self)
 local nextY = y + (self.increment or 0)
-if nextY < 35048.605 then self:setPosition(x, nextY, z) end
+if nextY >= 35048.60546875 then self:setPosition(x, nextY, z) end
 end)
 PsyCoopTweakSwap(water, "listenerWaterCurseDropAtBeach", function(self)
 local grabbedY = self.iGrabbedY

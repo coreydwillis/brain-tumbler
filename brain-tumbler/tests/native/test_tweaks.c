@@ -224,17 +224,19 @@ static const char WATER_BEFORE[] =
     "water = add('mc.props.RisingWater', {y = 100, increment = 5, iGrabbedY = 100})\n"
     "water.getPosition = function(self) return 1, self.y, 2 end\n"
     "water.setPosition = function(self, x, y, z) self.y = y end\n"
-    "water.stateMoving = function(self) if self.y + self.increment >= 35048.605 then self.y = self.y + self.increment end end\n"
+    "water.stateMoving = function(self) if self.y + self.increment < 35048.605 then self.y = self.y + self.increment end end\n"
     "water.listenerWaterCurseDropAtBeach = function(self) self.y = min(500, self.iGrabbedY) end\n"
     "Global.levelScript.setUDRLCam = function(self, on) cameraMode = on end\n";
 
 static const char WATER_CHECK[] =
     "water:stateMoving() expect(water.y == 105, 'water rises below the new cap')\n"
     "water.y = 35050 water:stateMoving() expect(water.y == 35055, 'water continues above the new cap')\n"
+    "water.y = 35045 water:stateMoving() expect(water.y == 35050, 'water crosses the new cap once')\n"
     "water:listenerWaterCurseDropAtBeach() expect(water.y == 500 and water.iGrabbedY == 100, 'beach drop does not cap water')\n"
     "Global.levelScript:setUDRLCam(1) expect(cameraMode == 0, 'burning climb stays on the player')\n"
     "PsyLauncherTweaks = '' PsyLauncherRun()\n"
-    "water.y = 100 water:stateMoving() expect(water.y == 100, 'normal water is restored')\n"
+    "water.y = 100 water:stateMoving() expect(water.y == 105, 'normal water is restored')\n"
+    "water.y = 35050 water:stateMoving() expect(water.y == 35050, 'normal cap is restored')\n"
     "water:listenerWaterCurseDropAtBeach() expect(water.y == 100, 'normal beach cap is restored')\n"
     "Global.levelScript:setUDRLCam(1) expect(cameraMode == 1, 'normal camera is restored')\n";
 
