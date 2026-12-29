@@ -4176,7 +4176,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_play_handle(cue, snd, isPriority, puppetId)
         if not snd or snd == 0 or not PlaySound then return 0 end
         local age = __psycoop_level_age or 0
-        if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
+        if __psycoop_preview_request ~= 1 and cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
             return 0
         end
         local is_voice = __psycoop_is_voice_cue(cue)
@@ -4203,8 +4203,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 __psycoop_voice_cd_ticks = 30
             end
         end
-        __psycoop_last_sfx_cue = cue or ""
-        __psycoop_last_sfx_age = age
+        if __psycoop_preview_request ~= 1 then
+            __psycoop_last_sfx_cue = cue or ""
+            __psycoop_last_sfx_age = age
+        end
         local inst = nil
         if is_voice == 1 and PlaySoundWithBabble and cue and cue ~= "" then
             local speaker = nil

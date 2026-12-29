@@ -378,6 +378,13 @@ void test_babble_speaker() {
         PlaySoundWithBabble = nil
         __psycoop_last_sfx_cue = nil
         assert(__psycoop_play_handle("ASAA001PL", 11, 0, 3) == 1 and fallback == 1)
+        __psycoop_level_age = 10
+        __psycoop_last_sfx_age = 10
+        __psycoop_last_sfx_cue = "ASAA001PL"
+        assert(__psycoop_play_handle("ASAA001PL", 11, 0, 3) == 0)
+        __psycoop_preview_request = 1
+        assert(__psycoop_play_handle("ASAA001PL", 11, 1) == 1 and fallback == 2)
+        assert(__psycoop_preview_snd == 11 and __psycoop_preview_inst == 33)
     )");
 }
 
