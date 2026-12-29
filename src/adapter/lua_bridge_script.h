@@ -2375,10 +2375,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::string cur_lvl_for_sync = net.session().network_players()[me_idx].level_code;
     ++fx.resync_tick_counter;
     const bool level_changed = (cur_lvl_for_sync != fx.last_synced_level);
-    if (level_changed || fx.resync_tick_counter >= 180) {
+    const bool force_br_zone_sync = level_changed || fx.resync_tick_counter >= 180;
+    if (force_br_zone_sync) {
         fx.resync_tick_counter = 0;
-        // A new Lua VM can lose the orb even when the level code stays the same.
-        fx.br_zone_active = false;
         fx.hub_portal_synced = false;
         fx.unlock_all_items_synced = false;
         fx.unlock_cu_doors_synced = false;
@@ -2750,7 +2749,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
         }
         const double zone_radius = read_sync_double(gst, "brZoneRadius", 2800.0);
-        if (!fx.br_zone_active || std::abs(zone_radius - fx.br_zone_radius) >= 1.0 || timer != fx.last_timer) {
+        // A new Lua VM can lose the orb even when the level code stays the same.
+        // Keep the active flag until cleanup so a round ending on a resync tick clears it.
+        if (force_br_zone_sync || !fx.br_zone_active || std::abs(zone_radius - fx.br_zone_radius) >= 1.0 || timer != fx.last_timer) {
             char zone_buf[256];
             std::snprintf(zone_buf, sizeof(zone_buf),
                           "if __psycoop_set_br_zone then __psycoop_set_br_zone(%.2f, %.2f, %.2f, %.2f) end",
