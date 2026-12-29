@@ -1865,75 +1865,70 @@ private:
             const std::string low_cmd = to_lower_copy(text);
             if (low_cmd == "/rules") {
                 open_rules(false, adapter);
-            } else if (low_cmd == "/mods") {
-                if (!mods || mods->loaded_mods().empty()) {
-                    const std::string dir_note = (mods && !mods->mods_directory().empty())
-                                                     ? (" (folder: " + mods->mods_directory().string() + ")")
-                                                     : "";
-                    adapter.show_hud_message("[multiplayer] No Lua 5.4 mods loaded" + dir_note);
-                } else {
-                    std::string list = "[multiplayer] Lua Mods:";
-                    for (const auto& m : mods->loaded_mods()) {
-                        list += " " + m.name + " (" + m.id + (m.version.empty() ? "" : "@" + m.version) + ")" +
-                                (m.loaded ? "" : "[ERR]");
-                    }
-                    adapter.show_hud_message(list);
-                    if (!mods->registered_commands().empty()) {
-                        std::string clist = "[multiplayer] Mod Commands:";
-                        for (const auto& c : mods->registered_commands()) {
-                            clist += " /" + c.command;
-                        }
-                        adapter.show_hud_message(clist);
-                    }
-                }
-                adapter.play_sound_cue("MenuPopup");
-            } else if (low_cmd.rfind("/mods ", 0) == 0) {
-                const auto start = low_cmd.find_first_not_of(" 	", 6);
-                std::string id = start == std::string::npos ? "" : low_cmd.substr(start);
+            } else if (low_cmd == "/mods" || low_cmd.rfind("/mods ", 0) == 0) {
+                std::string id = low_cmd.size() > 5 ? low_cmd.substr(6) : "";
+                const auto trim = [](std::string value) {
+                    const auto first = value.find_first_not_of(" \t");
+                    if (first == std::string::npos) return std::string();
+                    return value.substr(first, value.find_last_not_of(" \t") - first + 1);
+                };
+                id = trim(id);
+                const auto lookup = [&](const std::string& key) -> const LuaModInfo* {
+                    if (mods) for (const auto& mod : mods->loaded_mods())
+                        if (to_lower_copy(mod.id) == key) return &mod;
+                    return nullptr;
+                };
+                const LuaModInfo* found = lookup(id);
                 std::size_t page = 1;
-                const auto space = id.find_last_of(" 	");
-                if (space != std::string::npos && space + 1 < id.size()) {
-                    const std::string suffix = id.substr(space + 1);
-                    if (suffix.size() <= 3 && std::all_of(suffix.begin(), suffix.end(),
-                            [](unsigned char c) { return std::isdigit(c) != 0; })) {
-                        page = static_cast<std::size_t>(std::stoul(suffix));
-                        id.resize(space);
-                    }
-                }
-                const LuaModInfo* found = nullptr;
-                if (mods) {
-                    for (const auto& mod : mods->loaded_mods()) {
-                        if (to_lower_copy(mod.id) == id) { found = &mod; break; }
-                    }
-                }
                 if (!found) {
-                    adapter.show_hud_message("[multiplayer] Mod not found. Type /mods for the list.");
+                    const auto marker = id.rfind("--page ");
+                    if (marker != std::string::npos && (marker == 0 || id[marker - 1] == ' ')) {
+                        const auto number = trim(id.substr(marker + 7));
+                        if (!number.empty() && number.size() <= 3 &&
+                            std::all_of(number.begin(), number.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+                            page = static_cast<std::size_t>(std::stoul(number));
+                            id = trim(id.substr(0, marker));
+                            found = lookup(id);
+                        }
+                    }
+                }
+                std::vector<std::string> fields;
+                if (id.empty()) {
+                    if (mods) {
+                        for (const auto& mod : mods->loaded_mods())
+                            fields.push_back(mod.name + " (" + mod.id + (mod.version.empty() ? "" : "@" + mod.version) + ")" +
+                                             (mod.loaded ? "" : " [ERR]"));
+                        for (const auto& c : mods->registered_commands()) fields.push_back("/" + c.command);
+                    }
+                    if (fields.empty()) fields.push_back("No Lua 5.4 mods loaded.");
+                } else if (!found) {
+                    fields.push_back("Mod not found. Type /mods.");
                 } else {
-                    std::vector<std::string> fields{found->name + (found->version.empty() ? "" : " v" + found->version)};
+                    fields.push_back(found->name + (found->version.empty() ? "" : " v" + found->version));
                     if (!found->description.empty()) fields.push_back("Description: " + found->description);
                     if (!found->requirements.empty()) fields.push_back("Requires: " + found->requirements);
                     if (!found->incompatible.empty()) fields.push_back("Incompatible: " + found->incompatible);
                     if (!found->loaded) fields.push_back("Error: " + found->error);
-                    std::vector<std::string> pages;
-                    for (auto field : fields) {
-                        while (field.size() > 55) {
-                            auto cut = field.find_last_of(" ", 55);
-                            if (cut == std::string::npos || cut == 0) {
-                                cut = 55;
-                                while (cut > 0 && (static_cast<unsigned char>(field[cut]) & 0xc0) == 0x80) --cut;
-                            }
-                            pages.push_back(field.substr(0, cut));
-                            field.erase(0, cut);
-                            while (!field.empty() && field.front() == ' ') field.erase(0, 1);
+                }
+                // Keep each toast short enough for the narrow game HUD. Split UTF-8 only at character boundaries.
+                std::vector<std::string> pages;
+                for (auto field : fields) {
+                    while (field.size() > 32) {
+                        auto cut = field.find_last_of(" ", 32);
+                        if (cut == std::string::npos || cut == 0) {
+                            cut = 32;
+                            while (cut > 0 && (static_cast<unsigned char>(field[cut]) & 0xc0) == 0x80) --cut;
                         }
-                        if (!field.empty()) pages.push_back(field);
+                        pages.push_back(field.substr(0, cut));
+                        field = trim(field.substr(cut));
                     }
-                    if (page == 0 || page > pages.size()) {
-                        adapter.show_hud_message("[multiplayer] No such mod details page.");
-                    } else {
-                        adapter.show_hud_message("[multiplayer] [" + std::to_string(page) + "/" +
-                            std::to_string(pages.size()) + "] " + pages[page - 1]);
-                    }
+                    if (!field.empty()) pages.push_back(field);
+                }
+                if (page == 0 || page > pages.size()) {
+                    adapter.show_hud_message("[multiplayer] No such mod page.");
+                } else {
+                    adapter.show_hud_message("[multiplayer] [" + std::to_string(page) + "/" +
+                        std::to_string(pages.size()) + "] " + pages[page - 1]);
                 }
                 adapter.play_sound_cue("MenuPopup");
             } else if (low_cmd == "/reloadmods") {

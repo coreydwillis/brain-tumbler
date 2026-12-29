@@ -243,6 +243,7 @@ int main() {
                     if (c >= 'a' && c <= 'z') k.letters[static_cast<std::size_t>(c - 'a')] = true;
                     else if (c >= '0' && c <= '9') k.digits[static_cast<std::size_t>(c - '0')] = true;
                     else if (c == '_') { k.shift = true; k.minus = true; }
+                    else if (c == '-') k.minus = true;
                     else if (c == ' ') k.space = true;
                     else if (c == '/') k.slash = true;
                 });
@@ -299,10 +300,10 @@ int main() {
         }
         assert(saw_mod_list);
         bool saw_requirements = false;
-        for (int page = 1; page <= 6; ++page) {
+        for (int page = 1; page <= 10; ++page) {
             host_ad.hud_messages.clear();
             press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
-            type_str("mods test_mod " + std::to_string(page));
+            type_str("mods test_mod --page " + std::to_string(page));
             press_rel([](OverlayKeySnapshot& k) { k.enter = true; });
             for (const auto& m : host_ad.hud_messages) {
                 if (m.find("Requires: Brain Tumbler 2") != std::string::npos) saw_requirements = true;
