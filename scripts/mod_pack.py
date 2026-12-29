@@ -23,7 +23,7 @@ class PackError(ValueError):
 
 
 def safe_parts(name):
-    if not name or "\\" in name or ":" in name or any(ord(c) < 32 for c in name):
+    if not name or any(c in name for c in '<>"|?*:' + chr(92)) or any(ord(c) < 32 for c in name):
         raise PackError(f"Unsafe path: {name!r}")
     parts = name.split("/")
     if any(not part or part in (".", "..") or part.endswith((" ", "."))
@@ -51,7 +51,7 @@ def parse_manifest(data):
     if not isinstance(manifest, dict) or type(manifest.get("formatVersion")) is not int or manifest["formatVersion"] != 1:
         raise PackError("Unsupported pack formatVersion (expected 1)")
     if not isinstance(manifest.get("id"), str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", manifest["id"]):
-        raise PackError("id must contain 1â€“64 lowercase letters, digits, underscores or hyphens")
+        raise PackError("id must contain 1-64 lowercase letters, digits, underscores or hyphens")
     safe_parts(manifest["id"])
     allowed = {"formatVersion", "id", "name", "version", "author", "description", "requires", "incompatible", "clientRequired"}
     if manifest.keys() - allowed:
@@ -98,6 +98,8 @@ def validate(source):
                 kind = stat.S_IFMT(mode)
                 if kind not in (0, stat.S_IFDIR if directory else stat.S_IFREG):
                     raise PackError(f"Unsupported file type: {name}")
+                if not directory and mode & 0o111:
+                    raise PackError(f"Executable permissions are not allowed: {name}")
                 if entry.flag_bits & 1 or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                     raise PackError(f"Unsupported encryption or compression: {name}")
                 folded = name.casefold()
@@ -123,13 +125,14 @@ def validate(source):
                     data = stream.read(MAX_FILE + 1)
                 if len(data) != entry.file_size or len(data) > MAX_FILE:
                     raise PackError(f"Invalid size: {name}")
-                if name.lower().endswith(".lua"):
-                    try:
-                        data.decode("utf-8")
-                    except UnicodeError as exc:
-                        raise PackError(f"Lua file must be UTF-8: {name}") from exc
-                    if b"\0" in data or data.startswith(b"\x1bLua"):
-                        raise PackError(f"Lua file must contain source text: {name}")
+                try:
+                    data.decode("utf-8")
+                except UnicodeError as exc:
+                    raise PackError(f"Text file must be UTF-8: {name}") from exc
+                if b"\0" in data:
+                    raise PackError(f"Text file contains NUL: {name}")
+                if name.lower().endswith(".lua") and data.startswith(b"\x1bLua"):
+                    raise PackError(f"Lua file must contain source text: {name}")
                 files[name] = data
             if "manifest.json" not in files or "main.lua" not in files:
                 raise PackError("Pack must contain manifest.json and main.lua at its root")

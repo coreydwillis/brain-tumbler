@@ -45,7 +45,7 @@ class ModPackTests(unittest.TestCase):
     def test_unsafe_and_conflicting_paths(self):
         for name in ("../outside.lua", "/absolute.lua", "C:/file.lua",
                      "aux.lua", "dir./x.lua", "x/../a.lua", "a\x00b.lua", "bad.exe",
-                     "MAIN.lua", "main.lua/sub.lua"):
+                     "MAIN.lua", "main.lua/sub.lua", "bad?.lua", "a|b.lua", 'a"b.lua', "a<b.lua", "a*b.lua"):
             with self.subTest(name=name), self.assertRaises(packs.PackError):
                 packs.validate(archive([(name, b"return 1")]))
 
@@ -62,6 +62,14 @@ class ModPackTests(unittest.TestCase):
             packs.validate(archive([(link, b"main.lua")]))
         with self.assertRaises(packs.PackError):
             packs.validate(archive([("large.lua", b"x" * (packs.MAX_FILE + 1))]))
+
+    def test_executable_and_binary_text(self):
+        executable = zipfile.ZipInfo("tool.txt")
+        executable.create_system = 3
+        executable.external_attr = (stat.S_IFREG | 0o755) << 16
+        for name, data in ((executable, b"text"), ("notes.txt", b"\xff"), ("notes.md", b"a\0b")):
+            with self.subTest(name=name), self.assertRaises(packs.PackError):
+                packs.validate(archive([(name, data)]))
 
     def test_invalid_manifest_and_source(self):
         for data in (b"{", b'{"formatVersion":1,"formatVersion":1}', manifest(formatVersion=True),
