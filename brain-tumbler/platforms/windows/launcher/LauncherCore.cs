@@ -287,6 +287,27 @@ namespace BrainTumbler
             new KeyChoice("H", "H"), new KeyChoice("I", "I"), new KeyChoice("J", "J"), new KeyChoice("K", "K"), new KeyChoice("L", "L"),
             new KeyChoice("M", "M"), new KeyChoice("N", "N"), new KeyChoice("O", "O"), new KeyChoice("P", "P"), new KeyChoice("U", "U"), new KeyChoice("Y", "Y"),
             new KeyChoice("F1", "F1"), new KeyChoice("F2", "F2"), new KeyChoice("F3", "F3"), new KeyChoice("F4", "F4"), new KeyChoice("F5", "F5"), new KeyChoice("F6", "F6"),
+            new KeyChoice("F7", "F7"),
+            new KeyChoice("F8", "F8"),
+            new KeyChoice("F9", "F9"),
+            new KeyChoice("F10", "F10"),
+            new KeyChoice("Ins", "Insert"),
+            new KeyChoice("Del", "Delete"),
+            new KeyChoice("Home", "Home"),
+            new KeyChoice("End", "End"),
+            new KeyChoice("PgUp", "Page Up"),
+            new KeyChoice("PgDn", "Page Down"),
+            new KeyChoice("Numpad0", "Numpad 0"),
+            new KeyChoice("Numpad1", "Numpad 1"),
+            new KeyChoice("Numpad2", "Numpad 2"),
+            new KeyChoice("Numpad3", "Numpad 3"),
+            new KeyChoice("Numpad4", "Numpad 4"),
+            new KeyChoice("Numpad5", "Numpad 5"),
+            new KeyChoice("Numpad6", "Numpad 6"),
+            new KeyChoice("Numpad7", "Numpad 7"),
+            new KeyChoice("Numpad8", "Numpad 8"),
+            new KeyChoice("Numpad9", "Numpad 9"),
+            new KeyChoice("NumpadEnter", "Numpad Enter"),
         };
 
         public static readonly KeyChoice[] GamepadOptions =
@@ -301,6 +322,10 @@ namespace BrainTumbler
             new KeyChoice("DPadLeft", "D-Pad Left"), new KeyChoice("DPadRight", "D-Pad Right"),
             new KeyChoice("Up", "Left Stick Up"), new KeyChoice("Down", "Left Stick Down"),
             new KeyChoice("Left", "Left Stick Left"), new KeyChoice("Right", "Left Stick Right"),
+            new KeyChoice("Joy13", "Joy13"),
+            new KeyChoice("Joy14", "Joy14"),
+            new KeyChoice("Joy15", "Joy15"),
+            new KeyChoice("Joy16", "Joy16"),
         };
 
         public static readonly Dictionary<string, string> ModernKbPreset = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

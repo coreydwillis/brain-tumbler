@@ -339,6 +339,13 @@ enum ControlPresets {
         .init(token: "Numpad7", label: "Numpad 7"),
         .init(token: "Numpad8", label: "Numpad 8"),
         .init(token: "Numpad9", label: "Numpad 9"),
+        .init(token: "Ins", label: "Insert"),
+        .init(token: "Del", label: "Delete"),
+        .init(token: "Home", label: "Home"),
+        .init(token: "End", label: "End"),
+        .init(token: "PgUp", label: "Page Up"),
+        .init(token: "PgDn", label: "Page Down"),
+        .init(token: "NumpadEnter", label: "Numpad Enter"),
     ]
 
     static let gamepadOptions: [TokenOptionItem] = [
