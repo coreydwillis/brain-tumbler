@@ -5042,11 +5042,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             __psycoop_play_sfx("PsiBubbleRoll")
         end
         if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
-            if now_in == 1 then
-                __psycoop_draw_text(pp.x, pp.y + 145, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!")
-            else
-                __psycoop_draw_text(pp.x, pp.y + 145, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world")
-            end
+            __psycoop_draw_text(pp.x, pp.y + 145, pp.z, "PSYCHIC WARP PORTAL")
         end
     end
 
@@ -5180,13 +5176,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                     end
                 end
                 if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
-                    if __psycoop_follow_story == 1 then
-                        __psycoop_draw_text(wp.x, wp.y + 165, wp.z, "[ FOLLOW HOST ] " .. wp.label)
-                    elseif near_this == 1 then
-                        __psycoop_draw_text(wp.x, wp.y + 165, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label)
-                    else
-                        __psycoop_draw_text(wp.x, wp.y + 165, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label)
-                    end
+                    __psycoop_draw_text(wp.x, wp.y + 165, wp.z, wp.label)
                 end
             else
                 if ent then __psycoop_set_ent_visible(ent, 0) end
