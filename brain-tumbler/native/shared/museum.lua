@@ -567,6 +567,46 @@ function PsyBrainText(menu)
   for i, spot in menu.PsyEntries do spot.prompt = text[spot.key] end
 end
 
+-- The menu's models have no collision of their shape, so the library calls this every frame to keep Raz out
+-- of the Join door and the bacon. Both are thin boxes: a middle, then a direction and half the length along
+-- each side, with Raz's own width added. The numbers come from the models' points in the game.
+PsyBrainSolids = {
+  -- The Join door lies flat on the brain
+  {x=-476, y=192, z=58, u={0.433, 0.863, 0.261}, ul=162, v={0.207, 0.183, -0.958}, vl=104, w={-0.88, 0.47, -0.1}, wl=100},
+  -- The bacon stands on its long edge
+  {x=-533, y=-48, z=-147, u={0, 0, 1}, ul=56, v={0.089, 0.996, 0}, vl=124, w={-0.996, 0.089, 0}, wl=35}
+}
+
+function PsyBrainSolid()
+  local menu = Global and Global.levelScript
+  if not menu or not menu.PsyEntries or not Global.player then return end
+  local x, y, z = Global.player:getPosition()
+  for i, box in PsyBrainSolids do
+    if i ~= "n" then
+      local dx, dy, dz = x - box.x, y - box.y, z - box.z
+      local u = dx * box.u[1] + dy * box.u[2] + dz * box.u[3]
+      local v = dx * box.v[1] + dy * box.v[2] + dz * box.v[3]
+      local w = dx * box.w[1] + dy * box.w[2] + dz * box.w[3]
+      -- Out through the nearest side that Raz can walk to: the door's long or short sides, the bacon's faces
+      if abs(u) < box.ul and abs(v) < box.vl and abs(w) < box.wl then
+        local side, push = box.v, box.vl + 1 - abs(v)
+        if v < 0 then push = -push end
+        if i == 2 then
+          side, push = box.w, box.wl + 1 - abs(w)
+          if w < 0 then push = -push end
+        end
+        local end_push = box.ul + 1 - abs(u)
+        if end_push < abs(push) then
+          side, push = box.u, end_push
+          if u < 0 then push = -push end
+        end
+        x, y, z = x + side[1] * push, y + side[2] * push, z + side[3] * push
+        Global.player:setPosition(x, y, z)
+      end
+    end
+  end
+end
+
 function PsyBrainAdd(menu)
   local join = SpawnScript("Global.Props.Geometry", "PsyJoinDoor",
     "self.meshName='Levels/Menu/Props/Door2.plb' self.idleAnimation='Anims/MenuBrain/Door2ClosedIdle.jan'", 1)
@@ -583,7 +623,7 @@ function PsyBrainAdd(menu)
   end
   -- x, y, z is where Raz stands. at, turn and scale place the object, clear of the game's own doors.
   menu.PsyEntries = {
-    {key="join", x=-434, y=187, z=30},
+    {key="join", x=-434, y=187, z=30, reach=130},
     {key="profile", model="Suitcase_Tag", x=-509, y=-39, z=204, at={-544, -68, 198}, turn={20, 90, 95}, scale=4},
     {key="host", model="Raz_Bacon", x=-487, y=-45, z=-159, at={-526, -67, -179}, turn={-16, 90, 95}, scale=5},
     {key="museum", model="Duster", x=-263, y=340, z=-301, at={-329, 425, -376}, turn={0, 0, 45}, scale=3}
@@ -627,7 +667,7 @@ function PsyBrainTick(menu)
   local x, y, z = Global.player:getPosition()
   local near
   for i, spot in menu.PsyEntries do
-    if GetDistance(x, y, z, spot.x, spot.y, spot.z) < 85 then near = spot end
+    if GetDistance(x, y, z, spot.x, spot.y, spot.z) < (spot.reach or 85) then near = spot end
   end
   if near == menu.PsyNear then return end
   if menu.PsyNear then

@@ -6,7 +6,7 @@
 
 - **The start menu's multiplayer stays on the same brain.** **Join**, **Profile** and **Host** open without reloading it, and it shows your chosen character.
 - **Start menu prompts** say **Single Player** on the New Game, Continue and Load doors, and follow the game's language in French and German.
-- **Start menu layout.** The Join door's collision matches the other doors, so its prompt shows when you walk up. **Profile**, **Host** and the **Museum** are further from the doors, and the duster sits higher.
+- **Start menu layout.** You no longer float above the Join door, and you can't walk through it or the bacon. **Profile**, **Host** and the **Museum** are further from the doors, and the duster sits higher.
 - **Frame rate limits** can be selected.
 - **Fewer on-screen messages** in multiplayer.
 

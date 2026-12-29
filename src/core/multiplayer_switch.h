@@ -126,7 +126,10 @@ public:
                 stop();
                 state_ = State::Stopping;
             } else {
-                if (state_ == State::Off && uses_shared_brain()) show_character(game, dt);
+                if (state_ == State::Off && uses_shared_brain()) {
+                    game.ask_game(kSolid, kAnswer);
+                    show_character(game, dt);
+                }
                 return;
             }
             dressed_ = false;
@@ -173,6 +176,8 @@ private:
         "strupper(GetCurrentLevelName() or '') == 'STMU' then BrainTumblerAnswer = 'yes' end";
     // Nothing from a room may be left for a save
     static constexpr char kForgetRoom[] = "if Global and Global.prepareNewGame then Global:prepareNewGame() end";
+    // The launcher's script keeps Raz out of the objects on the shared brain. Elsewhere it does nothing.
+    static constexpr char kSolid[] = "BrainTumblerAnswer = '' if PsyBrainSolid then PsyBrainSolid() end";
     static constexpr char kMarkDressed[] = "BrainTumblerDressed = 1";
     static constexpr char kIsDressed[] = "BrainTumblerAnswer = BrainTumblerDressed and 'yes' or ''";
     static constexpr float kAgainSec = 1.0f;
