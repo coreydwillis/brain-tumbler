@@ -4605,7 +4605,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             RemoveText(l.handle)
         end
         labels[key] = {x = sx, y = sy, frame = frame, handle = DisplayText(__psycoop_label_text(text),
-            sx, sy, 0.5, 0.5, 1, 0.5, 0.5, 255, 240, 170, 0, 0, 0, 0, 1, 0, 560, 1)}
+            sx, sy, 0.4, 0.4, 1, 0.5, 0.5, 255, 240, 170, 0, 0, 0, 0, 1, 0, 560, 1)}
     end
 
     -- Once a frame, before anything is drawn: takes down what nothing drew in the last one
