@@ -11,6 +11,7 @@
 #include "core/version.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/host_radio.h"
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
@@ -2049,6 +2050,8 @@ struct GameModeFxState {
     bool censor_morph_active = false;
     bool objective_beacon_active = false;
     bool br_zone_active = false;
+    std::int64_t last_radio_state = 0;
+    std::string last_radio_level;
     double br_zone_radius = -1.0;
     int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
@@ -2259,6 +2262,11 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.censor_morph_active) {
             fx.censor_morph_active = false;
             adapter.set_local_character(net.local_character());
+        }
+        if (fx.last_radio_state != 0) {
+            fx.last_radio_state = 0;
+            fx.last_radio_level.clear();
+            adapter.execute_game_lua("if __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_inst) end __psycoop_radio_inst = nil");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -2618,6 +2626,31 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
     const bool in_menu_lvl = (local_lvl.empty() || local_lvl == "STMU" || local_lvl == "MENU" ||
                               local_lvl == "INIT" || local_lvl == "ST00");
+    // A track is restarted on a new level because the game can unload its bank.
+    // No seek or per-instance pause API is available. Never load or purge banks.
+    const auto radio = radio_state(gst);
+    const int track = radio_track(radio);
+    if (in_menu_lvl || adapter.is_in_cutscene()) {
+        if (fx.last_radio_state != 0) {
+            adapter.execute_game_lua("if __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_inst) end __psycoop_radio_inst = nil");
+            fx.last_radio_state = 0;
+            fx.last_radio_level.clear();
+        }
+    } else if (radio != fx.last_radio_state || local_lvl != fx.last_radio_level) {
+        fx.last_radio_state = radio;
+        fx.last_radio_level = local_lvl;
+        std::string script = "if __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_inst) end __psycoop_radio_inst = nil ";
+        if (track) {
+            script += "if LoadSound and PlaySound then local s = LoadSound('";
+            script += kRadioTracks[track - 1].cue;
+            script += "'); if s and s ~= 0 then __psycoop_radio_inst = PlaySound(nil, s, 0) "
+                      "elseif PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end";
+            adapter.show_hud_message(std::string("[radio] ") + kRadioTracks[track - 1].name);
+        } else if (radio) {
+            adapter.show_hud_message("[radio] Stopped.");
+        }
+        adapter.execute_game_lua(script);
+    }
     const auto cancel_loadout = [&adapter]() {
         adapter.execute_game_lua("if __psycoop_cancel_power_loadout then __psycoop_cancel_power_loadout() end");
     };

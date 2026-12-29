@@ -1,4 +1,5 @@
 #include "core/session.h"
+#include "mods/host_radio.h"
 #include "sync/sync_table.h"
 #include <cassert>
 #include <iostream>
@@ -26,6 +27,27 @@ int main() {
     // Older revision must be rejected
     assert(!client_table.apply_remote(SyncChange{"round_timer", std::int64_t{999}, 1}));
     assert(std::get<std::int64_t>(*client_table.get("round_timer")) == 180);
+
+    // Radio track and restart revision travel together, including to late joiners.
+    assert(radio_state(host_table) == 0);
+    assert(radio_track(-1) == 0 && radio_track(255) == 0);
+    assert(next_radio_track(0) == 1);
+    assert(next_radio_track(static_cast<int>(kRadioTracks.size())) == 1);
+    const auto playing = next_radio_state(0, 3);
+    assert(radio_track(playing) == 3);
+    const auto replay = next_radio_state(playing, 3);
+    assert(replay != playing && radio_track(replay) == 3);
+    assert(next_radio_state(replay, 999) == replay);
+    host_table.set("hostRadio", replay);
+    for (const auto& change : host_table.drain_dirty()) client_table.apply_remote(change);
+    assert(radio_state(client_table) == replay);
+    SyncTable late_joiner;
+    for (const auto& change : host_table.snapshot_all()) late_joiner.apply_remote(change);
+    assert(radio_track(radio_state(late_joiner)) == 3);
+    const auto stopped = next_radio_state(replay, 0);
+    host_table.set("hostRadio", stopped);
+    for (const auto& change : host_table.drain_dirty()) client_table.apply_remote(change);
+    assert(radio_track(radio_state(client_table)) == 0);
 
     // 2. Test independent levels + per-level Area-Host assignment
     CoopSession session;
