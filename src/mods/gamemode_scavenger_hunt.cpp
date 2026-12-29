@@ -108,7 +108,7 @@ void GameModeManager::offer_hunt_spots(CoopNetworkManager& net, EngineAdapter& a
     const std::uint8_t me = net.local_global_index();
     const int map = hunt_map_of(net.session().network_players()[me].level_code);
     if (map < 0 || seconds_on_map < 3.0f || !net.has_player_state(me) || !hunt_spots(net, map).empty()) return;
-    const std::vector<Vec3> found = read_map_spots(&adapter);
+    const std::vector<Vec3> found = read_map_spots(&adapter, 24);
     if (found.size() < 2 && seconds_on_map < 10.0f) return;   // the map's objects can take a moment to appear
     const auto& g = net.session().global_sync_table();
     const auto v = g.get("roundNumber");
@@ -138,15 +138,24 @@ void GameModeManager::start_scavenger_hunt(CoopNetworkManager& net, EngineAdapte
     const auto goal = static_cast<std::int64_t>(settings_[ScavItems]);
     begin_round(net, GameMode::ScavengerHunt, "", 0.0f, goal);
     hunt_elapsed_sec_ = 0.0f;
+    last_hint_second_ = -1;
+    hunt_wait_.fill(0.0f);
+    hunt_revealed_.fill(false);
+    hunt_hint_distance_.fill(-1.0f);
+    hunt_hint_map_.fill(-1);
     auto& g = net.session().global_sync_table();
     std::string maps;
     for (const auto& map : hunt_map_list()) maps += (maps.empty() ? "" : ",") + std::string(map.code);
     clear_hunt(net);
     g.set("huntMaps", maps);
+    g.set("huntMarkers", static_cast<std::int64_t>(settings_[ScavMarkers]));
+    g.set("huntSame", settings_[ScavSamePlaces] >= 0.5f);
+    for (int map = 0; map < kHuntMapCount; ++map) g.set("huntShown" + std::to_string(map), false);
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
         net.session().player_sync_table(i).set("huntMask", std::int64_t{0});
+        net.session().player_sync_table(i).set("huntHint", std::string());
         // Everyone starts at the campgrounds
         if (hunt_map_of(players[i].level_code) != hunt_map_of("CAMA")) net.warp_player_to_level(i, "CAMA", adapter);
     }
@@ -172,11 +181,18 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
         g.set("timer", elapsed);
     }
 
+    std::array<bool, kHuntMapCount> visited{};
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i)) continue;
         const int map = hunt_map_of(players[i].level_code);
         if (map < 0) continue;
         std::vector<Vec3> spots = hunt_spots(net, map);
+        const auto same_places = g.get("huntSame");
+        if (spots.empty() && same_places && std::holds_alternative<bool>(*same_places) && std::get<bool>(*same_places)) {
+            const std::string previous = text_of(g, last_spots_key(map));
+            spots = read_spots(previous);
+            if (!spots.empty()) g.set(spots_key(map), previous);
+        }
         if (spots.empty()) {
             // Places the host marked with /markspot come first
             if (const std::vector<Vec3> marked = marked_spots(players[i].level_code); marked.size() >= 2) {
@@ -198,10 +214,48 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
             if (spots.empty() || std::any_of(spots.begin(), spots.end(), [&](const Vec3& p) { return distance_3d(p, there) > kMapReach; })) continue;
             g.set(spots_key(map), at);
         }
+        const std::size_t m = static_cast<std::size_t>(map);
+        if (!visited[m]) {
+            hunt_wait_[m] += dt_seconds;
+            visited[m] = true;
+        }
+        const auto marker_setting = g.get("huntMarkers");
+        const auto markers = marker_setting && std::holds_alternative<std::int64_t>(*marker_setting) ? std::get<std::int64_t>(*marker_setting) : 0;
+        if (markers == 1 && !hunt_revealed_[m] && hunt_wait_[m] >= 60.0f) {
+            hunt_revealed_[m] = true;
+            g.set("huntShown" + std::to_string(map), true);
+        }
+        // Sample at whole seconds so the hint describes movement, not frame-to-frame noise.
+        if (markers != 0 && elapsed != last_hint_second_) {
+            const std::int64_t mask = read_player_int(net, i, "huntMask");
+            float nearest = kMapReach;
+            bool remaining = false;
+            for (int item = 0; item < kHuntItemsPerMap; ++item) {
+                const std::int64_t bit = std::int64_t{1} << (map * kHuntItemsPerMap + item);
+                if (!(mask & bit)) {
+                    remaining = true;
+                    nearest = std::min(nearest, apart(net.latest_player_state(i).position, spots[static_cast<std::size_t>(item)]));
+                }
+            }
+            if (!remaining) {
+                net.session().player_sync_table(i).set("huntHint", std::string());
+                hunt_hint_map_[i] = -1;
+                hunt_hint_distance_[i] = -1.0f;
+            } else {
+                const float before = hunt_hint_map_[i] == map ? hunt_hint_distance_[i] : -1.0f;
+                const char* trend = before < 0.0f || std::fabs(nearest - before) < 15.0f ? "" : nearest < before ? " | WARMER" : " | COLDER";
+                const char* warmth = nearest < 400.0f ? "HOT" : nearest < 1200.0f ? "WARM" : "COLD";
+                net.session().player_sync_table(i).set("huntHint", std::string(warmth) + trend);
+                hunt_hint_map_[i] = map;
+                hunt_hint_distance_[i] = nearest;
+            }
+        }
         for (int item = 0; item < kHuntItemsPerMap; ++item) {
             const std::int64_t bit = std::int64_t{1} << (map * kHuntItemsPerMap + item);
             const std::int64_t mask = read_player_int(net, i, "huntMask");
             if ((mask & bit) || !inside_marker(net.latest_player_state(i).position, spots[static_cast<std::size_t>(item)], kItemRadius)) continue;
+            hunt_wait_[m] = 0.0f;
+            hunt_hint_map_[i] = -1;
             net.session().player_sync_table(i).set("huntMask", mask | bit);
             add_player_int(net, i, "score", 1);
             const std::int64_t found = read_player_int(net, i, "score");
@@ -217,6 +271,7 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
                           std::to_string(found) + "/" + std::to_string(goal) + ")");
         }
     }
+    last_hint_second_ = elapsed;
     if (hunt_elapsed_sec_ < kHuntLimitSec) return;
     std::int64_t best = 0;
     const std::string winner = find_top_scorer_and_award_win(net, best);

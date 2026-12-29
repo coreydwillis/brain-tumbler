@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "core/coop_save_store.h"
 #include "mods/gamemode_manager.h"
+#include "mods/gamemode_helpers.h"
 #include "net/network_manager.h"
 
 #include <algorithm>
@@ -1903,6 +1904,26 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.tick(host, 0.1f);
     const auto spots = GameModeManager::hunt_spots(host, 1);
     REQUIRE(spots.size() == 2 && spots[0].x != spots[1].x && (spots[0].x == 9000.0f || spots[1].x == 9000.0f));
+    // Marker visibility is shared with guests and never affects collection.
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{2});
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).empty());
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{1});
+    host.session().global_sync_table().set("huntShown1", false);
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).empty());
+    // Time on the map reveals markers; movement toward an item changes the hint.
+    put(lobby, 1, Vec3{spots[0].x + 900.0f, spots[0].y, spots[0].z});
+    lobby.run(20);
+    gm.tick(host, 1.1f);
+    put(lobby, 1, Vec3{spots[0].x + 500.0f, spots[0].y, spots[0].z});
+    lobby.run(20);
+    gm.tick(host, 1.1f);
+    REQUIRE(read_sync_str(host.session().player_sync_table(1), "huntHint").find("WARMER") != std::string::npos);
+    gm.tick(host, 61.0f);
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).size() == 2);
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{0});
 
     // Both players can have the same item, once each
     put(lobby, 1, spots[0]);
@@ -1970,6 +1991,10 @@ void test_scavenger_hunt(Lobby& lobby) {
     const auto same = [](const Vec3& a, const Vec3& b) { return a.x == b.x && a.z == b.z; };
     const std::string ten = "1000,0,0;9000,0,0;1200,0,3000;1000,0,8000;9000,0,9000;5000,0,16000;0,0,12000;12000,0,4000;4000,0,1000;8000,0,14000";
     for (auto& g : lobby.game) g.spots = ten;
+    lobby.game[1].spots = ten + ";15000,0,0;19000,0,0";
+    REQUIRE(read_map_spots(&lobby.game[1]).size() == 10);
+    REQUIRE(read_map_spots(&lobby.game[1], 24).size() == 12);
+    lobby.game[1].spots = ten;
     std::vector<Vec3> before = spots;
     std::set<std::string> seen;
     for (int hunt = 0; hunt < 8; ++hunt) {
@@ -1989,6 +2014,13 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.set_arena_spots_file(marks.string());
     REQUIRE(same(next_hunt()[0], Vec3{100.0f, 0.0f, 100.0f}));
     std::filesystem::remove(marks);
+    gm.set_setting(host, GameModeManager::ScavSamePlaces, 1.0f);
+    gm.set_setting(host, GameModeManager::ScavMarkers, 1.0f);
+    gm.start_scavenger_hunt(host, &lobby.game[0]);
+    const auto fixed = next_hunt();
+    const auto repeated = next_hunt();
+    REQUIRE(same(fixed[0], repeated[0]) && same(fixed[1], repeated[1]));
+    REQUIRE(lobby.global("huntMarkers") == 1);
     gm.set_mode(host, GameMode::FreeRoam, &lobby.game[0]);
     lobby.run(20);
     REQUIRE(lobby.net[1].locked_map().empty() && lobby.net[1].round_maps().empty());

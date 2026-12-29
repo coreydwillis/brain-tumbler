@@ -254,6 +254,9 @@ inline std::vector<std::string> how_to_play(const CoopConfig& cfg) {
                "Everyone has their own set to find.",
                "The panel shows which maps have more.",
                "First to find them all wins."};
+        if (set("scav_markers") != 0) out.push_back("When markers are hidden, follow the hot, warm or cold hint.");
+        if (set("scav_markers") == 1) out.push_back("Markers appear after a minute without a find on that map.");
+        if (set("scav_same") != 0) out.push_back("Items return to the same places each round.");
     } else if (mode == "web_busters") {
         out = {"Dust more purple cobwebs than anyone else.",
                "Aim at a web and hold left click, or RT.",

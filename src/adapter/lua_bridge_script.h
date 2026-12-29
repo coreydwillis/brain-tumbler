@@ -309,6 +309,9 @@ inline std::vector<ModeObjective> mode_objectives(const CoopNetworkManager& net,
     const GameMode mode = gm.current_mode(net);
     if (mode == GameMode::ScavengerHunt) {
         const int map = GameModeManager::hunt_map_of(level);
+        if (map < 0) return out;
+        const std::int64_t markers = read_sync_int(gst, "huntMarkers");
+        if (markers == 2 || (markers == 1 && !read_sync_bool(gst, "huntShown" + std::to_string(map)))) return out;
         const auto spots = GameModeManager::hunt_spots(net, map);
         const std::int64_t mask = read_sync_int(net.session().player_sync_table(me), "huntMask");
         for (std::size_t i = 0; i < spots.size(); ++i) {
@@ -402,7 +405,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             panel.hotkey_strip = "[HOLD LMB / RIGHT TRIGGER] DUST  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::MentalRace || mode == GameMode::KingOfTheMind || mode == GameMode::FigmentHunt ||
                    mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt) {
-            panel.hotkey_strip = "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  " + panel.hotkey_strip;
+            const bool hidden = mode == GameMode::ScavengerHunt && mode_objectives(net, gm).empty();
+            panel.hotkey_strip = (hidden ? "[RMB] LEVITATE/SHIELD  [E] BLAST  |  " : "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  ") + panel.hotkey_strip;
         }
     } else if (mode == GameMode::FreeRoam) {
         panel.hotkey_strip = "[RMB/E/Q] LEV/BLAST/TK  [B] EMOTE  /townportal  |  " + panel.hotkey_strip;
@@ -1501,6 +1505,12 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 }
             } else if (mode == GameMode::ScavengerHunt) {
                 const std::int64_t have = read_sync_int(mine, "score");
+                const int hunt_map = GameModeManager::hunt_map_of(players[me_idx].level_code);
+                const auto markers = read_sync_int(gst, "huntMarkers");
+                if (hunt_map >= 0 && (markers == 2 || (markers == 1 && !read_sync_bool(gst, "huntShown" + std::to_string(hunt_map))))) {
+                    const auto hint = read_sync_str(mine, "huntHint");
+                    if (!hint.empty()) panel.subtitle += "  |  " + hint;
+                }
                 panel.progress_fraction = goal > 0 ? std::clamp(static_cast<float>(have) / static_cast<float>(goal), 0.0f, 1.0f) : 0.0f;
                 panel.progress_label = "ITEMS " + std::to_string(have) + "/" + std::to_string(goal);
                 panel.subtitle += "  |  " + panel.progress_label;
@@ -7098,15 +7108,15 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         __psycoop_koth_cand = {}
         __psycoop_koth_cand_n = 0
         ForEachEntityInRadius(px, py, pz, 24000, __psycoop_koth_collect_cb)
-        -- Pick up to 10 well-spaced spots (>= 650 cm apart) prioritizing grounded collectibles/NPCs
+        -- Collect up to 24 well-spaced spots. Other modes still read only the first 10.
         local chosen = {}
         local chosen_n = 0
         local min_sep2 = 650.0 * 650.0
         local pass = 2
-        while pass >= 1 and chosen_n < 10 do
+        while pass >= 1 and chosen_n < 24 do
             local idx = 1
 )lua"
-R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
+R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
                 local c = __psycoop_koth_cand[idx]
                 if c and c.p == pass then
                     local ok = 1

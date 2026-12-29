@@ -46,12 +46,12 @@ inline bool inside_marker(const Vec3& pos, const Vec3& marker, float radius) {
 inline constexpr std::size_t kMaxMarkedSpots = 12;
 inline constexpr float kMarkedSpotGap = 650.0f; // the map scan keeps its spots this far apart too
 
-inline std::vector<Vec3> read_map_spots(EngineAdapter* adapter) {
+inline std::vector<Vec3> read_map_spots(EngineAdapter* adapter, std::size_t limit = 10) {
     std::vector<Vec3> spots;
     if (!adapter) return spots;
     std::istringstream list(adapter->read_koth_map_spots());
     std::string token;
-    while (spots.size() < 10 && std::getline(list, token, ';')) {
+    while (spots.size() < limit && std::getline(list, token, ';')) {
         float x = 0.0f, y = 0.0f, z = 0.0f;
         if (std::sscanf(token.c_str(), "%f,%f,%f", &x, &y, &z) == 3 &&
             std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
