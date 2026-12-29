@@ -37,6 +37,23 @@ foreach ($view in @($captures, "1"), @((Join-Path $captures "150-percent"), "1.5
 }
 # The front page's player count, from a stand-in for the PsyNet server with 3 and 2 players in its games
 $assembly = [Reflection.Assembly]::LoadFrom($exe)
+# Audio settings edits preserve the other game settings.
+$audioFixture = Join-Path $OutputDirectory ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $audioFixture | Out-Null
+[IO.File]::WriteAllText((Join-Path $audioFixture "Psychonauts.exe"), "")
+$audioFile = Join-Path $audioFixture "AudioSettings.ini"
+$original = "[AudioSettings]`r`nMusicVolume=0.5`r`nShowSubtitles=true`r`n[Other]`r`nValue=9`r`n"
+[IO.File]::WriteAllText($audioFile, $original)
+$core = $assembly.GetType("BrainTumbler.LauncherCore")
+$flagsAudio = [Reflection.BindingFlags]"Public,Static"
+$loadAudio = $core.GetMethod("LoadShowSubtitles", $flagsAudio)
+$saveAudio = $core.GetMethod("SaveShowSubtitles", $flagsAudio)
+if (!$loadAudio.Invoke($null, [object[]]@([string]$audioFixture))) { throw "Subtitles were not loaded" }
+$saveAudio.Invoke($null, [object[]]@([string]$audioFixture, $false))
+if ($loadAudio.Invoke($null, [object[]]@([string]$audioFixture)) -or
+    [IO.File]::ReadAllText($audioFile) -ne $original.Replace("ShowSubtitles=true", "ShowSubtitles=false")) {
+    throw "Audio settings were not preserved"
+}
 # A problem report made on this computer has this computer's Windows and none of its user's name
 $made = $assembly.GetType("BrainTumbler.ProblemReport").GetMethod("Make").Invoke($null, [object[]]@($OutputDirectory))
 if ($made -notmatch "(?m)^System: Windows .*build \d+" -or $made -match "Couldn't be read" -or $made.Contains($env:USERPROFILE)) { throw "Wrong problem report:`n$made" }

@@ -2216,6 +2216,19 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 2).cue == "GLGO003DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 5).cue == "BBBI602DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 6).cue == "CAAW008DO");
+        // These voices have no matching spoken line for these slots.
+        for (const char* name : {"ford", "ninjaford", "chefford", "scoutford", "skipperford", "vernon"}) {
+            const auto character = CharacterRegistry::find_by_short_name(name);
+            PSY_CHECK(character && CharacterRegistry::select_emote_voice(*character, 2).cue == "TambourineTrampoline");
+            PSY_CHECK(CharacterRegistry::select_emote_voice(*character, 2).bank == "mifx");
+            const auto laugh = CharacterRegistry::select_emote_voice(*character, 4);
+            PSY_CHECK(laugh.cue == (std::string(name) == "vernon" ? "GLGO000VE" : "GLGO024FO"));
+        }
+        for (const char* name : {"bobby", "fred", "fredtshirt"}) {
+            const auto character = CharacterRegistry::find_by_short_name(name);
+            PSY_CHECK(character && CharacterRegistry::select_emote_voice(*character, 7).cue == "Applause");
+            PSY_CHECK(CharacterRegistry::select_emote_voice(*character, 7).bank == "thfx");
+        }
         const auto dalmatian = CharacterRegistry::find_by_short_name("dalmatian");
         PSY_CHECK(dalmatian && CharacterRegistry::select_emote_voice(*dalmatian, 0).cue == "BVDA052DA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 0).bank == "bvvoice");

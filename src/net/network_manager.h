@@ -482,6 +482,8 @@ public:
         if (global_index == local_global_index_) return local_state_valid_for_level_;
         return interpolators_[global_index].has_state();
     }
+    // The previous level can remain visible while the game is loading the next one.
+    bool local_gameplay_ready() const;
 
     // The character others see: a Seeker can be a Censor, and otherwise it's the player's own
     CharacterId effective_character_for_player(std::uint8_t global_index) const;

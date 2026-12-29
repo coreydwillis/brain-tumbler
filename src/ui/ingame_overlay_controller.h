@@ -685,6 +685,8 @@ private:
         ToggleRadar,
         ToggleCompactHud,
         ShowLeaderboard,
+        ShowProfile,
+        ToggleProfile,
         ShowMerits,
         CycleMeritTitle,
         StartReadyCheck,
@@ -793,7 +795,7 @@ private:
                 return kTravelPage * 10 + 2;
             case A::VisitCollectiveUnconscious: case A::ReturnToHub:
                 return kTravelPage * 10;
-            case A::ShowLastRound: case A::ShowLeaderboard: case A::BossTimes:
+            case A::ShowLastRound: case A::ShowLeaderboard: case A::ShowProfile: case A::ToggleProfile: case A::BossTimes:
                 return kViewPage * 10;
             case A::ToggleRadar: case A::ToggleCompactHud: case A::TogglePhotoMode:
                 return kViewPage * 10 + 1;
@@ -926,6 +928,8 @@ private:
                 ? "Takes the whole group back to camp." : "Leaves this world and goes to camp.";
             case A::ShowLastRound: return "Who won the last round, and the scores.";
             case A::ShowLeaderboard: return "Scores for everyone since the session started.";
+            case A::ShowProfile: return "Your play totals stored on this computer.";
+            case A::ToggleProfile: return "Choose whether to save your play totals on this computer.";
             case A::TogglePhotoMode: return "Hides everything on screen for a clean screenshot.";
             case A::ToggleRadar: return "The compass that points to other players.";
             case A::ToggleCompactHud: return "A smaller HUD that covers less of the screen.";
@@ -1136,6 +1140,8 @@ private:
         items.push_back({MenuActionId::ToggleRadar, std::string("Compass Radar: ") + (net.show_radar() ? "ON" : "OFF"), ""});
         items.push_back({MenuActionId::ToggleCompactHud, std::string("Compact HUD: ") + (net.compact_hud() ? "ON" : "OFF"), ""});
         items.push_back({MenuActionId::ShowLeaderboard, "Leaderboard", ""});
+        items.push_back({MenuActionId::ShowProfile, "My Local Profile", ""});
+        items.push_back({MenuActionId::ToggleProfile, std::string("Local Play History: ") + (gm.local_history_enabled() ? "ON" : "OFF"), ""});
         {
             const std::int64_t mcnt = GameModeManager::count_player_merits(net, net.local_global_index());
             items.push_back({MenuActionId::ShowMerits, "My Merits", std::to_string(mcnt) + "/" + std::to_string(GameModeManager::kMeritCount)});
@@ -1528,6 +1534,13 @@ private:
             case MenuActionId::ShowLeaderboard:
                 gm.handle_chat_command(net, &adapter, "/mvp");
                 menu_open_ = false;
+                break;
+            case MenuActionId::ShowProfile:
+                gm.handle_chat_command(net, &adapter, "/profile");
+                menu_open_ = false;
+                break;
+            case MenuActionId::ToggleProfile:
+                gm.handle_chat_command(net, &adapter, gm.local_history_enabled() ? "/profile off" : "/profile on");
                 break;
             case MenuActionId::ShowMerits:
                 gm.handle_chat_command(net, &adapter, "/merits");
