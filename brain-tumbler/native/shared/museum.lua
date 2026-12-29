@@ -598,16 +598,16 @@ function PsyBrainAdd(menu)
   -- The same small collision as the game's three doors. The mesh's own is far too tall.
   SetEntityCollideSphere(join, 20, 0, 10, 0)
   if SetBaseTexture then SetBaseTexture(join, "Textures/Characters/MindDoor/MindDoor_Sasha.dds") end
-  join:setOrientation(0, 0, 21)
-  -- Sunk so that its top is where Raz walks, like the doors built into the brain
-  join:setPosition(-43, -44, -3)
+  join:setOrientation(0.28, -0.86, 28.95)
+  -- Clear of the door below, and raised just enough for its frame to show
+  join:setPosition(-49.1, -46.7, -2.8)
   menu.Doors[6] = join
   for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
     menu[list][6] = menu[list][2]
   end
   -- x, y, z is where Raz stands. at, turn and scale place the object, clear of the game's own doors.
   menu.PsyEntries = {
-    {key="join", x=-434, y=187, z=30},
+    {key="join", x=-456, y=125, z=27},
     {key="profile", model="Suitcase_Tag", x=-509, y=-39, z=204, at={-544, -68, 198}, turn={20, 90, 95}, scale=4},
     {key="host", model="Raz_Bacon", x=-487, y=-45, z=-159, at={-526, -67, -179}, turn={-16, 90, 95}, scale=5},
     {key="museum", model="Duster", x=-263, y=340, z=-301, at={-329, 425, -376}, turn={0, 0, 45}, scale=3}
