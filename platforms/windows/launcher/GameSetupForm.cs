@@ -283,7 +283,8 @@ namespace BrainTumblerMultiplayer
         public CopyRow(GameCopy copy)
         {
             Copy = copy;
-            Text = copy.Store.Length > 0 ? "Psychonauts on " + copy.Store : "Psychonauts";
+            Text = copy.Store.StartsWith("PC CD", StringComparison.Ordinal) ? "Psychonauts · " + copy.Store :
+                copy.Store.Length > 0 ? "Psychonauts on " + copy.Store : "Psychonauts";
             AccessibleRole = AccessibleRole.RadioButton;
             AccessibleName = Text + ", " + copy.Dir;
         }
