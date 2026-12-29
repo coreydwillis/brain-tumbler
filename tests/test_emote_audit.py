@@ -48,6 +48,8 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["collie", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["collie", "Help"], "AlertDefault")
+        self.assertEqual(cues["bulldog", "Help"], "AlertDefault")
 
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
