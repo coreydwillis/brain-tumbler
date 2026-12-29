@@ -2221,6 +2221,8 @@ int main() {
             const auto character = CharacterRegistry::find_by_short_name(name);
             PSY_CHECK(character && CharacterRegistry::select_emote_voice(*character, 2).cue == "TambourineTrampoline");
             PSY_CHECK(CharacterRegistry::select_emote_voice(*character, 2).bank == "mifx");
+            const auto laugh = CharacterRegistry::select_emote_voice(*character, 4);
+            PSY_CHECK(laugh.cue == (std::string(name) == "vernon" ? "GLGO000VE" : "GLGO024FO"));
         }
         for (const char* name : {"bobby", "fred", "fredtshirt"}) {
             const auto character = CharacterRegistry::find_by_short_name(name);
