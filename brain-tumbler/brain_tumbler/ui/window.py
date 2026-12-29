@@ -64,6 +64,8 @@ from ..core.settings import (  # noqa: E402
     load_ambient_volume,
     save_ambient_volume,
     load_audio_volumes,
+    load_audio_streaming,
+    save_audio_streaming,
     save_audio_setting,
     load_show_subtitles,
     save_show_subtitles,
@@ -1148,6 +1150,37 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         audio_apply.add_suffix(audio_button)
         audio.add(audio_apply)
 
+        self.packet_sizes = []
+        for title in ("Sound Packet Size (ms)", "Music Packet Size (ms)"):
+            spin = Gtk.SpinButton.new_with_range(25, 1000, 1)
+            spin.set_valign(Gtk.Align.CENTER)
+            row = Adw.ActionRow(title=title)
+            row.add_suffix(spin)
+            audio.add(row)
+            self.packet_sizes.append(spin)
+        self.preload_voice = Adw.SwitchRow(title="Preload Voice", subtitle="Disable to reduce memory use. Voice streaming may skip.")
+        audio.add(self.preload_voice)
+        streaming_row = Adw.ActionRow(title="Audio Streaming", subtitle="Apply changes on the next game launch.")
+        defaults_button = Gtk.Button(label="Defaults", valign=Gtk.Align.CENTER)
+        def reset_streaming(*_):
+            self.packet_sizes[0].set_value(250)
+            self.packet_sizes[1].set_value(350)
+            self.preload_voice.set_active(True)
+        defaults_button.connect("clicked", reset_streaming)
+        streaming_row.add_suffix(defaults_button)
+        streaming_button = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER)
+        def apply_streaming(*_):
+            try:
+                save_audio_streaming(audio_settings_path(self.cfg.get("game_dir")),
+                                     *(spin.get_value_as_int() for spin in self.packet_sizes),
+                                     self.preload_voice.get_active())
+                self.toast_overlay.add_toast(Adw.Toast.new("Audio streaming settings saved."))
+            except (OSError, UnicodeError, ValueError) as exc:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save audio streaming settings: {exc}"))
+        streaming_button.connect("clicked", apply_streaming)
+        streaming_row.add_suffix(streaming_button)
+        audio.add(streaming_row)
+
         def mirror_combo(title, source, labels):
             row = _make_combo_row(title, labels)
             row.set_selected(source.get_selected())
@@ -2079,6 +2112,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.subtitles_row.set_active(load_show_subtitles(audio_settings_path(gdir)))
             for key, value in load_audio_volumes(audio_settings_path(gdir)).items():
                 self.audio_volume_scales[key].set_value(value * 100)
+            packet, music, preload = load_audio_streaming(audio_settings_path(gdir))
+            self.packet_sizes[0].set_value(packet)
+            self.packet_sizes[1].set_value(music)
+            self.preload_voice.set_active(preload)
             ambient = load_ambient_volume()
             self.ambient_row.set_selected(min(range(len(self.ambient_values)), key=lambda i: abs(self.ambient_values[i] - ambient)))
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")

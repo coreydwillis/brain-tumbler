@@ -244,6 +244,37 @@ def load_show_subtitles(path: Path) -> bool:
 AUDIO_VOLUME_KEYS = ("MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume")
 
 
+def load_audio_streaming(path: Path) -> tuple[int, int, bool]:
+    """Read packet sizes and voice preload, using the CD readme defaults for missing values."""
+    values = {"packetsize": "250", "musicpacketsize": "350", "preloadvoice": "true"}
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        lines = []
+    section = ""
+    for line in lines:
+        text = line.strip()
+        if text.startswith("[") and text.endswith("]"):
+            section = text[1:-1].strip().lower()
+        elif section == "audiosettings":
+            key, sep, value = text.partition("=")
+            if sep and key.strip().lower() in values:
+                values[key.strip().lower()] = value.strip()
+    def packet(key: str, default: int) -> int:
+        try:
+            value = int(values[key])
+            return value if 25 <= value <= 1000 else default
+        except ValueError:
+            return default
+    return packet("packetsize", 250), packet("musicpacketsize", 350), values["preloadvoice"].lower() != "false"
+
+
+def save_audio_streaming(path: Path, packet: int, music: int, preload: bool) -> None:
+    if not (25 <= packet <= 1000 and 25 <= music <= 1000):
+        raise ValueError("Packet sizes must be between 25 and 1000 ms")
+    for key, value in (("PacketSize", str(packet)), ("MusicPacketSize", str(music)),
+                       ("PreloadVoice", "true" if preload else "false")):
+        save_audio_setting(path, key, value)
 def ambient_volume_path() -> Path:
     if current_os() == "windows":
         return Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / "BrainTumblerMultiplayer/ambient-volume.txt"
