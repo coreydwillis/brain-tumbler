@@ -7338,6 +7338,14 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         local fxv = (sin and sin(ry or 0)) or 0
         local fzv = (cos and cos(ry or 0)) or 1
         local bubble_slam = strfind(a, "bubblebomb", 1, 1)
+        -- Keep these emitters attached to the moving bubble. A stale flag alone
+        -- must never leave rings running after the player stops or changes level.
+        if hb(f, 65536) == 1 and hb(f, 512) ~= 1 and not bubble_slam and not strfind(a, "palmbomb", 1, 1) then
+            __psycoop_hold_fx(key, "ballrings", 'Global.Effects.PsiBallRingsFX', x, y + 15, z, ry)
+        end
+        if hb(f, 64) == 1 or strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) then
+            __psycoop_hold_fx(key, "shieldrings", 'Global.Effects.PsiShieldFX', x, y + 55, z, ry)
+        end
         -- PSI Blast: from the head, once a shot. Two shots can look like one long one, so it repeats at the game's fastest rate.
         if __psycoop_fx_starts(key, "blast", hb(f, 1) == 1 or strfind(a, "psiblast", 1, 1), seq, 0.57) == 1 then
             __psycoop_burst_fx('Global.Effects.PsiBlastFX', x, y + 105, z, ry, key, -90)
@@ -8285,6 +8293,8 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     -- These keep going until they're told to stop. Every other class stops by itself. Seconds.
     __psycoop_fx_endless = {}
     __psycoop_fx_endless['Global.Effects.PsiBallRingsBounceFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.PsiBallRingsFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.PsiShieldFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.FireStartFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.DusterEndFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.ConfusionBombFX'] = 1.0
@@ -8294,6 +8304,7 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     __psycoop_fx_velvet['Global.Effects.PalmBombFX'] = 'Global.Effects.BVRaz.BVPalmBombFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombSuperFX'] = 'Global.Effects.BVRaz.BVPalmBombSuperFX'
     __psycoop_fx_velvet['Global.Effects.MeleeCraneFX'] = 'Global.Effects.BVRaz.BVMeleeCraneFX'
+    __psycoop_fx_velvet['Global.Effects.PsiShieldFX'] = 'Global.Effects.BVRaz.BVPsiShieldFX'
     __psycoop_fx_velvet['Global.Effects.PsiBlastFX'] = 'Global.Effects.BVRaz.BVPsiBlastFX'
     __psycoop_fx_velvet['Global.Effects.PsiRailFX'] = 'Global.Effects.BVRaz.BVPsiRailFX'
     __psycoop_fx_velvet['Global.Effects.BallPopFX'] = 'Global.Effects.BVRaz.BVBallPopFX'

@@ -162,7 +162,7 @@ Use the class the game uses for the same move, and play it as often as the game 
 | Knocked out, back again | `RazPreDeathFX`, `RazRespawnFX` | When `death` or `respawn` starts, and when a player who was out returns |
 | Up a ledge | The level's own dirt | When `climbledge` starts |
 
-Not shown on other players: the rings and trail of a rolling ball, the sparks where a chop hits, sparks on rails, water splashes, the ring inside the shield, and the eyes of an invisible player.
+Rolling-ball and shield rings follow the remote player while those moves are active. Still missing are the rolling trail, chop and rail sparks, water splashes, and the eyes of an invisible player.
 
 - **Some effects never end by themselves**, and one that nobody stops stays under the player. `PsiBallRingsFX` is one. A class with a part that has no `"end"` in its script needs a time in `__psycoop_fx_endless`.
 - **Measure time with `__psycoop_fx_now()`.** Bridge code runs several times a frame, so a count of runs is shorter than it looks, and shorter still on a fast computer.
