@@ -50,6 +50,7 @@ struct ModeHudPanel {
     bool photo_mode = false;
     int crosshair = 0;               // in first person: 1 is on nothing, 2 is on something to use
     float crosshair_fill = 0.0f;     // how far along using it is, 0 to 1
+    float radar_heading_x = 0.0f, radar_heading_y = 1.0f; // body direction in radar space
     std::string radar_footer;
     std::vector<RadarBlip> radar_blips;
 
@@ -63,6 +64,8 @@ struct ModeHudPanel {
                scoreboard_lines == o.scoreboard_lines &&
                hotkey_strip == o.hotkey_strip &&
                show_radar == o.show_radar && photo_mode == o.photo_mode &&
+               static_cast<int>(radar_heading_x * 20) == static_cast<int>(o.radar_heading_x * 20) &&
+               static_cast<int>(radar_heading_y * 20) == static_cast<int>(o.radar_heading_y * 20) &&
                radar_footer == o.radar_footer && crosshair == o.crosshair &&
                static_cast<int>(crosshair_fill * 20.0f) == static_cast<int>(o.crosshair_fill * 20.0f) &&
                radar_blips == o.radar_blips;

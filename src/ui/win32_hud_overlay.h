@@ -882,8 +882,13 @@ private:
             MoveToEx(target_dc, rcx, rcy - rad + 2, nullptr);
             LineTo(target_dc, rcx, rcy + rad - 2);
 
-            // Local player forward triangle
-            POINT tri[3] = {{rcx, rcy - 6}, {rcx - 4, rcy + 4}, {rcx + 4, rcy + 4}};
+            // Character facing relative to the camera.
+            const float hx = mp.radar_heading_x, hy = mp.radar_heading_y;
+            const auto point = [&](float x, float y) -> POINT {
+                return {rcx + static_cast<LONG>(std::lround(x)), rcy + static_cast<LONG>(std::lround(y))};
+            };
+            POINT tri[3] = {point(hx * 6, -hy * 6), point(-hx * 4 - hy * 4, hy * 4 - hx * 4),
+                            point(-hx * 4 + hy * 4, hy * 4 + hx * 4)};
             HBRUSH me_br = CreateSolidBrush(RGB(166, 255, 77));
             SelectObject(target_dc, me_br);
             Polygon(target_dc, tri, 3);
