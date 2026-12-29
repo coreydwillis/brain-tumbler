@@ -29,7 +29,7 @@ from brain_tumbler.__main__ import main
 
 def find(widget, wanted):
     if (widget.has_css_class(wanted) or isinstance(widget, Gtk.Button) and widget.get_label() == wanted
-            or isinstance(widget, Adw.ActionRow) and widget.get_title() == wanted):
+            or isinstance(widget, Adw.ActionRow) and widget.get_activatable() and widget.get_title() == wanted):
         return widget
     child = widget.get_first_child()
     while child:
