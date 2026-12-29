@@ -1820,6 +1820,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"LOCB.apf", "anims/ultracoach/kungfuposec_idle.jan"},
             {"WWMA.apf", "anims/ww_walkingcannon/tk_loop.jan"},
             // Emote Wheel animations for the emotes that had none
+            {"", "anims/dartnew/dartidle01.jan"},
+            {"", "anims/dartnew/idle_bowandwave.jan"},
+            {"CAKC.apf", "anims/campkids/elka_comehere.jan"},
             {"CAGP.apf", "anims/bear/exhausted_loop.jan"},
             {"CAGP.apf", "anims/bear/tk_loop.jan"},
             {"ASGR.apf", "anims/boyd/boydchalk_confused.jan"},
@@ -2013,6 +2016,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/orderly/ord_pose.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/fordtk.jan", "anims/orderly/psycoop_jump.jan"},
             // Emotes from the campers, for characters whose arms, legs and spine have the same joint names
             {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/dogen/psycoop_dance.jan"},
+            {"anims/dogen/idle1.jan", "anims/dartnew/dartidle01.jan", "anims/dartnew/idle_bowandwave.jan", "anims/dogen/psycoop_wave.jan"},
+            {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/dogen/psycoop_follow.jan"},
             {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/dogen/psycoop_laugh.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/talk_hand_rt.jan", "anims/benny/psycoop_wave.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/jumpjoy01.jan", "anims/benny/psycoop_jump.jan"},
