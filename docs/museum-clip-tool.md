@@ -34,6 +34,21 @@ and `--downloader` to specify executable paths when they are not on PATH.
 
 The default dimensions and frame rate are preparation settings. The record
 writer has passed structural checks, but the game has not loaded the record.
-Pack integration, screen assignment and playback remain to be verified. See
+
+For an experimental pack copy, prepare the record with the exact texture name
+already present in your local PC level pack. The inspector lists matching names.
+
+~~~text
+python scripts/inspect_tv_textures.py --pack "/local/game/CALI.ppf"
+python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
+  --record "/local/clip/animation.texture-record" --output "/local/test/CALI.ppf"
+~~~
+
+The output must be a new file outside the repository. The tool replaces one
+matching texture in the copy and preserves the other pack sections. It refuses
+missing or duplicate names and leaves the original pack untouched. Use a
+disposable game copy for any runtime experiments. The uncompressed texture
+format, UV mapping, screen assignment, looping and playback still need an
+in-game check. See
 [the TV investigation](lodge-tv-investigation.md).
 Generated frames, audio and manifests should remain local.
