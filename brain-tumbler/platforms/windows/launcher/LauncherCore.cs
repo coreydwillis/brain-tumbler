@@ -462,6 +462,73 @@ namespace BrainTumbler
             return Path.Combine(AppDataPsychonautsDir, "DisplaySettings.ini");
         }
 
+        static string AudioSettingsPath(string gameDir)
+        {
+            return Path.Combine(Path.GetDirectoryName(DisplaySettingsPath(gameDir)), "AudioSettings.ini");
+        }
+
+        static readonly Regex AudioSection = new Regex(@"^[ \t\uFEFF]*\[AudioSettings\][ \t]*(?:\r?\n|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        static readonly Regex NextSection = new Regex(@"^[ \t]*\[", RegexOptions.Multiline);
+        static readonly Regex SubtitleKey = new Regex(@"^[ \t]*ShowSubtitles[ \t]*=[^\r\n]*", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        static Match AudioSettingsSection(string text)
+        {
+            return AudioSection.Match(text);
+        }
+
+        public static bool LoadShowSubtitles(string gameDir)
+        {
+            try
+            {
+                var path = AudioSettingsPath(gameDir);
+                if (!File.Exists(path)) return false;
+                var text = File.ReadAllText(path);
+                var section = AudioSettingsSection(text);
+                if (!section.Success) return false;
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var body = text.Substring(start, (next.Success ? next.Index : text.Length) - start);
+                var key = SubtitleKey.Match(body);
+                if (!key.Success) return false;
+                return key.Value.Substring(key.Value.IndexOf('=') + 1).Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        public static void SaveShowSubtitles(string gameDir, bool enabled)
+        {
+            var path = AudioSettingsPath(gameDir);
+            var text = File.Exists(path) ? File.ReadAllText(path) : "";
+            var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+            var entry = "ShowSubtitles=" + (enabled ? "true" : "false");
+            var section = AudioSettingsSection(text);
+            if (!section.Success)
+            {
+                if (text.Length > 0 && !text.EndsWith("\n")) text += newline;
+                text += "[AudioSettings]" + newline + entry + newline;
+            }
+            else
+            {
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var end = next.Success ? next.Index : text.Length;
+                var body = text.Substring(start, end - start);
+                if (SubtitleKey.IsMatch(body))
+                    body = SubtitleKey.Replace(body, entry);
+                else
+                {
+                    if (body.Length > 0 && !body.EndsWith("\n")) body += newline;
+                    body += entry + newline;
+                }
+                var prefix = text.Substring(0, start);
+                if (!prefix.EndsWith("\n")) prefix += newline;
+                text = prefix + body + text.Substring(end);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            WriteReplacing(path, text);
+        }
+
         static int ClampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
         static double ClampDouble(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 

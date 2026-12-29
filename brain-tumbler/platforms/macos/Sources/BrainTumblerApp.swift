@@ -670,6 +670,73 @@ enum MacLauncherCore {
         return unique
     }
 
+    static func audioSettingsURL(gameDir: String) -> URL {
+        let fm = FileManager.default
+        let candidates = displaySettingsReadCandidates(gameDir: gameDir).map {
+            $0.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
+        }
+        let existing = candidates.filter { fm.fileExists(atPath: $0.path) }
+        return existing.max {
+            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return a < b
+        } ?? candidates.first ?? displaySettingsURL.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
+    }
+
+    static func subtitleLine(_ line: String) -> (String, String)? {
+        let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        return (parts[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func loadShowSubtitles(gameDir: String) -> Bool {
+        guard let raw = try? String(contentsOf: audioSettingsURL(gameDir: gameDir), encoding: .utf8) else { return false }
+        var inAudio = false
+        for line in raw.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, value) = subtitleLine(trimmed), key == "showsubtitles" {
+                return parseBool(value, fallback: false)
+            }
+        }
+        return false
+    }
+
+    static func saveShowSubtitles(_ enabled: Bool, gameDir: String) throws {
+        let url = audioSettingsURL(gameDir: gameDir)
+        let fm = FileManager.default
+        let raw = fm.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
+        let newline = raw.contains("\r\n") ? "\r\n" : "\n"
+        var lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        var inAudio = false
+        var insertAt: Int? = nil
+        var found = false
+        let entry = "ShowSubtitles=" + (enabled ? "true" : "false")
+        for i in lines.indices {
+            let trimmed = lines[i].trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                if inAudio && insertAt == nil { insertAt = i }
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, _) = subtitleLine(trimmed), key == "showsubtitles" {
+                lines[i] = entry
+                found = true
+            }
+        }
+        if !found {
+            if inAudio || insertAt != nil {
+                lines.insert(entry, at: insertAt ?? lines.count)
+            } else {
+                lines.append("[AudioSettings]")
+                lines.append(entry)
+            }
+        }
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try (lines.joined(separator: newline) + newline).write(to: url, atomically: true, encoding: .utf8)
+    }
+
     static func loadDisplaySettings(gameDir: String = "") -> DisplaySettingsData {
         var s = DisplaySettingsData()
         let fm = FileManager.default
@@ -1988,6 +2055,7 @@ struct ContentView: View {
     @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1280"
     @State private var customHeightText = "800"
+    @State private var showSubtitles = false
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var engineKind = RecompEngineKind.recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
@@ -2135,7 +2203,10 @@ struct ContentView: View {
         .onChange(of: controls) { _, _ in scheduleAutoSave() }
         .onChange(of: enhancedGraphics) { _, _ in scheduleAutoSave() }
         .onChange(of: gameplay) { _, _ in scheduleAutoSave() }
-        .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
+        .onChange(of: gameDir) { _, _ in
+            showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
+            scheduleAutoSave()
+        }
         .onChange(of: windowsGameDir) { _, newValue in
             guard !isLoading else { return }
             UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
@@ -2595,6 +2666,19 @@ struct ContentView: View {
 
     @ViewBuilder
     private var accessibilitySections: some View {
+        Section("Audio") {
+            Toggle("Subtitles", isOn: Binding(
+                get: { showSubtitles },
+                set: { value in
+                    do {
+                        try MacLauncherCore.saveShowSubtitles(value, gameDir: gameDir)
+                        showSubtitles = value
+                    } catch {
+                        showToast("Could not save subtitles: \(error.localizedDescription)")
+                    }
+                }
+            ))
+        }
         Section("Camera") {
             Picker("Horizontal Camera (X)", selection: $controls.modern_cam_horiz) {
                 Text("Modern").tag(true)
@@ -3225,6 +3309,7 @@ struct ContentView: View {
         enhancedGraphics = loaded.enhancedGraphics
         gameplay = loaded.gameplay
         gameDir = loaded.gameDir
+        showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer

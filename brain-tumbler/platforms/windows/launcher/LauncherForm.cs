@@ -56,6 +56,7 @@ namespace BrainTumbler
         static readonly int[] FrameLimits = { 0, 60, 120, 144, 240 };
         Surface customResCard;
         TextField tbWidth, tbHeight;
+        ToggleSwitch tgSubtitles;
         ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
         InkLabel lblGamma;
@@ -486,6 +487,19 @@ namespace BrainTumbler
         {
             var page = NewPage();
             int y = AddHeading(page, "Accessibility", 4);
+            y = AddToggleRow(page, y, "Subtitles", "Show dialogue subtitles", out tgSubtitles);
+            tgSubtitles.CheckedChanged += (o, e) =>
+            {
+                if (loading || !AutomaticChecks) return;
+                try { LauncherCore.SaveShowSubtitles(tbGameDir.Text.Trim(), tgSubtitles.Checked); }
+                catch (Exception ex)
+                {
+                    loading = true;
+                    tgSubtitles.Checked = LauncherCore.LoadShowSubtitles(tbGameDir.Text.Trim());
+                    loading = false;
+                    statusLabel.Text = "Could not save subtitles: " + ex.Message;
+                }
+            };
             FluentCombo horizontal, vertical, firstPerson;
             y = AddComboRow(page, y, "Horizontal Camera (X)", "Shared with Controls", new[] { "Modern", "Inverted" }, out horizontal);
             MirrorCombo(cbCamHoriz, horizontal);
@@ -843,7 +857,16 @@ namespace BrainTumbler
             btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 16, 16);
             btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             tbGameDir = new TextField { Bounds = new Rectangle(16, 16, btnBrowse.Left - 24, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
+            tbGameDir.Box.TextChanged += (o, e) =>
+            {
+                if (!loading && tgSubtitles != null && AutomaticChecks)
+                {
+                    loading = true;
+                    tgSubtitles.Checked = LauncherCore.LoadShowSubtitles(tbGameDir.Text.Trim());
+                    loading = false;
+                }
+                ScheduleSave();
+            };
             dirCard.Controls.Add(tbGameDir);
             btnBrowse.Click += (o, e) =>
             {
@@ -1219,6 +1242,7 @@ namespace BrainTumbler
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
             tbGameDir.Text = st.GameDir;
+            tgSubtitles.Checked = AutomaticChecks && LauncherCore.LoadShowSubtitles(st.GameDir);
             tbExtraArgs.Text = st.ExtraArgs;
 
             loading = false;
