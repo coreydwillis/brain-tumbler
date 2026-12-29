@@ -691,12 +691,23 @@ PsyCoopTweakOldCameraShake = nil
 PsyCoopTweakOldCameraShakeOn = nil
 end
 end
+function PsyCoopTweakStartCamera()
+local menu = Global and Global.levelScript
+if not PsyCoopTweakFix("fix_start_camera") or not menu or not menu.DoorClosedIdleAnim or
+menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or menu.PsyCoopTweakCameraReady or
+not SetCamera or not kCAMERA_CHASE then
+return
+end
+SetCamera(kCAMERA_CHASE)
+menu.PsyCoopTweakCameraReady = 1
+end
 function PsyCoopTweakRun()
 if not Global or not Global.player or not Global.levelScript then
 return
 end
 PsyCoopTweakReadOptions()
 PsyCoopTweakCameraShake()
+PsyCoopTweakStartCamera()
 PsyCoopTweakPlayer(Global.player)
 PsyCoopTweakBody(Global.player, Global.levelScript)
 if PsyCoopTweakOn("unlock_powers") then

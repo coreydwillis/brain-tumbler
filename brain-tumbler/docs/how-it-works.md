@@ -195,6 +195,7 @@ These are bugs in the game's own scripts. **Fix Known Bugs** on the **Fixes** ta
 | **Boyd's Missing Replies** | In his mind, Boyd's reply to the hedge trimmers is stored under a name no item has. At the asylum, he talks over his reply to Lili's bracelet. [2] | `fix_boyd_items` |
 | **Fred's Missing Comments** | Fred has comments about his gnome, teddy bear, and gurney wheel, but the game looks them up under the wrong names. [1] | `fix_fred_props` |
 | **Butcher's Leftover Flames** | Turning off the Butcher's cleaver fire checks a variable that doesn't exist, so it lights the fire again. | `fix_cleaver_fire` |
+| **Start Menu Camera** | Returns the camera to the brain once the opening walk ends, when the title view can otherwise remain active. | `fix_start_camera` |
 
 The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Psychonauts), [2] [Unused Dialogue](https://tcrf.net/Psychonauts/Unused_Dialogue).
 

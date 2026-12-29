@@ -233,6 +233,20 @@ static const char SHAKE_CHECK[] =
     "shake = 0 PsyLauncherTweaks = ',disable_camera_shake,' PsyLauncherRun()\n"
     "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 0, 'originally disabled stays disabled')\n";
 
+static const char START_CAMERA_API[] =
+    "kCAMERA_CHASE = 7 cameraCalls = 0 function SetCamera(mode) "
+    "expect(mode == kCAMERA_CHASE, 'chase camera') cameraCalls = cameraCalls + 1 end\n"
+    "Global.levelScript = {DoorClosedIdleAnim = {}, bStartPressed = 0, bDiableTriggers = 1}\n";
+
+static const char START_CAMERA_CHECK[] =
+    "expect(cameraCalls == 0, 'opening walk is not interrupted')\n"
+    "Global.levelScript.bStartPressed = 1 PsyLauncherRun() expect(cameraCalls == 0, 'triggers still disabled')\n"
+    "Global.levelScript.bDiableTriggers = 0 PsyLauncherRun() expect(cameraCalls == 1, 'camera reset after walk')\n"
+    "PsyLauncherRun() expect(cameraCalls == 1, 'camera reset only once')\n"
+    "Global.levelScript = {} PsyLauncherRun() expect(cameraCalls == 1, 'other levels untouched')\n"
+    "Global.levelScript = {DoorClosedIdleAnim = {}, bStartPressed = 1} PsyLauncherRun() "
+    "expect(cameraCalls == 2, 'new menu reset')\n";
+
 static int g_failures = 0;
 
 static void must(lua_State *L, const char *code) {
@@ -520,6 +534,11 @@ int main(void) {
 
     scenario("all options", all, NULL, ALL_ON);
     scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
+    scenario("start menu camera", "fix_start_camera", START_CAMERA_API, START_CAMERA_CHECK);
+    scenario("start menu camera disabled", "", START_CAMERA_API,
+             "Global.levelScript.bStartPressed = 1 Global.levelScript.bDiableTriggers = 0 PsyLauncherRun() "
+             "expect(cameraCalls == 0, 'disabled fix leaves camera alone')\n");
+    scenario("start menu camera with all fixes", "fix_all", START_CAMERA_API, START_CAMERA_CHECK);
     /* The engine keeps shake off while a new level replaces the Lua globals. */
     scenario("camera shake before level load", "disable_camera_shake", SHAKE_API,
              "expect(shake == 0, 'shake is suppressed before loading')\n");

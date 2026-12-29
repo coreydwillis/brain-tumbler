@@ -72,9 +72,10 @@ struct ModernizationFixesData: Codable, Equatable {
     var fix_boyd_items: Bool = true
     var fix_fred_props: Bool = true
     var fix_cleaver_fire: Bool = true
+    var fix_start_camera: Bool = true
 
     static let bugFixes: [WritableKeyPath<ModernizationFixesData, Bool>] =
-        [\.fix_raz_lines, \.fix_boyd_items, \.fix_fred_props, \.fix_cleaver_fire]
+        [\.fix_raz_lines, \.fix_boyd_items, \.fix_fred_props, \.fix_cleaver_fire, \.fix_start_camera]
 
     var bugFixesOn: Int { Self.bugFixes.filter { self[keyPath: $0] }.count }
 
@@ -140,6 +141,7 @@ struct GameplayData: Equatable {
             ("fix_boyd_items", fixes.fix_boyd_items),
             ("fix_fred_props", fixes.fix_fred_props),
             ("fix_cleaver_fire", fixes.fix_cleaver_fire),
+            ("fix_start_camera", fixes.fix_start_camera),
         ]
         return options.filter { $0.1 }.map { $0.0 }.joined(separator: ",")
     }
@@ -1030,6 +1032,7 @@ enum MacLauncherCore {
                 if let v = f["fix_boyd_items"] as? Bool { fixes.fix_boyd_items = v }
                 if let v = f["fix_fred_props"] as? Bool { fixes.fix_fred_props = v }
                 if let v = f["fix_cleaver_fire"] as? Bool { fixes.fix_cleaver_fire = v }
+                if let v = f["fix_start_camera"] as? Bool { fixes.fix_start_camera = v }
             }
             if let g = json["gameplay"] as? [String: Any] {
                 if let v = g["hostile_camp_animals"] as? Bool { gameplay.hostile_camp_animals = v }
@@ -1165,6 +1168,7 @@ enum MacLauncherCore {
                 "fix_boyd_items": syncedFixes.fix_boyd_items,
                 "fix_fred_props": syncedFixes.fix_fred_props,
                 "fix_cleaver_fire": syncedFixes.fix_cleaver_fire,
+                "fix_start_camera": syncedFixes.fix_start_camera,
             ],
             "gameplay": [
                 "hostile_camp_animals": gameplay.hostile_camp_animals,
@@ -2962,6 +2966,8 @@ struct ContentView: View {
                 toggle("Butcher's Leftover Flames",
                        "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
                        isOn: $fixes.fix_cleaver_fire)
+                toggle("Start Menu Camera", "Return the camera to the brain after the opening walk.",
+                       isOn: $fixes.fix_start_camera)
             }
         } header: {
             Text("Original Game Bugs")
@@ -3312,7 +3318,8 @@ struct ContentView: View {
             fix_raz_lines: false,
             fix_boyd_items: false,
             fix_fred_props: false,
-            fix_cleaver_fire: false
+            fix_cleaver_fire: false,
+            fix_start_camera: false
         )
         enhancedGraphics = EnhancedGraphicsData()
         gameplay = GameplayData()

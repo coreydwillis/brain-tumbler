@@ -1010,11 +1010,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             "Butcher's Leftover Flames",
             "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
         )
+        self.start_camera_row = self._add_tweak_row(
+            bugs_group, "Start Menu Camera",
+            "Return the camera to the brain after the title opening walk.",
+        )
         self.bug_fix_rows = {
             "fix_raz_lines": self.raz_lines_row,
             "fix_boyd_items": self.boyd_items_row,
             "fix_fred_props": self.fred_props_row,
             "fix_cleaver_fire": self.cleaver_fire_row,
+            "fix_start_camera": self.start_camera_row,
         }
         fixes_page.add(bugs_group)
 
@@ -2610,6 +2615,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             fix_boyd_items=False,
             fix_fred_props=False,
             fix_cleaver_fire=False,
+            fix_start_camera=False,
         )
         self.controls = ControlSettings(
             modern_cam_horiz=False,
