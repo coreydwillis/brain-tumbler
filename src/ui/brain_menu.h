@@ -1204,38 +1204,41 @@ private:
         if (list.size() > max) list.resize(max);
     }
 
-    // Choose a Character: the last few picks, then everyone by group, as positions in builtins()
+    // Raz variants stay together at the top, followed by recent picks and the remaining groups.
+    static bool is_raz_variant(CharacterId id) {
+        return id == CharacterId::Raz || id == CharacterId::StraitjacketRaz || id == CharacterId::VelvetopiaRaz;
+    }
     std::vector<std::size_t> character_rows() const {
         std::vector<std::size_t> out;
         const auto& all = CharacterRegistry::builtins();
+        const auto add = [&](std::size_t i) {
+            if (std::find(out.begin(), out.end(), i) == out.end()) out.push_back(i);
+        };
+        for (const CharacterId id : {CharacterId::Raz, CharacterId::StraitjacketRaz, CharacterId::VelvetopiaRaz}) {
+            for (std::size_t i = 0; i < all.size(); ++i) if (all[i].id == id) add(i);
+        }
         for (const std::string& name : recent_characters_) {
-            for (std::size_t i = 0; i < all.size(); ++i) {
-                if (all[i].short_name == name) out.push_back(i);
-            }
+            for (std::size_t i = 0; i < all.size(); ++i) if (all[i].short_name == name) add(i);
         }
-        const std::size_t recent = out.size(); // listed once, up there
-        for (const std::size_t i : CharacterRegistry::by_group()) {
-            if (std::find(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(recent), i) ==
-                out.begin() + static_cast<std::ptrdiff_t>(recent))
-                out.push_back(i);
-        }
+        for (const std::size_t i : CharacterRegistry::by_group()) add(i);
         return out;
     }
-    std::size_t recent_character_rows() const {
-        const auto& all = CharacterRegistry::builtins();
-        return static_cast<std::size_t>(std::count_if(all.begin(), all.end(), [&](const auto& def) {
-            return std::find(recent_characters_.begin(), recent_characters_.end(), def.short_name) != recent_characters_.end();
-        }));
-    }
-    // The title above each row that starts a group. Empty for the others.
     std::vector<std::string> character_titles() const {
         const std::vector<std::size_t> list = character_rows();
-        const std::size_t recent = recent_character_rows();
+        const auto& all = CharacterRegistry::builtins();
         std::vector<std::string> out(list.size());
-        if (recent > 0) out[0] = "RECENT";
-        for (std::size_t i = recent; i < list.size(); ++i) {
-            const auto group = CharacterRegistry::group_of(CharacterRegistry::builtins()[list[i]].id);
-            if (i == recent || group != CharacterRegistry::group_of(CharacterRegistry::builtins()[list[i - 1]].id)) {
+        if (list.empty()) return out;
+        out[0] = "RAZ";
+        std::size_t i = 0;
+        while (i < list.size() && is_raz_variant(all[list[i]].id)) ++i;
+        const std::size_t recent = i;
+        while (i < list.size() &&
+               std::find(recent_characters_.begin(), recent_characters_.end(), all[list[i]].short_name) != recent_characters_.end()) ++i;
+        if (recent < i) out[recent] = "RECENT";
+        const std::size_t grouped = i;
+        for (; i < list.size(); ++i) {
+            const auto group = CharacterRegistry::group_of(all[list[i]].id);
+            if (i == grouped || group != CharacterRegistry::group_of(all[list[i - 1]].id)) {
                 out[i] = CharacterRegistry::group_name(group);
             }
         }
@@ -2016,14 +2019,25 @@ private:
     static void introduce(CharacterId id, EngineAdapter& adapter) {
         const auto& def = CharacterRegistry::find_by_id(id);
         adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
+        if (!def.voice_banks.empty() &&
+            def.voice_banks.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_|") == std::string::npos) {
+            adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('" +
+                                     def.voice_banks + "', 1, 0) end");
+        }
+        const std::string anim = CharacterRegistry::select_preview_anim(def);
+        if (!anim.empty() && anim.find_first_of("'\\") == std::string::npos) {
+            adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + anim + "') end");
+        }
+        // Start the spoken cue after the body animation so babble can drive the face.
         adapter.play_priority_random_sound_cue(def.joined_spawn_cues());
-        const std::string anim = CharacterRegistry::select_emote_anim(def, 0);
-        if (anim.empty() || anim.find_first_of("'\\") != std::string::npos) return;
-        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + anim + "') end");
     }
 
     void update_preview(float dt, EngineAdapter& adapter) {
         const CharacterId want = wanted_character();
+        if (preview_voice_playing_ && (want != preview_target_ || panel_ != Panel::Characters)) {
+            adapter.execute_game_lua("if __psycoop_stop_priority_voice then __psycoop_stop_priority_voice() end");
+            preview_voice_playing_ = false;
+        }
         if (want != preview_target_) {
             preview_target_ = want;
             // Wait for scrolling to stop in the list. Anywhere else, show it at once.
@@ -2037,7 +2051,10 @@ private:
         if ((!shown_ || (changing && fade_ <= 0.0f)) && preview_wait_sec_ <= 0.0f) {
             if (adapter.set_local_character(want)) {
                 if (!shown_) fade_ = 1.0f;
-                if (panel_ == Panel::Characters) introduce(want, adapter);
+                if (panel_ == Panel::Characters) {
+                    introduce(want, adapter);
+                    preview_voice_playing_ = true;
+                }
                 shown_ = want;
                 sent_fade_ = -1; // the new model starts solid
             } else {
@@ -2689,6 +2706,7 @@ private:
     std::vector<SavedRoom> favorites_;
     std::optional<SavedRoom> joining_room_; // remembered once it lets the player in
     std::vector<std::string> recent_servers_;
+    bool preview_voice_playing_ = false;
     std::vector<std::string> recent_characters_;
     std::map<std::string, unsigned> server_pings_; // milliseconds by server. 0 when it didn't answer.
     std::future<OnlineLobbyList> server_query_;

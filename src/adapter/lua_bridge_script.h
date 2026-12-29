@@ -4120,6 +4120,9 @@ constexpr const char* kSharedLuaHelperChunkScenes = R"lua(
 constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_is_voice_cue(cue)
         if not cue or not strlen or not strsub or not strfind then return 0 end
+        -- Dialogue cue IDs include many speakers beyond the common suffixes below.
+        -- Recognize the full ID so their babble and priority handling also work.
+        if strfind(cue, "^%u%u%u%u%d%d%d%u%u$") then return 1 end
         local low = strlower and strlower(cue) or cue
         if strfind(low, "censor_no", 1, 1) or low == "censorscream" or low == "censoralert" or low == "censorpatrol" or low == "censorspawn" then
             return 1
@@ -4140,6 +4143,16 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         return 0
+    end
+
+    function __psycoop_stop_priority_voice()
+        if __psycoop_priority_voice_snd and __psycoop_priority_voice_inst and StopSoundInstance then
+            StopSoundInstance(__psycoop_priority_voice_snd, __psycoop_priority_voice_inst)
+        end
+        __psycoop_priority_voice_snd = nil
+        __psycoop_priority_voice_inst = nil
+        __psycoop_priority_voice_cue = nil
+        __psycoop_priority_voice_ticks = 0
     end
 
     function __psycoop_is_priority_voice_active()

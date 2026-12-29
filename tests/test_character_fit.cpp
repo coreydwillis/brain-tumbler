@@ -352,6 +352,87 @@ void test_quiet_on_the_brain() {
     )");
 }
 
+void test_babble_speaker() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_play_handle(");
+    const auto end = lua.find("function __psycoop_play_sfx(", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
+    run(R"(
+        local local_avatar, remote_avatar = {}, {}
+        local heard, fallback = 0, 0
+        __psycoop_local_avatar = local_avatar
+        __psycoop_puppets = {[3] = remote_avatar}
+        function __psycoop_is_voice_cue(cue) return 1 end
+        function PlaySoundWithBabble(cue, speaker, snd)
+            assert(cue == "ASAA001PL" and snd == 11)
+            assert(speaker == (heard == 0 and local_avatar or remote_avatar))
+            heard = heard + 1
+            return 22
+        end
+        function PlaySound() fallback = fallback + 1 return 33 end
+    )" + lua.substr(begin, end - begin) + R"(
+        assert(__psycoop_play_handle("ASAA001PL", 11, 1) == 1)
+        __psycoop_last_sfx_cue = nil
+        assert(__psycoop_play_handle("ASAA001PL", 11, 0, 3) == 1)
+        assert(heard == 2 and fallback == 0)
+        PlaySoundWithBabble = nil
+        __psycoop_last_sfx_cue = nil
+        assert(__psycoop_play_handle("ASAA001PL", 11, 0, 3) == 1 and fallback == 1)
+    )");
+}
+
+void test_dialogue_cue_detection() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_is_voice_cue(cue)");
+    const auto end = lua.find("function __psycoop_stop_priority_voice()", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
+    run(R"(
+        strfind = function(text, pattern, start, plain)
+            if pattern == "^%u%u%u%u%d%d%d%u%u$" and text == "ASAA001PL" then return 1 end
+            return nil
+        end
+        strsub = function(s, a, b) return "up" end
+        strlen = function(s) return #s end
+        strlower = function(s) return s end
+    )" + lua.substr(begin, end - begin) + R"(
+        assert(__psycoop_is_voice_cue("ASAA001PL") == 1)
+        assert(__psycoop_is_voice_cue("MenuPopup") == 0)
+    )");
+}
+
+void test_preview_voice_stop() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_stop_priority_voice()");
+    const auto end = lua.find("function __psycoop_is_priority_voice_active()", begin);
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
+    run(R"(
+        local stopped = 0
+        function StopSoundInstance(snd, inst)
+            assert(snd == 11 and inst == 22)
+            stopped = stopped + 1
+        end
+        __psycoop_priority_voice_snd = 11
+        __psycoop_priority_voice_inst = 22
+        __psycoop_priority_voice_ticks = 240
+    )" + lua.substr(begin, end - begin) + R"(
+        __psycoop_stop_priority_voice()
+        assert(stopped == 1 and __psycoop_priority_voice_inst == nil and __psycoop_priority_voice_ticks == 0)
+        __psycoop_stop_priority_voice()
+        assert(stopped == 1)
+    )");
+}
+
+void test_preview_gestures() {
+    bool replaced_point = false;
+    for (const auto& c : CharacterRegistry::builtins()) {
+        const auto wave = CharacterRegistry::select_emote_anim(c, 0);
+        const auto preview = CharacterRegistry::select_preview_anim(c);
+        PSY_CHECK(!preview.empty());
+        if (wave.find("point") != std::string::npos && preview.find("point") == std::string::npos) replaced_point = true;
+    }
+    PSY_CHECK(replaced_point);
+}
+
 void test_priority_voice_replacement() {
     const std::string lua = kSharedLuaHelperChunk1;
     const auto begin = lua.find("function __psycoop_play_handle");
@@ -374,6 +455,13 @@ void test_priority_voice_replacement() {
 }
 
 void test_sizes() {
+    using C = CharacterId;
+    for (const C id : {C::ElOdio, C::ElCobra, C::ElTiger, C::ElDragon, C::ElEagle, C::Jasper, C::Phantom,
+                       C::KnifeThrower, C::HeartyKnight, C::Lampita, C::BulldogPainter, C::CampBear, C::Linda,
+                       C::Edgar, C::ColliePainter, C::DalmatianPainter, C::StBernardPainter, C::PigtailDancer,
+                       C::AfroDancer, C::ConeDancer, C::TopHatDancer}) {
+        PSY_CHECK(CharacterRegistry::find_by_id(id).visual_scale <= 0.75f);
+    }
     for (const auto& c : CharacterRegistry::builtins()) {
         PSY_CHECK(c.visual_scale > 0.1f && c.visual_scale <= 6.0f);
         // These only ever sit at a table in Waterloo World, which put them in the floor
@@ -395,5 +483,9 @@ int main() {
     test_quiet_on_the_brain();
     test_priority_voice_replacement();
     test_sizes();
+    test_preview_gestures();
+    test_preview_voice_stop();
+    test_dialogue_cue_detection();
+    test_babble_speaker();
     std::cout << "test_character_fit: ok\n";
 }

@@ -494,8 +494,8 @@ void test_held_key_and_player() {
     PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.dock_left && p.list.items.size() == all.size());
     PSY_CHECK(p.list.selected_index == 0 && p.list.shortcuts[0] == "PICKED");
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
-    p.press(&OverlayKeySnapshot::down);
-    PSY_CHECK(p.list.selected_index == 1);
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.selected_index == 3);
     PSY_CHECK(p.list.subtitle == CharacterRegistry::about(all[1].id));
     for (const auto& c : all) {
         const std::string about = CharacterRegistry::about(c.id);
@@ -556,9 +556,9 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
     PSY_CHECK(p.game.get("cam_slot") == "0");
 
-    // Picking a character returns to Profile with the new character badge and restores slot 0
+    // Pick the first camper after the three Raz variants.
     p.press(&OverlayKeySnapshot::enter);
-    p.press(&OverlayKeySnapshot::down);
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.title == "PROFILE" && p.list.shortcuts[0] == all[1].display_name && p.menu.character() == all[1].short_name);
     p.frames(2);
@@ -568,12 +568,13 @@ void test_held_key_and_player() {
 
     // Re-opening Choose a Character starts on the picked character
     p.press(&OverlayKeySnapshot::enter);
-    // It's also at the top now, under Recent. Left and Right move between the groups.
-    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 0 && p.list.items.size() == all.size()); // and only there
-    PSY_CHECK(p.list.items[0] == all[1].display_name && p.list.section_breaks[0] == "RECENT" && p.list.section_breaks[1] == "CAMPERS");
+    // Raz variants stay together above Recent. The picked character remains selected.
+    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 3 && p.list.items.size() == all.size());
+    PSY_CHECK(p.list.items[0] == all[0].display_name && p.list.section_breaks[0] == "RAZ");
+    PSY_CHECK(p.list.items[3] == all[1].display_name && p.list.section_breaks[3] == "RECENT");
     PSY_CHECK(p.game.shown.back() == all[1].id);
     p.press(&OverlayKeySnapshot::right);
-    PSY_CHECK(p.list.selected_index == 1);
+    PSY_CHECK(p.list.section_breaks[static_cast<std::size_t>(p.list.selected_index)] == "CAMPERS");
     p.press(&OverlayKeySnapshot::right);
     PSY_CHECK(p.list.section_breaks[static_cast<std::size_t>(p.list.selected_index)] == "COUNSELORS AND ASYLUM");
     for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::right);
