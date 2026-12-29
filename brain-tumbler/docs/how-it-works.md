@@ -54,8 +54,8 @@ It stores the game folder, video driver choice, gamescope toggle, extra launch a
 ### AudioSettings.ini
 
 The subtitle toggle edits ShowSubtitles in the [AudioSettings] section while
-preserving unrelated settings. Linux uses the same settings directory and game
-folder mirror as DisplaySettings.ini. Windows uses the game folder when a valid
+preserving unrelated settings. Linux writes AudioSettings.ini in the shared
+Psychonauts settings directory. Windows uses the game folder when a valid
 game is selected and otherwise the Psychonauts application-data directory.
 macOS updates the app bundle copy and any existing copies in Contents,
 Contents/Resources and the Psychonauts application-support directory. When
