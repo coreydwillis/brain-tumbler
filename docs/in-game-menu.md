@@ -2,9 +2,9 @@
 
 ## Shared start menu
 
-Launch starts the game with multiplayer waiting in the background. New Game, Continue, Load and Options still belong to the game. Walk to the extra door to join a room. The luggage tag opens Profile, the bacon opens Host and the duster opens the Museum. Press the action button when the label appears.
+Launch starts the game with multiplayer waiting in the background. New Game, Continue, Load and Options still belong to the game, and the three doors' prompts say Single Player. The prompts are in French or German when the game is, and English otherwise. Walk to the extra door to join a room. The luggage tag opens Profile, the bacon opens Host and the duster opens the Museum. Press the action button when the label appears. The Join door sits low in the brain, to walk over like the others. The bacon has no collision in the game, so multiplayer's library keeps Raz out of it each frame (`PsyBrainSolid`).
 
-Picking a multiplayer entry reloads the menu before opening its panel. Back out of the panel to return to the shared brain. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
+Join, Profile and Host open their panels on the same brain, and backing out leaves you where you were. The brain shows the character you picked for multiplayer. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
 
 
 ## Multiplayer menu
@@ -234,6 +234,6 @@ Without a saved game, the level never creates doors 2 and 3, so the menu adds th
 The menu level only has Raz's own model. Other characters come from the files Brain Tumbler caches from your installed game at startup (`src/mods/character_asset_cache.h`), the same way as in a session.
 
 - `BrainMenu` calls `set_local_character`, which hides Raz and puts the character's model where he stands. `__psycoop_poll_local` keeps it on him every frame. Live scenes show it too, or Raz if **My Character in Cutscenes** is off. When a scene hides the player, neither is shown (`__psycoop_scene_hid_player`). The jump through a door on the brain always shows your chosen model.
-- While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. It turns upright around the vertical, without the tilt Raz has from the curve of the brain, so the model doesn't swing into the surface. Raz himself is turned directly, and put back the way he faced when the panel closes.
+- While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. It turns upright around the vertical, without the tilt Raz has from the curve of the brain, so the model doesn't swing into the surface. Raz himself is turned directly and held in place, and put back the way he faced when the panel closes. On the shared brain he can be standing anywhere, so he's first moved to the top of it, under a fixed level camera, and moved back afterwards. A model stands in for Raz there too, since his own body jitters.
 - `__psycoop_brain_menu_camera(1)` switches to another camera slot aimed at the character, a little to the right of the list, and `__psycoop_brain_menu_camera(0)` switches back. The brain's own camera is never changed. The second camera must be the scripted type, `SetCamera(1, 1)` (`kCAMERA_SCRIPT`). Type 0 is the developers' fly camera: while it's on, the game ignores `SetCameraPosition`, `SetCameraOrientation` and `SetCurrentCamera`, so a script can't aim it or leave it. Version 1.9.5 had this fault.
 - The network manager leaves the menu level's character alone (`is_intro_or_menu_level`), and puts Raz back when a session ends. The menu then shows the player's character again.

@@ -661,6 +661,7 @@ public:
     bool set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        dressed_up_ = character != CharacterId::Raz;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         do_string(L, format_set_local_char_lua(def).c_str());
@@ -836,6 +837,7 @@ public:
     }
 
     void restore_game_settings() override {
+        dressed_up_ = false;
         GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
         std::uint8_t* prefs = app && preload_only_ != 0 ? reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs)(app) : nullptr;
         if (prefs) prefs[0x10] = preload_only_;
@@ -881,7 +883,7 @@ private:
     // Whenever LoadNewLevel resets Lua globals, immediately re-apply keep_cutscenes_
     // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
     void ensure_helpers(lua_State* L) const {
-        if (g_mp_active.load(std::memory_order_relaxed)) {
+        if (g_mp_active.load(std::memory_order_relaxed) || dressed_up_) {
             GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
             if (app) {
                 auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
@@ -938,6 +940,7 @@ private:
     }
 
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;
     mutable std::string cached_level_;
@@ -1079,10 +1082,7 @@ static void set_linux_movie_rules(const CoopConfig& cfg) {
                              std::memory_order_relaxed);
 }
 
-// On the first frame, and again each time the player goes back to multiplayer
-static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
-    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
-    set_linux_movie_rules(cfg);
+static void prepare_linux_characters(LinuxRuntime& s) {
     if (!s.assets_cached) {
         s.assets_cached = true;
         const auto exe = resolve_linux_exe_path();
@@ -1095,6 +1095,13 @@ static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
                         std::to_string(cstats.textures_written) + "t/" +
                         std::to_string(cstats.anims_written) + "a");
     }
+}
+
+// On the first frame, and again each time the player goes back to multiplayer
+static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_linux_movie_rules(cfg);
+    prepare_linux_characters(s);
     std::filesystem::path mods_dir;
     if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
         mods_dir = env_mods;
@@ -1130,9 +1137,11 @@ static void init_from_config() {
     s.last_frame = std::chrono::steady_clock::now();
     s.last_net_tick = s.last_frame;
     s.power.begin(!asleep);
+    s.power.set_default_character(cfg.character);
     if (asleep) {
         pad_input().set_listening(false);
         write_linux_log("[multiplayer] Asleep until a script starts it");
+        if (uses_shared_brain()) prepare_linux_characters(s);
     } else {
         start_linux_multiplayer(s, cfg);
     }
@@ -1206,6 +1215,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.last_frame = now;
     s.last_net_tick = now;
 
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, psycoop::is_linux_ingame_menu_open, [&s] {
         psycoop::write_linux_log("[multiplayer] Started from single player");
         psycoop::start_linux_multiplayer(s, psycoop::config_for_later_start(psycoop::load_game_config(psycoop::resolve_linux_ini_path())));
@@ -1220,7 +1230,6 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         if (real_swap) real_swap();
         return;
     }
-    s.adapter.begin_frame();
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::log_tag().set(s.net.role());

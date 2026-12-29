@@ -568,6 +568,7 @@ public:
     bool set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        dressed_up_ = character != CharacterId::Raz;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         const std::string cmd = format_set_local_char_lua(def);
@@ -744,6 +745,7 @@ public:
     }
 
     void restore_game_settings() override {
+        dressed_up_ = false;
         GameApp* app = resolved_game_app();
         std::uint8_t* prefs = app && preload_only_ != 0 ? syms_.get_prefs(app) : nullptr;
         if (prefs) prefs[0x10] = preload_only_;
@@ -801,7 +803,7 @@ private:
     }
 
     void ensure_helpers(lua_State* L) const {
-        if (g_mp_active.load(std::memory_order_relaxed) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
+        if ((g_mp_active.load(std::memory_order_relaxed) || dressed_up_) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
             std::uint8_t* prefs = syms_.get_prefs(*syms_.game_app_slot);
             if (prefs && prefs[0x10] != 0) {
                 preload_only_ = prefs[0x10];
@@ -841,6 +843,7 @@ private:
 
     MacSymbols syms_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;
     mutable std::string cached_level_;
@@ -949,10 +952,7 @@ static void set_macos_movie_rules(const CoopConfig& cfg) {
                              std::memory_order_relaxed);
 }
 
-// When the game loads this library, and again each time the player goes back to multiplayer
-static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
-    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
-    set_macos_movie_rules(cfg);
+static void prepare_macos_characters(MacRuntimeState& s) {
     if (!s.assets_cached) {
         s.assets_cached = true;
         const auto wr = find_work_resource_dir(s.game_dir);
@@ -964,6 +964,13 @@ static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
                        std::to_string(cstats.textures_written) + "t/" +
                        std::to_string(cstats.anims_written) + "a");
     }
+}
+
+// When the game loads this library, and again each time the player goes back to multiplayer
+static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_macos_movie_rules(cfg);
+    prepare_macos_characters(s);
     std::filesystem::path mods_dir;
     if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
         mods_dir = env_mods;
@@ -1023,6 +1030,7 @@ static void tick_from_macos_loop() {
         s_logged_first_tick = true;
         write_log_line("[multiplayer] First main-thread tick running");
     }
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
         write_log_line("[multiplayer] Started from single player");
         start_macos_multiplayer(s, config_for_later_start(load_game_config(s.ini_path)));
@@ -1035,7 +1043,6 @@ static void tick_from_macos_loop() {
         s.adapter.set_no_save(g_autosave_guard.kept());
         return;
     }
-    s.adapter.begin_frame();
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
@@ -1479,6 +1486,8 @@ static void psycoop_macos_on_load() {
     s.last_frame = std::chrono::steady_clock::now();
 
     s.power.begin(!asleep);
+    s.power.set_default_character(cfg.character);
+    if (asleep && uses_shared_brain()) prepare_macos_characters(s);
     if (asleep) {
         pad_input().set_listening(false);
         write_log_line("[multiplayer] Asleep until a script starts it");

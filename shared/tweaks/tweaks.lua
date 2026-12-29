@@ -810,8 +810,9 @@ function PsyLauncherRun()
 end
 
 function PsyLauncherTick()
-  -- Multiplayer runs its own copy in multiplayer, with the host's rules.
-  if not __psycoop_helpers_loaded then
+  -- Multiplayer runs its own copy in multiplayer, with the host's rules. Its helpers stay loaded after it stops on
+  -- the shared start menu, where it sets BrainTumblerStopped.
+  if not __psycoop_helpers_loaded or BrainTumblerStopped then
     -- The museum has its own script, native/shared/museum.lua in the launcher.
     if not PsyMuseumTick or not PsyMuseumTick() then
       PsyLauncherCutLevel()

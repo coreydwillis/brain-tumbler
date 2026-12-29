@@ -59,6 +59,8 @@ constexpr const char* kLevel = R"lua(
     function SetCurrentCamera(idx) if cams[cam_slot].t ~= 0 then cam_slot = idx end end
     function SetCamera(t, force) if cams[cam_slot].t ~= 0 or force == 1 then cams[cam_slot].t = t end end
     function GetPosition(e) return 10, 200, 30 end
+    placed = 0 -- Raz held in place while turned
+    function SetPosition(e, x, y, z) if e == Global.player then placed = placed + 1 end end
     function GetCameraPosition() local c = cams[cam_slot].pos return c[1], c[2], c[3] end
     function SetCameraPosition(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].pos = {x, y, z} end end
     function SetCameraOrientation(x, y, z) if cams[cam_slot].t ~= 0 then cams[cam_slot].ori = {x, y, z} end end
@@ -502,11 +504,25 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
+    // Raz's place is kept, to hold him there: upright, he would fall off the curve of the brain
+    PSY_CHECK(p.game.get("__psycoop_menu_turn_from[5]") == "200");
     // A scripted camera (type 1) on its own slot, never the fly camera (type 0). It faces the
     // character from nearer, level, with the character to the right of the list.
     PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cams[2].t") == "1" && p.game.get("cams[2].fov") == "104");
     PSY_CHECK(p.game.get("cams[2].ori[3]") == "0" && framed(p.game));
     PSY_CHECK(p.game.get("cams[0].t") == "2" && p.game.get("cams[0].pos[3]") == "430"); // the brain's own is untouched
+    // On the shared brain Raz can be anywhere, so he goes on top of it to be shown, and back afterwards
+    p.game.run("__psycoop_brain_menu_turn(-1) was = {GetPosition, SetPosition} at = {-509, -39, 204} "
+               "function GetPosition(e) return at[1], at[2], at[3] end function SetPosition(e, x, y, z) at = {x, y, z} end "
+               "Global.levelScript.__psycoop_brain_shared = 1 turned = {8, 90, -5} "
+               "__psycoop_brain_menu_turn(10) __psycoop_brain_menu_turn(20)");
+    PSY_CHECK(p.game.get("at[2]") == "429.5" && p.game.get("cams[2].pos[1]") == "279.5");
+    PSY_CHECK(p.game.get("__psycoop_menu_stage[1]") == "-509"); // held up there until the list closes
+    p.game.run("__psycoop_brain_menu_turn(-1)");
+    PSY_CHECK(p.game.get("at[1]") == "-509" && p.game.get("at[3]") == "204");
+    PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
+    p.game.run("GetPosition, SetPosition = was[1], was[2] Global.levelScript.__psycoop_brain_shared = nil "
+               "__psycoop_brain_menu_turn(20)");
     // The same from every side the brain's camera can be on
     for (int deg = 0; deg < 360; deg += 10) {
         const double a = deg * 3.14159265358979 / 180.0;
@@ -541,7 +557,7 @@ void test_held_key_and_player() {
     // Re-opening Choose a Character starts on the picked character
     p.press(&OverlayKeySnapshot::enter);
     // It's also at the top now, under Recent. Left and Right move between the groups.
-    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 0 && p.list.items.size() == all.size() + 1);
+    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 0 && p.list.items.size() == all.size()); // and only there
     PSY_CHECK(p.list.items[0] == all[1].display_name && p.list.section_breaks[0] == "RECENT" && p.list.section_breaks[1] == "CAMPERS");
     PSY_CHECK(p.game.shown.back() == all[1].id);
     p.press(&OverlayKeySnapshot::right);

@@ -845,6 +845,7 @@ public:
     bool set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        dressed_up_ = character != CharacterId::Raz;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         do_string(L, format_set_local_char_lua(def).c_str());
@@ -1020,6 +1021,7 @@ public:
     }
 
     void restore_game_settings() override {
+        dressed_up_ = false;
         if (preload_only_ == 0) return;
         if (auto* game_app = *reinterpret_cast<std::uint8_t**>(offsets_.script_vm_singleton)) {
             game_app[offsets_.game_app_preload_flag_offset] = preload_only_;
@@ -1057,7 +1059,7 @@ private:
     }
 
     void ensure_helpers(lua_State* L) const {
-        if (g_mp_active.load(std::memory_order_relaxed) &&
+        if ((g_mp_active.load(std::memory_order_relaxed) || dressed_up_) &&
             offsets_.script_vm_singleton != 0 &&
             offsets_.game_app_preload_flag_offset != 0) {
             auto* game_app = *reinterpret_cast<std::uint8_t**>(offsets_.script_vm_singleton);
@@ -1120,6 +1122,7 @@ private:
 
     Win32LuaOffsets offsets_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;
     mutable std::string cached_level_;
@@ -1162,21 +1165,25 @@ void set_win_mp_no_pause_menu(bool enable);
 void set_win_mp_no_save(bool enable);
 void set_win_mp_no_away_box(bool enable);
 
+void prepare_win_characters() {
+    const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
+    const auto wr = find_work_resource_dir(base_dir);
+    const auto cstats = ensure_character_assets_cached(wr);
+    if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
+        write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
+                      std::to_string(cstats.meshes_written) + " meshes, " +
+                      std::to_string(cstats.textures_written) + " textures, " +
+                      std::to_string(cstats.anims_written) + " anims");
+    }
+}
+
 // On the first frame, and again each time the player goes back to multiplayer
 void start_win_multiplayer(WinRuntimeState& s, const CoopConfig& cfg) {
     g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
     set_win_movie_rules(cfg);
     if (!g_win_started.load(std::memory_order_acquire)) {
         watch_for_crashes();
-        const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
-        const auto wr = find_work_resource_dir(base_dir);
-        const auto cstats = ensure_character_assets_cached(wr);
-        if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
-            write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
-                          std::to_string(cstats.meshes_written) + " meshes, " +
-                          std::to_string(cstats.textures_written) + " textures, " +
-                          std::to_string(cstats.anims_written) + " anims");
-        }
+        prepare_win_characters();
     }
     std::filesystem::path mods_dir;
     char env_buf[1024] = {};
@@ -1226,9 +1233,11 @@ void ensure_win_runtime_initialized() {
         s.adapter.initialize();
         s.last_frame = s.last_net_tick = std::chrono::steady_clock::now();
         s.power.begin(!asleep);
+        s.power.set_default_character(cfg.character);
         if (asleep) {
             pad_input().set_listening(false);
             write_win_log("[multiplayer] Asleep until a script starts it");
+            if (uses_shared_brain()) prepare_win_characters();
         } else {
             start_win_multiplayer(s, cfg);
         }
@@ -1321,6 +1330,7 @@ void tick_win32_game_frame() {
     const float tick_dt = std::chrono::duration<float>(now - s.last_net_tick).count();
     s.last_frame = s.last_net_tick = now;
 
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, is_win_game_menu_open, [&s] {
         write_win_log("[multiplayer] Started from single player");
         start_win_multiplayer(s, config_for_later_start(load_game_config(resolve_win_path("brain-tumbler.ini"))));
@@ -1333,7 +1343,6 @@ void tick_win32_game_frame() {
         set_win_mp_no_save(g_autosave_guard.kept());
         return;
     }
-    s.adapter.begin_frame();
 
     if (!s.profile_loaded) {
         const std::string lvl = s.adapter.get_current_level_code();

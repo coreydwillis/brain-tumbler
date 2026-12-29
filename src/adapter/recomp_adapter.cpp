@@ -134,8 +134,13 @@ protected:
     }
 
     // Lets characters load in levels that weren't made for them
+    bool set_local_character(CharacterId character) override {
+        dressed_up_ = character != CharacterId::Raz;
+        return LuaAdapter::set_local_character(character);
+    }
+
     void before_helpers() const override {
-        if (!movies.multiplayer || !at_.game_app_preload_flag_offset) return;
+        if ((!movies.multiplayer && !dressed_up_) || !at_.game_app_preload_flag_offset) return;
         if (const std::uint32_t app = read(static_cast<std::uint32_t>(at_.script_vm_singleton))) {
             std::uint8_t& flag = g_host->memory[app + at_.game_app_preload_flag_offset];
             if (flag != 0) preload_only_ = flag;
@@ -144,6 +149,7 @@ protected:
     }
 
     void restore_game_settings() override {
+        dressed_up_ = false;
         if (preload_only_ == 0) return;
         if (const std::uint32_t app = read(static_cast<std::uint32_t>(at_.script_vm_singleton))) {
             g_host->memory[app + at_.game_app_preload_flag_offset] = preload_only_;
@@ -189,6 +195,7 @@ private:
 
     Win32LuaOffsets at_{};
     mutable std::uint8_t preload_only_ = 0;   // what the game had, while it's changed
+    bool dressed_up_ = false;                  // the shared brain shows another character, whose files are cached ones
     std::optional<GameMenuLocation> menu_;
     mutable std::unordered_map<std::string, std::uint32_t> names_;
 };
@@ -306,9 +313,12 @@ void first_frame(Runtime& s) {
     s.adapter.initialize();
     s.last_frame = s.last_net_tick = Clock::now();
     s.power.begin(!s.asleep);
+    // Asleep, the config isn't loaded yet
+    s.power.set_default_character(load_game_config(save_file("brain-tumbler.ini").string()).character);
     if (s.asleep) {
         pad_input().set_listening(false);
         write_log("[multiplayer] Asleep until a script starts it");
+        if (uses_shared_brain()) prepare_characters();
     } else {
         start(s);
     }
@@ -368,6 +378,7 @@ void tick(Runtime& s) {
     const float net_dt = seconds_between(s.last_net_tick, now);
     s.last_frame = s.last_net_tick = now;
 
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
         write_log("[multiplayer] Started from single player");
         s.config = config_for_later_start(load_game_config(save_file("brain-tumbler.ini").string()));
@@ -382,7 +393,6 @@ void tick(Runtime& s) {
         return;
     }
 
-    s.adapter.begin_frame();
     sync_profile(s);
     const bool live = s.net.role() != NetworkRole::Disconnected;
     log_tag().set(s.net.role());

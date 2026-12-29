@@ -538,28 +538,81 @@ end
 
 -- Use models available in every level. The menu cannot load props from another level's pack.
 -- A menu slot is borrowed only while the player is within reach of an object.
+-- The prompts in the game's languages: GetLanguage() is 2 for French and 3 for German, and anything else
+-- gets English. The game reads these as Latin-1, so accented letters are written as their byte numbers.
+function PsyBrainText(menu)
+  local all = {
+    {new="Press /AButton/ to Start Single Player", continue="Press /AButton/ to Continue Single Player",
+      load="Press /AButton/ to Load Single Player", join="Press /AButton/ to Join Multiplayer",
+      profile="Press /AButton/ for Profile & Options", host="Press /AButton/ to Host Multiplayer",
+      museum="Press /AButton/ to Visit the Museum"},
+    {new="Appuyez sur /AButton/ pour commencer en solo", continue="Appuyez sur /AButton/ pour continuer en solo",
+      load="Appuyez sur /AButton/ pour charger une partie solo",
+      join="Appuyez sur /AButton/ pour rejoindre le multijoueur",
+      profile="Appuyez sur /AButton/ pour ouvrir le profil et les options",
+      host="Appuyez sur /AButton/ pour h\233berger en multijoueur",
+      museum="Appuyez sur /AButton/ pour visiter le mus\233e"},
+    {new="/AButton/ dr\252cken, um ein Einzelspieler-Spiel zu starten",
+      continue="/AButton/ dr\252cken, um ein Einzelspieler-Spiel fortzusetzen",
+      load="/AButton/ dr\252cken, um ein Einzelspieler-Spiel zu laden",
+      join="/AButton/ dr\252cken, um dem Mehrspielerspiel beizutreten",
+      profile="/AButton/ dr\252cken f\252r Profil & Optionen",
+      host="/AButton/ dr\252cken, um ein Mehrspielerspiel zu hosten",
+      museum="/AButton/ dr\252cken, um das Museum zu besuchen"}
+  }
+  local text = all[GetLanguage()] or all[1]
+  local words = Global.StringTable.Global
+  -- The prompts of the game's own three doors
+  words.GLZZ001TO, words.GLZZ002TO, words.GLZZ003TO = text.new, text.continue, text.load
+  for i, spot in menu.PsyEntries do spot.prompt = text[spot.key] end
+end
+
+-- Held objects such as the bacon have no collision in the game, so the library calls this every frame to
+-- keep Raz out of it. It's a thin box standing on the bacon's long edge: a middle, half the length along it
+-- (z), half the height, and half the thickness (across), with Raz's own width added.
+function PsyBrainSolid()
+  local menu = Global and Global.levelScript
+  if not menu or not menu.PsyEntries or not Global.player then return end
+  local x, y, z = Global.player:getPosition()
+  local dx, dy, along = x + 533, y + 48, z + 147
+  local up = dx * 0.089 + dy * 0.996
+  local across = dy * 0.089 - dx * 0.996
+  if abs(along) >= 56 or abs(up) >= 124 or abs(across) >= 35 then return end
+  -- Out through the nearer of a face and an end
+  local side, ending = 36 - abs(across), 57 - abs(along)
+  if ending < side then
+    if along < 0 then ending = -ending end
+    z = z + ending
+  else
+    if across < 0 then side = -side end
+    x, y = x - 0.996 * side, y + 0.089 * side
+  end
+  Global.player:setPosition(x, y, z)
+end
+
 function PsyBrainAdd(menu)
   local join = SpawnScript("Global.Props.Geometry", "PsyJoinDoor",
     "self.meshName='Levels/Menu/Props/Door2.plb' self.idleAnimation='Anims/MenuBrain/Door2ClosedIdle.jan'", 1)
   if not join then return end
   SetPhysicsFlag(join, PHYSICS_COLLIDEE, 1)
+  -- The same small collision as the game's three doors. The mesh's own is far too tall.
+  SetEntityCollideSphere(join, 20, 0, 10, 0)
   if SetBaseTexture then SetBaseTexture(join, "Textures/Characters/MindDoor/MindDoor_Sasha.dds") end
-  join:setOrientation(0, 0, 21)
-  join:setPosition(-73, -33, 0)
+  join:setOrientation(0.28, -0.86, 28.95)
+  -- Clear of the door below, and raised just enough for its frame to show
+  join:setPosition(-49.1, -46.7, -2.8)
   menu.Doors[6] = join
   for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
     menu[list][6] = menu[list][2]
   end
   -- x, y, z is where Raz stands. at, turn and scale place the object, clear of the game's own doors.
   menu.PsyEntries = {
-    {key="join", prompt="Press /AButton/ to Join Multiplayer", x=-434, y=187, z=30},
-    {key="profile", prompt="Press /AButton/ for Profile & Options", model="Suitcase_Tag", x=-515, y=5, z=170,
-      at={-550, -24, 164}, turn={20, 90, 95}, scale=4},
-    {key="host", prompt="Press /AButton/ to Host Multiplayer", model="Raz_Bacon", x=-495, y=0, z=-142,
-      at={-534, -22, -162}, turn={-16, 90, 95}, scale=5},
-    {key="museum", prompt="Press /AButton/ to Visit the Museum", model="Duster", x=-211, y=419, z=-183,
-      at={-211, 419, -183}, turn={0, 0, 45}, scale=3}
+    {key="join", x=-456, y=125, z=27},
+    {key="profile", model="Suitcase_Tag", x=-509, y=-39, z=204, at={-544, -68, 198}, turn={20, 90, 95}, scale=4},
+    {key="host", model="Raz_Bacon", x=-487, y=-45, z=-159, at={-526, -67, -179}, turn={-16, 90, 95}, scale=5},
+    {key="museum", model="Duster", x=-263, y=340, z=-301, at={-329, 425, -376}, turn={0, 0, 45}, scale=3}
   }
+  PsyBrainText(menu)
   for i, spot in menu.PsyEntries do
     if spot.model then
       local prop = SpawnScript("Global.Props.Geometry", "PsyBrain" .. spot.key,
