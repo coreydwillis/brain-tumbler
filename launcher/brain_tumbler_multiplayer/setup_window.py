@@ -160,7 +160,9 @@ def choose_game(current: Path | None = None) -> Path | None:
         def copy_row(copy: GameCopy, group) -> tuple:
             subtitle = shown_path(copy.path) + ("" if copy.playable else "\nWindows version, can't be used here")
             # Rows read markup, so a '&' in a folder's name has to be escaped
-            row = Adw.ActionRow(title=f"Psychonauts on {copy.store}" if copy.store else "Psychonauts",
+            title = (f"Psychonauts · {copy.store}" if copy.store.startswith("PC CD") else
+                     f"Psychonauts on {copy.store}" if copy.store else "Psychonauts")
+            row = Adw.ActionRow(title=title,
                                 subtitle=GLib.markup_escape_text(subtitle))
             row.set_sensitive(copy.playable)
             if not copy.playable:

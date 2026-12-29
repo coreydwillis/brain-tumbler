@@ -1,6 +1,6 @@
 # Original 2005 PC CD vs. Modern GOG Comparison
 
-Verified comparison between an unpatched 2005 5-disc retail PC CD installation of *Psychonauts* and the modern GOG Windows release. Only metadata, hashes, structural layouts, and script identifier/constant diffs are recorded here. No game files, scripts, or copyrighted assets belong in this repository.
+Comparison of the supplied unpatched 2005 5-disc retail PC CD installation, the supplied 1.04 installation and the local GOG Windows installation of *Psychonauts*. File counts compare case-insensitive relative paths and SHA-256, excluding directories named `Profiles`. Installation differences may include local changes. Only metadata, hashes, layouts and identifier/constant differences are recorded here. No game files, scripts or copyrighted assets belong in this repository.
 
 Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233) (original 2005 PC disc support), [#231](https://github.com/coreydwillis/brain-tumbler/issues/231) (Original Meat Circus difficulty).
 
@@ -12,10 +12,10 @@ Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233)
 | Build timestamp (PE COFF) | `2005-04-04 18:11:15 UTC` | `2016-01-05 23:53:22 UTC` |
 | Copy protection | **SecuROM** (`.securom` section; requires Disc 1) | None |
 | `Psychonautsdata2.pkg` | Magic `1196118106`, version `1`, `13,490` files | **Identical** file count and sizes (0 added, 0 removed, 0 size-changed) |
-| Prerendered `.bik` videos | `BIKi 640x480`, **1 audio track** (English) | Same `BIKi 640x480` frames for most clips, **3 audio tracks** (3 languages) |
+| Prerendered `.bik` videos | `BIKi 640x480`, **1 audio track** (English) | Most matching clips share dimensions, frame count and FPS; 60 of 110 have 3 audio tracks |
 | Opening Majesco logo | `MajescoLogo.bik` present (`3,113,892` bytes) | Removed |
-| Changed files (total: 192) | 50 `.ppf`, `common.lpf`, 99 `.bik`, 28 `.lub`, 6 `.dff` fonts, 2 DLLs, `Psychonauts.exe`, `ReadMe.txt`, 2 `.ini`, 2 saves | Updated equivalents |
-| CD-only files (total: 41) | `MajescoLogo.bik`, `msvcr71.dll`, French/German `UI_Flipper*.dds`/`.tga`, profile/log files | Not present |
+| Changed shared files (189) | 50 `.ppf`, `common.lpf`, 99 `.bik`, 28 `.lub`, 6 `.dff`, 2 DLLs, `Psychonauts.exe`, `ReadMe.txt`, 1 `.ini` | Updated equivalents |
+| CD-only paths (39) | `MajescoLogo.bik`, `msvcr71.dll`, French/German `UI_Flipper*` textures and `ReadMe.txt` | Not present at the same paths |
 
 ## 1. Executables and Copy Protection
 
@@ -26,7 +26,7 @@ Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233)
 | Modern GOG | `4,150,272` | `cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3` | `0x014c` (x86) | `2016-01-05 23:53:22 UTC` | `.text` (3,124,736), `.dfluatx` (15,872), `.rdata` (513,536), `.data` (16,384), `.dflua` (45,056), `.rsrc` (433,664) | `Majesco` |
 
 ### Disc Check Behavior
-Launching either the unpatched or **1.04** CD executable without Disc 1 inserted displays a Windows dialog:
+The PR author reported that launching either the unpatched or **1.04** CD executable without Disc 1 inserted displays a Windows dialog:
 
 > `"Psychonauts" Disc 1 not inserted. Please insert "Psychonauts" Disc 1.` (Retry / Cancel)
 
@@ -37,14 +37,14 @@ The duplicate `.text`/`.init`/`.data` sections and `.securom` section confirm bo
 | :--- | ---: | :--- | :--- | :--- | :--- |
 | `Psychonauts-v104-comprehensive.exe` | `10,754,246` | `d8c19c661e44f242cace81c8790851091e4cfd0c6407b13c03499066f629ddfd` | `0x014c` (x86) | `2004-10-22 07:20:02 UTC` | `.text`, `.rdata`, `.data`, `.rsrc` |
 
-Applying 1.04 straight over the unpatched CD install updates **38 files** total:
+The supplied unpatched and 1.04 installations contain **38 changed files at shared paths**. The 1.04 installation also has 57 additional paths, including 56 French/German `.lub` files and `dbghelp.dll`. No paths were removed. This comparison does not establish how each additional file arrived. The changed files include:
 - **`Psychonauts.exe`** → `6,864,896` B (`8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5`)
 - **All 28 English `.lub` string tables** → now **identical to modern GOG**
 - **All 6 `.dff` fonts** → now **identical to modern GOG**
 - **`WorkResource/Scripts/packfile/common.lpf`** → `397,971` B (`8aa89d363563400bae3104162bd9b47d86eb04623a47c974b2d207a2029c2b5c`)
 - **`WorkResource/Textures/Icons/UI_Icons/IconPrefsPC.ini`** → `9,065` B (`6596a7469a6af0671a328054b765775ba76cb07ea5820b5a0ca8fe2c33d70596`)
 - **`ReadMe.txt`** → `15,742` B (`3fad74917775ddb6afd1175b8695aec0116e74574214b7333049e8870435e714`)
-- **Zero `.ppf` level packs changed**: all 50 `.ppf` files keep their exact unpatched CD hashes, confirming every `.ppf` diff (including Meat Circus) occurred after 1.04.
+- **Zero `.ppf` level packs changed**: all 50 have identical hashes in the supplied unpatched and 1.04 installations.
 
 ### Audio DLLs Changed
 | File | CD Size | CD SHA-256 | Modern Size | Modern SHA-256 |
@@ -69,7 +69,7 @@ Because game assets (including `MajescoLogo.bik`) are stored inside the multi-vo
 ## 3. Prerendered Videos (`.bik`)
 
 - Every video in the CD install is **Bink 1 (`BIKi`), 640×480, 1 audio track**.
-- Most matching GOG videos keep the **exact same `BIKi 640×480` video stream, frame count, and FPS**, and are larger solely because GOG added **2 extra audio tracks** (`audio_tracks=3` vs. `1`).
+- Of 110 matching paths, 107 have matching dimensions, frame count and FPS. Header comparison does not establish equality of encoded video streams. GOG has 3 audio tracks in 60 matching files and 1 in the other 50.
 - Only **4 exceptions** differed in presence, frame count, or FPS:
 
 | Video | 2005 PC CD | Modern GOG |
@@ -79,10 +79,10 @@ Because game assets (including `MajescoLogo.bik`) are stored inside the multi-vo
 | `LLBF.bik` | `12,892,528` B, `640x480`, `28.932` fps, `1,057` frames, 1 audio | `13,858,680` B, `640x480`, `30.000` fps, `1,096` frames, 3 audio |
 | `lo_breakingnews.bik` | `1,108,412` B, `640x480`, `29.970` fps, `90` frames, 1 audio | `1,064,080` B, `640x480`, `30.000` fps, `90` frames, 1 audio |
 
-### Aspect Ratio: No Cropping (Stretching Only)
-In the decompilation (`psychonauts-decomp/src/firstpass/Video.cpp`, `GameApp::playVideoBink`), the engine draws every `.bik` texture via `BlitTexture` with UV coordinates `(0.0, 0.0) → (1.0, 1.0)` across the full viewport. Modern versions do **not** crop 4:3 videos to 16:9-they **stretch** them horizontally.
+### Aspect Ratio
+The decompiled `GameApp::playVideoBink` in `psychonauts-decomp/src/firstpass/Video.cpp` initializes the blit position to zero and size to one before calling `BlitTexture`. This suggests a full-viewport blit. Actual aspect-ratio behavior on each renderer and resolution still needs a live check.
 
-A **4:3 Video** option in Brain Tumbler would pillarbox the video quad (centered 4:3 rectangle with black bars left and right) to restore the original aspect ratio with zero distortion.
+A possible **4:3 Video** option could center the video in a 4:3 rectangle with black bars on the sides of a widescreen viewport. Implementation and testing remain open.
 
 ## 4. `Psychonautsdata2.pkg`
 
@@ -92,15 +92,15 @@ A **4:3 Video** option in Brain Tumbler would pillarbox the video quad (centered
 
 ## 5. Meat Circus Script Diffs (#231)
 
-Comparing compiled Lua 4.0 chunk constants (both strings and 32-bit float numbers) in `MCTC.ppf` and `MCBB.ppf` directly confirms the post-2005 Meat Circus changes against the original 2005 PC CD release:
+Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifies differences between the supplied CD and GOG packs. Constants alone do not establish control flow, dates or gameplay effects:
 
 | Class | Pack(s) | 2005 PC CD Only | Modern GOG Only | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `global.enemies.Knife` | `MCTC.ppf`, `MCBB.ppf` | `4000.0` | `2500.0`; `damageModifiers`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT` | Matches PS2/Xbox; already handled by `Original Meat Circus` in `shared/tweaks/tweaks.lua` |
-| `global.props.DamageTriggerVolume` | `MCBB.ppf` |: | `FieryEmbrace`, `Name`, `ff`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT`, `sendMessageEx`, `strfind` | Matches PS2/Xbox; already handled by `Original Meat Circus` |
-| `global.props.DeathPlane` | `MCTC.ppf`, `MCBB.ppf` |: | `GetCurrentLevelName`, `MCTC` | **New confirmed hook:** explains the post-2011 change that stopped falling in `MCTC` from counting as a death. Not yet restored by `Original Meat Circus` pending inspection of the exact `MCTC` branch inside `DeathPlane`. |
-| `mc.MCBB` | `MCBB.ppf` |: | `ACH_COMP_MC`, `UnlockAchievement`, `TriggerSphere_New`, `rUDRLCamSphere1`, `rUDRLCamSphere2`, `setUDRLCam`, `setSecondaryTarget`, `kSECONDARYFLAG_AUTO_ROTATE`, `onExitedTriggerVolume`, `tUDRLPlatformPos`, `CA.Props.FloatingPlatform`, `Levels/MC_MeatCircus/Props/meatplatform.plb`, plus coords/constants (`91.7`, `185.1`, `325.1`, `520.2`, `603.5`, `1138.5`, `1200.0`, `1247.7`, `1557.2`, `1737.2`, `3038.3999`, `31807.5`, `32025.1992`, `32222.0`, `32225.1992`, `32771.8984`, `33225.6992`) | Burning-climb secondary camera is already suppressed by `Original Meat Circus`; `tUDRLPlatformPos` remains unused |
-| `mc.props.RisingWater` | `MCBB.ppf` |: | `35048.6055`; `iGrabbedX`, `iGrabbedY`, `iGrabbedZ` | Height cap already bypassed by `Original Meat Circus` |
+| `global.props.DamageTriggerVolume` | `MCBB.ppf` | — | `FieryEmbrace`, `Name`, `ff`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT`, `sendMessageEx`, `strfind` | Matches PS2/Xbox; already handled by `Original Meat Circus` |
+| `global.props.DeathPlane` | `MCTC.ppf`, `MCBB.ppf` | — | `GetCurrentLevelName`, `MCTC` | Candidate for investigation. Inspect the branch and verify falling behavior before adding a hook. |
+| `mc.MCBB` | `MCBB.ppf` | — | `ACH_COMP_MC`, `UnlockAchievement`, `TriggerSphere_New`, `rUDRLCamSphere1`, `rUDRLCamSphere2`, `setUDRLCam`, `setSecondaryTarget`, `kSECONDARYFLAG_AUTO_ROTATE`, `onExitedTriggerVolume`, `tUDRLPlatformPos`, `CA.Props.FloatingPlatform`, `Levels/MC_MeatCircus/Props/meatplatform.plb`, plus coords/constants (`91.7`, `185.1`, `325.1`, `520.2`, `603.5`, `1138.5`, `1200.0`, `1247.7`, `1557.2`, `1737.2`, `3038.3999`, `31807.5`, `32025.1992`, `32222.0`, `32225.1992`, `32771.8984`, `33225.6992`) | Burning-climb secondary camera is already suppressed by `Original Meat Circus`; `tUDRLPlatformPos` remains unused |
+| `mc.props.RisingWater` | `MCBB.ppf` | — | `35048.6055`; `iGrabbedX`, `iGrabbedY`, `iGrabbedZ` | Height cap already bypassed by `Original Meat Circus` |
 
 `mc.characters.KidCoach` and `mc.characters.EvilDad` remain verified from PS2 and the Feb 2005 Xbox build (already implemented in `shared/tweaks/tweaks.lua`).
 
@@ -115,21 +115,21 @@ Comparing compiled Lua 4.0 chunk constants (both strings and 32-bit float number
 | Evil Dad phase-2 second attack | Present | Empty | **Done** (`Original Meat Circus`) |
 | Rising water height cap (`RisingWater`) | Uncapped | Capped at `35048.6055` | **Done** (`Original Meat Circus`) |
 | Burning-climb secondary camera (`mc.MCBB`) | Disabled | Enabled | **Done** (`Original Meat Circus`) |
-| Falling in `MCTC` (`global.props.DeathPlane`) | Counts as death | Special `MCTC` branch | **Confirmed hook; pending branch inspection** (needs `MCTC` branch read before hooking safely) |
-| CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Done** (`detect_windows_exe_variant`, `detect_install_edition`, `is_official_patch_104` in `core.py`) |
+| Falling in `MCTC` (`global.props.DeathPlane`) | Runtime behavior unverified | Additional `MCTC` constants | **Pending** branch inspection and gameplay verification |
+| CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Partial** legacy multiplayer launcher helpers only; current launcher integration remains open |
 | Opening Majesco logo (`MajescoLogo.bik`) | Present | Removed | **Recognized** in `video_skip_filter.h`; optional user-supplied playback extra planned |
-| Prerendered video aspect ratio | 4:3 (`640x480`) | Stretched to viewport (no crop) | **Documented**; optional 4:3 pillarbox toggle planned |
+| Prerendered video aspect ratio | 4:3 (`640x480`) | Full-viewport blit suggested by decompilation | **Needs live verification**; optional 4:3 pillarbox toggle planned |
 | Official patch 1.04 workflow | Unpatched → 1.04 | N/A | **Hash check done** (`OFFICIAL_PATCH_104_SHA256`); launcher UI + backup flow planned |
 
 ## 7. Decompilation & Launcher Notes
 
 - **Future CD decompilation:** The unpatched CD executable is a separate binary (2005-04-04 build, wrapped in SecuROM). It is not compatible with the exact Steam/GOG static recompilation target hash. Any future decomp/analysis work would target the unpacked/1.04 executable separately and keep CD hashes out of Steam/GOG checks.
 - **Launcher CD install support (#233):**
-  - Detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a` for unpatched; `8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5` for 1.04) and display the edition/patch state.
+  - Legacy multiplayer launcher helpers detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1c...` unpatched and `8909288f...` for 1.04) and label the edition. The current `brain-tumbler/` launcher does not yet expose these labels.
   - Support user-supplied official **1.04 patch** with hash verification and automatic backup of original files (no hosted patch files or DRM bypasses).
   - Add optional **Majesco Logo** extra sourced from the user's own CD install (`WorkResource/cutscenes/prerendered/MajescoLogo.bik`) or InstallShield cabinet extraction.
   - Add optional **4:3 Videos** pillarbox toggle so full-frame cutscenes play at original proportions on widescreen displays.
   - Keep **Original Meat Circus** toggles modular on modern Steam/GOG installs alongside widescreen and modern fixes.
 - **Still needed:**
-  1. Launch 1.04 without Disc 1 to confirm whether the SecuROM prompt still fires in practice, and test Brain Tumbler single-player/multiplayer on 1.04.
+  1. Test Brain Tumbler single-player and multiplayer on 1.04. The author reported the Disc 1 prompt for both builds; record the test environment when reproducing it.
   2. Inspect the exact `MCTC` branch inside `global.props.DeathPlane` to decide how `Original Meat Circus` should restore falling deaths (including co-op behavior).
