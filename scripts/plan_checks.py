@@ -34,7 +34,8 @@ ONLY = {
 # The Flatpak manifest build and its update test take 16 minutes. A release changes the metainfo file, so it runs them.
 FLATPAK = (
     "packaging/", "brain-tumbler/packaging/", "brain-tumbler/scripts/test_flatpak", "brain-tumbler/scripts/test_recomp_tools.py",
-    "scripts/flatpak_repo.py", "brain-tumbler/scripts/ci_flatpak_build.sh", "scripts/plan_checks.py", ".github/workflows/build.yml", ".github/workflows/launcher.yml",
+    "scripts/flatpak_repo.py", "scripts/plan_checks.py", ".github/workflows/build.yml", ".github/workflows/launcher.yml",
+    ".github/actions/flatpak-ccache/",
 )
 
 

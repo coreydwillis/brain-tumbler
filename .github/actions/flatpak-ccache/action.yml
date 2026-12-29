@@ -1,0 +1,28 @@
+name: Flatpak compiler cache
+description: Gets flatpak-builder ready to reuse what main compiled, so call it before flatpak-builder --ccache
+# The same rules as ../ccache: only the Caches workflow on main saves, and release.yml doesn't use this.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/builder/ccache
+        key: ccache-flatpak-${{ github.sha }}
+        restore-keys: ccache-flatpak-
+    - name: Install flatpak-builder
+      shell: bash
+      run: |
+        sudo apt-get update
+        # Without the suggested extras, which are about 100 MB of video libraries that nothing here uses. The
+        # download took 10 minutes on a slow day.
+        sudo apt-get install -y --no-install-recommends flatpak flatpak-builder ostree xdg-desktop-portal dbus-x11 ccache \
+            elfutils desktop-file-utils librsvg2-common
+        flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    # The manifest names its own compilers, so flatpak-builder --ccache alone doesn't reach them. CMake reads
+    # these two variables. This copy of the manifest is only for CI.
+    - name: Make CMake use ccache
+      shell: bash
+      working-directory: brain-tumbler/packaging
+      run: |
+        jq '."build-options".env += {CMAKE_C_COMPILER_LAUNCHER: "ccache", CMAKE_CXX_COMPILER_LAUNCHER: "ccache", CCACHE_COMPILERCHECK: "content", CCACHE_MAXSIZE: "400M"}' \
+          io.github.coreydwillis.brain-tumbler.json > ci-manifest.json

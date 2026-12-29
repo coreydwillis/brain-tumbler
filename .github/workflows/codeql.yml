@@ -40,6 +40,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          # Each scan saved another copy, and together they filled a quarter of the repository's cache space
+          trap-caching: false
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}

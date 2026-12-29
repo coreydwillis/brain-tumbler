@@ -158,8 +158,10 @@ if (BRAIN_TUMBLER_BUILD_DLL)
     target_link_libraries(braintumbler PRIVATE brain_tumbler_core user32 gdi32)
     if (MSVC)
         # A symbol file next to the DLL, which turns the offset of a crash into a line of code
-        # CI passes /Z7, which its compiler cache can store
-        if (NOT BRAIN_TUMBLER_DEBUG_FLAG)
+        # ccache can only keep /Z7, where the debug information is inside the object file. CI's builds set this.
+        if (BRAIN_TUMBLER_EMBEDDED_DEBUG)
+            set(BRAIN_TUMBLER_DEBUG_FLAG /Z7)
+        else()
             set(BRAIN_TUMBLER_DEBUG_FLAG /Zi)
         endif()
         target_compile_options(brain_tumbler_core PRIVATE ${BRAIN_TUMBLER_DEBUG_FLAG})

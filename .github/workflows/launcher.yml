@@ -35,20 +35,21 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Reuse what main compiled
-        uses: ./.github/actions/ccache
-        with:
-          name: windows
       - name: Give this build its own version
         run: python ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
       - name: Run shared core tests
         run: python -m unittest discover -s tests -v
+      - name: Reuse what main compiled
+        uses: ./.github/actions/ccache
+        with:
+          name: win32
       # The installer below uses these files, so multiplayer is built once
       - name: Build dinput8.dll, the relay and the tests
         working-directory: .
         run: |
-          cmake -B build-win32 -A Win32
+          cmake -B build-win32 -A Win32 -C "$env:RUNNER_TEMP/ccache.cmake"
           cmake --build build-win32 --config Release --parallel
+          ccache --show-stats
       - name: Run the C++ tests
         working-directory: .
         run: ctest --test-dir build-win32 -C Release --output-on-failure --timeout 120 -j 4
@@ -324,17 +325,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - name: Reuse what main compiled
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/builder/ccache
-          key: ccache-flatpak-${{ github.sha }}
-          restore-keys: ccache-flatpak-
       - name: Give this build its own version
         run: python3 ../scripts/label_build.py "${{ github.run_number }}" "${{ env.BUILD_COMMIT }}"
+      - name: Reuse what main compiled
+        uses: ./.github/actions/flatpak-ccache
       - name: Build from the Flatpak manifest
         run: |
-          bash scripts/ci_flatpak_build.sh
+          flatpak-builder --ccache --user --install-deps-from=flathub --install --force-clean --repo="$RUNNER_TEMP/repo" --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/ci-manifest.json
+          CCACHE_DIR="$RUNNER_TEMP/builder/ccache" ccache --show-stats
           flatpak build-bundle "$RUNNER_TEMP/repo" "$RUNNER_TEMP/Brain_Tumbler_${BRAIN_TUMBLER_VERSION}_Linux.flatpak" io.github.coreydwillis.brain-tumbler stable
           flatpak run --user io.github.coreydwillis.brain-tumbler --help
           flatpak run --user --command=brain-tumbler-multiplayer io.github.coreydwillis.brain-tumbler --help
