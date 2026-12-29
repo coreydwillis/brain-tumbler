@@ -1160,7 +1160,11 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_puppet_last_x = {}
         __psycoop_puppet_last_y = {}
         __psycoop_puppet_last_z = {}
-        __psycoop_role_prefix = function() return "" end
+        __psycoop_role_prefix = function(role)
+            if role == 2 then return "[BOMB] " end
+            if role == 1 then return "[!] " end
+            return ""
+        end
         __psycoop_sync_actor_fx = function() end
         __psycoop_load_raz_anim_smart = function() end
         __psycoop_anim_seq_tag = function() return "" end
