@@ -489,6 +489,8 @@ int main() {
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, true));
         PSY_CHECK(should_skip_bink_video("workresource\\cutScenes\\prerendered\\dflogo.bik", true, true, true));
         PSY_CHECK(should_skip_bink_video("WorkResource\\cutscenes\\prerendered\\Majesco.bik", true, true, true));
+        PSY_CHECK(should_skip_bink_video("WorkResource\\cutscenes\\prerendered\\MajescoLogo.bik", true, true, true));
+        PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/MajescoLogo.bik", false, true, false));
         PSY_CHECK(should_skip_bink_video("Bink.bik", true, true, true));
         // Story .bik cutscenes: skipped in Open-World (keep_cutscenes=false), preserved in Story Co-op (keep_cutscenes=true)
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/INTRO.bik", true, true, false));
