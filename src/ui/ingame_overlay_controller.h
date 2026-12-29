@@ -701,6 +701,8 @@ private:
         RadioNext,
         RadioStop,
         RadioAuto,
+        RadioShuffle,
+        RadioRepeat,
         ChooseMode,
         CycleMode,
         CycleMatchWins,
@@ -1120,6 +1122,10 @@ private:
             if (radio) items.push_back({MenuActionId::RadioStop, "Radio: Stop", ""});
             items.push_back({MenuActionId::RadioAuto, "Radio: Auto Advance",
                              radio_auto_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
+            items.push_back({MenuActionId::RadioShuffle, "Radio: Shuffle",
+                             radio_shuffle_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
+            items.push_back({MenuActionId::RadioRepeat, "Radio: Repeat Track",
+                             radio_repeat_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
         }
         if (is_host && mode == GameMode::Coop) {
             items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
@@ -1388,6 +1394,16 @@ private:
             case MenuActionId::RadioAuto: {
                 const bool enabled = radio_auto_enabled(net.session().global_sync_table());
                 gm.handle_chat_command(net, &adapter, enabled ? "/radio auto off" : "/radio auto on");
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioShuffle:
+            case MenuActionId::RadioRepeat: {
+                const auto& table = net.session().global_sync_table();
+                const bool shuffle = action.id == MenuActionId::RadioShuffle;
+                const bool enabled = shuffle ? radio_shuffle_enabled(table) : radio_repeat_enabled(table);
+                const std::string command = std::string("/radio ") + (shuffle ? "shuffle " : "repeat ") + (enabled ? "off" : "on");
+                gm.handle_chat_command(net, &adapter, command);
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }

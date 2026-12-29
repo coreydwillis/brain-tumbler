@@ -3397,9 +3397,19 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             return true;
         }
+        if (action == "shuffle" || action == "repeat") {
+            std::string option, extra;
+            if (!(iss >> option) || (option != "on" && option != "off") || (iss >> extra)) {
+                if (adapter) adapter->show_hud_message("[radio] /radio " + action + " <on|off>");
+            } else {
+                table.set(action == "shuffle" ? "hostRadioShuffle" : "hostRadioRepeat", option == "on");
+                if (adapter) adapter->show_hud_message("[radio] " + action + (option == "on" ? " on." : " off."));
+            }
+            return true;
+        }
         int track = -1;
         if (action == "stop") track = 0;
-        else if (action == "next") track = next_radio_track(current);
+        else if (action == "next") track = select_next_radio_track(current, table);
         else if (action == "play") {
             std::string number, extra;
             if (iss >> number && !(iss >> extra) && number.size() <= 2 &&
@@ -3409,7 +3419,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
-            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off>");
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off>");
             return true;
         }
         table.set("hostRadio", next_radio_state(state, track));
