@@ -396,3 +396,9 @@ To keep builds fast:
 
 - The [Caches workflow](../.github/workflows/caches.yml) compiles main's C++ code with ccache, and pull request builds reuse it, including Windows and the Flatpak manifest. It keeps the two newest copies of each. ccache compares the contents of a file, everything it includes, the options and the compiler, so it can't return an old result. Pull requests can't save to it, and releases don't use it.
 - CI Build skips a merge to main when its files are identical to a pull request that passed with its builds (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.
+
+## Host soundtrack radio
+
+The host can use the quick menu to advance or stop the radio. In chat, use `/radio list`, `/radio play <number>`, `/radio next`, `/radio stop`, or `/radio status`. Guests can inspect the list and status. The host broadcasts the selected track and a restart revision. Each client plays the cue from its installed game when it receives the change. Late joiners and level transitions start the track from the beginning.
+
+The game exposes no verified seek or per-instance pause API. Playback is therefore approximate across clients and pause, resume, queue, shuffle and automatic advancement are not implemented. Cues are available only when their game audio bank is loaded; the radio never loads or purges banks and does not stop the game's own music. Some tracks may be unavailable or overlap normal music. Live listening and transition checks remain necessary.

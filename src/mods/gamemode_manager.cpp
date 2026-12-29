@@ -1,4 +1,5 @@
 #include "mods/gamemode_manager.h"
+#include "mods/host_radio.h"
 #include "mods/gamemode_helpers.h"
 #include "ui/first_person_view.h"
 #include "mods/character_registry.h"
@@ -3359,6 +3360,49 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (adapter) {
             net.unstuck_local_player(*adapter);
         }
+        return true;
+    }
+
+    if (cmd == "/radio") {
+        auto& table = net.session().global_sync_table();
+        const auto state = radio_state(table);
+        const int current = radio_track(state);
+        std::string action;
+        if (!(iss >> action) || action == "status") {
+            if (adapter) adapter->show_hud_message(current ? std::string("[radio] ") + kRadioTracks[current - 1].name : "[radio] Stopped. Use /radio list.");
+            return true;
+        }
+        if (action == "list") {
+            if (adapter) {
+                std::string list = "[radio] ";
+                for (std::size_t i = 0; i < kRadioTracks.size(); ++i) {
+                    if (i && i % 4 == 0) { adapter->show_hud_message(list); list = "[radio] "; }
+                    list += std::to_string(i + 1) + " " + kRadioTracks[i].name + " | ";
+                }
+                if (list != "[radio] ") adapter->show_hud_message(list);
+            }
+            return true;
+        }
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[radio] Only the host can change playback.");
+            return true;
+        }
+        int track = -1;
+        if (action == "stop") track = 0;
+        else if (action == "next") track = next_radio_track(current);
+        else if (action == "play") {
+            std::string number, extra;
+            if (iss >> number && !(iss >> extra) && number.size() <= 2 &&
+                number.find_first_not_of("0123456789") == std::string::npos) {
+                track = std::stoi(number);
+                if (track == 0) track = -1;
+            }
+        }
+        if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop");
+            return true;
+        }
+        table.set("hostRadio", next_radio_state(state, track));
         return true;
     }
 

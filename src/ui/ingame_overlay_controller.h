@@ -8,6 +8,7 @@
 #include "adapter/engine_adapter.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/host_radio.h"
 #include "mods/lua_mod_host.h"
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
@@ -697,6 +698,8 @@ private:
         Unstuck,
         ToggleReady,
         ShowInvite,
+        RadioNext,
+        RadioStop,
         ChooseMode,
         CycleMode,
         CycleMatchWins,
@@ -1110,6 +1113,11 @@ private:
         if (lead_travel && !me.level_code.empty() && me.level_code != "CAMA") {
             items.push_back({MenuActionId::ReturnToHub, "Camp", ""});
         }
+        if (is_host) {
+            const int radio = radio_track(radio_state(net.session().global_sync_table()));
+            items.push_back({MenuActionId::RadioNext, "Radio: Next Track", radio ? kRadioTracks[radio - 1].name : "OFF"});
+            if (radio) items.push_back({MenuActionId::RadioStop, "Radio: Stop", ""});
+        }
         if (is_host && mode == GameMode::Coop) {
             items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
                              net.story_has_slot() ? CoopSaveStore::slot_name(net.coop_save_slot()) : std::string("NOT SAVED")});
@@ -1368,6 +1376,12 @@ private:
                              GameModeManager& gm,
                              EngineAdapter& adapter) {
         switch (action.id) {
+            case MenuActionId::RadioNext:
+            case MenuActionId::RadioStop: {
+                gm.handle_chat_command(net, &adapter, action.id == MenuActionId::RadioNext ? "/radio next" : "/radio stop");
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
             case MenuActionId::ChooseMode: {
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -2266,7 +2280,7 @@ private:
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/look ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/modeset ", "/firstto ", "/autostart ", "/roundbreak ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart",
+            "/radio ", "/mode ", "/modeset ", "/firstto ", "/autostart ", "/roundbreak ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart",
             "/huntstart", "/kothstart", "/racestart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/brainstart", "/scavengerstart", "/webstart", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ", "/markspot",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
