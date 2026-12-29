@@ -561,6 +561,60 @@ namespace BrainTumbler
                 }
                 finally { cbDamageTaken.SelectedIndex = originalDamage; }
             };
+            y = AddHeading(page, "Keyboard & Mouse Bindings", y);
+            Action<string, Action> presetButton = (label, apply) =>
+            {
+                var button = Theme.Button("Apply", false).Fit(100);
+                button.Click += (o, e) => apply();
+                AddRow(page, y, label, "Shared with Controls", button);
+                y += 64;
+            };
+            presetButton("Modern PC", () => ApplyKbPreset(LauncherCore.ModernKbPreset, "Applied Modern PC keyboard preset."));
+            presetButton("Classic PC", () => ApplyKbPreset(LauncherCore.ClassicKbPreset, "Applied Classic PC keyboard preset."));
+            presetButton("ESDF", () => ApplyKbPreset(LauncherCore.EsdfKbPreset, "Applied ESDF keyboard preset."));
+            var mirrors = new List<KeyValuePair<FluentCombo, FluentCombo>>();
+            foreach (var action in LauncherCore.InputActions)
+            {
+                FluentCombo target;
+                y = AddComboRow(page, y, action.Label, "Shared keyboard binding",
+                    Array.ConvertAll(LauncherCore.KeyboardOptions, option => option.Label), out target);
+                MirrorCombo(kbCombos[action.Key], target);
+                mirrors.Add(new KeyValuePair<FluentCombo, FluentCombo>(kbCombos[action.Key], target));
+            }
+            y = AddHeading(page, "Controller / Gamepad Bindings", y);
+            presetButton("Modern Controller", () => ApplyGpPreset(LauncherCore.ModernGpPreset, "Applied Modern Controller preset."));
+            presetButton("Classic Gamepad", () => ApplyGpPreset(LauncherCore.ClassicGpPreset, "Applied Classic Gamepad preset."));
+            foreach (var action in LauncherCore.InputActions)
+            {
+                FluentCombo target;
+                y = AddComboRow(page, y, action.Label, "Shared controller binding",
+                    Array.ConvertAll(LauncherCore.GamepadOptions, option => option.Label), out target);
+                MirrorCombo(gpCombos[action.Key], target);
+                mirrors.Add(new KeyValuePair<FluentCombo, FluentCombo>(gpCombos[action.Key], target));
+            }
+            Action verifySettings = verifyAccessibility;
+            verifyAccessibility = () =>
+            {
+                verifySettings();
+                bool wasLoading = loading;
+                loading = true;
+                try
+                {
+                    foreach (var pair in mirrors)
+                    {
+                        int original = pair.Key.SelectedIndex;
+                        try
+                        {
+                            pair.Key.SelectedIndex = original == 0 ? 1 : 0;
+                            if (pair.Value.SelectedIndex != pair.Key.SelectedIndex) throw new InvalidOperationException("Binding didn't update Accessibility");
+                            pair.Value.SelectedIndex = original;
+                            if (pair.Key.SelectedIndex != original) throw new InvalidOperationException("Accessibility binding didn't update Controls");
+                        }
+                        finally { pair.Key.SelectedIndex = original; }
+                    }
+                }
+                finally { loading = wasLoading; }
+            };
             return page;
         }
 

@@ -119,6 +119,8 @@ On Linux, profiles are also re-checked while the game runs (every 3 seconds) and
 
 ### Layouts
 
+The Accessibility page also exposes keyboard and controller presets and individual bindings. Both pages edit the same values, including automatic swaps when a binding is already in use.
+
 17 actions can be bound: the four movement directions, Jump, Attack, Use, Cancel, Lock-On/Float, First Person, PSI Power 1 to 3, Inventory, PSI Powers menu, Stats, and Journal.
 
 | Layout | Highlights |
