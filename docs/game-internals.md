@@ -60,7 +60,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | `CollectiblePickedUp` | `(entity)` | Native engine hook that updates `saved.<LEVEL>.Collectibles` / `GIOCollectibles` & figment textures; wrapped in Lua for real-time co-op collectible sync |
 | `EnablePower` / `IsPowerEnabled` | `(0..7, bQuiet)` / `(0..7)` | Reads and quietly enables the 8 PSI powers (`8` = `kPOWER_ALL`) |
 | `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |
-| `DrawText` | `(x, y, z, text, scale)` | Floating labels above players and portals. It works out the place in pixels but draws on a 640x480 screen, so use `__psycoop_draw_text`, which corrects for that |
+| `DisplayText` | `(text, x, y, ...)` | Text on a 640x480 screen that stays until `RemoveText(handle)`. Floating labels above players and portals use it through `__psycoop_draw_text`, because `DrawText` shows nothing when called from the mod's script |
 
 ### The Story and What's in a Level
 

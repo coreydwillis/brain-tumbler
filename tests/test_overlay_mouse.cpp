@@ -1155,7 +1155,7 @@ void test_frame_poll_and_puppet_cache() {
         LoadAnim = function() return 1 end
         __draw_calls = {}
         function __psycoop_countdown(t) return t > 1 and t - 1 or 0 end
-        DrawText = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
+        DisplayText = function() end
     )lua";
     PSY_CHECK(luaL_dostring(L, compat) == 0);
     for (const char* chunk : {kSharedLuaHelperChunk1, kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {

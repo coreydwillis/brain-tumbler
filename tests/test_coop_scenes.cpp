@@ -1082,15 +1082,16 @@ void test_first_frame() {
             local g = start(0)
             local e, drawn, camera, measured = g.e, {}, false, false
             g.level, e.saved.ST = "", save
-            e.GetCameraPosition = function() return 0, 100, 0 end
+            e.GetCameraPosition = function() return 0, 100, -1000000 end
             e.GetCameraViewVector = function() return 0, 0, 1 end
             e.GetCameraRightVector = function() return 1, 0, 0 end
             e.WorldCoordsToScreen = function(x, y, z)
                 assert(camera, "the game crashed: no camera yet")
                 measured = true
-                return x, y
+                return 320, 240
             end
-            e.DrawText = function(x, y, z, text) drawn[text] = true end
+            e.DisplayText = function(text) drawn[text] = true return 1 end
+            e.RemoveText = function() end
             e.__psycoop_hud_msg("Hosting")
             e.__psycoop_show_ping(1, 0, 0, 0, "Ping")
             e.__psycoop_poll_local() e.__psycoop_poll_local()

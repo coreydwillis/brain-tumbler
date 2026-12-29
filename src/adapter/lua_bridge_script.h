@@ -4546,7 +4546,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
                 if ent and pp and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
                     SetPosition(ent, pp.x, pp.y - 70 + bob, pp.z)
                 end
-                if DrawText and pp and lbl and (__psycoop_photo_mode or 0) ~= 1 then
+                if DisplayText and pp and lbl and (__psycoop_photo_mode or 0) ~= 1 then
                     __psycoop_draw_text(pp.x, pp.y + bob, pp.z, lbl)
                 end
                 if __psycoop_ping_ticks[k] == 0 then
@@ -4557,64 +4557,87 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         end
     end
 
-    -- The game's DrawText finds the point in pixels, but draws on a 640x480 screen, so on any larger
-    -- one its text is too far right and down. This moves the point sideways by the same amount.
-    -- WorldCoordsToScreen answers in pixels when y is 0 and for 640x480 otherwise, which gives the ratio.
-    function __psycoop_measure_screen()
-        local cx, cy, cz = GetCameraPosition()
-        local vx, vy, vz = GetCameraViewVector()
-        local rx, ry, rz = GetCameraRightVector()
-        if not cx or not vx or not rx then return end
-        local x, z = cx + vx * 1000 + rx * 300, cz + vz * 1000 + rz * 300
-        local pw, ph = WorldCoordsToScreen(x, 0, z)
-        local w, h = WorldCoordsToScreen(x, 0.001, z)
-        if not w or not h or abs(w) < 1 or abs(h) < 1 or abs(w) > 100000 or abs(h) > 100000 then return end
-        w = pw / w
-        h = ph / h
-        if w > 0.2 and w < 40 and h > 0.2 and h < 40 then
-            __psycoop_text_scale_x = w
-            __psycoop_text_scale_y = h
+    -- The game draws nothing for a DrawText made outside its own update, which is where this script
+    -- runs. So a label is a DisplayText where the point is on screen, and it stays until it's removed.
+    function __psycoop_label_text(text)
+        text = tostring(text)
+        -- "/ABCD000XX/" names a line of the game's own, and draws as "Unknown Text String"
+        if strfind(text, "/.*/") then text = gsub(text, "/", "\\") end
+        -- The game's font is Latin-1
+        if strfind(text, "[\128-\255]") then
+            text = gsub(text, "([\192-\255])([\128-\191]*)", function(a, rest)
+                local n = strbyte(a)
+                if strlen(rest) == 0 then return a end
+                if (n == 194 or n == 195) and strlen(rest) == 1 then
+                    return strchar((n - 192) * 64 + strbyte(rest) - 128)
+                end
+                return "?"
+            end)
         end
+        return text
     end
 
     function __psycoop_draw_text(x, y, z, text)
         -- Before the first level the game has no camera yet, and WorldCoordsToScreen would crash it (#350)
-        if not DrawText or (__psycoop_level or "") == "" then return end
+        if not DisplayText or not RemoveText or (__psycoop_level or "") == "" then return end
         -- __psycoop_level can be the level of a save, so the game has to have one too
         if GetCurrentLevelName and (GetCurrentLevelName() or "") == "" then return end
-        if WorldCoordsToScreen and GetCameraPosition and GetCameraViewVector and GetCameraRightVector and abs then
-            __psycoop_text_measure = (__psycoop_text_measure or 0) - 1
-            if __psycoop_text_measure < 0 then
-                __psycoop_text_measure = 120
-                __psycoop_measure_screen()
-            end
-            local sx, sy = __psycoop_text_scale_x, __psycoop_text_scale_y
-            if sx and sy and (abs(sx - 1) > 0.01 or abs(sy - 1) > 0.01) then
-                if y == 0 then y = 0.01 end
-                local vx, vy, vz = GetCameraViewVector()
-                local rx, ry, rz = GetCameraRightVector()
-                local ux, uy, uz = ry * vz - rz * vy, rz * vx - rx * vz, rx * vy - ry * vx
-                -- How far 50 units to the right and up move the text
-                local px, py = WorldCoordsToScreen(x, y, z)
-                local ax, ay = WorldCoordsToScreen(x + rx * 50, y + ry * 50, z + rz * 50)
-                local bx, by = WorldCoordsToScreen(x + ux * 50, y + uy * 50, z + uz * 50)
-                if abs(ax - px) > 0.0001 and abs(by - py) > 0.0001 then
-                    local r = 50 * (px / sx - px) / (ax - px)
-                    local u = 50 * (py / sy - py) / (by - py)
-                    x = x + rx * r + ux * u
-                    y = y + ry * r + uy * u
-                    z = z + rz * r + uz * u
-                end
-            end
+        if not WorldCoordsToScreen or not GetCameraPosition or not GetCameraViewVector then return end
+        local cx, cy, cz = GetCameraPosition()
+        local vx, vy, vz = GetCameraViewVector()
+        if not cx or not vx or (x - cx) * vx + (y - cy) * vy + (z - cz) * vz <= 0 then return end
+        -- It answers for a 640x480 screen, which DisplayText draws on, except in pixels when y is 0
+        if y == 0 then y = 0.01 end
+        local sx, sy = WorldCoordsToScreen(x, y, z)
+        if not sx or not sy or sx < 0 or sx > 640 or sy < 0 or sy > 480 then return end
+        local labels, frame = __psycoop_labels, __psycoop_label_frame or 0
+        if not labels then
+            labels = {}
+            __psycoop_labels = labels
         end
-        DrawText(x, y, z, text, 1.0)
+        local key = tostring(text)
+        while labels[key] and labels[key].frame == frame do key = key .. " " end
+        local l = labels[key]
+        if l then
+            l.frame = frame
+            local dx, dy = sx - l.x, sy - l.y
+            if dx < 0.2 and dx > -0.2 and dy < 0.2 and dy > -0.2 then return end
+            RemoveText(l.handle)
+        end
+        labels[key] = {x = sx, y = sy, frame = frame, handle = DisplayText(__psycoop_label_text(text),
+            sx, sy, 0.5, 0.5, 1, 0.5, 0.5, 255, 240, 170, 0, 0, 0, 0, 1, 0, 560, 1)}
+    end
+
+    -- Once a frame, before anything is drawn: takes down what nothing drew in the last one
+    function __psycoop_sweep_labels()
+        local labels, frame = __psycoop_labels, __psycoop_label_frame or 0
+        __psycoop_label_frame = frame + 1
+        -- A level load takes the text with it, so the old handles are only forgotten
+        if __psycoop_label_level ~= __psycoop_level then
+            __psycoop_label_level = __psycoop_level
+            __psycoop_labels = {}
+            return
+        end
+        if not labels then return end
+        local gone = {}
+        local k, l = next(labels, nil)
+        while k do
+            if l.frame ~= frame then gone[k] = l end
+            k, l = next(labels, k)
+        end
+        k, l = next(gone, nil)
+        while k do
+            RemoveText(l.handle)
+            labels[k] = nil
+            k, l = next(gone, k)
+        end
     end
 
 )lua"
 R"lua(    function __psycoop_draw_hud()
         __psycoop_tick_pings()
         if (__psycoop_photo_mode or 0) == 1 then return end
-        if not DrawText or not Global or not Global.player or not GetPosition then return end
+        if not DisplayText or not Global or not Global.player or not GetPosition then return end
         local px, py, pz = GetPosition(Global.player)
         if not px then return end
         local i = 1
@@ -4988,7 +5011,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if now_in == 1 and was_in == 0 then
             __psycoop_play_sfx("PsiBubbleRoll")
         end
-        if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
+        if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
             if now_in == 1 then
                 __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!")
             else
@@ -5126,7 +5149,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                         near_this = 1
                     end
                 end
-                if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
+                if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
                     if __psycoop_follow_story == 1 then
                         __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ FOLLOW HOST ] " .. wp.label)
                     elseif near_this == 1 then
@@ -6281,6 +6304,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
                 end
             end
         end
+        if __psycoop_sweep_labels then __psycoop_sweep_labels() end
         __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player
@@ -6711,7 +6735,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         __psycoop_puppet_last_z[id] = z
         local pname = __psycoop_puppet_names[id]
         local gh = __psycoop_puppet_ghost and __psycoop_puppet_ghost[id] or 0
-        if DrawText and pname and pname ~= "" and gh ~= 2 then
+        if DisplayText and pname and pname ~= "" and gh ~= 2 then
             local sk = __psycoop_puppet_seeker[id] or 0
             local lh = __psycoop_puppet_low_hp[id] or 0
             local fz = (__psycoop_frozen and __psycoop_frozen[id]) or 0
@@ -10596,7 +10620,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
         else
             __psycoop_downed_alone = __psycoop_downed_alone + (__psycoop_steps or 1)
         end
-        if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
+        if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
             local text = "[ DOWNED! NOBODY IS LEFT TO HELP ]"
             if __psycoop_rescue_by then
                 text = "[ " .. (__psycoop_puppet_names[__psycoop_rescue_by] or "A teammate") .. " IS REVIVING YOU " ..
@@ -10643,7 +10667,7 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
                 -- Their game stopped saying so, for example because it closed
                 __psycoop_puppet_downed[id] = nil
                 __psycoop_puppet_rescue[id] = nil
-            elseif __psycoop_puppets[id] and __psycoop_puppet_last_x[id] and DrawText and
+            elseif __psycoop_puppets[id] and __psycoop_puppet_last_x[id] and DisplayText and
                    (__psycoop_local_downed or 0) ~= 1 and (__psycoop_photo_mode or 0) ~= 1 then
                 local text = "[ DOWNED! STAY CLOSE TO REVIVE ]"
                 if r.by and r.by == __psycoop_local_slot then
@@ -11082,7 +11106,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         local cp = __psycoop_team_cp
         if not cp then return end
         if (__psycoop_level or "") ~= cp.lvl then return end
-        if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
+        if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
             __psycoop_draw_text(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]")
         end
         if (__psycoop_phys_ticks or 0) == 0 and __psycoop_show_ping then
