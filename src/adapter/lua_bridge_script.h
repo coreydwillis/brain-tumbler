@@ -6078,10 +6078,12 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
         __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player
-            -- Raz himself, turned upright in Choose a Character, would fall off the curve of the brain
+            -- Turned upright in Choose a Character, or moved to the stage on the shared brain, Raz would fall off the
+            -- curve of the brain, and a model in their place goes where they go
             local from = __psycoop_menu_turning == 1 and __psycoop_menu_turn_from
-            if from and from[4] then
-                SetPosition(p, from[4], from[5], from[6])
+            local at = __psycoop_menu_stage and {-77, 429.5, 6} or (from and from[4] and {from[4], from[5], from[6]})
+            if at then
+                SetPosition(p, at[1], at[2], at[3])
                 if SetVelocity then SetVelocity(p, 0, 0, 0) end
             end
             if GetPosition then

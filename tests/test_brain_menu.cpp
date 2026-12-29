@@ -517,6 +517,7 @@ void test_held_key_and_player() {
                "Global.levelScript.__psycoop_brain_shared = 1 turned = {8, 90, -5} "
                "__psycoop_brain_menu_turn(10) __psycoop_brain_menu_turn(20)");
     PSY_CHECK(p.game.get("at[2]") == "429.5" && p.game.get("cams[2].pos[1]") == "279.5");
+    PSY_CHECK(p.game.get("__psycoop_menu_stage[1]") == "-509"); // held up there until the list closes
     p.game.run("__psycoop_brain_menu_turn(-1)");
     PSY_CHECK(p.game.get("at[1]") == "-509" && p.game.get("at[3]") == "204");
     PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
