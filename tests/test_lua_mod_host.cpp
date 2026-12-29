@@ -158,6 +158,9 @@ int main() {
         assert(host_mods.load_mod_string("test_mod", R"lua(
             -- name: Test Community Mod
             -- description: Verifies sync tables, hooks, and chat commands
+            -- version: 1.2.3
+            -- requires: Brain Tumbler 2
+            -- incompatible: another_mod
             gGlobalSyncTable.modMagic = 42
             gGlobalSyncTable.modTag = "whispering-rock"
             gPlayerSyncTable[0].customScore = 7
@@ -191,6 +194,9 @@ int main() {
 
         assert(host_mods.loaded_mods().size() == 1);
         assert(host_mods.loaded_mods()[0].name == "Test Community Mod");
+        assert(host_mods.loaded_mods()[0].version == "1.2.3");
+        assert(host_mods.loaded_mods()[0].requirements == "Brain Tumbler 2");
+        assert(host_mods.loaded_mods()[0].incompatible == "another_mod");
         assert(host_mods.registered_commands().size() == 1);
         assert(host_mods.registered_commands()[0].command == "roll");
 

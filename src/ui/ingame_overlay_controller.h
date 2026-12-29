@@ -1874,7 +1874,7 @@ private:
                 } else {
                     std::string list = "[multiplayer] Lua Mods:";
                     for (const auto& m : mods->loaded_mods()) {
-                        list += " " + m.name + (m.loaded ? "" : "[ERR]");
+                        list += " " + m.id + (m.version.empty() ? "" : "@" + m.version) + (m.loaded ? "" : "[ERR]");
                     }
                     adapter.show_hud_message(list);
                     if (!mods->registered_commands().empty()) {
@@ -1884,6 +1884,27 @@ private:
                         }
                         adapter.show_hud_message(clist);
                     }
+                }
+                adapter.play_sound_cue("MenuPopup");
+            } else if (low_cmd.rfind("/mods ", 0) == 0) {
+                const auto start = low_cmd.find_first_not_of(" 	", 6);
+                const std::string id = start == std::string::npos ? "" : low_cmd.substr(start);
+                const LuaModInfo* found = nullptr;
+                if (mods) {
+                    for (const auto& mod : mods->loaded_mods()) {
+                        if (to_lower_copy(mod.id) == id) { found = &mod; break; }
+                    }
+                }
+                if (!found) {
+                    adapter.show_hud_message("[multiplayer] Mod not found. Type /mods for the list.");
+                } else {
+                    std::string detail = "[multiplayer] " + found->name;
+                    if (!found->version.empty()) detail += " v" + found->version;
+                    if (!found->description.empty()) detail += " | " + found->description;
+                    if (!found->requirements.empty()) detail += " | Requires: " + found->requirements;
+                    if (!found->incompatible.empty()) detail += " | Incompatible: " + found->incompatible;
+                    if (!found->loaded) detail += " | Error: " + found->error;
+                    adapter.show_hud_message(detail);
                 }
                 adapter.play_sound_cue("MenuPopup");
             } else if (low_cmd == "/reloadmods") {
