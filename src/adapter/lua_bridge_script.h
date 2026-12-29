@@ -5451,16 +5451,16 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
             __psycoop_npc_cache = {}
             __psycoop_npc_scan_ticks = 0
         end
-        __psycoop_npc_scan_ticks = __psycoop_npc_scan_ticks + 1
-        if ForEachEntityInRadius and (__psycoop_npc_scan_ticks == 1 or __psycoop_npc_scan_ticks >= 6) then
-            __psycoop_npc_scan_ticks = 1
+        __psycoop_npc_scan_ticks = __psycoop_countdown(__psycoop_npc_scan_ticks)
+        if ForEachEntityInRadius and __psycoop_npc_scan_ticks == 0 then
+            __psycoop_npc_scan_ticks = 5
             __psycoop_npc_tracked = {}
             local px, py, pz = GetPosition(Global.player)
             if px then
                 ForEachEntityInRadius(px, py, pz, 4500, __psycoop_npc_collect_cb)
             end
         end
-        __psycoop_npc_resync_ticks = __psycoop_npc_resync_ticks + 1
+        __psycoop_npc_resync_ticks = __psycoop_npc_resync_ticks + (__psycoop_steps or 1)
         local force_all = 0
         if __psycoop_npc_resync_ticks >= 20 then
             __psycoop_npc_resync_ticks = 0
@@ -9181,7 +9181,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
         if (__psycoop_sky_drop or 0) ~= 1 then return end
         if not Global or not Global.player then return end
         local p = Global.player
-        __psycoop_sky_drop_ticks = (__psycoop_sky_drop_ticks or 0) + 1
+        __psycoop_sky_drop_ticks = (__psycoop_sky_drop_ticks or 0) + (__psycoop_steps or 1)
         if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
             SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
         end
@@ -9329,7 +9329,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
 
     -- About once a second, like the launcher.
     function __psycoop_tick_shared_tweaks()
-        __psycoop_shared_ticks = (__psycoop_shared_ticks or 0) + 1
+        __psycoop_shared_ticks = (__psycoop_shared_ticks or 0) + (__psycoop_steps or 1)
         if __psycoop_shared_ticks < 60 and PsyCoopTweakRead == PsyCoopTweakTweaks then return end
         __psycoop_shared_ticks = 0
         if PsyCoopTweakTweaks then PsyCoopTweakRun() end
@@ -10031,7 +10031,7 @@ constexpr const char* kSharedLuaHelperChunkExits = R"lua(
             __psycoop_trail_still = 0
             return
         end
-        __psycoop_trail_still = (__psycoop_trail_still or 0) + 1
+        __psycoop_trail_still = (__psycoop_trail_still or 0) + (__psycoop_steps or 1)
         if __psycoop_trail_still < 3 then return end
         local last = __psycoop_trail[1]
         if last then
@@ -10975,8 +10975,9 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
                                 local diff = want - ry
                                 while diff > 180.0 do diff = diff - 360.0 end
                                 while diff < -180.0 do diff = diff + 360.0 end
-                                if diff > 12.0 then diff = 12.0
-                                elseif diff < -12.0 then diff = -12.0 end
+                                local turn = 12.0 * (__psycoop_steps or 1)
+                                if diff > turn then diff = turn
+                                elseif diff < -turn then diff = -turn end
                                 SetOrientation(ent, rx, ry + diff, rz)
                             end
                         end
@@ -11085,7 +11086,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
             __psycoop_draw_text(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]")
         end
-        if (__psycoop_phys_ticks or 0) == 0 and __psycoop_show_ping then
+        if __psycoop_phys_beat == 1 and __psycoop_show_ping then
             __psycoop_show_ping(92, cp.x, cp.y, cp.z, "TEAM CP (" .. cp.owner .. ")")
         end
     end
@@ -11100,8 +11101,10 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
         if __psycoop_tick_power_loadout then __psycoop_tick_power_loadout() end
         if __psycoop_tick_sky_drop then __psycoop_tick_sky_drop() end
         __psycoop_tick_coop_revive()
-        __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + 1
+        __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + (__psycoop_steps or 1)
+        __psycoop_phys_beat = 0
         if __psycoop_phys_dirty == 1 or __psycoop_phys_ticks >= 30 then
+            __psycoop_phys_beat = 1
             __psycoop_phys_ticks = 0
             if __psycoop_phys_dirty == 1 or (__psycoop_gravity_pct or 100) ~= 100 or (__psycoop_player_speed_pct or 100) ~= 100 or (__psycoop_player_scale_pct or 100) ~= 100 then
                 __psycoop_phys_dirty = 0
@@ -11109,7 +11112,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
             end
         end
         __psycoop_tick_team_checkpoint()
-        __psycoop_boss_scan_ticks = (__psycoop_boss_scan_ticks or 0) + 1
+        __psycoop_boss_scan_ticks = (__psycoop_boss_scan_ticks or 0) + (__psycoop_steps or 1)
         if __psycoop_boss_scan_ticks >= 30 then
             __psycoop_boss_scan_ticks = 0
             if ForEachEntityInRadius and Global and Global.player and GetPosition then
@@ -11120,7 +11123,7 @@ R"lua(                local ent = __psycoop_tracked_enemies[k]
             end
         end
         if __psycoop_is_area_host == 1 then
-            __psycoop_boss_aggro_ticks = (__psycoop_boss_aggro_ticks or 0) + 1
+            __psycoop_boss_aggro_ticks = (__psycoop_boss_aggro_ticks or 0) + (__psycoop_steps or 1)
             if __psycoop_boss_aggro_ticks >= 15 then
                 __psycoop_boss_aggro_ticks = 0
                 __psycoop_tick_boss_aggro()
