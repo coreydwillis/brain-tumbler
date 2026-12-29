@@ -148,6 +148,27 @@ class TestPcCdSupport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pc_cd.install_majesco_logo(cd_dir, target_dir)
 
+    def test_cli_check_and_logo_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cd_dir = root / "cd"
+            target_dir = root / "target"
+            cd_dir.mkdir()
+            target_dir.mkdir()
+            self.assertEqual(pc_cd.main(["check", str(cd_dir)]), 1)
+
+            (cd_dir / "Psychonauts.exe").write_bytes(b"placeholder")
+            with patch.object(core, "_sha256_file", return_value=core.PC_CD_UNPATCHED_EXE_SHA256):
+                self.assertEqual(pc_cd.main(["check", str(cd_dir)]), 0)
+            with patch.object(core, "_sha256_file", return_value=core.PC_CD_104_EXE_SHA256):
+                self.assertEqual(pc_cd.main(["check", str(cd_dir)]), 0)
+
+            logo = cd_dir / "WorkResource" / "cutscenes" / "prerendered" / "MajescoLogo.bik"
+            logo.parent.mkdir(parents=True)
+            logo.write_bytes(b"BIKi" + b"\x00" * 40)
+            self.assertEqual(pc_cd.main(["install-logo", str(cd_dir), str(target_dir)]), 0)
+            self.assertEqual(pc_cd.main(["remove-logo", str(target_dir)]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
