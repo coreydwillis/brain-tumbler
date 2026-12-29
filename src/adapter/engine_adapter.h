@@ -29,6 +29,8 @@ inline std::string without_log_tag(const std::string& message) {
 // Decouples multiplayer networking/sync/mods from how we talk to Psychonauts:
 // - Phase 1 implementation: Runtime memory hooks + Lua 4.0 VM bridge on Psychonauts.exe
 // - Phase 2 implementation: Direct calls into native psychonauts-decomp build
+enum class RemotePuppetRole : int { None = 0, Seeker = 1, Bomb = 2 };
+
 class EngineAdapter {
 public:
     virtual ~EngineAdapter() = default;
@@ -111,6 +113,10 @@ public:
     // Live Hide & Seek / Tag gameplay feedback (PausePlayerControls + SetEntityAuraColor)
     virtual void set_local_controls_paused(bool /*paused*/) {}
     virtual void set_remote_puppet_seeker(std::uint8_t /*global_index*/, bool /*is_seeker*/) {}
+    // Older adapters still show the seeker aura for the Hot Potato holder.
+    virtual void set_remote_puppet_role(std::uint8_t global_index, RemotePuppetRole role) {
+        set_remote_puppet_seeker(global_index, role != RemotePuppetRole::None);
+    }
 
     // Hub Psychic Warp Portal in Whispering Rock Main Grounds (CAMA / CAMA_NIGHT)
     virtual void set_hub_portal_enabled(bool enabled) {

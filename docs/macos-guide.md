@@ -12,6 +12,10 @@ On Apple Silicon, Brain Tumbler starts [Recomp](../brain-tumbler/README.md#recom
 3. Open **Brain Tumbler** and choose **Launch**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
 4. Psychonauts starts on its main menu. Walk to the extra door, **Join Multiplayer**, to pick a public room or type a room code (like `CAMP-571`), or to the bacon, **Host Multiplayer**, to make your own. Press the action button there. If Brain Tumbler can't find Psychonauts, or finds more than one copy, it [asks which one to use](in-game-menu.md#choosing-your-game).
 
+### Hot Potato
+
+In Psychic Hot Potato, look for the red aura and `[BOMB]` nameplate to identify the bomb holder.
+
 ### macOS In-Game Controls
 On macOS, use **Option (`⌥`) + number** instead of F-keys:
 - `⌥2`: MP Menu (`F2`)
