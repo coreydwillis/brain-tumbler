@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.isolation import IsolatedHome
 
@@ -15,6 +16,8 @@ from brain_tumbler.core.cli_bridge import main as bridge_main
 from brain_tumbler.core.settings import (
     DisplaySettings,
     build_launch_command,
+    in_gamescope_session,
+    launch_psychonauts,
     load_display_settings,
     resolve_macos_bundle_executable,
     save_display_settings,
@@ -22,6 +25,34 @@ from brain_tumbler.core.settings import (
 
 
 class TestSettings(IsolatedHome, unittest.TestCase):
+    def test_gamescope_session_does_not_start_another_compositor(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp)
+            (game / "Psychonauts").touch()
+            with (
+                patch.dict(os.environ, {"GAMESCOPE_WAYLAND_DISPLAY": "gamescope-0", "WAYLAND_DISPLAY": "wayland-0"}),
+                patch("brain_tumbler.core.settings.current_os", return_value="linux"),
+                patch("brain_tumbler.core.settings.gamescope_available", return_value=True),
+                patch("brain_tumbler.core.settings.apply_profile_fixes"),
+                patch("brain_tumbler.core.settings.apply_linux_openal_fix"),
+                patch("brain_tumbler.core.settings.build_linux_graphics_env", return_value={}),
+                patch("brain_tumbler.core.settings.subprocess.Popen") as popen,
+            ):
+                self.assertTrue(in_gamescope_session())
+                launch_psychonauts(game, settings=DisplaySettings(frame_limit=0), use_gamescope=True)
+                args, kwargs = popen.call_args
+                self.assertEqual(args[0], [str(game / "Psychonauts")])
+                self.assertEqual(kwargs["env"]["SDL_VIDEODRIVER"], "x11")
+
+    def test_gamescope_session_detection_requires_linux_and_a_display(self) -> None:
+        with patch.dict(os.environ, {"GAMESCOPE_WAYLAND_DISPLAY": ""}):
+            self.assertFalse(in_gamescope_session())
+        with (
+            patch.dict(os.environ, {"GAMESCOPE_WAYLAND_DISPLAY": "gamescope-0"}),
+            patch("brain_tumbler.core.settings.current_os", return_value="windows"),
+        ):
+            self.assertFalse(in_gamescope_session())
+
     def test_cli_bridge_load_and_save(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             old_ini = os.environ.get("PSYCHONAUTS_INI_PATH")
