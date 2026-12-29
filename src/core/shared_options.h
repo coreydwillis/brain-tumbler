@@ -21,11 +21,13 @@ struct SharedOption {
     bool CoopConfig::*flag;
 };
 
-inline constexpr std::size_t kSharedOptionCount = 5;
+inline constexpr std::size_t kSharedOptionCount = 6;
 using SharedOptionValues = std::array<bool, kSharedOptionCount>;
 
 inline const std::array<SharedOption, kSharedOptionCount>& shared_options() {
     static const std::array<SharedOption, kSharedOptionCount> kOptions = {{
+        {"Disable Camera Shake", "disable_camera_shake", "disable_camera_shake", "/noshake",
+         "Suppress camera shake during gameplay.", &CoopConfig::disable_camera_shake},
         {"Regenerate Health", "regenerate_health", "regenerate_health", "/regen",
          "Everyone slowly heals, as at a high rank.", &CoopConfig::regenerate_health},
         {"Unlimited Lives", "unlimited_lives", "unlimited_lives", "/lives",

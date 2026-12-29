@@ -178,6 +178,7 @@ public struct CoopLaunchConfig: Sendable {
     public var playerSpeedPct: Int
     public var playerScalePct: Int
     public var oneHitKo: Bool
+    public var disableCameraShake = false
     public var regenerateHealth = false
     public var unlimitedLives = false
     public var unlimitedAmmo = false
@@ -890,7 +891,7 @@ public enum NetworkUtils {
 
     // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
     public static let psyNetGame = "psychonauts"
-    public static let protocolVersion = 8
+    public static let protocolVersion = 9
 
     public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
         guard isValidHost(relayHost), relayPort > 0 else {
@@ -1418,6 +1419,7 @@ public enum GameLauncher {
         env["BRAIN_TUMBLER_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
         env["BRAIN_TUMBLER_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["BRAIN_TUMBLER_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
+        env["BRAIN_TUMBLER_DISABLE_CAMERA_SHAKE"] = config.disableCameraShake ? "1" : "0"
         env["BRAIN_TUMBLER_REGENERATE_HEALTH"] = config.regenerateHealth ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_LIVES"] = config.unlimitedLives ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_AMMO"] = config.unlimitedAmmo ? "1" : "0"

@@ -1057,7 +1057,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v20";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v21";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1820,6 +1820,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"LOCB.apf", "anims/ultracoach/kungfuposec_idle.jan"},
             {"WWMA.apf", "anims/ww_walkingcannon/tk_loop.jan"},
             // Emote Wheel animations for the emotes that had none
+            {"", "anims/dartnew/dartidle01.jan"},
+            {"", "anims/dartnew/idle_bowandwave.jan"},
+            {"CAKC.apf", "anims/campkids/elka_comehere.jan"},
             {"CAGP.apf", "anims/bear/exhausted_loop.jan"},
             {"CAGP.apf", "anims/bear/tk_loop.jan"},
             {"ASGR.apf", "anims/boyd/boydchalk_confused.jan"},
@@ -2012,7 +2015,10 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/razdad/evildad_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/razdad/psycoop_walk.jan"},
             {"anims/orderly/ord_pose.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/fordtk.jan", "anims/orderly/psycoop_jump.jan"},
             // Emotes from the campers, for characters whose arms, legs and spine have the same joint names
+            {"anims/campkids/breathe.jan", "anims/dartnew/dartidle01.jan", "anims/dartnew/idle_bowandwave.jan", "anims/campkids/psycoop_wave.jan"},
             {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/dogen/psycoop_dance.jan"},
+            {"anims/dogen/idle1.jan", "anims/dartnew/dartidle01.jan", "anims/dartnew/idle_bowandwave.jan", "anims/dogen/psycoop_wave.jan"},
+            {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/dogen/psycoop_follow.jan"},
             {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/dogen/psycoop_laugh.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/talk_hand_rt.jan", "anims/benny/psycoop_wave.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/jumpjoy01.jan", "anims/benny/psycoop_jump.jan"},
@@ -2163,6 +2169,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "seagull.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "crow.plb", ec);
     const bool has_anims =
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "dogen" / "psycoop_wave.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "dogen" / "psycoop_follow.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "campkids" / "psycoop_wave.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_jump.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "sasha" / "psycoop_walk.jan", ec) &&
@@ -2174,7 +2183,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v20\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v21\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

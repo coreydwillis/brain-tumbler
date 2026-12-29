@@ -499,6 +499,7 @@ class LauncherConfig:
     player_speed_pct: int = 100
     player_scale_pct: int = 100
     one_hit_ko: bool = False
+    disable_camera_shake: bool = False
     regenerate_health: bool = False
     unlimited_lives: bool = False
     unlimited_ammo: bool = False
@@ -812,6 +813,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"player_speed_pct = {pspd_pct}\n"
         f"player_scale_pct = {pscale_pct}\n"
         f"one_hit_ko = {'true' if cfg.one_hit_ko else 'false'}\n"
+        f"disable_camera_shake = {'true' if cfg.disable_camera_shake else 'false'}\n"
         f"regenerate_health = {'true' if cfg.regenerate_health else 'false'}\n"
         f"unlimited_lives = {'true' if cfg.unlimited_lives else 'false'}\n"
         f"unlimited_ammo = {'true' if cfg.unlimited_ammo else 'false'}\n"
@@ -962,6 +964,7 @@ def multiplayer_settings(cfg: LauncherConfig) -> list[str]:
         f"BRAIN_TUMBLER_PLAYER_SPEED_PCT={max(50, min(250, int(cfg.player_speed_pct)))}",
         f"BRAIN_TUMBLER_PLAYER_SCALE_PCT={max(50, min(175, int(cfg.player_scale_pct)))}",
         f"BRAIN_TUMBLER_ONE_HIT_KO={'1' if cfg.one_hit_ko else '0'}",
+        f"BRAIN_TUMBLER_DISABLE_CAMERA_SHAKE={'1' if cfg.disable_camera_shake else '0'}",
         f"BRAIN_TUMBLER_REGENERATE_HEALTH={'1' if cfg.regenerate_health else '0'}",
         f"BRAIN_TUMBLER_UNLIMITED_LIVES={'1' if cfg.unlimited_lives else '0'}",
         f"BRAIN_TUMBLER_UNLIMITED_AMMO={'1' if cfg.unlimited_ammo else '0'}",

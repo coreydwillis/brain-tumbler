@@ -241,7 +241,20 @@ public:
     }
     // The options that the shared Lua (shared/tweaks) runs, as ",name,name,". Only our own fixed names.
     virtual void set_shared_tweaks(const std::string& list) {
-        execute_game_lua("if __psycoop_set_shared_tweaks then __psycoop_set_shared_tweaks('" + list + "') end");
+        const bool suppress_shake = list.find(",disable_camera_shake,") != std::string::npos;
+        int original = camera_shake_original_;
+        if (suppress_shake && original < 0) {
+            const std::string value = ask_game(
+                "__psycoop_shake_value = '' if GetCameraShakeEnable and SetCameraShakeEnable then "
+                "if GetCameraShakeEnable() == 0 then __psycoop_shake_value = '0' else __psycoop_shake_value = '1' end end",
+                "__psycoop_shake_value");
+            if (value == "0" || value == "1") original = value == "1" ? 1 : 0;
+        }
+        // Re-seed the original after a level clears Lua's globals, before the tweak runs.
+        std::string code;
+        if (original >= 0) code = original ? "PsyCoopTweakOldCameraShake = 1 " : "PsyCoopTweakOldCameraShake = 0 ";
+        code += "if __psycoop_set_shared_tweaks then __psycoop_set_shared_tweaks('" + list + "') end";
+        if (execute_game_lua(code)) camera_shake_original_ = suppress_shake ? original : -1;
     }
     // Assign the 3 Psychonauts PSI power quick-slots (kQUICKPICK_TRIGR=2, kQUICKPICK_WHITE=1, kQUICKPICK_BLACK=0)
     // EPsiPower IDs: 0=Levitation, 1=TK, 2=Invisibility, 3=Pyrokinesis, 4=Clairvoyance, 5=Confusion, 6=Shield, 7=PsiBlast
@@ -382,6 +395,7 @@ public:
     virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
 
 private:
+    int camera_shake_original_ = -1;
     bool show_all_messages_ = false;
 };
 

@@ -79,7 +79,7 @@ namespace BrainTumbler
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgDisableCameraShake, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
@@ -492,12 +492,19 @@ namespace BrainTumbler
             MirrorCombo(cbCamVert, vertical);
             y = AddComboRow(page, y, "First-Person Vertical Aim", "Shared with Controls", new[] { "Standard", "Inverted" }, out firstPerson);
             MirrorCombo(cbFpVert, firstPerson);
-            FluentSlider sensitivity, brightness;
-            InkLabel sensitivityLabel, brightnessLabel;
+            FluentCombo prompts;
+            y = AddComboRow(page, y, "In-Game Button Prompts", "Shared with Controls", new[] { "Auto (Match Your Controller)", "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" }, out prompts);
+            MirrorCombo(cbControllerPrompts, prompts);
+            FluentSlider sensitivity, brightness, deadzone;
+            InkLabel sensitivityLabel, brightnessLabel, deadzoneLabel;
             y = AddSliderRow(page, y, "Mouse Sensitivity", "Shared with Controls", 10, 200, 50, out sensitivity, out sensitivityLabel);
             MirrorSlider(slMouseSens, sensitivity);
             sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             sensitivity.ValueChanged += (o, e) => sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            y = AddSliderRow(page, y, "Controller Stick Deadzone", "Shared with Controls", 5, 40, 15, out deadzone, out deadzoneLabel);
+            MirrorSlider(slDeadzone, deadzone);
+            deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            deadzone.ValueChanged += (o, e) => deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             y = AddSliderRow(page, y, "Brightness", "Shared with Display gamma", 50, 200, 100, out brightness, out brightnessLabel);
             MirrorSlider(slGamma, brightness);
             brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
@@ -522,17 +529,28 @@ namespace BrainTumbler
             MirrorCombo(cbEnemySpeed, speed);
             y = AddComboRow(page, y, "Damage Taken", "Shared with Gameplay", new[] { "None", "0.5x", "1x", "1.5x", "2x", "3x", "4x" }, out damage);
             MirrorCombo(cbDamageTaken, damage);
-            void MirrorCombatToggle(ToggleSwitch source, ToggleSwitch target)
+            void MirrorToggle(ToggleSwitch source, ToggleSwitch target)
             {
                 target.Checked = source.Checked;
                 source.CheckedChanged += (o, e) => { if (target.Checked != source.Checked) target.Checked = source.Checked; };
                 target.CheckedChanged += (o, e) => { if (source.Checked != target.Checked) source.Checked = target.Checked; };
             }
+            ToggleSwitch vibration;
+            y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Shared with Controls", out vibration);
+            MirrorToggle(tgRumble, vibration);
+            ToggleSwitch center, level;
+            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
+            MirrorToggle(tgAutoCenter, center);
+            y = AddToggleRow(page, y, "Auto-Level Camera Pitch While Moving", "Shared with Controls", out level);
+            MirrorToggle(tgAutoLevel, level);
             ToggleSwitch regen, lives;
             y = AddToggleRow(page, y, "Regenerate Health", "Shared with Gameplay", out regen);
-            MirrorCombatToggle(tgRegenHealth, regen);
+            MirrorToggle(tgRegenHealth, regen);
+            ToggleSwitch shake;
+            y = AddToggleRow(page, y, "Disable Camera Shake", "Shared with Gameplay", out shake);
+            MirrorToggle(tgDisableCameraShake, shake);
             y = AddToggleRow(page, y, "Unlimited Lives", "Shared with Gameplay", out lives);
-            MirrorCombatToggle(tgUnlimitedLives, lives);
+            MirrorToggle(tgUnlimitedLives, lives);
             var narrative = Theme.Button("Apply", false).Fit(100);
             Action applyNarrative = () =>
             {
@@ -559,6 +577,7 @@ namespace BrainTumbler
                 checkCombo(cbCamHoriz, horizontal);
                 checkCombo(cbCamVert, vertical);
                 checkCombo(cbFpVert, firstPerson);
+                checkCombo(cbControllerPrompts, prompts);
                 checkCombo(cbEnemyHealth, health);
                 checkCombo(cbEnemySpeed, speed);
                 checkCombo(cbDamageTaken, damage);
@@ -576,7 +595,7 @@ namespace BrainTumbler
                     cbEnemyHealth.SelectedIndex = originalHealth;
                     cbDamageTaken.SelectedIndex = originalCombatDamage;
                 }
-                foreach (var pair in new[] { Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives) })
+                foreach (var pair in new[] { Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives), Tuple.Create(tgDisableCameraShake, shake), Tuple.Create(tgAutoCenter, center), Tuple.Create(tgAutoLevel, level) })
                 {
                     bool original = pair.Item1.Checked;
                     try
@@ -602,6 +621,16 @@ namespace BrainTumbler
                 };
                 checkSlider(slGamma, brightness);
                 checkSlider(slMouseSens, sensitivity);
+                checkSlider(slDeadzone, deadzone);
+                bool originalVibration = tgRumble.Checked;
+                try
+                {
+                    tgRumble.Checked = !originalVibration;
+                    if (vibration.Checked != tgRumble.Checked) throw new InvalidOperationException("Rumble didn't update Accessibility");
+                    vibration.Checked = originalVibration;
+                    if (tgRumble.Checked != originalVibration) throw new InvalidOperationException("Accessibility rumble didn't update Controls");
+                }
+                finally { tgRumble.Checked = originalVibration; }
                 bool originalBlur = tgNoMotionBlur.Checked;
                 tgNoMotionBlur.Checked = !originalBlur;
                 if (blur.Checked != tgNoMotionBlur.Checked) throw new InvalidOperationException("Blur didn't update Accessibility");
@@ -987,6 +1016,7 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Unlock All Items", "Every shop item and tool, but no story items. They stay in your save", out tgUnlockItems);
             y = AddComboRow(page, y, "Damage Taken", "How much health Raz loses when he gets hurt",
                 new[] { "None", "0.5x", "1x", "1.5x", "2x", "3x", "4x" }, out cbDamageTaken);
+            y = AddToggleRow(page, y, "Disable Camera Shake", "Suppress camera shake during gameplay", out tgDisableCameraShake);
             y = AddToggleRow(page, y, "Regenerate Health", "Raz slowly heals, as he does at a high rank", out tgRegenHealth);
             y = AddToggleRow(page, y, "Unlimited Lives", "Raz is never thrown out of a mind for running out of lives", out tgUnlimitedLives);
             y = AddToggleRow(page, y, "Unlimited PSI Blast and Confusion", "Ammo refills by itself", out tgUnlimitedAmmo);
@@ -1171,6 +1201,7 @@ namespace BrainTumbler
             cbGravity.SelectedIndex = Array.IndexOf(GameplayData.GravityChoices, st.Gameplay.Gravity);
             cbPlayerSpeed.SelectedIndex = Array.IndexOf(GameplayData.PlayerSpeedChoices, st.Gameplay.PlayerSpeed);
             cbPlayerSize.SelectedIndex = Array.IndexOf(GameplayData.PlayerSizeChoices, st.Gameplay.PlayerSize);
+            tgDisableCameraShake.Checked = st.Gameplay.DisableCameraShake;
             tgRegenHealth.Checked = st.Gameplay.RegenerateHealth;
             tgUnlimitedLives.Checked = st.Gameplay.UnlimitedLives;
             tgUnlimitedAmmo.Checked = st.Gameplay.UnlimitedAmmo;
@@ -1235,6 +1266,7 @@ namespace BrainTumbler
                 Gravity = GameplayData.GravityChoices[Math.Max(0, cbGravity.SelectedIndex)],
                 PlayerSpeed = GameplayData.PlayerSpeedChoices[Math.Max(0, cbPlayerSpeed.SelectedIndex)],
                 PlayerSize = GameplayData.PlayerSizeChoices[Math.Max(0, cbPlayerSize.SelectedIndex)],
+                DisableCameraShake = tgDisableCameraShake.Checked,
                 RegenerateHealth = tgRegenHealth.Checked,
                 UnlimitedLives = tgUnlimitedLives.Checked,
                 UnlimitedAmmo = tgUnlimitedAmmo.Checked,
@@ -1497,6 +1529,7 @@ namespace BrainTumbler
             cbGravity.SelectedIndex = Array.IndexOf(GameplayData.GravityChoices, 100);
             cbPlayerSpeed.SelectedIndex = Array.IndexOf(GameplayData.PlayerSpeedChoices, 100);
             cbPlayerSize.SelectedIndex = Array.IndexOf(GameplayData.PlayerSizeChoices, 100);
+            tgDisableCameraShake.Checked = false;
             tgRegenHealth.Checked = false;
             tgUnlimitedLives.Checked = false;
             tgUnlimitedAmmo.Checked = false;
