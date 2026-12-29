@@ -1889,7 +1889,17 @@ private:
                 adapter.play_sound_cue("MenuPopup");
             } else if (low_cmd.rfind("/mods ", 0) == 0) {
                 const auto start = low_cmd.find_first_not_of(" 	", 6);
-                const std::string id = start == std::string::npos ? "" : low_cmd.substr(start);
+                std::string id = start == std::string::npos ? "" : low_cmd.substr(start);
+                std::size_t page = 1;
+                const auto space = id.find_last_of(" 	");
+                if (space != std::string::npos && space + 1 < id.size()) {
+                    const std::string suffix = id.substr(space + 1);
+                    if (suffix.size() <= 3 && std::all_of(suffix.begin(), suffix.end(),
+                            [](unsigned char c) { return std::isdigit(c) != 0; })) {
+                        page = static_cast<std::size_t>(std::stoul(suffix));
+                        id.resize(space);
+                    }
+                }
                 const LuaModInfo* found = nullptr;
                 if (mods) {
                     for (const auto& mod : mods->loaded_mods()) {
@@ -1899,13 +1909,31 @@ private:
                 if (!found) {
                     adapter.show_hud_message("[multiplayer] Mod not found. Type /mods for the list.");
                 } else {
-                    std::string detail = "[multiplayer] " + found->name;
-                    if (!found->version.empty()) detail += " v" + found->version;
-                    if (!found->description.empty()) detail += " | " + found->description;
-                    if (!found->requirements.empty()) detail += " | Requires: " + found->requirements;
-                    if (!found->incompatible.empty()) detail += " | Incompatible: " + found->incompatible;
-                    if (!found->loaded) detail += " | Error: " + found->error;
-                    adapter.show_hud_message(detail);
+                    std::vector<std::string> fields{found->name + (found->version.empty() ? "" : " v" + found->version)};
+                    if (!found->description.empty()) fields.push_back("Description: " + found->description);
+                    if (!found->requirements.empty()) fields.push_back("Requires: " + found->requirements);
+                    if (!found->incompatible.empty()) fields.push_back("Incompatible: " + found->incompatible);
+                    if (!found->loaded) fields.push_back("Error: " + found->error);
+                    std::vector<std::string> pages;
+                    for (auto field : fields) {
+                        while (field.size() > 55) {
+                            auto cut = field.find_last_of(" ", 55);
+                            if (cut == std::string::npos || cut == 0) {
+                                cut = 55;
+                                while (cut > 0 && (static_cast<unsigned char>(field[cut]) & 0xc0) == 0x80) --cut;
+                            }
+                            pages.push_back(field.substr(0, cut));
+                            field.erase(0, cut);
+                            while (!field.empty() && field.front() == ' ') field.erase(0, 1);
+                        }
+                        if (!field.empty()) pages.push_back(field);
+                    }
+                    if (page == 0 || page > pages.size()) {
+                        adapter.show_hud_message("[multiplayer] No such mod details page.");
+                    } else {
+                        adapter.show_hud_message("[multiplayer] [" + std::to_string(page) + "/" +
+                            std::to_string(pages.size()) + "] " + pages[page - 1]);
+                    }
                 }
                 adapter.play_sound_cue("MenuPopup");
             } else if (low_cmd == "/reloadmods") {

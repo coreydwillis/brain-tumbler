@@ -242,6 +242,7 @@ int main() {
                 press_rel([&](OverlayKeySnapshot& k) {
                     if (c >= 'a' && c <= 'z') k.letters[static_cast<std::size_t>(c - 'a')] = true;
                     else if (c >= '0' && c <= '9') k.digits[static_cast<std::size_t>(c - '0')] = true;
+                    else if (c == '_') { k.shift = true; k.minus = true; }
                     else if (c == ' ') k.space = true;
                     else if (c == '/') k.slash = true;
                 });
@@ -299,12 +300,11 @@ int main() {
         assert(saw_mod_list);
         host_ad.hud_messages.clear();
         press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
-        type_str("mods test_mod");
+        type_str("mods test_mod 3");
         press_rel([](OverlayKeySnapshot& k) { k.enter = true; });
         bool saw_requirements = false;
         for (const auto& m : host_ad.hud_messages) {
-            if (m.find("Requires: Brain Tumbler 2") != std::string::npos &&
-                m.find("Incompatible: another_mod") != std::string::npos) saw_requirements = true;
+            if (m.find("Requires: Brain Tumbler 2") != std::string::npos) saw_requirements = true;
         }
         assert(saw_requirements);
 

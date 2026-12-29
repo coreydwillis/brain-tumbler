@@ -67,7 +67,8 @@ end)
 The first 24 lines may include `name`, `description`, `version`, `requires`, and
 `incompatible` comments. Requirements and incompatibilities are author-supplied
 text for players. They are not automatically installed or enforced. In game,
-`/mods` lists mod IDs and versions. Use `/mods <id>` to see the details.
+`/mods` lists mod names, IDs and versions. Use `/mods <id>` to see the details.
+For additional pages, use `/mods <id> <page>`.
 
 ## Game Modes
 
