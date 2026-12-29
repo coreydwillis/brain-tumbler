@@ -708,7 +708,30 @@ enum MacLauncherCore {
         return false
     }
 
-    static func saveShowSubtitles(_ enabled: Bool, gameDir: String) throws {
+    static let audioVolumeKeys = ["MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume"]
+
+    static func loadAudioVolumes(gameDir: String) -> [Double] {
+        loadAudioVolumes(from: audioSettingsURL(gameDir: gameDir))
+    }
+
+    static func loadAudioVolumes(from url: URL) -> [Double] {
+        let raw = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        var values = Array(repeating: 1.0, count: audioVolumeKeys.count)
+        var inAudio = false
+        for line in raw.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, rawValue) = subtitleLine(trimmed),
+                      let index = audioVolumeKeys.firstIndex(where: { $0.lowercased() == key }),
+                      let value = Double(rawValue), value >= 0, value <= 1 {
+                values[index] = value
+            }
+        }
+        return values
+    }
+
+    static func audioSettingsWriteURLs(gameDir: String) -> [URL] {
         let fm = FileManager.default
         var urls: [URL] = []
         if let bundle = resolveAppBundle(from: gameDir) {
@@ -720,19 +743,45 @@ enum MacLauncherCore {
         }
         let support = displaySettingsURL.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
         if urls.isEmpty || fm.fileExists(atPath: support.deletingLastPathComponent().path) { urls.append(support) }
-        try saveShowSubtitles(enabled, urls: urls)
+        return urls
+    }
+
+    enum AudioVolumeError: Error { case invalidValues }
+
+    static func saveAudioVolumes(_ values: [Double], gameDir: String) throws {
+        try saveAudioVolumes(values, urls: audioSettingsWriteURLs(gameDir: gameDir))
+    }
+
+    static func saveAudioVolumes(_ values: [Double], urls: [URL]) throws {
+        guard values.count == audioVolumeKeys.count, values.allSatisfy({ $0 >= 0 && $0 <= 1 }) else {
+            throw AudioVolumeError.invalidValues
+        }
+        var firstError: Error? = nil
+        for url in urls {
+            do {
+                for (index, key) in audioVolumeKeys.enumerated() {
+                    let value = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), values[index])
+                    try saveAudioSetting(key, value: value, to: url)
+                }
+            } catch { if firstError == nil { firstError = error } }
+        }
+        if let error = firstError { throw error }
+    }
+
+    static func saveShowSubtitles(_ enabled: Bool, gameDir: String) throws {
+        try saveShowSubtitles(enabled, urls: audioSettingsWriteURLs(gameDir: gameDir))
     }
 
     static func saveShowSubtitles(_ enabled: Bool, urls: [URL]) throws {
         var firstError: Error? = nil
         for url in urls {
-            do { try saveShowSubtitles(enabled, to: url) }
+            do { try saveAudioSetting("ShowSubtitles", value: enabled ? "true" : "false", to: url) }
             catch { if firstError == nil { firstError = error } }
         }
         if let error = firstError { throw error }
     }
 
-    private static func saveShowSubtitles(_ enabled: Bool, to url: URL) throws {
+    private static func saveAudioSetting(_ setting: String, value: String, to url: URL) throws {
         let fm = FileManager.default
         let raw = fm.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
         let newline = raw.contains("\r\n") ? "\r\n" : "\n"
@@ -741,13 +790,13 @@ enum MacLauncherCore {
         var inAudio = false
         var insertAt: Int? = nil
         var found = false
-        let entry = "ShowSubtitles=" + (enabled ? "true" : "false")
+        let entry = setting + "=" + value
         for i in lines.indices {
             let trimmed = lines[i].trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
             if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
                 if inAudio && insertAt == nil { insertAt = i }
                 inAudio = trimmed.lowercased() == "[audiosettings]"
-            } else if inAudio, let (key, _) = subtitleLine(trimmed), key == "showsubtitles" {
+            } else if inAudio, let (key, _) = subtitleLine(trimmed), key == setting.lowercased() {
                 lines[i] = entry
                 found = true
             }
@@ -2083,6 +2132,7 @@ struct ContentView: View {
     @State private var customWidthText = "1280"
     @State private var customHeightText = "800"
     @State private var showSubtitles = false
+    @State private var audioVolumes = [Double](repeating: 1, count: 4)
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var engineKind = RecompEngineKind.recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
@@ -2232,6 +2282,7 @@ struct ContentView: View {
         .onChange(of: gameplay) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in
             showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
+            audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
             scheduleAutoSave()
         }
         .onChange(of: windowsGameDir) { _, newValue in
@@ -2694,6 +2745,19 @@ struct ContentView: View {
     @ViewBuilder
     private var accessibilitySections: some View {
         Section("Audio") {
+            ForEach(Array(MacLauncherCore.audioVolumeKeys.indices), id: \.self) { index in
+                Slider(value: $audioVolumes[index], in: 0...1, step: 0.05) {
+                    Text(["Master", "Effects", "Music", "Voice"][index] + " Volume (\(Int(audioVolumes[index] * 100))%)")
+                }
+            }
+            Button("Apply Audio Volumes") {
+                do {
+                    try MacLauncherCore.saveAudioVolumes(audioVolumes, gameDir: gameDir)
+                    showToast("Audio volumes saved.")
+                } catch { showToast("Could not save audio volumes: \(error.localizedDescription)") }
+            }
+            Text("Audio volume changes take effect on the next game launch.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle("Subtitles", isOn: Binding(
                 get: { showSubtitles },
                 set: { value in
@@ -3337,6 +3401,7 @@ struct ContentView: View {
         gameplay = loaded.gameplay
         gameDir = loaded.gameDir
         showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
+        audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer

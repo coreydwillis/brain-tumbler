@@ -469,7 +469,12 @@ namespace BrainTumbler
 
         static readonly Regex AudioSection = new Regex(@"^[ \t\uFEFF]*\[AudioSettings\][ \t]*(?:\r?\n|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
         static readonly Regex NextSection = new Regex(@"^[ \t]*\[", RegexOptions.Multiline);
-        static readonly Regex SubtitleKey = new Regex(@"^[ \t]*ShowSubtitles[ \t]*=[^\r\n]*", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        public static readonly string[] AudioVolumeKeys = { "MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume" };
+
+        static Regex AudioKey(string key)
+        {
+            return new Regex(@"^[ \t]*" + Regex.Escape(key) + @"[ \t]*=[^\r\n]*", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        }
 
         static Match AudioSettingsSection(string text)
         {
@@ -488,7 +493,7 @@ namespace BrainTumbler
                 var start = section.Index + section.Length;
                 var next = NextSection.Match(text, start);
                 var body = text.Substring(start, (next.Success ? next.Index : text.Length) - start);
-                var key = SubtitleKey.Match(body);
+                var key = AudioKey("ShowSubtitles").Match(body);
                 if (!key.Success) return false;
                 return key.Value.Substring(key.Value.IndexOf('=') + 1).Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
             }
@@ -496,12 +501,56 @@ namespace BrainTumbler
             catch (UnauthorizedAccessException) { return false; }
         }
 
+        public static double[] LoadAudioVolumes(string gameDir)
+        {
+            var values = new[] { 1.0, 1.0, 1.0, 1.0 };
+            try
+            {
+                var path = AudioSettingsPath(gameDir);
+                if (!File.Exists(path)) return values;
+                var text = File.ReadAllText(path);
+                var section = AudioSettingsSection(text);
+                if (!section.Success) return values;
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var body = text.Substring(start, (next.Success ? next.Index : text.Length) - start);
+                for (int i = 0; i < values.Length; ++i)
+                {
+                    var key = AudioKey(AudioVolumeKeys[i]).Match(body);
+                    double value;
+                    if (key.Success && double.TryParse(key.Value.Substring(key.Value.IndexOf('=') + 1).Trim(),
+                        NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= 0 && value <= 1)
+                        values[i] = value;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return values;
+        }
+
+        public static void SaveAudioVolumes(string gameDir, double[] values)
+        {
+            if (values == null || values.Length != AudioVolumeKeys.Length) throw new ArgumentException("Invalid volume values");
+            for (int i = 0; i < values.Length; ++i)
+            {
+                if (double.IsNaN(values[i]) || values[i] < 0 || values[i] > 1) throw new ArgumentOutOfRangeException("values");
+            }
+            for (int i = 0; i < values.Length; ++i)
+                SaveAudioSetting(gameDir, AudioVolumeKeys[i], values[i].ToString("0.000000", CultureInfo.InvariantCulture));
+        }
+
         public static void SaveShowSubtitles(string gameDir, bool enabled)
+        {
+            SaveAudioSetting(gameDir, "ShowSubtitles", enabled ? "true" : "false");
+        }
+
+        static void SaveAudioSetting(string gameDir, string key, string value)
         {
             var path = AudioSettingsPath(gameDir);
             var text = File.Exists(path) ? File.ReadAllText(path) : "";
             var newline = text.Contains("\r\n") ? "\r\n" : "\n";
-            var entry = "ShowSubtitles=" + (enabled ? "true" : "false");
+            var entry = key + "=" + value;
+            var settingKey = AudioKey(key);
             var section = AudioSettingsSection(text);
             if (!section.Success)
             {
@@ -514,8 +563,8 @@ namespace BrainTumbler
                 var next = NextSection.Match(text, start);
                 var end = next.Success ? next.Index : text.Length;
                 var body = text.Substring(start, end - start);
-                if (SubtitleKey.IsMatch(body))
-                    body = SubtitleKey.Replace(body, entry);
+                if (settingKey.IsMatch(body))
+                    body = settingKey.Replace(body, entry);
                 else
                 {
                     if (body.Length > 0 && !body.EndsWith("\n")) body += newline;
