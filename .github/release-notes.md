@@ -1,6 +1,6 @@
 **Coming from 2.0.3 or older? Uninstall it first.** On Flatpak, run `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher`. On Windows, uninstall Brain Tumbler, then run the new Setup. On a Mac, replace the app, and on Ubuntu, Debian, Mint or Arch install the new package. Settings start fresh, and co-op stories have to be [moved by hand](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html#two-copies-of-brain-tumbler-or-settings-that-are-gone).
 
-**Everyone you play with needs 2.1.7 or newer.** 2.1.6 and older can't play with it.
+**Everyone you play with needs 2.1.8.** 2.1.7 and older can't play with it.
 
 ## New since 2.1.7
 
@@ -8,6 +8,8 @@
 - **Start menu prompts** say **Single Player** on the New Game, Continue and Load doors, and follow the game's language in French and German.
 - **Start menu layout.** You step up onto the Join door like the other doors, and can't walk through the bacon. **Profile**, **Host** and the **Museum** are further from the doors, and the duster sits higher.
 - **Accessibility page** in the settings, with the keyboard and controller controls, combat assistance and the **Narrative Combat** preset in one place.
+- **Camera shake** can be turned off.
+- **Emotes** play the right sounds, and campers can wave.
 - **Frame rate limits** can be selected.
 - **The multiplayer radar** turns with the camera.
 - **Game mode powers** keep their slots after loading.

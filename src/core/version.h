@@ -6,6 +6,6 @@
 namespace psycoop {
 
 const char* app_version();         // 2.1.5, or 2.1.5-alpha.0+128.7120afe in a test build
-const char* multiplayer_version(); // 1.16.0
+const char* multiplayer_version(); // 1.17.0
 
 } // namespace psycoop
