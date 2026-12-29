@@ -160,7 +160,7 @@ class HostingPage(Adw.PreferencesPage):
 
     def _set_rule(self, key: str, value: Any) -> None:
         if not self._showing:
-            self.setup["rules"][key] = value
+            hosting.set_rule_value(self.setup, key, value)
             self._show_what_applies()
             self._changed()
 

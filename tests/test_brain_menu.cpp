@@ -861,6 +861,17 @@ void test_mode_and_world_pickers() {
         PSY_CHECK(!loaded.enemies_attack && !loaded.attack_passive_animals && loaded.peaceful_aggressive_animals);
 
         f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = freeze_tag\n", f);
+        std::fclose(f);
+        const CoopConfig party = load_coop_config(ini);
+        PSY_CHECK(party.enemies_attack && !party.attack_passive_animals && party.peaceful_aggressive_animals);
+        f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = coop\n", f);
+        std::fclose(f);
+        const CoopConfig coop = load_coop_config(ini);
+        PSY_CHECK(coop.enemies_attack && coop.attack_passive_animals && !coop.peaceful_aggressive_animals);
+
+        f = std::fopen(ini.c_str(), "w");
         std::fputs("gamemode = freeroam\nattack_passive_animals = true\npeaceful_aggressive_animals = false\n", f);
         std::fclose(f);
         const CoopConfig overridden = load_coop_config(ini);
@@ -924,7 +935,8 @@ void test_hangout_rules_at_start() {
         PSY_CHECK(s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
         s.gamemode.set_mode(s.net, GameMode::Coop);
         s.gamemode.set_mode(s.net, GameMode::FreeRoam);
-        PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
+        // The host explicitly configured wildlife rules before starting.
+        PSY_CHECK(!s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
     }
     {
         cfg.enemies_attack = cfg.attack_passive_animals = false;
@@ -939,6 +951,7 @@ void test_hangout_rules_at_start() {
         CoopConfig own = base_config(27967);
         own.gamemode = "coop";
         own.attack_passive_animals = false;
+        own.attack_passive_animals_set = true;
         own.enemies_attack_set = from_ini;
         Player p(own);
         p.open_advanced();
@@ -950,8 +963,9 @@ void test_hangout_rules_at_start() {
                   p.menu.choices().peaceful_aggressive_animals);
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.menu.choices().gamemode != "freeroam");
+        const bool next_is_coop = p.menu.choices().gamemode == "coop";
         PSY_CHECK(p.menu.choices().enemies_attack && !p.menu.choices().attack_passive_animals &&
-                  !p.menu.choices().peaceful_aggressive_animals);
+                  p.menu.choices().peaceful_aggressive_animals == !next_is_coop);
     }
 
     // Saved in Free-Roam by a version without the peaceful defaults: they apply. After that, the

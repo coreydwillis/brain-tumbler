@@ -57,6 +57,29 @@ class TestHosting(IsolatedHome, unittest.TestCase):
         hosting.set_mode(setup, "freeroam")
         self.assertFalse(setup["rules"]["enemies_attack"])
 
+    def test_explicit_wildlife_choices_survive_mode_switches(self) -> None:
+        setup = hosting.defaults()
+        hosting.set_rule_value(setup, "attack_passive_animals", True)
+        hosting.set_rule_value(setup, "attack_passive_animals", False)
+        hosting.set_rule_value(setup, "peaceful_aggressive_animals", False)
+        hosting.set_rule_value(setup, "peaceful_aggressive_animals", True)
+        hosting.set_mode(setup, "coop")
+        hosting.set_mode(setup, "freeze_tag")
+        self.assertFalse(setup["rules"]["attack_passive_animals"])
+        self.assertTrue(setup["rules"]["peaceful_aggressive_animals"])
+
+    def test_animal_defaults_follow_mode(self) -> None:
+        setup = hosting.defaults()
+        for mode in hosting.OPTIONS["modes"]:
+            hosting.set_mode(setup, mode["id"])
+            coop = mode["id"] == "coop"
+            self.assertEqual(setup["rules"]["attack_passive_animals"], coop, mode["id"])
+            self.assertEqual(setup["rules"]["peaceful_aggressive_animals"], not coop, mode["id"])
+        hosting.set_mode(setup, "coop")
+        setup["rules"]["attack_passive_animals"] = False
+        hosting.set_mode(setup, "freeze_tag")
+        self.assertFalse(setup["rules"]["attack_passive_animals"])
+
     def test_mistakes_are_left_out(self) -> None:
         """tests/test_hosting_file.cpp and the Windows check read the same file."""
         current = hosting.defaults() | {"room_code": "KEEP-ME", "port": 28000}

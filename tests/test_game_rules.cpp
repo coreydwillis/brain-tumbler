@@ -250,6 +250,33 @@ void test_round_friendly_fire() {
     }
 }
 
+void test_wildlife_defaults() {
+    Room room;
+    auto& host = room.host;
+    REQUIRE(!host.net.attack_passive_animals() && host.net.peaceful_aggressive_animals());
+    host.gm.set_mode(host.net, GameMode::HideAndSeek, &host.game);
+    REQUIRE(!host.net.attack_passive_animals() && host.net.peaceful_aggressive_animals());
+    host.gm.set_mode(host.net, GameMode::Coop, &host.game);
+    REQUIRE(host.net.attack_passive_animals() && !host.net.peaceful_aggressive_animals());
+    host.gm.set_mode(host.net, GameMode::BattleRoyale, &host.game);
+    REQUIRE(!host.net.attack_passive_animals() && host.net.peaceful_aggressive_animals());
+    host.net.set_attack_passive_animals(true, &host.game);
+    host.net.set_peaceful_aggressive_animals(false, &host.game);
+    host.gm.set_mode(host.net, GameMode::MentalRace, &host.game);
+    REQUIRE(host.net.attack_passive_animals() && !host.net.peaceful_aggressive_animals());
+}
+
+void test_wildlife_explicit_defaults() {
+    Room room;
+    auto& host = room.host;
+    host.gm.set_mode(host.net, GameMode::Coop, &host.game);
+    // Choosing the current default is still an explicit host choice.
+    host.net.set_attack_passive_animals(true);
+    host.net.set_peaceful_aggressive_animals(false);
+    host.gm.set_mode(host.net, GameMode::FreezeTag, &host.game);
+    REQUIRE(host.net.attack_passive_animals() && !host.net.peaceful_aggressive_animals());
+}
+
 void test_host_choices() {
     Room room;
     room.host.net.set_rules_popup(false, &room.host.game);
@@ -337,6 +364,8 @@ int main() {
     test_text();
     test_guest_reads_the_rules();
     test_round_friendly_fire();
+    test_wildlife_defaults();
+    test_wildlife_explicit_defaults();
     test_host_choices();
     test_playlist_boss();
     test_mod_mode();

@@ -84,10 +84,10 @@ namespace BrainTumbler
                     var rule = each;
                     Func<bool> applies = () => rule.AppliesTo(hosting.Mode);
                     if (rule.IsSwitch)
-                        HostingSwitch(rule.Label, rule.Help.TrimEnd('.'), applies, () => (bool)hosting.Rules[rule.Key], v => hosting.Rules[rule.Key] = v);
+                        HostingSwitch(rule.Label, rule.Help.TrimEnd('.'), applies, () => (bool)hosting.Rules[rule.Key], v => hosting.SetRule(rule.Key, v));
                     else
                         HostingCombo(rule.Label, () => rule.Help.TrimEnd('.'), applies, rule.Choices,
-                            () => hosting.Rules[rule.Key], v => hosting.Rules[rule.Key] = v);
+                            () => hosting.Rules[rule.Key], v => hosting.SetRule(rule.Key, v));
                 }
             }
             return hostingPage;

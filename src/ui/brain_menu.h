@@ -1028,23 +1028,21 @@ private:
         if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = true;
     }
 
-    void make_normal() {
-        if (!cfg_.enemies_attack_set) cfg_.enemies_attack = true;
-        if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = true;
-        if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = false;
-    }
-
     // Free-Roam Hangout is peaceful: no enemy or animal attacks. Leaving it puts back the rules from
     // before, unless the host changed them while in it. Stepping past it changes nothing.
     void apply_mode_defaults(const std::string& prev_mode, const std::string& next_mode) {
         const bool was_hangout = is_hangout_mode(prev_mode);
         const bool now_hangout = is_hangout_mode(next_mode);
+        if (was_hangout && !now_hangout && world_rules() == hangout_rules_) set_world_rules(before_hangout_);
+        const bool was_coop = prev_mode == "coop", now_coop = next_mode == "coop";
+        if (was_coop != now_coop) {
+            if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = now_coop;
+            if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = !now_coop;
+        }
         if (now_hangout && !was_hangout) {
             before_hangout_ = world_rules();
             make_peaceful();
             hangout_rules_ = world_rules();
-        } else if (was_hangout && !now_hangout) {
-            if (world_rules() == hangout_rules_) set_world_rules(before_hangout_);
         }
     }
 
@@ -1172,7 +1170,10 @@ private:
     }
 
     void step(std::size_t rule, int by, EngineAdapter& adapter) {
-        step_rule(menu_rules()[rule], cfg_, by);
+        const auto& r = menu_rules()[rule];
+        step_rule(r, cfg_, by);
+        if (r.flag == &CoopConfig::attack_passive_animals) cfg_.attack_passive_animals_set = true;
+        if (r.flag == &CoopConfig::peaceful_aggressive_animals) cfg_.peaceful_aggressive_animals_set = true;
         save_choices();
         adapter.play_sound_cue("MenuLetterToggle");
     }
@@ -2127,8 +2128,7 @@ private:
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
         if (CharacterRegistry::find_by_short_name(c.character)) cfg_.character = c.character;
         if (find_mode(c.gamemode) < modes_.size()) {
-            // The Hangout's peaceful rules belong to the launch settings' mode, not to the saved one
-            if (is_hangout_mode(cfg_.gamemode) && !is_hangout_mode(c.gamemode)) make_normal();
+            apply_mode_defaults(cfg_.gamemode, c.gamemode);
             cfg_.gamemode = c.gamemode;
         }
         if (WorldRegistry::builtins()[world_index(c.start_level)].code == c.start_level) cfg_.start_level = c.start_level;
@@ -2165,13 +2165,34 @@ private:
         bool peaceful_known = false;
         bool online_known = false;
         bool cutscene_character_known = false;
+        bool passive_chosen = false, aggressive_chosen = false, wildlife_marked = false;
+        for (const auto& [key, value] : c.rules) {
+            if (key == "passive_animals_chosen") { passive_chosen = value == "1"; wildlife_marked = true; }
+            if (key == "aggressive_animals_chosen") { aggressive_chosen = value == "1"; wildlife_marked = true; }
+            if (key == "peaceful_hangout") peaceful_known = true;
+        }
+        // Older saves stored every rule. Keep values that differed from the
+        // defaults of that version, when the save identifies those defaults.
+        if (!wildlife_marked && (!is_hangout_mode(cfg_.gamemode) || peaceful_known)) {
+            const bool old_passive = !is_hangout_mode(cfg_.gamemode);
+            for (const auto& [key, value] : c.rules) {
+                if (key == "attack_passive_animals" && (value == "0" || value == "1"))
+                    passive_chosen = (value == "1") != old_passive;
+                if (key == "peaceful_aggressive_animals" && (value == "0" || value == "1"))
+                    aggressive_chosen = (value == "1") == old_passive;
+            }
+        }
         for (const auto& [key, value] : c.rules) {
             if (key == "show_all_messages") cfg_.show_all_messages = parse_bool_str(value, cfg_.show_all_messages);
             if (key == "peaceful_hangout") peaceful_known = true;
             if (key == "online_chosen") online_known = true;
             if (key == "cutscene_character_chosen") cutscene_character_known = true;
             for (const auto& rule : menu_rules()) {
-                if (key == rule.key) set_rule(rule, cfg_, value);
+                if (key == rule.key) {
+                    if (rule.flag == &CoopConfig::attack_passive_animals && !passive_chosen && !cfg_.attack_passive_animals_set) continue;
+                    if (rule.flag == &CoopConfig::peaceful_aggressive_animals && !aggressive_chosen && !cfg_.peaceful_aggressive_animals_set) continue;
+                    set_rule(rule, cfg_, value);
+                }
             }
             for (const auto& rule : menu_option_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
@@ -2183,6 +2204,8 @@ private:
             if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
             if (key == "online_sort" && (value == "0" || value == "1" || value == "2")) online_sort_ = value[0] - '0';
         }
+        cfg_.attack_passive_animals_set |= passive_chosen;
+        cfg_.peaceful_aggressive_animals_set |= aggressive_chosen;
         // Earlier versions could save the old launcher's LAN choice as if the player had picked it here
         if (!online_known && default_online) online_ = true;
         // It was off at first in 2.1.2 and 2.1.3, which saved that with every other choice. So their "off" isn't one.
@@ -2210,6 +2233,8 @@ private:
         c.recent_servers = recent_servers_;
         c.recent_characters = recent_characters_;
         for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
+        c.rules.emplace_back("passive_animals_chosen", cfg_.attack_passive_animals_set ? "1" : "0");
+        c.rules.emplace_back("aggressive_animals_chosen", cfg_.peaceful_aggressive_animals_set ? "1" : "0");
         for (const auto& rule : menu_option_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         c.rules.emplace_back("show_all_messages", cfg_.show_all_messages ? "1" : "0");
         c.rules.emplace_back("port", std::to_string(cfg_.port));

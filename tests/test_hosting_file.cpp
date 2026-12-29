@@ -159,6 +159,13 @@ int main(int argc, char** argv) {
         std::ofstream(argv[2], std::ios::binary) << options;
         return 0;
     }
+    for (const auto& mode : GameModeManager::builtin_modes()) {
+        CoopConfig cfg;
+        reset_rules(cfg, mode.id);
+        const bool coop = mode.id == "coop";
+        PSY_CHECK(cfg.attack_passive_animals == coop && cfg.peaceful_aggressive_animals == !coop);
+        PSY_CHECK(cfg.enemies_attack == (mode.id != "freeroam"));
+    }
     test_round_trip();
     test_what_a_file_leaves_out();
     if (argc == 3) test_bad_files(argv[2]);
