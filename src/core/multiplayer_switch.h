@@ -120,6 +120,7 @@ public:
                 set_multiplayer_variable(false);
                 state_ = State::Off;
                 in_place_ = false;
+                dressed_ = false; // stopping may have put Raz back
                 return;
             } else if (state_ == State::On && wanted == "0") {
                 stop();
