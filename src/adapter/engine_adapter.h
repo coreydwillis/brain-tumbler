@@ -36,6 +36,10 @@ class EngineAdapter {
 public:
     virtual ~EngineAdapter() = default;
 
+    // Runtime input bindings. Unsupported engines return -1 and leave settings untouched.
+    virtual int get_input_binding(int, int) const { return -1; }
+    virtual bool set_input_binding(int, int, int) { return false; }
+
     virtual bool initialize() = 0;
     virtual void shutdown() = 0;
 

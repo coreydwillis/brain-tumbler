@@ -112,6 +112,8 @@ struct LinuxSymbols {
     std::uintptr_t is_debug_menu_active = 0;
     std::uintptr_t is_ingame_menu_active = 0;
     std::uintptr_t can_save_in_slot   = 0;
+    std::uintptr_t get_input_binding = 0;
+    std::uintptr_t set_input_binding = 0;
     bool resolved_from_elf = false;
 };
 
@@ -156,6 +158,8 @@ static LinuxSymbols& linux_syms() {
             {"_ZN11EInGamePage17IsDebugMenuActiveEv", 0},
             {"_ZN7EUIMenu18IsInGameMenuActiveEv", 0},
             {"_ZN13ELoadSaveGame17CanSaveGameInSlotEiPKcb", 0},
+            {"_Z10GetBindingii", 0},
+            {"_Z10SetBindingiii", 0},
         };
 
         for (std::uint16_t i = 0; i < eh->e_shnum; ++i) {
@@ -209,6 +213,8 @@ static LinuxSymbols& linux_syms() {
         apply("lua_tonumber", s->lua_tonumber);
         apply("lua_tostring", s->lua_tostring);
         apply("lua_type", s->lua_type);
+        apply("_Z10GetBindingii", s->get_input_binding);
+        apply("_Z10SetBindingiii", s->set_input_binding);
         apply("_ZN11EInGamePage17IsDebugMenuActiveEv", s->is_debug_menu_active);
         apply("_ZN7EUIMenu18IsInGameMenuActiveEv", s->is_ingame_menu_active);
         apply("_ZN13ELoadSaveGame17CanSaveGameInSlotEiPKcb", s->can_save_in_slot);
@@ -469,6 +475,15 @@ void write_linux_log(const std::string& msg) {
 
 class LinuxPreloadAdapter final : public EngineAdapter {
 public:
+    int get_input_binding(int action, int slot) const override {
+        const auto fn = reinterpret_cast<int (*)(int, int)>(linux_syms().get_input_binding);
+        return fn ? fn(action, slot) : -1;
+    }
+    bool set_input_binding(int action, int input, int slot) override {
+        const auto fn = reinterpret_cast<bool (*)(int, int, int)>(linux_syms().set_input_binding);
+        return fn && fn(action, input, slot);
+    }
+
     bool initialize() override {
         write_linux_log("[multiplayer] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" MULTIPLAYER_VERSION);
         write_linux_log("[multiplayer] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)");

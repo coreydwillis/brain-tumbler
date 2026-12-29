@@ -14,6 +14,7 @@
 #include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
+#include "adapter/win32_web_bindings.h"
 #include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/frame_stack.h"
@@ -78,6 +79,7 @@ public:
         const std::uint8_t* image = g_host->memory + kBase;
         const std::size_t size = read(kBase + read(kBase + 0x3C) + 0x50);   // SizeOfImage
         at_ = detect_win32_offsets_in_image(image, kBase, size);
+        bindings_ = find_win32_input_bindings(image, kBase, size);
         menu_ = find_win32_game_menu(image, kBase, size);
         write_log("[multiplayer] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" MULTIPLAYER_VERSION " for Recomp");
         if (!at_.is_complete()) write_log("[multiplayer] ERROR: the game's script functions weren't found");
@@ -85,6 +87,15 @@ public:
         return at_.is_complete();
     }
     void shutdown() override {}
+
+    int get_input_binding(int action, int slot) const override {
+        return bindings_ ? static_cast<int>(call(bindings_.get, static_cast<std::uint32_t>(action),
+                                                 static_cast<std::uint32_t>(slot))) : -1;
+    }
+    bool set_input_binding(int action, int input, int slot) override {
+        return bindings_ && (call(bindings_.set, static_cast<std::uint32_t>(action),
+                                  static_cast<std::uint32_t>(input), static_cast<std::uint32_t>(slot)) & 0xffu) != 0;
+    }
 
     // The game's own pause menu or journal
     bool is_game_menu_open() const {
@@ -204,6 +215,7 @@ private:
     }
 
     Win32LuaOffsets at_{};
+    Win32InputBindings bindings_{};
     mutable std::uint8_t preload_only_ = 0;   // what the game had, while it's changed
     bool loose_files_ = false;                 // our own files are wanted on the shared brain
     bool dressed_up_ = false;                  // the shared brain shows another character, whose files are cached ones

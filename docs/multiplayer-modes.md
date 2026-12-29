@@ -161,6 +161,7 @@ map while the room remains open. Both rules default to the existing behavior. Hu
 ### 15. Web Busters (`web_busters` / `webs`)
 - Everyone has the Cobweb Duster, and the whole round is in first person. Purple mental cobwebs hang all over the map. Point the duster at one and suck it in for a point. Whoever has the most when time runs out wins. If it's a tie, whoever reached that many first wins.
 - Hold the left mouse button to use the duster, or `RT` on a controller. A web takes about a third of a second.
+- To punch obstacles, press the key shown beside **PUNCH** in the Web Busters HUD. The game picks an unused key, usually `B`, for the round. The controller's normal attack button still works. Original bindings return when you open the controls menu or leave the mode.
 - A web counts once. It's gone for everyone, and a new one appears somewhere else.
 - It's played on the 13 maps that come with cobwebs, and moves to another after each round. The map's own webs count too. They're back after the round, and none of it changes your story save or your cobweb count.
 - The panel shows the time, your webs and who leads. The radar shows the webs and the other players.
