@@ -121,6 +121,16 @@ Players take a few seconds to load when a round starts in another level, so chec
 - `psy_get_merit_count([player_idx])` -> returns the number of Psychic Merit Badges unlocked by a player (defaults to local player)
 - `psy_award_merit(player_idx, merit_slug)` -> awards a Psychic Merit Badge (e.g. `"crown_thief"`, `"camp_legend"`) and returns `boolean` (the host can award any player; a guest can award themselves `camp_legend` and `psychic_medic`)
 
+## Original game limits for mods
+
+The Windows executable has a few unchecked limits that matter when replacing game assets or spawning entities. These findings come from the decompilation and have not been verified in a live game.
+
+- **Sound banks (OB-009)** Use a bank name already present in the game's 102-entry table. An unknown name can make the game read past the table. Replacing a bank also requires a compatible bank format.
+- **Invisibility (OB-013)** The game reserves ten simultaneous invisible entities. Account for entities already made invisible by the game and avoid adding an eleventh until one expires.
+- **Shaders (OB-045)** Keep each shader file below 16,000 bytes. The original loader copies into a 16,384-byte stack buffer without checking the file size.
+
+See the [original bug investigation](https://github.com/coreydwillis/psychonauts-decomp/blob/main/docs/original-bugs.md) for the code paths and proposed engine fixes.
+
 ## Security Sandbox
 
 To keep multiplayer lobbies safe when sharing community mods:
