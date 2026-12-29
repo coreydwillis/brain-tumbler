@@ -717,6 +717,36 @@ enum MacLauncherCore {
 
     static let audioVolumeKeys = ["MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume"]
 
+    static func loadAudioStreaming(gameDir: String) -> (Int, Int, Bool) {
+        let raw = (try? String(contentsOf: audioSettingsURL(gameDir: gameDir), encoding: .utf8)) ?? ""
+        var packet = 250, music = 350, preload = true
+        var inAudio = false
+        for line in raw.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, value) = subtitleLine(trimmed) {
+                if key == "packetsize", let n = Int(value), (25...1000).contains(n) { packet = n }
+                if key == "musicpacketsize", let n = Int(value), (25...1000).contains(n) { music = n }
+                if key == "preloadvoice" { preload = value.lowercased() != "false" }
+            }
+        }
+        return (packet, music, preload)
+    }
+
+    static func saveAudioStreaming(packet: Int, music: Int, preload: Bool, gameDir: String) throws {
+        guard (25...1000).contains(packet), (25...1000).contains(music) else { throw AudioVolumeError.invalidValues }
+        var firstError: Error? = nil
+        for url in audioSettingsWriteURLs(gameDir: gameDir) {
+            do {
+                try saveAudioSetting("PacketSize", value: String(packet), to: url)
+                try saveAudioSetting("MusicPacketSize", value: String(music), to: url)
+                try saveAudioSetting("PreloadVoice", value: preload ? "true" : "false", to: url)
+            } catch { if firstError == nil { firstError = error } }
+        }
+        if let error = firstError { throw error }
+    }
+
     static func loadAudioVolumes(gameDir: String) -> [Double] {
         loadAudioVolumes(from: audioSettingsURL(gameDir: gameDir))
     }
@@ -2140,6 +2170,9 @@ struct ContentView: View {
     @State private var customHeightText = "800"
     @State private var showSubtitles = false
     @State private var audioVolumes = [Double](repeating: 1, count: 4)
+    @State private var packetSize = 250
+    @State private var musicPacketSize = 350
+    @State private var preloadVoice = true
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var engineKind = RecompEngineKind.recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
@@ -2290,6 +2323,7 @@ struct ContentView: View {
         .onChange(of: gameDir) { _, _ in
             showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
             audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
+            (packetSize, musicPacketSize, preloadVoice) = MacLauncherCore.loadAudioStreaming(gameDir: gameDir)
             scheduleAutoSave()
         }
         .onChange(of: windowsGameDir) { _, newValue in
@@ -2742,6 +2776,22 @@ struct ContentView: View {
             }
             Text("Audio volume changes take effect on the next game launch.")
                 .font(.caption).foregroundStyle(.secondary)
+            TextField("Sound Packet Size (ms)", value: $packetSize, format: .number)
+            TextField("Music Packet Size (ms)", value: $musicPacketSize, format: .number)
+            Toggle("Preload Voice", isOn: $preloadVoice)
+            Text("Disabling voice preloading reduces memory use and may cause skipping.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Use Audio Streaming Defaults") {
+                packetSize = 250
+                musicPacketSize = 350
+                preloadVoice = true
+            }
+            Button("Apply Audio Streaming Settings") {
+                do {
+                    try MacLauncherCore.saveAudioStreaming(packet: packetSize, music: musicPacketSize, preload: preloadVoice, gameDir: gameDir)
+                    showToast("Audio streaming settings saved.")
+                } catch { showToast("Could not save audio streaming settings: \(error.localizedDescription)") }
+            }
             Toggle("Subtitles", isOn: Binding(
                 get: { showSubtitles },
                 set: { value in
@@ -3387,6 +3437,7 @@ struct ContentView: View {
         gameDir = loaded.gameDir
         showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
         audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
+        (packetSize, musicPacketSize, preloadVoice) = MacLauncherCore.loadAudioStreaming(gameDir: gameDir)
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer

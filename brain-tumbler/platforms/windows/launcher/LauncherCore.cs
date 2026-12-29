@@ -501,6 +501,44 @@ namespace BrainTumbler
             catch (UnauthorizedAccessException) { return false; }
         }
 
+        public static int[] LoadAudioStreaming(string gameDir)
+        {
+            var values = new[] { 250, 350, 1 };
+            try
+            {
+                var path = AudioSettingsPath(gameDir);
+                if (!File.Exists(path)) return values;
+                var text = File.ReadAllText(path);
+                var section = AudioSettingsSection(text);
+                if (!section.Success) return values;
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var body = text.Substring(start, (next.Success ? next.Index : text.Length) - start);
+                var keys = new[] { "PacketSize", "MusicPacketSize", "PreloadVoice" };
+                for (int i = 0; i < keys.Length; ++i)
+                {
+                    var key = AudioKey(keys[i]).Match(body);
+                    if (!key.Success) continue;
+                    var raw = key.Value.Substring(key.Value.IndexOf('=') + 1).Trim();
+                    int number;
+                    if (i == 2) values[i] = raw.Equals("false", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                    else if (int.TryParse(raw, out number) && number >= 25 && number <= 1000) values[i] = number;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return values;
+        }
+
+        public static void SaveAudioStreaming(string gameDir, int packet, int music, bool preload)
+        {
+            if (packet < 25 || packet > 1000 || music < 25 || music > 1000)
+                throw new ArgumentOutOfRangeException("packet");
+            SaveAudioSetting(gameDir, "PacketSize", packet.ToString(CultureInfo.InvariantCulture));
+            SaveAudioSetting(gameDir, "MusicPacketSize", music.ToString(CultureInfo.InvariantCulture));
+            SaveAudioSetting(gameDir, "PreloadVoice", preload ? "true" : "false");
+        }
+
         public static double[] LoadAudioVolumes(string gameDir)
         {
             var values = new[] { 1.0, 1.0, 1.0, 1.0 };

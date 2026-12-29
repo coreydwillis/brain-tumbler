@@ -57,6 +57,9 @@ namespace BrainTumbler
         Surface customResCard;
         TextField tbWidth, tbHeight;
         ToggleSwitch tgSubtitles;
+        ToggleSwitch tgPreloadVoice;
+        FluentSlider slPacketSize, slMusicPacketSize;
+        InkLabel lblPacketSize, lblMusicPacketSize;
         readonly FluentSlider[] audioSliders = new FluentSlider[4];
         readonly InkLabel[] audioLabels = new InkLabel[4];
         ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
@@ -531,6 +534,33 @@ namespace BrainTumbler
                 catch (Exception ex) { statusLabel.Text = "Could not save audio volumes: " + ex.Message; }
             };
             AddRow(page, y, "Save Audio Volumes", "Changes take effect on the next game launch", applyAudio);
+            y += 64;
+            y = AddSliderRow(page, y, "Sound Packet Size", "Streaming buffer in milliseconds", 25, 1000, 250, out slPacketSize, out lblPacketSize);
+            y = AddSliderRow(page, y, "Music Packet Size", "Streaming buffer in milliseconds", 25, 1000, 350, out slMusicPacketSize, out lblMusicPacketSize);
+            slPacketSize.ValueChanged += (o, e) => lblPacketSize.Text = slPacketSize.Value + " ms";
+            slMusicPacketSize.ValueChanged += (o, e) => lblMusicPacketSize.Text = slMusicPacketSize.Value + " ms";
+            y = AddToggleRow(page, y, "Preload Voice", "Disabling reduces memory use and may cause voice skipping.", out tgPreloadVoice);
+            var applyStreaming = Theme.Button("Apply", false).Fit(100);
+            applyStreaming.Click += (o, e) =>
+            {
+                if (!AutomaticChecks) return;
+                try
+                {
+                    LauncherCore.SaveAudioStreaming(tbGameDir.Text.Trim(), slPacketSize.Value, slMusicPacketSize.Value, tgPreloadVoice.Checked);
+                    statusLabel.Text = "Audio streaming settings saved.";
+                }
+                catch (Exception ex) { statusLabel.Text = "Could not save audio streaming settings: " + ex.Message; }
+            };
+            AddRow(page, y, "Audio Streaming", "Apply changes on the next game launch", applyStreaming);
+            y += 64;
+            var defaultStreaming = Theme.Button("Defaults", false).Fit(100);
+            defaultStreaming.Click += (o, e) =>
+            {
+                slPacketSize.Value = 250;
+                slMusicPacketSize.Value = 350;
+                tgPreloadVoice.Checked = true;
+            };
+            AddRow(page, y, "Audio Streaming Defaults", "Restore the values, then apply to save", defaultStreaming);
             y += 64;
             y = AddHeading(page, "Display & Graphics", y);
             FluentSlider brightness;
@@ -1141,6 +1171,15 @@ namespace BrainTumbler
         void RefreshAudioVolumes(string gameDir)
         {
             if (audioSliders[0] == null || !AutomaticChecks) return;
+            if (slPacketSize != null && slMusicPacketSize != null && tgPreloadVoice != null)
+            {
+                var streaming = LauncherCore.LoadAudioStreaming(gameDir);
+                slPacketSize.Value = streaming[0];
+                slMusicPacketSize.Value = streaming[1];
+                lblPacketSize.Text = streaming[0] + " ms";
+                lblMusicPacketSize.Text = streaming[1] + " ms";
+                tgPreloadVoice.Checked = streaming[2] != 0;
+            }
             var values = LauncherCore.LoadAudioVolumes(gameDir);
             for (int i = 0; i < values.Length; ++i)
             {

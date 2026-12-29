@@ -228,6 +228,7 @@ These are on the **Fixes** tab too.
 | :--- | :--- |
 | **Gamescope** | If `gamescope` is available, runs the game inside it at your chosen resolution with `--force-grab-cursor` (and `-f` for fullscreen). This avoids the zoomed or cropped fullscreen problem of the legacy SDL 1.2 Linux port on Wayland and HiDPI displays. |
 | **Video driver** | Sets `SDL_VIDEODRIVER` to `x11` or `wayland` when you choose one. |
+| **Audio streaming** | Accessibility offers optional sound and music packet sizes in milliseconds and voice preloading. The original PC CD readme recommends trying 500 ms for skipping and warns that disabling voice preloading may cause skips. Changes take effect on the next launch. |
 | **Audio driver** | Sets `SDL_AUDIODRIVER` to `pulse` or `alsa` when you choose one. |
 | **System OpenAL** (opt-in) | For crackling or silent audio. Renames the game's bundled `libopenal.so.1` to `libopenal.so.1.bak` so a system 32-bit OpenAL is used instead, and points `ALSOFT_CONF` at a config with `sources = 1024`. Turning it off restores the original file. |
 
