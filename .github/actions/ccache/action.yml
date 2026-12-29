@@ -1,11 +1,11 @@
 name: Compiler cache
-description: Lets CMake reuse C and C++ files that main already compiled, so call it before CMake
+description: Lets CMake reuse C and C++ files that main already compiled, so call it before CMake. On Windows, pass cmake -C "$env:RUNNER_TEMP/ccache.cmake"
 # ccache looks a file up by its contents, everything it includes, the options and the compiler itself, so an
 # old entry can't end up in a new build. Only the Caches workflow on main saves (caches.yml). Pull requests
 # only read, and release.yml doesn't use this at all.
 inputs:
   name:
-    description: linux64, linux32 or macos
+    description: linux64, linux32, macos or win32
     required: true
 runs:
   using: composite
@@ -16,6 +16,7 @@ runs:
         key: ccache-${{ inputs.name }}-${{ github.sha }}
         restore-keys: ccache-${{ inputs.name }}-
     - name: Install ccache
+      if: runner.os != 'Windows'
       shell: bash
       run: |
         if [ "$RUNNER_OS" = macOS ]; then brew install ccache; else sudo apt-get update && sudo apt-get install -y ccache; fi
@@ -26,3 +27,23 @@ runs:
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
         } >> "$GITHUB_ENV"
+    # MSBuild ignores CMAKE_CXX_COMPILER_LAUNCHER. It runs ccache when ccache is named cl.exe, with one file
+    # for each call and the debug information inside the object file (/Z7). This is how ccache says to do it.
+    - name: Install ccache for MSBuild
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $name = "ccache-4.14.4-windows-x86_64"
+        $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+        Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v4.14.4/$name.zip" -OutFile $zip
+        if ((Get-FileHash $zip).Hash -ne "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e") { throw "Wrong checksum for $name.zip" }
+        Expand-Archive $zip $env:RUNNER_TEMP
+        $dir = Join-Path $env:RUNNER_TEMP $name
+        Copy-Item (Join-Path $dir "ccache.exe") (Join-Path $dir "cl.exe")
+        $tool = $dir.Replace('\', '/')
+        @"
+        set(CMAKE_VS_GLOBALS "CLToolExe=cl.exe;CLToolPath=$tool;TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true" CACHE STRING "")
+        set(BRAIN_TUMBLER_EMBEDDED_DEBUG ON CACHE BOOL "")
+        "@ | Set-Content (Join-Path $env:RUNNER_TEMP "ccache.cmake")
+        $dir >> $env:GITHUB_PATH
+        "CCACHE_DIR=$env:RUNNER_TEMP\ccache", "CCACHE_MAXSIZE=400M", "CCACHE_COMPILERCHECK=content" >> $env:GITHUB_ENV

@@ -35,6 +35,7 @@ ONLY = {
 FLATPAK = (
     "packaging/", "brain-tumbler/packaging/", "brain-tumbler/scripts/test_flatpak", "brain-tumbler/scripts/test_recomp_tools.py",
     "scripts/flatpak_repo.py", "scripts/plan_checks.py", ".github/workflows/build.yml", ".github/workflows/launcher.yml",
+    ".github/actions/flatpak-ccache/",
 )
 
 
