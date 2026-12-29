@@ -19,3 +19,6 @@ gcc -O1 -Wall -Wextra -o "$OUT/test_psysaves" "$ROOT/tests/native/test_psysaves.
 g++ -std=c++20 -O1 -Wall -Wextra -o "$OUT/test_autosave_files" "$ROOT/tests/native/test_autosave_files.cpp" -ldl
 mkdir "$OUT/autosave"
 (cd "$OUT/autosave" && ../test_autosave_files)
+
+gcc -std=c99 -O1 -Wall -Wextra -Werror -o "$OUT/test_psyvideo" "$ROOT/tests/native/test_psyvideo.c" -lm
+"$OUT/test_psyvideo"

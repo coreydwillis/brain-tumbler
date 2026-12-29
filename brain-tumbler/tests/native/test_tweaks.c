@@ -204,6 +204,9 @@ static const char MEAT_BEFORE[] =
     "function burn(self, who) if strfind(self.Name, 'FieryEmbrace') then return 'soft' end return 'hard' end\n"
     "flames = add('global.props.DamageTriggerVolume', {Name = 'FieryEmbrace3', damage = burn})\n"
     "other = add('global.props.DamageTriggerVolume', {Name = 'Spikes', damage = burn})\n"
+    "function fallCross(self, a, b, c) if strupper(GetCurrentLevelName()) == 'MCTC' then return 'safe' end return 'kill' end\n"
+    "function fallEnter(self, a, b) if strupper(GetCurrentLevelName()) == 'MCTC' then return 'safe' end return 'kill' end\n"
+    "plane = add('global.props.DeathPlane', {onCrossedTriggerPlane = fallCross, onEnteredTriggerVolume = fallEnter})\n"
     "dad = add('mc.characters.EvilDad', {tPhase2Attacks = {{1}, {}, {3}}})\n";
 
 static const char MEAT[] =
@@ -214,10 +217,13 @@ static const char MEAT[] =
     "fast = throw(8000) tinsert(ents, fast) PsyLauncherRun() expect(fast.velocity == 8000, 'the Tunnel of Love is unchanged')\n"
     "expect(flames:damage(raz) == 'hard' and flames.Name == 'FieryEmbrace3' and other.damage == burn, 'fire knocks Raz back')\n"
     "expect(getn(dad.tPhase2Attacks[2]) == 1 and dad.tPhase2Attacks[2][1].xOrEnt == raz and dad.tPhase2Attacks[1][1] == 1, 'the second attack')\n"
+    "expect(plane:onCrossedTriggerPlane(raz, 0, 0) == 'kill' and plane:onEnteredTriggerVolume(raz, 0) == 'kill', 'MCTC death plane kills Raz')\n"
+    "expect(GetCurrentLevelName() == 'mctc', 'level name restored after death plane')\n"
     "PsyLauncherTweaks = '' PsyLauncherRun()\n"
     "expect(oly.MAX_HP == 60 and oly.hp == 30 and oly.DEFAULT_MAX_HP == 60, 'Oly is put back')\n"
     "expect(held.velocity == 2500 and held.damageModifiers == 'soft' and throw().velocity == 2500 and fast.velocity == 8000, 'knives are put back')\n"
-    "expect(flames:damage(raz) == 'soft' and getn(dad.tPhase2Attacks[2]) == 0, 'fire and attacks are put back')\n";
+    "expect(flames:damage(raz) == 'soft' and getn(dad.tPhase2Attacks[2]) == 0, 'fire and attacks are put back')\n"
+    "expect(plane:onCrossedTriggerPlane(raz, 0, 0) == 'safe' and plane:onEnteredTriggerVolume(raz, 0) == 'safe', 'MCTC death plane is put back')\n";
 
 static const char WATER_BEFORE[] =
     "function GetCurrentLevelName() return 'MCBB' end\n"

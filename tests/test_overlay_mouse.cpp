@@ -1347,7 +1347,7 @@ void test_meat_circus_tweaks() {
         }
     };
     replace("for key, old in e.PsyCoopTweakOld do", "for key, old in next, e.PsyCoopTweakOld do");
-    for (const char* name : {"original", "moving", "drop"}) replace(std::string("%") + name, name);
+    for (const char* name : {"original", "moving", "drop", "origCross", "origEnter"}) replace(std::string("%") + name, name);
     lua_State* L = luaL_newstate();
     PSY_CHECK(L != nullptr);
     luaL_requiref(L, "_G", luaopen_base, 1);

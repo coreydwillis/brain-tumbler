@@ -347,6 +347,34 @@ self.Name = name
 return result
 end)
 end
+function PsyCoopTweakDeathPlane(plane)
+if type(plane.onCrossedTriggerPlane) == "function" then
+local origCross = plane.onCrossedTriggerPlane
+PsyCoopTweakSwap(plane, "onCrossedTriggerPlane", function(self, a, b, c)
+local getLevel = GetCurrentLevelName
+if getLevel and strupper(getLevel() or "") == "MCTC" then
+GetCurrentLevelName = function() return "" end
+local r = %origCross(self, a, b, c)
+GetCurrentLevelName = getLevel
+return r
+end
+return %origCross(self, a, b, c)
+end)
+end
+if type(plane.onEnteredTriggerVolume) == "function" then
+local origEnter = plane.onEnteredTriggerVolume
+PsyCoopTweakSwap(plane, "onEnteredTriggerVolume", function(self, a, b)
+local getLevel = GetCurrentLevelName
+if getLevel and strupper(getLevel() or "") == "MCTC" then
+GetCurrentLevelName = function() return "" end
+local r = %origEnter(self, a, b)
+GetCurrentLevelName = getLevel
+return r
+end
+return %origEnter(self, a, b)
+end)
+end
+end
 function PsyCoopTweakWater(water)
 if not water.stateMoving or not water.listenerWaterCurseDropAtBeach then return end
 if water.PsyCoopTweakWaterHooked then return end
@@ -422,6 +450,12 @@ PsyCoopTweakFireDamage(e)
 elseif not on then
 PsyCoopTweakRestore(e)
 end
+elseif kind == "global.props.deathplane" then
+if on and not e.PsyCoopTweakOld then
+PsyCoopTweakDeathPlane(e)
+elseif not on then
+PsyCoopTweakRestore(e)
+end
 elseif kind == "mc.characters.evildad" then
 local attacks = e.tPhase2Attacks
 if type(attacks) ~= "table" or type(attacks[2]) ~= "table" then
@@ -441,7 +475,8 @@ if type(Knife) ~= "function" or Knife == PsyCoopTweakNewKnife then
 return
 end
 local original = Knife
-PsyCoopTweakNewKnife = function(a, b, c)
+)lua"
+R"lua(PsyCoopTweakNewKnife = function(a, b, c)
 local knife = %original(a, b, c)
 if type(knife) == "table" and PsyCoopTweakOn("original_meat_circus") then
 PsyCoopTweakMeatCircus(knife, "global.enemies.knife")
@@ -479,8 +514,7 @@ PsyCoopTweakAnimalState(e, safe or PsyCoopTweakOn("peaceful_enemies") or PsyCoop
 end
 return
 end
-)lua"
-R"lua(if PsyCoopTweakAnimals[kind] then
+if PsyCoopTweakAnimals[kind] then
 PsyCoopTweakAnimalState(e, nil, PsyCoopTweakOn("protect_animals"))
 return
 end
