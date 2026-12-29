@@ -435,9 +435,15 @@ void test_held_key_and_player() {
     p.frame(away);
     PSY_CHECK(p.menu.is_open() && !p.menu.hides_game_keys());
     p.frame();
-    p.press(&OverlayKeySnapshot::escape);
+    OverlayKeySnapshot escape;
+    escape.escape = true;
+    p.frame(escape);
+    PSY_CHECK(!p.menu.is_open() && p.menu.hides_game_keys());
+    p.frame(escape); // The game must not see a held Escape after the panel closes.
+    PSY_CHECK(p.menu.hides_game_keys());
+    p.frame(); // Releasing Escape returns input to the game.
+    PSY_CHECK(!p.menu.hides_game_keys());
     p.frames(4);
-    PSY_CHECK(!p.menu.is_open() && !p.menu.hides_game_keys());
 
     // The game's own menu buttons work too: D-pad or stick, A to pick and B to go back. So do the
     // mouse wheel, and a right click to go back. A direction held from walking there doesn't count.
