@@ -1057,6 +1057,57 @@ inline void write_door_box(const std::filesystem::path& work_resource_dir) {
     collision_box::door_box_ready = true;
 }
 
+// Copy the real cobweb from the player's own level pack. The Web Busters script can
+// then load it in levels that do not contain cobwebs. Never replace an existing asset.
+inline bool cache_cobweb_assets_from_pack(const std::filesystem::path& destination,
+                                         const std::vector<std::uint8_t>& pack) {
+    if (destination.empty()) return false;
+    constexpr const char* mesh_key = "globalmodels/co_collectibles/co_cobweb.plb";
+    constexpr const char* texture_key = "textures/collectibles/cobwebs/cobweb.dds";
+    const auto mesh_path = destination / "GlobalModels/CO_Collectibles/Co_Cobweb.plb";
+    const auto texture_path = destination / "Textures/Collectibles/Cobwebs/cobweb.dds";
+    const auto marker = destination / ".brain_tumbler_cobweb_cache_v1";
+    std::error_code ec;
+    const auto exists = [&](const std::filesystem::path& p) {
+        return std::filesystem::is_regular_file(p, ec);
+    };
+    if (!exists(mesh_path) || !exists(texture_path)) {
+        const auto models = detail::index_ppf_mpak(pack);
+        const auto textures = detail::index_ppf_tpak(pack);
+        const auto mesh = models.find(mesh_key);
+        const auto tex = textures.find(texture_key);
+        if (mesh == models.end() || tex == textures.end() || !mesh->second.size) return false;
+        const auto& m = mesh->second;
+        const auto& t = tex->second;
+        const auto refs = detail::scan_plb_texture_refs(pack.data() + m.offset, m.size);
+        if (std::find(refs.begin(), refs.end(), texture_key) == refs.end()) return false;
+        std::uint8_t header[128];
+        if (!detail::build_dds_header(header, t.fmt, t.w, t.h, t.mips, t.is_cubemap)) return false;
+        if (!exists(texture_path)) {
+            std::vector<std::uint8_t> dds(header, header + sizeof(header));
+            dds.insert(dds.end(), pack.begin() + t.data_offset, pack.begin() + t.data_offset + t.data_size);
+            if (!detail::write_file_bytes(texture_path, dds.data(), dds.size())) return false;
+        }
+        if (!exists(mesh_path) && !detail::write_file_bytes(mesh_path, pack.data() + m.offset, m.size)) return false;
+    }
+    if (!exists(marker)) {
+        const std::string tag = "brain-tumbler-cobweb-cache-v1\n";
+        return detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
+    }
+    return true;
+}
+
+inline bool ensure_cobweb_assets_cached(const std::filesystem::path& destination,
+                                        const std::filesystem::path& pack_dir) {
+    if (destination.empty()) return false;
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(destination / ".brain_tumbler_cobweb_cache_v1", ec) &&
+        std::filesystem::is_regular_file(destination / "GlobalModels/CO_Collectibles/Co_Cobweb.plb", ec) &&
+        std::filesystem::is_regular_file(destination / "Textures/Collectibles/Cobwebs/cobweb.dds", ec)) return true;
+    std::vector<std::uint8_t> pack;
+    return detail::read_file_bytes(pack_dir / "BBLT.ppf", pack) && cache_cobweb_assets_from_pack(destination, pack);
+}
+
 // Extracts playable character meshes, textures, and native animations into WorkResource. `from` is the game's
 // own WorkResource when that's another folder, as in Recomp, which never writes to the game's folder.
 inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesystem::path& work_resource_dir,
@@ -1072,6 +1123,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
     }
 
     write_door_box(work_resource_dir);
+
+    (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
     const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v21";
     if (std::filesystem::is_regular_file(marker, ec)) {
