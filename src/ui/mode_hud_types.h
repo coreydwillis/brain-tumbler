@@ -22,10 +22,11 @@ struct RadarBlip {
     float b = 0.55f;
     bool is_ping = false;   // Golden waypoint beacon
     bool is_seeker = false; // Pulsing red Seeker / IT blip
+    bool is_player = false; // Another player, shown by its icon alone
     std::string label;
 
     bool operator==(const RadarBlip& o) const {
-        return label == o.label && is_ping == o.is_ping && is_seeker == o.is_seeker &&
+        return label == o.label && is_player == o.is_player && is_ping == o.is_ping && is_seeker == o.is_seeker &&
                static_cast<int>(rel_x * 20.0f) == static_cast<int>(o.rel_x * 20.0f) &&
                static_cast<int>(rel_y * 20.0f) == static_cast<int>(o.rel_y * 20.0f) &&
                static_cast<int>(r * 255.0f) == static_cast<int>(o.r * 255.0f) &&

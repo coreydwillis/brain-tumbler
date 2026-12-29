@@ -504,7 +504,6 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     };
 
     float nearest_m = 9999.0f;
-    std::string nearest_name;
     const bool teams = GameModeManager::teams_on(net);
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
@@ -516,6 +515,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         const auto& cdef = CharacterRegistry::find_by_id(players[i].character);
         const bool p_caught = read_sync_bool(net.session().player_sync_table(i), "isCaught");
         RadarBlip blip{};
+        blip.is_player = true;
         project_point(ps.position, blip.rel_x, blip.rel_y, blip.dist_meters);
         blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) && p_seeker;
         if (blip.is_seeker) {
@@ -538,7 +538,6 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         }
         if (blip.dist_meters < nearest_m) {
             nearest_m = blip.dist_meters;
-            nearest_name = blip.label;
         }
         panel.radar_blips.push_back(std::move(blip));
     }
@@ -676,6 +675,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         blip.is_ping = true;
         blip.r = 1.0f; blip.g = 0.85f; blip.b = 0.20f;
         blip.label = "!" + ping.sender_name;
+        blip.is_player = true;
         panel.radar_blips.push_back(std::move(blip));
     }
 
@@ -738,9 +738,9 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.show_radar = true;
         if (!objective_footer.empty()) {
             panel.radar_footer = objective_footer;
-        } else if (!nearest_name.empty()) {
+        } else if (nearest_m < 9999.0f) {
             char fbuf[64];
-            std::snprintf(fbuf, sizeof(fbuf), "%s %.0fm", nearest_name.c_str(), nearest_m);
+            std::snprintf(fbuf, sizeof(fbuf), "NEAREST %.0fm", nearest_m);
             panel.radar_footer = fbuf;
         } else {
             panel.radar_footer = "PING ACTIVE";
