@@ -4362,7 +4362,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_set_frozen(frozen)
+)lua"
+R"lua(    function __psycoop_set_frozen(frozen)
         local old = __psycoop_frozen or {}
         __psycoop_frozen = frozen
         __psycoop_frozen_aura = __psycoop_frozen_aura or {}
