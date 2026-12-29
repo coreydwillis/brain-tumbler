@@ -74,6 +74,14 @@ float seconds_between(Clock::time_point from, Clock::time_point to) { return std
 class RecompAdapter final : public LuaAdapter {
 public:
     bool initialize() override {
+#ifdef __APPLE__
+        // Recomp currently enlarges every small square render target. On macOS
+        // that can corrupt ground textures, so keep the game's original size.
+        const char* shadow_res = std::getenv("PSY_GFX_SHADOW_RES");
+        if (shadow_res && std::strcmp(shadow_res, "1") != 0) {
+            ::setenv("PSY_GFX_SHADOW_RES", "1", 1);
+        }
+#endif
         constexpr std::uint32_t kBase = 0x400000;
         const std::uint8_t* image = g_host->memory + kBase;
         const std::size_t size = read(kBase + read(kBase + 0x3C) + 0x50);   // SizeOfImage

@@ -2767,6 +2767,8 @@ struct ContentView: View {
                 Text("4x (512 / 256)").tag(4)
                 Text("8x (1024 / 512)").tag(8)
             }
+            Text("Recomp on macOS uses Default (1x) to avoid purple ground. Your selection is kept for other engines.")
+                .font(.caption)
             Toggle("Alpha-to-Coverage (Foliage Anti-Aliasing)", isOn: $enhancedGraphics.alpha_to_coverage)
             Toggle("Force Trilinear Texture Filtering", isOn: $enhancedGraphics.trilinear_filtering)
             Toggle("Disable Bloom / Glare", isOn: $enhancedGraphics.disable_bloom)
