@@ -700,6 +700,7 @@ private:
         ShowInvite,
         RadioNext,
         RadioStop,
+        RadioAuto,
         ChooseMode,
         CycleMode,
         CycleMatchWins,
@@ -1117,6 +1118,8 @@ private:
             const int radio = radio_track(radio_state(net.session().global_sync_table()));
             items.push_back({MenuActionId::RadioNext, "Radio: Next Track", radio ? kRadioTracks[radio - 1].name : "OFF"});
             if (radio) items.push_back({MenuActionId::RadioStop, "Radio: Stop", ""});
+            items.push_back({MenuActionId::RadioAuto, "Radio: Auto Advance",
+                             radio_auto_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
         }
         if (is_host && mode == GameMode::Coop) {
             items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
@@ -1379,6 +1382,12 @@ private:
             case MenuActionId::RadioNext:
             case MenuActionId::RadioStop: {
                 gm.handle_chat_command(net, &adapter, action.id == MenuActionId::RadioNext ? "/radio next" : "/radio stop");
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioAuto: {
+                const bool enabled = radio_auto_enabled(net.session().global_sync_table());
+                gm.handle_chat_command(net, &adapter, enabled ? "/radio auto off" : "/radio auto on");
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }

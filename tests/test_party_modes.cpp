@@ -43,6 +43,9 @@ struct Game final : EngineAdapter {
     std::string push_only;
     int emotes = 0;
     bool ready = true;
+    bool cutscene = false;
+    std::string radio_status = "unavailable";
+    int radio_queries = 0;
     PlayerState state{};
     std::function<float(const Vec3&)> ground;   // how high the floor is there
 
@@ -78,6 +81,14 @@ struct Game final : EngineAdapter {
     std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
     std::string read_last_hit_by() const override { return hit_by; }
     bool is_lua_ready() const override { return ready; }
+    bool is_in_cutscene() const override { return cutscene; }
+    std::string ask_game(const char* script, const char*) override {
+        if (std::string(script).find("__psycoop_radio_status") != std::string::npos) {
+            ++radio_queries;
+            return radio_status;
+        }
+        return {};
+    }
 };
 
 // Player 0 hosts, 1 to 3 join.
@@ -2603,6 +2614,69 @@ void test_ghosts_and_winner(Lobby& lobby) {
     effects();
 }
 
+// Auto-advance must follow a real playing-to-ended transition on the host only.
+void test_radio_auto_tick(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    auto& guest = lobby.net[1];
+    auto& game = lobby.game[0];
+    auto& table = host.session().global_sync_table();
+    GameModeManager gm;
+    GameModeFxState host_fx, guest_fx;
+    table.set("hostRadio", next_radio_state(0, 1));
+    table.set("hostRadioAuto", true);
+    lobby.run(20);
+    const auto original = radio_state(table);
+    const auto tick = [&] { tick_gamemode_effects(host, gm, game, host_fx); };
+    game.radio_status = "ended";
+    host_fx.resync_tick_counter = 12; // polling is independent of the resync counter
+    tick();
+    REQUIRE(radio_state(table) == original && game.radio_queries == 1);
+    game.radio_status = "playing";
+    tick(); // dedicated timer prevents excessive queries
+    REQUIRE(game.radio_queries == 1);
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(host_fx.radio_seen_playing && game.radio_queries == 2);
+    game.radio_status = "unavailable";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(!host_fx.radio_seen_playing && radio_state(table) == original);
+    game.radio_status = "ended";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(radio_state(table) == original);
+    game.radio_status = "playing";
+    host_fx.radio_next_poll = {};
+    tick();
+    game.cutscene = true;
+    tick();
+    REQUIRE(!host_fx.radio_seen_playing);
+    game.cutscene = false;
+    game.level = "ST00";
+    lobby.run(20);
+    tick();
+    REQUIRE(!host_fx.radio_seen_playing);
+    game.level = "CAMA";
+    lobby.run(20);
+    game.radio_status = "ended";
+    tick();
+    REQUIRE(radio_state(table) == original);
+    game.radio_status = "playing";
+    host_fx.radio_next_poll = {};
+    tick();
+    game.radio_status = "ended";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(radio_track(radio_state(table)) == 2);
+    lobby.run(20);
+    lobby.game[1].radio_status = "playing";
+    tick_gamemode_effects(guest, gm, lobby.game[1], guest_fx);
+    REQUIRE(lobby.game[1].radio_queries == 0);
+    table.set("hostRadio", next_radio_state(radio_state(table), 0));
+    table.set("hostRadioAuto", false);
+    tick();
+}
+
 int main() {
     test_hangout_to_story();
     test_lava_surface();
@@ -2610,6 +2684,7 @@ int main() {
     test_lava_climb();
     test_locked_map();
     Lobby lobby;
+    test_radio_auto_tick(lobby);
     test_roles_and_ties(lobby);
     test_race_course(lobby);
     test_battle_royale(lobby);
