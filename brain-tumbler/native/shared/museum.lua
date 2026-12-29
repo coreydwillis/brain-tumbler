@@ -605,6 +605,11 @@ function PsyBrainAdd(menu)
   for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
     menu[list][6] = menu[list][2]
   end
+  -- The glow as Raz walks up is two lights of the game's third door, which PsyBrainGlow moves over for this one
+  if menu.DoorJamLight and menu.DoorRimLight then
+    menu.DoorJamLight[6] = menu.DoorJamLight[3]
+    menu.DoorRimLight[6] = menu.DoorRimLight[3]
+  end
   -- x, y, z is where Raz stands. at, turn and scale place the object, clear of the game's own doors.
   menu.PsyEntries = {
     {key="join", x=-456, y=125, z=27},
@@ -640,7 +645,60 @@ function PsyBrainAdd(menu)
   menu.PsyMuseumHasDoor = 1
 end
 
+-- The step under the Join door: an unseen second object with a collision box of its own. BrainTumblerDoorBox says
+-- the multiplayer library has written its model. Without it, the door keeps its small sphere.
+function PsyBrainStep(menu)
+  if menu.PsyStepDone or BrainTumblerDoorBox ~= 1 or not Global.player or not SetEntityCollideGeometry then return end
+  local box = menu.PsyStep
+  if not box then
+    box = SpawnScript("Global.Props.Geometry", "PsyJoinStep",
+      "self.meshName='characters/brain_tumbler_door_box.plb'", 1)
+    if not box then return end
+    menu.PsyStep = box
+    box:setOrientation(0.28, -0.86, 28.95)
+    box:setPosition(-49.1, -46.7, -2.8)
+  end
+  SetEntityCollideGeometry(box)
+  if HasCollideGeometry(box) == 1 then
+    SetPhysicsFlag(box, PHYSICS_COLLIDEE, 1)
+    SetPhysicsFlag(menu.Doors[6], PHYSICS_COLLIDEE, 0)
+    menu.PsyStepDone = 1
+  end
+end
+
+-- Where each of the two lights is turned and placed, for its own door and for the Join door
+PsyGlow = {
+  DoorJamLight = {home={0, 0, 0, 0, 0, 0}, join={0.28, -0.86, 28.95, -49.1, -46.7, -2.8}},
+  DoorRimLight = {home={0, 0, 0, 8.6, 65.5, 0}, join={0.28, -0.86, 28.95, -73.3, 14.8, -2.4}}
+}
+
+-- Lights them on the Join door while it is highlighted, and puts them back dark. The game's walk-up only lights
+-- the game's own doors.
+function PsyBrainGlow(menu)
+  if not menu.DoorJamLight or not menu.DoorRimLight or not SetEntityAlpha then return end
+  local on = nil
+  if menu.PsyNear and menu.PsyNear.key == "join" then on = 1 end
+  if on == menu.PsyGlowOn then return end
+  menu.PsyGlowOn = on
+  for list, spot in PsyGlow do
+    local light = menu[list][3]
+    if type(light) == "table" then
+      local to, alpha = spot.home, 0
+      if on then
+        to = spot.join
+        alpha = menu.kMAXOPACITY
+        if list == "DoorRimLight" then alpha = 1 end
+      end
+      SetEntityAlpha(light, 0)
+      light:setOrientation(to[1], to[2], to[3])
+      light:setPosition(to[4], to[5], to[6])
+      SetEntityAlpha(light, alpha)
+    end
+  end
+end
+
 function PsyBrainTick(menu)
+  PsyBrainStep(menu)
   if menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or not Global.player then return end
   if menu.PsyClosingJoin and not menu.PsyNear then
     menu.PsyClosingJoin = nil
@@ -653,7 +711,7 @@ function PsyBrainTick(menu)
   for i, spot in menu.PsyEntries do
     if GetDistance(x, y, z, spot.x, spot.y, spot.z) < 85 then near = spot end
   end
-  if near == menu.PsyNear then return end
+  if near == menu.PsyNear then PsyBrainGlow(menu) return end
   if menu.PsyNear then
     PsyMuseumDoorText(nil)
     if menu.currentDoor == 6 then
@@ -675,7 +733,10 @@ function PsyBrainTick(menu)
     text.GLZZ004TO = near.prompt
     DrawMainMenuText(4)
     PlaySound(nil, menu.TextUp)
+    PsyBrainGlow(menu)
     if near.key == "join" then menu:setState("CrackDoor") end
+  else
+    PsyBrainGlow(menu)
   end
 end
 

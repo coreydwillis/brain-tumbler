@@ -451,8 +451,11 @@ static const char TEXT[] =
     "function openfile() end PHYSICS_COLLIDEE = 1 function SetPhysicsFlag() end\n" \
     "spheres = 0 language = 1 function SetEntityCollideSphere() spheres = spheres + 1 end function GetLanguage() return language end\n" \
     "Global.StringTable = {Global = {}}\n" \
+    "function SetEntityAlpha(e, a) e.alpha = a end\n" \
+    "function light() return {x = 0, alpha = 0, setOrientation = function() end, setPosition = function(self, x) self.x = x end} end\n" \
     "function menu() Global.levelScript = {bDiableTriggers = 1, DoorClosedIdleAnim = {1, 2, 3, 4}, DoorOpenAnim = {1, 2, 3, 4},\n" \
     "  DoorCrackedAnim = {1, 2, 3, 4}, DoorCrackedIdleAnim = {1, 2, 3, 4}, DoorLight = {1, 2, 3, 4}, Doors = {},\n" \
+    "  DoorJamLight = {1, 2, light()}, DoorRimLight = {1, 2, light()}, kMAXOPACITY = 0.2,\n" \
     "  onItemSelected = function(self) picked = self.currentDoor end, setState = function(self, name) self.state = name end} end\n" \
     "menu() doors = 0 addStand = SpawnScript function SetBaseTexture() end\n" \
     "function SpawnScript(kind, name, vars) local e = addStand(kind, name, vars)\n" \
@@ -700,6 +703,15 @@ int main(void) {
              "local m = Global.levelScript expect(m.Doors[6] and getn(m.PsyEntries) == 4, 'join and three objects')\n"
              "for i=1,4 do m.currentDoor=i m:onItemSelected() expect(picked==i, 'original door') end\n"
              "expect(spheres == 1, 'the join door has the small collision')\n"
+             "flags = {} function SetPhysicsFlag(e, f, on) flags[e] = on end\n"
+             "function SetEntityCollideGeometry(e) e.shaped = 1 end function HasCollideGeometry(e) return e.shaped end\n"
+             "PsyBrainStep(m) expect(not stands.PsyJoinStep, 'no step until its model is written')\n"
+             "BrainTumblerDoorBox = 1 PsyBrainStep(m) local step = stands.PsyJoinStep\n"
+             "expect(step and flags[step] == 1 and flags[m.Doors[6]] == 0, 'the step takes over from the sphere')\n"
+             "stands.PsyJoinStep = nil PsyBrainStep(m) expect(not stands.PsyJoinStep, 'one step a menu')\n"
+             "m.PsyStepDone = nil step.shaped = nil local shape = SetEntityCollideGeometry function SetEntityCollideGeometry() end\n"
+             "PsyBrainStep(m) expect(not m.PsyStepDone, 'not done until the shape is read') SetEntityCollideGeometry = shape\n"
+             "PsyBrainStep(m) expect(m.PsyStepDone == 1 and step.shaped == 1 and not stands.PsyJoinStep, 'tried again on the same object')\n"
              "Global.player.setPosition=function(self,x,y,z) px,py,pz=x,y,z end\n"
              "px,py,pz=-533,-48,-147 PsyBrainSolid() expect(abs(px+533) > 30, 'pushed off the bacon')\n"
              "local ax,ay,az=px,py,pz PsyBrainSolid() expect(px==ax and py==ay and pz==az, 'and then left there')\n"
@@ -714,6 +726,12 @@ int main(void) {
              "language=9 PsyBrainText(m) expect(strfind(words.GLZZ001TO, 'Single Player'), 'English for the rest')\n"
              "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
              "m.bStartPressed=1 m.bDiableTriggers=0\n"
+             "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
+             "local jam = m.DoorJamLight[3] expect(jam.x == -49.1 and jam.alpha == 0.2, 'the glow lights the join door')\n"
+             "expect(m.DoorRimLight[3].alpha == 1, 'and its rim')\n"
+             "px,py,pz=0,0,0 PsyBrainTick(m) PsyBrainTick(m) expect(jam.x == 0 and jam.alpha == 0, 'and back once Raz has left')\n"
+             "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
+             "px,py,pz=m.PsyEntries[2].x,m.PsyEntries[2].y,m.PsyEntries[2].z PsyBrainTick(m) expect(jam.x == 0 and jam.alpha == 0, 'and straight to another object')\n"
              "for i,spot in m.PsyEntries do px,py,pz=spot.x,spot.y,spot.z PsyBrainTick(m) m:onItemSelected()\n"
                           " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
              " else expect(BrainTumblerMultiplayer==spot.key, 'requested panel') BrainTumblerMultiplayer=nil end\n"

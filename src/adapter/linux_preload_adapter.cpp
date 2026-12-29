@@ -836,8 +836,14 @@ public:
         return read_global_string(L, global);
     }
 
+    void allow_loose_files() override {
+        loose_files_ = true;
+        clear_preload_flag();
+    }
+
     void restore_game_settings() override {
         dressed_up_ = false;
+        loose_files_ = false;
         GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
         std::uint8_t* prefs = app && preload_only_ != 0 ? reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs)(app) : nullptr;
         if (prefs) prefs[0x10] = preload_only_;
@@ -879,21 +885,24 @@ private:
         return fn(L, code);
     }
 
+    void clear_preload_flag() const {
+        GameApp* app = linux_syms().game_app_singleton && linux_syms().get_prefs
+            ? *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton) : nullptr;
+        if (app) {
+            auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
+            std::uint8_t* prefs = get_prefs(app);
+            if (prefs && prefs[0x10] != 0) {
+                preload_only_ = prefs[0x10];
+                prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
+            }
+        }
+    }
+
     // O(1) guard: avoids reparsing the helper script every frame.
     // Whenever LoadNewLevel resets Lua globals, immediately re-apply keep_cutscenes_
     // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
     void ensure_helpers(lua_State* L) const {
-        if (g_mp_active.load(std::memory_order_relaxed) || dressed_up_) {
-            GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
-            if (app) {
-                auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
-                std::uint8_t* prefs = get_prefs(app);
-                if (prefs && prefs[0x10] != 0) {
-                    preload_only_ = prefs[0x10];
-                    prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
-                }
-            }
-        }
+        if (g_mp_active.load(std::memory_order_relaxed) || dressed_up_ || loose_files_) clear_preload_flag();
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             for (const char* chunk : kSharedLuaHelperChunks) {
                 do_string(L, chunk);
@@ -940,6 +949,7 @@ private:
     }
 
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
+    bool loose_files_ = false; // our own files are wanted on the shared brain
     bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones
     bool keep_cutscenes_ = true;
     mutable bool polled_this_frame_ = false;

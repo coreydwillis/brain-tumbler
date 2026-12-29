@@ -389,6 +389,8 @@ public:
     // Runs a script without loading multiplayer's helpers, and returns the text in a global. For when multiplayer is off.
     virtual std::string ask_game(const char* /*script*/, const char* /*global*/) { return {}; }
     // Puts back the game's own settings that the adapter changed
+    // Lets a level use files that aren't in its packs, such as our own, until restore_game_settings
+    virtual void allow_loose_files() {}
     virtual void restore_game_settings() {}
 
     // Lua 4.0 bridge for game-side helpers
