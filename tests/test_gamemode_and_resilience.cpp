@@ -12,6 +12,7 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -645,8 +646,10 @@ int main() {
             assert(pcmd.find("; __psycoop_set_puppet_extra(1,") != std::string::npos);
             if (cdef.id == CharacterId::Linda) {
                 assert(cdef.visual_scale < 1.0f);
-                assert(lcmd.find(", 0.330); __psycoop_set_local_char_extra(") != std::string::npos);
-                assert(pcmd.find(", 0.330); __psycoop_set_puppet_extra(") != std::string::npos);
+                char scale[64];
+                std::snprintf(scale, sizeof(scale), ", %.3f); ", cdef.visual_scale);
+                assert(lcmd.find(std::string(scale) + "__psycoop_set_local_char_extra(") != std::string::npos);
+                assert(pcmd.find(std::string(scale) + "__psycoop_set_puppet_extra(") != std::string::npos);
             }
         }
         {
