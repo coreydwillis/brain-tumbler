@@ -227,6 +227,15 @@ int main() {
         globals.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         tick_gamemode_effects(host, gm, host_ad, host_fx);
         assert(host_ad.puppet_roles[guest] == RemotePuppetRole::None);
+        globals.set("gamemode", std::string("hide_and_seek"));
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+        globals.set("seekerCensors", false);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::HuntSeeker);
+        globals.set("seekerCensors", true);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::Seeker);
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         host.session().player_sync_table(guest).set("isSeeker", false);
         globals.set("gamemode", std::string("coop"));
         globals.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
