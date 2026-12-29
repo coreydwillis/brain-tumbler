@@ -30,6 +30,84 @@ def archive(extra=(), metadata=None, main=b"print('hello')"):
 
 
 class ModPackTests(unittest.TestCase):
+    def test_list_and_toggle_installed_packs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, mods = root / "sample.zip", root / "mods"
+            self.assertEqual(packs.installed_packs(mods), [])
+            source.write_bytes(archive().getvalue())
+            packs.install(source, mods)
+            self.assertEqual([(m["id"], active) for m, active in packs.installed_packs(mods)], [("sample", True)])
+            packs.set_enabled(mods, "sample", False)
+            self.assertFalse((mods / "sample/main.lua").exists())
+            self.assertEqual((mods / "sample/main.lua.disabled").read_bytes(), b"print('hello')")
+            packs.set_enabled(mods, "sample", False)
+            packs.set_enabled(mods, "sample", True)
+            self.assertTrue((mods / "sample/main.lua").exists())
+            for invalid in ("../sample", "missing", "con"):
+                with self.subTest(invalid=invalid), self.assertRaises(packs.PackError):
+                    packs.set_enabled(mods, invalid, False)
+
+    def test_toggle_preserves_conflicting_entry_point(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, mods = root / "sample.zip", root / "mods"
+            source.write_bytes(archive().getvalue())
+            packs.install(source, mods)
+            (mods / "sample/main.lua.disabled").write_text("other", encoding="utf-8")
+            with self.assertRaises(packs.PackError):
+                packs.set_enabled(mods, "sample", False)
+            self.assertEqual((mods / "sample/main.lua.disabled").read_text(encoding="utf-8"), "other")
+
+    def test_install_publishes_main_last_and_preserves_existing_mods(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, mods = root / "sample.zip", root / "brain_tumbler_mods"
+            source.write_bytes(archive([("lib/helper.lua", b"return 1")]).getvalue())
+            replace = packs.os.replace
+
+            def publish(pending, main):
+                self.assertFalse(main.exists())
+                self.assertEqual((main.parent / "lib/helper.lua").read_bytes(), b"return 1")
+                replace(pending, main)
+
+            with patch.object(packs.os, "replace", side_effect=publish):
+                self.assertEqual(packs.install(source, mods)["id"], "sample")
+            self.assertEqual((mods / "sample/main.lua").read_bytes(), b"print('hello')")
+            with self.assertRaises(packs.PackError):
+                packs.install(source, mods)
+            self.assertEqual((mods / "sample/main.lua").read_bytes(), b"print('hello')")
+
+    def test_install_rejects_unchecked_compatibility_and_rolls_back(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, mods = root / "sample.zip", root / "mods"
+            for changes in ({"requires": "other"}, {"incompatible": "other"}, {"clientRequired": True}):
+                source.write_bytes(archive(metadata=manifest(**changes)).getvalue())
+                with self.subTest(changes=changes), self.assertRaises(packs.PackError):
+                    packs.install(source, mods)
+                self.assertFalse(mods.exists())
+            source.write_bytes(archive([("lib/helper.lua", b"return 1")]).getvalue())
+            with patch.object(packs.os, "replace", side_effect=OSError("publish failed")):
+                with self.assertRaises(OSError):
+                    packs.install(source, mods)
+            self.assertEqual(list(mods.iterdir()), [])
+
+    def test_install_rejects_unsafe_archives_and_loose_mod_conflicts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, mods = root / "sample.zip", root / "mods"
+            source.write_bytes(archive([("../outside.lua", b"return 1")]).getvalue())
+            with self.assertRaises(packs.PackError):
+                packs.install(source, mods)
+            self.assertFalse(mods.exists())
+            mods.mkdir()
+            (mods / "Sample.lua").write_text("original", encoding="utf-8")
+            source.write_bytes(archive().getvalue())
+            with self.assertRaises(packs.PackError):
+                packs.install(source, mods)
+            self.assertEqual((mods / "Sample.lua").read_text(encoding="utf-8"), "original")
+
     def test_valid_and_export(self):
         self.assertEqual(packs.validate(archive([("lib/helper.lua", b"return 1")]))["id"], "sample")
         with tempfile.TemporaryDirectory() as temp:
