@@ -26,6 +26,20 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
         self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
+    def test_character_greeting_and_dance_cues(self):
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("fred", "Wave"): "ASWV001FR@asvoice",
+            ("fredtshirt", "Wave"): "ASWV001FR@asvoice",
+            ("maloof", "Wave"): "CAFE001MF@cavoice",
+            ("vernon", "Wave"): "CABA062VE@cavoice",
+            ("chloe", "Dance"): "MIAB006CH@mivoice",
+        }.items():
+            self.assertEqual(cues[key], expected)
+
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
