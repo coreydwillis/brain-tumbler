@@ -1,6 +1,7 @@
 #include "adapter/recomp_options.h"
 
 #include "../../brain-tumbler/native/shared/psyframerate.h"
+#include "../../brain-tumbler/native/shared/psyframe_limit.h"
 #include "../../brain-tumbler/native/shared/psyhud.h"
 #include "../../brain-tumbler/native/shared/psyscene.h"
 #include "../../brain-tumbler/native/shared/psytweaks.h"
@@ -235,6 +236,11 @@ void load(const RecompHost* host) {
         g_psy_level_changed = [](const char* what, int) { g_host->log((std::string("[options] ") + what).c_str()); };
     }
     g_host->log(("[options] from the launcher:" + (on.empty() ? " none" : on)).c_str());
+}
+
+void pace() {
+    static const int limit = psyframe_limit_value(std::getenv("PSY_FRAME_LIMIT"));
+    psyframe_limit_at(limit);
 }
 
 void frame() {
