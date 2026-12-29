@@ -294,7 +294,7 @@ void test_leaving() {
     // On a new level the old effects are forgotten, not stopped: they went with their level
     const std::string lua = all_helpers();
     const auto change = lua.find("if __psycoop_level ~= __psycoop_prev_level then");
-    const auto same = lua.find("__psycoop_level_age = __psycoop_level_age + 1", change);
+    const auto same = lua.find("__psycoop_level_age = __psycoop_level_age + (__psycoop_steps or 1)", change);
     PSY_CHECK(change != std::string::npos && same != std::string::npos);
     const std::string reset = lua.substr(change, same - change);
     for (const char* table : {"fx_live", "fx_moves", "fx_clock", "fx_shock"})

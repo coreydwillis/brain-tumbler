@@ -174,6 +174,7 @@ Rolling-ball and shield rings follow the remote player while those moves are act
 - **Use Lua 4.0 only.** No `#`, `string.`, `table.`, `for ... in pairs`, `true` or `false`. Use `strlen`, `strsub`, `strfind`, `while`, `next`, and `1` or `nil`.
 - **Zero is true.** Compare with `== 1`.
 - **Count time with `__psycoop_countdown`.** The script runs more than once a frame, so subtracting 1 each run makes a timer faster at a higher frame rate.
+- **Move things by the game's clock, on every frame.** The mod runs on each drawn frame, so a fixed step per run turns or slides faster at a higher frame rate, and skipping frames makes what it moves stutter. A chosen character's stand-in is attached to Raz (`__psycoop_ride`), so the game moves the two together.
 - **Up isn't always the same way.** In the Milkman Conspiracy, players walk on walls and ceilings. `GetEntityGravityDir(ent)` gives the way up for someone, away from their ground.
 - **Look for entities with `foreach_entity(callback, 1)`** when you need the whole map. `ForEachEntityInRadius` only finds those in the part of the map the player is in.
 - **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.

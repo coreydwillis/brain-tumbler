@@ -232,12 +232,4 @@ inline void tick_first_person(CoopNetworkManager& net, EngineAdapter& adapter, G
     overlay_mouse().set_looking(fp.on && !in_panel);
 }
 
-// On the drawn frames the mod's own tick skips. The game moves the player on every frame it draws, so a
-// camera that's only set on some of them moves in uneven steps.
-inline void frame_first_person(CoopNetworkManager& net, EngineAdapter& adapter, const GameModeManager& gm, bool in_panel,
-                               const FirstPersonOptions& options) {
-    if (!first_person().on || !net.is_connected()) return;
-    tick_first_person(net, adapter, gm.current_mode(net), gm.round_state(net), in_panel, options);
-}
-
 } // namespace psycoop

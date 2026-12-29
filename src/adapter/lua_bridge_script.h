@@ -3250,7 +3250,6 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_hub_portal_ent = nil
     __psycoop_hub_portal_pos = nil
     __psycoop_in_hub_portal = 0
-    __psycoop_hub_portal_yaw = 0
     __psycoop_world_portals = {}
     __psycoop_world_portal_ents = {}
     __psycoop_near_portal_slot = -1
@@ -4066,7 +4065,7 @@ constexpr const char* kSharedLuaHelperChunkScenes = R"lua(
             return
         end
         if __psycoop_ended_scene_ticks > 0 then
-            __psycoop_ended_scene_ticks = __psycoop_ended_scene_ticks - 1
+            __psycoop_ended_scene_ticks = __psycoop_countdown(__psycoop_ended_scene_ticks)
             -- A skipped scene can end before it gives the controls back
             if __psycoop_ended_scene_ticks == 0 and __psycoop_controls_held ~= 1 and (__psycoop_local_downed or 0) ~= 1
                and PausePlayerControls and ControlsArePaused and ControlsArePaused() == 1 then
@@ -4922,6 +4921,13 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
     end
 
+    -- Where a portal is in a turn or bob of this length, by the game's clock, so it moves the same at any frame rate
+    function __psycoop_portal_phase(per_second, length)
+        local t = (GetGameTimeSecs and GetGameTimeSecs() or 0) * per_second
+        if floor then return t - floor(t / length) * length end
+        return 0
+    end
+
     function __psycoop_tick_hub_portal()
         local is_hub = (__psycoop_level == "CAMA" or __psycoop_level == "CAMA_NIGHT")
         if __psycoop_hub_portal_enabled ~= 1 or (not is_hub) or (not Global) or (not Global.player) then
@@ -4953,16 +4959,13 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             ent = __psycoop_spawn_portal_mesh('PsyCoopHubPortal')
             __psycoop_hub_portal_ent = ent
         end
-        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
-        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
-        local cyc = (__psycoop_level_age or 0)
-        while cyc >= 60 do cyc = cyc - 60 end
-        local bob = cyc
+        local turn = __psycoop_portal_phase(90, 360)
+        local bob = __psycoop_portal_phase(30, 60)
         if bob > 30 then bob = 60 - bob end
         bob = (bob - 15) * 1.4
         if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
             SetPosition(ent, pp.x, pp.y + bob, pp.z)
-            if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
+            if SetOrientation then SetOrientation(ent, 0, turn, 0) end
             if SetEntityColor then SetEntityColor(ent, 0.90, 0.35, 1.0) end
             if EnableAuras then EnableAuras(1) end
             if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
@@ -5059,13 +5062,8 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if Global and Global.player and GetPosition then
             lx, ly, lz = GetPosition(Global.player)
         end
-        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
-        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
-        local yaw = __psycoop_hub_portal_yaw * 1.35
-        while yaw >= 360 do yaw = yaw - 360 end
-        local cyc = (__psycoop_level_age or 0)
-        while cyc >= 50 do cyc = cyc - 50 end
-        local bob = cyc
+        local yaw = __psycoop_portal_phase(120, 360)
+        local bob = __psycoop_portal_phase(30, 50)
         if bob > 25 then bob = 50 - bob end
         bob = (bob - 12.5) * 1.3
 
@@ -5898,7 +5896,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
                 __psycoop_local_emote_grace = __psycoop_local_emote_grace - 1
             end
             if (__psycoop_local_emote_ticks or 0) > 0 then
-                __psycoop_local_emote_ticks = __psycoop_local_emote_ticks - 1
+                __psycoop_local_emote_ticks = __psycoop_countdown(__psycoop_local_emote_ticks)
             end
             local em_tgt = __psycoop_local_avatar or (Global and Global.player)
             if (__psycoop_local_emote_grace or 0) <= 0 then
@@ -6093,6 +6091,24 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
         return ticks
     end
 
+    -- Attaches the chosen character's stand-in to Raz, except where the menu places it somewhere else. Returns 1
+    -- while it rides, when its position and angle count from his.
+    function __psycoop_ride(avatar, p)
+        if not AttachEntityToEntity or not DetachEntityFromParent then return 0 end
+        if __psycoop_menu_turning == 1 or __psycoop_menu_stage then
+            if __psycoop_riding == avatar then
+                DetachEntityFromParent(avatar)
+                __psycoop_riding = nil
+            end
+            return 0
+        end
+        if __psycoop_riding ~= avatar then
+            AttachEntityToEntity(avatar, p)
+            __psycoop_riding = avatar
+        end
+        return 1
+    end
+
     function __psycoop_poll_local()
         __psycoop_count_steps()
         __psycoop_remote_event = 0
@@ -6223,13 +6239,13 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_sky_drop_ticks = 0
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
         else
-            __psycoop_level_age = __psycoop_level_age + 1
+            __psycoop_level_age = __psycoop_level_age + (__psycoop_steps or 1)
             if __psycoop_reap_fx then __psycoop_reap_fx(0) end
             if (__psycoop_voice_cd_ticks or 0) > 0 then
-                __psycoop_voice_cd_ticks = __psycoop_voice_cd_ticks - 1
+                __psycoop_voice_cd_ticks = __psycoop_countdown(__psycoop_voice_cd_ticks)
             end
             if (__psycoop_priority_voice_ticks or 0) > 0 then
-                __psycoop_priority_voice_ticks = __psycoop_priority_voice_ticks - 1
+                __psycoop_priority_voice_ticks = __psycoop_countdown(__psycoop_priority_voice_ticks)
             end
         end
         __psycoop_in_cutscene = (Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1) and 1 or 0
@@ -6283,7 +6299,13 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
 R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                     __psycoop_pos_valid = 1
                     if __psycoop_local_avatar and SetPosition then
-                        SetPosition(__psycoop_local_avatar, x, y + __psycoop_ground_lift("local", __psycoop_local_avatar_anim, __psycoop_local_visual_scale), z)
+                        local lift = __psycoop_ground_lift("local", __psycoop_local_avatar_anim, __psycoop_local_visual_scale)
+                        -- Riding on Raz, the game moves the stand-in as it moves him. Set here it would trail him by a frame.
+                        if __psycoop_ride(__psycoop_local_avatar, p) == 1 then
+                            SetPosition(__psycoop_local_avatar, 0, lift, 0)
+                        else
+                            SetPosition(__psycoop_local_avatar, x, y + lift, z)
+                        end
                     end
                 end
             end
@@ -6298,6 +6320,8 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                             local ty = ry + __psycoop_menu_turn
                             if ty >= 360 then ty = ty - 360 end
                             SetOrientation(__psycoop_local_avatar, 0, ty, 0)
+                        elseif __psycoop_riding == __psycoop_local_avatar then
+                            SetOrientation(__psycoop_local_avatar, 0, 0, 0)
                         else
                             SetOrientation(__psycoop_local_avatar, rx, ry, rz)
                         end
@@ -6326,7 +6350,7 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
             if GetCurrentAnimName then
                 local cur_anim = GetCurrentAnimName(p) or ""
                 if __psycoop_last_action_ticks > 0 then
-                    __psycoop_last_action_ticks = __psycoop_last_action_ticks - 1
+                    __psycoop_last_action_ticks = __psycoop_countdown(__psycoop_last_action_ticks)
                     __psycoop_anim = __psycoop_last_action_anim .. "#" .. __psycoop_action_seq
                 else
                     __psycoop_anim = cur_anim
@@ -7010,7 +7034,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
 
     function __psycoop_tick_silent_tutorial_window()
         if (__psycoop_tut_suppress_ticks or 0) > 0 then
-            __psycoop_tut_suppress_ticks = __psycoop_tut_suppress_ticks - 1
+            __psycoop_tut_suppress_ticks = __psycoop_countdown(__psycoop_tut_suppress_ticks)
             if __psycoop_tut_suppress_ticks <= 0 then
                 if saved and saved.Global then saved.Global.bDisableTutorialBoxes = 0 end
                 if Global and Global.saveGlobal then Global:saveGlobal('bDisableTutorialBoxes', 0) end
@@ -7216,9 +7240,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         if LoadNewLevel then LoadNewLevel('CASA') end
     end
 
-    -- Dynamic per-map King of the Mind hill spot discovery across every Psychonauts level.
-    -- Scans live grounded collectibles, NPCs, props, and landmarks via ForEachEntityInRadius
-    -- so hills spawn in varied, reachable locations throughout each map (never clustered at spawn).
+    -- King of the Mind hills: collectibles, NPCs, props and landmarks found on each map, spread out
     if __psycoop_koth_spots_csv == nil then __psycoop_koth_spots_csv = "" end
     if __psycoop_koth_spots_lvl == nil then __psycoop_koth_spots_lvl = "" end
     if __psycoop_koth_cand == nil then __psycoop_koth_cand = {} end
@@ -7441,13 +7463,13 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
         -- the native binding dereferences m_pPsiBlastManager without a NULL check
         -- and crashes during GameApp::StartUp, menus, and level transitions on all platforms.
         if (__psycoop_local_blast_ticks or 0) > 0 then
-            __psycoop_local_blast_ticks = __psycoop_local_blast_ticks - 1
+            __psycoop_local_blast_ticks = __psycoop_countdown(__psycoop_local_blast_ticks)
             f = f + 1
         elseif (p.bShootingPsiBlast == 1) or (strfind and strfind(a, "psiblast", 1, 1)) then
             f = f + 1
         end
         if (__psycoop_local_pyro_ticks or 0) > 0 then
-            __psycoop_local_pyro_ticks = __psycoop_local_pyro_ticks - 1
+            __psycoop_local_pyro_ticks = __psycoop_countdown(__psycoop_local_pyro_ticks)
             f = f + 2
         elseif (p and (p.firestartingTarget ~= nil or p.bOnFire == 1)) or (strfind and (strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1))) then
             f = f + 2
@@ -8859,7 +8881,9 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
             local lx, ly, lz = GetPosition(loc)
             if lx then
                 SetPosition(p, lx, ly + 15, lz)
-                if __psycoop_local_avatar then SetPosition(__psycoop_local_avatar, lx, ly + 15, lz) end
+                if __psycoop_local_avatar and __psycoop_riding ~= __psycoop_local_avatar then
+                    SetPosition(__psycoop_local_avatar, lx, ly + 15, lz)
+                end
             end
         end
         if SetVelocity then SetVelocity(p, 0, 0, 0) end
@@ -8994,7 +9018,12 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
         local want = (__psycoop_anim_lift[anim or ""] or 0) * (visualScale or 1.0) * pct / 100.0
         local now = __psycoop_lift_now[who]
         if now then
-            now = now + (want - now) * 0.34
+            -- A third of the way for each 30th of a second, so it eases the same at any frame rate
+            local step = __psycoop_steps or 1
+            while step > 0 do
+                now = now + (want - now) * 0.34
+                step = step - 1
+            end
             if now - want < 0.5 and want - now < 0.5 then now = want end
         else
             now = want
@@ -10641,7 +10670,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             __psycoop_local_atk_pending_ticks = 3
         end
         if (__psycoop_local_atk_pending_ticks or 0) <= 0 then return end
-        __psycoop_local_atk_pending_ticks = __psycoop_local_atk_pending_ticks - 1
+        __psycoop_local_atk_pending_ticks = __psycoop_countdown(__psycoop_local_atk_pending_ticks)
         if __psycoop_local_atk_pending_ticks > 0 then return end
 
         local px, py, pz = GetPosition(Global.player)
