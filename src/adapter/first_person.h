@@ -107,10 +107,12 @@ inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPer
         const bool wall = v[3] > -900.0f;
         spots.push_back({Vec3{v[0], v[1], v[2]}, wall ? Vec3{v[3], v[4], v[5]} : Vec3{}, wall});
     }
+    const std::size_t sent_count = GameModeManager::read_web_spots(GameModeManager::web_spots_text(spots)).size();
+    if (sent_count == 0 || (same_offer && sent_count <= fp.offered_count)) return;
     GameModeManager::offer_web_spots(net, spots);
     fp.offered_round = round;
     fp.offer_level = level;
-    fp.offered_count = spots.size();
+    fp.offered_count = sent_count;
 }
 
 // Puts the webs into the game, and takes them out as they go
