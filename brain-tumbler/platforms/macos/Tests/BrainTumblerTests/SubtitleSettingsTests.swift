@@ -2,6 +2,28 @@ import XCTest
 @testable import BrainTumbler
 
 final class SubtitleSettingsTests: XCTestCase {
+    func testStreamingSettingsPreserveEachCopyAndValidateBounds() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = ["bundle.ini", "support.ini"].map { root.appendingPathComponent($0) }
+        for file in files {
+            try "[AudioSettings]\nPacketSize=1\nMusicPacketSize=bad\n[Other]\nValue=9\n".write(to: file, atomically: true, encoding: .utf8)
+            let loaded = MacLauncherCore.loadAudioStreaming(from: file)
+            XCTAssertEqual(loaded.0, 250)
+            XCTAssertEqual(loaded.1, 350)
+        }
+        try MacLauncherCore.saveAudioStreaming(packet: 25, music: 1000, preload: false, urls: files)
+        for file in files {
+            let loaded = MacLauncherCore.loadAudioStreaming(from: file)
+            XCTAssertEqual(loaded.0, 25)
+            XCTAssertEqual(loaded.1, 1000)
+            XCTAssertFalse(loaded.2)
+            XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("[Other]\nValue=9"))
+        }
+        XCTAssertThrowsError(try MacLauncherCore.saveAudioStreaming(packet: 25, music: 1001, preload: true, urls: files))
+        XCTAssertEqual(MacLauncherCore.loadAudioStreaming(from: files[0]).1, 1000)
+    }
     func testUpdatesEachCopyWithoutReplacingOtherSettings() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

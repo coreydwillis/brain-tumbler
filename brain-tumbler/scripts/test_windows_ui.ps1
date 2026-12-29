@@ -63,6 +63,19 @@ if (($volumes -join ",") -ne "0.2,0.4,0.6,0.8" -or
     !([IO.File]::ReadAllText($audioFile).Contains("[Other]"))) {
     throw "Audio volumes were not preserved"
 }
+  $loadStreaming = $core.GetMethod("LoadAudioStreaming", $flagsAudio)
+  $saveStreaming = $core.GetMethod("SaveAudioStreaming", $flagsAudio)
+  $saveStreaming.Invoke($null, [object[]]@([string]$audioFixture, [int]25, [int]1000, $false))
+  $streaming = $loadStreaming.Invoke($null, [object[]]@([string]$audioFixture))
+  $savedAudio = [IO.File]::ReadAllText($audioFile)
+  if (($streaming -join ",") -ne "25,1000,0" -or !$savedAudio.Contains("[Other]") -or
+      !$savedAudio.Contains("ShowSubtitles=false")) { throw "Audio streaming settings were not preserved" }
+  $invalidRejected = $false
+  try { $saveStreaming.Invoke($null, [object[]]@([string]$audioFixture, [int]25, [int]1001, $true)) }
+  catch [Reflection.TargetInvocationException] { $invalidRejected = $true }
+  if (!$invalidRejected -or [IO.File]::ReadAllText($audioFile) -ne $savedAudio) {
+    throw "Invalid audio packet sizes were not rejected safely"
+  }
 # A problem report made on this computer has this computer's Windows and none of its user's name
 $made = $assembly.GetType("BrainTumbler.ProblemReport").GetMethod("Make").Invoke($null, [object[]]@($OutputDirectory))
 if ($made -notmatch "(?m)^System: Windows .*build \d+" -or $made -match "Couldn't be read" -or $made.Contains($env:USERPROFILE)) { throw "Wrong problem report:`n$made" }

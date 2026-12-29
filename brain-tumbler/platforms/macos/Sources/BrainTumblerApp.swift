@@ -718,7 +718,11 @@ enum MacLauncherCore {
     static let audioVolumeKeys = ["MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume"]
 
     static func loadAudioStreaming(gameDir: String) -> (Int, Int, Bool) {
-        let raw = (try? String(contentsOf: audioSettingsURL(gameDir: gameDir), encoding: .utf8)) ?? ""
+        loadAudioStreaming(from: audioSettingsURL(gameDir: gameDir))
+    }
+
+    static func loadAudioStreaming(from url: URL) -> (Int, Int, Bool) {
+        let raw = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         var packet = 250, music = 350, preload = true
         var inAudio = false
         for line in raw.components(separatedBy: "\n") {
@@ -735,9 +739,13 @@ enum MacLauncherCore {
     }
 
     static func saveAudioStreaming(packet: Int, music: Int, preload: Bool, gameDir: String) throws {
+        try saveAudioStreaming(packet: packet, music: music, preload: preload, urls: audioSettingsWriteURLs(gameDir: gameDir))
+    }
+
+    static func saveAudioStreaming(packet: Int, music: Int, preload: Bool, urls: [URL]) throws {
         guard (25...1000).contains(packet), (25...1000).contains(music) else { throw AudioVolumeError.invalidValues }
         var firstError: Error? = nil
-        for url in audioSettingsWriteURLs(gameDir: gameDir) {
+        for url in urls {
             do {
                 try saveAudioSetting("PacketSize", value: String(packet), to: url)
                 try saveAudioSetting("MusicPacketSize", value: String(music), to: url)

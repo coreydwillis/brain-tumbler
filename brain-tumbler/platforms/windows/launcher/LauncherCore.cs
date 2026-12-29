@@ -559,7 +559,7 @@ namespace BrainTumbler
         public static void SaveAudioStreaming(string gameDir, int packet, int music, bool preload)
         {
             if (packet < 25 || packet > 1000 || music < 25 || music > 1000)
-                throw new ArgumentOutOfRangeException("packet");
+                throw new ArgumentException("Both packet sizes must be between 25 and 1000 ms.");
             SaveAudioSetting(gameDir, "PacketSize", packet.ToString(CultureInfo.InvariantCulture));
             SaveAudioSetting(gameDir, "MusicPacketSize", music.ToString(CultureInfo.InvariantCulture));
             SaveAudioSetting(gameDir, "PreloadVoice", preload ? "true" : "false");
