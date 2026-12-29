@@ -2165,10 +2165,22 @@ private:
         bool peaceful_known = false;
         bool online_known = false;
         bool cutscene_character_known = false;
-        bool passive_chosen = false, aggressive_chosen = false;
+        bool passive_chosen = false, aggressive_chosen = false, wildlife_marked = false;
         for (const auto& [key, value] : c.rules) {
-            if (key == "passive_animals_chosen") passive_chosen = value == "1";
-            if (key == "aggressive_animals_chosen") aggressive_chosen = value == "1";
+            if (key == "passive_animals_chosen") { passive_chosen = value == "1"; wildlife_marked = true; }
+            if (key == "aggressive_animals_chosen") { aggressive_chosen = value == "1"; wildlife_marked = true; }
+            if (key == "peaceful_hangout") peaceful_known = true;
+        }
+        // Older saves stored every rule. Keep values that differed from the
+        // defaults of that version, when the save identifies those defaults.
+        if (!wildlife_marked && (!is_hangout_mode(cfg_.gamemode) || peaceful_known)) {
+            const bool old_passive = !is_hangout_mode(cfg_.gamemode);
+            for (const auto& [key, value] : c.rules) {
+                if (key == "attack_passive_animals" && (value == "0" || value == "1"))
+                    passive_chosen = (value == "1") != old_passive;
+                if (key == "peaceful_aggressive_animals" && (value == "0" || value == "1"))
+                    aggressive_chosen = (value == "1") == old_passive;
+            }
         }
         for (const auto& [key, value] : c.rules) {
             if (key == "show_all_messages") cfg_.show_all_messages = parse_bool_str(value, cfg_.show_all_messages);
