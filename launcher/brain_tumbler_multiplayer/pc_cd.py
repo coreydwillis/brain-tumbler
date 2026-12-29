@@ -59,28 +59,44 @@ PATCH_104_FILES: tuple[str, ...] = (
 
 
 def _safe_child(root: Path, rel: str) -> Path:
-    """Resolve rel inside root and reject absolute or escaping paths."""
+    """Resolve rel inside root and reject absolute, escaping, or symlinked paths."""
     rel_path = Path(rel)
     if rel_path.is_absolute():
         raise ValueError(f"Path must be relative: {rel}")
     resolved_root = root.resolve()
-    candidate = (resolved_root / rel_path).resolve()
+    cur = root
+    for part in rel_path.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            raise ValueError(f"Path escapes target directory: {rel}")
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"Refusing to follow symlink component: {cur}")
+    candidate = cur.resolve()
     if resolved_root not in candidate.parents:
         raise ValueError(f"Path escapes target directory: {rel}")
     return candidate
 
 
 def _find_case_insensitive(base: Path, rel: str) -> Path | None:
-    """Find a relative path inside base matching case-insensitively."""
+    """Find a relative path inside base matching case-insensitively, rejecting symlinks."""
+    resolved_base = base.resolve()
     cur = base
     for part in Path(rel).parts:
-        if not cur.is_dir():
+        if not cur.is_dir() or cur.is_symlink():
             return None
         match = next((p for p in cur.iterdir() if p.name.lower() == part.lower()), None)
         if match is None:
             return None
+        if match.is_symlink():
+            raise ValueError(f"Refusing to follow symlink component: {match}")
         cur = match
-    return cur if cur.is_file() else None
+    if not cur.is_file():
+        return None
+    if resolved_base not in cur.resolve().parents:
+        raise ValueError(f"Path escapes target directory: {rel}")
+    return cur
 
 
 def backup_for_patch_104(
@@ -101,13 +117,17 @@ def backup_for_patch_104(
     dest_root = backup_dir if backup_dir is not None else (game_dir / DEFAULT_BACKUP_DIR_NAME)
     if dest_root.exists() and any(dest_root.iterdir()):
         raise FileExistsError(f"Backup directory is not empty: {dest_root}")
-    dest_root.mkdir(parents=True, exist_ok=True)
 
-    manifest: dict[str, str] = {}
+    sources: list[tuple[str, Path]] = []
     for rel in PATCH_104_FILES:
         src = _find_case_insensitive(game_dir, rel)
         if src is None:
-            continue
+            raise FileNotFoundError(f"Expected patch 1.04 target missing from game_dir: {rel}")
+        sources.append((rel, src))
+
+    dest_root.mkdir(parents=True, exist_ok=True)
+    manifest: dict[str, str] = {}
+    for rel, src in sources:
         dst = _safe_child(dest_root, rel)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
@@ -168,12 +188,10 @@ def install_majesco_logo(cd_dir: Path, target_dir: Path) -> Path:
     src = _find_case_insensitive(cd_dir, MAJESCO_LOGO_RELPATH)
     if src is None:
         raise FileNotFoundError(f"Could not find {MAJESCO_LOGO_RELPATH} in {cd_dir}")
-    if src.is_symlink():
-        raise ValueError("Refusing to copy MajescoLogo.bik through a symlink.")
     with src.open("rb") as f:
-        magic = f.read(3)
-    if magic != b"BIK":
-        raise ValueError("Source MajescoLogo.bik is not a valid Bink video file.")
+        magic = f.read(4)
+    if magic != b"BIKi":
+        raise ValueError("Source MajescoLogo.bik is not a valid Bink 1 (BIKi) video file.")
 
     dst = _safe_child(target_dir, MAJESCO_LOGO_RELPATH)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -186,6 +204,7 @@ def remove_majesco_logo(target_dir: Path) -> bool:
     found = _find_case_insensitive(target_dir, MAJESCO_LOGO_RELPATH)
     if found is None:
         return False
+    _safe_child(target_dir, str(found.relative_to(target_dir)))
     found.unlink()
     return True
 

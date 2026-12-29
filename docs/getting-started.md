@@ -78,19 +78,21 @@ You can also set up and start your room in Brain Tumbler, with **Host a Game** o
 
 If you own the original 5-disc PC CD release, Brain Tumbler recognizes both unpatched and official **patch 1.04** installs by their `Psychonauts.exe` SHA-256 hash. Both CD executables still use SecuROM and require Disc 1 to be inserted. Brain Tumbler does not host official patches or bypass copy protection.
 
-Use the helper CLI to inspect an install, back up the 38 files updated by your own copy of `Psychonauts-v104-comprehensive.exe` before patching, or restore the backup later:
+From a source checkout, use the Python helper CLI to inspect an install, back up the 38 files updated by your own copy of `Psychonauts-v104-comprehensive.exe` before patching, or restore the backup later (this helper is not yet bundled in packaged Windows/macOS installers):
 
 ```sh
-python -m brain_tumbler_multiplayer.pc_cd check "<CD game folder>"
-python -m brain_tumbler_multiplayer.pc_cd backup "<CD game folder>" "<path/to/Psychonauts-v104-comprehensive.exe>"
-python -m brain_tumbler_multiplayer.pc_cd restore "<CD game folder>" "<backup folder>"
+PYTHONPATH=launcher python3 -m brain_tumbler_multiplayer.pc_cd check "<CD game folder>"
+PYTHONPATH=launcher python3 -m brain_tumbler_multiplayer.pc_cd backup "<CD game folder>" "<path/to/Psychonauts-v104-comprehensive.exe>"
+PYTHONPATH=launcher python3 -m brain_tumbler_multiplayer.pc_cd restore "<CD game folder>" "<backup folder>"
 ```
+
+On Windows PowerShell, set `$env:PYTHONPATH = "launcher"` first and run `python -m brain_tumbler_multiplayer.pc_cd ...`.
 
 If you want the original CD-only Majesco opening logo (`MajescoLogo.bik`) on another owned install:
 
 ```sh
-python -m brain_tumbler_multiplayer.pc_cd install-logo "<CD game folder>" "<target game folder>"
-python -m brain_tumbler_multiplayer.pc_cd remove-logo "<target game folder>"
+PYTHONPATH=launcher python3 -m brain_tumbler_multiplayer.pc_cd install-logo "<CD game folder>" "<target game folder>"
+PYTHONPATH=launcher python3 -m brain_tumbler_multiplayer.pc_cd remove-logo "<target game folder>"
 ```
 
 See [2005 PC CD vs. Modern GOG Comparison](pc-cd-comparison.md) for verified hashes, the 5-disc layout, video differences, and Meat Circus comparisons.

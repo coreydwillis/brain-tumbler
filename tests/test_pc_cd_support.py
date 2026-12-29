@@ -73,10 +73,12 @@ class TestPcCdSupport(unittest.TestCase):
             root = Path(tmp)
             game_dir = root / "game"
             game_dir.mkdir()
+            for rel in pc_cd.PATCH_104_FILES:
+                f = game_dir / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(f"orig:{rel}".encode("utf-8"))
             exe = game_dir / "Psychonauts.exe"
             readme = game_dir / "ReadMe.txt"
-            exe.write_bytes(b"orig-exe")
-            readme.write_bytes(b"orig-readme")
             patch_exe = root / "Psychonauts-v104-comprehensive.exe"
             patch_exe.write_bytes(b"patch-installer")
             backup_dir = root / "backup"
@@ -100,9 +102,31 @@ class TestPcCdSupport(unittest.TestCase):
             exe.write_bytes(b"patched-exe")
             readme.write_bytes(b"patched-readme")
             restored = pc_cd.restore_unpatched_backup(game_dir, backup_dir)
-            self.assertEqual(set(restored), {"Psychonauts.exe", "ReadMe.txt"})
-            self.assertEqual(exe.read_bytes(), b"orig-exe")
-            self.assertEqual(readme.read_bytes(), b"orig-readme")
+            self.assertEqual(len(restored), 38)
+            self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
+            self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
+
+    def test_backup_rejects_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game_dir = root / "game"
+            game_dir.mkdir()
+            exe = game_dir / "Psychonauts.exe"
+            exe.write_bytes(b"orig-exe")
+            patch_exe = root / "Psychonauts-v104-comprehensive.exe"
+            patch_exe.write_bytes(b"patch-installer")
+            backup_dir = root / "backup"
+
+            def fake_sha(path: Path) -> str | None:
+                if path == exe:
+                    return core.PC_CD_UNPATCHED_EXE_SHA256
+                if path == patch_exe:
+                    return core.OFFICIAL_PATCH_104_SHA256
+                return None
+
+            with patch.object(core, "_sha256_file", side_effect=fake_sha):
+                with self.assertRaises(FileNotFoundError):
+                    pc_cd.backup_for_patch_104(game_dir, patch_exe, backup_dir)
 
     def test_restore_rejects_corrupt_or_escaping_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,9 +168,23 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertTrue(pc_cd.remove_majesco_logo(target_dir))
             self.assertFalse(pc_cd.remove_majesco_logo(target_dir))
 
-            logo.write_bytes(b"NOTBIK")
+            logo.write_bytes(b"BIKj" + b"\x00" * 40)
             with self.assertRaises(ValueError):
                 pc_cd.install_majesco_logo(cd_dir, target_dir)
+
+            # Reject symlinked destination directory on both install and remove.
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "MajescoLogo.bik").write_bytes(b"BIKi" + b"\x00" * 40)
+            sym_target = root / "sym_gog"
+            sym_parent = sym_target / "WorkResource" / "cutscenes"
+            sym_parent.mkdir(parents=True, exist_ok=True)
+            (sym_parent / "prerendered").symlink_to(outside)
+            logo.write_bytes(b"BIKi" + b"\x00" * 40)
+            with self.assertRaises(ValueError):
+                pc_cd.install_majesco_logo(cd_dir, sym_target)
+            with self.assertRaises(ValueError):
+                pc_cd.remove_majesco_logo(sym_target)
 
     def test_cli_check_and_logo_commands(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
