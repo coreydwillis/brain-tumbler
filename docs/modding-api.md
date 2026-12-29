@@ -2,6 +2,10 @@
 
 Brain Tumbler embeds a **sandboxed Lua 5.4.7** runtime inside `brain_tumbler_core` (compiled with hidden symbol visibility so it never conflicts with *Psychonauts*' legacy Lua 4.0 engine). Community mods follow the `sm64coopdx` pattern and work identically across **Linux, macOS, and Windows**.
 
+## Mod packs
+
+See [Mod pack authoring](mod-packs.md) for the offline validator and exporter.
+
 ## Installing Community Mods
 
 Drop any `<mod-name>/main.lua` folder or standalone `<mod-name>.lua` file into your platform's mods directory (or override the path via `BRAIN_TUMBLER_MODS_DIR`):
