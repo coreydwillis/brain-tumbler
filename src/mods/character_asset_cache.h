@@ -2015,6 +2015,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/razdad/evildad_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/razdad/psycoop_walk.jan"},
             {"anims/orderly/ord_pose.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/fordtk.jan", "anims/orderly/psycoop_jump.jan"},
             // Emotes from the campers, for characters whose arms, legs and spine have the same joint names
+            {"anims/campkids/breathe.jan", "anims/dartnew/dartidle01.jan", "anims/dartnew/idle_bowandwave.jan", "anims/campkids/psycoop_wave.jan"},
             {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/dogen/psycoop_dance.jan"},
             {"anims/dogen/idle1.jan", "anims/dartnew/dartidle01.jan", "anims/dartnew/idle_bowandwave.jan", "anims/dogen/psycoop_wave.jan"},
             {"anims/dogen/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/dogen/psycoop_follow.jan"},

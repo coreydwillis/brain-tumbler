@@ -29,7 +29,7 @@ struct EmoteSoundRow {
 
 inline constexpr EmoteAnimRow kEmoteAnimRows[] = {
     {"anims/dartnew/", {"anims/dartnew/idle_bowandwave.jan", "anims/dartnew/victory.jan", "anims/dartnew/dance01.jan", "anims/dartnew/rail_taunt_spineja_1.jan", "anims/dartnew/rail_taunt_spineja_1.jan", "anims/dartnew/cower.jan", "anims/dartnew/gesture02.jan", "anims/dartnew/victorydance.jan"}},
-    {"anims/campkids/", {"anims/campkids/talk_hand_rt.jan", "anims/campkids/jumpjoy01.jan", "anims/campkids/dance01.jan", "anims/campkids/angry_phoebe.jan", "anims/campkids/laugh01.jan", "anims/campkids/cower01.jan", "anims/campkids/elka_comehere.jan", "anims/campkids/psycoop_yes.jan"}},
+    {"anims/campkids/", {"anims/campkids/psycoop_wave.jan", "anims/campkids/jumpjoy01.jan", "anims/campkids/dance01.jan", "anims/campkids/angry_phoebe.jan", "anims/campkids/laugh01.jan", "anims/campkids/cower01.jan", "anims/campkids/elka_comehere.jan", "anims/campkids/psycoop_yes.jan"}},
     {"anims/lili/", {"anims/lili/lilia_talk01.jan", "anims/lili/psycoop_jump.jan", "anims/lili/psycoop_dance.jan", "anims/lili/psycoop_taunt.jan", "anims/lili/psycoop_laugh.jan", "anims/lili/psycoop_cower.jan", "anims/lili/lilia_talk01.jan", "anims/lili/smellflower.jan"}},
     {"anims/dogen/", {"anims/dogen/psycoop_wave.jan", "anims/dogen/celebrate.jan", "anims/dogen/psycoop_dance.jan", "anims/dogen/treemad.jan", "anims/dogen/psycoop_laugh.jan", "anims/dogen/cower1.jan", "anims/dogen/psycoop_follow.jan", "anims/dogen/celebrate.jan"}},
     {"anims/sasha/", {"anims/sasha/sashagesture1.jan", "anims/sasha/sashagesture2.jan", "anims/sasha/psycoop_dance.jan", "anims/sasha/sashapose2.jan", "anims/sasha/sasha_talk.jan", "anims/sasha/gesture_concerned.jan", "anims/sasha/sashagesture2.jan", "anims/sasha/sashagesture3.jan"}},
@@ -197,6 +197,7 @@ inline constexpr std::string_view kSharedEmoteSounds[8] = {
 inline constexpr int emote_anim_ticks(std::string_view anim) {
     if (anim == "anims/dartnew/idle_bowandwave.jan") return 170;
     if (anim == "anims/dogen/psycoop_wave.jan") return 170;
+    if (anim == "anims/campkids/psycoop_wave.jan") return 170;
     if (anim == "anims/dartnew/victorydance.jan") return 178;
     return 66;
 }

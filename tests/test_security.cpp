@@ -2200,6 +2200,7 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 5).cue == "BBBI602DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 6).cue == "CAAW008DO");
         PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
+        PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
         PSY_CHECK(squirrel && CharacterRegistry::select_emote_voice(*squirrel, 3).cue == "SquirrelPissed");
