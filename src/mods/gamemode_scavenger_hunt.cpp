@@ -155,6 +155,7 @@ void GameModeManager::start_scavenger_hunt(CoopNetworkManager& net, EngineAdapte
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
         net.session().player_sync_table(i).set("huntMask", std::int64_t{0});
+        net.session().player_sync_table(i).set("huntHint", std::string());
         // Everyone starts at the campgrounds
         if (hunt_map_of(players[i].level_code) != hunt_map_of("CAMA")) net.warp_player_to_level(i, "CAMA", adapter);
     }
@@ -228,16 +229,26 @@ void GameModeManager::tick_scavenger_hunt(CoopNetworkManager& net, float dt_seco
         if (markers != 0 && elapsed != last_hint_second_) {
             const std::int64_t mask = read_player_int(net, i, "huntMask");
             float nearest = kMapReach;
+            bool remaining = false;
             for (int item = 0; item < kHuntItemsPerMap; ++item) {
                 const std::int64_t bit = std::int64_t{1} << (map * kHuntItemsPerMap + item);
-                if (!(mask & bit)) nearest = std::min(nearest, apart(net.latest_player_state(i).position, spots[static_cast<std::size_t>(item)]));
+                if (!(mask & bit)) {
+                    remaining = true;
+                    nearest = std::min(nearest, apart(net.latest_player_state(i).position, spots[static_cast<std::size_t>(item)]));
+                }
             }
-            const float before = hunt_hint_map_[i] == map ? hunt_hint_distance_[i] : -1.0f;
-            const char* trend = before < 0.0f || std::fabs(nearest - before) < 15.0f ? "" : nearest < before ? " | WARMER" : " | COLDER";
-            const char* warmth = nearest < 400.0f ? "HOT" : nearest < 1200.0f ? "WARM" : "COLD";
-            net.session().player_sync_table(i).set("huntHint", std::string(warmth) + trend);
-            hunt_hint_map_[i] = map;
-            hunt_hint_distance_[i] = nearest;
+            if (!remaining) {
+                net.session().player_sync_table(i).set("huntHint", std::string());
+                hunt_hint_map_[i] = -1;
+                hunt_hint_distance_[i] = -1.0f;
+            } else {
+                const float before = hunt_hint_map_[i] == map ? hunt_hint_distance_[i] : -1.0f;
+                const char* trend = before < 0.0f || std::fabs(nearest - before) < 15.0f ? "" : nearest < before ? " | WARMER" : " | COLDER";
+                const char* warmth = nearest < 400.0f ? "HOT" : nearest < 1200.0f ? "WARM" : "COLD";
+                net.session().player_sync_table(i).set("huntHint", std::string(warmth) + trend);
+                hunt_hint_map_[i] = map;
+                hunt_hint_distance_[i] = nearest;
+            }
         }
         for (int item = 0; item < kHuntItemsPerMap; ++item) {
             const std::int64_t bit = std::int64_t{1} << (map * kHuntItemsPerMap + item);
