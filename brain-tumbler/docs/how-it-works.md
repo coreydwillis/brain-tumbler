@@ -300,6 +300,12 @@ If the game runs slowly, lower object detail and draw distance first.
 - **Camera pitch:** turning **Auto-Level Camera Pitch** off is applied by the native graphics library on Linux, macOS, and Windows. Because that's the default, the library is active by default when needed and does nothing extra unless an option is enabled.
 - **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
 
+### Accessibility
+
+The launcher's **Accessibility** page brings together camera inversion, mouse sensitivity, brightness, motion blur and invincibility. These controls share the settings on the Controls, Display, Graphics and Gameplay pages. Changing either copy updates the other immediately.
+
+Invincibility uses **Damage Taken: None**. Multiplayer gameplay rules are controlled by the host. Motion blur and damage changes require the graphics library where indicated.
+
 ### Show Framerate
 
 **Show Framerate** on the **Display** tab shows how many frames per second the game draws, in the top left corner above Raz's health. It's the average of the last half second. Loading doesn't count.
