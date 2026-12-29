@@ -42,7 +42,7 @@ $audioFixture = Join-Path $OutputDirectory ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $audioFixture | Out-Null
 [IO.File]::WriteAllText((Join-Path $audioFixture "Psychonauts.exe"), "")
 $audioFile = Join-Path $audioFixture "AudioSettings.ini"
-$original = "[AudioSettings]\r\nMusicVolume=0.5\r\nShowSubtitles=true\r\n[Other]\r\nValue=9\r\n"
+$original = "[AudioSettings]`r`nMusicVolume=0.5`r`nShowSubtitles=true`r`n[Other]`r`nValue=9`r`n"
 [IO.File]::WriteAllText($audioFile, $original)
 $core = $assembly.GetType("BrainTumbler.LauncherCore")
 $flagsAudio = [Reflection.BindingFlags]"Public,Static"
