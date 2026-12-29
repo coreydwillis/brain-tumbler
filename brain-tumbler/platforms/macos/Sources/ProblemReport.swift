@@ -1,4 +1,6 @@
+#if canImport(CommonCrypto)
 import CommonCrypto
+#endif
 import Foundation
 
 /// A problem report without private details, for the player to attach to an issue. Nothing is sent.
@@ -155,12 +157,16 @@ struct ProblemReport {
     private static let pcCd104ExeSha256 = "8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5"
 
     private static func sha256File(_ url: URL) -> String? {
+        #if canImport(CommonCrypto)
         guard let data = try? Data(contentsOf: url) else { return nil }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         data.withUnsafeBytes { bytes in
             _ = CC_SHA256(bytes.baseAddress, CC_LONG(data.count), &digest)
         }
         return digest.map { String(format: "%02x", $0) }.joined()
+        #else
+        return nil
+        #endif
     }
 
     static func store(_ gameDir: String) -> String {
