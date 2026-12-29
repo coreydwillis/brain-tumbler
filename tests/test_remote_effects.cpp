@@ -167,7 +167,7 @@ void run(const std::string& script) {
     for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
-                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping"})
+                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -494,6 +494,20 @@ void test_places_and_other_looks() {
 
 } // namespace
 
+void test_puppet_role_transitions() {
+    run(R"(
+        local puppet = {}
+        __psycoop_puppets, __psycoop_puppet_seeker = {[1] = puppet}, {}
+        __psycoop_set_puppet_seeker(1, 2)
+        assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[BOMB] ")
+        __psycoop_set_puppet_seeker(1, 1)
+        assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[!] ")
+        __psycoop_set_puppet_seeker(1, 0)
+        assert(not puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "")
+    )");
+}
+
+
 int main() {
     test_each_move();
     test_moves_in_a_row();
@@ -505,5 +519,6 @@ int main() {
     test_confusion();
     test_places_and_other_looks();
     test_objective_beacon_colors();
+    test_puppet_role_transitions();
     std::cout << "test_remote_effects: ok\n";
 }

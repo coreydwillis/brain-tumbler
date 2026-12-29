@@ -2242,7 +2242,7 @@ inline void tick_round_ghosts(CoopNetworkManager& net, EngineAdapter& adapter, G
     }
 }
 
-// Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
+// Applies Hide & Seek seeker freeze (PausePlayerControls), role auras and bomb nameplates,
 // 3D Thought Bubble objective beacons for King of the Mind & Mental Race, Censor look,
 // and triggers native Psychonauts CommonFX.icb sound effects on BOTH Host and Clients.
 inline void tick_gamemode_effects(CoopNetworkManager& net,
@@ -2949,13 +2949,16 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
         const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) &&
+                                (mode != GameMode::HotPotato || rs == RoundState::Active) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i)) ||
                                (mode == GameMode::CaptureBrain && rs == RoundState::Active &&
                                 (read_sync_int(gst, "brain1Carrier", -1) == static_cast<std::int64_t>(i) ||
                                  read_sync_int(gst, "brain2Carrier", -1) == static_cast<std::int64_t>(i)));
-        adapter.set_remote_puppet_seeker(i, show_aura);
+        const bool bomb = show_aura && mode == GameMode::HotPotato && rs == RoundState::Active;
+        adapter.set_remote_puppet_role(i, bomb ? RemotePuppetRole::Bomb :
+                                       (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None));
     }
 
     // 3. Native Psychonauts sound effects driven by SyncTable transitions (works on Host + Clients!)
@@ -4333,12 +4336,18 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+    function __psycoop_role_prefix(role)
+        if role == 2 then return "[BOMB] " end
+        if role == 1 then return "[!] " end
+        return ""
+    end
+
     function __psycoop_set_puppet_seeker(id, isSeeker)
         local puppet = __psycoop_puppets[id]
         if not puppet then return end
         if __psycoop_puppet_seeker[id] == isSeeker then return end
         __psycoop_puppet_seeker[id] = isSeeker
-        if isSeeker == 1 then
+        if isSeeker == 1 or isSeeker == 2 then
             if EnableAuras then EnableAuras(1) end
             if SetEntityAuraColor then SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, 1.0) end
         else
@@ -4417,7 +4426,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 0)
             __psycoop_puppet_anims[id] = __psycoop_puppet_emote_override[id]
         end
-        if (__psycoop_puppet_seeker[id] or 0) ~= 1 and SetEntityAuraColor then
+        if (__psycoop_puppet_seeker[id] or 0) == 0 and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
             SetEntityAuraColor(puppet, 1.0, 0.85, 0.25, 1.0)
             __psycoop_fx_aura_ticks["p" .. id] = 66
@@ -5280,7 +5289,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
             end
         end
-        if isSeeker ~= 1 and SetEntityAuraColor then
+        if isSeeker == 0 and SetEntityAuraColor then
             if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or (hb and hb(f, 2) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.42, 0.08, 1.0)
@@ -6625,7 +6634,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             else
                 disp = pname
                 if gh == 1 then disp = disp .. " [OUT]" end
-                if sk == 1 then disp = "[!] " .. disp end
+                disp = __psycoop_role_prefix(sk) .. disp
                 if lh == 1 then disp = disp .. " [LOW HP]" end
                 if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
                 __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, dm = dm, text = disp}

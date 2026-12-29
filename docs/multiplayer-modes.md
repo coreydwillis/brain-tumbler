@@ -113,7 +113,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - Someone who joins during a round plays as a Runner. They share the Runners' win only if they were in the arena for at least half of the round.
 
 ### 10. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
-- One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
+- One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker. The holder also has a red aura and a `[BOMB]` nameplate in the world.
 - Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**.
 - When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder. Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win.
 

@@ -820,12 +820,16 @@ public:
     }
 
     void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
+        set_remote_puppet_role(global_index, is_seeker ? RemotePuppetRole::Seeker : RemotePuppetRole::None);
+    }
+
+    void set_remote_puppet_role(std::uint8_t global_index, RemotePuppetRole role) override {
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
         char cmd[96];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_set_puppet_seeker(%u, %d)",
-                      static_cast<unsigned>(global_index), is_seeker ? 1 : 0);
+                      static_cast<unsigned>(global_index), static_cast<int>(role));
         do_string(L, cmd);
     }
 
