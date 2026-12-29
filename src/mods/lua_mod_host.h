@@ -36,6 +36,8 @@ struct LuaModInfo {
     std::string name;
     std::string description;
     std::string incompatible;
+    std::string version;
+    std::string requirements;  // Author-declared requirements, shown to players.
     std::string source_path;
     bool loaded = false;
     std::string error;

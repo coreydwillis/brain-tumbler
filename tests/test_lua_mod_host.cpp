@@ -158,6 +158,9 @@ int main() {
         assert(host_mods.load_mod_string("test_mod", R"lua(
             -- name: Test Community Mod
             -- description: Verifies sync tables, hooks, and chat commands
+            -- version: 1.2.3
+            -- requires: Brain Tumbler 2
+            -- incompatible: another_mod
             gGlobalSyncTable.modMagic = 42
             gGlobalSyncTable.modTag = "whispering-rock"
             gPlayerSyncTable[0].customScore = 7
@@ -191,6 +194,9 @@ int main() {
 
         assert(host_mods.loaded_mods().size() == 1);
         assert(host_mods.loaded_mods()[0].name == "Test Community Mod");
+        assert(host_mods.loaded_mods()[0].version == "1.2.3");
+        assert(host_mods.loaded_mods()[0].requirements == "Brain Tumbler 2");
+        assert(host_mods.loaded_mods()[0].incompatible == "another_mod");
         assert(host_mods.registered_commands().size() == 1);
         assert(host_mods.registered_commands()[0].command == "roll");
 
@@ -236,6 +242,8 @@ int main() {
                 press_rel([&](OverlayKeySnapshot& k) {
                     if (c >= 'a' && c <= 'z') k.letters[static_cast<std::size_t>(c - 'a')] = true;
                     else if (c >= '0' && c <= '9') k.digits[static_cast<std::size_t>(c - '0')] = true;
+                    else if (c == '_') { k.shift = true; k.minus = true; }
+                    else if (c == '-') k.minus = true;
                     else if (c == ' ') k.space = true;
                     else if (c == '/') k.slash = true;
                 });
@@ -291,6 +299,18 @@ int main() {
             if (m.find("Test Community Mod") != std::string::npos) saw_mod_list = true;
         }
         assert(saw_mod_list);
+        std::string requirements_pages;
+        for (int page = 1; page <= 10; ++page) {
+            host_ad.hud_messages.clear();
+            press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
+            type_str("mods test_mod --page " + std::to_string(page));
+            press_rel([](OverlayKeySnapshot& k) { k.enter = true; });
+            for (const auto& m : host_ad.hud_messages) {
+                const auto end = m.find("] ");
+                if (end != std::string::npos) requirements_pages += m.substr(end + 2) + " ";
+            }
+        }
+        assert(requirements_pages.find("Requires: Brain Tumbler 2") != std::string::npos);
 
         // 3. Load all bundled repository example mods from mods/ directory cleanly
         const auto tmp_mods = std::filesystem::temp_directory_path() / "brain_tumbler_test_mods_dir";
