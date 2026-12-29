@@ -101,5 +101,6 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
         ("fix_boyd_items", fixes.fix_boyd_items),
         ("fix_fred_props", fixes.fix_fred_props),
         ("fix_cleaver_fire", fixes.fix_cleaver_fire),
+        ("fix_start_camera", fixes.fix_start_camera),
     )
     return ",".join(name for name, on in tweaks if on)

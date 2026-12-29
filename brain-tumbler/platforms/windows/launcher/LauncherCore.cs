@@ -39,6 +39,7 @@ namespace BrainTumbler
         public bool FixBoydItems = true;
         public bool FixFredProps = true;
         public bool FixCleaverFire = true;
+        public bool FixStartCamera = true;
     }
 
     // Single-player options. The defaults are the original game.
@@ -98,6 +99,7 @@ namespace BrainTumbler
             if (fixes.FixBoydItems) on.Add("fix_boyd_items");
             if (fixes.FixFredProps) on.Add("fix_fred_props");
             if (fixes.FixCleaverFire) on.Add("fix_cleaver_fire");
+            if (fixes.FixStartCamera) on.Add("fix_start_camera");
             return string.Join(",", on);
         }
 
@@ -1259,9 +1261,10 @@ namespace BrainTumbler
                             fixes.FixBoydItems = MiniJson.Bool(f, "fix_boyd_items", fixes.FixBoydItems);
                             fixes.FixFredProps = MiniJson.Bool(f, "fix_fred_props", fixes.FixFredProps);
                             fixes.FixCleaverFire = MiniJson.Bool(f, "fix_cleaver_fire", fixes.FixCleaverFire);
+                            fixes.FixStartCamera = MiniJson.Bool(f, "fix_start_camera", fixes.FixStartCamera);
                         }
 
-                        if (oldDefaults) fixes.FixRazLines = fixes.FixBoydItems = fixes.FixFredProps = fixes.FixCleaverFire = true;
+                        if (oldDefaults) fixes.FixRazLines = fixes.FixBoydItems = fixes.FixFredProps = fixes.FixCleaverFire = fixes.FixStartCamera = true;
 
                         var g = MiniJson.Dict(root, "gameplay");
                         if (g != null)
@@ -1432,6 +1435,7 @@ namespace BrainTumbler
                         { "fix_boyd_items", fixes.FixBoydItems },
                         { "fix_fred_props", fixes.FixFredProps },
                         { "fix_cleaver_fire", fixes.FixCleaverFire },
+                        { "fix_start_camera", fixes.FixStartCamera },
                     }
                 },
                 { "gameplay", new Dictionary<string, object>

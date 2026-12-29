@@ -26,6 +26,7 @@ class ModernizationFixes:
     fix_boyd_items: bool = True
     fix_fred_props: bool = True
     fix_cleaver_fire: bool = True
+    fix_start_camera: bool = True
 
     # Linux-specific
     linux_use_system_openal: bool = False
@@ -57,6 +58,7 @@ class ModernizationFixes:
             fix_boyd_items=bool(data.get("fix_boyd_items", defaults.fix_boyd_items)),
             fix_fred_props=bool(data.get("fix_fred_props", defaults.fix_fred_props)),
             fix_cleaver_fire=bool(data.get("fix_cleaver_fire", defaults.fix_cleaver_fire)),
+            fix_start_camera=bool(data.get("fix_start_camera", defaults.fix_start_camera)),
             linux_use_system_openal=bool(data.get("linux_use_system_openal", defaults.linux_use_system_openal)),
             linux_audio_driver=audio,
             windows_high_dpi_fix=bool(data.get("windows_high_dpi_fix", defaults.windows_high_dpi_fix)),
@@ -74,7 +76,7 @@ class ModernizationFixes:
         return asdict(self)
 
 
-BUG_FIXES = ("fix_raz_lines", "fix_boyd_items", "fix_fred_props", "fix_cleaver_fire")
+BUG_FIXES = ("fix_raz_lines", "fix_boyd_items", "fix_fred_props", "fix_cleaver_fire", "fix_start_camera")
 
 _IGNORED_INI_NAMES = frozenset({
     "displaysettings.ini",

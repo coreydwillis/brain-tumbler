@@ -789,12 +789,26 @@ function PsyLauncherCameraShake()
   end
 end
 
+-- The title can retain its camera after the opening walk. Reset it once when
+-- the brain's door controls become available, including after returning from a level.
+function PsyLauncherStartCamera()
+  local menu = Global and Global.levelScript
+  if not PsyLauncherFix("fix_start_camera") or not menu or not menu.DoorClosedIdleAnim or
+     menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or menu.PsyLauncherCameraReady or
+     not SetCamera or not kCAMERA_CHASE then
+    return
+  end
+  SetCamera(kCAMERA_CHASE)
+  menu.PsyLauncherCameraReady = 1
+end
+
 function PsyLauncherRun()
   if not Global or not Global.player or not Global.levelScript then
     return
   end
   PsyLauncherReadOptions()
   PsyLauncherCameraShake()
+  PsyLauncherStartCamera()
   PsyLauncherPlayer(Global.player)
   PsyLauncherBody(Global.player, Global.levelScript)
   if PsyLauncherOn("unlock_powers") then

@@ -83,7 +83,7 @@ namespace BrainTumbler
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
-        ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
+        ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire, tgStartCamera;
         InkLabel lblFixBugs;
         readonly List<Control> bugFixCards = new List<Control>();
         bool settingBugFixes;
@@ -1036,6 +1036,7 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Boyd's Missing Replies", "Boyd answers when Raz shows him the hedge trimmers or Lili's bracelet", out tgBoydItems);
             y = AddToggleRow(page, y, "Fred's Missing Comments", "Fred talks about his gnome, teddy bear, and gurney wheel", out tgFredProps);
             y = AddToggleRow(page, y, "Butcher's Leftover Flames", "The cleaver flames go out when the Butcher leaves", out tgCleaverFire);
+            y = AddToggleRow(page, y, "Start Menu Camera", "Return the camera to the brain after the opening walk", out tgStartCamera);
             bugFixCards.AddRange(page.Controls.Cast<Control>().Skip(firstFix));
             foreach (var fix in BugFixes) fix.CheckedChanged += (o, e) => RefreshBugFixes();
 
@@ -1050,7 +1051,7 @@ namespace BrainTumbler
 
         ToggleSwitch[] BugFixes
         {
-            get { return new[] { tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire }; }
+            get { return new[] { tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire, tgStartCamera }; }
         }
 
         // Matches the Fix Known Bugs switch to the fixes below it, and shows or hides those.
@@ -1211,6 +1212,7 @@ namespace BrainTumbler
             tgBoydItems.Checked = st.Fixes.FixBoydItems;
             tgFredProps.Checked = st.Fixes.FixFredProps;
             tgCleaverFire.Checked = st.Fixes.FixCleaverFire;
+            tgStartCamera.Checked = st.Fixes.FixStartCamera;
             RefreshBugFixes();
             tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
@@ -1251,6 +1253,7 @@ namespace BrainTumbler
                 FixBoydItems = tgBoydItems.Checked,
                 FixFredProps = tgFredProps.Checked,
                 FixCleaverFire = tgCleaverFire.Checked,
+                FixStartCamera = tgStartCamera.Checked,
             };
             g = new GameplayData
             {
@@ -1539,6 +1542,7 @@ namespace BrainTumbler
             tgBoydItems.Checked = false;
             tgFredProps.Checked = false;
             tgCleaverFire.Checked = false;
+            tgStartCamera.Checked = false;
         }
 
         void ResetGraphics(EnhancedGraphicsData eg)
