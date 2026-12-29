@@ -33,7 +33,7 @@ def inspect(data, match="ca_tv_"):
             continue
         count, frame, loop, start, rate, mode, forward = struct.unpack_from("<IffffiB", data, pos)
         if (not 2 <= count <= 256 or not all(math.isfinite(x) for x in (frame, loop, start, rate))
-                or not 0 < rate <= 120 or not 0 <= mode <= 7 or forward not in (0, 1)):
+                or not 0 < rate <= 120 or not 0 <= mode <= 8 or forward not in (0, 1)):
             continue
         pos += 28
         dimensions = None
