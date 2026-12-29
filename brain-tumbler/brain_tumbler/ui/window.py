@@ -59,6 +59,9 @@ from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noq
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
+    audio_settings_path,
+    load_show_subtitles,
+    save_show_subtitles,
     display_settings_path,
     find_game_dir,
     gamescope_available,
@@ -1096,6 +1099,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         accessibility = Adw.PreferencesPage()
         group = Adw.PreferencesGroup(title="Accessibility", description="These settings are shared with Display, Graphics, Controls and Gameplay.")
         accessibility.add(group)
+        self.subtitles_row = Adw.SwitchRow(title="Subtitles", subtitle="Show dialogue subtitles")
+        def change_subtitles(row, *_):
+            if self._loading:
+                return
+            path = audio_settings_path(self.cfg.get("game_dir"))
+            try:
+                save_show_subtitles(path, row.get_active())
+            except (OSError, UnicodeError) as exc:
+                self._loading = True
+                row.set_active(load_show_subtitles(path))
+                self._loading = False
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save subtitles: {exc}"))
+        self.subtitles_row.connect("notify::active", change_subtitles)
+        group.add(self.subtitles_row)
 
         def mirror_combo(title, source, labels):
             row = _make_combo_row(title, labels)
@@ -2077,6 +2094,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.framerate_row.set_active(eg.show_framerate)
 
             gdir = self.cfg.get("game_dir", "")
+            self.subtitles_row.set_active(load_show_subtitles(audio_settings_path(gdir)))
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)
