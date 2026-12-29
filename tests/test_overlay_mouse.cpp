@@ -470,6 +470,16 @@ void test_king_ring() {
         end
         assert(hidden > 5 and spawned == 32)
         pieces[3].dead = 1 __psycoop_show_ring(5000, 0, 0, 280, 1) ticks(1) assert(spawned == 33)
+        height = function(x, z) return 0 end
+        __psycoop_show_ring(0, 0, 0, 6000, 5) ticks(1)
+        local halfChord = (6000 - 8) * math.sin(math.pi / 32)
+        local centerRadius = (6000 - 8) * math.cos(math.pi / 32)
+        for i, e in ipairs(pieces) do
+            local radius = math.sqrt(e.x ^ 2 + e.z ^ 2)
+            assert(math.abs(radius - centerRadius) < 0.5 and e.sx * 50 >= halfChord and e.visible == 1)
+        end
+        __psycoop_show_ring(0, 0, 0, 280, 0) ticks(1)
+        assert(math.abs(pieces[1].sx * 50 - 24) < 0.5)
         __psycoop_hide_ring() for i, e in ipairs(pieces) do assert(e.visible == 0) end
         __psycoop_show_ring(1000, 400, 50, 280, 0) ticks(300) for i, e in ipairs(pieces) do assert(e.visible == 0) end   -- the round is gone
     )";
