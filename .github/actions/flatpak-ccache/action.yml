@@ -13,7 +13,10 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y flatpak flatpak-builder ostree xdg-desktop-portal dbus-x11 ccache
+        # Without the suggested extras, which are about 100 MB of video libraries that nothing here uses. The
+        # download took 10 minutes on a slow day.
+        sudo apt-get install -y --no-install-recommends flatpak flatpak-builder ostree xdg-desktop-portal dbus-x11 ccache \
+            elfutils desktop-file-utils librsvg2-common
         flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     # The manifest names its own compilers, so flatpak-builder --ccache alone doesn't reach them. CMake reads
     # these two variables. This copy of the manifest is only for CI.

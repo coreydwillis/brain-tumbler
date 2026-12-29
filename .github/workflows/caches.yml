@@ -12,6 +12,7 @@ on:
       - 'brain-tumbler/native/**'
       - 'brain-tumbler/packaging/**'
       - '.github/actions/**'
+      - 'scripts/build_recomp_library.sh'
       - '.github/workflows/caches.yml'
   workflow_dispatch:
 
@@ -70,7 +71,7 @@ jobs:
     name: Compile for flatpak
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/flatpak-ccache

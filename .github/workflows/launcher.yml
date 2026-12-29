@@ -322,7 +322,7 @@ jobs:
   flatpak-builder:
     if: inputs.flatpak
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Give this build its own version
