@@ -511,6 +511,17 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("cam_slot") == "2" && p.game.get("cams[2].t") == "1" && p.game.get("cams[2].fov") == "104");
     PSY_CHECK(p.game.get("cams[2].ori[3]") == "0" && framed(p.game));
     PSY_CHECK(p.game.get("cams[0].t") == "2" && p.game.get("cams[0].pos[3]") == "430"); // the brain's own is untouched
+    // On the shared brain Raz can be anywhere, so he goes on top of it to be shown, and back afterwards
+    p.game.run("__psycoop_brain_menu_turn(-1) was = {GetPosition, SetPosition} at = {-509, -39, 204} "
+               "function GetPosition(e) return at[1], at[2], at[3] end function SetPosition(e, x, y, z) at = {x, y, z} end "
+               "Global.levelScript.__psycoop_brain_shared = 1 turned = {8, 90, -5} "
+               "__psycoop_brain_menu_turn(10) __psycoop_brain_menu_turn(20)");
+    PSY_CHECK(p.game.get("at[2]") == "429.5" && p.game.get("cams[2].pos[1]") == "279.5");
+    p.game.run("__psycoop_brain_menu_turn(-1)");
+    PSY_CHECK(p.game.get("at[1]") == "-509" && p.game.get("at[3]") == "204");
+    PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
+    p.game.run("GetPosition, SetPosition = was[1], was[2] Global.levelScript.__psycoop_brain_shared = nil "
+               "__psycoop_brain_menu_turn(20)");
     // The same from every side the brain's camera can be on
     for (int deg = 0; deg < 360; deg += 10) {
         const double a = deg * 3.14159265358979 / 180.0;

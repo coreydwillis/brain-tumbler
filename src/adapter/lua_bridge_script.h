@@ -9184,6 +9184,22 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
             if __psycoop_menu_cam then return end
             local p = Global and Global.player
             if not p or (IsDead and IsDead(p) == 1) then return end
+            local ls = Global.levelScript
+            if ls and ls.__psycoop_brain_shared == 1 then
+                -- Raz can stand anywhere on the shared brain, so the show is always on top, seen level
+                if not (GetCurrentCamera and SetCurrentCamera and SetCamera and SetCameraPosition
+                   and SetCameraOrientation) then return end
+                local prev = GetCurrentCamera()
+                if not prev then return end
+                local fov = GetCameraFieldOfView and GetCameraFieldOfView()
+                __psycoop_menu_cam = {prev = prev}
+                SetCurrentCamera((prev == 2) and 3 or 2)
+                SetCamera(1, 1)
+                if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
+                SetCameraOrientation(-8, 90, 0)
+                SetCameraPosition(279.5, 574, 161)
+                return
+            end
             if not (sqrt and GetCurrentCamera and SetCurrentCamera and SetCamera and SetCameraPosition
                and SetCameraOrientation and GetPosition and GetCameraPosition) then return end
             local prev = GetCurrentCamera()
@@ -9244,10 +9260,34 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         SetEntityAlpha(Global.player, pct / 100, 0)
     end
 
+    -- Where Raz was before going on top of the shared brain to be shown
+    __psycoop_menu_stage = nil
+    function __psycoop_brain_menu_stage(on)
+        local p = Global and Global.player
+        local ls = Global and Global.levelScript
+        if not (p and ls and GetPosition and SetPosition and GetOrientation and SetOrientation) then return end
+        if on == 1 then
+            if __psycoop_menu_stage or ls.__psycoop_brain_shared ~= 1 then return end
+            local x, y, z = GetPosition(p)
+            local rx, ry, rz = GetOrientation(p)
+            if not (z and rz) then return end
+            __psycoop_menu_stage = {x, y, z, rx, ry, rz}
+            SetPosition(p, -77, 429.5, 6)
+            SetOrientation(p, 0, 90, 0)
+        elseif __psycoop_menu_stage then
+            local was = __psycoop_menu_stage
+            __psycoop_menu_stage = nil
+            SetPosition(p, was[1], was[2], was[3])
+            SetOrientation(p, was[4], was[5], was[6])
+        end
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+    end
+
     function __psycoop_brain_menu_turn(deg)
         __psycoop_brain_menu_camera(deg >= 0 and 1 or 0)
         local p = Global and Global.player
         if not p or not GetOrientation or not SetOrientation then return end
+        if deg >= 0 then __psycoop_brain_menu_stage(1) end
         local from = __psycoop_menu_turn_from
         if deg < 0 or __psycoop_local_avatar then
             if from then
@@ -9260,6 +9300,8 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
             if deg >= 0 then
                 __psycoop_menu_turn = deg
                 __psycoop_menu_turning = 1
+            else
+                __psycoop_brain_menu_stage(0)
             end
             return
         end
