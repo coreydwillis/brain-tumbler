@@ -648,18 +648,21 @@ end
 -- The step under the Join door: an unseen second object with a collision box of its own. BrainTumblerDoorBox says
 -- the multiplayer library has written its model. Without it, the door keeps its small sphere.
 function PsyBrainStep(menu)
-  if menu.PsyStep or BrainTumblerDoorBox ~= 1 or not Global.player or not SetEntityCollideGeometry then return end
-  local join = menu.Doors[6]
-  local box = SpawnScript("Global.Props.Geometry", "PsyJoinStep",
-    "self.meshName='characters/brain_tumbler_door_box.plb'", 1)
-  menu.PsyStep = 1
-  if not box then return end
-  box:setOrientation(0.28, -0.86, 28.95)
-  box:setPosition(-49.1, -46.7, -2.8)
+  if menu.PsyStepDone or BrainTumblerDoorBox ~= 1 or not Global.player or not SetEntityCollideGeometry then return end
+  local box = menu.PsyStep
+  if not box then
+    box = SpawnScript("Global.Props.Geometry", "PsyJoinStep",
+      "self.meshName='characters/brain_tumbler_door_box.plb'", 1)
+    if not box then return end
+    menu.PsyStep = box
+    box:setOrientation(0.28, -0.86, 28.95)
+    box:setPosition(-49.1, -46.7, -2.8)
+  end
   SetEntityCollideGeometry(box)
   if HasCollideGeometry(box) == 1 then
     SetPhysicsFlag(box, PHYSICS_COLLIDEE, 1)
-    SetPhysicsFlag(join, PHYSICS_COLLIDEE, 0)
+    SetPhysicsFlag(menu.Doors[6], PHYSICS_COLLIDEE, 0)
+    menu.PsyStepDone = 1
   end
 end
 
@@ -674,8 +677,8 @@ PsyGlow = {
 function PsyBrainGlow(menu)
   if not menu.DoorJamLight or not menu.DoorRimLight or not Global.player then return end
   local place = menu.PsyGlowAt
-  if menu.PsyNear and menu.PsyNear.key == "join" then
-    place = "join"
+  if menu.PsyNear then
+    place = menu.PsyNear.key == "join" and "join" or "home"
   elseif place == "join" and menu.currentDoor ~= 6 then
     local x, y, z = Global.player:getPosition()
     local stand = menu.PsyEntries[1]
