@@ -740,7 +740,7 @@ def launch_psychonauts(
             force_hook=bool(active_settings.frame_limit or load_ambient_volume() >= 0),
         )
         if (active_settings.frame_limit or load_ambient_volume() >= 0) and not gfx_env:
-            raise RuntimeError("The graphics library is missing, so the frame limit cannot be applied.")
+            raise RuntimeError("The graphics library is missing, so the requested frame limit or ambient volume cannot be applied.")
         if cut_level and not gfx_env:
             raise RuntimeError("the graphics library is missing, so the level can't start")
         if gfx_env:
