@@ -892,6 +892,7 @@ struct MacRuntimeState {
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
+    std::chrono::steady_clock::time_point last_drawn{};  // the game's last flushBuffer
     std::mutex tick_mutex;
     IMP orig_flush_buffer = nullptr;
 };
@@ -1216,6 +1217,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                       s_flush_count, pthread_main_np() ? 1 : 0, s.adapter.is_lua_ready() ? 1 : 0);
         write_log_line(buf);
     }
+    s.last_drawn = std::chrono::steady_clock::now();
     tick_from_macos_loop();
     if (pthread_main_np() && !s.power.on()) {
         if (s.orig_flush_buffer) reinterpret_cast<void (*)(id, SEL)>(s.orig_flush_buffer)(self, _cmd);
@@ -1443,11 +1445,18 @@ static void install_mouse_hook() {
     method_setImplementation(method, reinterpret_cast<IMP>(psycoop_next_event));
 }
 
+// The timers keep the game ticking only while it draws nothing
+static void tick_from_macos_timer() {
+    if (std::chrono::steady_clock::now() - rt().last_drawn >= std::chrono::milliseconds(100)) {
+        tick_from_macos_loop();
+    }
+}
+
 static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {
     if (!rt().orig_flush_buffer) {
         install_nsopengl_flush_hook();
     }
-    tick_from_macos_loop();
+    tick_from_macos_timer();
 }
 
 static bool is_psychonauts_macos_exe() {
@@ -1531,7 +1540,7 @@ static void psycoop_macos_on_load() {
                               33 * NSEC_PER_MSEC,
                               5 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(s.tick_timer, ^{
-        tick_from_macos_loop();
+        tick_from_macos_timer();
     });
     dispatch_resume(s.tick_timer);
 }
