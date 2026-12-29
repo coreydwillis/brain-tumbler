@@ -2610,6 +2610,17 @@ struct ContentView: View {
         }
         inputBindingSections
         Section("Gameplay") {
+            percentPicker("Enemy Health", "Shared with Gameplay.", "enemy_health", $gameplay.enemy_health)
+            percentPicker("Enemy Speed", "Shared with Gameplay.", "enemy_speed", $gameplay.enemy_speed)
+            percentPicker("Damage Taken", "Shared with Gameplay.", "damage_taken", $gameplay.damage_taken)
+            Toggle("Regenerate Health", isOn: $gameplay.regenerate_health)
+            Toggle("Unlimited Lives", isOn: $gameplay.unlimited_lives)
+            Button("Apply Narrative Combat") {
+                gameplay.enemy_health = 50
+                gameplay.damage_taken = 50
+            }
+            Text("Narrative Combat halves enemy health and damage taken.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle("Invincibility", isOn: Binding(
                 get: { gameplay.damage_taken == 0 },
                 set: { if $0 { gameplay.damage_taken = 0 } else if gameplay.damage_taken == 0 { gameplay.damage_taken = 100 } }

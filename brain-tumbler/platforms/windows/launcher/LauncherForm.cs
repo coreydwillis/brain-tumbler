@@ -515,6 +515,33 @@ namespace BrainTumbler
                 if (invincible.Checked && cbDamageTaken.SelectedIndex != 0) cbDamageTaken.SelectedIndex = 0;
                 else if (!invincible.Checked && cbDamageTaken.SelectedIndex == 0) cbDamageTaken.SelectedIndex = 2;
             };
+            FluentCombo health, speed, damage;
+            y = AddComboRow(page, y, "Enemy Health", "Shared with Gameplay", new[] { "0.5x", "1x", "1.5x", "2x", "3x", "5x" }, out health);
+            MirrorCombo(cbEnemyHealth, health);
+            y = AddComboRow(page, y, "Enemy Speed", "Shared with Gameplay", new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out speed);
+            MirrorCombo(cbEnemySpeed, speed);
+            y = AddComboRow(page, y, "Damage Taken", "Shared with Gameplay", new[] { "None", "0.5x", "1x", "1.5x", "2x", "3x", "4x" }, out damage);
+            MirrorCombo(cbDamageTaken, damage);
+            void MirrorCombatToggle(ToggleSwitch source, ToggleSwitch target)
+            {
+                target.Checked = source.Checked;
+                source.CheckedChanged += (o, e) => { if (target.Checked != source.Checked) target.Checked = source.Checked; };
+                target.CheckedChanged += (o, e) => { if (source.Checked != target.Checked) source.Checked = target.Checked; };
+            }
+            ToggleSwitch regen, lives;
+            y = AddToggleRow(page, y, "Regenerate Health", "Shared with Gameplay", out regen);
+            MirrorCombatToggle(tgRegenHealth, regen);
+            y = AddToggleRow(page, y, "Unlimited Lives", "Shared with Gameplay", out lives);
+            MirrorCombatToggle(tgUnlimitedLives, lives);
+            var narrative = Theme.Button("Apply", false).Fit(100);
+            Action applyNarrative = () =>
+            {
+                cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 50);
+                cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 50);
+            };
+            narrative.Click += (o, e) => applyNarrative();
+            AddRow(page, y, "Narrative Combat", "Halves enemy health and damage taken", narrative);
+            y += 64;
             verifyAccessibility = () =>
             {
                 Action<FluentCombo, FluentCombo> checkCombo = (source, target) =>
@@ -532,6 +559,35 @@ namespace BrainTumbler
                 checkCombo(cbCamHoriz, horizontal);
                 checkCombo(cbCamVert, vertical);
                 checkCombo(cbFpVert, firstPerson);
+                checkCombo(cbEnemyHealth, health);
+                checkCombo(cbEnemySpeed, speed);
+                checkCombo(cbDamageTaken, damage);
+                int originalHealth = cbEnemyHealth.SelectedIndex;
+                int originalCombatDamage = cbDamageTaken.SelectedIndex;
+                try
+                {
+                    applyNarrative();
+                    if (GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
+                        GameplayData.DamageTakenChoices[damage.SelectedIndex] != 50)
+                        throw new InvalidOperationException("Narrative Combat didn't update shared settings");
+                }
+                finally
+                {
+                    cbEnemyHealth.SelectedIndex = originalHealth;
+                    cbDamageTaken.SelectedIndex = originalCombatDamage;
+                }
+                foreach (var pair in new[] { Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives) })
+                {
+                    bool original = pair.Item1.Checked;
+                    try
+                    {
+                        pair.Item1.Checked = !original;
+                        if (pair.Item2.Checked != !original) throw new InvalidOperationException("Combat setting didn't update Accessibility");
+                        pair.Item2.Checked = original;
+                        if (pair.Item1.Checked != original) throw new InvalidOperationException("Accessibility combat setting didn't update Gameplay");
+                    }
+                    finally { pair.Item1.Checked = original; }
+                }
                 Action<FluentSlider, FluentSlider> checkSlider = (source, target) =>
                 {
                     int original = source.Value;
