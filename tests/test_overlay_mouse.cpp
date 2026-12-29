@@ -1207,6 +1207,8 @@ void test_loadout_restoration() {
         function GetMappedPower(slot) return buttons[slot] end
         function MapPowerToButton(power, slot) buttons[slot] = power end
         function IsPowerEnabled(power) return 1 end
+        clock = 0
+        function GetGameTimeSecs() return clock end
     )lua";
     PSY_CHECK(luaL_dostring(L, setup) == LUA_OK);
     PSY_CHECK(luaL_dostring(L, std::string(start, end).c_str()) == LUA_OK);
@@ -1218,9 +1220,13 @@ void test_loadout_restoration() {
         assert(buttons[2] == 0 and buttons[1] == 6 and buttons[0] == 2)
         -- Simulate the game's late restore of the previous mode's primary.
         buttons[2] = 7
-        for i = 1, 16 do __psycoop_tick_power_loadout() end
-        assert(buttons[2] == 0)
         for i = 1, 200 do __psycoop_tick_power_loadout() end
+        assert(__psycoop_pending_loadout ~= nil and buttons[2] == 7)
+        clock = 0.5
+        __psycoop_tick_power_loadout()
+        assert(buttons[2] == 0)
+        clock = 4
+        __psycoop_tick_power_loadout()
         assert(__psycoop_pending_loadout == nil)
         buttons[2] = 7
         __psycoop_tick_power_loadout()
