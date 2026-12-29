@@ -2012,6 +2012,9 @@ void test_room_before_joining() {
     cfg.relay_host = "127.0.0.1";
     cfg.relay_port = server.relay.local_port();
     const std::string here = "127.0.0.1:" + std::to_string(cfg.relay_port);
+    // Keep the bound relay socket, but hold its handshake while checking JOINING.
+    // A fast reply can advance the menu before the assertion's next frame.
+    server.stop();
     OnlineRoom answer;
     std::string asked;
     int times = 0;
