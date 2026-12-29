@@ -403,9 +403,59 @@ function PsyLauncherFireDamage(fire)
   end)
 end
 
+-- The newer level caps the water in stateMoving and again when dropping Raz
+-- at the beach. Keep the game's movement, sound and distortion handling.
+function PsyLauncherWater(water)
+  if not water.stateMoving or not water.listenerWaterCurseDropAtBeach then return end
+  if water.PsyLauncherWaterHooked then return end
+  local moving = water.stateMoving
+  local drop = water.listenerWaterCurseDropAtBeach
+  PsyLauncherSwap(water, "stateMoving", function(self)
+    %moving(self)
+    local x, y, z = self:getPosition()
+    local nextY = y + (self.increment or 0)
+    if nextY < 35048.605 then self:setPosition(x, nextY, z) end
+  end)
+  PsyLauncherSwap(water, "listenerWaterCurseDropAtBeach", function(self)
+    local grabbedY = self.iGrabbedY
+    self.iGrabbedY = 1000000000
+    %drop(self)
+    self.iGrabbedY = grabbedY
+  end)
+  water.PsyLauncherWaterHooked = 1
+end
+
+function PsyLauncherMeatCamera()
+  local level = Global.levelScript
+  if not level then return end
+  if PsyLauncherOn("original_meat_circus") and GetCurrentLevelName and
+     strupper(GetCurrentLevelName() or "") == "MCBB" and
+     type(level.setUDRLCam) == "function" and not level.PsyLauncherOldUDRLCam then
+    local original = level.setUDRLCam
+    level.PsyLauncherOldUDRLCam = original
+    level.setUDRLCam = function(self, on)
+      -- The original version leaves the camera on the player.
+      if on == 1 and PsyLauncherOn("original_meat_circus") then
+        return %original(self, 0)
+      end
+      return %original(self, on)
+    end
+  elseif not PsyLauncherOn("original_meat_circus") and level.PsyLauncherOldUDRLCam then
+    level.setUDRLCam = level.PsyLauncherOldUDRLCam
+    level.PsyLauncherOldUDRLCam = nil
+  end
+end
+
 function PsyLauncherMeatCircus(e, kind)
   local on = PsyLauncherOn("original_meat_circus")
-  if kind == "mc.characters.kidcoach" then
+  if kind == "mc.props.risingwater" then
+    if on then
+      PsyLauncherWater(e)
+    elseif e.PsyLauncherWaterHooked then
+      PsyLauncherRestore(e)
+      e.PsyLauncherWaterHooked = nil
+    end
+  elseif kind == "mc.characters.kidcoach" then
     if on then
       PsyLauncherOlyHealth(e, 60, 20)
     else
@@ -818,6 +868,7 @@ function PsyLauncherRun()
     PsyLauncherUnlockItems(Global.levelScript)
   end
   PsyLauncherMeatCircusLevel()
+  PsyLauncherMeatCamera()
   if PsyLauncherScan == 1 and foreach_entity then
     foreach_entity(PsyLauncherEntity, 1)
   end

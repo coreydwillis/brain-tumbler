@@ -219,6 +219,25 @@ static const char MEAT[] =
     "expect(held.velocity == 2500 and held.damageModifiers == 'soft' and throw().velocity == 2500 and fast.velocity == 8000, 'knives are put back')\n"
     "expect(flames:damage(raz) == 'soft' and getn(dad.tPhase2Attacks[2]) == 0, 'fire and attacks are put back')\n";
 
+static const char WATER_BEFORE[] =
+    "function GetCurrentLevelName() return 'MCBB' end\n"
+    "water = add('mc.props.RisingWater', {y = 100, increment = 5, iGrabbedY = 100})\n"
+    "water.getPosition = function(self) return 1, self.y, 2 end\n"
+    "water.setPosition = function(self, x, y, z) self.y = y end\n"
+    "water.stateMoving = function(self) if self.y + self.increment >= 35048.605 then self.y = self.y + self.increment end end\n"
+    "water.listenerWaterCurseDropAtBeach = function(self) self.y = min(500, self.iGrabbedY) end\n"
+    "Global.levelScript.setUDRLCam = function(self, on) cameraMode = on end\n";
+
+static const char WATER_CHECK[] =
+    "water:stateMoving() expect(water.y == 105, 'water rises below the new cap')\n"
+    "water.y = 35050 water:stateMoving() expect(water.y == 35055, 'water continues above the new cap')\n"
+    "water:listenerWaterCurseDropAtBeach() expect(water.y == 500 and water.iGrabbedY == 100, 'beach drop does not cap water')\n"
+    "Global.levelScript:setUDRLCam(1) expect(cameraMode == 0, 'burning climb stays on the player')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun()\n"
+    "water.y = 100 water:stateMoving() expect(water.y == 100, 'normal water is restored')\n"
+    "water:listenerWaterCurseDropAtBeach() expect(water.y == 100, 'normal beach cap is restored')\n"
+    "Global.levelScript:setUDRLCam(1) expect(cameraMode == 1, 'normal camera is restored')\n";
+
 static const char MULTIPLAYER_CHECK[] =
     "expect(raz.stats.dartLives == 2 and getn(log) == 0 and not scans, 'multiplayer is left alone')\n";
 
@@ -556,6 +575,7 @@ int main(void) {
     scenario("changes during a level", "peaceful_predators,protect_animals", NULL, CHANGE);
     scenario("body and enemies put back", "enemy_speed_150,gravity_50,player_speed_200,player_size_55", ENEMIES_BEFORE, PUT_BACK);
     scenario("original Meat Circus", "original_meat_circus", MEAT_BEFORE, MEAT);
+    scenario("original Meat Circus water and camera", "original_meat_circus", WATER_BEFORE, WATER_CHECK);
     scenario("original Meat Circus elsewhere", "original_meat_circus", "function GetCurrentLevelName() return 'CAMA' end",
              "expect(not scans, 'other levels are not looked at')\n");
     scenario("unlocks", "unlock_powers,unlock_items", UNLOCK_BEFORE, UNLOCK);
