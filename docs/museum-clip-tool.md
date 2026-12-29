@@ -52,6 +52,16 @@ format, UV mapping, screen assignment, looping and playback still need an
 in-game check. See
 [the TV investigation](lodge-tv-investigation.md).
 
+Use `--target-texture` to reuse a prepared clip for a different existing
+channel. The inspector prints the exact texture names. Only the record name
+changes during retargeting, so the frames do not need to be generated again.
+
+~~~text
+python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
+  --record "/local/clip/animation.texture-record" --output "/local/test/CALI.ppf" \
+  --target-texture "textures/leveltextures/ca_campgrounds/ca_tv_cowboy_00.dds"
+~~~
+
 For a day and night lodge prototype, use the same record in both packs.
 The texture name must exist in each source pack. The tool creates a new
 directory containing `CALI.ppf` and `CALI_NIGHT.ppf`.

@@ -60,6 +60,18 @@ def validate_record(data):
     return name
 
 
+def retarget_record(data, target):
+    """Change only the texture name of a validated animation record."""
+    validate_record(data)
+    if target is None:
+        return data
+    name = texture_name(target)
+    old_size = struct.unpack_from("<H", data, 40)[0]
+    result = data[:40] + struct.pack("<H", len(name)) + name + data[42 + old_size:]
+    validate_record(result)
+    return result
+
+
 def texture_location(stream, size, name):
     """Find a unique existing texture, preserving the rest of the pack verbatim."""
     if read_exact(stream, 4) != b"PPAK":
@@ -104,12 +116,12 @@ def texture_location(stream, size, name):
     return found
 
 
-def copy_pack(source, record, output):
+def copy_pack(source, record, output, target_texture=None):
     """Write a new local pack, replacing an existing texture by its exact name."""
     output = local_output(output)
     with Path(record).open("rb") as stream:
         data = stream.read(MAX_RECORD + 1)
-    return copy_pack_data(source, data, output)
+    return copy_pack_data(source, retarget_record(data, target_texture), output)
 
 
 def local_output(output):
@@ -149,13 +161,14 @@ def copy_pack_data(source, data, output):
     return name
 
 
-def copy_lodge_packs(day, night, record, output):
+def copy_lodge_packs(day, night, record, output, target_texture=None):
     """Prepare matching day and night packs for a disposable game copy."""
     day, night, output = Path(day), Path(night), local_output(output)
     if day.samefile(night):
         raise ValueError("day and night packs must be different files")
     with Path(record).open("rb") as stream:
         data = stream.read(MAX_RECORD + 1)
+    data = retarget_record(data, target_texture)
     name = validate_record(data)
     output.mkdir()
     created = []
@@ -179,6 +192,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack", required=True, type=Path, help="Local PC .ppf source")
     parser.add_argument("--record", required=True, type=Path, help="Prepared animation.texture-record")
+    parser.add_argument("--target-texture", help="Replace this existing texture name in the pack")
     outputs = parser.add_mutually_exclusive_group(required=True)
     outputs.add_argument("--output", type=Path, help="New .ppf copy outside the repository")
     outputs.add_argument("--lodge-output", type=Path, help="New directory for day and night pack copies")
@@ -188,9 +202,9 @@ def main():
         parser.error("--lodge-output and --night-pack must be used together")
     try:
         if args.lodge_output:
-            name = copy_lodge_packs(args.pack, args.night_pack, args.record, args.lodge_output)
+            name = copy_lodge_packs(args.pack, args.night_pack, args.record, args.lodge_output, args.target_texture)
         else:
-            name = copy_pack(args.pack, args.record, args.output)
+            name = copy_pack(args.pack, args.record, args.output, args.target_texture)
         print("Replaced:", name)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"error: {exc}\n")

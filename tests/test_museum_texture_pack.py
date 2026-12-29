@@ -78,6 +78,25 @@ class MuseumTexturePackTests(unittest.TestCase):
             self.assertEqual(day.read_bytes(), level_pack([old]))
             self.assertEqual(night.read_bytes(), level_pack([old], languages=False))
 
+    def test_retarget_reuses_frames_for_an_existing_channel(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = "textures/leveltextures/ca_campgrounds/ca_tv_cowboy_00.dds"
+            original = self.record(root, target)
+            clip_record = self.record(root, color=10)
+            expected = self.record(root, target, color=10)
+            retargeted = pack.retarget_record(clip_record, target.upper())
+            self.assertEqual(retargeted, expected)
+            self.assertEqual(pack.retarget_record(clip_record, None), clip_record)
+            source, record, output = (root / n for n in ("source.ppf", "record", "out.ppf"))
+            source.write_bytes(level_pack([original]))
+            record.write_bytes(clip_record)
+            pack.copy_pack(source, record, output, target)
+            self.assertEqual(output.read_bytes(), level_pack([expected]))
+            self.assertEqual(source.read_bytes(), level_pack([original]))
+            with self.assertRaises(ValueError):
+                pack.retarget_record(clip_record, "textures/../bad.dds")
+
     def test_lodge_failure_removes_only_new_copies(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
