@@ -76,6 +76,8 @@ The `[DisplaySettings]` section is rewritten in full on every save. Profile and 
 | Advanced Shading | `AdvancedShading` | on |
 | Shadows | `Shadows` | on |
 
+**Frame rate limit** on the Display page offers Unlimited, 60, 120, 144 and 240 FPS. Unlimited is the default. VSync can still restrict the rate to your display refresh rate, and the game or hardware may impose other limits. Higher rates have not been verified for every animation, physics effect and cutscene.
+
 **Show Framerate**, off by default, is on the same page. The game has no such option, so [the graphics enhancer](#show-framerate) draws it.
 
 Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.

@@ -74,6 +74,7 @@ class TestSettings(IsolatedHome, unittest.TestCase):
                 screen_height=1440,
                 fullscreen=False,
                 vsync=False,
+                frame_limit=144,
                 fsaa=False,
                 fsfx=True,
                 advanced_shading=True,
@@ -86,6 +87,7 @@ class TestSettings(IsolatedHome, unittest.TestCase):
             self.assertEqual(loaded.screen_height, 1440)
             self.assertFalse(loaded.fullscreen)
             self.assertFalse(loaded.vsync)
+            self.assertEqual(loaded.frame_limit, 144)
             self.assertFalse(loaded.fsaa)
             self.assertTrue(loaded.fsfx)
             self.assertFalse(loaded.shadows)

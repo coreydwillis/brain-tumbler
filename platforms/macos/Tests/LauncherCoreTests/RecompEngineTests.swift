@@ -74,6 +74,7 @@ final class RecompEngineTests: XCTestCase {
 
     func testDisplaySettingsForRecomp() {
         let ini = "[DisplaySettings]\nFullScreen=true\r\nVSync=false\nGammaCorrection=1.250000\n"
+        XCTAssertEqual(RecompEngine.displayEnvironment("FrameLimit=144"), ["PSY_FRAME_LIMIT": "144"])
         XCTAssertEqual(RecompEngine.displayEnvironment(ini), [
             "PSY_RECOMP_FULLSCREEN": "1", "PSY_RECOMP_VSYNC": "0",
         ])

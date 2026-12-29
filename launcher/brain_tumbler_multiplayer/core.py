@@ -14,6 +14,7 @@ from .launcher_sync import (
     apply_inherited_linux_openal_fix,
     apply_inherited_profile_fixes,
     build_inherited_linux_env,
+    find_inherited_linux_graphics_so,
     load_brain_tumbler_settings,
     parse_safe_extra_args,
 )
@@ -1068,6 +1069,13 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         and _gamescope_available()
     )
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
+    display = Path(os.environ.get("PSYCHONAUTS_INI_PATH")
+                   or Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini")
+    frame_env = recomp.display_environment(display).get("PSY_FRAME_LIMIT", "0")
+    inherited_env["PSY_FRAME_LIMIT"] = frame_env
+    frame_graphics = find_inherited_linux_graphics_so() if frame_env != "0" else None
+    if frame_env != "0" and not frame_graphics:
+        raise RuntimeError("The graphics library is missing, so the frame limit cannot be applied.")
     if headless:
         # No speakers on a server: OpenAL Soft and SDL both have silent drivers
         inherited_env["ALSOFT_DRIVERS"] = "null"
@@ -1129,7 +1137,9 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         launch_settings.extend(["BRAIN_TUMBLER_MULTIPLAYER=asleep", "PSY_TWEAKS=" + os.environ["BT_SHARED_BRAIN"]])
     if staged_so:
         preload_parts = [str(staged_so)]
-        if pl_settings.found and pl_settings.graphics_env and pl_settings.graphics_lib_path:
+        if frame_graphics:
+            preload_parts.append(str(frame_graphics))
+        elif pl_settings.found and pl_settings.graphics_env and pl_settings.graphics_lib_path:
             preload_parts.append(str(pl_settings.graphics_lib_path))
         existing = os.environ.get("LD_PRELOAD", "")
         if existing:

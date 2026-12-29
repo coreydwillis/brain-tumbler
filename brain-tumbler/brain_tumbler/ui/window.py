@@ -454,6 +454,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.vsync_row.connect("notify::active", lambda *_: self._save_from_ui())
         display_group.add(self.vsync_row)
 
+        self.frame_limit_row = _make_combo_row("Frame rate limit", ["Unlimited", "60 FPS", "120 FPS", "144 FPS", "240 FPS"], subtitle="VSync can also limit the frame rate.")
+        self.frame_limit_row.connect("notify::selected", lambda *_: self._save_from_ui())
+        display_group.add(self.frame_limit_row)
+
         self.framerate_row = Adw.SwitchRow(
             title="Show Framerate",
             subtitle="Frames per second, in the top left corner of the game.",
@@ -1903,6 +1907,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
             self.fullscreen_row.set_active(s.fullscreen)
             self.vsync_row.set_active(s.vsync)
+            self.frame_limit_row.set_selected((0, 60, 120, 144, 240).index(s.frame_limit) if s.frame_limit in (0, 60, 120, 144, 240) else 0)
             self.gamma_scale.set_value(s.gamma_correction)
             self.gamma_label.set_label(f"{s.gamma_correction:.2f}")
             self.shadows_row.set_active(s.shadows)
@@ -2292,6 +2297,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             screen_height=int(self.height_row.get_value()),
             fullscreen=self.fullscreen_row.get_active(),
             vsync=self.vsync_row.get_active(),
+            frame_limit=(0, 60, 120, 144, 240)[min(4, self.frame_limit_row.get_selected())],
             fsaa=self.fsaa_row.get_active(),
             fsfx=self.fsfx_row.get_active(),
             advanced_shading=self.shading_row.get_active(),

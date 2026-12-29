@@ -31,6 +31,7 @@
 #include <pthread.h>
 #include <stdbool.h>
 #include <time.h>
+#include "../shared/psyframe_limit.h"
 #include "../shared/psysymbols.h"
 #include "../shared/psytweaks.h"
 #include "../shared/psysaves.h"
@@ -1007,6 +1008,7 @@ static fn_flushBuffer orig_flushBuffer = NULL;
 /* The SDL 2 inside the game shows every frame with -[NSOpenGLContext flushBuffer] */
 static void hook_flushBuffer(id self, SEL cmd) {
     if (!g_multiplayer_has_fps || psytweaks_multiplayer_asleep()) psyfps_gl_frame(find_gl);
+    psyframe_limit();
     if (orig_flushBuffer) orig_flushBuffer(self, cmd);
 }
 
@@ -1105,7 +1107,7 @@ static void psygraphics_init(void) {
     g_psy_level_changed = level_changed;
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
-    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps)) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
+    if (!sym_gGameApp && (psytweaks_enabled() || g_show_fps || psyframe_limit_value(getenv("PSY_FRAME_LIMIT")))) sym_gGameApp = (void **)psy_find_symbol("gGameApp");
     if (!sym_gGameApp) {
         g_is_psychonauts = 0;
         return;
@@ -1124,7 +1126,7 @@ static void psygraphics_init(void) {
     sym_SetFieldOfView     = (fn_ECamera_SetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14SetFieldOfViewEffff");
 
     resolve_tweaks();
-    if (g_show_fps) hook_flush_buffer();
+    if (g_show_fps || psyframe_limit_value(getenv("PSY_FRAME_LIMIT"))) hook_flush_buffer();
 
     /* Install engine hooks */
     void *p_rf = dlsym(RTLD_DEFAULT, "_ZN7GameApp11RenderFrameEv");

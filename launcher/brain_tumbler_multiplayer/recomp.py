@@ -149,6 +149,8 @@ def display_environment(ini: Path) -> dict[str, str]:
     for key, name in (("fullscreen", "PSY_RECOMP_FULLSCREEN"), ("vsync", "PSY_RECOMP_VSYNC")):
         if key in settings:
             env[name] = "1" if settings[key] in ("true", "1", "yes") else "0"
+    if "framelimit" in settings:
+        env["PSY_FRAME_LIMIT"] = settings["framelimit"] if settings["framelimit"] in ("60", "120", "144", "240") else "0"
     return env
 
 

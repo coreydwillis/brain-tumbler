@@ -109,6 +109,10 @@ class RecompLauncherTests(unittest.TestCase):
             ini.write_text("[DisplaySettings]\nFullScreen=true\nVSync=false\nGammaCorrection=1.25\n")
             self.assertEqual(recomp.display_environment(ini), {
                 "PSY_RECOMP_FULLSCREEN": "1", "PSY_RECOMP_VSYNC": "0"})
+            ini.write_text("FrameLimit=144\n")
+            self.assertEqual(recomp.display_environment(ini)["PSY_FRAME_LIMIT"], "144")
+            ini.write_text("FrameLimit=999\n")
+            self.assertEqual(recomp.display_environment(ini)["PSY_FRAME_LIMIT"], "0")
 
     def test_launch_loads_multiplayer_and_leaves_the_game_folder_alone(self):
         with tempfile.TemporaryDirectory() as tmp:

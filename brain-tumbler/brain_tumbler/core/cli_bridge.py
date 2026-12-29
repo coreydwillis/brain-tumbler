@@ -128,11 +128,13 @@ def _cmd_save(args: argparse.Namespace) -> Any:
     cfg["fixes"] = merged_fixes.to_dict()
     save_launcher_config(cfg)
 
+    previous_display = load_display_settings(display_settings_path(cfg.get("game_dir") or None))
     s = DisplaySettings(
         screen_width=int(payload.get("screen_width", 1920)),
         screen_height=int(payload.get("screen_height", 1080)),
         fullscreen=bool(payload.get("fullscreen", True)),
         vsync=bool(payload.get("vsync", False)),
+        frame_limit=payload.get("frame_limit", previous_display.frame_limit) if payload.get("frame_limit", previous_display.frame_limit) in (0, 60, 120, 144, 240) else 0,
         fsaa=bool(payload.get("fsaa", True)),
         fsfx=bool(payload.get("fsfx", True)),
         advanced_shading=bool(payload.get("advanced_shading", True)),

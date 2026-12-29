@@ -111,6 +111,7 @@ public enum RecompEngine {
             switch line[..<eq].trimmingCharacters(in: .whitespaces).lowercased() {
             case "fullscreen": env["PSY_RECOMP_FULLSCREEN"] = on
             case "vsync": env["PSY_RECOMP_VSYNC"] = on
+            case "framelimit": env["PSY_FRAME_LIMIT"] = ["60", "120", "144", "240"].contains(value) ? value : "0"
             default: break
             }
         }

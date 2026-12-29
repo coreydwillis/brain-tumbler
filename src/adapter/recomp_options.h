@@ -15,6 +15,7 @@ void load(const RecompHost* host);
 
 // Once per frame(1)
 void frame();
+void pace();
 
 // For RecompHost::choose
 std::uint32_t choices();

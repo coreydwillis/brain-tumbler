@@ -18,6 +18,7 @@ namespace BrainTumbler
         public int ScreenHeight = 1080;
         public bool Fullscreen = true;
         public bool VSync = false;
+        public int FrameLimit = 0;
         public bool Fsaa = true;
         public bool Fsfx = true;
         public bool AdvancedShading = true;
@@ -456,6 +457,7 @@ namespace BrainTumbler
                         case "screenwidth": if (int.TryParse(v, out n)) s.ScreenWidth = ClampInt(n, 640, 7680); break;
                         case "screenheight": if (int.TryParse(v, out n)) s.ScreenHeight = ClampInt(n, 480, 4320); break;
                         case "fullscreen": s.Fullscreen = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "framelimit": int limit; if (int.TryParse(v, out limit) && Array.IndexOf(new[] { 60, 120, 144, 240 }, limit) >= 0) s.FrameLimit = limit; break;
                         case "vsync": s.VSync = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
                         case "fsaa": s.Fsaa = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
                         case "fsfx": s.Fsfx = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
@@ -482,6 +484,7 @@ namespace BrainTumbler
             sb.AppendLine("ScreenHeight=" + s.ScreenHeight);
             sb.AppendLine("FullScreen=" + (s.Fullscreen ? "true" : "false"));
             sb.AppendLine("VSync=" + (s.VSync ? "true" : "false"));
+            sb.AppendLine("FrameLimit=" + s.FrameLimit.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("FSAA=" + (s.Fsaa ? "true" : "false"));
             sb.AppendLine("FSFX=" + (s.Fsfx ? "true" : "false"));
             sb.AppendLine("AdvancedShading=" + (s.AdvancedShading ? "true" : "false"));
@@ -731,13 +734,13 @@ namespace BrainTumbler
             return -1;
         }
 
-        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh, bool noAutoLevelCamera = false, string tweaks = "")
+        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh, bool noAutoLevelCamera = false, string tweaks = "", bool forceHook = false, int frameLimit = 0)
         {
             if (!IsValidGameDir(gameDir)) return false;
             var dstDll = Path.Combine(gameDir, "d3d9.dll");
             var dstIni = Path.Combine(gameDir, "psygraphics.ini");
 
-            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "")
+            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "" && !forceHook)
             {
                 if (File.Exists(dstDll) && IsOurProxyDll(dstDll))
                 {
@@ -763,6 +766,7 @@ namespace BrainTumbler
                 sb.AppendLine("[EnhancedGraphics]");
                 foreach (var kv in enh.BuildEnvVars())
                     sb.AppendLine(kv.Key + "=" + kv.Value);
+                sb.AppendLine("PSY_FRAME_LIMIT=" + frameLimit.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("PSY_CAM_NO_AUTO_LEVEL=" + (noAutoLevelCamera ? "1" : "0"));
                 if (tweaks != "")
                     sb.AppendLine("PSY_TWEAKS=" + tweaks);
@@ -1462,7 +1466,7 @@ namespace BrainTumbler
 
             WriteReplacing(ConfigPath, MiniJson.Write(configObj));
             SaveDisplaySettings(settings, gameDir);
-            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, gameplay.TweakList(fixes));
+            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, gameplay.TweakList(fixes), settings.FrameLimit != 0, settings.FrameLimit);
             SyncXInputProxy(gameDir, controls);
             ApplyControllerPromptPack(gameDir, controls.ControllerPrompts);
             ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out profilesFound);
@@ -1532,6 +1536,9 @@ namespace BrainTumbler
                     throw new InvalidOperationException("This level needs " + ProductInfo.Name + "'s graphics library, and it couldn't be put in the game folder. Another mod's d3d9.dll may be there.");
             }
 
+            if (settings.FrameLimit != 0 && !SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, tweaks, true, settings.FrameLimit))
+                throw new InvalidOperationException("The graphics library could not be installed, so the frame limit cannot be applied.");
+
             var exe = Path.Combine(gameDir, "Psychonauts.exe");
             var psi = new ProcessStartInfo
             {
@@ -1547,6 +1554,7 @@ namespace BrainTumbler
             if (fixes.WindowsHighDpiFix) compat.Add("HIGHDPIAWARE");
             if (fixes.WindowsCompatMode) compat.Add("WINXPSP3");
             psi.EnvironmentVariables["__COMPAT_LAYER"] = string.Join(" ", compat);
+            psi.EnvironmentVariables["PSY_FRAME_LIMIT"] = settings.FrameLimit.ToString(CultureInfo.InvariantCulture);
 
             if (!enh.IsDefault || !controls.AutoLevelCameraPitch || tweaks != "")
             {

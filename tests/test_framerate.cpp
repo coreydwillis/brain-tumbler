@@ -2,6 +2,7 @@
 // drawing it with OpenGL leaves the game's own settings as they were.
 
 #include "ui/framerate.h"
+#include "../brain-tumbler/native/shared/psyframe_limit.h"
 #include "ui/ui_scale.h"
 
 #if !defined(_WIN32)
@@ -27,6 +28,17 @@
 using namespace psycoop;
 
 namespace {
+
+void test_frame_limit() {
+    PSY_CHECK(psyframe_limit_value(nullptr) == 0);
+    for (const char* value : {"", "0", "59", "999", "144x", "-60"}) PSY_CHECK(psyframe_limit_value(value) == 0);
+    for (const auto& rate : {std::pair{"60", 60}, std::pair{"120", 120}, std::pair{"144", 144}, std::pair{"240", 240}}) {
+        PSY_CHECK(psyframe_limit_value(rate.first) == rate.second);
+        const double start = psyframe_now();
+        for (int i = 0; i < 5; ++i) psyframe_limit_at(rate.second);
+        PSY_CHECK(psyframe_now() - start >= 4.0 / rate.second - 0.001);
+    }
+}
 
 void test_counter() {
     for (const int rate : {24, 30, 60, 144, 240}) {
@@ -206,6 +218,7 @@ void test_opengl_is_put_back() {
 } // namespace
 
 int main() {
+    test_frame_limit();
     test_counter();
     test_counter_ignores_pauses();
     test_setting();

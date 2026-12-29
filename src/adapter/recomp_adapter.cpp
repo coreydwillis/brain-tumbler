@@ -480,6 +480,7 @@ void on_frame(int can_call_game) {
         s.last_frame = s.last_net_tick = now;
         return;
     }
+    recomp_options::pace(); // Never wait while holding the multiplayer lock.
     const std::lock_guard<std::mutex> lock(s.mutex);
     in_frame = true;
     if (!s.started) {
@@ -544,7 +545,10 @@ void on_gamepad(std::uint32_t index, int connected, std::uint32_t* packet, Recom
 
 // Single player
 void on_single_player_frame(int can_call_game) {
-    if (can_call_game) recomp_options::frame();
+    if (can_call_game) {
+        recomp_options::pace();
+        recomp_options::frame();
+    }
 }
 int keeps_single_player_file(const char* name) { return recomp_options::keeps_saves() && recomp_options::is_save(name); }
 int can_save_in_single_player(int) { return !recomp_options::keeps_saves(); }
