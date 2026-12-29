@@ -143,7 +143,7 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"EV", {"MCAL013EV@mcvoice", "", "", "MCAM004EV@mcvoice", "MCAM012EV@mcvoice", "MCFU014EV@mcvoice", "MCAL005EV@mcvoice", "MCAL012EV@mcvoice"}},
     {"BD", {"", "", "", "", "", "BVWT023BD@bvvoice", "", ""}},
     {"KN", {"", "", "WWBD001KN@wwvoice", "WWBD000KN@wwvoice", "", "WWBD002KN@wwvoice", "WWBZ009KN@wwvoice", "WWBZ009KN@wwvoice"}},
-    {"MP", {"", "YouWin", "GLGO004MP@commonvoice", "CAGC004MP@cavoice", "GLGO004MP@commonvoice", "CAGX001MP@cavoice", "", "CABH021MP@cavoice"}},
+    {"MP", {"", "YouWin", "", "CAGC004MP@cavoice", "GLGO004MP@commonvoice", "CAGX001MP@cavoice", "", "CABH021MP@cavoice"}},
     {"CP", {"MIAB002CP@mivoice", "GLGO013CP@commonvoice", "MIAB002CP@mivoice", "BBBM017CP@bbvoice", "GLGO013CP@commonvoice", "", "", "CAPQ004CP@cavoice"}},
     {"CL", {"BVCO004CL@bvvoice", "BVCO060CL@bvvoice", "BVCO076CL@bvvoice", "BVCO018CL@bvvoice", "", "BVCO022CL@bvvoice", "BVCO076CL@bvvoice", "BVCO067CL@bvvoice"}},
     {"SB", {"BVST061SB@bvvoice", "BVST007SB@bvvoice", "BVST043SB@bvvoice", "BVST016SB@bvvoice", "", "BVST064SB@bvvoice", "BVST003SB@bvvoice", "BVST018SB@bvvoice"}},
