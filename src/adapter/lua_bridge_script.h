@@ -389,7 +389,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         }
         if (mode == GameMode::BattleRoyale) {
             panel.hotkey_strip = (rs == RoundState::Hiding)
-                ? ("[WASD] STEER SKY-DROP  [RMB/E/Q] BLAST/LEV/SHIELD  |  " + panel.hotkey_strip)
+                ? ("[WASD/STICK] STEER SKY-DROP  [RMB/E/Q] BLAST/LEV/SHIELD  |  " + panel.hotkey_strip)
                 : ("[RMB/E/Q] BLAST/LEV/SHIELD  [LMB] FIGHT  |  " + panel.hotkey_strip);
         } else if (mode == GameMode::FloorIsLava) {
             panel.hotkey_strip = "[RMB] LEVITATE HIGH  [SPACE] JUMP  [E] SHIELD  |  " + panel.hotkey_strip;
@@ -1580,7 +1580,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
         } else if (rs == RoundState::Hiding) {
             panel.accent = ModeHudAccent::Cyan;
             panel.subtitle = "SKY DROP: " + std::to_string(timer) + "s  |  " + std::to_string(alive) + " DROPPING";
-            panel.role_banner = "STEER WITH [WASD] OR STICK - PVP AFTER THE DROP!";
+            panel.role_banner = "STEER WITH [WASD/STICK] - PVP AFTER THE DROP!";
             panel.center_alert = "SKY DROP! GLIDE INTO THE MAP (" + std::to_string(timer) + "s)";
             panel.progress_fraction = phase_share(timer, 30);
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
