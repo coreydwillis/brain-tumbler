@@ -98,7 +98,7 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
 | :--- | :--- | :--- | :--- | :--- |
 | `global.enemies.Knife` | `MCTC.ppf`, `MCBB.ppf` | `4000.0` | `2500.0`; `damageModifiers`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT` | Matches PS2/Xbox; already handled by `Original Meat Circus` in `shared/tweaks/tweaks.lua` |
 | `global.props.DamageTriggerVolume` | `MCBB.ppf` | None | `FieryEmbrace`, `Name`, `ff`, `kDART_DAMAGE_MOD_NO_KNOCK_BACK`, `kDART_DAMAGE_MOD_NO_POWER_INTERRUPT`, `sendMessageEx`, `strfind` | Matches PS2/Xbox; already handled by `Original Meat Circus` |
-| `global.props.DeathPlane` | `MCTC.ppf`, `MCBB.ppf` | None | `GetCurrentLevelName`, `MCTC` | Candidate for investigation. Inspect the branch and verify falling behavior before adding a hook. |
+| `global.props.DeathPlane` | `MCTC.ppf`, `MCBB.ppf` | None | `GetCurrentLevelName`, `MCTC` | Handled by `Original Meat Circus` (`PsyLauncherDeathPlane`) in `shared/tweaks/tweaks.lua`; needs live playtest |
 | `mc.MCBB` | `MCBB.ppf` | None | `ACH_COMP_MC`, `UnlockAchievement`, `TriggerSphere_New`, `rUDRLCamSphere1`, `rUDRLCamSphere2`, `setUDRLCam`, `setSecondaryTarget`, `kSECONDARYFLAG_AUTO_ROTATE`, `onExitedTriggerVolume`, `tUDRLPlatformPos`, `CA.Props.FloatingPlatform`, `Levels/MC_MeatCircus/Props/meatplatform.plb`, plus coords/constants (`91.7`, `185.1`, `325.1`, `520.2`, `603.5`, `1138.5`, `1200.0`, `1247.7`, `1557.2`, `1737.2`, `3038.3999`, `31807.5`, `32025.1992`, `32222.0`, `32225.1992`, `32771.8984`, `33225.6992`) | Burning-climb secondary camera is already suppressed by `Original Meat Circus`; `tUDRLPlatformPos` remains unused |
 | `mc.props.RisingWater` | `MCBB.ppf` | None | `35048.6055`; `iGrabbedX`, `iGrabbedY`, `iGrabbedZ` | Height cap already bypassed by `Original Meat Circus` |
 
@@ -132,4 +132,4 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
   - Keep **Original Meat Circus** toggles modular on modern Steam/GOG installs alongside widescreen and modern fixes.
 - **Still needed:**
   1. Test Brain Tumbler single-player and multiplayer on 1.04. The author reported the Disc 1 prompt for both builds; record the test environment when reproducing it.
-  2. Inspect the exact `MCTC` branch inside `global.props.DeathPlane` to decide how `Original Meat Circus` should restore falling deaths (including co-op behavior).
+  2. Playtest `Original Meat Circus` in `MCTC` to verify `PsyLauncherDeathPlane` restores falling deaths properly in single-player and co-op.
