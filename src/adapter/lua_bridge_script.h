@@ -4167,8 +4167,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if is_voice == 1 then
             if prio == 1 then
                 -- Priority voice line (spawn greeting, Emote Wheel, Quick-Chat): only stop a previous priority instance
-                if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
-                    StopSoundInstance(__psycoop_priority_voice_inst)
+                if __psycoop_priority_voice_snd and __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
+                    StopSoundInstance(__psycoop_priority_voice_snd, __psycoop_priority_voice_inst)
                 end
                 __psycoop_priority_voice_snd = snd
                 __psycoop_priority_voice_cue = cue or ""
