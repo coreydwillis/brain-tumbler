@@ -1195,6 +1195,8 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_set_frozen({[1] = 1})
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __label_frozen = __draw_calls[#__draw_calls]
+        __psycoop_remote_emote_fx(1, "", 10)
+        assert(#__aura_calls == 1) -- emotes must preserve the frozen aura
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         assert(#__aura_calls == 1 and __aura_calls[1][2] == 0.75 and __aura_calls[1][4] == 1)
         __psycoop_set_frozen({}) -- thaw or round end

@@ -4354,6 +4354,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         __psycoop_frozen_aura = __psycoop_frozen_aura or {}
         if __psycoop_frozen_aura[id] == puppet then return end
         if EnableAuras then EnableAuras(1) end
+        if __psycoop_fx_aura_ticks then __psycoop_fx_aura_ticks["p" .. id] = nil end
         SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
         __psycoop_frozen_aura[id] = puppet
     end
@@ -4442,7 +4443,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 0)
             __psycoop_puppet_anims[id] = __psycoop_puppet_emote_override[id]
         end
-        if (__psycoop_puppet_seeker[id] or 0) ~= 1 and SetEntityAuraColor then
+        if (__psycoop_puppet_seeker[id] or 0) ~= 1 and not (__psycoop_frozen and __psycoop_frozen[id] == 1) and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
             SetEntityAuraColor(puppet, 1.0, 0.85, 0.25, 1.0)
             __psycoop_fx_aura_ticks["p" .. id] = 66
@@ -8714,7 +8715,8 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     -- A revived teammate glows as they do on their own screen
     function __psycoop_show_revived(id)
         local pup = __psycoop_puppets and __psycoop_puppets[id]
-        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor then return end
+        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor
+           or (__psycoop_frozen and __psycoop_frozen[id] == 1) then return end
         if EnableAuras then EnableAuras(1) end
         SetEntityAuraColor(pup, 0.25, 1.0, 0.70, 1.0)
         __psycoop_fx_aura_ticks["p" .. id] = 70
