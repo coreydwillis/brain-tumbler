@@ -1866,7 +1866,7 @@ private:
             if (low_cmd == "/rules") {
                 open_rules(false, adapter);
             } else if (low_cmd == "/mods" || low_cmd.rfind("/mods ", 0) == 0) {
-                std::string id = low_cmd.size() > 5 ? low_cmd.substr(6) : "";
+                std::string id = text.size() > 5 ? text.substr(6) : "";
                 const auto trim = [](std::string value) {
                     const auto first = value.find_first_not_of(" \t");
                     if (first == std::string::npos) return std::string();
@@ -1874,9 +1874,15 @@ private:
                 };
                 id = trim(id);
                 const auto lookup = [&](const std::string& key) -> const LuaModInfo* {
-                    if (mods) for (const auto& mod : mods->loaded_mods())
-                        if (to_lower_copy(mod.id) == key) return &mod;
-                    return nullptr;
+                    if (!mods) return nullptr;
+                    for (const auto& mod : mods->loaded_mods()) if (mod.id == key) return &mod;
+                    const LuaModInfo* match = nullptr;
+                    for (const auto& mod : mods->loaded_mods()) {
+                        if (to_lower_copy(mod.id) != to_lower_copy(key)) continue;
+                        if (match) return nullptr;
+                        match = &mod;
+                    }
+                    return match;
                 };
                 const LuaModInfo* found = lookup(id);
                 std::size_t page = 1;
@@ -1913,11 +1919,12 @@ private:
                 // Keep each toast short enough for the narrow game HUD. Split UTF-8 only at character boundaries.
                 std::vector<std::string> pages;
                 for (auto field : fields) {
-                    while (field.size() > 32) {
-                        auto cut = field.find_last_of(" ", 32);
+                    while (field.size() > 20) {
+                        auto cut = field.find_last_of(" ", 20);
                         if (cut == std::string::npos || cut == 0) {
-                            cut = 32;
+                            cut = 20;
                             while (cut > 0 && (static_cast<unsigned char>(field[cut]) & 0xc0) == 0x80) --cut;
+                            if (cut == 0) cut = 1; // Malformed UTF-8 must still make progress.
                         }
                         pages.push_back(field.substr(0, cut));
                         field = trim(field.substr(cut));
@@ -1927,7 +1934,7 @@ private:
                 if (page == 0 || page > pages.size()) {
                     adapter.show_hud_message("[multiplayer] No such mod page.");
                 } else {
-                    adapter.show_hud_message("[multiplayer] [" + std::to_string(page) + "/" +
+                    adapter.show_hud_message("[" + std::to_string(page) + "/" +
                         std::to_string(pages.size()) + "] " + pages[page - 1]);
                 }
                 adapter.play_sound_cue("MenuPopup");
