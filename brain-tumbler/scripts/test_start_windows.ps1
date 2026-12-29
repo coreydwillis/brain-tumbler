@@ -80,6 +80,10 @@ Assert ([bool]($lines -like "setting PSY_TWEAKS=shared_brain,*fix*")) "Launch en
 Assert ([bool](Select-String -Path (Join-Path $game "brain-tumbler.ini") -SimpleMatch "fix_known_bugs = true")) "Launch writes multiplayer settings" $lines
 Assert (-not ($lines -like "setting BRAIN_TUMBLER_HOST_FILE=?*")) "Launch opens the menu without hosting" $lines
 
+$lines = Start-Game "Join a Game"
+Assert ($lines -contains "setting BRAIN_TUMBLER_MULTIPLAYER=asleep") "Join starts on the shared brain" $lines
+Assert ([bool]($lines -like "setting PSY_TWEAKS=shared_brain,start_join,*")) "Join opens the in-game join menu" $lines
+
 # A leftover level, with empty files in place of converted ones
 $packs = Join-Path $game "WorkResource\PCLevelPackFiles"
 $null = New-Item -ItemType Directory -Force $packs

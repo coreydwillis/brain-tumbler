@@ -742,6 +742,16 @@ int main(void) {
              "px=0 PsyBrainTick(m) expect(m.currentDoor==2, 'join to profile restores real door')\n"
              "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
              "px=0 PsyBrainTick(m) PsyBrainTick(m) expect(m.currentDoor==2, 'leaving join restores real door')\n");
+    scenario("launcher opens Join once", "standard_brain,shared_brain,start_join", DOOR_BEFORE,
+             "local m=Global.levelScript expect(PsyStartJoin and not PsyStartJoinUsed, 'waits for the menu')\n"
+             "function PlaySound() end function DrawMainMenuText() end function HideMainMenuText() end\n"
+             "Global.player.setPosition=function(self,x,y,z) px,py,pz=x,y,z end\n"
+             "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
+             "m.bStartPressed=1 m.bDiableTriggers=0 PsyBrainTick(m)\n"
+             "expect(not PsyStartJoin and PsyStartJoinUsed and px==-456 and py==125 and pz==27, 'stands at Join')\n"
+             "expect(BrainTumblerMultiplayer=='join' and m.PsyNear.key=='join', 'opens the Join door')\n"
+             "BrainTumblerMultiplayer=nil PsyBrainTick(m) expect(not BrainTumblerMultiplayer, 'does not reopen')\n");
+    if (g_psy_start_join) { g_failures++; printf("FAILED: Join request was not consumed\n"); }
     unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
     g_psy_saves_blocked = 0;

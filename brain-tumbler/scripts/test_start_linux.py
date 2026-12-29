@@ -104,6 +104,11 @@ def main() -> None:
               "Launch opens the menu without hosting", lines)
         check("save written" in lines, "Launch can save", lines)
 
+        lines = play(game, env, "Join a Game")
+        check("setting BRAIN_TUMBLER_MULTIPLAYER=asleep" in lines, "Join starts on the shared brain", lines)
+        check(any(line.startswith("setting PSY_TWEAKS=shared_brain,start_join,") for line in lines),
+              "Join opens the in-game join menu", lines)
+
         lines = play(game, env, "tab 7", "Visit")
         check(any(line.startswith("setting PSY_TWEAKS=cut_level_museum,") for line in lines), "Visit starts the museum", lines)
         check("save kept out" in lines, "The museum can't save", lines)

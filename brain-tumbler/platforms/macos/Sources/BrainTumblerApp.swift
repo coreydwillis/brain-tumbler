@@ -2204,10 +2204,10 @@ struct ContentView: View {
         }
     }
 
-    private func launchFromHome(multiplayerMode: Bool, host: Bool = false, asked: Bool = false) {
+    private func launchFromHome(multiplayerMode: Bool, host: Bool = false, join: Bool = false, asked: Bool = false) {
         guard gameState == nil else { return }
         if askToRebuild(for: multiplayerMode ? .multiplayer : .story, play: {
-            launchFromHome(multiplayerMode: multiplayerMode, host: host, asked: true)
+            launchFromHome(multiplayerMode: multiplayerMode, host: host, join: join, asked: true)
         }, asked: asked) { return }
         if multiplayerMode {
             guard canPlayMultiplayer else {
@@ -2219,7 +2219,7 @@ struct ContentView: View {
             startFromHome(multiplayerMode: true) {
                 multiplayer = true
                 saveImmediate()
-                return playMultiplayer(host: host)
+                return playMultiplayer(host: host, join: join)
             }
             return
         }
@@ -2251,12 +2251,14 @@ struct ContentView: View {
                     onCancelBuild: { cancelRecompBuild() },
                     statusAction: engineKind == .recomp ? homeRecompAction : nil,
                     canPlayMulti: standardBrain ? canLaunchSelectedEngine : canPlayMultiplayer || wantsRecompUpdate,
+                    canJoinGame: canPlayMultiplayer || wantsRecompUpdate,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
                     onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
                     onMultiplayer: { launchFromHome(multiplayerMode: !standardBrain) },
+                    onJoinGame: { launchFromHome(multiplayerMode: true, join: true) },
                     onHostGame: {
                         activeTab = .hosting
                         screen = .settings
@@ -3724,7 +3726,7 @@ struct ContentView: View {
     }
 
     /// Multiplayer applies the settings the launcher saved, so save them before starting it
-    private func playMultiplayer(host: Bool = false) -> Bool {
+    private func playMultiplayer(host: Bool = false, join: Bool = false) -> Bool {
         saveImmediate()
         guard let app = Multiplayer.findApp() else {
             showToast("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
@@ -3739,7 +3741,7 @@ struct ContentView: View {
             }
         }
         Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir), recompDir: recompMultiplayerDir,
-                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password, shared: host ? nil : "shared_brain," + gameplay.tweakList(fixes: fixes)) { error in
+                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password, shared: host ? nil : "shared_brain," + (join ? "start_join," : "") + gameplay.tweakList(fixes: fixes)) { error in
             if let error {
                 gameWatchTimer?.invalidate()
                 gameState = nil

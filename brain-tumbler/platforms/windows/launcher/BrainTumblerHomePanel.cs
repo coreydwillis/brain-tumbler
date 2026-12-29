@@ -23,6 +23,7 @@ namespace BrainTumbler
         public event Action MultiplayerClicked;
         public event Action SettingsClicked;
         public event Action HostClicked;
+        public event Action JoinClicked;
         public event Action ChangeGameCopyClicked;
         public event Action UpdateClicked;
         public event Action WhatsNewClicked;
@@ -41,6 +42,7 @@ namespace BrainTumbler
 
         readonly FluentButton btnSettings;
         readonly FluentButton btnHost;
+        readonly FluentButton btnJoin;
         readonly HeroCardButton btnMulti;
         readonly FluentButton btnChangeCopy;
         readonly InfoBar updateBar = new InfoBar { Severity = Severity.Info, Visible = false };
@@ -70,6 +72,11 @@ namespace BrainTumbler
             btnHost.TabIndex = 0;
             btnHost.Click += (o, e) => { if (HostClicked != null) HostClicked(); };
 
+            btnJoin = Theme.Button("Join a Game", false).Fit(116);
+            btnJoin.AccessibleName = "Join a Game";
+            btnJoin.TabIndex = 1;
+            btnJoin.Click += (o, e) => { if (JoinClicked != null) JoinClicked(); };
+
             btnMulti = new HeroCardButton(
                 "Launch",
                 "Play single player, multiplayer or the museum",
@@ -96,6 +103,7 @@ namespace BrainTumbler
             updateBar.TabIndex = 4;
 
             Controls.Add(btnHost);
+            Controls.Add(btnJoin);
             Controls.Add(btnSettings);
             Controls.Add(updateBar);
             Controls.Add(btnMulti);
@@ -141,6 +149,8 @@ namespace BrainTumbler
             btnMulti.Busy = badge;
             btnMulti.Spinning = spin;
             btnMulti.Enabled = false;
+            btnJoin.Enabled = false;
+            btnHost.Enabled = false;
             spinner.Enabled = spin;
             Refresh(); // now, because starting the game keeps this window busy for a moment
         }
@@ -151,6 +161,8 @@ namespace BrainTumbler
             btnMulti.Busy = null;
             btnMulti.Spinning = false;
             btnMulti.Enabled = true;
+            btnJoin.Enabled = true;
+            btnHost.Enabled = true;
             spinner.Stop();
             Refresh();
         }
@@ -211,6 +223,7 @@ namespace BrainTumbler
 
             int hostW = Theme.S(124);
             btnHost.Bounds = new Rectangle(btnSettings.Left - hostW - Theme.S(8), btnSettings.Top, hostW, settingsH);
+            btnJoin.Bounds = new Rectangle(btnHost.Left - hostW - Theme.S(8), btnHost.Top, hostW, settingsH);
 
             // Vertical budget for hero cards + status bar, centered cleanly below header
             int gapBetweenCardAndStatus = Theme.S(22);
