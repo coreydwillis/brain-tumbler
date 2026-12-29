@@ -169,6 +169,31 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertEqual(pc_cd.main(["install-logo", str(cd_dir), str(target_dir)]), 0)
             self.assertEqual(pc_cd.main(["remove-logo", str(target_dir)]), 0)
 
+    def test_status_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            game_dir = Path(tmp)
+            (game_dir / "Psychonauts.exe").write_bytes(b"placeholder")
+            with patch.object(core, "_sha256_file", return_value=core.PC_CD_UNPATCHED_EXE_SHA256):
+                info = pc_cd.status_summary(game_dir)
+            self.assertEqual(info["edition"], "PC CD (unpatched)")
+            self.assertTrue(info["needs_patch_104"])
+            self.assertFalse(info["has_majesco_logo"])
+            self.assertFalse(info["has_backup"])
+
+            logo = game_dir / "WorkResource" / "cutscenes" / "prerendered" / "MajescoLogo.bik"
+            logo.parent.mkdir(parents=True)
+            logo.write_bytes(b"BIKi" + b"\x00" * 16)
+            backup = game_dir / pc_cd.DEFAULT_BACKUP_DIR_NAME
+            backup.mkdir()
+            (backup / "manifest.json").write_text("{}", encoding="utf-8")
+
+            with patch.object(core, "_sha256_file", return_value=core.PC_CD_104_EXE_SHA256):
+                info = pc_cd.status_summary(game_dir)
+            self.assertEqual(info["edition"], "PC CD (1.04)")
+            self.assertFalse(info["needs_patch_104"])
+            self.assertTrue(info["has_majesco_logo"])
+            self.assertTrue(info["has_backup"])
+
 
 if __name__ == "__main__":
     unittest.main()
