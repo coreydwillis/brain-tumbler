@@ -23,11 +23,13 @@ import sys
 sys.path.insert(0, sys.argv[1])
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk
 from brain_tumbler.__main__ import main
 
 def find(widget, wanted):
-    if widget.has_css_class(wanted) or isinstance(widget, Gtk.Button) and widget.get_label() == wanted:
+    if (widget.has_css_class(wanted) or isinstance(widget, Gtk.Button) and widget.get_label() == wanted
+            or isinstance(widget, Adw.ActionRow) and widget.get_title() == wanted):
         return widget
     child = widget.get_first_child()
     while child:
@@ -46,7 +48,7 @@ def press():
     button = window and find(window, steps[0])
     if not button or not button.get_mapped() or not button.is_sensitive():
         return True
-    button.emit("clicked")
+    button.emit("activated" if isinstance(button, Adw.ActionRow) else "clicked")
     steps.pop(0)
     if steps:
         return True

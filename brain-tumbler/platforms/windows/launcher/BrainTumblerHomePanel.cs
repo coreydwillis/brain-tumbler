@@ -6,17 +6,11 @@ using System.Windows.Forms;
 namespace BrainTumbler
 {
     /// <summary>
-    /// DPI-aware, properly proportioned Brain Tumbler home screen for Windows.
-    /// Harmonized with the navy/gold/cyan Brain Tumbler icon, using Theme.S() for every
-    /// dimension and TextRenderer.MeasureText(..., NoPrefix) so text and controls never
-    /// clip or collide at 100%, 125%, 150%, or 200% Windows display scaling.
+    /// The front page. It's built from the same banner, cards and controls as the settings pages, with
+    /// Theme.S() for every dimension so nothing clips at 100% to 200% display scaling.
     /// </summary>
     class BrainTumblerHomePanel : Panel
     {
-        // Native Fluent palette following Windows Light & Dark Theme seamlessly
-        static readonly Color CyanTop = Color.FromArgb(0x62, 0xd6, 0xe8);
-        static readonly Color CyanBottom = Color.FromArgb(0x2b, 0x9f, 0xb8);
-        static readonly Color CyanInk = Color.FromArgb(0x05, 0x19, 0x1e);
         static readonly Color StatusGreen = Color.FromArgb(0x22, 0xc5, 0x5e);
         static readonly Color StatusAmber = Color.FromArgb(0xf5, 0x9e, 0x0b);
 
@@ -27,6 +21,7 @@ namespace BrainTumbler
         public event Action ChangeGameCopyClicked;
         public event Action UpdateClicked;
         public event Action WhatsNewClicked;
+        public event Action<Control> MenuClicked;
 
         const string MultiplayerBadge = "Online & LAN";
         string statusTitle = "Ready to play";
@@ -34,16 +29,16 @@ namespace BrainTumbler
         bool statusReady = false;
         string gameStatus; // while the game starts or runs
         readonly Timer spinner = new Timer { Interval = 50 };
-        Bitmap appIconBmp;
 
         // Computed DPI-scaled layout rectangles
-        Rectangle rectHeader;
+        Rectangle rectBanner;
         Rectangle rectStatus;
 
-        readonly FluentButton btnSettings;
-        readonly FluentButton btnHost;
-        readonly FluentButton btnJoin;
-        readonly HeroCardButton btnMulti;
+        readonly FluentButton btnMenu = Theme.Button("Menu", false, Theme.GlyphChevronDown).Fit(90);
+        readonly HomeRow btnJoin = new HomeRow("Join a Game", "Find a room online or on your network", Theme.GlyphGlobe, false);
+        readonly HomeRow btnHost = new HomeRow("Host a Game", "Set up your room, then start it", Theme.GlyphPeople, true);
+        readonly HomeRow btnSettings = new HomeRow("Settings", "Display, controls, gameplay and fixes", Theme.GlyphSettings, true);
+        readonly LaunchButton btnMulti;
         readonly FluentButton btnChangeCopy;
         readonly InfoBar updateBar = new InfoBar { Severity = Severity.Info, Visible = false };
         readonly FluentButton btnUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload);
@@ -55,42 +50,25 @@ namespace BrainTumbler
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer, true);
             BackColor = Theme.Window;
-            try
-            {
-                var ic = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-                if (ic != null) appIconBmp = ic.ToBitmap();
-            }
-            catch (Exception) { }
 
-            btnSettings = Theme.Button("Settings", false, Theme.GlyphSettings).Fit(116);
-            btnSettings.AccessibleName = "Settings";
-            btnSettings.TabIndex = 0;
-            btnSettings.Click += (o, e) => { if (SettingsClicked != null) SettingsClicked(); };
-
-            btnHost = Theme.Button("Host a Game", false).Fit(116);
-            btnHost.AccessibleName = "Host a Game";
-            btnHost.TabIndex = 0;
-            btnHost.Click += (o, e) => { if (HostClicked != null) HostClicked(); };
-
-            btnJoin = Theme.Button("Join a Game", false).Fit(116);
-            btnJoin.AccessibleName = "Join a Game";
-            btnJoin.TabIndex = 1;
-            btnJoin.Click += (o, e) => { if (JoinClicked != null) JoinClicked(); };
-
-            btnMulti = new HeroCardButton(
-                "Launch",
-                "Play single player, multiplayer or the museum",
-                MultiplayerBadge,
-                CyanTop, CyanBottom, CyanInk)
+            btnMulti = new LaunchButton("Launch", "Play single player, multiplayer or the museum")
             {
                 AccessibleName = "Launch Psychonauts",
-                TabIndex = 2,
+                TabIndex = 0,
             };
             btnMulti.Click += (o, e) => { if (MultiplayerClicked != null) MultiplayerClicked(); };
 
+            btnJoin.TabIndex = 1;
+            btnJoin.Badge = MultiplayerBadge;
+            btnJoin.Click += (o, e) => { if (JoinClicked != null) JoinClicked(); };
+            btnHost.TabIndex = 2;
+            btnHost.Click += (o, e) => { if (HostClicked != null) HostClicked(); };
+            btnSettings.TabIndex = 3;
+            btnSettings.Click += (o, e) => { if (SettingsClicked != null) SettingsClicked(); };
+
             btnChangeCopy = Theme.Button("Choose Game", false).Fit(132);
             btnChangeCopy.AccessibleName = "Choose Game";
-            btnChangeCopy.TabIndex = 3;
+            btnChangeCopy.TabIndex = 4;
             btnChangeCopy.Click += (o, e) => { if (ChangeGameCopyClicked != null) ChangeGameCopyClicked(); };
 
             btnUpdate.TabIndex = 1;
@@ -100,13 +78,18 @@ namespace BrainTumbler
             btnWhatsNew.Click += (o, e) => { if (WhatsNewClicked != null) WhatsNewClicked(); };
             updateBar.Controls.Add(btnWhatsNew);
             updateBar.Controls.Add(btnUpdate);
-            updateBar.TabIndex = 4;
+            updateBar.TabIndex = 5;
 
-            Controls.Add(btnHost);
-            Controls.Add(btnJoin);
-            Controls.Add(btnSettings);
+            btnMenu.AccessibleName = "Launcher menu";
+            btnMenu.TabIndex = 6;
+            btnMenu.Click += (o, e) => { if (MenuClicked != null) MenuClicked(btnMenu); };
+
+            Controls.Add(btnMenu);
             Controls.Add(updateBar);
             Controls.Add(btnMulti);
+            Controls.Add(btnJoin);
+            Controls.Add(btnHost);
+            Controls.Add(btnSettings);
             Controls.Add(btnChangeCopy);
             spinner.Tick += (o, e) => { btnMulti.Spin(); };
             LayoutChildren();
@@ -123,11 +106,11 @@ namespace BrainTumbler
         // How many people are playing online, or null when that isn't known
         public void SetOnlinePlayers(int? players)
         {
-            btnMulti.Badge = players == null ? MultiplayerBadge : OnlinePlayers.Label(players.Value);
-            btnMulti.AccessibleDescription = btnMulti.Badge;
+            btnJoin.Badge = players == null ? MultiplayerBadge : OnlinePlayers.Label(players.Value);
+            btnJoin.AccessibleDescription = btnJoin.Badge;
         }
 
-        // The notice above the big buttons. `installs` is false when the button opens the release page instead.
+        // The notice above the Launch button. `installs` is false when the button opens the release page instead.
         public void SetUpdate(string message, string button, bool enabled, bool installs)
         {
             updateShown = true;
@@ -142,7 +125,7 @@ namespace BrainTumbler
             LayoutChildren();
         }
 
-        // Shows on the pressed button that the game is starting or running, and locks both buttons
+        // Shows on Launch that the game is starting or running, and locks it and the multiplayer rows
         public void SetGameState(bool multiplayer, string badge, string status, bool spin)
         {
             gameStatus = status;
@@ -177,7 +160,6 @@ namespace BrainTumbler
         protected override void Dispose(bool disposing)
         {
             if (disposing) spinner.Dispose();
-            if (disposing && appIconBmp != null) { appIconBmp.Dispose(); appIconBmp = null; }
             base.Dispose(disposing);
         }
 
@@ -201,38 +183,20 @@ namespace BrainTumbler
 
         void LayoutChildren()
         {
-            if (Width <= 0 || Height <= 0) return;
-            int minMargin = Theme.S(32);
-            int maxContentW = Theme.S(980);
-            int innerW = Math.Max(Theme.S(360), Math.Min(maxContentW, Width - minMargin * 2));
-            int padX = (Width - innerW) / 2;
+            if (Width <= 0 || Height <= 0 || btnMulti == null) return;
 
-            // Header band
-            int headerTop = Theme.S(24);
-            int headerH = Theme.S(52);
-            rectHeader = new Rectangle(padX, headerTop, innerW, headerH);
+            // The banner sits where it does on the settings pages
+            int side = Theme.S(16);
+            rectBanner = new Rectangle(side, Theme.S(14), Math.Max(10, Width - side * 2), Theme.S(84));
+            btnMenu.Bounds = new Rectangle(rectBanner.Right - Theme.S(btnMenu.Fit(90).Width) - Theme.S(12),
+                rectBanner.Y + Theme.S(24), Theme.S(btnMenu.Fit(90).Width), Theme.S(32));
 
-            int settingsW = Theme.S(112);
-            int settingsH = Theme.S(38);
-            btnSettings.Bounds = new Rectangle(
-                rectHeader.Right - settingsW,
-                rectHeader.Y + (rectHeader.Height - settingsH) / 2,
-                settingsW,
-                settingsH
-            );
-
-            int hostW = Theme.S(124);
-            btnHost.Bounds = new Rectangle(btnSettings.Left - hostW - Theme.S(8), btnSettings.Top, hostW, settingsH);
-            btnJoin.Bounds = new Rectangle(btnHost.Left - hostW - Theme.S(8), btnHost.Top, hostW, settingsH);
-
-            // Vertical budget for hero cards + status bar, centered cleanly below header
-            int gapBetweenCardAndStatus = Theme.S(22);
-            int statusH = Theme.S(74);
-            int bottomMargin = Theme.S(28);
-            int availableTop = rectHeader.Bottom + Theme.S(24);
+            int columnW = Math.Min(Theme.S(640), Math.Max(Theme.S(360), Width - Theme.S(64)));
+            int x = (Width - columnW) / 2;
+            int top = rectBanner.Bottom + Theme.S(12);
             if (updateShown)
             {
-                updateBar.SetBounds(padX, rectHeader.Bottom + Theme.S(16), innerW, updateBar.Height);
+                updateBar.SetBounds(x, top, columnW, updateBar.Height);
                 int buttonH = Theme.S(32);
                 int updateW = Theme.S(btnUpdate.Fit(126).Width);
                 btnUpdate.Bounds = new Rectangle(updateBar.Width - updateW - Theme.S(10), btnUpdate.Top, updateW, buttonH);
@@ -241,23 +205,28 @@ namespace BrainTumbler
                 int newsLeft = updateInstalls ? btnUpdate.Left - newsW - Theme.S(8) : btnUpdate.Left;
                 btnWhatsNew.Bounds = new Rectangle(newsLeft, btnWhatsNew.Top, newsW, buttonH);
                 updateBar.Fit();
-                availableTop = updateBar.Bottom + Theme.S(16);
+                top = updateBar.Bottom + Theme.S(12);
             }
-            int availableH = Math.Max(Theme.S(260), Height - availableTop - bottomMargin);
 
-            int idealCardH = Theme.S(290);
-            int maxCardH = Math.Max(Theme.S(190), availableH - gapBetweenCardAndStatus - statusH);
-            int cardH = Math.Min(idealCardH, maxCardH);
-            int blockH = cardH + gapBetweenCardAndStatus + statusH;
-            int cardsTop = availableTop + Math.Max(0, (availableH - blockH) / 2);
+            // A short window gets lower rows, so that everything still fits
+            int room = Height - top - Theme.S(12);
+            bool compact = room < Theme.S(390);
+            int launchH = Theme.S(compact ? 72 : 88), rowH = Theme.S(compact ? 54 : 60), statusH = Theme.S(compact ? 64 : 72);
+            int gap = Theme.S(compact ? 10 : 16), rowGap = Theme.S(4);
+            int blockH = launchH + rowH * 3 + rowGap * 2 + statusH + gap * 2;
+            int y = top + Math.Max(0, (room - blockH) / 2);
 
-            btnMulti.Bounds = new Rectangle(padX, cardsTop, innerW, cardH);
-
-            int statusTop = btnMulti.Bottom + gapBetweenCardAndStatus;
-            rectStatus = new Rectangle(padX, statusTop, innerW, statusH);
+            btnMulti.Bounds = new Rectangle(x, y, columnW, launchH);
+            y += launchH + gap;
+            foreach (var row in new[] { btnJoin, btnHost, btnSettings })
+            {
+                row.Bounds = new Rectangle(x, y, columnW, rowH);
+                y += rowH + rowGap;
+            }
+            rectStatus = new Rectangle(x, y - rowGap + gap, columnW, statusH);
 
             int changeW = Theme.S(136);
-            int changeH = Theme.S(38);
+            int changeH = Theme.S(32);
             btnChangeCopy.Bounds = new Rectangle(
                 rectStatus.Right - changeW - Theme.S(16),
                 rectStatus.Y + (rectStatus.Height - changeH) / 2,
@@ -267,137 +236,132 @@ namespace BrainTumbler
             Invalidate();
         }
 
-        internal static GraphicsPath RoundedRect(Rectangle r, int radius)
-        {
-            int d = Math.Max(2, radius * 2);
-            if (d > r.Width) d = r.Width;
-            if (d > r.Height) d = r.Height;
-            var path = new GraphicsPath();
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             if (ClientRectangle.Width <= 0 || ClientRectangle.Height <= 0) return;
 
             var g = e.Graphics;
+            // This also clears the page
+            Banner.Paint(g, rectBanner, Theme.Window, ProductInfo.Kicker, ProductInfo.Name,
+                "Launcher and multiplayer for Psychonauts - v" + ProductInfo.Version);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            g.Clear(Theme.Window);
 
-            int textX = rectHeader.X;
-            int iconSize = Theme.S(42);
-            if (appIconBmp != null)
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(appIconBmp, new Rectangle(rectHeader.X, rectHeader.Y + (rectHeader.Height - iconSize) / 2, iconSize, iconSize));
-                textX = rectHeader.X + iconSize + Theme.S(14);
-            }
+            Theme.Surface(g, rectStatus, Theme.ControlRadius, Theme.Card, Theme.CardStroke);
 
-            var noPrefix = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-            using (var fTitle = new Font("Segoe UI", 17f, FontStyle.Bold))
-            using (var fSub = new Font("Segoe UI", 9.5f, FontStyle.Regular))
-            using (var fVer = new Font("Consolas", 8.5f, FontStyle.Bold))
-            using (var fStatusTitle = new Font("Segoe UI", 10f, FontStyle.Bold))
-            {
-                string titleStr = "Brain Tumbler";
-                string verStr = "v" + ProductInfo.Version;
-                var titleSz = TextRenderer.MeasureText(g, titleStr, fTitle, Size.Empty, noPrefix);
-                var subSz = TextRenderer.MeasureText(g, "Launcher and multiplayer for Psychonauts", fSub, Size.Empty, noPrefix);
-                int totalTextH = titleSz.Height + Theme.S(2) + subSz.Height;
-                int titleY = rectHeader.Y + Math.Max(0, (rectHeader.Height - totalTextH) / 2);
+            int dotSize = Theme.S(10);
+            int dotX = rectStatus.X + Theme.S(19);
+            int dotY = rectStatus.Y + (rectStatus.Height - dotSize) / 2;
+            using (var dot = new SolidBrush(statusReady ? StatusGreen : StatusAmber))
+                g.FillEllipse(dot, dotX, dotY, dotSize, dotSize);
 
-                TextRenderer.DrawText(g, titleStr, fTitle, new Point(textX, titleY), Theme.Text, noPrefix);
-
-                var verSz = TextRenderer.MeasureText(g, verStr, fVer, Size.Empty, noPrefix);
-                int pillW = verSz.Width + Theme.S(16);
-                int pillH = verSz.Height + Theme.S(6);
-                var pillRect = new Rectangle(
-                    textX + titleSz.Width + Theme.S(10),
-                    titleY + (titleSz.Height - pillH) / 2,
-                    pillW,
-                    pillH
-                );
-                using (var pp = RoundedRect(pillRect, pillH / 2))
-                using (var pb = new SolidBrush(Theme.Card))
-                using (var ppen = new Pen(Theme.CardStroke, 1f))
-                {
-                    g.FillPath(pb, pp);
-                    g.DrawPath(ppen, pp);
-                }
-                TextRenderer.DrawText(g, verStr, fVer, pillRect, Theme.TextSecondary,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-
-                TextRenderer.DrawText(g, "Launcher and multiplayer for Psychonauts", fSub,
-                    new Point(textX, titleY + titleSz.Height + Theme.S(2)), Theme.TextSecondary, noPrefix);
-
-                // Status bar card using native Fluent Theme.Card + Theme.CardStroke
-                using (var p = RoundedRect(rectStatus, Theme.S(8)))
-                using (var b = new SolidBrush(Theme.Card))
-                using (var pen = new Pen(Theme.CardStroke, 1f))
-                {
-                    g.FillPath(b, p);
-                    g.DrawPath(pen, p);
-                }
-
-                int dotSize = Theme.S(10);
-                int dotX = rectStatus.X + Theme.S(20);
-                int dotY = rectStatus.Y + (rectStatus.Height - dotSize) / 2;
-                using (var dot = new SolidBrush(statusReady ? StatusGreen : StatusAmber))
-                    g.FillEllipse(dot, dotX, dotY, dotSize, dotSize);
-
-                int statusTextX = dotX + dotSize + Theme.S(14);
-                int statusTextW = Math.Max(Theme.S(100), btnChangeCopy.Left - statusTextX - Theme.S(16));
-                var stTitleSz = TextRenderer.MeasureText(g, gameStatus ?? statusTitle, fStatusTitle, Size.Empty, noPrefix);
-                var stSubSz = TextRenderer.MeasureText(g, statusSubtitle, fSub, Size.Empty, noPrefix);
-                int stTotalH = stTitleSz.Height + Theme.S(3) + stSubSz.Height;
-                int stY = rectStatus.Y + Math.Max(Theme.S(8), (rectStatus.Height - stTotalH) / 2);
-
-                TextRenderer.DrawText(g, gameStatus ?? statusTitle, fStatusTitle,
-                    new Rectangle(statusTextX, stY, statusTextW, stTitleSz.Height + Theme.S(2)),
-                    Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                TextRenderer.DrawText(g, statusSubtitle, fSub,
-                    new Rectangle(statusTextX, stY + stTitleSz.Height + Theme.S(3), statusTextW, stSubSz.Height + Theme.S(2)),
-                    Theme.TextSecondary, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            }
+            var flags = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int textX = rectStatus.X + Theme.S(44);
+            int textW = Math.Max(Theme.S(100), btnChangeCopy.Left - textX - Theme.S(16));
+            int titleH = TextRenderer.MeasureText("Ag", Theme.BodyStrong).Height;
+            int subH = TextRenderer.MeasureText("Ag", Theme.Caption).Height;
+            int y = rectStatus.Y + (rectStatus.Height - titleH - subH - Theme.S(2)) / 2;
+            TextRenderer.DrawText(g, gameStatus ?? statusTitle, Theme.BodyStrong, new Rectangle(textX, y, textW, titleH), Theme.Text, flags);
+            TextRenderer.DrawText(g, statusSubtitle, Theme.Caption, new Rectangle(textX, y + titleH + Theme.S(2), textW, subH), Theme.TextSecondary, flags);
         }
 
-        class HeroCardButton : Button
+        // A card that does something or opens a page, laid out like a row on the settings pages
+        class HomeRow : FluentControl
         {
-            readonly string heading, subtitle;
+            readonly string subtitle, glyph;
+            readonly bool chevron;
             string badge;
-            readonly Color topColor, bottomColor, ink;
-            bool isHovered, isPressed;
-            float angle;
 
-            public string Busy { get; set; } // replaces the badge while the game starts or runs
-            public bool Spinning { get; set; }
-
-            public HeroCardButton(string heading, string subtitle, string badge, Color topColor, Color bottomColor, Color ink)
+            public HomeRow(string title, string subtitle, string glyph, bool chevron)
             {
-                this.heading = heading;
                 this.subtitle = subtitle;
-                this.badge = badge;
-                this.topColor = topColor;
-                this.bottomColor = bottomColor;
-                this.ink = ink;
-                Text = heading;
-                FlatStyle = FlatStyle.Flat;
-                FlatAppearance.BorderSize = 0;
+                this.glyph = glyph;
+                this.chevron = chevron;
+                Text = title;
+                AccessibleName = title;
+                AccessibleRole = AccessibleRole.PushButton;
                 Cursor = Cursors.Hand;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             }
 
             public string Badge
             {
                 get { return badge; }
                 set { if (badge != value) { badge = value; Invalidate(); } }
+            }
+
+            protected override void OnKeyDown(KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+                    OnClick(EventArgs.Empty);
+                base.OnKeyDown(e);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                var fill = Enabled && (Hover || Down) ? Theme.CardLit : Theme.Card;
+                Theme.Surface(g, ClientRectangle, Theme.ControlRadius, fill, Theme.CardStroke);
+                var ink = Enabled ? Theme.Text : Theme.TextDisabled;
+                var soft = Enabled ? Theme.TextSecondary : Theme.TextDisabled;
+                Theme.Glyph(g, glyph, Theme.Icon16, new Rectangle(Theme.S(12), 0, Theme.S(24), Height), ink);
+
+                var flags = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                int right = Width - Theme.S(16);
+                if (chevron)
+                {
+                    // ChevronRight
+                    Theme.Glyph(g, "\uE76C", Theme.Icon12, new Rectangle(right - Theme.S(16), 0, Theme.S(16), Height), soft);
+                    right -= Theme.S(24);
+                }
+                if (badge != null)
+                {
+                    var size = TextRenderer.MeasureText(g, badge, Theme.Caption, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    var pill = new Rectangle(right - size.Width - Theme.S(16), (Height - size.Height - Theme.S(6)) / 2,
+                        size.Width + Theme.S(16), size.Height + Theme.S(6));
+                    Theme.Surface(g, pill, Theme.ControlRadius > 0 ? pill.Height / 2 : 0, Theme.Control, Theme.ControlStroke);
+                    TextRenderer.DrawText(g, badge, Theme.Caption, pill, soft,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    right = pill.Left - Theme.S(8);
+                }
+
+                int textX = Theme.S(48), textW = Math.Max(10, right - textX);
+                int titleH = TextRenderer.MeasureText("Ag", Theme.Body).Height;
+                int subH = TextRenderer.MeasureText("Ag", Theme.Caption).Height;
+                int y = (Height - titleH - subH - Theme.S(2)) / 2;
+                TextRenderer.DrawText(g, Text, Theme.Body, new Rectangle(textX, y, textW, titleH), ink, flags);
+                TextRenderer.DrawText(g, subtitle, Theme.Caption, new Rectangle(textX, y + titleH + Theme.S(2), textW, subH), soft, flags);
+                if (ShowFocus)
+                    Theme.FocusRing(g, ClientRectangle);
+            }
+        }
+
+        // The one main action. It's a real button, so Enter, Space and screen readers work.
+        class LaunchButton : Button
+        {
+            static readonly Font PlayIcon = Theme.Icons(18f);
+            readonly string heading, subtitle;
+            bool isHovered, isPressed;
+            float angle;
+
+            public string Busy { get; set; } // replaces the heading while the game starts or runs
+            public bool Spinning { get; set; }
+
+            public LaunchButton(string heading, string subtitle)
+            {
+                this.heading = heading;
+                this.subtitle = subtitle;
+                Text = heading;
+                FlatStyle = FlatStyle.Flat;
+                FlatAppearance.BorderSize = 0;
+                Cursor = Cursors.Hand;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                Theme.Changed += Invalidate;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                Theme.Changed -= Invalidate;
+                base.Dispose(disposing);
             }
 
             protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); isHovered = true; Invalidate(); }
@@ -416,90 +380,42 @@ namespace BrainTumbler
             {
                 if (Width <= 4 || Height <= 4) return;
                 var g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 g.Clear(Theme.Window);
 
-                var r = new Rectangle(2, 2, Width - 4, Height - 4);
-                bool hover = isHovered && Enabled;
-                var c1 = hover ? ControlPaint.Light(topColor, 0.08f) : topColor;
-                var c2 = hover ? ControlPaint.Light(bottomColor, 0.08f) : bottomColor;
-                if (Busy != null || (isPressed && Enabled))
+                bool off = !Enabled && Busy == null;
+                var fill = off ? Theme.AccentDisabled : Busy != null ? Theme.Accent
+                    : isPressed ? Theme.AccentPressed : isHovered ? Theme.AccentHover : Theme.Accent;
+                var ink = off ? Theme.OnAccentDisabled : Theme.OnAccent;
+                Theme.Surface(g, ClientRectangle, Theme.ControlRadius > 0 ? Theme.S(8) : 0, fill, null);
+
+                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+                string title = Busy ?? heading;
+                var titleSize = TextRenderer.MeasureText(g, title, Theme.Title, Size.Empty, flags);
+                var subSize = TextRenderer.MeasureText(g, subtitle, Theme.Body, Size.Empty, flags);
+                int icon = Theme.S(28), space = Theme.S(16);
+                int textW = Math.Min(Width - icon - space - Theme.S(32), Math.Max(titleSize.Width, subSize.Width));
+                int x = (Width - icon - space - textW) / 2;
+                int y = (Height - titleSize.Height - subSize.Height) / 2;
+
+                if (Spinning)
                 {
-                    c1 = Color.FromArgb(c1.R * 9 / 10, c1.G * 9 / 10, c1.B * 9 / 10);
-                    c2 = Color.FromArgb(c2.R * 9 / 10, c2.G * 9 / 10, c2.B * 9 / 10);
+                    int ring = Theme.S(22);
+                    var mode = g.SmoothingMode;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var pen = new Pen(ink, Theme.S(3)))
+                        g.DrawArc(pen, x + (icon - ring) / 2, (Height - ring) / 2, ring, ring, angle, 270);
+                    g.SmoothingMode = mode;
                 }
-                bool showFocus = Focused && ShowFocusCues;
-                using (var p = RoundedRect(r, Theme.S(14)))
-                using (var b = new LinearGradientBrush(r, c1, c2, 135f))
-                {
-                    g.FillPath(b, p);
-                    using (var pen = new Pen(showFocus ? Theme.Text : Color.FromArgb(65, 255, 255, 255), showFocus ? 3f : 1.25f))
-                        g.DrawPath(pen, p);
-                }
+                else
+                    Theme.Glyph(g, Theme.GlyphPlay, PlayIcon, new Rectangle(x, 0, icon, Height), ink);
 
-                int pad = Theme.S(24);
-                var noPrefix = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+                int textX = x + icon + space;
+                TextRenderer.DrawText(g, title, Theme.Title, new Rectangle(textX, y, textW, titleSize.Height), ink, flags);
+                TextRenderer.DrawText(g, subtitle, Theme.Body, new Rectangle(textX, y + titleSize.Height, textW, subSize.Height), ink,
+                    flags | TextFormatFlags.EndEllipsis);
 
-                // Mode badge pill in top-right (auto-measured)
-                int badgeBottom = pad;
-                using (var fBadge = new Font("Segoe UI", 8.5f, FontStyle.Bold))
-                {
-                    var label = Busy ?? badge;
-                    var bsz = TextRenderer.MeasureText(g, label, fBadge, Size.Empty, noPrefix);
-                    int ring = Spinning ? Theme.S(12) : 0;
-                    int ringSpace = Spinning ? ring + Theme.S(6) : 0;
-                    int bw = bsz.Width + Theme.S(18) + ringSpace;
-                    int bh = bsz.Height + Theme.S(8);
-                    var br = new Rectangle(Width - pad - bw, pad, bw, bh);
-                    badgeBottom = br.Bottom;
-                    using (var bp = RoundedRect(br, bh / 2))
-                    using (var bb = new SolidBrush(Color.FromArgb(30, ink)))
-                        g.FillPath(bb, bp);
-                    if (Spinning)
-                        using (var pen = new Pen(ink, Theme.S(2)))
-                            g.DrawArc(pen, br.X + Theme.S(9), br.Y + (bh - ring) / 2, ring, ring, angle, 270);
-                    TextRenderer.DrawText(g, label, fBadge, new Rectangle(br.X + ringSpace, br.Y, br.Width - ringSpace, br.Height), ink,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-                }
-
-                // Title and wrapped subtitle anchored from bottom using measured heights (zero overlap!)
-                int textW = Math.Max(Theme.S(120), Width - pad * 2);
-                int titleY = Height - pad - Theme.S(60);
-                using (var fTitle = new Font("Segoe UI", 22f, FontStyle.Bold))
-                using (var fSub = new Font("Segoe UI", 10f, FontStyle.Regular))
-                {
-                    var subFlags = TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-                    var subSz = TextRenderer.MeasureText(g, subtitle, fSub, new Size(textW, 0), subFlags);
-                    var titleSz = TextRenderer.MeasureText(g, heading, fTitle, new Size(textW, 0), noPrefix);
-
-                    int subY = Height - pad - subSz.Height;
-                    titleY = subY - Theme.S(6) - titleSz.Height;
-
-                    TextRenderer.DrawText(g, heading, fTitle, new Rectangle(pad, titleY, textW, titleSz.Height + Theme.S(2)), ink, noPrefix);
-                    TextRenderer.DrawText(g, subtitle, fSub, new Rectangle(pad, subY, textW, subSz.Height + Theme.S(4)), ink, subFlags);
-                }
-
-                // Goggles vector artwork centered horizontally and vertically in the open tile space
-                int artTop = badgeBottom + Theme.S(8);
-                int artAvailH = Math.Max(Theme.S(40), titleY - Theme.S(12) - artTop);
-                int artAvailW = Math.Max(Theme.S(80), Width - pad * 2);
-                // Bounds in logical coords: x in [4..152] (w=148), y in [27..77] (h=50)
-                float s = Math.Min(0.95f * Theme.Scale, Math.Min(artAvailW / 160f, artAvailH / 60f));
-                float ox = (Width - 148f * s) / 2f - 4f * s;
-                float oy = artTop + (artAvailH - 50f * s) / 2f - 27f * s;
-                using (var pen = new Pen(ink, 7.5f * s) { StartCap = LineCap.Flat, EndCap = LineCap.Flat })
-                {
-                    g.DrawLine(pen, ox + 4 * s, oy + 52 * s, ox + 26 * s, oy + 52 * s);
-                    g.DrawLine(pen, ox + 130 * s, oy + 52 * s, ox + 152 * s, oy + 52 * s);
-                    g.DrawEllipse(pen, ox + 25 * s, oy + 27 * s, 50 * s, 50 * s);
-                    g.DrawEllipse(pen, ox + 81 * s, oy + 27 * s, 50 * s, 50 * s);
-                }
-
-                // The other button fades while the game starts or runs
-                if (!Enabled && Busy == null)
-                    using (var fade = new SolidBrush(Color.FromArgb(150, Theme.Window)))
-                        g.FillRectangle(fade, ClientRectangle);
+                if (Focused && ShowFocusCues)
+                    Theme.FocusRing(g, ClientRectangle);
             }
         }
     }

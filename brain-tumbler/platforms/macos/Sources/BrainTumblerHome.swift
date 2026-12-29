@@ -40,137 +40,141 @@ enum GameProcess {
     }
 }
 
-/// Pushes the button in a little while the mouse is down
-private struct PressableCardStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .brightness(configuration.isPressed ? -0.06 : 0)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
-    }
-}
-
-/// Raz's iconic single goggles glyph.
-struct SingleGogglesIcon: View {
-    let color: Color
+/// The navy banner at the top of the front page and of Settings, with that page's buttons on the right
+struct LauncherBanner<Trailing: View>: View {
+    let version: String
+    let subtitle: String
+    @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        Canvas { ctx, size in
-            // Bounds in logical coords: x in [4..152] (w=148), y in [35..85] (h=50)
-            let s = min(size.width / 156.0, size.height / 60.0)
-            let ox = (size.width - 148.0 * s) / 2.0 - 4.0 * s
-            let oy = (size.height - 50.0 * s) / 2.0 - 35.0 * s
-            let stroke = StrokeStyle(lineWidth: 9 * s, lineCap: .butt, lineJoin: .miter)
-            let thin = StrokeStyle(lineWidth: 6 * s, lineCap: .round)
-
-            var straps = Path()
-            straps.move(to: CGPoint(x: ox + 4 * s, y: oy + 60 * s))
-            straps.addLine(to: CGPoint(x: ox + 26 * s, y: oy + 60 * s))
-            straps.move(to: CGPoint(x: ox + 130 * s, y: oy + 60 * s))
-            straps.addLine(to: CGPoint(x: ox + 152 * s, y: oy + 60 * s))
-            ctx.stroke(straps, with: .color(color), style: stroke)
-
-            let leftLens = Path(ellipseIn: CGRect(x: ox + 25 * s, y: oy + 35 * s, width: 50 * s, height: 50 * s))
-            let rightLens = Path(ellipseIn: CGRect(x: ox + 81 * s, y: oy + 35 * s, width: 50 * s, height: 50 * s))
-            ctx.stroke(leftLens, with: .color(color), style: stroke)
-            ctx.stroke(rightLens, with: .color(color), style: stroke)
-
-            var glare = Path()
-            glare.addArc(center: CGPoint(x: ox + 50 * s, y: oy + 57 * s), radius: 14 * s, startAngle: .degrees(200), endAngle: .degrees(260), clockwise: false)
-            glare.move(to: CGPoint(x: ox + 94 * s, y: oy + 52 * s))
-            glare.addArc(center: CGPoint(x: ox + 106 * s, y: oy + 57 * s), radius: 14 * s, startAngle: .degrees(200), endAngle: .degrees(260), clockwise: false)
-            ctx.stroke(glare, with: .color(color), style: thin)
+        HStack(spacing: 16) {
+            if let appIcon = NSApp.applicationIconImage {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 56, height: 56)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("PSYCHONAUTS (2005)")
+                    .font(.caption)
+                HStack(spacing: 8) {
+                    Text("Brain Tumbler")
+                        .font(.title2.weight(.bold))
+                    StatusPill(text: "v\(version)", tint: .orange)
+                }
+                Text(subtitle)
+                    .font(.subheadline)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            trailing()
         }
-        .frame(width: 164, height: 76)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color.accentColor.opacity(0.3), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ))
+                .background(Color(white: 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .environment(\.colorScheme, .dark)
+        .padding(12)
     }
 }
 
-/// Tactile hero launch card with layered gradient, specular highlight, hover elevation, and mode pill.
-private struct HeroLaunchCard<Icon: View>: View {
-    let title: String
-    let subtitle: String
-    let badge: String
-    let topColor: Color
-    let bottomColor: Color
-    let ink: Color
+/// The front page's one main button
+private struct HomeLaunchButton: View {
     let enabled: Bool
     let game: HomeGameState?
-    let isMultiplayer: Bool
     let action: () -> Void
-    @ViewBuilder let icon: () -> Icon
-
     @State private var isHovering = false
 
-    /// This button started the game
-    private var isBusy: Bool { game != nil }
+    private var title: String {
+        guard let game else { return "Launch" }
+        return game.playing ? "Running" : "Starting…"
+    }
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Spacer()
-                    HStack(spacing: 6) {
-                        if isBusy, game?.playing == false {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .environment(\.colorScheme, .light)
-                        }
-                        Text(isBusy ? (game?.playing == true ? "Running" : "Starting…") : badge)
-                    }
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ink.opacity(0.88))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(ink.opacity(0.12), in: Capsule())
+            HStack(spacing: 16) {
+                if game?.playing == false {
+                    ProgressView()
+                        .controlSize(.small)
+                        .environment(\.colorScheme, .dark)
+                        .frame(width: 26)
+                } else {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 22, weight: .bold))
+                        .frame(width: 26)
                 }
-                Spacer(minLength: 6)
-                icon()
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Spacer(minLength: 8)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(ink)
-                    Text(subtitle)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(ink.opacity(0.85))
+                        .font(.system(size: 24, weight: .bold))
+                    Text("Play single player, multiplayer or the museum")
+                        .font(.system(size: 13))
+                        .opacity(0.9)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(28)
-            .frame(maxWidth: .infinity, minHeight: 278, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [topColor, bottomColor], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(isHovering ? 0.55 : 0.30), Color.black.opacity(0.12)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1.25
-                            )
-                    )
-                    .shadow(color: bottomColor.opacity(isHovering ? 0.36 : 0.18), radius: isHovering ? 20 : 12, y: isHovering ? 10 : 6)
-            }
-            .opacity(game != nil && !isBusy ? 0.4 : (enabled ? 1.0 : 0.72))
-            .scaleEffect(isHovering && game == nil ? 1.012 : 1.0)
-            .animation(.easeOut(duration: 0.14), value: isHovering)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity)
+            .background(
+                Color.accentColor.opacity(isHovering && game == nil ? 0.88 : 1),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .opacity(enabled || game != nil ? 1 : 0.72)
         }
-        .buttonStyle(PressableCardStyle())
+        .buttonStyle(PlayButtonPressStyle())
+        .keyboardShortcut(.defaultAction)
         .disabled(game != nil)
-        .accessibilityLabel("\(title). \(subtitle). \(badge)")
-        .accessibilityIdentifier(title)
+        .accessibilityLabel("\(title). Play single player, multiplayer or the museum")
+        .accessibilityIdentifier("Launch")
         .onHover { isHovering = $0 }
     }
 }
 
-/// Polished Brain Tumbler Home screen harmonized with the navy/gold/cyan Brain Tumbler icon palette.
+/// A row that does something or opens a page, laid out like a row in Settings
+private struct HomeRow<Trailing: View>: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let action: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16))
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                trailing()
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(title)
+    }
+}
+
+/// The front page. It's built from the same banner, grouped rows and buttons as Settings.
 struct BrainTumblerHomeView: View {
     let version: String
     let multiBadge: String
+    let menu: AnyView
     let statusReady: Bool
     let statusTitle: String
     let statusSubtitle: String
@@ -192,24 +196,17 @@ struct BrainTumblerHomeView: View {
     let onOpenSettings: () -> Void
     let onChooseGame: () -> Void
 
-    private static let goldTop = Color(red: 0xf7 / 255.0, green: 0xc8 / 255.0, blue: 0x4c / 255.0)
-    private static let goldBottom = Color(red: 0xe0 / 255.0, green: 0x99 / 255.0, blue: 0x1d / 255.0)
-    private static let goldInk = Color(red: 0x1a / 255.0, green: 0x12 / 255.0, blue: 0x04 / 255.0)
-    private static let cyanTop = Color(red: 0x62 / 255.0, green: 0xd6 / 255.0, blue: 0xe8 / 255.0)
-    private static let cyanBottom = Color(red: 0x2b / 255.0, green: 0x9f / 255.0, blue: 0xb8 / 255.0)
-    private static let cyanInk = Color(red: 0x05 / 255.0, green: 0x19 / 255.0, blue: 0x1e / 255.0)
-
     private func updateNotice(_ upd: ReleaseUpdate) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: "arrow.down.circle.fill")
-                .font(.title2)
+                .font(.title3)
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
                 Text(isUpdating ? "Downloading Brain Tumbler \(upd.tag)…" : "Brain Tumbler \(upd.label) is available")
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.subheadline.weight(.medium))
                 if let updateError, !isUpdating {
                     Text("The update wasn't installed. \(updateError)")
-                        .font(.system(size: 13))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -221,155 +218,90 @@ struct BrainTumblerHomeView: View {
                 }
                 Button(isUpdating ? "Updating…" : (updateError == nil ? "Update Now" : "Retry"), action: onUpdate)
                     .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
                     .disabled(isUpdating)
                     .accessibilityIdentifier("Update Now")
             } else if let url = URL(string: upd.htmlURL) {
                 Link("View Release", destination: url)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
-        )
-        .padding(.horizontal, 34)
+        .padding(.vertical, 2)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    private var statusRow: some View {
+        HStack(spacing: 12) {
+            if buildProgress != nil {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Circle()
+                    .fill(statusReady ? Color.green : Color.orange)
+                    .frame(width: 8, height: 8)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(game?.status ?? statusTitle)
+                    .font(.subheadline.weight(.semibold))
+                if let buildProgress {
+                    ProgressView(value: buildProgress)
+                        .progressViewStyle(.linear)
+                        .accessibilityLabel("Building Recomp")
+                }
+                Text(statusSubtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            if buildProgress != nil {
+                Button("Cancel", action: onCancelBuild)
+                    .disabled(!canCancelBuild)
+                    .accessibilityIdentifier("Cancel Build")
+            } else if let statusAction {
+                Button(statusAction.title, action: statusAction.perform)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier(statusAction.title)
+            }
+            Button("Choose Game", action: onChooseGame)
+                .accessibilityIdentifier("Choose Game")
+        }
+        .padding(.vertical, 3)
     }
 
     var body: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor)
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    if let appIcon = NSApp.applicationIconImage {
-                        Image(nsImage: appIcon)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 44, height: 44)
-                            .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) {
-                            Text("Brain Tumbler")
-                                .font(.system(size: 23, weight: .bold, design: .rounded))
-                                .foregroundStyle(.primary)
-                            Text("v\(version)")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.primary.opacity(0.08), in: Capsule())
-                        }
-                        Text("Launcher and multiplayer for Psychonauts")
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Join a Game", action: onJoinGame)
-                        .accessibilityIdentifier("Join a Game")
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(!canJoinGame || game != nil)
-                    Button("Host a Game", action: onHostGame)
-                        .accessibilityIdentifier("Host a Game")
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                    Button(action: onOpenSettings) {
-                        Label("Settings", systemImage: "slider.horizontal.3")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                }
-                .padding(.horizontal, 34)
-                .padding(.top, 26)
-                .padding(.bottom, 18)
-
-                if let update {
-                    updateNotice(update)
-                }
-
-                Spacer(minLength: 14)
-
-                HStack(spacing: 22) {
-                    HeroLaunchCard(
-                        title: "Launch",
-                        subtitle: "Play single player, multiplayer or the museum",
-                        badge: multiBadge,
-                        topColor: Self.cyanTop,
-                        bottomColor: Self.cyanBottom,
-                        ink: Self.cyanInk,
-                        enabled: canPlayMulti,
-                        game: game,
-                        isMultiplayer: true,
-                        action: onMultiplayer
-                    ) {
-                        SingleGogglesIcon(color: Self.cyanInk)
-                    }
-                }
-                .padding(.horizontal, 34)
-
-                HStack(spacing: 16) {
-                    if buildProgress != nil {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Circle()
-                            .fill(statusReady ? Color.green : Color.orange)
-                            .frame(width: 10, height: 10)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(game?.status ?? statusTitle)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        if let buildProgress {
-                            ProgressView(value: buildProgress)
-                                .progressViewStyle(.linear)
-                                .accessibilityLabel("Building Recomp")
-                        }
-                        Text(statusSubtitle)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 12)
-                    if buildProgress != nil {
-                        Button("Cancel", action: onCancelBuild)
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .disabled(!canCancelBuild)
-                            .accessibilityIdentifier("Cancel Build")
-                    } else if let statusAction {
-                        Button(statusAction.title, action: statusAction.perform)
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .accessibilityIdentifier(statusAction.title)
-                    }
-                    Button(action: onChooseGame) {
-                        Label("Choose Game", systemImage: "folder.badge.gearshape")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("Choose Game")
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 15)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-                )
-                .padding(.horizontal, 34)
-                .padding(.top, 22)
-
-                Spacer(minLength: 26)
+        VStack(spacing: 0) {
+            LauncherBanner(version: version, subtitle: "Launcher and multiplayer for Psychonauts") {
+                menu
             }
-            .frame(maxWidth: 1080)
+            Form {
+                if let update {
+                    Section { updateNotice(update) }
+                }
+                Section {
+                    HomeLaunchButton(enabled: canPlayMulti, game: game, action: onMultiplayer)
+                }
+                Section {
+                    HomeRow(title: "Join a Game", subtitle: "Find a room online or on your network",
+                            icon: "person.2", action: onJoinGame) {
+                        StatusPill(text: multiBadge, tint: .secondary)
+                    }
+                    .disabled(!canJoinGame || game != nil)
+                    HomeRow(title: "Host a Game", subtitle: "Set up your room, then start it",
+                            icon: "network", action: onHostGame) { chevron }
+                    HomeRow(title: "Settings", subtitle: "Display, controls, gameplay and fixes",
+                            icon: "slider.horizontal.3", action: onOpenSettings) { chevron }
+                }
+                Section { statusRow }
+            }
+            .formStyle(.grouped)
+            .frame(maxWidth: 680)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
     }
 }
