@@ -1267,7 +1267,7 @@ void test_meat_circus_tweaks() {
     const auto first = source.find("function PsyCoopTweakOn(");
     const auto first_end = source.find("PsyCoopTweakAnimals =");
     const auto second = source.find("function PsyCoopTweakOlyHealth(");
-    const auto second_end = source.find("function PsyCoopTweakMeatCircus(");
+    const auto second_end = source.find("function PsyCoopTweakMeatCircusLevel(");
     PSY_CHECK(first < first_end && second < second_end);
     std::string script = source.substr(first, first_end - first) + source.substr(second, second_end - second);
     const auto replace = [&](const std::string& from, const std::string& to) {
@@ -1300,21 +1300,30 @@ void test_meat_circus_tweaks() {
                        increment = 20, y = 35048, iGrabbedY = 5}
         function water:getPosition() return 1, self.y, 2 end
         function water:setPosition(x, y, z) self.x, self.y, self.z = x, y, z end
-        PsyCoopTweakWater(water)
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
         local hooked = water.stateMoving
-        PsyCoopTweakWater(water)
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
         assert(water.stateMoving == hooked)
         water:stateMoving()
         assert(water.moves == 1 and water.y == 35068 and water.x == 1 and water.z == 2)
         water:listenerWaterCurseDropAtBeach()
         assert(water.dropped_at == 1000000000 and water.iGrabbedY == 5)
-        PsyCoopTweakRestore(water)
-        assert(water.stateMoving == moving and water.listenerWaterCurseDropAtBeach == drop)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving == moving and water.listenerWaterCurseDropAtBeach == drop and not water.PsyCoopTweakWaterHooked)
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving ~= moving and water.PsyCoopTweakWaterHooked)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        PsyCoopTweakTweaks = ",original_meat_circus,"
         local oly = {DEFAULT_MAX_HP = 60, MAX_HP = 60, hp = 30}
-        PsyCoopTweakOlyHealth(oly, 60, 20)
+        PsyCoopTweakMeatCircus(oly, "mc.characters.kidcoach")
         assert(oly.DEFAULT_MAX_HP == 20 and oly.MAX_HP == 20 and oly.hp == 10)
-        PsyCoopTweakOlyHealth(oly, 20, 60)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(oly, "mc.characters.kidcoach")
         assert(oly.DEFAULT_MAX_HP == 60 and oly.MAX_HP == 60 and oly.hp == 30)
+        PsyCoopTweakTweaks = ",original_meat_circus,"
         local camera = function(self, on) self.on = on end
         Global = {levelScript = {setUDRLCam = camera}}
         function GetCurrentLevelName() return "MCBB" end
