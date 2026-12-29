@@ -1158,21 +1158,25 @@ void set_win_mp_no_pause_menu(bool enable);
 void set_win_mp_no_save(bool enable);
 void set_win_mp_no_away_box(bool enable);
 
+void prepare_win_characters() {
+    const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
+    const auto wr = find_work_resource_dir(base_dir);
+    const auto cstats = ensure_character_assets_cached(wr);
+    if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
+        write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
+                      std::to_string(cstats.meshes_written) + " meshes, " +
+                      std::to_string(cstats.textures_written) + " textures, " +
+                      std::to_string(cstats.anims_written) + " anims");
+    }
+}
+
 // On the first frame, and again each time the player goes back to multiplayer
 void start_win_multiplayer(WinRuntimeState& s, const CoopConfig& cfg) {
     g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
     set_win_movie_rules(cfg);
     if (!g_win_started.load(std::memory_order_acquire)) {
         watch_for_crashes();
-        const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
-        const auto wr = find_work_resource_dir(base_dir);
-        const auto cstats = ensure_character_assets_cached(wr);
-        if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
-            write_win_log("[multiplayer] Cached cross-level characters from local packfiles: " +
-                          std::to_string(cstats.meshes_written) + " meshes, " +
-                          std::to_string(cstats.textures_written) + " textures, " +
-                          std::to_string(cstats.anims_written) + " anims");
-        }
+        prepare_win_characters();
     }
     std::filesystem::path mods_dir;
     char env_buf[1024] = {};
@@ -1225,6 +1229,7 @@ void ensure_win_runtime_initialized() {
         if (asleep) {
             pad_input().set_listening(false);
             write_win_log("[multiplayer] Asleep until a script starts it");
+            if (uses_shared_brain()) prepare_win_characters();
         } else {
             start_win_multiplayer(s, cfg);
         }

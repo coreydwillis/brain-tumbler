@@ -309,6 +309,7 @@ void first_frame(Runtime& s) {
     if (s.asleep) {
         pad_input().set_listening(false);
         write_log("[multiplayer] Asleep until a script starts it");
+        if (uses_shared_brain()) prepare_characters();
     } else {
         start(s);
     }

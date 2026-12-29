@@ -4,7 +4,7 @@
 
 Launch starts the game with multiplayer waiting in the background. New Game, Continue, Load and Options still belong to the game. Walk to the extra door to join a room. The luggage tag opens Profile, the bacon opens Host and the duster opens the Museum. Press the action button when the label appears.
 
-Picking a multiplayer entry reloads the menu before opening its panel. Back out of the panel to return to the shared brain. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
+Join, Profile and Host open their panels on the same brain, and backing out leaves you where you were. The brain shows the character you picked for multiplayer. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
 
 
 ## Multiplayer menu

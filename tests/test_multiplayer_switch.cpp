@@ -189,15 +189,35 @@ void test_starts_and_stops_again() {
     s.frames(20);
     REQUIRE(s.starts == 0 && game.loads == 1 && !game.helpers);   // asleep, it leaves the game alone
 
+    // The shared brain's panels start and stop multiplayer on the menu that is already there
     for (int round = 1; round <= 3; ++round) {
         const char* entries[] = {"", "join", "profile", "host"};
         game.run((std::string("BrainTumblerMultiplayer = '") + entries[round] + "'").c_str());
+        s.frame();
+        REQUIRE(s.power.on() && s.starts == round && s.brain_menu.enabled() && s.net.role() == NetworkRole::Disconnected);
+        REQUIRE(game.loads == 1 && multiplayer_variable() == "1" && pad_input().listening());
+        REQUIRE(game.text("BrainTumblerEntry") == std::to_string(round));
+        overlay_mouse().set_capturing(true);
+        game.run("BrainTumblerMultiplayer = 0");
+        s.frame();
+        REQUIRE(s.power.off() && s.stops == round && game.loads == 1 && multiplayer_variable() == "asleep");
+        REQUIRE(!overlay_mouse().capturing() && !pad_input().listening() && !s.brain_menu.enabled());
+        REQUIRE(game.restored == round && game.forgotten == 0);
+    }
+}
+
+// Off, on with a menu of its own, a room, off and on again, as often as the player likes
+void test_reloads_for_its_own_menu() {
+    Game game("STMU");
+    Runtime s{game};
+    s.power.begin(false);
+    for (int round = 1; round <= 3; ++round) {
+        game.run("BrainTumblerMultiplayer = 1");
         game.ignore_loads = round - 1;
         s.frame();
         REQUIRE(!s.power.on() && !s.power.off());
         s.frames(40);
         REQUIRE(s.power.on() && s.starts == round && s.brain_menu.enabled() && s.net.role() == NetworkRole::Disconnected);
-        REQUIRE(game.text("BrainTumblerEntry") == std::to_string(round));
         REQUIRE(game.options_in_menu.back() == "1");   // single player's options stayed out of this menu
         REQUIRE(pad_input().listening() && game.text("BrainTumblerReloading").empty());
         const int loads = game.loads;
@@ -308,6 +328,7 @@ int main() {
 #endif
     test_door_hint();
     test_starts_and_stops_again();
+    test_reloads_for_its_own_menu();
     test_from_a_level();
     test_waits_for_the_journal();
     test_nothing_to_do();

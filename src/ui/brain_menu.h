@@ -443,8 +443,11 @@ public:
         // A request from the shared brain survives one panel visit. Direct invites,
         // hosting setups and the standalone multiplayer launcher retain their usual behavior.
         if (offline && adapter.is_lua_ready() && !is_open() && !host_now_ && !pending_join_) {
-            if (shared_entry_ && state_ != State::Jumping && state_ != State::Connecting && !net.needs_password_prompt()) {
+            // The key that closed the panel has to be up, or the shared brain would take it as picking again
+            if (shared_entry_ && !release_keys_ && state_ != State::Jumping && state_ != State::Connecting &&
+                !net.needs_password_prompt()) {
                 shared_entry_ = false;
+                leave_shared_brain(adapter);
                 adapter.execute_game_lua("BrainTumblerMultiplayer = 0");
                 return;
             }
@@ -593,6 +596,19 @@ private:
     static bool pressed(bool now, bool before) { return now && !before; }
     static bool any_action_key(const OverlayKeySnapshot& k) {
         return k.pick() || k.back() || k.letters['e' - 'a'] || k.mouse.held || k.nav();
+    }
+
+    // Puts the shared brain back as it was, for when multiplayer stops without loading it again
+    void leave_shared_brain(EngineAdapter& adapter) {
+        if (turning_) adapter.execute_game_lua("if __psycoop_brain_menu_turn then __psycoop_brain_menu_turn(-1) end");
+        turning_ = false;
+        shown_.reset(); // the character stays on the brain, which is the one it was picked for
+        if (sent_fade_ != 100) adapter.execute_game_lua("if __psycoop_brain_menu_fade then __psycoop_brain_menu_fade(100) end");
+        fade_ = 1.0f;
+        sent_fade_ = 100;
+        menu_players_.leave();
+        crowd_.clear(adapter);
+        adapter.execute_game_lua("if __psycoop_brain_menu_tick then __psycoop_brain_menu_tick(0, 1) end");
     }
 
     void open_door(int door, EngineAdapter& adapter) {

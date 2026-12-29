@@ -945,10 +945,7 @@ static void set_macos_movie_rules(const CoopConfig& cfg) {
                              std::memory_order_relaxed);
 }
 
-// When the game loads this library, and again each time the player goes back to multiplayer
-static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
-    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
-    set_macos_movie_rules(cfg);
+static void prepare_macos_characters(MacRuntimeState& s) {
     if (!s.assets_cached) {
         s.assets_cached = true;
         const auto wr = find_work_resource_dir(s.game_dir);
@@ -960,6 +957,13 @@ static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
                        std::to_string(cstats.textures_written) + "t/" +
                        std::to_string(cstats.anims_written) + "a");
     }
+}
+
+// When the game loads this library, and again each time the player goes back to multiplayer
+static void start_macos_multiplayer(MacRuntimeState& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_macos_movie_rules(cfg);
+    prepare_macos_characters(s);
     std::filesystem::path mods_dir;
     if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
         mods_dir = env_mods;
@@ -1475,6 +1479,7 @@ static void psycoop_macos_on_load() {
     s.last_frame = std::chrono::steady_clock::now();
 
     s.power.begin(!asleep);
+    if (asleep && uses_shared_brain()) prepare_macos_characters(s);
     if (asleep) {
         pad_input().set_listening(false);
         write_log_line("[multiplayer] Asleep until a script starts it");

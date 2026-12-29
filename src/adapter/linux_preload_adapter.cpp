@@ -1075,10 +1075,7 @@ static void set_linux_movie_rules(const CoopConfig& cfg) {
                              std::memory_order_relaxed);
 }
 
-// On the first frame, and again each time the player goes back to multiplayer
-static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
-    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
-    set_linux_movie_rules(cfg);
+static void prepare_linux_characters(LinuxRuntime& s) {
     if (!s.assets_cached) {
         s.assets_cached = true;
         const auto exe = resolve_linux_exe_path();
@@ -1091,6 +1088,13 @@ static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
                         std::to_string(cstats.textures_written) + "t/" +
                         std::to_string(cstats.anims_written) + "a");
     }
+}
+
+// On the first frame, and again each time the player goes back to multiplayer
+static void start_linux_multiplayer(LinuxRuntime& s, const CoopConfig& cfg) {
+    g_mp_active.store(is_session_mode(cfg) || is_menu_mode(cfg), std::memory_order_relaxed);
+    set_linux_movie_rules(cfg);
+    prepare_linux_characters(s);
     std::filesystem::path mods_dir;
     if (const char* env_mods = std::getenv("BRAIN_TUMBLER_MODS_DIR"); env_mods && env_mods[0] != '\0') {
         mods_dir = env_mods;
@@ -1129,6 +1133,7 @@ static void init_from_config() {
     if (asleep) {
         pad_input().set_listening(false);
         write_linux_log("[multiplayer] Asleep until a script starts it");
+        if (uses_shared_brain()) prepare_linux_characters(s);
     } else {
         start_linux_multiplayer(s, cfg);
     }
