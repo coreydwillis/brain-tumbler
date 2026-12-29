@@ -2816,11 +2816,12 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     if (goal_names != fx.last_goals) {
         adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
     }
-    if (!goals.empty() && (goal_names != fx.last_goals || timer != fx.last_timer)) {
+    if (!goals.empty() && (goal_names != fx.last_goals || timer != fx.last_timer || fx.resync_tick_counter == 0)) {
         for (std::size_t i = 0; i < goals.size() && i < 2; ++i) {
             char lua_buf[256];
-            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_show_ping then __psycoop_show_ping(%d, %.2f, %.2f, %.2f, '%s') end",
-                          90 + static_cast<int>(i), goals[i].pos.x, goals[i].pos.y, goals[i].pos.z, goals[i].label.c_str());
+            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_show_ping then __psycoop_show_ping(%d, %.2f, %.2f, %.2f, '%s', %.2f, %.2f, %.2f) end",
+                          90 + static_cast<int>(i), goals[i].pos.x, goals[i].pos.y, goals[i].pos.z, goals[i].label.c_str(),
+                          goals[i].r, goals[i].g, goals[i].b);
             adapter.execute_game_lua(lua_buf);
         }
     }
@@ -4297,7 +4298,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_show_ping(id, x, y, z, label)
+    function __psycoop_show_ping(id, x, y, z, label, r, g, b)
         local ent = __psycoop_ping_ents[id]
         if (not ent) or (IsDead and IsDead(ent) == 1) then
             ent = __psycoop_spawn_fx_prop('PsyCoopPing_' .. id, 'characters/thoughtbubble.plb')
@@ -4307,7 +4308,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             if SetPosition then SetPosition(ent, x, y + 145, z) end
             if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1) end
             if EnableAuras then EnableAuras(1) end
-            if SetEntityAuraColor then SetEntityAuraColor(ent, 1.0, 0.85, 0.15, 1.0) end
+            if SetEntityAuraColor then SetEntityAuraColor(ent, r or 1.0, g or 0.85, b or 0.15, 1.0) end
             __psycoop_set_ent_visible(ent, 1)
         end
         __psycoop_ping_pos[id] = {x = x, y = y + 215, z = z}

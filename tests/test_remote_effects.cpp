@@ -64,7 +64,7 @@ const char* const kGame = R"(
     function SetOrientation(e, a, b, c) assert(not dead[e]) e.pitch, e.yaw, e.roll = a, b, c end
     function GetPosition(e) return e.x, e.y, e.z end
     function SetEntityAlpha() end
-    function SetEntityAuraColor(e, r, g, b, a) e.glow = a > 0 end
+    function SetEntityAuraColor(e, r, g, b, a) e.glow, e.r, e.g, e.b = a > 0, r, g, b end
     function __psycoop_set_ent_visible(e, on) e.on = on end
     function __psycoop_make_visual_only() end
     function __psycoop_safe_kill(e) if e and not dead[e] then KillScript(e) end end
@@ -167,7 +167,7 @@ void run(const std::string& script) {
     for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
-                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx"})
+                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -439,6 +439,21 @@ void test_confusion() {
     )");
 }
 
+void test_objective_beacon_colors() {
+    run(R"(
+        __psycoop_ping_ents, __psycoop_ping_pos, __psycoop_ping_labels, __psycoop_ping_ticks = {}, {}, {}, {}
+        __psycoop_show_ping(90, 10, 20, 30, "RED", 1.0, 0.35, 0.30)
+        local red = __psycoop_ping_ents[90]
+        assert(red.on == 1 and red.x == 10 and red.y == 165 and red.z == 30)
+        assert(red.r == 1.0 and red.g == 0.35 and red.b == 0.30)
+        __psycoop_show_ping(90, 1, 2, 3, "BLUE", 0.30, 0.60, 1.0)
+        assert(__psycoop_ping_ents[90] == red and red.r == 0.30 and red.g == 0.60 and red.b == 1.0)
+        __psycoop_show_ping(91, 0, 0, 0, "PING")
+        local gold = __psycoop_ping_ents[91]
+        assert(gold.r == 1.0 and gold.g == 0.85 and gold.b == 0.15)
+    )");
+}
+
 void test_places_and_other_looks() {
     run(R"(
         play({p1 = {"anims/dartnew/palmbomb_end.jan#1", 2048}}, 0.05)
@@ -489,5 +504,6 @@ int main() {
     test_following_rings();
     test_confusion();
     test_places_and_other_looks();
+    test_objective_beacon_colors();
     std::cout << "test_remote_effects: ok\n";
 }
