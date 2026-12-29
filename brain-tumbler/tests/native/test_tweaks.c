@@ -568,6 +568,9 @@ int main(void) {
     if (psytweaks_enabled()) g_failures++;
     psytweaks_configure("a\"b;\n");
     if (strcmp(g_psy_tweaks, ",ab,") != 0) g_failures++;
+    psytweaks_configure("cut_level_actionland,ambient_volume_50");
+    psytweaks_leave_level();
+    if (!g_psy_ambient_only || strcmp(g_psy_tweaks, ",ambient_volume_50,") != 0) g_failures++;
     test_held();
 
     scenario("all options", all, NULL, ALL_ON);

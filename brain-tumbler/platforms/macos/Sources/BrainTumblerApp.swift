@@ -1729,7 +1729,8 @@ enum MacLauncherCore {
         let tweaks = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
             .filter { !$0.isEmpty }.joined(separator: ",")
         env["PSY_FRAME_LIMIT"] = String(settings.frameLimit)
-        let needsNativeHook = settings.frameLimit != 0 || !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch || !tweaks.isEmpty
+        let needsNativeHook = settings.frameLimit != 0 || !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch ||
+            !tweaks.isEmpty || MacLauncherCore.loadAmbientVolume() >= 0
         if needsNativeHook,
            let dylibURL = Bundle.main.resourceURL?.appendingPathComponent("libpsygraphics.dylib"),
            FileManager.default.fileExists(atPath: dylibURL.path) {
@@ -1747,7 +1748,7 @@ enum MacLauncherCore {
             } else {
                 env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
             }
-        } else if !cutLevel.isEmpty || settings.frameLimit != 0 {
+        } else if !cutLevel.isEmpty || settings.frameLimit != 0 || MacLauncherCore.loadAmbientVolume() >= 0 {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 2,

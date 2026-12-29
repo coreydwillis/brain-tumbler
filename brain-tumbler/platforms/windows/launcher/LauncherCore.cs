@@ -911,7 +911,7 @@ namespace BrainTumbler
             var dstDll = Path.Combine(gameDir, "d3d9.dll");
             var dstIni = Path.Combine(gameDir, "psygraphics.ini");
 
-            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "" && !forceHook)
+            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "" && !forceHook && LoadAmbientVolume() < 0)
             {
                 if (File.Exists(dstDll) && IsOurProxyDll(dstDll))
                 {
@@ -1711,8 +1711,9 @@ namespace BrainTumbler
                     throw new InvalidOperationException("This level needs " + ProductInfo.Name + "'s graphics library, and it couldn't be put in the game folder. Another mod's d3d9.dll may be there.");
             }
 
-            if (settings.FrameLimit != 0 && !SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, tweaks, true, settings.FrameLimit))
-                throw new InvalidOperationException("The graphics library could not be installed, so the frame limit cannot be applied.");
+            if ((settings.FrameLimit != 0 || LoadAmbientVolume() >= 0) &&
+                !SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, tweaks, true, settings.FrameLimit))
+                throw new InvalidOperationException("The graphics library could not be installed, so the requested options cannot be applied.");
 
             var exe = Path.Combine(gameDir, "Psychonauts.exe");
             var psi = new ProcessStartInfo

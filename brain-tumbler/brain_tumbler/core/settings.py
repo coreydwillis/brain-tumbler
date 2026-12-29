@@ -245,6 +245,10 @@ AUDIO_VOLUME_KEYS = ("MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume")
 
 
 def ambient_volume_path() -> Path:
+    if current_os() == "windows":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / "BrainTumblerMultiplayer/ambient-volume.txt"
+    if current_os() == "macos":
+        return Path.home() / "Library/Application Support/BrainTumblerMultiplayer/ambient-volume.txt"
     from .hosting import hosting_path
     return hosting_path().with_name("ambient-volume.txt")
 
@@ -617,10 +621,10 @@ def launch_psychonauts(
         env.update(os_env_set)
         env["PSY_FRAME_LIMIT"] = str(active_settings.frame_limit)
         # Only the game process gets the temporary level. Never persist it in the INI.
-        if sync_windows_d3d9_proxy(game_dir, active_gfx, saved_tweaks, require_proxy=bool(cut_level or active_settings.frame_limit), frame_limit=active_settings.frame_limit):
+        if sync_windows_d3d9_proxy(game_dir, active_gfx, saved_tweaks, require_proxy=bool(cut_level or active_settings.frame_limit or load_ambient_volume() >= 0), frame_limit=active_settings.frame_limit):
             env.update(build_graphics_env_vars(active_gfx))
             env["PSY_TWEAKS"] = tweaks
-        elif cut_level or active_settings.frame_limit:
+        elif cut_level or active_settings.frame_limit or load_ambient_volume() >= 0:
             raise RuntimeError("The graphics library could not be installed, so the requested graphics options cannot be applied.")
         proc = subprocess.Popen(
             cmd,
@@ -733,9 +737,9 @@ def launch_psychonauts(
             no_auto_level_camera=no_auto_level,
             fix_wayland_textinput=using_wayland,
             tweaks=tweaks,
-            force_hook=bool(active_settings.frame_limit),
+            force_hook=bool(active_settings.frame_limit or load_ambient_volume() >= 0),
         )
-        if active_settings.frame_limit and not gfx_env:
+        if (active_settings.frame_limit or load_ambient_volume() >= 0) and not gfx_env:
             raise RuntimeError("The graphics library is missing, so the frame limit cannot be applied.")
         if cut_level and not gfx_env:
             raise RuntimeError("the graphics library is missing, so the level can't start")

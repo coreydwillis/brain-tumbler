@@ -159,6 +159,10 @@ static void psytweaks_leave_level(void) {
         memmove(from, to, strlen(to) + 1);
     }
     if (strcmp(g_psy_tweaks, ",") == 0) g_psy_tweaks[0] = '\0';
+    if (strncmp(g_psy_tweaks, ",ambient_volume_", strlen(",ambient_volume_")) == 0) {
+        const char *end = strchr(g_psy_tweaks + 1, ',');
+        g_psy_ambient_only = end && end[1] == '\0';
+    }
     g_psy_level_reached = 0;
     g_psy_saves_blocked = 0;
     if (g_psy_level_changed) {
