@@ -7329,10 +7329,10 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         local bubble_slam = strfind(a, "bubblebomb", 1, 1)
         -- Keep these emitters attached to the moving bubble. A stale flag alone
         -- must never leave rings running after the player stops or changes level.
-        if hb(f, 65536) == 1 and hb(f, 32) == 1 and __psycoop_is_levitate_ball_anim(a) == 1 then
+        if hb(f, 65536) == 1 and hb(f, 512) ~= 1 and not bubble_slam and not strfind(a, "palmbomb", 1, 1) then
             __psycoop_hold_fx(key, "ballrings", 'Global.Effects.PsiBallRingsFX', x, y + 15, z, ry)
         end
-        if strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) then
+        if hb(f, 64) == 1 or strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) then
             __psycoop_hold_fx(key, "shieldrings", 'Global.Effects.PsiShieldFX', x, y + 55, z, ry)
         end
         -- PSI Blast: from the head, once a shot. Two shots can look like one long one, so it repeats at the game's fastest rate.
