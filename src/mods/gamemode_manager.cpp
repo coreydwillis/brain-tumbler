@@ -4510,8 +4510,11 @@ void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
         << rules_.initial_seekers << ' ' << rules_.seeker_start_map << ' '
         << rules_.score_goal << ' ' << rules_.match_wins << ' ' << base.gravity_pct << ' ' << base.speed_pct << ' '
         << base.scale_pct << ' ' << base.collision << ' ' << base.friendly_fire << ' ' << base.one_hit_ko;
-    for (const float value : settings_) out << ' ' << value;
+    // Keep the original wire order. New mode settings follow the existing
+    // round controls so older clients can still read their fields.
+    for (std::size_t i = 0; i < ScavMarkers; ++i) out << ' ' << settings_[i];
     out << ' ' << rules_.auto_start_players << ' ' << rules_.round_break_sec;
+    for (std::size_t i = ScavMarkers; i < settings_.size(); ++i) out << ' ' << settings_[i];
     net.session().global_sync_table().set("hostRules", out.str());
 }
 
@@ -4524,7 +4527,7 @@ bool GameModeManager::read_host_rules(const CoopNetworkManager& net, HostRules& 
           r.score_goal >> r.match_wins >> base.gravity_pct >> base.speed_pct >> base.scale_pct >>
           base.collision >> base.friendly_fire >> base.one_hit_ko)) return false;
     if (!WorldRegistry::resolve_level_code(r.seeker_start_map)) r.seeker_start_map = "CAMA";
-    for (std::size_t i = 0; i < out.settings.size(); ++i) {
+    for (std::size_t i = 0; i < ScavMarkers; ++i) {
         float value = 0.0f;
         if (!(in >> value)) break;
         out.settings[i] = std::clamp(value, mode_settings()[i].min, mode_settings()[i].max);
@@ -4533,6 +4536,12 @@ bool GameModeManager::read_host_rules(const CoopNetworkManager& net, HostRules& 
     if (in >> auto_start >> round_break) {
         r.auto_start_players = auto_start;
         r.round_break_sec = round_break;
+        // Older hosts end the string here. Leave new settings at their defaults.
+        for (std::size_t i = ScavMarkers; i < out.settings.size(); ++i) {
+            float value = 0.0f;
+            if (!(in >> value)) break;
+            out.settings[i] = std::clamp(value, mode_settings()[i].min, mode_settings()[i].max);
+        }
     }
     return true;
 }

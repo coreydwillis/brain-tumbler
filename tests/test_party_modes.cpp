@@ -1911,7 +1911,15 @@ void test_scavenger_hunt(Lobby& lobby) {
     host.session().global_sync_table().set("huntShown1", false);
     lobby.run(20);
     REQUIRE(mode_objectives(lobby.net[1], gm).empty());
-    host.session().global_sync_table().set("huntShown1", true);
+    // Time on the map reveals markers; movement toward an item changes the hint.
+    put(lobby, 1, Vec3{spots[0].x + 900.0f, spots[0].y, spots[0].z});
+    lobby.run(20);
+    gm.tick(host, 1.1f);
+    put(lobby, 1, Vec3{spots[0].x + 500.0f, spots[0].y, spots[0].z});
+    lobby.run(20);
+    gm.tick(host, 1.1f);
+    REQUIRE(read_sync_str(host.session().player_sync_table(1), "huntHint").find("WARMER") != std::string::npos);
+    gm.tick(host, 61.0f);
     lobby.run(20);
     REQUIRE(mode_objectives(lobby.net[1], gm).size() == 2);
     host.session().global_sync_table().set("huntMarkers", std::int64_t{0});
