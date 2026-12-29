@@ -957,6 +957,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._add_percent_row(
             cheats_group, "damage_taken", "Damage Taken", "How much health Raz loses when he gets hurt."
         )
+        self.camera_shake_row = self._add_tweak_row(
+            cheats_group, "Disable Camera Shake", "Suppress camera shake during gameplay."
+        )
         self.regen_row = self._add_tweak_row(
             cheats_group,
             "Regenerate Health",
@@ -1099,6 +1102,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         mirror_combo("Horizontal Camera (X)", self.cam_horiz_row, ["Modern", "Inverted"])
         mirror_combo("Vertical Camera (Y)", self.cam_vert_row, ["Modern", "Inverted"])
         mirror_combo("First-Person Vertical Aim", self.fp_vert_row, ["Standard", "Inverted"])
+        mirror_combo("In-Game Button Prompts", self.controller_prompts_row, [label for _, label in PROMPT_STYLES])
+        for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
+                              ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
+            row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())
+            row.set_active(source.get_active())
+            source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
+            row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
+            group.add(row)
 
         def mirror_scale(title, source, low, high, step):
             scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
@@ -1113,12 +1124,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             group.add(row)
 
         mirror_scale("Mouse Sensitivity", self.sens_scale, 0.10, 2.00, 0.05)
+        mirror_scale("Controller Stick Deadzone", self.dz_scale, 0.05, 0.40, 0.01)
         mirror_scale("Brightness", self.gamma_scale, 0.5, 2.0, 0.05)
         blur = Adw.SwitchRow(title="Disable Motion Blur", sensitive=self.has_graphics_mod)
         blur.set_active(self.no_mblur_row.get_active())
         self.no_mblur_row.connect("notify::active", lambda *_: blur.set_active(self.no_mblur_row.get_active()))
         blur.connect("notify::active", lambda *_: self.no_mblur_row.set_active(blur.get_active()))
         group.add(blur)
+        vibration = Adw.SwitchRow(title="Controller Vibration (Rumble)")
+        vibration.set_active(self.rumble_row.get_active())
+        self.rumble_row.connect("notify::active", lambda *_: vibration.set_active(self.rumble_row.get_active()))
+        vibration.connect("notify::active", lambda *_: self.rumble_row.set_active(vibration.get_active()))
+        group.add(vibration)
         damage = self.percent_rows["damage_taken"]
         invincible = Adw.SwitchRow(title="Invincibility", subtitle="Uses Damage Taken: None in Gameplay", sensitive=self.has_graphics_mod)
         invincible.set_active(damage.get_selected() == 0)
@@ -1143,7 +1160,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             source.connect("notify::selected", lambda *_, source=source, row=row: row.set_selected(source.get_selected()))
             row.connect("notify::selected", lambda *_, source=source, row=row: source.set_selected(row.get_selected()))
             combat.add(row)
-        for title, source in (("Regenerate Health", self.regen_row), ("Unlimited Lives", self.lives_row)):
+        for title, source in (("Disable Camera Shake", self.camera_shake_row), ("Regenerate Health", self.regen_row), ("Unlimited Lives", self.lives_row)):
             row = Adw.SwitchRow(title=title, sensitive=self.has_graphics_mod)
             row.set_active(source.get_active())
             source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
@@ -2090,6 +2107,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.meat_circus_row.set_active(g.original_meat_circus)
             for name, row in self.percent_rows.items():
                 row.set_selected([value for value, _ in PERCENT_CHOICES[name]].index(getattr(g, name)))
+            self.camera_shake_row.set_active(g.disable_camera_shake)
             self.regen_row.set_active(g.regenerate_health)
             self.lives_row.set_active(g.unlimited_lives)
             self.ammo_row.set_active(g.unlimited_ammo)
@@ -2301,6 +2319,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             enemies_attack=self.enemies_attack_row.get_active(),
             one_hit_ko=self.one_hit_ko_row.get_active(),
             original_meat_circus=self.meat_circus_row.get_active(),
+            disable_camera_shake=self.camera_shake_row.get_active(),
             regenerate_health=self.regen_row.get_active(),
             unlimited_lives=self.lives_row.get_active(),
             unlimited_ammo=self.ammo_row.get_active(),

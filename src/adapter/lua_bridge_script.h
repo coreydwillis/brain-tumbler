@@ -9106,6 +9106,8 @@ R"lua(                    SetPosition(p, dx, dy, dz)
 
     function __psycoop_set_shared_tweaks(list)
         PsyCoopTweakTweaks = list
+        -- Restore the local camera before multiplayer shuts down or reloads the level.
+        if PsyCoopTweakCameraShake then PsyCoopTweakCameraShake() end
     end
 
     -- About once a second, like the launcher.

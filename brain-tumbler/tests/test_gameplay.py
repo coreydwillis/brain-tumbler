@@ -26,7 +26,7 @@ from brain_tumbler.core.graphics import (
 ROOT = Path(__file__).resolve().parents[1]
 ALL_TWEAKS = (
     "peaceful_predators,protect_animals,peaceful_enemies,one_hit_ko,original_meat_circus,damage_150,enemy_health_500,enemy_speed_150,"
-    "gravity_150,player_speed_200,player_size_165,regenerate_health,unlimited_lives,unlimited_ammo,"
+    "gravity_150,player_speed_200,player_size_165,disable_camera_shake,regenerate_health,unlimited_lives,unlimited_ammo,"
     "unlock_powers,unlock_items,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire"
 )
 OPTIONS = json.loads((ROOT.parent / "shared/tweaks/options.json").read_text(encoding="utf-8"))["options"]
@@ -45,6 +45,7 @@ def everything_on(damage: int = 150) -> tuple[GameplaySettings, ModernizationFix
         player_speed=200,
         player_size=165,
         damage_taken=damage,
+        disable_camera_shake=True,
         regenerate_health=True,
         unlimited_lives=True,
         unlimited_ammo=True,

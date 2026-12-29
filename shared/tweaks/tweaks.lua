@@ -768,11 +768,33 @@ function PsyLauncherReadOptions()
   end
 end
 
+-- Keep the engine's previous camera setting so turning the option off restores it.
+function PsyLauncherCameraShake()
+  if not GetCameraShakeEnable or not SetCameraShakeEnable then
+    return
+  end
+  if PsyLauncherOn("disable_camera_shake") then
+    local enabled = GetCameraShakeEnable()
+    if PsyLauncherOldCameraShake == nil then
+      PsyLauncherOldCameraShake = enabled
+      if enabled ~= 0 then PsyLauncherOldCameraShakeOn = 1 end
+    end
+    if enabled ~= 0 then
+      SetCameraShakeEnable(0)
+    end
+  elseif PsyLauncherOldCameraShake ~= nil then
+    SetCameraShakeEnable(PsyLauncherOldCameraShake)
+    PsyLauncherOldCameraShake = nil
+    PsyLauncherOldCameraShakeOn = nil
+  end
+end
+
 function PsyLauncherRun()
   if not Global or not Global.player or not Global.levelScript then
     return
   end
   PsyLauncherReadOptions()
+  PsyLauncherCameraShake()
   PsyLauncherPlayer(Global.player)
   PsyLauncherBody(Global.player, Global.levelScript)
   if PsyLauncherOn("unlock_powers") then
