@@ -272,6 +272,8 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_party_modes tests/test_party_modes.cpp)
     target_link_libraries(test_party_modes PRIVATE brain_tumbler_core)
     add_test(NAME test_party_modes COMMAND test_party_modes)
+    # The multiplayer integration suite runs many timed lobby scenarios.
+    set_tests_properties(test_party_modes PROPERTIES TIMEOUT 240)
 
     add_executable(test_joining tests/test_joining.cpp)
     target_link_libraries(test_joining PRIVATE brain_tumbler_core psynet_crypto)

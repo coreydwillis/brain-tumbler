@@ -90,7 +90,7 @@ inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPer
     fp.offered_at = now;
     adapter.execute_game_lua("if __psycoop_web_scan then __psycoop_web_scan() end");
     const int count = std::min(adapter.read_script_number("__psycoop_web_count"), static_cast<int>(GameModeManager::kMaxWebSpots));
-    if (count < 3) return;
+    if (count < 1) return;
     std::vector<WebSpot> spots;
     for (int i = 0; i < count; ++i) {
         std::array<float, 6> v{};

@@ -2392,6 +2392,7 @@ struct ContentView: View {
                 BrainTumblerHomeView(
                     version: MacLauncherCore.currentVersion,
                     multiBadge: multiplayerBadge,
+                    menu: AnyView(launcherMenu),
                     statusReady: canLaunchSelectedEngine,
                     statusTitle: launchBarTitle,
                     statusSubtitle: launchBarSubtitle,
@@ -2490,78 +2491,51 @@ struct ContentView: View {
     }
 
     private var banner: some View {
-        HStack(spacing: 16) {
-            if let appIcon = NSApp.applicationIconImage {
-                Image(nsImage: appIcon)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 56, height: 56)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("PSYCHONAUTS (2005)")
-                    .font(.caption)
-                HStack(spacing: 8) {
-                    Text("Brain Tumbler")
-                        .font(.title2.weight(.bold))
-                    StatusPill(text: "v\(MacLauncherCore.currentVersion)", tint: .orange)
-                }
-                Text("Settings, graphics, controls, fixes, and engine options")
-                    .font(.subheadline)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 12)
+        LauncherBanner(version: MacLauncherCore.currentVersion,
+                       subtitle: "Settings, graphics, controls, fixes, and engine options") {
             Button {
                 screen = .home
             } label: {
                 Label("Home", systemImage: "chevron.left")
             }
             .buttonStyle(.bordered)
-            Menu("Menu") {
-                Menu("Updates") {
-                    Button("Check for Updates") { checkUpdates(manual: true) }
-                    Toggle("Get Test Versions", isOn: Binding(get: { testVersions }, set: { setTestVersions($0) }))
-                        .disabled(isUpdating)
-                }
-                Menu("Advanced") {
-                    Button("Open Settings Folder") {
-                        let folder = MacLauncherCore.launcherConfigURL.deletingLastPathComponent()
-                        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(folder)
-                    }
-                    Button("Open Multiplayer Mods Folder") {
-                        let folder = FileManager.default.homeDirectoryForCurrentUser
-                            .appendingPathComponent("Library/Application Support/BrainTumblerMultiplayer/mods", isDirectory: true)
-                        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(folder)
-                    }
-                    Button("Open Multiplayer Logs") {
-                        let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
-                        let log = logs.appendingPathComponent("brain-tumbler.log")
-                        if FileManager.default.fileExists(atPath: log.path) {
-                            NSWorkspace.shared.activateFileViewerSelecting([log])
-                        } else {
-                            NSWorkspace.shared.open(logs)
-                        }
-                    }
-                    Button("Make a Problem Report") { makeProblemReport() }
-                }
+            launcherMenu
+        }
+    }
+
+    /// The menu on the banner, on the front page and in Settings
+    private var launcherMenu: some View {
+        Menu("Menu") {
+            Menu("Updates") {
+                Button("Check for Updates") { checkUpdates(manual: true) }
+                Toggle("Get Test Versions", isOn: Binding(get: { testVersions }, set: { setTestVersions($0) }))
+                    .disabled(isUpdating)
             }
-            .fixedSize()
+            Menu("Advanced") {
+                Button("Open Settings Folder") {
+                    let folder = MacLauncherCore.launcherConfigURL.deletingLastPathComponent()
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(folder)
+                }
+                Button("Open Multiplayer Mods Folder") {
+                    let folder = FileManager.default.homeDirectoryForCurrentUser
+                        .appendingPathComponent("Library/Application Support/BrainTumblerMultiplayer/mods", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(folder)
+                }
+                Button("Open Multiplayer Logs") {
+                    let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
+                    let log = logs.appendingPathComponent("brain-tumbler.log")
+                    if FileManager.default.fileExists(atPath: log.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([log])
+                    } else {
+                        NSWorkspace.shared.open(logs)
+                    }
+                }
+                Button("Make a Problem Report") { makeProblemReport() }
+            }
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [Color.accentColor.opacity(0.3), .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
-                .background(Color(white: 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .environment(\.colorScheme, .dark)
-        .padding(12)
+        .fixedSize()
     }
 
     private var filteredSearchItems: [SettingSearchItem] {

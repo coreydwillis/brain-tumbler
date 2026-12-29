@@ -341,7 +341,7 @@ The launcher saves it as `show_framerate` in `enhanced_graphics` and passes it o
 
 ## Online Player Count
 
-The **Launch** button shows how many people are playing online. It adds up the players in every public Psychonauts game on the PsyNet server, including games with a password and games on another multiplayer version. A dedicated server doesn't count as a player.
+**Join a Game** on the front page shows how many people are playing online. It adds up the players in every public Psychonauts game on the PsyNet server, including games with a password and games on another multiplayer version. A dedicated server doesn't count as a player.
 
 It doesn't include unlisted games, local games, or people who are still in the multiplayer menu. The server lists up to 64 games, so more than that aren't counted.
 
