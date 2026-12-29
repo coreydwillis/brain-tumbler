@@ -267,21 +267,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         back_btn.connect("clicked", lambda *_: self._show_home())
         header.pack_start(back_btn)
 
-        menu = Gio.Menu()
-        updates = Gio.Menu()
-        updates.append("Check for Updates", "win.check-updates")
-        updates.append("Get Test Versions", "win.test-versions")
-        menu.append_submenu("Updates", updates)
-        advanced = Gio.Menu()
-        advanced.append("Open Settings Folder", "win.open-config")
-        advanced.append("Open Multiplayer Mods Folder", "win.open-mods")
-        advanced.append("Open Multiplayer Logs", "win.open-logs")
-        advanced.append("Make a Problem Report", "win.problem-report")
-        menu.append_submenu("Advanced", advanced)
-        menu.append(f"About {APP_NAME}", "win.about")
-        header.pack_end(
-            Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu", primary=True)
-        )
+        header.pack_end(self._build_menu_button())
         toolbar.add_top_bar(header)
 
         toolbar.add_top_bar(self._build_banner())
@@ -1292,7 +1278,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         group.add(row)
         self.percent_rows[name] = row
 
-    def _build_banner(self) -> Gtk.Widget:
+    def _build_banner(self, subtitle: str = "Display, controls, gameplay, and fixes") -> Gtk.Widget:
         banner = Gtk.Box(spacing=16, css_classes=["psy-banner"])
         icon = self._build_hero_icon()
         icon.set_valign(Gtk.Align.CENTER)
@@ -1302,7 +1288,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         words.append(Gtk.Label(label=APP_NAME, xalign=0, css_classes=["title-2"]))
         words.append(
             Gtk.Label(
-                label=f"Display, controls, gameplay, and fixes - v{VERSION}",
+                label=f"{subtitle} - v{VERSION}",
                 xalign=0,
                 ellipsize=Pango.EllipsizeMode.END,
             )
@@ -1374,7 +1360,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._refresh_online_players()
 
     def _refresh_online_players(self) -> None:
-        """Updates the Multiplayer button's count, at most every 5 seconds."""
+        """Updates the player count on Join a Game, at most every 5 seconds."""
         now = time.monotonic()
         if self._online_checking or now - self._online_checked < 5:
             return
@@ -1413,145 +1399,98 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if tab_index is not None:
             self._show_tab(tab_index)
 
-    def _draw_goggles(self, area, cr, width: int, height: int) -> None:
-        import math
-        cr.set_source_rgb(0x06 / 255.0, 0x19 / 255.0, 0x1d / 255.0)
-        s = min(width / 156.0, height / 60.0)
-        ox = (width - 148.0 * s) / 2.0 - 4.0 * s
-        oy = (height - 50.0 * s) / 2.0 - 35.0 * s
-        cr.set_line_width(9.0 * s)
-        cr.move_to(ox + 4 * s, oy + 60 * s)
-        cr.line_to(ox + 26 * s, oy + 60 * s)
-        cr.move_to(ox + 130 * s, oy + 60 * s)
-        cr.line_to(ox + 152 * s, oy + 60 * s)
-        cr.stroke()
-        for cx in (50, 106):
-            cr.arc(ox + cx * s, oy + 60 * s, 25 * s, 0, 2 * math.pi)
-            cr.stroke()
+    def _build_menu_button(self) -> Gtk.MenuButton:
+        menu = Gio.Menu()
+        updates = Gio.Menu()
+        updates.append("Check for Updates", "win.check-updates")
+        updates.append("Get Test Versions", "win.test-versions")
+        menu.append_submenu("Updates", updates)
+        advanced = Gio.Menu()
+        advanced.append("Open Settings Folder", "win.open-config")
+        advanced.append("Open Multiplayer Mods Folder", "win.open-mods")
+        advanced.append("Open Multiplayer Logs", "win.open-logs")
+        advanced.append("Make a Problem Report", "win.problem-report")
+        menu.append_submenu("Advanced", advanced)
+        menu.append(f"About {APP_NAME}", "win.about")
+        return Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu", primary=True)
 
     def _build_home_page(self) -> Gtk.Widget:
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        outer.add_css_class("bt-home")
-
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
-                         margin_top=24, margin_bottom=16, margin_start=32, margin_end=32)
-        title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        lbl_title = Gtk.Label(label="Brain Tumbler", xalign=0)
-        lbl_title.add_css_class("bt-title")
-        lbl_ver = Gtk.Label(label=f"v{VERSION}", valign=Gtk.Align.CENTER)
-        lbl_ver.add_css_class("bt-version-pill")
-        title_row.append(lbl_title)
-        title_row.append(lbl_ver)
-        lbl_sub = Gtk.Label(label="Launcher and multiplayer for Psychonauts", xalign=0)
-        lbl_sub.add_css_class("bt-subtitle")
-        title_box.append(title_row)
-        title_box.append(lbl_sub)
-        header.append(title_box)
-
-        self.home_join = join_btn = Gtk.Button(label="Join a Game", valign=Gtk.Align.CENTER)
-        join_btn.add_css_class("bt-quiet-btn")
-        join_btn.connect("clicked", lambda *_: self._play_from_home(True, join=True))
-        header.append(join_btn)
-        host_btn = Gtk.Button(label="Host a Game", valign=Gtk.Align.CENTER)
-        host_btn.add_css_class("bt-quiet-btn")
-        host_btn.connect("clicked", lambda *_: self._show_settings(6))
-        header.append(host_btn)
-        settings_btn = Gtk.Button(label="Settings", valign=Gtk.Align.CENTER)
-        settings_btn.add_css_class("bt-quiet-btn")
-        settings_btn.connect("clicked", lambda *_: self._show_settings())
-        header.append(settings_btn)
+        """The front page. It's built from the same banner, lists and buttons as Settings."""
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, css_classes=["bt-home"])
+        header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=APP_NAME))
+        header.pack_end(self._build_menu_button())
         outer.append(header)
+        outer.append(self._build_banner("Launcher and multiplayer for Psychonauts"))
 
-        self.home_update = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
-                                   margin_start=32, margin_end=32, visible=False)
-        self.home_update.add_css_class("bt-update-bar")
-        self.home_update_label = Gtk.Label(xalign=0, hexpand=True, wrap=True)
-        self.home_update_label.add_css_class("bt-status-title")
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, valign=Gtk.Align.CENTER,
+                         margin_top=16, margin_bottom=24, margin_start=24, margin_end=24)
+
+        self.home_update = Gtk.Box(spacing=12, visible=False, css_classes=["bt-update-bar"])
+        self.home_update_label = Gtk.Label(xalign=0, hexpand=True, wrap=True, css_classes=["heading"])
         self.home_update.append(self.home_update_label)
         self.home_whats_new = Gtk.Button(label="What's New", valign=Gtk.Align.CENTER)
-        self.home_whats_new.add_css_class("bt-quiet-btn")
         self.home_whats_new.connect("clicked", lambda *_: self._open_release_page())
         self.home_update.append(self.home_whats_new)
-        self.home_update_btn = Gtk.Button(label="Update Now", valign=Gtk.Align.CENTER)
-        self.home_update_btn.add_css_class("suggested-action")
-        self.home_update_btn.add_css_class("bt-update-btn")
+        self.home_update_btn = Gtk.Button(label="Update Now", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
         self.home_update_btn.connect("clicked", lambda *_: self._on_update_clicked())
         self.home_update.append(self.home_update_btn)
-        outer.append(self.home_update)
+        column.append(self.home_update)
 
-        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, vexpand=True, valign=Gtk.Align.CENTER,
-                         margin_start=32, margin_end=32, margin_bottom=32)
-        cards = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24, homogeneous=True)
+        # The one main action
+        launch = Gtk.Button(css_classes=["suggested-action", "bt-launch", "bt-card-multi"])
+        content = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER)
+        launch.busy_icon = Gtk.Image(icon_name="media-playback-start-symbolic", pixel_size=28)
+        launch.busy_spinner = Gtk.Spinner(visible=False, width_request=28, height_request=28)
+        content.append(launch.busy_icon)
+        content.append(launch.busy_spinner)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        launch.busy_label = Gtk.Label(label="Launch", xalign=0, css_classes=["bt-launch-title"])
+        words.append(launch.busy_label)
+        words.append(Gtk.Label(label="Play single player, multiplayer or the museum", xalign=0, wrap=True,
+                               css_classes=["bt-launch-sub"]))
+        content.append(words)
+        launch.set_child(content)
+        launch.connect("clicked", lambda *_: self._play_from_home(multiplayer_mode=not self.standard_brain.get_active()))
+        self.home_multi = launch
+        column.append(launch)
 
-        def make_hero_card(title: str, subtitle: str, css_class: str, on_click,
-                           badge: Gtk.Label | None = None) -> Gtk.Button:
-            btn = Gtk.Button()
-            btn.add_css_class(css_class)
-            btn.set_size_request(-1, 260)
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            top = Gtk.Box(halign=Gtk.Align.END)  # keeps the picture centred before the count is known
-            top.set_size_request(-1, 24)
-            if badge:
-                top.append(badge)
-            box.append(top)
-            art = Gtk.DrawingArea()
-            art.set_content_width(160)
-            art.set_content_height(90)
-            art.set_halign(Gtk.Align.CENTER)
-            art.set_valign(Gtk.Align.CENTER)
-            art.set_vexpand(True)
-            art.set_draw_func(self._draw_goggles)
-            box.append(art)
-            text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, vexpand=True, valign=Gtk.Align.END)
-            t_lbl = Gtk.Label(label=title, xalign=0)
-            t_lbl.add_css_class("bt-card-heading")
-            s_lbl = Gtk.Label(label=subtitle, xalign=0)
-            s_lbl.add_css_class("bt-card-sub")
-            text_box.append(t_lbl)
-            text_box.append(s_lbl)
-            box.append(text_box)
-            # Shown in the corner while the game starts or runs
-            btn.busy_box = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.END,
-                                   margin_bottom=28, visible=False)
-            btn.busy_box.add_css_class("bt-card-badge")
-            btn.busy_spinner = Gtk.Spinner()
-            btn.busy_label = Gtk.Label()
-            btn.busy_box.append(btn.busy_spinner)
-            btn.busy_box.append(btn.busy_label)
-            overlay = Gtk.Overlay(child=box)
-            overlay.add_overlay(btn.busy_box)
-            btn.set_child(overlay)
-            btn.connect("clicked", lambda *_: on_click())
-            return btn
+        def row(title: str, subtitle: str, icon_name: str, on_activate) -> Adw.ActionRow:
+            item = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
+            item.add_prefix(Gtk.Image.new_from_icon_name(icon_name))
+            item.connect("activated", lambda *_: on_activate())
+            actions.add(item)
+            return item
 
+        actions = Adw.PreferencesGroup()
+        self.home_join = row("Join a Game", "Find a room online or on your network", "system-users-symbolic",
+                             lambda: self._play_from_home(True, join=True))
         # Hidden until the server has answered
-        self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False)
-        self.home_online.add_css_class("bt-card-badge")
-        self.home_multi = make_hero_card("Launch", "Play single player, multiplayer or the museum", "bt-card-multi",
-                                         lambda: self._play_from_home(multiplayer_mode=not self.standard_brain.get_active()), self.home_online)
-        cards.append(self.home_multi)
-        center.append(cards)
-        self.home_cards = cards
+        self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False, css_classes=["bt-pill"])
+        self.home_join.add_suffix(self.home_online)
+        self.home_host = host = row("Host a Game", "Set up your room, then start it", "network-server-symbolic",
+                   lambda: self._show_settings(6))
+        settings = row("Settings", "Display, controls, gameplay and fixes", "preferences-system-symbolic",
+                       self._show_settings)
+        for item in (host, settings):  # these open another page
+            item.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        column.append(actions)
 
-        status_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
-        status_bar.add_css_class("bt-status-bar")
-        status_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        self.home_status_title = Gtk.Label(label="Ready to play", xalign=0)
-        self.home_status_title.add_css_class("bt-status-title")
-        self.home_status_sub = Gtk.Label(label="", xalign=0, ellipsize=Pango.EllipsizeMode.END)
-        self.home_status_sub.add_css_class("bt-status-sub")
+        status_bar = Gtk.Box(spacing=16, css_classes=["card", "bt-status-bar"])
+        status_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        self.home_status_title = Gtk.Label(label="Ready to play", xalign=0, wrap=True, css_classes=["heading"])
+        self.home_status_sub = Gtk.Label(label="", xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+                                         lines=2, ellipsize=Pango.EllipsizeMode.END,
+                                         css_classes=["caption", "dim-label"])
         status_text.append(self.home_status_title)
         status_text.append(self.home_status_sub)
         status_bar.append(status_text)
-
         change_btn = Gtk.Button(label="Change Game Copy", valign=Gtk.Align.CENTER)
-        change_btn.add_css_class("bt-quiet-btn")
         change_btn.connect("clicked", lambda *_: self._show_settings(5))
         status_bar.append(change_btn)
-        center.append(status_bar)
+        column.append(status_bar)
 
-        outer.append(center)
+        clamp = Adw.Clamp(maximum_size=640, child=column)
+        outer.append(Gtk.ScrolledWindow(child=clamp, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
         self._refresh_home_status()
         return outer
 
@@ -1750,11 +1689,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         GLib.timeout_add(50, begin)  # after the button has been drawn
 
     def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
-        self.home_cards.set_sensitive(False)
         self.home_join.set_sensitive(False)
+        self.home_host.set_sensitive(False)
         card = self.home_multi
-        card.busy_box.set_visible(True)
+        card.set_sensitive(False)
         card.busy_label.set_label(badge)
+        card.busy_icon.set_visible(not spin)
         card.busy_spinner.set_visible(spin)
         card.busy_spinner.set_spinning(spin)
         card.add_css_class("bt-busy")
@@ -1764,11 +1704,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _clear_game_state(self) -> None:
         self._game_status = ""
         card = self.home_multi
-        card.busy_box.set_visible(False)
+        card.busy_label.set_label("Launch")
+        card.busy_icon.set_visible(True)
+        card.busy_spinner.set_visible(False)
         card.busy_spinner.set_spinning(False)
         card.remove_css_class("bt-busy")
-        self.home_cards.set_sensitive(True)
+        card.set_sensitive(True)
         self.home_join.set_sensitive(True)
+        self.home_host.set_sensitive(True)
         self._refresh_home_status()
 
     def _on_engine_changed(self) -> None:
@@ -2753,7 +2696,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         return self.cfg.get("game_dir", "")
 
     def _play_cut_level(self, name: str) -> None:
-        if not self.home_cards.get_sensitive():
+        if not self.home_multi.get_sensitive():
             self.toast_overlay.add_toast(Adw.Toast.new("Close Psychonauts first."))
             return
         def play() -> None:
