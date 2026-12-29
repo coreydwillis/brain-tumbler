@@ -52,7 +52,7 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.1.8" type="development" date="2026-12-28">
+    <release version="2.1.8" date="2026-12-28">
       <description>
         <p>Multiplayer's menu opens on the same start menu brain, the Join door has a real step and glow, and settings have an Accessibility page. Everyone in a group needs 2.1.8: it can't play with 2.1.7 or older.</p>
       </description>
