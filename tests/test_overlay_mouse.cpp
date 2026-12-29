@@ -472,12 +472,24 @@ void test_king_ring() {
         assert(hidden > 5 and spawned == 32)
         pieces[3].dead = 1 __psycoop_show_ring(5000, 0, 0, 280, 1) ticks(1) assert(spawned == 33)
         height = function(x, z) return 0 end
-        __psycoop_show_ring(0, 0, 0, 6000, 5) ticks(1)
+        __psycoop_show_ring(0, 0, 0, 6000, 5) ticks(8)
         local halfChord = (6000 - 8) * math.sin(math.pi / 32)
         local centerRadius = (6000 - 8) * math.cos(math.pi / 32)
         for i, e in ipairs(pieces) do
             local radius = math.sqrt(e.x ^ 2 + e.z ^ 2)
             assert(math.abs(radius - centerRadius) < 0.5 and e.sx * 50 >= halfChord and e.visible == 1)
+        end
+        casts = 0
+        for frame = 1, 8 do
+            local before = casts
+            __psycoop_show_ring(10, 0, 20, 6000 - frame * 10, 5)
+            ticks(1)
+            assert(casts - before <= 8)  -- at most four pieces, with a fallback trace each
+        end
+        ticks(8)
+        for i, e in ipairs(pieces) do
+            local radius = math.sqrt((e.x - 10) ^ 2 + (e.z - 20) ^ 2)
+            assert(math.abs(radius - (5920 - 8) * math.cos(math.pi / 32)) < 0.5 and e.visible == 1)
         end
         __psycoop_show_ring(0, 0, 0, 280, 0) ticks(1)
         assert(math.abs(pieces[1].sx * 50 - 24) < 0.5)
@@ -540,6 +552,12 @@ void test_lava_sheet() {
         __psycoop_set_br_zone(1, 2, 3, 10)
         for i = 1, 241 do __psycoop_tick_br_zone() end
         assert(not __psycoop_br_zone and killed == 2)
+        broken = 1
+        __psycoop_set_br_zone(10, 20, 30, 2800) __psycoop_tick_br_zone()
+        assert(not __psycoop_br_zone_ent and __psycoop_ring and __psycoop_ring.r == 2800)
+        __psycoop_clear_br_zone()
+        assert(not __psycoop_ring)
+        broken = 0
         spawned, killed = 0, 0
         function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
