@@ -1211,11 +1211,20 @@ private:
                 if (all[i].short_name == name) out.push_back(i);
             }
         }
-        const auto& groups = CharacterRegistry::by_group();
-        out.insert(out.end(), groups.begin(), groups.end());
+        const std::size_t recent = out.size(); // listed once, up there
+        for (const std::size_t i : CharacterRegistry::by_group()) {
+            if (std::find(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(recent), i) ==
+                out.begin() + static_cast<std::ptrdiff_t>(recent))
+                out.push_back(i);
+        }
         return out;
     }
-    std::size_t recent_character_rows() const { return character_rows().size() - CharacterRegistry::builtins().size(); }
+    std::size_t recent_character_rows() const {
+        const auto& all = CharacterRegistry::builtins();
+        return static_cast<std::size_t>(std::count_if(all.begin(), all.end(), [&](const auto& def) {
+            return std::find(recent_characters_.begin(), recent_characters_.end(), def.short_name) != recent_characters_.end();
+        }));
+    }
     // The title above each row that starts a group. Empty for the others.
     std::vector<std::string> character_titles() const {
         const std::vector<std::size_t> list = character_rows();

@@ -557,7 +557,7 @@ void test_held_key_and_player() {
     // Re-opening Choose a Character starts on the picked character
     p.press(&OverlayKeySnapshot::enter);
     // It's also at the top now, under Recent. Left and Right move between the groups.
-    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 0 && p.list.items.size() == all.size() + 1);
+    PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 0 && p.list.items.size() == all.size()); // and only there
     PSY_CHECK(p.list.items[0] == all[1].display_name && p.list.section_breaks[0] == "RECENT" && p.list.section_breaks[1] == "CAMPERS");
     PSY_CHECK(p.game.shown.back() == all[1].id);
     p.press(&OverlayKeySnapshot::right);
