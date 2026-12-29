@@ -1467,7 +1467,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # Hidden until the server has answered
         self.home_online = Gtk.Label(valign=Gtk.Align.CENTER, visible=False, css_classes=["bt-pill"])
         self.home_join.add_suffix(self.home_online)
-        host = row("Host a Game", "Set up your room, then start it", "network-server-symbolic",
+        self.home_host = host = row("Host a Game", "Set up your room, then start it", "network-server-symbolic",
                    lambda: self._show_settings(6))
         settings = row("Settings", "Display, controls, gameplay and fixes", "preferences-system-symbolic",
                        self._show_settings)
@@ -1690,6 +1690,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
         self.home_join.set_sensitive(False)
+        self.home_host.set_sensitive(False)
         card = self.home_multi
         card.set_sensitive(False)
         card.busy_label.set_label(badge)
@@ -1710,6 +1711,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         card.remove_css_class("bt-busy")
         card.set_sensitive(True)
         self.home_join.set_sensitive(True)
+        self.home_host.set_sensitive(True)
         self._refresh_home_status()
 
     def _on_engine_changed(self) -> None:

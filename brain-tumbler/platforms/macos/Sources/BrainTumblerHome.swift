@@ -293,6 +293,7 @@ struct BrainTumblerHomeView: View {
                     .disabled(!canJoinGame || game != nil)
                     HomeRow(title: "Host a Game", subtitle: "Set up your room, then start it",
                             icon: "network", action: onHostGame) { chevron }
+                        .disabled(game != nil)
                     HomeRow(title: "Settings", subtitle: "Display, controls, gameplay and fixes",
                             icon: "slider.horizontal.3", action: onOpenSettings) { chevron }
                 }
