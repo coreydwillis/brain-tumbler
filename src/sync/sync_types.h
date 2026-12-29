@@ -159,7 +159,7 @@ struct PlayerState {
     CharacterId character = CharacterId::Raz;
     bool in_cutscene = false;
     // Local HUD only. These values are never sent in player snapshots.
-    Vec3 radar_camera_forward{};
+    Vec3 radar_camera_forward{}, radar_camera_right{};
 };
 
 // Mirrors sm64coopdx gNetworkPlayers[] - connection & world-presence metadata

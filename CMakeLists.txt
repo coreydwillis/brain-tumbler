@@ -323,7 +323,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_test(NAME test_remote_effects COMMAND test_remote_effects)
 
     add_executable(test_radar_projection tests/test_radar_projection.cpp)
-    target_link_libraries(test_radar_projection PRIVATE brain_tumbler_core)
+    target_link_libraries(test_radar_projection PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_radar_projection COMMAND test_radar_projection)
 
     add_executable(test_brain_menu tests/test_brain_menu.cpp)

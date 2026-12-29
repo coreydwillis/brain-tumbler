@@ -29,7 +29,7 @@ struct RadarProjection {
     }
 };
 
-inline RadarProjection radar_projection(const Vec3& camera, float body_yaw) {
+inline RadarProjection radar_projection(const Vec3& camera, float body_yaw, const Vec3& camera_right = {}) {
     Vec3 ahead = camera;
     float length = std::sqrt(ahead.x * ahead.x + ahead.z * ahead.z);
     if (!std::isfinite(length) || length < 0.001f) {
@@ -37,7 +37,11 @@ inline RadarProjection radar_projection(const Vec3& camera, float body_yaw) {
         length = 1.0f;
     }
     ahead = {ahead.x / length, 0.0f, ahead.z / length};
-    return {ahead, {-ahead.z, 0.0f, ahead.x}};
+    Vec3 right{-ahead.z, 0.0f, ahead.x};
+    // Match the game's actual screen-right vector when available, including rolled cameras.
+    const float alignment = right.x * camera_right.x + right.z * camera_right.z;
+    if (std::isfinite(alignment) && alignment < -0.001f) right = {-right.x, 0.0f, -right.z};
+    return {ahead, right};
 }
 
 } // namespace psycoop
