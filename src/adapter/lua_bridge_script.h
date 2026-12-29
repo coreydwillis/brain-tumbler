@@ -4274,6 +4274,12 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+    function __psycoop_role_prefix(role)
+        if role == 2 then return "[BOMB] " end
+        if role == 1 then return "[!] " end
+        return ""
+    end
+
     function __psycoop_set_puppet_seeker(id, isSeeker)
         local puppet = __psycoop_puppets[id]
         if not puppet then return end
@@ -6566,8 +6572,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             else
                 disp = pname
                 if gh == 1 then disp = disp .. " [OUT]" end
-                if sk == 2 then disp = "[BOMB] " .. disp
-                elseif sk == 1 then disp = "[!] " .. disp end
+                disp = __psycoop_role_prefix(sk) .. disp
                 if lh == 1 then disp = disp .. " [LOW HP]" end
                 if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
                 __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, dm = dm, text = disp}
