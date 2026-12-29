@@ -188,3 +188,72 @@ def remove_majesco_logo(target_dir: Path) -> bool:
         return False
     found.unlink()
     return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI helper for checking a 2005 PC CD install, backups, and optional extras."""
+    import argparse
+
+    ap = argparse.ArgumentParser(
+        prog="python -m brain_tumbler_multiplayer.pc_cd",
+        description="Manage a user's own 2005 PC CD Psychonauts install (read-only checks, patch 1.04 backup/restore, MajescoLogo.bik).",
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_check = sub.add_parser("check", help="Identify a Psychonauts install and PC CD patch state.")
+    p_check.add_argument("game_dir", type=Path)
+
+    p_backup = sub.add_parser("backup", help="Back up the 38 files updated by official patch 1.04.")
+    p_backup.add_argument("game_dir", type=Path)
+    p_backup.add_argument("patch_installer", type=Path)
+    p_backup.add_argument("--out", type=Path, default=None, help="Backup folder (default: <game_dir>/brain_tumbler_backup_unpatched).")
+
+    p_restore = sub.add_parser("restore", help="Restore a verified unpatched PC CD backup.")
+    p_restore.add_argument("game_dir", type=Path)
+    p_restore.add_argument("backup_dir", type=Path)
+
+    p_logo = sub.add_parser("install-logo", help="Copy MajescoLogo.bik from an owned CD install into target_dir.")
+    p_logo.add_argument("cd_dir", type=Path)
+    p_logo.add_argument("target_dir", type=Path)
+
+    p_rm_logo = sub.add_parser("remove-logo", help="Remove MajescoLogo.bik from target_dir.")
+    p_rm_logo.add_argument("target_dir", type=Path)
+
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "check":
+            edition = core.detect_install_edition(args.game_dir)
+            variant = core.detect_windows_exe_variant(args.game_dir)
+            if not edition:
+                print("No Psychonauts installation found.")
+                return 1
+            print(f"Edition: {edition}")
+            if variant == "cd_unpatched":
+                print("Patch 1.04 is not installed. Back up before applying official Psychonauts-v104-comprehensive.exe.")
+            elif variant == "cd_104":
+                print("Official patch 1.04 is installed.")
+            return 0
+        if args.cmd == "backup":
+            dest = backup_for_patch_104(args.game_dir, args.patch_installer, args.out)
+            print(f"Backup created: {dest}")
+            return 0
+        if args.cmd == "restore":
+            restored = restore_unpatched_backup(args.game_dir, args.backup_dir)
+            print(f"Restored {len(restored)} files.")
+            return 0
+        if args.cmd == "install-logo":
+            dst = install_majesco_logo(args.cd_dir, args.target_dir)
+            print(f"Installed: {dst}")
+            return 0
+        if args.cmd == "remove-logo":
+            removed = remove_majesco_logo(args.target_dir)
+            print("Removed MajescoLogo.bik." if removed else "MajescoLogo.bik was not present.")
+            return 0
+    except (ValueError, FileNotFoundError, FileExistsError, OSError) as exc:
+        print(f"Error: {exc}")
+        return 1
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
