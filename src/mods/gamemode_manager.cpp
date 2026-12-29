@@ -3387,6 +3387,16 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             if (adapter) adapter->show_hud_message("[radio] Only the host can change playback.");
             return true;
         }
+        if (action == "auto") {
+            std::string option, extra;
+            if (!(iss >> option) || (option != "on" && option != "off") || (iss >> extra)) {
+                if (adapter) adapter->show_hud_message("[radio] /radio auto <on|off>");
+            } else {
+                table.set("hostRadioAuto", option == "on");
+                if (adapter) adapter->show_hud_message(option == "on" ? "[radio] Auto advance on." : "[radio] Auto advance off.");
+            }
+            return true;
+        }
         int track = -1;
         if (action == "stop") track = 0;
         else if (action == "next") track = next_radio_track(current);
@@ -3399,7 +3409,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
-            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop");
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off>");
             return true;
         }
         table.set("hostRadio", next_radio_state(state, track));

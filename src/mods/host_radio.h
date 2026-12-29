@@ -40,6 +40,18 @@ inline std::int64_t next_radio_state(std::int64_t old, int track) {
     const auto revision = old >= 0 && old < INT64_MAX - 256 ? old / 256 + 1 : 1;
     return revision * 256 + track;
 }
+inline bool radio_auto_enabled(const SyncTable& table) {
+    const auto value = table.get("hostRadioAuto");
+    const auto enabled = value ? std::get_if<bool>(&*value) : nullptr;
+    return enabled && *enabled;
+}
+// A missing bank or failed query must never be treated as a completed track.
+inline bool radio_observed_end(bool& seen_playing, const std::string& status) {
+    if (status == "playing") { seen_playing = true; return false; }
+    const bool ended = status == "ended" && seen_playing;
+    seen_playing = false;
+    return ended;
+}
 inline int next_radio_track(int current) {
     return current >= 0 && current < static_cast<int>(kRadioTracks.size()) ? current + 1 : 1;
 }

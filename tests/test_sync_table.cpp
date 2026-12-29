@@ -31,6 +31,15 @@ int main() {
     // Radio track and restart revision travel together, including to late joiners.
     assert(radio_state(host_table) == 0);
     assert(radio_track(-1) == 0 && radio_track(255) == 0);
+    assert(!radio_auto_enabled(host_table));
+    host_table.set("hostRadioAuto", true);
+    assert(radio_auto_enabled(host_table));
+    bool seen_playing = false;
+    assert(!radio_observed_end(seen_playing, "ended"));
+    assert(!radio_observed_end(seen_playing, "playing") && seen_playing);
+    assert(!radio_observed_end(seen_playing, "unavailable") && !seen_playing);
+    assert(!radio_observed_end(seen_playing, "playing"));
+    assert(radio_observed_end(seen_playing, "ended") && !seen_playing);
     assert(next_radio_track(0) == 1);
     assert(next_radio_track(static_cast<int>(kRadioTracks.size())) == 1);
     const auto playing = next_radio_state(0, 3);
