@@ -7,6 +7,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "../../../src/core/ambient_volume.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -27,6 +28,7 @@ typedef struct PsyLua {
 
 /* ",name,name," or empty when every tweak is off. */
 static char g_psy_tweaks[512] = "";
+static int g_psy_ambient_only = 0;
 /* A launcher request is consumed once, even if the start menu is loaded again. */
 static int g_psy_start_join = 0;
 
@@ -50,6 +52,22 @@ static void (*g_psy_saves_switch)(int blocked) = NULL;
  * value can't close the Lua string that it is placed in. */
 static void psytweaks_configure(const char *list) {
     size_t n = 0;
+    int ambient = psy_read_ambient_volume();
+    char ambient_token[32];
+    char combined[512];
+    g_psy_ambient_only = ambient >= 0 && (!list || !*list);
+    if (ambient >= 0) {
+        snprintf(ambient_token, sizeof(ambient_token), "ambient_volume_%d", ambient);
+        if (list && *list && strlen(list) + strlen(ambient_token) + 2 < sizeof(combined)) {
+            snprintf(combined, sizeof(combined), "%s,%s", list, ambient_token);
+        } else if (!list || !*list) {
+            snprintf(combined, sizeof(combined), "%s", ambient_token);
+        } else {
+            /* Preserve the existing tweaks if the list has no room for another option. */
+            combined[0] = '\0';
+        }
+        if (combined[0]) list = combined;
+    }
     g_psy_camera_shake_original = -1;
     g_psy_tweaks[0] = '\0';
     g_psy_start_join = 0;
@@ -160,7 +178,7 @@ static int psytweaks_has(const PsyLua *lua, void *L, const char *name) {
 /* True when the start menu should have a door to the museum: in any game that the script runs in,
  * except during a visit to a leftover level or the museum. */
 static int psytweaks_museum_door(void) {
-    return g_psy_saves_switch && psytweaks_enabled() && !psytweaks_cut_level() && !strstr(g_psy_tweaks, ",standard_brain,");
+    return g_psy_saves_switch && psytweaks_enabled() && !g_psy_ambient_only && !psytweaks_cut_level() && !strstr(g_psy_tweaks, ",standard_brain,");
 }
 
 /* Turns saving off while the museum script asks for it, and tells the script once it's done. */

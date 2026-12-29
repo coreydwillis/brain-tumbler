@@ -59,6 +59,7 @@ namespace BrainTumbler
         ToggleSwitch tgSubtitles;
         readonly FluentSlider[] audioSliders = new FluentSlider[4];
         readonly InkLabel[] audioLabels = new InkLabel[4];
+        FluentCombo ambientCombo;
         ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
         InkLabel lblGamma;
@@ -521,13 +522,20 @@ namespace BrainTumbler
                 label.Text = "100%";
                 slider.ValueChanged += (o, e) => audioLabels[index].Text = audioSliders[index].Value + "%";
             }
+            var ambientChoices = new[] { "Match effects" }.Concat(Enumerable.Range(0, 21).Select(n => (n * 5) + "%")).ToArray();
+            y = AddComboRow(page, y, "Ambient Volume", "Separate from effects when selected", ambientChoices, out ambientCombo);
             var applyAudio = Theme.Button("Apply", false).Fit(100);
             applyAudio.Click += (o, e) =>
             {
                 if (!AutomaticChecks) return;
                 var values = new double[audioSliders.Length];
                 for (int i = 0; i < values.Length; ++i) values[i] = audioSliders[i].Value / 100.0;
-                try { LauncherCore.SaveAudioVolumes(tbGameDir.Text.Trim(), values); statusLabel.Text = "Audio volumes saved."; }
+                try
+                {
+                    LauncherCore.SaveAudioVolumes(tbGameDir.Text.Trim(), values);
+                    LauncherCore.SaveAmbientVolume(ambientCombo.SelectedIndex == 0 ? -1 : (ambientCombo.SelectedIndex - 1) * 5);
+                    statusLabel.Text = "Audio volumes saved.";
+                }
                 catch (Exception ex) { statusLabel.Text = "Could not save audio volumes: " + ex.Message; }
             };
             AddRow(page, y, "Save Audio Volumes", "Changes take effect on the next game launch", applyAudio);
@@ -1142,6 +1150,8 @@ namespace BrainTumbler
         {
             if (audioSliders[0] == null || !AutomaticChecks) return;
             var values = LauncherCore.LoadAudioVolumes(gameDir);
+            int ambient = LauncherCore.LoadAmbientVolume();
+            if (ambientCombo != null) ambientCombo.SelectedIndex = ambient < 0 ? 0 : 1 + (int)Math.Round(ambient / 5.0);
             for (int i = 0; i < values.Length; ++i)
             {
                 audioSliders[i].Value = (int)Math.Round(values[i] * 100);

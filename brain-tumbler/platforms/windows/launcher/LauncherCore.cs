@@ -471,6 +471,32 @@ namespace BrainTumbler
         static readonly Regex NextSection = new Regex(@"^[ \t]*\[", RegexOptions.Multiline);
         public static readonly string[] AudioVolumeKeys = { "MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume" };
 
+        static string AmbientVolumePath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BrainTumblerMultiplayer", "ambient-volume.txt"); }
+        }
+        public static int LoadAmbientVolume()
+        {
+            try
+            {
+                int value;
+                return File.Exists(AmbientVolumePath) && int.TryParse(File.ReadAllText(AmbientVolumePath).Trim(), out value) &&
+                    value >= 0 && value <= 100 ? value : -1;
+            }
+            catch (IOException) { return -1; }
+            catch (UnauthorizedAccessException) { return -1; }
+        }
+        public static void SaveAmbientVolume(int value)
+        {
+            if (value < -1 || value > 100) throw new ArgumentOutOfRangeException("value");
+            if (value == -1) { if (File.Exists(AmbientVolumePath)) File.Delete(AmbientVolumePath); }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(AmbientVolumePath));
+                File.WriteAllText(AmbientVolumePath, value.ToString(CultureInfo.InvariantCulture) + "\n");
+            }
+        }
+
         static Regex AudioKey(string key)
         {
             return new Regex(@"^[ \t]*" + Regex.Escape(key) + @"[ \t]*=[^\r\n]*", RegexOptions.IgnoreCase | RegexOptions.Multiline);

@@ -1,11 +1,27 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from brain_tumbler.core.settings import (load_show_subtitles, save_show_subtitles, load_audio_volumes, save_audio_setting, AUDIO_VOLUME_KEYS)
+from brain_tumbler.core.settings import load_ambient_volume, save_ambient_volume
 
 
 class SubtitleSettingsTests(unittest.TestCase):
+    def test_ambient_volume_is_optional_and_local(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings" / "ambient-volume.txt"
+            with patch("brain_tumbler.core.settings.ambient_volume_path", return_value=path):
+                self.assertEqual(load_ambient_volume(), -1)
+                for value in (0, 50, 100):
+                    save_ambient_volume(value)
+                    self.assertEqual(load_ambient_volume(), value)
+                with self.assertRaises(ValueError):
+                    save_ambient_volume(101)
+                path.write_text("invalid", encoding="ascii")
+                self.assertEqual(load_ambient_volume(), -1)
+                save_ambient_volume(-1)
+                self.assertFalse(path.exists())
     def test_updates_only_audio_section_and_preserves_crlf(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "AudioSettings.ini"

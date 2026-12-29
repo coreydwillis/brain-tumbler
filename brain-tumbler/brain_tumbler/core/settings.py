@@ -244,6 +244,30 @@ def load_show_subtitles(path: Path) -> bool:
 AUDIO_VOLUME_KEYS = ("MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume")
 
 
+def ambient_volume_path() -> Path:
+    from .hosting import hosting_path
+    return hosting_path().with_name("ambient-volume.txt")
+
+
+def load_ambient_volume() -> int:
+    try:
+        value = int(ambient_volume_path().read_text(encoding="ascii").strip())
+        return value if 0 <= value <= 100 else -1
+    except (OSError, ValueError, UnicodeError):
+        return -1
+
+
+def save_ambient_volume(value: int) -> None:
+    if value != -1 and not 0 <= value <= 100:
+        raise ValueError("Invalid ambient volume")
+    path = ambient_volume_path()
+    if value == -1:
+        path.unlink(missing_ok=True)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(value) + "\n", encoding="ascii")
+
+
 def load_audio_volumes(path: Path) -> dict[str, float]:
     values = dict.fromkeys(AUDIO_VOLUME_KEYS, 1.0)
     try:
