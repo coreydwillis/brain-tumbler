@@ -4041,7 +4041,7 @@ constexpr const char* kSharedLuaHelperChunkScenes = R"lua(
             end
             return
         end
-        __psycoop_quiet_wait = __psycoop_quiet_wait - 1
+        __psycoop_quiet_wait = __psycoop_countdown(__psycoop_quiet_wait)
         if __psycoop_quiet_wait > 0 or not ForEachEntityInRadius or not GetPosition or not Global or not Global.player then return end
         __psycoop_quiet_wait = 20
         local x, y, z = GetPosition(Global.player)
@@ -4073,7 +4073,7 @@ constexpr const char* kSharedLuaHelperChunkScenes = R"lua(
             end
         end
         if __psycoop_scene_wait > 0 then
-            __psycoop_scene_wait = __psycoop_scene_wait - 1
+            __psycoop_scene_wait = __psycoop_countdown(__psycoop_scene_wait)
             return
         end
         local n = 0
@@ -5893,7 +5893,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
         if (__psycoop_local_emote_active or 0) == 1 then
             if (__psycoop_local_emote_grace or 0) > 0 then
-                __psycoop_local_emote_grace = __psycoop_local_emote_grace - 1
+                __psycoop_local_emote_grace = __psycoop_countdown(__psycoop_local_emote_grace)
             end
             if (__psycoop_local_emote_ticks or 0) > 0 then
                 __psycoop_local_emote_ticks = __psycoop_countdown(__psycoop_local_emote_ticks)
@@ -5936,7 +5936,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         local target_loop = 1
         local want_retrigger = 0
         if __psycoop_local_sfx_cd > 0 then
-            __psycoop_local_sfx_cd = __psycoop_local_sfx_cd - 1
+            __psycoop_local_sfx_cd = __psycoop_countdown(__psycoop_local_sfx_cd)
         end
         local is_new_aseq = (aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq)
         -- Note: Global.player (hidden Raz) still runs native engine scripts that already play
@@ -6533,7 +6533,7 @@ R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fx
                 local r_eticks = __psycoop_puppet_emote_ticks[id] or 0
                 local r_eanim = (__psycoop_puppet_emote_override and __psycoop_puppet_emote_override[id]) or ""
                 if r_eticks > 0 then
-                    r_eticks = r_eticks - 1
+                    r_eticks = __psycoop_countdown(r_eticks)
                     if af.mov or af.jmp or af.act then
                         r_eticks = 0
                     end
@@ -6573,7 +6573,7 @@ R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fx
                 local land_anim = __psycoop_puppet_land_anim[id] or ""
                 local eticks = __psycoop_puppet_emote_ticks[id] or 0
                 if eticks > 0 then
-                    eticks = eticks - 1
+                    eticks = __psycoop_countdown(eticks)
                     if moving or jumping or acting or hurting then eticks = 0 end
                     __psycoop_puppet_emote_ticks[id] = eticks
                 end
@@ -6645,7 +6645,7 @@ R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fx
         end
         -- Play action-matched jump, double-jump, landing, hurt & attack/PSI SFX for nearby remote puppets (within 1800 cm)
         local pcd = __psycoop_puppet_sfx_cd[id] or 0
-        if pcd > 0 then __psycoop_puppet_sfx_cd[id] = pcd - 1 end
+        if pcd > 0 then __psycoop_puppet_sfx_cd[id] = __psycoop_countdown(pcd) end
         local p_hurt = af.hurt
         local p_act = af.act
         local p_djmp = af.djmp
@@ -6737,12 +6737,13 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
             end
             local cticks = __psycoop_puppet_callout_ticks[id] or 0
             if cticks > 0 then
-                __psycoop_puppet_callout_ticks[id] = cticks - 1
+                cticks = __psycoop_countdown(cticks)
+                __psycoop_puppet_callout_ticks[id] = cticks
                 local cmsg = __psycoop_puppet_callout[id]
                 if cmsg and cmsg ~= "" and (__psycoop_photo_mode or 0) ~= 1 then
                     __psycoop_draw_text(ax, ay + 218, az, "\"" .. cmsg .. "\"")
                 end
-                if cticks <= 1 then
+                if cticks <= 0 then
                     __psycoop_puppet_callout[id] = nil
                 end
             end
@@ -9802,7 +9803,7 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
             i = i + 1
         end
         if __psycoop_lava_paint <= 0 then __psycoop_lava_paint = 60 end
-        __psycoop_lava_paint = __psycoop_lava_paint - 1
+        __psycoop_lava_paint = __psycoop_countdown(__psycoop_lava_paint)
     end
 )lua";
 

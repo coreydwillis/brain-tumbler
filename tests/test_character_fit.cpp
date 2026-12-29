@@ -33,6 +33,8 @@ void run(const std::string& script) {
     lua_State* L = luaL_newstate();
     luaL_requiref(L, "_G", luaopen_base, 1);
     lua_pop(L, 1);
+    // For scripts that take only a part of the helpers
+    luaL_dostring(L, "function __psycoop_countdown(t) return t > 1 and t - 1 or 0 end");
     const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
     if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
     PSY_CHECK(ok);
