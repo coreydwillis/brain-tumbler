@@ -14,6 +14,10 @@ be missing. Play has not been verified in the game. The December 2004 scenes and
 their models use versions the PC game cannot read, so preparation is currently unavailable
 for them.
 
+To prepare the museum's larger gallery, add the PS2 levels first, then choose the
+February prototype folder and select **Museum Gallery**. Visit it through the door
+in the lodge. See [Museum](museum.md#prototype-gallery) for the current exhibits and limits.
+
 These are individual level visits. Saving is blocked using the same protection as the PS2
 levels, and normal story progression across levels is not supported. Close Psychonauts
 before preparing or removing levels. **Remove Levels** removes the converted PS2 and Xbox

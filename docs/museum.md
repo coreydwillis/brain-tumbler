@@ -25,6 +25,25 @@ The side door leads to ActionLand, one of the PS2 levels. It opens once you've [
 
 Some of the museum is hidden: three displays, and ways into Gravity Cube, Combat Test and Early Nightmares. They're [up on the beams](#secrets-on-the-beams). The ways in open with the same disc image, and Sheegor takes you back from those levels too.
 
+### Prototype Gallery
+
+The gallery uses a separate copy of the ActionLand gym, with more room for exhibits.
+To prepare it, add the US PS2 disc under **Settings > Cut Content** first. Then choose
+the February 2005 Xbox prototype folder under **Xbox Prototypes** and prepare
+**Museum Gallery**. A door appears beside the ActionLand entrance in the lodge.
+Sheegor takes you back. Saving remains off during the visit.
+
+The first gallery includes the vault reel and the Meat Circus flaps from the local
+February build. Their available PC textures are copied into the separate gallery pack.
+The original ActionLand and PC packs remain unchanged. The gallery does not yet play
+prototype voices or sounds, or convert Xbox-only textures. The December models need
+additional format conversion. No game files are included in Brain Tumbler.
+
+Exhibit definitions live in `PsyMuseumExhibits` in
+[`museum.lua`](../brain-tumbler/native/shared/museum.lua). The converter checks model
+versions and texture dependencies before adding a model to the gallery. It places the
+exhibits on nearby level ground after the player arrives.
+
 **To go back from anywhere in one of these levels,** hold Backspace for a second, or press in both sticks on a controller for a second. On a Mac keyboard, Backspace is the Delete key. A message says so when you arrive. You come back at the side door, as with Sheegor.
 
 **Nothing is saved** in the museum, so your story stays as it was. When you quit to the main menu, saving comes back on and you can continue your story. If you came in by the door, it also comes back on when you load one of your own saves from the journal. Your gameplay options and cheats work in it. It's for single player, with the original game or Recomp. Multiplayer doesn't have it.

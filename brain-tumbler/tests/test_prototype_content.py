@@ -19,18 +19,18 @@ def word(n: int) -> bytes:
     return struct.pack("<H", n)
 
 
-def xbox_pack(version: int, files: bool = True) -> bytes:
+def xbox_pack(version: int, files: bool = True, model_name: str = "props\\test.plb") -> bytes:
     script = b"ca.TEST\0"
     bytecode = bytes.fromhex("1b 4c 75 61 40 01 04 04 02 10 06 05 04") + b"script"
-    model = b"CYSP" + u32(0x13D) + b"model"
-    name = b"props\\test.plb\0"
+    model = b"CYSP" + u32(0x13D, 0, 0) + b"model"
+    name = model_name.encode() + b"\0"
     return (b"PPAK" + bytes(48) + b"MPAK" + word(1) + word(len(name)) + name + word(3) + u32(len(model)) + model
             + word(1) + word(len(script)) + script + u32(len(bytecode)) + bytecode
             + (word(1) + u32(4) + b"file" if files else b"")
             + b"CYSP" + u32(version, 0, 0) + b"scene")
 
 
-def xbox_disc(version: int, second_version: int | None = None) -> bytes:
+def xbox_disc(version: int, second_version: int | None = None, gallery: bool = False) -> bytes:
     """Three XDVDFS directories and two level packs, with sector-aligned data."""
     image = bytearray(40 * SECTOR)
     image[0x10000:0x1001C] = b"MICROSOFT*XBOX*MEDIA" + u32(33, SECTOR)
@@ -44,15 +44,35 @@ def xbox_disc(version: int, second_version: int | None = None) -> bytes:
 
     if second_version is None:
         second_version = version
-    a = xbox_pack(version, version >= 0x13D)
-    b = xbox_pack(second_version, second_version >= 0x13D)
     sector(33, node("workresource", 34, SECTOR, 16))
     sector(34, node("LevelPackFiles", 35, SECTOR, 16))
-    first = node("CALI.ppf", 36, len(a), 0, 8)
-    sector(35, first.ljust(32, b"\0") + node("CABU.ppf", 37, len(b), 0))
-    sector(36, a)
-    sector(37, b)
+    names = [("CALI", "props\\test.plb"), ("CABU", "props\\test.plb")]
+    if gallery:
+        names += [("WWMA", "globalmodels\\objects\\heldobjects\\bv_vault_reel.plb"),
+                  ("MCBB", "levels\\mc_meatcircus\\props\\phase2flaps.plb")]
+    entries = b""
+    for i, (name, model) in enumerate(names):
+        scene_version = second_version if name == "CABU" else version
+        data = xbox_pack(scene_version, scene_version >= 0x13D, model)
+        entry = node(name + ".ppf", 36 + i, len(data), 0, (i + 1) * 8 if i + 1 < len(names) else 0)
+        entries += entry.ljust(32, b"\0")
+        sector(36 + i, data)
+    sector(35, entries)
     return bytes(image)
+
+
+def owned_actionland(packs: Path) -> None:
+    def record(name: str, data: bytes) -> str:
+        checksum = 14695981039346656037
+        for c in data:
+            checksum = ((checksum ^ c) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+        return f"{name}\t{len(data)}\t{checksum:#x}\n"
+
+    ppf, apf = pack([]), b"audio"
+    (packs / "ACTIONLAND.ppf").write_bytes(ppf)
+    (packs / "ACTIONLAND.apf").write_bytes(apf)
+    (packs / "brain-tumbler-cut-content.txt").write_bytes(
+        ("Brain Tumbler cut content v1\n" + record("ACTIONLAND.ppf", ppf) + record("ACTIONLAND.apf", apf)).encode())
 
 
 class PrototypeTests(unittest.TestCase):
@@ -151,6 +171,23 @@ class PrototypeTests(unittest.TestCase):
         (folder / "b.bin").write_bytes(b"bad")
         self.assertIn("choose a folder", self.run_tool("prototype-scan", folder, ok=False).lower())
         self.run_tool("prototype-add", self.image, self.game, "../escape", ok=False)
+
+    def test_gallery_requires_owned_actionland_and_keeps_it_unchanged(self) -> None:
+        self.image.write_bytes(xbox_disc(0x13F, gallery=True))
+        self.assertIn("MUSGALLERY", self.run_tool("prototype-scan", self.image))
+        self.assertIn("ActionLand", self.run_tool("prototype-add", self.image, self.game, "MUSGALLERY", ok=False))
+        owned_actionland(self.packs)
+        for name in ("WWMA", "MCBB"):
+            (self.packs / f"{name}.ppf").write_bytes(pack([]))
+        original = (self.packs / "ACTIONLAND.ppf").read_bytes()
+        self.run_tool("prototype-add", self.image, self.game, "MUSGALLERY")
+        gallery = (self.packs / "MUSGALLERY.ppf").read_bytes()
+        self.assertIn(b"bv_vault_reel.plb", gallery)
+        self.assertIn(b"phase2flaps.plb", gallery)
+        self.assertEqual((self.packs / "ACTIONLAND.ppf").read_bytes(), original)
+        self.run_tool("prototype-remove", self.game, "MUSGALLERY")
+        self.assertFalse((self.packs / "MUSGALLERY.ppf").exists())
+        self.assertEqual((self.packs / "ACTIONLAND.ppf").read_bytes(), original)
 
 
 if __name__ == "__main__":
