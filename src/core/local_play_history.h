@@ -51,6 +51,9 @@ public:
     }
 
     bool enabled() const { return enabled_ && !path_.empty(); }
+    void reset_observation() {
+        if (flush()) reset_round();
+    }
     bool set_enabled(bool value) {
         if (enabled_ == value && !path_.empty()) return true;
         if (path_.empty() || !flush() || !append(value ? "E 1\n" : "E 0\n")) return false;

@@ -722,7 +722,7 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
 }
 
 void GameModeManager::reset_session() {
-    local_history_.flush();
+    local_history_.reset_observation();
     local_history_sample_sec_ = 0;
     mode_ = GameMode::Coop;
     settings_ = default_settings();
@@ -3954,7 +3954,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
 
 void GameModeManager::track_local_history(const CoopNetworkManager& net, float dt, EngineAdapter* adapter) {
     if (!local_history_.enabled()) return;
-    if (!net.is_connected() || net.server_is_dedicated()) {
+    if (!net.is_connected() || (net.role() == NetworkRole::Host && net.server_is_dedicated())) {
         local_history_.observe({}, -1, LocalPlayHistory::Phase::Other, false, nullptr, 0, 0, 0, 0);
         local_history_sample_sec_ = 0;
         return;
@@ -3967,7 +3967,7 @@ void GameModeManager::track_local_history(const CoopNetworkManager& net, float d
     if (!mode || !round || !std::holds_alternative<std::string>(*mode) ||
         !std::holds_alternative<std::int64_t>(*round)) return;
     const auto state = round_state(net);
-    const auto phase = state == RoundState::Active ? LocalPlayHistory::Phase::Active :
+    const auto phase = (state == RoundState::Active || state == RoundState::Hiding) ? LocalPlayHistory::Phase::Active :
         (state == RoundState::Ended ? LocalPlayHistory::Phase::Ended : LocalPlayHistory::Phase::Other);
     const unsigned slot = net.local_global_index();
     if (slot >= kMaxPlayers) return;
@@ -3976,7 +3976,7 @@ void GameModeManager::track_local_history(const CoopNetworkManager& net, float d
         !std::get<std::string>(*winners).empty() ? &std::get<std::string>(*winners) : nullptr;
     const auto& player = net.session().network_players()[slot];
     PlayerState local{};
-    const bool in_world = adapter && player.connected && !player.level_code.empty() && !net.is_spectating();
+    const bool in_world = adapter && player.connected && net.local_gameplay_ready() && !net.is_spectating();
     if (in_world && phase == LocalPlayHistory::Phase::Active) local = adapter->read_local_player_state();
     local_history_.observe(std::get<std::string>(*mode), std::get<std::int64_t>(*round), phase,
         in_world && !local.in_cutscene, list, slot, local.position.x, local.position.y, local.position.z);

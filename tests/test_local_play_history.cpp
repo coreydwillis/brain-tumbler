@@ -23,6 +23,11 @@ int main() {
     history.observe("mental_race", 1, Phase::Ended, true, &winners, 2, 10, 0, 0);
     auto t = history.totals("mental_race");
     assert(t.seconds == 2 && t.rounds == 1 && t.wins == 1);
+    history.reset_observation();
+    history.observe("mental_race", 1, Phase::Active, true, nullptr, 2, 0, 0, 0);
+    history.observe("mental_race", 1, Phase::Ended, true, &winners, 2, 0, 0, 0);
+    t = history.totals("mental_race");
+    assert(t.seconds == 3 && t.rounds == 2 && t.wins == 2);
     for (int i = 0; i < 100; ++i)
         history.observe("boss_rush", 3, Phase::Active, true, nullptr, 2, 0, 0, 0);
     history.observe("boss_rush", 3, Phase::Other, false, nullptr, 2, 0, 0, 0);
@@ -35,7 +40,7 @@ int main() {
     loaded.configure(path);
     assert(!loaded.enabled());
     t = loaded.totals();
-    assert(t.seconds == 62 && t.rounds == 1 && t.wins == 1);
+    assert(t.seconds == 63 && t.rounds == 2 && t.wins == 2);
     assert(loaded.clear());
     loaded.configure(path);
     t = loaded.totals();
