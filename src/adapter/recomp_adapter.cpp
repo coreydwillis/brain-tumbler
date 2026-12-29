@@ -306,7 +306,8 @@ void first_frame(Runtime& s) {
     s.adapter.initialize();
     s.last_frame = s.last_net_tick = Clock::now();
     s.power.begin(!s.asleep);
-    s.power.set_default_character(s.config.character);
+    // Asleep, the config isn't loaded yet
+    s.power.set_default_character(load_game_config(save_file("brain-tumbler.ini").string()).character);
     if (s.asleep) {
         pad_input().set_listening(false);
         write_log("[multiplayer] Asleep until a script starts it");
