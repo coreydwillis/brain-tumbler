@@ -1134,7 +1134,7 @@ void test_frame_poll_and_puppet_cache() {
         DrawText = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
     )lua";
     PSY_CHECK(luaL_dostring(L, compat) == 0);
-    for (const char* chunk : {kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {
+    for (const char* chunk : {kSharedLuaHelperChunk1, kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {
         const bool ok = luaL_dostring(L, chunk) == LUA_OK;
         if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
         PSY_CHECK(ok);
@@ -1189,12 +1189,25 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __checks_after_change = __jump_checks
         __label_changed = __draw_calls[#__draw_calls]
-        __psycoop_frozen = {[1] = 1}
+        __aura_calls = {}
+        SetEntityAuraColor = function(p, r, g, b, a) __aura_calls[#__aura_calls + 1] = {r, g, b, a} end
+        __psycoop_puppet_seeker[1] = 0
+        __psycoop_set_frozen({[1] = 1})
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __label_frozen = __draw_calls[#__draw_calls]
-        __psycoop_frozen = {}
+        assert(#__aura_calls == 1 and __aura_calls[1][2] == 0.75 and __aura_calls[1][4] == 1)
+        __psycoop_set_frozen({}) -- thaw or round end
+        assert(#__aura_calls == 2 and __aura_calls[2][4] == 0)
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __label_thawed = __draw_calls[#__draw_calls]
+        __psycoop_set_frozen({[1] = 1})
+        __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        IsDead = function() return 1 end
+        local n = #__aura_calls
+        __psycoop_set_frozen({}) -- disconnect after the puppet was destroyed
+        __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        assert(#__aura_calls == n)
+        IsDead = nil
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";

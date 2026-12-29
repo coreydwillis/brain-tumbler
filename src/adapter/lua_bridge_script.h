@@ -4337,11 +4337,19 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         while id ~= nil do
             local puppet = __psycoop_puppets and __psycoop_puppets[id]
             if value == 1 and not frozen[id] and puppet and SetEntityAuraColor
+               and (not IsDead or IsDead(puppet) ~= 1)
                and (__psycoop_puppet_seeker[id] or 0) ~= 1 then
                 SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0)
             end
             id, value = next(old, id)
         end
+    end
+
+    function __psycoop_apply_frozen_aura(id, puppet)
+        if not (__psycoop_frozen and __psycoop_frozen[id] == 1) or not puppet or not SetEntityAuraColor
+           or (IsDead and IsDead(puppet) == 1) then return end
+        if EnableAuras then EnableAuras(1) end
+        SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
     end
 
     function __psycoop_set_puppet_seeker(id, isSeeker)
@@ -6551,10 +6559,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_puppet_key[id] = pkey
         end
         __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
-        if __psycoop_frozen and __psycoop_frozen[id] == 1 and SetEntityAuraColor then
-            if EnableAuras then EnableAuras(1) end
-            SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
-        end
+        __psycoop_apply_frozen_aura(id, puppet)
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end

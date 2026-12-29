@@ -105,6 +105,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **Knock players in:** punches, slams and PSI powers push other players back without hurting them. Knocking someone into the lava gives **+40 pts**. The host's own PvP setting comes back after the round.
 
 ### 9. Psychic Freeze Tag (`freeze_tag` / `freeze`)
+
+Frozen runners have a cyan aura and a [FROZEN] nameplate in the world.
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
 - **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**). A freeze lasts at least 1.5 seconds, so two Runners standing together can't undo it at once.
 - **Head start:** Taggers can't move for the first 8 seconds, and the round clock starts after that.
