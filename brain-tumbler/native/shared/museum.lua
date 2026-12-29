@@ -605,10 +605,10 @@ function PsyBrainAdd(menu)
   for i, list in {"DoorLight", "DoorOpenAnim", "DoorCrackedAnim", "DoorCrackedIdleAnim", "DoorClosedIdleAnim"} do
     menu[list][6] = menu[list][2]
   end
-  -- The glow as Raz walks up is two lights of Continue's door, which PsyBrainGlow moves over for this one
+  -- The glow as Raz walks up is two lights of the game's third door, which PsyBrainGlow moves over for this one
   if menu.DoorJamLight and menu.DoorRimLight then
-    menu.DoorJamLight[6] = menu.DoorJamLight[2]
-    menu.DoorRimLight[6] = menu.DoorRimLight[2]
+    menu.DoorJamLight[6] = menu.DoorJamLight[3]
+    menu.DoorRimLight[6] = menu.DoorRimLight[3]
   end
   -- x, y, z is where Raz stands. at, turn and scale place the object, clear of the game's own doors.
   menu.PsyEntries = {
@@ -666,31 +666,33 @@ function PsyBrainStep(menu)
   end
 end
 
--- Where each of Continue's two lights is turned and placed, for Continue and for the Join door
+-- Where each of the two lights is turned and placed, for its own door and for the Join door
 PsyGlow = {
   DoorJamLight = {home={0, 0, 0, 0, 0, 0}, join={0.28, -0.86, 28.95, -49.1, -46.7, -2.8}},
-  DoorRimLight = {home={-1.19, 10.07, 5.41, -4.3, 114.7, -68.1}, join={-0.99, 9.19, 34.4, -107.7, 52.4, -70.4}}
+  DoorRimLight = {home={0, 0, 0, 8.6, 65.5, 0}, join={0.28, -0.86, 28.95, -73.3, 14.8, -2.4}}
 }
 
--- Moves them to the Join door when it is highlighted. They go back once Raz has walked away from it, so that its
--- glow fades out where it is.
+-- Lights them on the Join door while it is highlighted, and puts them back dark. The game's walk-up only lights
+-- the game's own doors.
 function PsyBrainGlow(menu)
-  if not menu.DoorJamLight or not menu.DoorRimLight or not Global.player then return end
-  local place = menu.PsyGlowAt
-  if menu.PsyNear then
-    place = menu.PsyNear.key == "join" and "join" or "home"
-  elseif place == "join" and menu.currentDoor ~= 6 then
-    local x, y, z = Global.player:getPosition()
-    local stand = menu.PsyEntries[1]
-    if GetDistance(x, y, z, stand.x, stand.y, stand.z) > 150 then place = "home" end
-  end
-  if place == menu.PsyGlowAt then return end
-  menu.PsyGlowAt = place
-  for list, spots in PsyGlow do
-    local light, to = menu[list][2], spots[place]
+  if not menu.DoorJamLight or not menu.DoorRimLight or not SetEntityAlpha then return end
+  local on = nil
+  if menu.PsyNear and menu.PsyNear.key == "join" then on = 1 end
+  if on == menu.PsyGlowOn then return end
+  menu.PsyGlowOn = on
+  for list, spot in PsyGlow do
+    local light = menu[list][3]
     if type(light) == "table" then
+      local to, alpha = spot.home, 0
+      if on then
+        to = spot.join
+        alpha = menu.kMAXOPACITY
+        if list == "DoorRimLight" then alpha = 1 end
+      end
+      SetEntityAlpha(light, 0)
       light:setOrientation(to[1], to[2], to[3])
       light:setPosition(to[4], to[5], to[6])
+      SetEntityAlpha(light, alpha)
     end
   end
 end

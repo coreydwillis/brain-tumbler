@@ -437,10 +437,11 @@ static const char TEXT[] =
     "function openfile() end PHYSICS_COLLIDEE = 1 function SetPhysicsFlag() end\n" \
     "spheres = 0 language = 1 function SetEntityCollideSphere() spheres = spheres + 1 end function GetLanguage() return language end\n" \
     "Global.StringTable = {Global = {}}\n" \
-    "function light() return {x = 0, setOrientation = function() end, setPosition = function(self, x) self.x = x end} end\n" \
+    "function SetEntityAlpha(e, a) e.alpha = a end\n" \
+    "function light() return {x = 0, alpha = 0, setOrientation = function() end, setPosition = function(self, x) self.x = x end} end\n" \
     "function menu() Global.levelScript = {bDiableTriggers = 1, DoorClosedIdleAnim = {1, 2, 3, 4}, DoorOpenAnim = {1, 2, 3, 4},\n" \
     "  DoorCrackedAnim = {1, 2, 3, 4}, DoorCrackedIdleAnim = {1, 2, 3, 4}, DoorLight = {1, 2, 3, 4}, Doors = {},\n" \
-    "  DoorJamLight = {1, light(), 3}, DoorRimLight = {1, light(), 3},\n" \
+    "  DoorJamLight = {1, 2, light()}, DoorRimLight = {1, 2, light()}, kMAXOPACITY = 0.2,\n" \
     "  onItemSelected = function(self) picked = self.currentDoor end, setState = function(self, name) self.state = name end} end\n" \
     "menu() doors = 0 addStand = SpawnScript function SetBaseTexture() end\n" \
     "function SpawnScript(kind, name, vars) local e = addStand(kind, name, vars)\n" \
@@ -707,10 +708,11 @@ int main(void) {
              "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
              "m.bStartPressed=1 m.bDiableTriggers=0\n"
              "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
-             "local jam = m.DoorJamLight[2] expect(jam.x == -49.1, 'the glow moves to the join door')\n"
-             "px,py,pz=0,0,0 PsyBrainTick(m) PsyBrainTick(m) expect(jam.x == 0, 'and back once Raz has left')\n"
+             "local jam = m.DoorJamLight[3] expect(jam.x == -49.1 and jam.alpha == 0.2, 'the glow lights the join door')\n"
+             "expect(m.DoorRimLight[3].alpha == 1, 'and its rim')\n"
+             "px,py,pz=0,0,0 PsyBrainTick(m) PsyBrainTick(m) expect(jam.x == 0 and jam.alpha == 0, 'and back once Raz has left')\n"
              "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
-             "px,py,pz=m.PsyEntries[2].x,m.PsyEntries[2].y,m.PsyEntries[2].z PsyBrainTick(m) expect(jam.x == 0, 'and straight to another object')\n"
+             "px,py,pz=m.PsyEntries[2].x,m.PsyEntries[2].y,m.PsyEntries[2].z PsyBrainTick(m) expect(jam.x == 0 and jam.alpha == 0, 'and straight to another object')\n"
              "for i,spot in m.PsyEntries do px,py,pz=spot.x,spot.y,spot.z PsyBrainTick(m) m:onItemSelected()\n"
                           " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
              " else expect(BrainTumblerMultiplayer==spot.key, 'requested panel') BrainTumblerMultiplayer=nil end\n"

@@ -6,7 +6,7 @@
 
 - **The start menu's multiplayer stays on the same brain.** **Join**, **Profile** and **Host** open without reloading it, and it shows your chosen character.
 - **Start menu prompts** say **Single Player** on the New Game, Continue and Load doors, and follow the game's language in French and German.
-- **Start menu layout.** You step up onto the Join door like the other doors, and can't walk through the bacon. **Profile**, **Host** and the **Museum** are further from the doors, and the duster sits higher.
+- **Start menu layout.** You step up onto the Join door like the other doors, it glows like them, and can't walk through the bacon. **Profile**, **Host** and the **Museum** are further from the doors, and the duster sits higher.
 - **Accessibility page** in the settings, with the keyboard and controller controls, combat assistance and the **Narrative Combat** preset in one place.
 - **Camera shake** can be turned off.
 - **Emotes** play the right sounds, and campers can wave.
