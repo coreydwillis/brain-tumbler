@@ -1132,6 +1132,24 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         invincible.connect("notify::active", set_invincible)
         group.add(invincible)
+        # The Controls rows own the values and handle swaps and preset application.
+        for title, preset, labels, sources in (
+            ("Keyboard & Mouse Bindings", self.kb_preset_row, _KB_LABELS, self.kb_rows),
+            ("Controller / Gamepad Bindings", self.gp_preset_row, _GP_LABELS, self.gp_rows),
+        ):
+            bindings = Adw.PreferencesGroup(title=title, description="Shared with Controls.")
+            accessibility.add(bindings)
+            def mirror_binding(source, labels, title):
+                row = _make_combo_row(title, labels)
+                row.set_selected(source.get_selected())
+                source.connect("notify::selected", lambda *_: row.set_selected(source.get_selected()))
+                row.connect("notify::selected", lambda *_: source.set_selected(row.get_selected()))
+                bindings.add(row)
+            preset_labels = (["Modern PC", "Classic PC", "ESDF", "Custom"]
+                             if sources is self.kb_rows else ["Modern Controller", "Classic Gamepad", "Custom"])
+            mirror_binding(preset, preset_labels, "Layout Preset")
+            for key, label, _ in INPUT_ACTIONS:
+                mirror_binding(sources[key], labels, label)
         self._add_tab(accessibility, "accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic")
 
         self._populate_ui()
@@ -1251,7 +1269,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             (5, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
             (6, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
             (7, ("cut content", "ps2", "disc", "iso", "level", "unused")),
-            (8, ("accessibility", "invincibility", "accessible")),
+            (8, ("accessibility", "invincibility", "accessible", "keyboard", "controller", "bindings", "layout")),
         )
         for tab_idx, words in keywords:
             if any(w in q or q in w for w in words):
