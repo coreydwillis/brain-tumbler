@@ -72,6 +72,10 @@ public:
         state.rotation_deg.x = number("__psycoop_rx");
         state.rotation_deg.y = number("__psycoop_ry");
         state.rotation_deg.z = number("__psycoop_rz");
+        state.radar_camera_forward.x = number("__psycoop_radar_fx");
+        state.radar_camera_forward.z = number("__psycoop_radar_fz");
+        state.radar_camera_right.x = number("__psycoop_radar_rx");
+        state.radar_camera_right.z = number("__psycoop_radar_rz");
         state.anim_name = text("__psycoop_anim");
         const float fx_bits = number("__psycoop_fx_flags");
         state.active_psi_power = static_cast<std::uint32_t>(std::max(0.0f, fx_bits));

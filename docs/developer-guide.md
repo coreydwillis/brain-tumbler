@@ -261,6 +261,7 @@ Pull requests also run these, and build the game library and launcher on all thr
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_remote_effects` | [Effects on other players](#effects-on-other-players): they play once, end, and leave nothing behind |
 | `test_overlay_mouse` | Emote wheel mouse, the first-person view, hidden input, control pause, where the radar goes |
+| `test_radar_projection` | Camera-relative radar directions, screen-right orientation and edge clamping |
 | `test_framerate` | **Show Framerate**: the counter, where single player shows it, and that OpenGL is left as it was |
 | `test_game_rules` | Reading the rules, and the rules pop-up |
 | `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md), the room shown before joining, save slots and earlier saves |

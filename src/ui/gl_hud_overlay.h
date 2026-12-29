@@ -545,13 +545,14 @@ public:
                 draw_string_shadow(rx0 + r_size - 21.0f * f_px, ry0 + 5.0f, std::max(1.2f, f_px * 0.85f), "24M",
                                    0.64f, 0.78f, 0.90f, 0.78f);
 
-                // Local player directional triangle at center (pointing forward / UP)
+                // The triangle shows the character's facing relative to the camera.
                 const float lp = std::max(4.0f, px * 1.9f);
+                const float hx = mode_panel.radar_heading_x, hy = mode_panel.radar_heading_y;
                 glColor4f_(0.68f, 1.0f, 0.34f, 1.0f);
                 glBegin_(kGlTriangles);
-                glVertex2f_(rcx, rcy - lp * 1.25f);
-                glVertex2f_(rcx - lp * 0.85f, rcy + lp * 0.85f);
-                glVertex2f_(rcx + lp * 0.85f, rcy + lp * 0.85f);
+                glVertex2f_(rcx + hx * lp * 1.25f, rcy - hy * lp * 1.25f);
+                glVertex2f_(rcx + (-hx * 0.85f - hy * 0.85f) * lp, rcy + (hy * 0.85f - hx * 0.85f) * lp);
+                glVertex2f_(rcx + (-hx * 0.85f + hy * 0.85f) * lp, rcy + (hy * 0.85f + hx * 0.85f) * lp);
                 glEnd_();
 
                 // Teammate (circle), Seeker/Bomb (warning triangle), & Objective/Ping (diamond) blips
