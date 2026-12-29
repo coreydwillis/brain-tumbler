@@ -283,7 +283,8 @@ namespace BrainTumblerMultiplayer
         public CopyRow(GameCopy copy)
         {
             Copy = copy;
-            Text = copy.Store.Length > 0 ? "Psychonauts on " + copy.Store : "Psychonauts";
+            Text = copy.Store.StartsWith("PC CD", StringComparison.Ordinal) ? "Psychonauts · " + copy.Store :
+                copy.Store.Length > 0 ? "Psychonauts on " + copy.Store : "Psychonauts";
             AccessibleRole = AccessibleRole.RadioButton;
             AccessibleName = Text + ", " + copy.Dir;
         }
@@ -330,7 +331,12 @@ namespace BrainTumblerMultiplayer
                 Theme.Surface(g, new RectangleF(ring.X + inset, ring.Y + inset, dot, dot), dot / 2f, Theme.OnAccent, null);
             }
             int x = Theme.S(52);
-            SetupRow.Words(g, Text, Copy.Dir, new Rectangle(x, 0, Width - x - Theme.S(16), Height), TextFormatFlags.PathEllipsis);
+            string detail = Copy.Dir;
+            if (Copy.Store == "PC CD (unpatched)")
+                detail += " (patch 1.04 missing, Disc 1 required)";
+            else if (Copy.Store == "PC CD (1.04)")
+                detail += " (Disc 1 required)";
+            SetupRow.Words(g, Text, detail, new Rectangle(x, 0, Width - x - Theme.S(16), Height), TextFormatFlags.PathEllipsis);
             if (ShowFocus) Theme.FocusRing(g, ClientRectangle);
         }
     }

@@ -623,8 +623,49 @@ def discover_steam_psychonauts_dirs() -> list[Path]:
     return out
 
 
+# Verified SHA-256 digests from docs/pc-cd-comparison.md (metadata only; no game files bundled).
+PC_CD_UNPATCHED_EXE_SHA256 = "4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a"
+PC_CD_104_EXE_SHA256 = "8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5"
+MODERN_GOG_EXE_SHA256 = "cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3"
+OFFICIAL_PATCH_104_SHA256 = "d8c19c661e44f242cace81c8790851091e4cfd0c6407b13c03499066f629ddfd"
+
+
+def _sha256_file(path: Path) -> str | None:
+    """Stream lowercase hex SHA-256 digest of a file, or None on read failure."""
+    import hashlib
+
+    try:
+        h = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def detect_windows_exe_variant(game_dir: Path) -> str:
+    """Return 'cd_unpatched', 'cd_104', 'gog_modern', or '' for Psychonauts.exe in game_dir."""
+    exe = game_dir / "Psychonauts.exe"
+    if not exe.is_file():
+        return ""
+    digest = _sha256_file(exe)
+    if digest == PC_CD_UNPATCHED_EXE_SHA256:
+        return "cd_unpatched"
+    if digest == PC_CD_104_EXE_SHA256:
+        return "cd_104"
+    if digest == MODERN_GOG_EXE_SHA256:
+        return "gog_modern"
+    return ""
+
+
+def is_official_patch_104(path: Path) -> bool:
+    """Return True iff path matches the verified official v1.04 comprehensive patch installer."""
+    return path.is_file() and _sha256_file(path) == OFFICIAL_PATCH_104_SHA256
+
+
 def detect_install_edition(game_dir: Path) -> str:
-    """Identifies whether a detected Psychonauts directory is GOG, Native Steam, or Proton Steam."""
+    """Identifies whether a detected Psychonauts directory is GOG, Native Steam, Proton Steam, or 2005 PC CD."""
     has_linux = (game_dir / "Psychonauts").is_file()
     has_win = (game_dir / "Psychonauts.exe").is_file()
     if not has_linux and not has_win:
@@ -638,6 +679,12 @@ def detect_install_edition(game_dir: Path) -> str:
     )
     if is_steam:
         return "Steam Ready" if has_linux else "Steam (Proton)"
+    if has_win and not has_linux:
+        variant = detect_windows_exe_variant(game_dir)
+        if variant == "cd_unpatched":
+            return "PC CD (unpatched)"
+        if variant == "cd_104":
+            return "PC CD (1.04)"
     return "GOG Ready" if has_linux else "Windows Ready"
 
 
@@ -646,7 +693,7 @@ class GameCopy:
     """A Psychonauts install on this computer."""
 
     path: Path
-    store: str  # "Steam", "GOG" or "" when it can't be told
+    store: str  # "Steam", "GOG", "PC CD" or "" when it can't be told
     playable: bool  # False for the Windows version, which multiplayer for Linux can't start
 
 
@@ -656,7 +703,7 @@ def game_copy(folder: Path) -> GameCopy | None:
     if not edition:
         return None
     gog = "gog" in str(folder).lower() or (folder.parent / "gameinfo").is_file() or any(folder.glob("goggame-*"))
-    store = "Steam" if edition.startswith("Steam") else "GOG" if gog else ""
+    store = "Steam" if edition.startswith("Steam") else edition if edition.startswith("PC CD") else "GOG" if gog else ""
     return GameCopy(folder, store, (folder / "Psychonauts").is_file())
 
 

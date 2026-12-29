@@ -35,6 +35,10 @@ namespace BrainTumblerMultiplayer
             catch (UnauthorizedAccessException) { return null; }
         }
 
+        // Verified SHA-256 digests from docs/pc-cd-comparison.md (metadata only).
+        const string PcCdUnpatchedSha256 = "4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a";
+        const string PcCd104Sha256 = "8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5";
+
         static string StoreOf(string dir)
         {
             if (dir.IndexOf("steamapps", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -42,7 +46,24 @@ namespace BrainTumblerMultiplayer
                 return "Steam";
             if (dir.IndexOf("gog", StringComparison.OrdinalIgnoreCase) >= 0 || Directory.GetFiles(dir, "goggame-*").Length > 0)
                 return "GOG";
+            string exeHash = Sha256Of(Path.Combine(dir, "Psychonauts.exe"));
+            if (exeHash == PcCdUnpatchedSha256)
+                return "PC CD (unpatched)";
+            if (exeHash == PcCd104Sha256)
+                return "PC CD (1.04)";
             return "";
+        }
+
+        static string Sha256Of(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return "";
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = File.OpenRead(path))
+                    return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+            }
+            catch (Exception) { return ""; }
         }
 
         // The copy a player means when they pick `dir`: there, or one step off, such as the Steam
@@ -87,6 +108,8 @@ namespace BrainTumblerMultiplayer
                 steam.Add(drive + "SteamLibrary");
                 dirs.Add(drive + @"GOG Games\Psychonauts");
                 dirs.Add(drive + @"Program Files (x86)\GOG Galaxy\Games\Psychonauts");
+                dirs.Add(drive + @"Program Files (x86)\Double Fine Productions\Psychonauts");
+                dirs.Add(drive + @"Program Files\Double Fine Productions\Psychonauts");
                 dirs.Add(drive + @"Games\Psychonauts");
             }
             foreach (var root in steam.ToArray())

@@ -27,6 +27,7 @@ For the technically curious, modders, and server hosts.
 - [Technical Architecture](architecture.md): code layers, and the plan for running on the recompiled game.
 - [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
 - [Psychonauts File Formats](game-files.md): how the game stores scripts, models, textures, animations and sounds, how portraits are made, and [searchable lists](game-reference/) of what's in the game.
+- [2005 PC CD vs. Modern GOG Comparison](pc-cd-comparison.md): hashes, SecuROM check, 5-disc ISO layout, `.bik` video differences, and verified Meat Circus script diffs.
 - [Host a PsyNet 2 Server](psynet-2.md): use your own server, and how online connections work. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server).
 - [Dedicated Server](dedicated-server.md): run a room where the host doesn't play, including on a Linux server with no monitor.
 - [Host Admin Guide](server-admin-guide.md): in-game host commands, player voting, and Always-On Host Mode.
