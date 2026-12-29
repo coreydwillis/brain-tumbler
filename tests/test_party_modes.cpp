@@ -276,8 +276,11 @@ void test_race_course(Lobby& lobby) {
     // Standing on a slope above the checkpoint still counts.
     lobby.game[1].state.position = Vec3{lobby.coordinate("raceCp0X"), lobby.coordinate("raceCp0Y") + 350.0f,
                                         lobby.coordinate("raceCp0Z")};
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
+    // The host may receive the guest's position after the first tick.
+    for (int i = 0; i < 20 && lobby.number(1, "checkpoint") == 0; ++i) {
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+    }
     REQUIRE(lobby.number(1, "checkpoint") == 1);
     gm.stop_round(host, nullptr);
     lobby.game[0].spots.clear();
