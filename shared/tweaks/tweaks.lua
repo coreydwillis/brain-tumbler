@@ -403,6 +403,37 @@ function PsyLauncherFireDamage(fire)
   end)
 end
 
+-- In the 2011 update, DeathPlane checks GetCurrentLevelName() == "MCTC" so falling
+-- in the first part of Meat Circus no longer costs a life.
+function PsyLauncherDeathPlane(plane)
+  if type(plane.onCrossedTriggerPlane) == "function" then
+    local origCross = plane.onCrossedTriggerPlane
+    PsyLauncherSwap(plane, "onCrossedTriggerPlane", function(self, a, b, c)
+      local getLevel = GetCurrentLevelName
+      if getLevel and strupper(getLevel() or "") == "MCTC" then
+        GetCurrentLevelName = function() return "" end
+        local r = %origCross(self, a, b, c)
+        GetCurrentLevelName = getLevel
+        return r
+      end
+      return %origCross(self, a, b, c)
+    end)
+  end
+  if type(plane.onEnteredTriggerVolume) == "function" then
+    local origEnter = plane.onEnteredTriggerVolume
+    PsyLauncherSwap(plane, "onEnteredTriggerVolume", function(self, a, b)
+      local getLevel = GetCurrentLevelName
+      if getLevel and strupper(getLevel() or "") == "MCTC" then
+        GetCurrentLevelName = function() return "" end
+        local r = %origEnter(self, a, b)
+        GetCurrentLevelName = getLevel
+        return r
+      end
+      return %origEnter(self, a, b)
+    end)
+  end
+end
+
 -- The newer level caps the water in stateMoving and again when dropping Raz
 -- at the beach. Keep the game's movement, sound and distortion handling.
 function PsyLauncherWater(water)
@@ -481,6 +512,12 @@ function PsyLauncherMeatCircus(e, kind)
     end
     if on and not e.PsyLauncherOld then
       PsyLauncherFireDamage(e)
+    elseif not on then
+      PsyLauncherRestore(e)
+    end
+  elseif kind == "global.props.deathplane" then
+    if on and not e.PsyLauncherOld then
+      PsyLauncherDeathPlane(e)
     elseif not on then
       PsyLauncherRestore(e)
     end

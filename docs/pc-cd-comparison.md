@@ -115,11 +115,11 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
 | Evil Dad phase-2 second attack | Present | Empty | **Done** (`Original Meat Circus`) |
 | Rising water height cap (`RisingWater`) | Uncapped | Capped at `35048.6055` | **Done** (`Original Meat Circus`) |
 | Burning-climb secondary camera (`mc.MCBB`) | Disabled | Enabled | **Done** (`Original Meat Circus`) |
-| Falling in `MCTC` (`global.props.DeathPlane`) | Runtime behavior unverified | Additional `MCTC` constants | **Pending** branch inspection and gameplay verification |
+| Falling in `MCTC` (`global.props.DeathPlane`) | Original path restored | Additional `MCTC` constants | **Done** (`Original Meat Circus` in `shared/tweaks/tweaks.lua`); needs live gameplay verification |
 | CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Partial** legacy multiplayer launcher helpers only; current launcher integration remains open |
-| Opening Majesco logo (`MajescoLogo.bik`) | Present | Removed | **Recognized** in `video_skip_filter.h`; optional user-supplied playback extra planned |
-| Prerendered video aspect ratio | 4:3 (`640x480`) | Full-viewport blit suggested by decompilation | **Needs live verification**; optional 4:3 pillarbox toggle planned |
-| Official patch 1.04 workflow | Unpatched → 1.04 | N/A | **Hash check done** (`OFFICIAL_PATCH_104_SHA256`); launcher UI + backup flow planned |
+| Opening Majesco logo (`MajescoLogo.bik`) | Present | Removed | **Recognized** in `video_skip_filter.h`; optional user-supplied copy CLI in `pc_cd.py` |
+| Prerendered video aspect ratio | 4:3 (`640x480`) | Full-viewport blit suggested by decompilation | **Math helper done** (`brain-tumbler/native/shared/psyvideo.h` + `test_psyvideo.c`); renderer hook and live check planned |
+| Official patch 1.04 workflow | Unpatched → 1.04 | N/A | **Helpers + CLI done** (`pc_cd.py`); launcher UI flow planned |
 
 ## 7. Decompilation & Launcher Notes
 
