@@ -2377,6 +2377,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const bool level_changed = (cur_lvl_for_sync != fx.last_synced_level);
     if (level_changed || fx.resync_tick_counter >= 180) {
         fx.resync_tick_counter = 0;
+        // A new Lua VM can lose the orb even when the level code stays the same.
+        fx.br_zone_active = false;
         fx.hub_portal_synced = false;
         fx.unlock_all_items_synced = false;
         fx.unlock_cu_doors_synced = false;
