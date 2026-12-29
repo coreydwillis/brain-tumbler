@@ -1102,6 +1102,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         mirror_combo("Horizontal Camera (X)", self.cam_horiz_row, ["Modern", "Inverted"])
         mirror_combo("Vertical Camera (Y)", self.cam_vert_row, ["Modern", "Inverted"])
         mirror_combo("First-Person Vertical Aim", self.fp_vert_row, ["Standard", "Inverted"])
+        mirror_combo("In-Game Button Prompts", self.controller_prompts_row, [label for _, label in PROMPT_STYLES])
         for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
                               ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
             row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())

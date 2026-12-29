@@ -2611,6 +2611,13 @@ struct ContentView: View {
                 Text(String(format: "Controller Deadzone (%.2f)", controls.joystick_deadzone))
             }
             Toggle("Controller Vibration (Rumble)", isOn: $controls.enable_rumble)
+            Picker("In-Game Button Prompts", selection: $controls.controller_prompts) {
+                Text("Auto (Match Your Controller)").tag("auto")
+                Text("Original (Game Default)").tag("original")
+                Text("Xbox (A / B / X / Y)").tag("xbox")
+                Text("PlayStation (Cross / Circle / Square / Triangle)").tag("playstation")
+                Text("Nintendo Switch (B / A / Y / X)").tag("switch")
+            }
         }
         Section("Display and Graphics") {
             Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {

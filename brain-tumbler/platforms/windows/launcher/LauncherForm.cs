@@ -492,6 +492,9 @@ namespace BrainTumbler
             MirrorCombo(cbCamVert, vertical);
             y = AddComboRow(page, y, "First-Person Vertical Aim", "Shared with Controls", new[] { "Standard", "Inverted" }, out firstPerson);
             MirrorCombo(cbFpVert, firstPerson);
+            FluentCombo prompts;
+            y = AddComboRow(page, y, "In-Game Button Prompts", "Shared with Controls", new[] { "Auto (Match Your Controller)", "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" }, out prompts);
+            MirrorCombo(cbControllerPrompts, prompts);
             FluentSlider sensitivity, brightness, deadzone;
             InkLabel sensitivityLabel, brightnessLabel, deadzoneLabel;
             y = AddSliderRow(page, y, "Mouse Sensitivity", "Shared with Controls", 10, 200, 50, out sensitivity, out sensitivityLabel);
@@ -574,6 +577,7 @@ namespace BrainTumbler
                 checkCombo(cbCamHoriz, horizontal);
                 checkCombo(cbCamVert, vertical);
                 checkCombo(cbFpVert, firstPerson);
+                checkCombo(cbControllerPrompts, prompts);
                 checkCombo(cbEnemyHealth, health);
                 checkCombo(cbEnemySpeed, speed);
                 checkCombo(cbDamageTaken, damage);
