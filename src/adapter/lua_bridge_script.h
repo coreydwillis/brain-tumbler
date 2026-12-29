@@ -6559,7 +6559,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_puppet_key[id] = pkey
         end
         __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
-        __psycoop_apply_frozen_aura(id, puppet)
+        if __psycoop_apply_frozen_aura then __psycoop_apply_frozen_aura(id, puppet) end
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
