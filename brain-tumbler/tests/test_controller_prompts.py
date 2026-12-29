@@ -4,6 +4,7 @@ from __future__ import annotations
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from brain_tumbler.core.controller_prompts import (
@@ -105,7 +106,12 @@ class TestControllerPrompts(unittest.TestCase):
                 devices = Path(folder) / "devices"
                 devices.write_text(device.format("046d", "kbd event1") + device.format(vendor, handlers))
                 self.assertEqual(detect_controller_style(devices), expected)
-        self.assertEqual(detect_controller_style("/nonexistent"), "original")
+        with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=False):
+            self.assertEqual(detect_controller_style("/nonexistent"), "original")
+
+    def test_deck_uses_controller_prompts_without_a_visible_device(self):
+        with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
+            self.assertEqual(detect_controller_style("/nonexistent"), "xbox")
 
     def test_control_settings_controller_fields_roundtrip(self) -> None:
         ctrl = ControlSettings(

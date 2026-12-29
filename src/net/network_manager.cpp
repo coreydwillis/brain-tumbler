@@ -4573,11 +4573,7 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
     const auto voice = CharacterRegistry::select_emote_voice(cdef, idx);
     const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, idx);
-    if (emote_voice_cooldown_sec_ <= 0.0f) {
-        preload_voice_bank(adapter, voice.bank);
-        adapter.play_priority_sound_cue(voice.cue);
-        emote_voice_cooldown_sec_ = 1.2f;
-    }
+    const bool play_voice = emote_voice_cooldown_sec_ <= 0.0f;
     if (!anim_path.empty()) {
         std::string safe_anim;
         safe_anim.reserve(anim_path.size());
@@ -4588,6 +4584,13 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
                                  std::to_string(emote_anim_ticks(anim_path)) + ") end");
     } else {
         adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
+    }
+
+    // Start babble after loading the body animation, which can reset facial tracks.
+    if (play_voice) {
+        preload_voice_bank(adapter, voice.bank);
+        adapter.play_priority_sound_cue(voice.cue);
+        emote_voice_cooldown_sec_ = 1.2f;
     }
 
     // Co-op Psychic Rally: cheering near teammates in Co-op restores +2 Mental Health (5s cooldown)
@@ -7246,8 +7249,6 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (players[hdr.sender_global_index].level_code == last_local_level_) {
                     const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
                     const auto voice = CharacterRegistry::select_emote_voice(sender_cdef, emote_slot);
-                    preload_voice_bank(adapter, voice.bank);
-                    adapter.play_puppet_voice(hdr.sender_global_index, voice.cue);
                     const std::string remote_anim = CharacterRegistry::select_emote_anim(sender_cdef, emote_slot);
                     std::string safe_anim;
                     safe_anim.reserve(remote_anim.size());
@@ -7263,6 +7264,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                         adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
                                                  std::to_string(hdr.sender_global_index) + ") end");
                     }
+                    preload_voice_bank(adapter, voice.bank);
+                    adapter.play_puppet_voice(hdr.sender_global_index, voice.cue);
                     // Co-op Psychic Rally: nearby teammate's Cheer emote heals local player (+2 Mental Health)
                     std::string active_mode;
                     if (auto mv = session_.global_sync_table().get("gamemode");

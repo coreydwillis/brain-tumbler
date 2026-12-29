@@ -381,6 +381,13 @@ public:
                          cues + "', 0, 0, " + std::to_string(id) + ") end");
     }
 
+    // Play a character-selection preview with a separately tracked sound instance.
+    void play_preview_sound_cue(const std::string& pipe_cues) {
+        if (pipe_cues.empty() || pipe_cues.size() > 256 ||
+            pipe_cues.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_|") != std::string::npos) return;
+        execute_game_lua("if __psycoop_play_preview_sfx then __psycoop_play_preview_sfx('" + pipe_cues + "') end");
+    }
+
     // Plays a priority random character voice line (spawn greetings) protected from cutoffs
     virtual void play_priority_random_sound_cue(const std::string& pipe_cues) {
         if (pipe_cues.empty() || pipe_cues.size() > 256) return;
