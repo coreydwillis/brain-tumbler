@@ -9130,7 +9130,7 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
     end
 
     function __psycoop_update_drop_camera(p)
-        if __psycoop_menu_cam or __psycoop_in_cutscene == 1
+        if not p or (IsDead and IsDead(p) == 1) or __psycoop_menu_cam or __psycoop_in_cutscene == 1
             or (ControlsArePaused and ControlsArePaused() == 1)
             or not (GetCurrentCamera and SetCurrentCamera and SetCamera
             and SetCameraPosition and SetCameraOrientation and GetPosition and CheckForCollision) then
@@ -9198,6 +9198,7 @@ R"lua(                    SetPosition(p, dx, dy, dz)
         if (__psycoop_sky_drop or 0) ~= 1 then return end
         if not Global or not Global.player then return end
         local p = Global.player
+        if IsDead and IsDead(p) == 1 then __psycoop_restore_drop_camera() return end
         __psycoop_update_drop_camera(p)
         __psycoop_sky_drop_ticks = (__psycoop_sky_drop_ticks or 0) + 1
         if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then

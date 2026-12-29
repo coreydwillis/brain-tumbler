@@ -1386,7 +1386,9 @@ void test_royale_drop_camera() {
         function GetCurrentCamera() return current end
         function SetCurrentCamera(slot) current = slot end
         function SetCamera(a, b) mode = a end
-        function GetPosition(p) return 10, 20, 30 end
+        local dead = false
+        function IsDead(p) return dead and 1 or 0 end
+        function GetPosition(p) assert(not dead) return 10, 20, 30 end
         function SetCameraPosition(x, y, z) pos = {x, y, z} end
         function SetCameraOrientation(x, y, z) angles = {x, y, z} end
         function CheckForCollision(...)
@@ -1418,6 +1420,11 @@ void test_royale_drop_camera() {
         __psycoop_in_cutscene = 0
         __psycoop_update_drop_camera({})
         assert(current == 2)
+        dead = true
+        __psycoop_update_drop_camera({})
+        assert(current == 3 and not __psycoop_drop_cam)
+        dead = false
+        __psycoop_update_drop_camera({})
         __psycoop_restore_drop_camera()
         assert(current == 3)
     )";

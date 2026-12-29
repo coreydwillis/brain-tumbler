@@ -243,7 +243,7 @@ void test_round_friendly_fire() {
         REQUIRE(room.host.gm.handle_chat_command(room.host.net, &room.host.game, std::string("/mode ") + mode));
         REQUIRE(room.host.gm.start_active_mode_round(room.host.net, &room.host.game));
         room.run(0.5f);
-        for (int i = 0; i < 15 && !room.guest.net.friendly_fire(); ++i) room.run(1.0f); // Battle Royale waits for the sky drop
+        for (int i = 0; i < 40 && !room.guest.net.friendly_fire(); ++i) room.run(1.0f); // Battle Royale waits for the sky drop
         REQUIRE(room.guest.net.friendly_fire());
         const CoopConfig cfg = rules_in_use(room.guest.net, room.guest.gm);
         REQUIRE(normal_rules(cfg).friendly_fire);

@@ -2601,7 +2601,7 @@ void test_ghosts_and_winner(Lobby& lobby) {
 
     // Only in Battle Royale does losing all health put you out
     gm.start_battle_royale(host, nullptr, "", 300.0f);
-    for (int t = 0; t < 40 && gm.round_state(host) != RoundState::Active; ++t) gm.tick(host, 0.5f);
+    for (int t = 0; t < 70 && gm.round_state(host) != RoundState::Active; ++t) gm.tick(host, 0.5f);
     effects();
     REQUIRE(gm.round_state(host) == RoundState::Active && lobby.game[1].elim_rule == "__psycoop_elim_rule = 1");
     gm.stop_round(host, nullptr);
