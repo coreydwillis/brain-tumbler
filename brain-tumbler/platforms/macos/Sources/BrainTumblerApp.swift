@@ -717,6 +717,28 @@ enum MacLauncherCore {
 
     static let audioVolumeKeys = ["MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume"]
 
+    static var ambientVolumeURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+            "Library/Application Support/BrainTumblerMultiplayer/ambient-volume.txt")
+    }
+    static let ambientValues = [-1] + Array(stride(from: 0, through: 100, by: 5))
+    static func loadAmbientVolume() -> Int {
+        guard let text = try? String(contentsOf: ambientVolumeURL, encoding: .ascii),
+              let value = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              (0...100).contains(value) else { return -1 }
+        return value
+    }
+    static func saveAmbientVolume(_ value: Int) throws {
+        guard value == -1 || (0...100).contains(value) else { throw AudioVolumeError.invalidValues }
+        let url = ambientVolumeURL
+        if value == -1 {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        } else {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "\(value)\n".write(to: url, atomically: true, encoding: .ascii)
+        }
+    }
+
     static func loadAudioVolumes(gameDir: String) -> [Double] {
         loadAudioVolumes(from: audioSettingsURL(gameDir: gameDir))
     }
@@ -1707,7 +1729,8 @@ enum MacLauncherCore {
         let tweaks = ((cutLevel.isEmpty ? [] : ["cut_level_\(cutLevel)"]) + [gameplay.tweakList(fixes: fixes)])
             .filter { !$0.isEmpty }.joined(separator: ",")
         env["PSY_FRAME_LIMIT"] = String(settings.frameLimit)
-        let needsNativeHook = settings.frameLimit != 0 || !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch || !tweaks.isEmpty
+        let needsNativeHook = settings.frameLimit != 0 || !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch ||
+            !tweaks.isEmpty || MacLauncherCore.loadAmbientVolume() >= 0
         if needsNativeHook,
            let dylibURL = Bundle.main.resourceURL?.appendingPathComponent("libpsygraphics.dylib"),
            FileManager.default.fileExists(atPath: dylibURL.path) {
@@ -1725,7 +1748,7 @@ enum MacLauncherCore {
             } else {
                 env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
             }
-        } else if !cutLevel.isEmpty || settings.frameLimit != 0 {
+        } else if !cutLevel.isEmpty || settings.frameLimit != 0 || MacLauncherCore.loadAmbientVolume() >= 0 {
             throw NSError(
                 domain: "BrainTumbler",
                 code: 2,
@@ -2140,6 +2163,7 @@ struct ContentView: View {
     @State private var customHeightText = "800"
     @State private var showSubtitles = false
     @State private var audioVolumes = [Double](repeating: 1, count: 4)
+    @State private var ambientIndex = 0
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var engineKind = RecompEngineKind.recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
@@ -2290,6 +2314,10 @@ struct ContentView: View {
         .onChange(of: gameDir) { _, _ in
             showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
             audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
+            let ambient = MacLauncherCore.loadAmbientVolume()
+            ambientIndex = MacLauncherCore.ambientValues.indices.min {
+                abs(MacLauncherCore.ambientValues[$0] - ambient) < abs(MacLauncherCore.ambientValues[$1] - ambient)
+            } ?? 0
             scheduleAutoSave()
         }
         .onChange(of: windowsGameDir) { _, newValue in
@@ -2734,9 +2762,15 @@ struct ContentView: View {
                     Text(["Master", "Effects", "Music", "Voice"][index] + " Volume (\(Int(audioVolumes[index] * 100))%)")
                 }
             }
+            Picker("Ambient Volume", selection: $ambientIndex) {
+                ForEach(MacLauncherCore.ambientValues.indices, id: \.self) { index in
+                    Text(index == 0 ? "Match effects" : "\(MacLauncherCore.ambientValues[index])%").tag(index)
+                }
+            }
             Button("Apply Audio Volumes") {
                 do {
                     try MacLauncherCore.saveAudioVolumes(audioVolumes, gameDir: gameDir)
+                    try MacLauncherCore.saveAmbientVolume(MacLauncherCore.ambientValues[ambientIndex])
                     showToast("Audio volumes saved.")
                 } catch { showToast("Could not save audio volumes: \(error.localizedDescription)") }
             }
@@ -3387,6 +3421,10 @@ struct ContentView: View {
         gameDir = loaded.gameDir
         showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
         audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
+        let ambient = MacLauncherCore.loadAmbientVolume()
+        ambientIndex = MacLauncherCore.ambientValues.indices.min {
+            abs(MacLauncherCore.ambientValues[$0] - ambient) < abs(MacLauncherCore.ambientValues[$1] - ambient)
+        } ?? 0
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer

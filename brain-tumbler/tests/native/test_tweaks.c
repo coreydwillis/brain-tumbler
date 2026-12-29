@@ -247,6 +247,18 @@ static const char SHAKE_API[] =
     "shake = 1 function GetCameraShakeEnable() return shake end\n"
     "function SetCameraShakeEnable(on) shake = on end\n";
 
+static const char AMBIENT_API[] =
+    "clock = 0 calls = 0 function GetGameTimeSecs() return clock end\n"
+    "function SoundVolumeCategory(category, volume, time) "
+    "expect(category == 6 and time == 0, 'ambient category only') "
+    "calls = calls + 1 ambient = volume end\n";
+
+static const char AMBIENT_CHECK[] =
+    "expect(calls == 1 and ambient == 0.5, 'ambient set once')\n"
+    "clock = 0.5 PsyLauncherRun() expect(calls == 1, 'no unnecessary updates')\n"
+    "clock = 1 PsyLauncherRun() expect(calls == 2, 'ambient reapplied after effects change')\n"
+    "PsyLauncherTweaks = '' clock = 2 PsyLauncherRun() expect(calls == 2, 'default leaves game alone')\n";
+
 static const char SHAKE_CHECK[] =
     "expect(shake == 0, 'camera shake disabled')\n"
     "shake = 1 PsyLauncherRun() expect(shake == 0, 'game reset is suppressed')\n"
@@ -550,14 +562,20 @@ int main(void) {
         "peaceful_predators,protect_animals,unlimited_lives,unlimited_ammo,regenerate_health,"
         "fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire";
 
+    /* Test the default without reading the developer's local preference. */
+    setenv("XDG_CONFIG_HOME", "/nonexistent-brain-tumbler-test", 1);
     psytweaks_configure("");
     if (psytweaks_enabled()) g_failures++;
     psytweaks_configure("a\"b;\n");
     if (strcmp(g_psy_tweaks, ",ab,") != 0) g_failures++;
+    psytweaks_configure("cut_level_actionland,ambient_volume_50");
+    psytweaks_leave_level();
+    if (!g_psy_ambient_only || strcmp(g_psy_tweaks, ",ambient_volume_50,") != 0) g_failures++;
     test_held();
 
     scenario("all options", all, NULL, ALL_ON);
     scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
+    scenario("ambient volume", "ambient_volume_50", AMBIENT_API, AMBIENT_CHECK);
     scenario("start menu camera", "fix_start_camera", START_CAMERA_API, START_CAMERA_CHECK);
     scenario("start menu camera disabled", "", START_CAMERA_API,
              "Global.levelScript.bStartPressed = 1 Global.levelScript.bDiableTriggers = 0 PsyLauncherRun() "

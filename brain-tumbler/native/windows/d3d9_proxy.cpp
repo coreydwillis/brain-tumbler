@@ -181,6 +181,8 @@ static void level_changed(const char *what, int saving) {
 static void load_config_once() {
     if (g_cfg_loaded) return;
     g_cfg_loaded = true;
+    // The local ambient preference also works when no other tweaks are configured.
+    psytweaks_configure(nullptr);
 
     /* 1. Read psygraphics.ini next to Psychonauts.exe (works even when launched via Steam) */
     wchar_t dir[MAX_PATH];
@@ -246,7 +248,7 @@ static void load_config_once() {
         if (g_psy_saves_blocked) g_psy_saves_switch = psysaves_switch;
         write_diag_log(g_psy_saves_blocked ? "[psygraphics-win] saving is off for this level\n"
                                            : "[psygraphics-win] the level was not started: saving can't be turned off\n", false);
-    } else if (psytweaks_enabled()) {
+    } else if (psytweaks_enabled() && !g_psy_ambient_only) {
         if (psysaves_install(GetModuleHandleW(nullptr))) g_psy_saves_switch = psysaves_switch;
         else write_diag_log("[psygraphics-win] no museum door: saving can't be turned off\n", false);
     }

@@ -717,6 +717,15 @@ PsyCoopTweakScan = 1
 end
 end
 end
+function PsyCoopTweakAmbient()
+local percent = PsyCoopTweakNumber("ambient_volume", -1)
+if percent < 0 or percent > 100 or not SoundVolumeCategory or not GetGameTimeSecs then return end
+local now = GetGameTimeSecs()
+if not PsyCoopTweakAmbientAt or now < PsyCoopTweakAmbientAt or now - PsyCoopTweakAmbientAt >= 1 then
+SoundVolumeCategory(6, percent / 100, 0)
+PsyCoopTweakAmbientAt = now
+end
+end
 function PsyCoopTweakCameraShake()
 if not GetCameraShakeEnable or not SetCameraShakeEnable then
 return
@@ -751,6 +760,7 @@ if not Global or not Global.player or not Global.levelScript then
 return
 end
 PsyCoopTweakReadOptions()
+PsyCoopTweakAmbient()
 PsyCoopTweakCameraShake()
 PsyCoopTweakStartCamera()
 PsyCoopTweakPlayer(Global.player)

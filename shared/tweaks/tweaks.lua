@@ -818,6 +818,18 @@ function PsyLauncherReadOptions()
   end
 end
 
+-- SOUND_AMBFX is category 6. The game's FX slider also sets this category,
+-- so reapply the local preference periodically after the game changes it.
+function PsyLauncherAmbient()
+  local percent = PsyLauncherNumber("ambient_volume", -1)
+  if percent < 0 or percent > 100 or not SoundVolumeCategory or not GetGameTimeSecs then return end
+  local now = GetGameTimeSecs()
+  if not PsyLauncherAmbientAt or now < PsyLauncherAmbientAt or now - PsyLauncherAmbientAt >= 1 then
+    SoundVolumeCategory(6, percent / 100, 0)
+    PsyLauncherAmbientAt = now
+  end
+end
+
 -- Keep the engine's previous camera setting so turning the option off restores it.
 function PsyLauncherCameraShake()
   if not GetCameraShakeEnable or not SetCameraShakeEnable then
@@ -857,6 +869,7 @@ function PsyLauncherRun()
     return
   end
   PsyLauncherReadOptions()
+  PsyLauncherAmbient()
   PsyLauncherCameraShake()
   PsyLauncherStartCamera()
   PsyLauncherPlayer(Global.player)
