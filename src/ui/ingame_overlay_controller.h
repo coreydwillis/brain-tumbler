@@ -832,6 +832,9 @@ private:
                 return kHostPage * 10;
             case A::PlaylistShare:
                 return kHostPage * 10 + 3;
+            case A::RadioBrowse: case A::RadioNext: case A::RadioStop: case A::RadioAuto:
+            case A::RadioShuffle: case A::RadioRepeat: case A::RadioQueueNext: case A::RadioQueueClear:
+                return kHostPage * 10 + 4;
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
                 return kHostPage * 10 + 1;
             case A::ToggleHostMigration: case A::ShowRules: case A::ToggleRulesPopup:
@@ -876,6 +879,7 @@ private:
             case kHostPage * 10 + 1: return "THIS MODE";
             case kHostPage * 10 + 2: return "EVERYONE";
             case kHostPage * 10 + 3: return "IN THE PLAYLIST";
+            case kHostPage * 10 + 4: return "RADIO";
             case kRulesPage * 10: return "WORLD";
             case kRulesPage * 10 + 1: return "PLAYERS";
             case kRulesPage * 10 + 2: return "ENEMIES";
@@ -902,6 +906,14 @@ private:
             case A::ShowRules: return "Shows everyone the rules pop-up now.";
             case A::ToggleRulesPopup: return "Shows players the rules when they join, or when the mode or rules change.";
             case A::ToggleReady: return "Tells the group you're ready to start.";
+            case A::RadioBrowse: return "Browse tracks to play or queue for everyone.";
+            case A::RadioNext: return "Play the next queued or selected track.";
+            case A::RadioStop: return "Stop playback and clear the queue.";
+            case A::RadioAuto: return "Advance when the current track ends.";
+            case A::RadioShuffle: return "Pick a random track when the queue is empty.";
+            case A::RadioRepeat: return "Repeat the current track when the queue is empty.";
+            case A::RadioQueueNext: return "Add the next numbered track to the queue.";
+            case A::RadioQueueClear: return "Remove all queued tracks.";
             case A::OpenChat: return "Talk to everyone, or type / for commands.";
             case A::QuickEmote: return "Pick an animation and a voice line for the others to see.";
             case A::DropPing: return "Marks this spot for everyone.";
