@@ -2024,18 +2024,28 @@ private:
             adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('" +
                                      def.voice_banks + "', 1, 0) end");
         }
-        const std::string anim = CharacterRegistry::select_preview_anim(def);
+        const int slot = CharacterRegistry::select_preview_dialogue_slot(def);
+        const std::string anim = slot >= 0 ? CharacterRegistry::select_emote_anim(def, slot)
+                                           : CharacterRegistry::select_preview_anim(def);
         if (!anim.empty() && anim.find_first_of("'\\") == std::string::npos) {
             adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + anim + "') end");
         }
-        // Start the spoken cue after the body animation so babble can drive the face.
-        adapter.play_priority_random_sound_cue(def.joined_spawn_cues());
+        // Start the matching line after the body animation so babble can drive the face.
+        if (slot >= 0) {
+            const auto voice = CharacterRegistry::select_emote_voice(def, slot);
+            if (!voice.bank.empty() && voice.bank.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_|") == std::string::npos) {
+                adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('" + voice.bank + "', 1, 0) end");
+            }
+            adapter.play_preview_sound_cue(voice.cue);
+        } else {
+            adapter.play_preview_sound_cue(def.joined_spawn_cues());
+        }
     }
 
     void update_preview(float dt, EngineAdapter& adapter) {
         const CharacterId want = wanted_character();
         if (preview_voice_playing_ && (want != preview_target_ || panel_ != Panel::Characters)) {
-            adapter.execute_game_lua("if __psycoop_stop_priority_voice then __psycoop_stop_priority_voice() end");
+            adapter.execute_game_lua("if __psycoop_stop_preview_voice then __psycoop_stop_preview_voice() end");
             preview_voice_playing_ = false;
         }
         if (want != preview_target_) {

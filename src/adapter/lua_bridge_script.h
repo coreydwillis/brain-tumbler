@@ -4145,14 +4145,18 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         return 0
     end
 
-    function __psycoop_stop_priority_voice()
-        if __psycoop_priority_voice_snd and __psycoop_priority_voice_inst and StopSoundInstance then
-            StopSoundInstance(__psycoop_priority_voice_snd, __psycoop_priority_voice_inst)
+    function __psycoop_stop_preview_voice()
+        if __psycoop_preview_snd and __psycoop_preview_inst and StopSoundInstance then
+            StopSoundInstance(__psycoop_preview_snd, __psycoop_preview_inst)
         end
-        __psycoop_priority_voice_snd = nil
-        __psycoop_priority_voice_inst = nil
-        __psycoop_priority_voice_cue = nil
-        __psycoop_priority_voice_ticks = 0
+        if __psycoop_preview_inst and __psycoop_priority_voice_inst == __psycoop_preview_inst then
+            __psycoop_priority_voice_snd = nil
+            __psycoop_priority_voice_inst = nil
+            __psycoop_priority_voice_cue = nil
+            __psycoop_priority_voice_ticks = 0
+        end
+        __psycoop_preview_snd = nil
+        __psycoop_preview_inst = nil
     end
 
     function __psycoop_is_priority_voice_active()
@@ -4222,6 +4226,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
         if is_voice == 1 and prio == 1 then
             __psycoop_priority_voice_inst = inst
+        end
+        if __psycoop_preview_request == 1 then
+            __psycoop_preview_snd = snd
+            __psycoop_preview_inst = inst
         end
         return 1
     end
@@ -4321,6 +4329,14 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             return __psycoop_play_random_sfx(pipeList, 1, isPriority, puppetId)
         end
         return 0
+    end
+
+    function __psycoop_play_preview_sfx(pipeList)
+        __psycoop_stop_preview_voice()
+        __psycoop_preview_request = 1
+        local result = __psycoop_play_random_sfx(pipeList, 0, 1)
+        __psycoop_preview_request = nil
+        return result
     end
 
     function __psycoop_play_action_sfx(animName, defaultAttackCue, hurtCue, isRaz, puppetId)

@@ -1175,6 +1175,29 @@ public:
         return split(kSharedEmoteSounds[s]);
     }
 
+    // Choose a gesture and a spoken line from the same emote when the character has one.
+    static int select_preview_dialogue_slot(const CharacterDefinition& cdef) {
+        constexpr int slots[] = {0, 1, 2, 4, 6, 7, 5};
+        const std::size_t start = static_cast<std::size_t>(cdef.id) % 7;
+        const auto dialogue_id = [](const std::string& cue) {
+            if (cue.size() != 9) return false;
+            for (std::size_t i = 0; i < cue.size(); ++i) {
+                const char c = cue[i];
+                if (i >= 4 && i < 7 ? (c < '0' || c > '9') : (c < 'A' || c > 'Z')) return false;
+            }
+            return true;
+        };
+        for (std::size_t i = 0; i < 7; ++i) {
+            const int slot = slots[(start + i) % 7];
+            const auto voice = select_emote_voice(cdef, slot);
+            const auto anim = select_emote_anim(cdef, slot);
+            if (!dialogue_id(voice.cue) || anim.empty() || anim.find("point") != std::string::npos) continue;
+            if (dialogue_id(cdef.sfx_select) && voice.cue.substr(7) != cdef.sfx_select.substr(7)) continue;
+            return slot;
+        }
+        return -1;
+    }
+
     static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {
         return select_emote_voice(cdef, slot).cue;
     }

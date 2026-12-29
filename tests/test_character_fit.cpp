@@ -384,7 +384,7 @@ void test_babble_speaker() {
 void test_dialogue_cue_detection() {
     const std::string lua = all_helpers();
     const auto begin = lua.find("function __psycoop_is_voice_cue(cue)");
-    const auto end = lua.find("function __psycoop_stop_priority_voice()", begin);
+    const auto end = lua.find("function __psycoop_stop_preview_voice()", begin);
     PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
     run(R"(
         strfind = function(text, pattern, start, plain)
@@ -402,7 +402,7 @@ void test_dialogue_cue_detection() {
 
 void test_preview_voice_stop() {
     const std::string lua = all_helpers();
-    const auto begin = lua.find("function __psycoop_stop_priority_voice()");
+    const auto begin = lua.find("function __psycoop_stop_preview_voice()");
     const auto end = lua.find("function __psycoop_is_priority_voice_active()", begin);
     PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
     run(R"(
@@ -411,26 +411,36 @@ void test_preview_voice_stop() {
             assert(snd == 11 and inst == 22)
             stopped = stopped + 1
         end
+        __psycoop_preview_snd = 11
+        __psycoop_preview_inst = 22
         __psycoop_priority_voice_snd = 11
         __psycoop_priority_voice_inst = 22
         __psycoop_priority_voice_ticks = 240
     )" + lua.substr(begin, end - begin) + R"(
-        __psycoop_stop_priority_voice()
+        __psycoop_stop_preview_voice()
         assert(stopped == 1 and __psycoop_priority_voice_inst == nil and __psycoop_priority_voice_ticks == 0)
-        __psycoop_stop_priority_voice()
+        __psycoop_stop_preview_voice()
         assert(stopped == 1)
     )");
 }
 
 void test_preview_gestures() {
     bool replaced_point = false;
+    int matched_dialogue = 0;
     for (const auto& c : CharacterRegistry::builtins()) {
+        const int slot = CharacterRegistry::select_preview_dialogue_slot(c);
+        if (slot >= 0) {
+            ++matched_dialogue;
+            const auto voice = CharacterRegistry::select_emote_voice(c, slot);
+            const auto anim = CharacterRegistry::select_emote_anim(c, slot);
+            PSY_CHECK(voice.cue.size() == 9 && !anim.empty() && anim.find("point") == std::string::npos);
+        }
         const auto wave = CharacterRegistry::select_emote_anim(c, 0);
         const auto preview = CharacterRegistry::select_preview_anim(c);
         PSY_CHECK(!preview.empty());
         if (wave.find("point") != std::string::npos && preview.find("point") == std::string::npos) replaced_point = true;
     }
-    PSY_CHECK(replaced_point);
+    PSY_CHECK(replaced_point && matched_dialogue > 0);
 }
 
 void test_priority_voice_replacement() {
