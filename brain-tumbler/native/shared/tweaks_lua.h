@@ -686,7 +686,7 @@ static const char PSY_TWEAKS_LUA[] =
     "end\n"
     "end\n"
     "function PsyLauncherTick()\n"
-    "if not __psycoop_helpers_loaded then\n"
+    "if not __psycoop_helpers_loaded or BrainTumblerStopped then\n"
     "if not PsyMuseumTick or not PsyMuseumTick() then\n"
     "PsyLauncherCutLevel()\n"
     "end\n"

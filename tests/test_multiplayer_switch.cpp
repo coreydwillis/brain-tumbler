@@ -27,6 +27,8 @@ struct Game final : EngineAdapter {
     std::string level;
     int ignore_loads = 0;   // the game ignores the first ones after a menu appears
     int loads = 0, restored = 0, forgotten = 0;
+    std::vector<CharacterId> characters;       // each one put on the brain
+    bool set_local_character(CharacterId id) override { characters.push_back(id); return true; }
     std::vector<std::string> options_in_menu;   // whose options were on in each new menu
     bool helpers = false, lua_ready = true, journal = false;
 
@@ -197,6 +199,7 @@ void test_starts_and_stops_again() {
         REQUIRE(s.power.on() && s.starts == round && s.brain_menu.enabled() && s.net.role() == NetworkRole::Disconnected);
         REQUIRE(game.loads == 1 && multiplayer_variable() == "1" && pad_input().listening());
         REQUIRE(game.text("BrainTumblerEntry") == std::to_string(round));
+        REQUIRE(game.text("BrainTumblerStopped").empty());
         overlay_mouse().set_capturing(true);
         game.run("BrainTumblerMultiplayer = 0");
         s.frame();
@@ -204,6 +207,46 @@ void test_starts_and_stops_again() {
         REQUIRE(!overlay_mouse().capturing() && !pad_input().listening() && !s.brain_menu.enabled());
         REQUIRE(game.restored == round && game.forgotten == 0);
     }
+}
+
+// The stopped shared brain shows the character picked in the menu, or else the launcher's, again after multiplayer
+void test_shows_the_picked_character() {
+#if defined(_WIN32)
+    _putenv_s("PSY_TWEAKS", "shared_brain");
+#else
+    setenv("PSY_TWEAKS", "shared_brain", 1);
+#endif
+    const auto file = std::filesystem::temp_directory_path() / "psycoop_test_switch_character.ini";
+    const auto lili = CharacterRegistry::find_by_short_name("Lili")->id;
+    for (const bool saved : {false, true}) {
+        std::filesystem::remove(file);
+        if (saved) {
+            MenuChoices choices;
+            choices.character = "Lili";
+            save_menu_choices(file.string(), choices);
+        }
+        Game game("STMU");
+        Runtime s{game};
+        s.power.set_character_file(file.string());
+        s.power.set_default_character(saved ? "Raz" : "Lili");
+        s.power.begin(false);
+        s.frames(3);
+        REQUIRE(game.characters == std::vector<CharacterId>{lili});
+        game.run("BrainTumblerMultiplayer = 'profile'");
+        s.frame();
+        game.run("BrainTumblerMultiplayer = 0");
+        s.frame();
+        s.frames(120);
+        REQUIRE((game.characters == std::vector<CharacterId>{lili, lili}));
+        // The launcher's script runs again, although multiplayer's helpers may still be loaded
+        REQUIRE(game.text("BrainTumblerStopped") == "1");
+    }
+    std::filesystem::remove(file);
+#if defined(_WIN32)
+    _putenv_s("PSY_TWEAKS", "");
+#else
+    unsetenv("PSY_TWEAKS");
+#endif
 }
 
 // Off, on with a menu of its own, a room, off and on again, as often as the player likes
@@ -329,6 +372,7 @@ int main() {
     test_door_hint();
     test_starts_and_stops_again();
     test_reloads_for_its_own_menu();
+    test_shows_the_picked_character();
     test_from_a_level();
     test_waits_for_the_journal();
     test_nothing_to_do();

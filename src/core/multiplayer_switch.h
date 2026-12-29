@@ -109,6 +109,7 @@ public:
                 set_multiplayer_variable(true);
                 state_ = State::On;
                 in_place_ = true;
+                game.ask_game(kStarted, kAnswer);
                 start();
                 open_panel(game, panel);
                 return;
@@ -177,8 +178,9 @@ private:
         "strupper(GetCurrentLevelName() or '') == 'STMU' then BrainTumblerAnswer = 'yes' end";
     // Nothing from a room may be left for a save
     static constexpr char kForgetRoom[] = "if Global and Global.prepareNewGame then Global:prepareNewGame() end";
-    // The launcher's script keeps Raz out of the objects on the shared brain. Elsewhere it does nothing.
-    static constexpr char kSolid[] = "BrainTumblerAnswer = '' if PsyBrainSolid then PsyBrainSolid() end";
+    // While it's off, the launcher's script runs even with multiplayer's helpers loaded, and keeps Raz out of the objects on the shared brain. Elsewhere it does nothing.
+    static constexpr char kSolid[] = "BrainTumblerAnswer = '' BrainTumblerStopped = 1 if PsyBrainSolid then PsyBrainSolid() end";
+    static constexpr char kStarted[] = "BrainTumblerAnswer = '' BrainTumblerStopped = nil";
     static constexpr char kMarkDressed[] = "BrainTumblerDressed = 1";
     static constexpr char kIsDressed[] = "BrainTumblerAnswer = BrainTumblerDressed and 'yes' or ''";
     static constexpr float kAgainSec = 1.0f;

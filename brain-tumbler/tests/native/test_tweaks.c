@@ -524,6 +524,8 @@ int main(void) {
     scenario("unlocks", "unlock_powers,unlock_items", UNLOCK_BEFORE, UNLOCK);
     scenario("unlocks in a mind", "unlock_powers,unlock_items", MIND_BEFORE, MIND);
     scenario("multiplayer", "unlock_powers,unlock_items,unlimited_lives,protect_animals", "__psycoop_helpers_loaded = 1", MULTIPLAYER_CHECK);
+    scenario("multiplayer stopped on the same menu", "shared_brain", "__psycoop_helpers_loaded = 1 BrainTumblerStopped = 1 ran = 0 function PsyMuseumTick() ran = 1 return 1 end",
+             "expect(ran == 1, 'the launcher script runs again')\n");
 
     /* A leftover level starts only with saving off, and the player can leave it by the start menu */
     scenario("leftover level with saving on", "cut_level_test_cubegravity", CUT_BEFORE, "expect(count('new game') == 0, 'stays out')\n");
