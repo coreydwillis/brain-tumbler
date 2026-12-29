@@ -467,6 +467,7 @@ To show routine status on screen, turn on **Options > Show All Messages** in the
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
+- `/noshake [on|off]` - Disable gameplay camera shake (Host)
 - `/regen [on|off]` / `/lives [on|off]` / `/ammo [on|off]` - Regenerate Health, Unlimited Lives, and Unlimited PSI Blast and Confusion (Host)
 - `/meatcircus [on|off]` - Original Meat Circus, closer to how hard it was in 2005 (Host)
 - `/fixbugs [on|off]` - Fix mistakes in the original game, the same ones as **Fix Known Bugs** in Brain Tumbler's settings (Host)

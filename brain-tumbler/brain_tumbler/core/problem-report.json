@@ -136,6 +136,7 @@
       "player_speed": 100,
       "player_size": 100,
       "damage_taken": 100,
+      "disable_camera_shake": false,
       "regenerate_health": false,
       "unlimited_lives": false,
       "unlimited_ammo": false,

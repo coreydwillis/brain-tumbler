@@ -57,6 +57,8 @@ public:
     Vec3 last_puppet_pos{};
     int puppet_updates = 0;
     int lua_calls = 0;
+    std::string shake_read;
+    std::string last_lua;
     std::vector<std::string> hud_messages;
 
     bool initialize() override { return true; }
@@ -75,7 +77,8 @@ public:
         ++warp_count;
     }
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
-    bool execute_game_lua(const std::string&) override { ++lua_calls; return true; }
+    std::string ask_game(const char*, const char*) override { return shake_read; }
+    bool execute_game_lua(const std::string& code) override { ++lua_calls; last_lua = code; return true; }
 };
 
 void send_str(UdpTransport& tx, const Endpoint& to, const std::string& s) {
@@ -191,6 +194,20 @@ static void check_save_block() {
 }
 
 int main() {
+    {
+        SecAdapter adapter;
+        adapter.shake_read = "1";
+        adapter.set_shared_tweaks(",disable_camera_shake,");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 1") != std::string::npos);
+        // A level reload can clear Lua globals and leave the engine setting suppressed.
+        adapter.shake_read = "0";
+        adapter.set_shared_tweaks(",disable_camera_shake,");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 1") != std::string::npos);
+        adapter.set_shared_tweaks("");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 1") != std::string::npos);
+        adapter.set_shared_tweaks(",disable_camera_shake,");
+        PSY_CHECK(adapter.last_lua.find("PsyCoopTweakOldCameraShake = 0") != std::string::npos);
+    }
     using namespace psycoop;
 
     // 1. Lua string escaping, level code validation, and anim path traversal checks
@@ -2186,6 +2203,21 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 3) == "BBAP008RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 5).cue == "BVWS002RA");
+        const auto oleander = CharacterRegistry::find_by_short_name("oleander");
+        PSY_CHECK(oleander && CharacterRegistry::select_emote_voice(*oleander, 5).cue == "LOAJ016CO");
+        const auto dogen = CharacterRegistry::find_by_short_name("dogen");
+        PSY_CHECK(dogen.has_value());
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 0) == "anims/dogen/psycoop_wave.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 2) == "anims/dogen/psycoop_dance.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 6) == "anims/dogen/psycoop_follow.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 0).cue == "CAAW003DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 1).cue == "BBBI603DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 2).cue == "GLGO003DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 5).cue == "BBBI602DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 6).cue == "CAAW008DO");
+        PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
+        PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
         PSY_CHECK(squirrel && CharacterRegistry::select_emote_voice(*squirrel, 3).cue == "SquirrelPissed");
