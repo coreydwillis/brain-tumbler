@@ -40,6 +40,14 @@ class EmoteAuditTests(unittest.TestCase):
         }.items():
             self.assertEqual(cues[key], expected)
 
+    def test_follow_uses_sound_when_character_has_no_fitting_line(self):
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
+
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
