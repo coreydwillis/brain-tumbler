@@ -51,7 +51,7 @@ const char* const kGame = R"(
 
     -- How long each effect sends out particles (none: until it's told to stop), and how long the last ones fade
     local kinds = {PalmBombFX = {0.25, 1.4}, PalmBombSuperFX = {0.25, 1.4}, BVPalmBombFX = {0.25, 1.4},
-        PsiBallRingsFX = {nil, 0.4}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
+        PsiBallRingsFX = {nil, 0.4}, PsiShieldFX = {nil, 0.5}, BVPsiShieldFX = {nil, 0.5}, PsiShieldFX = {nil, 0.5}, BVPsiShieldFX = {nil, 0.5}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
         MeleeCraneFX = {0.2, 1.4}, PsiBlastFX = {0.5, 0.1}, PsiRailFX = {0.4, 0.2}, FireStartFX = {nil, 2.9},
         FireStartExplodeFX = {0.2, 0.5}, ConfusionBombFX = {nil, 2.0}, ConfusionEmitterObject = {nil, 0},
         RazDamageFX = {0.1, 0.4}, RazPreDeathFX = {1.5, 0.5}, RazRespawnFX = {1.2, 0.5}, DusterEndFX = {nil, 0.5},
@@ -69,7 +69,7 @@ const char* const kGame = R"(
     function __psycoop_make_visual_only() end
     function __psycoop_safe_kill(e) if e and not dead[e] then KillScript(e) end end
     function __psycoop_spawn_fx_prop(name) return {name = name, on = 0} end
-    function __psycoop_is_levitate_ball_anim() return 0 end
+    function __psycoop_is_levitate_ball_anim(a) return (a and a:find("ballroll", 1, true)) and 1 or 0 end
     function __psycoop_anim_seq_tag(a) return (a or ""):match("#.*") or "" end
 
     local function make(class)
@@ -352,6 +352,26 @@ void test_an_effect_that_fails() {
     )");
 }
 
+// Rolling and shielding follow the player, then stop and fade when the move ends.
+void test_following_rings() {
+    run(R"(
+        play({p1 = {"anims/dartnew/ballroll.jan", 32 + 65536}}, 1)
+        assert(count("PsiBallRingsFX") == 1)
+        assert(seen.PsiBallRingsFX.last.y == 15)
+        play({p1 = {"anims/dartnew/standstill.jan", 32 + 65536}}, 5)
+        assert(#playing() == 0 and count("PsiBallRingsFX") == 1)
+        fresh()
+        play({p1 = {"anims/dartnew/shield_loop.jan", 64}}, 1)
+        assert(count("PsiShieldFX") == 1 and seen.PsiShieldFX.last.y == 55)
+        play({p1 = {"anims/dartnew/standstill.jan", 64}}, 5)
+        assert(#playing() == 0 and count("PsiShieldFX") == 1)
+        fresh()
+        __psycoop_level = "BVRB"
+        play({p1 = {"anims/dartnew/shield_loop.jan", 64}}, 0.1)
+        assert(count("BVPsiShieldFX") == 1 and errors == 0)
+    )");
+}
+
 // The cloud of a Confusion grenade shows where it went off, not where the player stands
 void test_confusion() {
     run(R"(
@@ -460,6 +480,7 @@ int main() {
     test_leaving();
     test_full_room();
     test_an_effect_that_fails();
+    test_following_rings();
     test_confusion();
     test_places_and_other_looks();
     std::cout << "test_remote_effects: ok\n";
