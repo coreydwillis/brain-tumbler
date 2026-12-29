@@ -4546,7 +4546,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
                     SetPosition(ent, pp.x, pp.y - 70 + bob, pp.z)
                 end
                 if DisplayText and pp and lbl and (__psycoop_photo_mode or 0) ~= 1 then
-                    __psycoop_draw_text(pp.x, pp.y + bob, pp.z, lbl)
+                    __psycoop_draw_text(pp.x, pp.y, pp.z, lbl)
                 end
                 if __psycoop_ping_ticks[k] == 0 then
                     if ent then __psycoop_set_ent_visible(ent, 0) end
@@ -5012,9 +5012,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
         if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
             if now_in == 1 then
-                __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!")
+                __psycoop_draw_text(pp.x, pp.y + 145, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!")
             else
-                __psycoop_draw_text(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world")
+                __psycoop_draw_text(pp.x, pp.y + 145, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world")
             end
         end
     end
@@ -5150,11 +5150,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 end
                 if DisplayText and (__psycoop_photo_mode or 0) ~= 1 then
                     if __psycoop_follow_story == 1 then
-                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ FOLLOW HOST ] " .. wp.label)
+                        __psycoop_draw_text(wp.x, wp.y + 165, wp.z, "[ FOLLOW HOST ] " .. wp.label)
                     elseif near_this == 1 then
-                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label)
+                        __psycoop_draw_text(wp.x, wp.y + 165, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label)
                     else
-                        __psycoop_draw_text(wp.x, wp.y + 135 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label)
+                        __psycoop_draw_text(wp.x, wp.y + 165, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label)
                     end
                 end
             else
