@@ -1066,12 +1066,16 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         )
         apply_inherited_linux_openal_fix(game_dir, pl_settings.linux_use_system_openal)
 
+    existing_gamescope = bool(os.environ.get("GAMESCOPE_WAYLAND_DISPLAY"))
     want_gamescope = (
         not headless
+        and not existing_gamescope
         and (pl_settings.use_gamescope if pl_settings.found else True)
         and _gamescope_available()
     )
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
+    if existing_gamescope and not headless and pl_settings.video_driver == "auto":
+        inherited_env["SDL_VIDEODRIVER"] = "x11"
     display = Path(os.environ.get("PSYCHONAUTS_INI_PATH")
                    or Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini")
     frame_env = recomp.display_environment(display).get("PSY_FRAME_LIMIT", "0")
@@ -1101,7 +1105,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
     if is_flatpak() and "/app/lib/i386-linux-gnu" not in ld_parts and "/app/lib/i386-linux-gnu" not in existing_ld:
         ld_parts.append("/app/lib/i386-linux-gnu")
 
-    if has_flatpak_sdl_compat and not want_gamescope:
+    if has_flatpak_sdl_compat and not want_gamescope and not existing_gamescope:
         inherited_env["SDL12COMPAT_OPENGL_SCALING"] = "0"
         if os.environ.get("WAYLAND_DISPLAY"):
             inherited_env["SDL_VIDEODRIVER"] = "wayland"
