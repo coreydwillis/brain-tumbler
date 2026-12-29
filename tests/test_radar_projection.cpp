@@ -42,7 +42,7 @@ static void test_camera_sampling() {
         const int status = luaL_dostring(L, script.c_str());
         assert(status == LUA_OK);
     };
-    run("__psycoop_level = 'CAMA'; "
+    run("GetCurrentLevelName = function() return 'CAMA' end; __psycoop_level = 'CAMA'; "
         "GetCameraViewVector = function() return 3, 4, 0 end; "
         "GetCameraRightVector = function() return 0, 0, 1 end");
     run(fragment);
@@ -74,6 +74,9 @@ int main() {
     assert(near(x, 100.0f / 2400) && near(y, 0));
     east.project(origin, {4810, 30, 20}, x, y, meters);
     assert(near(x, 0) && near(y, 0.92f) && near(meters, 48));
+    RadarProjection tilted{{0, 1, 0}, {1, 0, 0}};
+    tilted.project(origin, {10, 130, 20}, x, y, meters);
+    assert(near(x, 0) && near(y, 100.0f / 2400) && near(meters, 1));
     auto rolled = radar_projection({0, 0, 1}, 0, {1, 0, 0});
     rolled.project(origin, {110, 30, 20}, x, y, meters);
     assert(near(x, 100.0f / 2400) && near(y, 0));

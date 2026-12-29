@@ -490,7 +490,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     const bool look = first_person().on;
     const Vec3 camera = look ? first_person().view.ahead() : my_state.radar_camera_forward;
     const Vec3 camera_right = look ? first_person().view.right() : my_state.radar_camera_right;
-    const RadarProjection radar = radar_projection(camera, my_state.rotation_deg.y, camera_right);
+    const RadarProjection radar = look ? RadarProjection{camera, camera_right} : radar_projection(camera, my_state.rotation_deg.y, camera_right);
     const Vec3 body = radar_body_forward(my_state.rotation_deg.y);
     panel.radar_heading_x = radar.right.x * body.x + radar.right.z * body.z;
     panel.radar_heading_y = radar.ahead.x * body.x + radar.ahead.z * body.z;
@@ -6063,7 +6063,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
         -- The radar uses the camera's horizontal direction, including while strafing.
         __psycoop_radar_fx, __psycoop_radar_fz = 0, 0
         __psycoop_radar_rx, __psycoop_radar_rz = 0, 0
-        if (__psycoop_level or "") ~= "" and GetCameraViewVector and sqrt then
+        if (__psycoop_level or "") ~= "" and (not GetCurrentLevelName or (GetCurrentLevelName() or "") ~= "") and GetCameraViewVector and sqrt then
             local vx, vy, vz = GetCameraViewVector()
             local rx, ry, rz
             if GetCameraRightVector then

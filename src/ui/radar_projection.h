@@ -14,9 +14,9 @@ struct RadarProjection {
     Vec3 ahead, right;
 
     void project(const Vec3& origin, const Vec3& point, float& x, float& y, float& meters) const {
-        const float dx = point.x - origin.x, dz = point.z - origin.z;
-        const float forward = dx * ahead.x + dz * ahead.z;
-        const float side = dx * right.x + dz * right.z;
+        const float dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
+        const float forward = dx * ahead.x + dy * ahead.y + dz * ahead.z;
+        const float side = dx * right.x + dy * right.y + dz * right.z;
         meters = std::sqrt(forward * forward + side * side) / 100.0f;
         constexpr float range = 2400.0f, edge = 0.92f;
         x = side / range;
