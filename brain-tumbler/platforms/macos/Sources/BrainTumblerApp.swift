@@ -2607,6 +2607,10 @@ struct ContentView: View {
             Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
                 Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
             }
+            Slider(value: $controls.joystick_deadzone, in: 0.05...0.40, step: 0.01) {
+                Text(String(format: "Controller Deadzone (%.2f)", controls.joystick_deadzone))
+            }
+            Toggle("Controller Vibration (Rumble)", isOn: $controls.enable_rumble)
         }
         Section("Display and Graphics") {
             Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {

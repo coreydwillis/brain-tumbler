@@ -492,12 +492,16 @@ namespace BrainTumbler
             MirrorCombo(cbCamVert, vertical);
             y = AddComboRow(page, y, "First-Person Vertical Aim", "Shared with Controls", new[] { "Standard", "Inverted" }, out firstPerson);
             MirrorCombo(cbFpVert, firstPerson);
-            FluentSlider sensitivity, brightness;
-            InkLabel sensitivityLabel, brightnessLabel;
+            FluentSlider sensitivity, brightness, deadzone;
+            InkLabel sensitivityLabel, brightnessLabel, deadzoneLabel;
             y = AddSliderRow(page, y, "Mouse Sensitivity", "Shared with Controls", 10, 200, 50, out sensitivity, out sensitivityLabel);
             MirrorSlider(slMouseSens, sensitivity);
             sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             sensitivity.ValueChanged += (o, e) => sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            y = AddSliderRow(page, y, "Controller Stick Deadzone", "Shared with Controls", 5, 40, 15, out deadzone, out deadzoneLabel);
+            MirrorSlider(slDeadzone, deadzone);
+            deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            deadzone.ValueChanged += (o, e) => deadzoneLabel.Text = (deadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             y = AddSliderRow(page, y, "Brightness", "Shared with Display gamma", 50, 200, 100, out brightness, out brightnessLabel);
             MirrorSlider(slGamma, brightness);
             brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
@@ -528,6 +532,9 @@ namespace BrainTumbler
                 source.CheckedChanged += (o, e) => { if (target.Checked != source.Checked) target.Checked = source.Checked; };
                 target.CheckedChanged += (o, e) => { if (source.Checked != target.Checked) source.Checked = target.Checked; };
             }
+            ToggleSwitch vibration;
+            y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Shared with Controls", out vibration);
+            MirrorToggle(tgRumble, vibration);
             ToggleSwitch center, level;
             y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
             MirrorToggle(tgAutoCenter, center);
@@ -610,6 +617,16 @@ namespace BrainTumbler
                 };
                 checkSlider(slGamma, brightness);
                 checkSlider(slMouseSens, sensitivity);
+                checkSlider(slDeadzone, deadzone);
+                bool originalVibration = tgRumble.Checked;
+                try
+                {
+                    tgRumble.Checked = !originalVibration;
+                    if (vibration.Checked != tgRumble.Checked) throw new InvalidOperationException("Rumble didn't update Accessibility");
+                    vibration.Checked = originalVibration;
+                    if (tgRumble.Checked != originalVibration) throw new InvalidOperationException("Accessibility rumble didn't update Controls");
+                }
+                finally { tgRumble.Checked = originalVibration; }
                 bool originalBlur = tgNoMotionBlur.Checked;
                 tgNoMotionBlur.Checked = !originalBlur;
                 if (blur.Checked != tgNoMotionBlur.Checked) throw new InvalidOperationException("Blur didn't update Accessibility");

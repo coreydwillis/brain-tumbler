@@ -1123,12 +1123,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             group.add(row)
 
         mirror_scale("Mouse Sensitivity", self.sens_scale, 0.10, 2.00, 0.05)
+        mirror_scale("Controller Stick Deadzone", self.dz_scale, 0.05, 0.40, 0.01)
         mirror_scale("Brightness", self.gamma_scale, 0.5, 2.0, 0.05)
         blur = Adw.SwitchRow(title="Disable Motion Blur", sensitive=self.has_graphics_mod)
         blur.set_active(self.no_mblur_row.get_active())
         self.no_mblur_row.connect("notify::active", lambda *_: blur.set_active(self.no_mblur_row.get_active()))
         blur.connect("notify::active", lambda *_: self.no_mblur_row.set_active(blur.get_active()))
         group.add(blur)
+        vibration = Adw.SwitchRow(title="Controller Vibration (Rumble)")
+        vibration.set_active(self.rumble_row.get_active())
+        self.rumble_row.connect("notify::active", lambda *_: vibration.set_active(self.rumble_row.get_active()))
+        vibration.connect("notify::active", lambda *_: self.rumble_row.set_active(vibration.get_active()))
+        group.add(vibration)
         damage = self.percent_rows["damage_taken"]
         invincible = Adw.SwitchRow(title="Invincibility", subtitle="Uses Damage Taken: None in Gameplay", sensitive=self.has_graphics_mod)
         invincible.set_active(damage.get_selected() == 0)
