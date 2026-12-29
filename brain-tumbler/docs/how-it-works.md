@@ -51,6 +51,17 @@ The launcher's own choices are saved in `config.json`:
 
 It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [Multiplayer](../../README.md) reads this file to inherit your fixes.
 
+### AudioSettings.ini
+
+The subtitle toggle edits ShowSubtitles in the [AudioSettings] section while
+preserving unrelated settings. Linux uses the same settings directory and game
+folder mirror as DisplaySettings.ini. Windows uses the game folder when a valid
+game is selected and otherwise the Psychonauts application-data directory.
+macOS updates the app bundle copy and any existing copies in Contents,
+Contents/Resources and the Psychonauts application-support directory. When
+reading multiple copies, the newest file wins. Changes take effect on the next
+game launch.
+
 ### DisplaySettings.ini
 
 This is the game's own display config.
