@@ -370,10 +370,10 @@ def save_audio_setting(path: Path, setting: str, value: str) -> None:
 
 def load_display_settings(path: Path | None = None) -> DisplaySettings:
     settings = DisplaySettings()
+    if is_steam_deck():
+        settings.screen_width, settings.screen_height = 1280, 800
     ini_path = path or display_settings_path()
     if not ini_path.is_file():
-        if is_steam_deck():
-            settings.screen_width, settings.screen_height = 1280, 800
         return settings
 
     kv: dict[str, str] = {}

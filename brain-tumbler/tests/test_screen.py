@@ -30,6 +30,9 @@ class TestScreen(unittest.TestCase):
                 ini.write_text("ScreenWidth=1920\nScreenHeight=1080\n", encoding="utf-8")
                 settings = load_display_settings(ini)
                 self.assertEqual((settings.screen_width, settings.screen_height), (1920, 1080))
+                ini.write_text("[AudioSettings]\nShowSubtitles=true\n", encoding="utf-8")
+                settings = load_display_settings(ini)
+                self.assertEqual((settings.screen_width, settings.screen_height), (1280, 800))
 
     def test_resolutions_are_sorted_by_pixel_count(self) -> None:
         sizes = [(1920, 1080), (2160, 3840), (3440, 1440), (3840, 2160), (1080, 1920)]

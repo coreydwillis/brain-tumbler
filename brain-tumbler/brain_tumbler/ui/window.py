@@ -75,7 +75,6 @@ from ..core.settings import (  # noqa: E402
     in_gamescope_session,
     is_valid_game_dir,
     launch_psychonauts,
-    launcher_config_path,
     load_control_settings,
     load_display_settings,
     load_launcher_config,
@@ -186,7 +185,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.set_size_request(440, 520)
         self._load_css()
 
-        first_start = not launcher_config_path().is_file()
         self.cfg = load_launcher_config()
         if initial_game_dir and is_valid_game_dir(initial_game_dir):
             self.cfg["game_dir"] = str(initial_game_dir)
@@ -201,7 +199,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.has_system_openal = system_openal_32bit_available()
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
-        self._picked_size = first_start or not display_settings_path().is_file()
+        self._picked_size = not display_settings_path().is_file()
         self._deck_default_size = is_steam_deck() and not display_settings_path().is_file()
         if self._deck_default_size:
             self.settings.screen_width, self.settings.screen_height = 1280, 800

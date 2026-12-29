@@ -88,7 +88,8 @@ _STYLE_SPECS: dict[str, dict[str, tuple[str, str, tuple[int, int, int], tuple[in
 
 def detect_controller_style(devices: Path | str = "/proc/bus/input/devices") -> str:
     """Match a connected controller, using Xbox-style prompts for the Deck's built-in controls."""
-    fallback = "xbox" if is_steam_deck() else "original"
+    deck = is_steam_deck()
+    fallback = "xbox" if deck else "original"
     try:
         text = Path(devices).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -97,7 +98,13 @@ def detect_controller_style(devices: Path | str = "/proc/bus/input/devices") -> 
         if not re.search(r"^H: Handlers=.*\bjs\d", device, re.MULTILINE):
             continue
         vendor = re.search(r"^I: .*\bVendor=([0-9a-fA-F]{4})", device, re.MULTILINE)
-        return {"054c": "playstation", "057e": "switch"}.get(vendor.group(1).lower() if vendor else "", "xbox")
+        style = {"054c": "playstation", "057e": "switch"}.get(vendor.group(1).lower() if vendor else "")
+        # Built-in Deck controls or a Steam virtual pad can appear first.
+        # Check for an identifiable external controller before using Xbox prompts.
+        if style:
+            return style
+        if not deck:
+            return "xbox"
     return fallback
 
 
