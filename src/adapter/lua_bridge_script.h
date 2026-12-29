@@ -8852,35 +8852,46 @@ R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so
     if __psycoop_sky_drop == nil then __psycoop_sky_drop = 0 end
     if __psycoop_sky_drop_ticks == nil then __psycoop_sky_drop_ticks = 0 end
 
+    -- The game can restore its saved mappings after the level has started. Check
+    -- briefly after applying a kit, then leave the player's own changes alone.
     function __psycoop_tick_power_loadout()
         local lo = __psycoop_pending_loadout
         if not lo or not MapPowerToButton or not Global or not Global.player then return end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
-        if (__psycoop_level_age or 0) < 15 then return end
+        if (__psycoop_level_age or 0) < 18 then return end
+        if (__psycoop_loadout_wait or 0) > 0 then
+            __psycoop_loadout_wait = __psycoop_loadout_wait - 1
+            return
+        end
         local slots = { kQUICKPICK_TRIGR or 2, kQUICKPICK_WHITE or 1, kQUICKPICK_BLACK or 0 }
-        local pwrs = { lo[1], lo[2], lo[3] }
         local forceUnlock = lo[4] or 0
         local i = 1
         while i <= 3 do
-            local p = pwrs[i]
+            local p = lo[i]
             if type(p) == "number" and p >= 0 and p <= 7 then
-                if forceUnlock == 1 and EnablePower then
-                    if not IsPowerEnabled or IsPowerEnabled(p) ~= 1 then
-                        EnablePower(p, 0)
-                    end
+                if forceUnlock == 1 and EnablePower and (not IsPowerEnabled or IsPowerEnabled(p) ~= 1) then
+                    EnablePower(p, 0)
                 end
-                if forceUnlock == 1 or (not IsPowerEnabled) or IsPowerEnabled(p) == 1 then
+                if (forceUnlock == 1 or not IsPowerEnabled or IsPowerEnabled(p) == 1) and
+                   (not GetMappedPower or GetMappedPower(slots[i]) ~= p) then
                     MapPowerToButton(p, slots[i])
                 end
             end
             i = i + 1
         end
-        __psycoop_pending_loadout = nil
+        __psycoop_loadout_checks = (__psycoop_loadout_checks or 1) - 1
+        if __psycoop_loadout_checks <= 0 or not GetMappedPower then
+            __psycoop_pending_loadout = nil
+        else
+            __psycoop_loadout_wait = 15
+        end
     end
 
     function __psycoop_set_power_loadout(p1, p2, p3, forceUnlock)
         __psycoop_pending_loadout = { p1, p2, p3, forceUnlock or 0 }
+        __psycoop_loadout_checks = 12
+        __psycoop_loadout_wait = 0
         __psycoop_tick_power_loadout()
     end
 

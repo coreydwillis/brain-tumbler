@@ -117,6 +117,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**.
 - When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder. Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win.
 
+The game can restore a previous mode's bindings while loading. Brain Tumbler checks the new kit briefly after applying it and leaves later manual changes alone.
+
 ### 11. Psychic Battle Royale (`battle_royale` / `br`)
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
 - **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take **Psychic Storm** damage every 2 seconds, and anyone who stays outside for 30 seconds is out, while Friendly Fire PvP is live across the map.
