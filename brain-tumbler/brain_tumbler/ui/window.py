@@ -742,6 +742,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # =====================================================================
         controls_page = Adw.PreferencesPage()
         self._add_tab(controls_page, "controls", "Controls", "input-gaming-symbolic")
+        accessibility = Adw.PreferencesPage()
+        self._add_tab(accessibility, "accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic")
 
         self.view_stack.connect("notify::visible-child-name", self._on_stack_tab_changed)
 
@@ -1099,7 +1101,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self._add_tab(self.cut_content_page, "cut-content", "Cut Content", "media-optical-symbolic")
 
-        accessibility = Adw.PreferencesPage()
         navigation = Adw.PreferencesGroup()
         accessibility.add(navigation)
         controls_link = Adw.ActionRow(title="Keyboard and Controller Bindings", subtitle="Rebind keys and buttons on the Controls page.")
@@ -1222,7 +1223,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         apply.connect("clicked", apply_narrative)
         preset.add_suffix(apply)
         combat.add(preset)
-        self._add_tab(accessibility, "accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic")
 
         self._populate_ui()
         self.connect("realize", self._on_realize)
@@ -1316,10 +1316,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         line.append(Gtk.Image.new_from_icon_name(icon_name))
         line.append(Gtk.Label(label=title, xalign=0))
         row = Gtk.ListBoxRow(child=line, name=name)
-        if name == "accessibility":
-            self.tab_list.insert(row, 3)
-        else:
-            self.tab_list.append(row)
+        self.tab_list.append(row)
         if self.tab_list.get_selected_row() is None:
             self.tab_list.select_row(row)
 

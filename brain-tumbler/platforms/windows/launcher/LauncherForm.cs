@@ -589,20 +589,63 @@ namespace BrainTumbler
             AddRow(page, y, "Narrative Combat", "Halves enemy health and damage taken", narrative);
             verifyAccessibility = () =>
             {
-                int original = cbCamHoriz.SelectedIndex;
+                Action<FluentCombo, FluentCombo> checkCombo = (source, target) =>
+                {
+                    int original = source.SelectedIndex;
+                    try
+                    {
+                        source.SelectedIndex = original == 0 ? 1 : 0;
+                        if (target.SelectedIndex != source.SelectedIndex) throw new InvalidOperationException("Setting did not update Accessibility");
+                        target.SelectedIndex = original;
+                        if (source.SelectedIndex != original) throw new InvalidOperationException("Accessibility setting did not update its source");
+                    }
+                    finally { source.SelectedIndex = original; }
+                };
+                checkCombo(cbCamHoriz, horizontal);
+                checkCombo(cbCamVert, vertical);
+                checkCombo(cbFpVert, firstPerson);
+                checkCombo(cbEnemyHealth, health);
+                checkCombo(cbEnemySpeed, speed);
+                checkCombo(cbDamageTaken, damage);
+                foreach (var pair in new[] { Tuple.Create(tgDisableCameraShake, shake), Tuple.Create(tgRegenHealth, regen), Tuple.Create(tgUnlimitedLives, lives), Tuple.Create(tgNoMotionBlur, blur) })
+                {
+                    bool original = pair.Item1.Checked;
+                    try
+                    {
+                        pair.Item1.Checked = !original;
+                        if (pair.Item2.Checked != !original) throw new InvalidOperationException("Toggle did not update Accessibility");
+                        pair.Item2.Checked = original;
+                        if (pair.Item1.Checked != original) throw new InvalidOperationException("Accessibility toggle did not update its source");
+                    }
+                    finally { pair.Item1.Checked = original; }
+                }
+                int gamma = slGamma.Value;
                 try
                 {
-                    cbCamHoriz.SelectedIndex = original == 0 ? 1 : 0;
-                    if (horizontal.SelectedIndex != cbCamHoriz.SelectedIndex) throw new InvalidOperationException("Camera setting did not synchronize");
+                    slGamma.Value = gamma == slGamma.Minimum ? slGamma.Maximum : slGamma.Minimum;
+                    if (brightness.Value != slGamma.Value) throw new InvalidOperationException("Brightness did not update Accessibility");
+                    brightness.Value = gamma;
+                    if (slGamma.Value != gamma) throw new InvalidOperationException("Accessibility brightness did not update Display");
                 }
-                finally { cbCamHoriz.SelectedIndex = original; }
-                bool originalBlur = tgNoMotionBlur.Checked;
+                finally { slGamma.Value = gamma; }
+                int originalHealth = cbEnemyHealth.SelectedIndex;
+                int originalDamage = cbDamageTaken.SelectedIndex;
                 try
                 {
-                    tgNoMotionBlur.Checked = !originalBlur;
-                    if (blur.Checked != tgNoMotionBlur.Checked) throw new InvalidOperationException("Motion blur did not synchronize");
+                    narrative.PerformClick();
+                    if (GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
+                        GameplayData.DamageTakenChoices[damage.SelectedIndex] != 50)
+                        throw new InvalidOperationException("Narrative Combat did not update shared settings");
+                    cbDamageTaken.SelectedIndex = 0;
+                    if (!invincible.Checked) throw new InvalidOperationException("Damage did not update Invincibility");
+                    invincible.Checked = false;
+                    if (cbDamageTaken.SelectedIndex != 2) throw new InvalidOperationException("Invincibility did not update Gameplay");
                 }
-                finally { tgNoMotionBlur.Checked = originalBlur; }
+                finally
+                {
+                    cbEnemyHealth.SelectedIndex = originalHealth;
+                    cbDamageTaken.SelectedIndex = originalDamage;
+                }
             };
         }
 
