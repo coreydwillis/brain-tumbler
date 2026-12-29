@@ -55,6 +55,7 @@ struct HostingRule: Identifiable {
     let type: String
     let normal: HostingValue
     let normalInFreeRoam: HostingValue
+    let normalInNonCoop: HostingValue
     let min: Double
     let max: Double
     let whole: Bool
@@ -70,7 +71,8 @@ struct HostingRule: Identifiable {
         self.type = type
         self.normal = normal
         help = json["help"] as? String ?? ""
-        normalInFreeRoam = HostingValue(json["normal_in_freeroam"]) ?? normal
+        normalInNonCoop = HostingValue(json["normal_in_non_coop"]) ?? normal
+        normalInFreeRoam = HostingValue(json["normal_in_freeroam"]) ?? HostingValue(json["normal_in_non_coop"]) ?? normal
         min = (json["min"] as? NSNumber)?.doubleValue ?? 0
         max = (json["max"] as? NSNumber)?.doubleValue ?? 0
         whole = (json["whole"] as? NSNumber)?.boolValue ?? false
@@ -81,7 +83,7 @@ struct HostingRule: Identifiable {
         modes = json["modes"] as? [String]
     }
 
-    func normal(in mode: String) -> HostingValue { mode == "freeroam" ? normalInFreeRoam : normal }
+    func normal(in mode: String) -> HostingValue { mode == "coop" ? normal : mode == "freeroam" ? normalInFreeRoam : normalInNonCoop }
     func applies(to mode: String) -> Bool { modes?.contains(mode) ?? true }
 
     func allows(_ value: HostingValue) -> Bool {

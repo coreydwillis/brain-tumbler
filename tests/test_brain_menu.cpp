@@ -861,6 +861,17 @@ void test_mode_and_world_pickers() {
         PSY_CHECK(!loaded.enemies_attack && !loaded.attack_passive_animals && loaded.peaceful_aggressive_animals);
 
         f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = freeze_tag\n", f);
+        std::fclose(f);
+        const CoopConfig party = load_coop_config(ini);
+        PSY_CHECK(party.enemies_attack && !party.attack_passive_animals && party.peaceful_aggressive_animals);
+        f = std::fopen(ini.c_str(), "w");
+        std::fputs("gamemode = coop\n", f);
+        std::fclose(f);
+        const CoopConfig coop = load_coop_config(ini);
+        PSY_CHECK(coop.enemies_attack && coop.attack_passive_animals && !coop.peaceful_aggressive_animals);
+
+        f = std::fopen(ini.c_str(), "w");
         std::fputs("gamemode = freeroam\nattack_passive_animals = true\npeaceful_aggressive_animals = false\n", f);
         std::fclose(f);
         const CoopConfig overridden = load_coop_config(ini);

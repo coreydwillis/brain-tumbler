@@ -39,14 +39,14 @@ namespace BrainTumbler
     class HostingRule
     {
         public string Key, Label, Group, Help, Type;
-        public object Normal, NormalInFreeRoam;
+        public object Normal, NormalInFreeRoam, NormalInNonCoop;
         public double Min, Max;
         public bool Whole;
         public List<KeyValuePair<object, string>> Choices = new List<KeyValuePair<object, string>>();
         public List<string> Modes; // null for all of them
 
         public bool IsSwitch { get { return Type == "switch"; } }
-        public object NormalIn(string mode) { return mode == "freeroam" ? NormalInFreeRoam : Normal; }
+        public object NormalIn(string mode) { return mode == "coop" ? Normal : mode == "freeroam" ? NormalInFreeRoam : NormalInNonCoop; }
         public bool AppliesTo(string mode) { return Modes == null || Modes.Contains(mode); }
 
         public bool Allows(object value)
@@ -100,7 +100,8 @@ namespace BrainTumbler
                 {
                     Key = MiniJson.Str(r, "key"), Label = MiniJson.Str(r, "label"), Group = MiniJson.Str(r, "group"),
                     Help = MiniJson.Str(r, "help"), Type = MiniJson.Str(r, "type"), Normal = r["normal"],
-                    NormalInFreeRoam = r.ContainsKey("normal_in_freeroam") ? r["normal_in_freeroam"] : r["normal"],
+                    NormalInNonCoop = r.ContainsKey("normal_in_non_coop") ? r["normal_in_non_coop"] : r["normal"],
+                    NormalInFreeRoam = r.ContainsKey("normal_in_freeroam") ? r["normal_in_freeroam"] : r.ContainsKey("normal_in_non_coop") ? r["normal_in_non_coop"] : r["normal"],
                     Min = MiniJson.Double(r, "min"), Max = MiniJson.Double(r, "max"), Whole = MiniJson.Bool(r, "whole"),
                 };
                 foreach (List<object> c in MiniJson.List(r, "choices"))

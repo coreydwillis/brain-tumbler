@@ -32,7 +32,11 @@ def hosting_path() -> Path:
 
 
 def normal(rule: dict[str, Any], mode: str) -> Any:
-    return rule.get("normal_in_freeroam", rule["normal"]) if mode == "freeroam" else rule["normal"]
+    if mode == "coop":
+        return rule["normal"]
+    if mode == "freeroam" and "normal_in_freeroam" in rule:
+        return rule["normal_in_freeroam"]
+    return rule.get("normal_in_non_coop", rule["normal"])
 
 
 def normal_rules(mode: str) -> dict[str, Any]:

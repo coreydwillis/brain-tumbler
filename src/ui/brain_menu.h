@@ -1028,23 +1028,22 @@ private:
         if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = true;
     }
 
-    void make_normal() {
-        if (!cfg_.enemies_attack_set) cfg_.enemies_attack = true;
-        if (!cfg_.attack_passive_animals_set) cfg_.attack_passive_animals = true;
-        if (!cfg_.peaceful_aggressive_animals_set) cfg_.peaceful_aggressive_animals = false;
-    }
-
     // Free-Roam Hangout is peaceful: no enemy or animal attacks. Leaving it puts back the rules from
     // before, unless the host changed them while in it. Stepping past it changes nothing.
     void apply_mode_defaults(const std::string& prev_mode, const std::string& next_mode) {
         const bool was_hangout = is_hangout_mode(prev_mode);
         const bool now_hangout = is_hangout_mode(next_mode);
+        if (was_hangout && !now_hangout && world_rules() == hangout_rules_) set_world_rules(before_hangout_);
+        const bool was_coop = prev_mode == "coop", now_coop = next_mode == "coop";
+        if (was_coop != now_coop) {
+            if (!cfg_.attack_passive_animals_set && cfg_.attack_passive_animals == was_coop) cfg_.attack_passive_animals = now_coop;
+            if (!cfg_.peaceful_aggressive_animals_set && cfg_.peaceful_aggressive_animals == !was_coop)
+                cfg_.peaceful_aggressive_animals = !now_coop;
+        }
         if (now_hangout && !was_hangout) {
             before_hangout_ = world_rules();
             make_peaceful();
             hangout_rules_ = world_rules();
-        } else if (was_hangout && !now_hangout) {
-            if (world_rules() == hangout_rules_) set_world_rules(before_hangout_);
         }
     }
 
@@ -2127,8 +2126,7 @@ private:
         if (!c.player_name.empty()) cfg_.player_name = c.player_name;
         if (CharacterRegistry::find_by_short_name(c.character)) cfg_.character = c.character;
         if (find_mode(c.gamemode) < modes_.size()) {
-            // The Hangout's peaceful rules belong to the launch settings' mode, not to the saved one
-            if (is_hangout_mode(cfg_.gamemode) && !is_hangout_mode(c.gamemode)) make_normal();
+            apply_mode_defaults(cfg_.gamemode, c.gamemode);
             cfg_.gamemode = c.gamemode;
         }
         if (WorldRegistry::builtins()[world_index(c.start_level)].code == c.start_level) cfg_.start_level = c.start_level;
