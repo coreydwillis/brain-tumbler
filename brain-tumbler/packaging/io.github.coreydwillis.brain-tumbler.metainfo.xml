@@ -52,9 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.1.8-alpha.0" type="development" date="2026-12-28">
+    <release version="2.1.8" date="2026-12-29">
       <description>
-        <p>Test builds of the next version. Each one has its own build number.</p>
+        <p>Camera-relative radar, selectable frame rate limits, shared accessibility settings and quieter multiplayer notifications. Everyone in a group needs 2.1.8.</p>
       </description>
     </release>
     <release version="2.1.7" date="2026-12-28">
