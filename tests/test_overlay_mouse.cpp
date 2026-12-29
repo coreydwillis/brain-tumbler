@@ -1195,6 +1195,7 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_set_frozen({[1] = 1})
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __label_frozen = __draw_calls[#__draw_calls]
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         assert(#__aura_calls == 1 and __aura_calls[1][2] == 0.75 and __aura_calls[1][4] == 1)
         __psycoop_set_frozen({}) -- thaw or round end
         assert(#__aura_calls == 2 and __aura_calls[2][4] == 0)
@@ -1202,6 +1203,10 @@ void test_frame_poll_and_puppet_cache() {
         __label_thawed = __draw_calls[#__draw_calls]
         __psycoop_set_frozen({[1] = 1})
         __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        local before_replace = #__aura_calls
+        __psycoop_puppets[1] = {}
+        __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        assert(#__aura_calls == before_replace + 1)
         IsDead = function() return 1 end
         local n = #__aura_calls
         __psycoop_set_frozen({}) -- disconnect after the puppet was destroyed

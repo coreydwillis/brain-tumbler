@@ -37,6 +37,7 @@ struct Game final : EngineAdapter {
     std::vector<std::string> lava; // what was sent to draw the lava
     std::vector<std::string> zone;
     std::string locked;            // the last map lock sent
+    std::vector<std::string> frozen_calls;
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
     std::string push_only;
@@ -64,6 +65,7 @@ struct Game final : EngineAdapter {
     std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
+        if (code.find("__psycoop_set_frozen(") != std::string::npos) frozen_calls.push_back(code);
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
         if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
         if (code.find("__psycoop_push_only = ") == 0) push_only = code;
@@ -883,13 +885,33 @@ void test_chasing_modes(Lobby& lobby) {
         lobby.run();
         gm.tick(host, 1.0f, &lobby.game[0]);
         REQUIRE(lobby.flag(1, "isCaught"));
+        auto& calls = lobby.game[0].frozen_calls;
+        calls.clear();
+        held(0);
+        REQUIRE(calls.size() == 1 && calls.back().find("[1]=1,") != std::string::npos);
+        held(0);
+        REQUIRE(calls.size() == 1);
         gm.tick(host, 0.6f, &lobby.game[0]);
         REQUIRE(!lobby.flag(1, "isCaught") && lobby.number(2, "score") == 25);
+        held(0);
+        REQUIRE(calls.size() == 2 && calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
+        // Clearing the round and disconnecting both remove previously sent indicators.
+        host.session().player_sync_table(1).set("isCaught", true);
+        held(0);
+        REQUIRE(fx[0].frozen_mask == (std::uint32_t{1} << 1));
+        GameModeFxState disconnected_fx = fx[0];
+        CoopNetworkManager disconnected;
+        Game disconnected_game;
+        tick_gamemode_effects(disconnected, gm, disconnected_game, disconnected_fx);
+        REQUIRE(disconnected_fx.frozen_mask == 0 && disconnected_game.frozen_calls.size() == 1);
+        REQUIRE(disconnected_game.frozen_calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
         // Runners who all leave don't win
         for (int i = 1; i < 4; ++i) lobby.game[i].level = "MMI1";
         lobby.run();
         gm.tick(host, 300.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "TAGGERS");
+        held(0);
+        REQUIRE(fx[0].frozen_mask == 0 && calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
         gm.stop_round(host, nullptr);
         lobby.spread_out();
     }
