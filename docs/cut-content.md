@@ -20,6 +20,9 @@ before preparing or removing levels. **Remove Levels** removes the converted PS2
 levels that Brain Tumbler still owns. Files changed by another mod are left alone.
 
 The converter accepts a folder or image path on the command line.
+Scanning reads each level pack to identify its scene version and report whether
+preparation is available. This can take a few seconds. The December packs use
+scene versions 0x13B and 0x13C, which still require conversion.
 
 ```text
 cut-levels prototype-scan FOLDER_OR_IMAGE

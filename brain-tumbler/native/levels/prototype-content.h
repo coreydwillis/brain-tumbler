@@ -163,11 +163,12 @@ bool owned(const fs::path &folder, const std::string &alias) {
 
 void scan(const fs::path &image) {
     Disc disc(image);
-    PackParts sample = parse(disc.read("cali"));
-    std::string source = prefix(sample.version);
     for (const auto &item : disc.levels()) {
-        say({"prototype", source + upper(item.first), upper(item.first),
-             pc_version(sample.version) ? "Experimental PC conversion" : "Scene conversion required"});
+        // A disc can contain scenes from different revisions. Classify each
+        // level using its own scene, including when generating its alias.
+        PackParts parts = parse(disc.read(item.first));
+        say({"prototype", prefix(parts.version) + upper(item.first), upper(item.first),
+             pc_version(parts.version) ? "Experimental PC conversion" : "Scene conversion required"});
     }
 }
 
@@ -203,8 +204,8 @@ void add(const fs::path &image, const fs::path &game, const std::string &alias) 
     if (!valid_alias(alias)) throw Error("invalid prototype level name");
     Disc disc(image);
     std::string code = lower(alias.substr(4));
-    PackParts sample = parse(disc.read("cali"));
-    if (prefix(sample.version) != alias.substr(0, 4)) throw Error("the selected level belongs to a different prototype");
+    if (prefix(parse(disc.read(code)).version) != alias.substr(0, 4))
+        throw Error("the selected level belongs to a different prototype");
     fs::path folder = pack_folder(game);
     Stage stage(folder); /* same lock as PS2 conversion */
     fs::path p = folder / (alias + ".ppf"), a = folder / (alias + ".apf"), m = folder / manifest_name(alias);

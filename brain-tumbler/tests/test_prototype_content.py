@@ -30,7 +30,7 @@ def xbox_pack(version: int, files: bool = True) -> bytes:
             + b"CYSP" + u32(version, 0, 0) + b"scene")
 
 
-def xbox_disc(version: int) -> bytes:
+def xbox_disc(version: int, second_version: int | None = None) -> bytes:
     """Three XDVDFS directories and two level packs, with sector-aligned data."""
     image = bytearray(40 * SECTOR)
     image[0x10000:0x1001C] = b"MICROSOFT*XBOX*MEDIA" + u32(33, SECTOR)
@@ -42,7 +42,10 @@ def xbox_disc(version: int) -> bytes:
     def sector(n: int, data: bytes) -> None:
         image[n * SECTOR:n * SECTOR + len(data)] = data
 
-    a, b = xbox_pack(version, version >= 0x13D), xbox_pack(version, version >= 0x13D)
+    if second_version is None:
+        second_version = version
+    a = xbox_pack(version, version >= 0x13D)
+    b = xbox_pack(second_version, second_version >= 0x13D)
     sector(33, node("workresource", 34, SECTOR, 16))
     sector(34, node("LevelPackFiles", 35, SECTOR, 16))
     first = node("CALI.ppf", 36, len(a), 0, 8)
@@ -110,6 +113,17 @@ class PrototypeTests(unittest.TestCase):
         self.assertIn("version conversion", self.run_tool("prototype-add", self.image, self.game, "X04_CALI", ok=False))
         self.assertIn("different prototype", self.run_tool("prototype-add", self.image, self.game, "X05_CALI", ok=False))
         self.assertFalse((self.packs / "X04_CALI.ppf").exists())
+
+    def test_mixed_scene_versions_are_classified_and_checked_per_level(self) -> None:
+        self.image.write_bytes(xbox_disc(0x13F, 0x13C))
+        result = self.run_tool("prototype-scan", self.image)
+        self.assertIn("prototype\tX05_CALI\tCALI\tExperimental PC conversion", result)
+        self.assertIn("prototype\tX04_CABU\tCABU\tScene conversion required", result)
+        self.assertIn("different prototype", self.run_tool("prototype-add", self.image, self.game,
+                                                          "X05_CABU", ok=False))
+        self.assertIn("version conversion", self.run_tool("prototype-add", self.image, self.game,
+                                                         "X04_CABU", ok=False))
+        self.run_tool("prototype-add", self.image, self.game, "X05_CALI")
 
     def test_changed_install_is_preserved(self) -> None:
         self.run_tool("prototype-add", self.image, self.game, "X05_CALI")
