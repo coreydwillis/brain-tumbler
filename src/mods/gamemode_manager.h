@@ -2,6 +2,7 @@
 
 #include "adapter/engine_adapter.h"
 #include "net/network_manager.h"
+#include "core/local_play_history.h"
 
 #include <array>
 #include <cstdint>
@@ -325,6 +326,8 @@ public:
     static void pick_chaos_choice(CoopNetworkManager& net, int choice);   // 0 is normal rules
     // Where the best Boss Rush times are kept. None are without it.
     void set_boss_times_file(std::string path) { boss_times_file_ = std::move(path); }
+    void set_local_history_file(std::filesystem::path path) { local_history_.configure(std::move(path)); }
+    bool local_history_enabled() const { return local_history_.enabled(); }
     // Where the host's /markspot spots are kept. None can be marked without it.
     void set_arena_spots_file(std::string path) { arena_spots_file_ = std::move(path); }
     // Good places on a map for beacons, checkpoints and jars: the ones the host marked if there are at
@@ -579,6 +582,9 @@ private:
     int boss_rush_lives_ = 0;
     std::array<bool, kMaxPlayers> boss_rush_downed_{};
     std::string boss_times_file_;
+    LocalPlayHistory local_history_;
+    float local_history_sample_sec_ = 0.0f;
+    void track_local_history(const CoopNetworkManager& net, float dt, EngineAdapter* adapter);
     std::string arena_spots_file_;
     std::vector<Vec3> marked_spots(const std::string& level) const;
     bool save_marked_spots(const std::string& level, const std::vector<Vec3>& spots) const;
