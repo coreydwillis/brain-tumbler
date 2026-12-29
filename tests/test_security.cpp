@@ -433,7 +433,7 @@ int main() {
         PSY_CHECK(lua_src.find("ReturnToStartMenu()") != std::string::npos);
         // Single-channel voice gating & anti-echo deduplication must be present
         PSY_CHECK(lua_src.find("__psycoop_active_voice_snd") != std::string::npos);
-        PSY_CHECK(lua_src.find("StopSoundInstance(__psycoop_priority_voice_inst)") != std::string::npos);
+        PSY_CHECK(lua_src.find("StopSoundInstance(__psycoop_priority_voice_snd, __psycoop_priority_voice_inst)") != std::string::npos);
         // PlaySoundWithBabble signature is (lineCode, speakerEntity, soundHandle) -- passing snd as arg 2 segfaults!
         PSY_CHECK(lua_src.find("PlaySoundWithBabble(cue, speaker, snd)") != std::string::npos);
         PSY_CHECK(lua_src.find("PlaySoundWithBabble(speaker, snd, cue)") == std::string::npos);
