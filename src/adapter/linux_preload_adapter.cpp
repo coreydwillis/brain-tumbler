@@ -886,7 +886,8 @@ private:
     }
 
     void clear_preload_flag() const {
-        GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
+        GameApp* app = linux_syms().game_app_singleton && linux_syms().get_prefs
+            ? *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton) : nullptr;
         if (app) {
             auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
             std::uint8_t* prefs = get_prefs(app);
