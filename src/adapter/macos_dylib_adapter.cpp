@@ -1023,6 +1023,7 @@ static void tick_from_macos_loop() {
         s_logged_first_tick = true;
         write_log_line("[multiplayer] First main-thread tick running");
     }
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
         write_log_line("[multiplayer] Started from single player");
         start_macos_multiplayer(s, config_for_later_start(load_game_config(s.ini_path)));
@@ -1035,7 +1036,6 @@ static void tick_from_macos_loop() {
         s.adapter.set_no_save(g_autosave_guard.kept());
         return;
     }
-    s.adapter.begin_frame();
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
     log_tag().set(s.net.role());
     g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
@@ -1479,6 +1479,7 @@ static void psycoop_macos_on_load() {
     s.last_frame = std::chrono::steady_clock::now();
 
     s.power.begin(!asleep);
+    s.power.set_default_character(cfg.character);
     if (asleep && uses_shared_brain()) prepare_macos_characters(s);
     if (asleep) {
         pad_input().set_listening(false);

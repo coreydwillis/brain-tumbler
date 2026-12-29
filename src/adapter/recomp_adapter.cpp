@@ -306,6 +306,7 @@ void first_frame(Runtime& s) {
     s.adapter.initialize();
     s.last_frame = s.last_net_tick = Clock::now();
     s.power.begin(!s.asleep);
+    s.power.set_default_character(s.config.character);
     if (s.asleep) {
         pad_input().set_listening(false);
         write_log("[multiplayer] Asleep until a script starts it");
@@ -369,6 +370,7 @@ void tick(Runtime& s) {
     const float net_dt = seconds_between(s.last_net_tick, now);
     s.last_frame = s.last_net_tick = now;
 
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, [&s] { return s.adapter.is_game_menu_open(); }, [&s] {
         write_log("[multiplayer] Started from single player");
         s.config = config_for_later_start(load_game_config(save_file("brain-tumbler.ini").string()));
@@ -383,7 +385,6 @@ void tick(Runtime& s) {
         return;
     }
 
-    s.adapter.begin_frame();
     sync_profile(s);
     const bool live = s.net.role() != NetworkRole::Disconnected;
     log_tag().set(s.net.role());

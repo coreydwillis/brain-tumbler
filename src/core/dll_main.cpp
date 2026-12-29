@@ -1226,6 +1226,7 @@ void ensure_win_runtime_initialized() {
         s.adapter.initialize();
         s.last_frame = s.last_net_tick = std::chrono::steady_clock::now();
         s.power.begin(!asleep);
+        s.power.set_default_character(cfg.character);
         if (asleep) {
             pad_input().set_listening(false);
             write_win_log("[multiplayer] Asleep until a script starts it");
@@ -1322,6 +1323,7 @@ void tick_win32_game_frame() {
     const float tick_dt = std::chrono::duration<float>(now - s.last_net_tick).count();
     s.last_frame = s.last_net_tick = now;
 
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, is_win_game_menu_open, [&s] {
         write_win_log("[multiplayer] Started from single player");
         start_win_multiplayer(s, config_for_later_start(load_game_config(resolve_win_path("brain-tumbler.ini"))));
@@ -1334,7 +1336,6 @@ void tick_win32_game_frame() {
         set_win_mp_no_save(g_autosave_guard.kept());
         return;
     }
-    s.adapter.begin_frame();
 
     if (!s.profile_loaded) {
         const std::string lvl = s.adapter.get_current_level_code();

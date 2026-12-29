@@ -83,6 +83,7 @@ public:
 
     // Where the player's picked character is remembered. Tests point it somewhere else.
     void set_character_file(std::string path) { character_file_ = std::move(path); }
+    void set_default_character(std::string name) { default_character_ = std::move(name); }
 
     bool on() const { return state_ == State::On; }
     // Fully stopped: the player is in a start menu of their own again, or never left single player.
@@ -189,12 +190,14 @@ private:
     }
 
     // Once a second, puts the picked character on a brain that doesn't have it yet. Then, each frame, lets it follow
-    // Raz. A level clears the mark on the menu, and nothing of multiplayer's may run in one that doesn't have it.
+    // Raz. A level clears the mark on the menu, and nothing of multiplayer's may run in one that doesn't have it, so
+    // the level is asked for without multiplayer's helpers.
     void show_character(EngineAdapter& game, float dt) {
         check_sec_ -= dt;
         if (!dressed_ && check_sec_ > 0.0f) return;
-        if (game.get_current_level_code() != "STMU") {
+        if (game.ask_game(kLevel, kAnswer) != "STMU") {
             dressed_ = false;
+            check_sec_ = kAgainSec;
             return;
         }
         if (dressed_ && game.ask_game(kIsDressed, kAnswer) == "yes") {
@@ -204,9 +207,11 @@ private:
         dressed_ = false;
         if (check_sec_ > 0.0f) return;
         check_sec_ = kAgainSec;
+        // The choice made in the menu, or else the launcher's
         MenuChoices saved;
         load_menu_choices(character_file_, saved);
-        const auto picked = CharacterRegistry::find_by_short_name(saved.character);
+        const auto picked = CharacterRegistry::find_by_short_name(
+            saved.character.empty() ? default_character_ : saved.character);
         if (!picked || picked->id == CharacterId::Raz) return;
         if (game.set_local_character(picked->id)) {
             game.ask_game(kMarkDressed, kAnswer);
@@ -223,6 +228,7 @@ private:
     bool dressed_ = false;  // the stopped shared brain shows the picked character
     float check_sec_ = 0.0f;
     std::string character_file_ = menu_settings_path();
+    std::string default_character_;
     State state_ = State::Off;
     float again_sec_ = 0.0f;
 };

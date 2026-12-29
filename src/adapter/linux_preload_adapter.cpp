@@ -1130,6 +1130,7 @@ static void init_from_config() {
     s.last_frame = std::chrono::steady_clock::now();
     s.last_net_tick = s.last_frame;
     s.power.begin(!asleep);
+    s.power.set_default_character(cfg.character);
     if (asleep) {
         pad_input().set_listening(false);
         write_linux_log("[multiplayer] Asleep until a script starts it");
@@ -1207,6 +1208,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.last_frame = now;
     s.last_net_tick = now;
 
+    s.adapter.begin_frame();
     s.power.tick(s.adapter, dt, psycoop::is_linux_ingame_menu_open, [&s] {
         psycoop::write_linux_log("[multiplayer] Started from single player");
         psycoop::start_linux_multiplayer(s, psycoop::config_for_later_start(psycoop::load_game_config(psycoop::resolve_linux_ini_path())));
@@ -1221,7 +1223,6 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         if (real_swap) real_swap();
         return;
     }
-    s.adapter.begin_frame();
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::log_tag().set(s.net.role());
