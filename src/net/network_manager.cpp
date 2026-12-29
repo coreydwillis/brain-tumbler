@@ -6168,6 +6168,8 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         if (role_ == NetworkRole::Host) {
             relay_registered_ = false;
             relay_register_blocked_ = true;
+            relay_proving_ = false;
+            relay_proof_asked_.reset();
         }
         if (first) adapter.show_hud_message("[multiplayer] This PsyNet room code was closed by the server administrator.");
     } else if (cmd == "UPDATE_REQUIRED") {
@@ -6175,6 +6177,8 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         if (role_ == NetworkRole::Host) {
             relay_registered_ = false;
             relay_register_blocked_ = true;
+            relay_proving_ = false;
+            relay_proof_asked_.reset();
         }
         if (first) adapter.show_hud_message("[multiplayer] Please update Brain Tumbler to use this PsyNet server.");
     } else if (cmd == "INVALID_NAME") {
