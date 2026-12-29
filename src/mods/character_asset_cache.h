@@ -1057,7 +1057,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v20";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v21";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -2169,6 +2169,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "seagull.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "crow.plb", ec);
     const bool has_anims =
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "dogen" / "psycoop_wave.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "dogen" / "psycoop_follow.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "campkids" / "psycoop_wave.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_jump.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "sasha" / "psycoop_walk.jan", ec) &&
@@ -2180,7 +2183,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v20\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v21\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
