@@ -4,7 +4,7 @@
 
 Launch starts the game with multiplayer waiting in the background. New Game, Continue, Load and Options still belong to the game, and the three doors' prompts say Single Player. The prompts are in French or German when the game is, and English otherwise. Walk to the extra door to join a room. The luggage tag opens Profile, the bacon opens Host and the duster opens the Museum. Press the action button when the label appears. The Join door sits low in the brain, to walk over like the others. The bacon has no collision in the game, so multiplayer's library keeps Raz out of it each frame (`PsyBrainSolid`).
 
-Join, Profile and Host open their panels on the same brain, and backing out leaves you where you were. The brain shows the character you picked for multiplayer. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
+The launcher's **Join a Game** button opens the Join panel on the shared brain. Backing out leaves you by the Join door. Join, Profile and Host also open their panels when selected on the brain. The brain shows the character you picked for multiplayer. The museum uses the existing save protection. To use the original menu without the extra entries, turn on **Standard Brain** in Gameplay. Hosting setups and invitations still go straight to multiplayer.
 
 
 ## Multiplayer menu

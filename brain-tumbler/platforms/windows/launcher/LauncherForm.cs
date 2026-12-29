@@ -131,6 +131,7 @@ namespace BrainTumbler
             homePanel.Dock = DockStyle.Fill;
             homePanel.MultiplayerClicked += () => LaunchFromHome(!tgStandardBrain.Checked);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
+            homePanel.JoinClicked += () => LaunchFromHome(true, join: true);
             homePanel.HostClicked += () => { SetHomeVisible(false); ShowPage(HostingPageIndex); };
             homePanel.UpdateClicked += InstallUpdate;
             homePanel.WhatsNewClicked += OpenReleasePage;
@@ -1615,7 +1616,7 @@ namespace BrainTumbler
             }
         }
 
-        void LaunchFromHome(bool multiplayerMode, bool host = false)
+        void LaunchFromHome(bool multiplayerMode, bool host = false, bool join = false)
         {
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
@@ -1623,7 +1624,7 @@ namespace BrainTumbler
                 ShowPage(5); // Launch, where the game folder is
                 return;
             }
-            StartGame(multiplayerMode, () => multiplayerMode ? PlayMultiplayer(host) : LaunchGame());
+            StartGame(multiplayerMode, () => multiplayerMode ? PlayMultiplayer(host, join) : LaunchGame());
         }
 
         // Shows on the front page that the game is starting. `start` returns false if it already said why it can't.
@@ -1718,7 +1719,7 @@ namespace BrainTumbler
         }
 
         // Multiplayer applies the settings the launcher saved, so save them before starting it
-        bool PlayMultiplayer(bool host = false)
+        bool PlayMultiplayer(bool host = false, bool join = false)
         {
             saveDebounce.Stop();
             SaveImmediate();
@@ -1729,7 +1730,7 @@ namespace BrainTumbler
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
                 DisplaySettingsData d; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
                 Collect(out d, out f, out c, out eg, out g);
-                string shared = host ? null : ("shared_brain," + g.TweakList(f)).TrimEnd(',');
+                string shared = host ? null : ("shared_brain," + (join ? "start_join," : "") + g.TweakList(f)).TrimEnd(',');
                 if ((!host || d.FrameLimit != 0) &&
                     !LauncherCore.SyncD3D9Proxy(tbGameDir.Text.Trim(), eg, !c.AutoLevelCameraPitch, shared ?? g.TweakList(f),
                         !host || d.FrameLimit != 0, d.FrameLimit))

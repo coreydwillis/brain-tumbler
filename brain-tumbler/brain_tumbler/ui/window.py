@@ -1399,6 +1399,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         title_box.append(lbl_sub)
         header.append(title_box)
 
+        self.home_join = join_btn = Gtk.Button(label="Join a Game", valign=Gtk.Align.CENTER)
+        join_btn.add_css_class("bt-quiet-btn")
+        join_btn.connect("clicked", lambda *_: self._play_from_home(True, join=True))
+        header.append(join_btn)
         host_btn = Gtk.Button(label="Host a Game", valign=Gtk.Align.CENTER)
         host_btn.add_css_class("bt-quiet-btn")
         host_btn.connect("clicked", lambda *_: self._show_settings(6))
@@ -1621,11 +1625,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         dlg.connect("response", answered)
         dlg.present(self)
 
-    def _play_from_home(self, multiplayer_mode: bool, host: bool = False, asked: bool = False) -> None:
+    def _play_from_home(self, multiplayer_mode: bool, host: bool = False, asked: bool = False, join: bool = False) -> None:
         if self._game_status:  # it's already starting or running, and the Hosting tab has its own button
             return
         if not asked and self._ask_to_rebuild(
-            lambda: self._play_from_home(multiplayer_mode, host, asked=True), multiplayer=multiplayer_mode
+            lambda: self._play_from_home(multiplayer_mode, host, asked=True, join=join), multiplayer=multiplayer_mode
         ):
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
@@ -1648,7 +1652,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self._save_controls_and_fixes()
             self._save_enhanced_graphics()
             self._save_gameplay()
-            self._start_from_home(True, lambda: self._play_multiplayer(gdir, host))
+            self._start_from_home(True, lambda: self._play_multiplayer(gdir, host, join))
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
@@ -1697,6 +1701,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
         self.home_cards.set_sensitive(False)
+        self.home_join.set_sensitive(False)
         card = self.home_multi
         card.busy_box.set_visible(True)
         card.busy_label.set_label(badge)
@@ -1713,6 +1718,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         card.busy_spinner.set_spinning(False)
         card.remove_css_class("bt-busy")
         self.home_cards.set_sensitive(True)
+        self.home_join.set_sensitive(True)
         self._refresh_home_status()
 
     def _on_engine_changed(self) -> None:
@@ -2775,7 +2781,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if "hosting" not in self._debounced_saves:
             self.hosting_page.show(hosting.load())
 
-    def _play_multiplayer(self, game_dir: str | None, host: bool = False):
+    def _play_multiplayer(self, game_dir: str | None, host: bool = False, join: bool = False):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(
@@ -2788,7 +2794,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     return
                 proc = multiplayer.launch(program, game_dir, hosting.hosting_path(), self.hosting_page.password)
             else:
-                proc = multiplayer.launch(program, game_dir, shared=("shared_brain," + build_tweak_list(self.gameplay, self.fixes)).rstrip(","))
+                proc = multiplayer.launch(program, game_dir, shared=("shared_brain," + ("start_join," if join else "") + build_tweak_list(self.gameplay, self.fixes)).rstrip(","))
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Opening your room…" if host else "Opening the multiplayer menu…"))
             return proc
