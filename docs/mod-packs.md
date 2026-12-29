@@ -1,7 +1,20 @@
 # Mod pack authoring
 
 The offline mod pack tool validates, exports and installs Lua source packs.
-Launcher import and Mod Studio integration remain separate work.
+Launcher import and the graphical Mod Studio remain separate work.
+
+Create an editable starter project with either template:
+
+~~~text
+python scripts/mod_pack.py init lua camp-greeter path/to/camp-greeter
+python scripts/mod_pack.py init mode touch-rush path/to/touch-rush
+~~~
+
+The destination must be a new directory. The Lua template adds a chat command.
+The mode template awards a point for touching another player, with a one-second
+cooldown per player. Edit main.lua and manifest.json, then use the pack command
+below to export the project. Template IDs use up to 24 lowercase letters,
+digits, underscores or hyphens and must begin with a letter or digit.
 
 A source folder contains a root manifest.json and main.lua. Additional .txt or
 .md documentation may be included in subdirectories. The exporter can include

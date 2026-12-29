@@ -30,6 +30,31 @@ def archive(extra=(), metadata=None, main=b"print('hello')"):
 
 
 class ModPackTests(unittest.TestCase):
+    def test_init_templates_export_and_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for kind in ("lua", "mode"):
+                project = root / kind
+                manifest_data = packs.init_project(kind, "test-" + kind, project)
+                self.assertEqual(manifest_data["id"], "test-" + kind)
+                source = (project / "main.lua").read_text(encoding="utf-8")
+                self.assertIn("hook_chat_command" if kind == "lua" else "register_mode", source)
+                archive_path = root / (kind + ".zip")
+                packs.pack(project, archive_path)
+                self.assertEqual(packs.install(archive_path, root / "mods")["id"], "test-" + kind)
+                with self.assertRaises(FileExistsError):
+                    packs.init_project(kind, "test-" + kind, project)
+            self.assertIn('id = "test_mode"', (root / "mode/main.lua").read_text(encoding="utf-8"))
+
+    def test_init_rejects_invalid_ids_and_kinds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "project"
+            for kind, mod_id in (("other", "valid"), ("lua", "../bad"), ("mode", "con"),
+                                 ("mode", "a" * 25), ("lua", "Upper")):
+                with self.subTest(kind=kind, mod_id=mod_id), self.assertRaises(packs.PackError):
+                    packs.init_project(kind, mod_id, target)
+                self.assertFalse(target.exists())
+
     def test_list_and_toggle_installed_packs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

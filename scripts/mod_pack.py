@@ -19,6 +19,50 @@ RESERVED = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)
 }
 
+LUA_TEMPLATE = '''-- name: {name}
+-- description: {description}
+-- version: 1.0
+
+hook_chat_command("hello_{lua_id}", "Say hello", function(_arg)
+    psy_chat_local("Hello from {name}!")
+    return true
+end)
+'''
+
+MODE_TEMPLATE = '''-- name: {name}
+-- description: {description}
+-- version: 1.0
+
+local cooldowns = {{}}
+
+register_mode({{
+    id = "{lua_id}",
+    name = "{name}",
+    description = "{description}",
+    round_time = 120,
+    score_goal = 10,
+    min_players = 2,
+    on_start = function()
+        cooldowns = {{}}
+        psy_set_mode_text("Touch other players to score!")
+    end,
+    on_tick = function(dt)
+        for player, remaining in pairs(cooldowns) do
+            cooldowns[player] = math.max(0, remaining - dt)
+        end
+    end,
+    on_touch = function(player, _other)
+        if (cooldowns[player] or 0) <= 0 then
+            psy_add_score(player, 1)
+            cooldowns[player] = 1
+        end
+    end,
+    on_end = function()
+        cooldowns = {{}}
+    end,
+}})
+'''
+
 
 class PackError(ValueError):
     pass
@@ -145,6 +189,46 @@ def validate(source):
 
 def is_link_or_reparse(path):
     return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
+def init_project(kind, mod_id, destination):
+    """Create a new editable project from the supported starter templates."""
+    if kind not in ("lua", "mode"):
+        raise PackError("Template must be lua or mode")
+    if not isinstance(mod_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", mod_id):
+        raise PackError("Template ID must contain 1-24 lowercase letters, digits, underscores or hyphens")
+    safe_parts(mod_id)
+    name = mod_id.replace("-", " ").replace("_", " ").title()
+    if not name.strip():
+        raise PackError("Template name is empty")
+    description = "A local Lua mod" if kind == "lua" else "Touch other players to score"
+    manifest = {"formatVersion": 1, "id": mod_id, "name": name, "version": "1.0",
+                "description": description, "clientRequired": False}
+    metadata = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    parse_manifest(metadata)
+    template = LUA_TEMPLATE if kind == "lua" else MODE_TEMPLATE
+    source = template.format(name=name, description=description, lua_id=mod_id.replace("-", "_"))
+    root = Path(destination)
+    root.mkdir()  # Never overwrite an existing project.
+    written = []
+    try:
+        for filename, content in (("manifest.json", metadata), ("main.lua", source.encode("utf-8"))):
+            path = root / filename
+            with path.open("xb") as stream:
+                written.append(path)
+                stream.write(content)
+    except BaseException:
+        for path in reversed(written):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        try:
+            root.rmdir()
+        except OSError:
+            pass
+        raise
+    return manifest
 
 
 def pack(folder, destination):
@@ -312,6 +396,10 @@ def main():
     export = commands.add_parser("pack")
     export.add_argument("folder", type=Path)
     export.add_argument("output", type=Path)
+    init = commands.add_parser("init")
+    init.add_argument("kind", choices=("lua", "mode"))
+    init.add_argument("id")
+    init.add_argument("folder", type=Path)
     local = commands.add_parser("install")
     local.add_argument("archive", type=Path)
     local.add_argument("mods_dir", type=Path)
@@ -331,7 +419,9 @@ def main():
             set_enabled(args.mods_dir, args.id, args.command == "enable")
             print(f"{args.command.capitalize()}: {args.id}")
             return 0
-        if args.command == "validate":
+        if args.command == "init":
+            manifest = init_project(args.kind, args.id, args.folder)
+        elif args.command == "validate":
             manifest = validate(args.archive)
         elif args.command == "pack":
             manifest = pack(args.folder, args.output)
@@ -340,7 +430,7 @@ def main():
     except (PackError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    action = "Installed" if args.command == "install" else "Valid pack"
+    action = {"install": "Installed", "init": "Created project"}.get(args.command, "Valid pack")
     print(f"{action}: {manifest['name']} {manifest['version']} ({manifest['id']})")
     return 0
 
