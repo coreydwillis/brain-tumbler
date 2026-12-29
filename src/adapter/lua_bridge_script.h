@@ -2052,6 +2052,7 @@ struct GameModeFxState {
     bool br_zone_active = false;
     std::int64_t last_radio_state = 0;
     std::string last_radio_level;
+    std::uint32_t frozen_mask = 0;
     bool radio_seen_playing = false;
     std::chrono::steady_clock::time_point radio_next_poll{};
     double br_zone_radius = -1.0;
@@ -2271,6 +2272,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.radio_seen_playing = false;
             fx.radio_next_poll = {};
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
+        }
+        if (fx.frozen_mask) {
+            fx.frozen_mask = 0;
+            adapter.execute_game_lua("if __psycoop_set_frozen then __psycoop_set_frozen({}) end");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -2959,6 +2964,27 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         const bool bomb = show_aura && mode == GameMode::HotPotato && rs == RoundState::Active;
         adapter.set_remote_puppet_role(i, bomb ? RemotePuppetRole::Bomb :
                                        (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None));
+    }
+
+    // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
+    // tagger aura so teammates can identify who needs a thaw.
+    std::uint32_t frozen = 0;
+    if (mode == GameMode::FreezeTag && rs == RoundState::Active) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i != me_idx && players[i].connected &&
+                read_sync_bool(net.session().player_sync_table(i), "isCaught") &&
+                !read_sync_bool(net.session().player_sync_table(i), "isSeeker")) {
+                frozen |= std::uint32_t{1} << i;
+            }
+        }
+    }
+    if (frozen != fx.frozen_mask || (frozen && fx.resync_tick_counter == 0)) {
+        std::string script = "if __psycoop_set_frozen then __psycoop_set_frozen({";
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (frozen & (std::uint32_t{1} << i)) script += "[" + std::to_string(i) + "]=1,";
+        }
+        adapter.execute_game_lua(script + "}) end");
+        fx.frozen_mask = frozen;
     }
 
     // 3. Native Psychonauts sound effects driven by SyncTable transitions (works on Host + Clients!)
@@ -4336,6 +4362,36 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+)lua"
+R"lua(    function __psycoop_set_frozen(frozen)
+        local old = __psycoop_frozen or {}
+        __psycoop_frozen = frozen
+        __psycoop_frozen_aura = __psycoop_frozen_aura or {}
+        local id, value = next(old, nil)
+        while id ~= nil do
+            if value == 1 and not frozen[id] then
+                local puppet = __psycoop_frozen_aura[id]
+                if puppet and SetEntityAuraColor and (not IsDead or IsDead(puppet) ~= 1)
+                   and (__psycoop_puppet_seeker[id] or 0) == 0 then
+                    SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0)
+                end
+                __psycoop_frozen_aura[id] = nil
+            end
+            id, value = next(old, id)
+        end
+    end
+
+    function __psycoop_apply_frozen_aura(id, puppet)
+        if not (__psycoop_frozen and __psycoop_frozen[id] == 1) or not puppet or not SetEntityAuraColor
+           or (IsDead and IsDead(puppet) == 1) then return end
+        __psycoop_frozen_aura = __psycoop_frozen_aura or {}
+        if __psycoop_frozen_aura[id] == puppet then return end
+        if EnableAuras then EnableAuras(1) end
+        if __psycoop_fx_aura_ticks then __psycoop_fx_aura_ticks["p" .. id] = nil end
+        SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
+        __psycoop_frozen_aura[id] = puppet
+    end
+
     function __psycoop_role_prefix(role)
         if role == 2 then return "[BOMB] " end
         if role == 1 then return "[!] " end
@@ -4426,7 +4482,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 0)
             __psycoop_puppet_anims[id] = __psycoop_puppet_emote_override[id]
         end
-        if (__psycoop_puppet_seeker[id] or 0) == 0 and SetEntityAuraColor then
+        if (__psycoop_puppet_seeker[id] or 0) == 0 and not (__psycoop_frozen and __psycoop_frozen[id] == 1) and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
             SetEntityAuraColor(puppet, 1.0, 0.85, 0.25, 1.0)
             __psycoop_fx_aura_ticks["p" .. id] = 66
@@ -5137,7 +5193,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if __psycoop_clear_fx then __psycoop_clear_fx(key) end
     end
 
-    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags)
+    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags, frozen)
         if not actor or not strlower or not strfind then return end
         local a = strlower(animName or "")
         local seq = __psycoop_anim_seq_tag(animName)
@@ -5289,7 +5345,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
             end
         end
-        if isSeeker == 0 and SetEntityAuraColor then
+        if isSeeker == 0 and not frozen and SetEntityAuraColor then
             if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or (hb and hb(f, 2) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.42, 0.08, 1.0)
@@ -6318,6 +6374,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_puppet_ready = 1
             return
         end
+        if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
         __psycoop_puppets[id] = nil
         if not Global or not Global.player then return end
         if SpawnScript then
@@ -6382,6 +6439,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     if GamePrint then GamePrint('[multiplayer] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
+                if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
                 __psycoop_puppets[id] = puppet
                 if __psycoop_lift_now then __psycoop_lift_now[id] = nil end
                 __psycoop_puppet_visual_scale[id] = (loaded_path == meshPath and visualScale) or 1.0
@@ -6404,9 +6462,11 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppet_callout_ticks[id] = ticks or 150
     end
 
-    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
+)lua"
+R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
         local puppet = __psycoop_puppets[id]
         if (not puppet) or (IsDead and IsDead(puppet) == 1) then
+            if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
             __psycoop_puppets[id] = nil
             __psycoop_puppet_missing = 1
             return
@@ -6548,7 +6608,8 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             pkey = "p" .. id
             __psycoop_puppet_key[id] = pkey
         end
-        __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
+        __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf, __psycoop_frozen and __psycoop_frozen[id] == 1)
+        if __psycoop_apply_frozen_aura then __psycoop_apply_frozen_aura(id, puppet) end
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6623,21 +6684,23 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if DrawText and pname and pname ~= "" and gh ~= 2 then
             local sk = __psycoop_puppet_seeker[id] or 0
             local lh = __psycoop_puppet_low_hp[id] or 0
+            local fz = (__psycoop_frozen and __psycoop_frozen[id]) or 0
             local dm = 0
             if dist2 and dist2 >= 640000 and sqrt then
                 dm = floor and floor(sqrt(dist2) / 100) or 0
             end
             local dc = __psycoop_puppet_disp_cache[id]
             local disp = nil
-            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.dm == dm then
+            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.fz == fz and dc.dm == dm then
                 disp = dc.text
             else
                 disp = pname
                 if gh == 1 then disp = disp .. " [OUT]" end
                 disp = __psycoop_role_prefix(sk) .. disp
+                if fz == 1 then disp = disp .. " [FROZEN]" end
                 if lh == 1 then disp = disp .. " [LOW HP]" end
                 if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
-                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, dm = dm, text = disp}
+                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, fz = fz, dm = dm, text = disp}
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
                 __psycoop_draw_text(ax, ay + 185, az, disp)
@@ -6671,6 +6734,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_aside_at then __psycoop_aside_at[id] = nil end
         local puppet = __psycoop_puppets[id]
         __psycoop_safe_kill(puppet)
+        if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
         __psycoop_puppets[id] = nil
         __psycoop_puppet_anims[id] = nil
         __psycoop_puppet_names[id] = nil
@@ -8690,7 +8754,8 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     -- A revived teammate glows as they do on their own screen
     function __psycoop_show_revived(id)
         local pup = __psycoop_puppets and __psycoop_puppets[id]
-        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor then return end
+        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor
+           or (__psycoop_frozen and __psycoop_frozen[id] == 1) then return end
         if EnableAuras then EnableAuras(1) end
         SetEntityAuraColor(pup, 0.25, 1.0, 0.70, 1.0)
         __psycoop_fx_aura_ticks["p" .. id] = 70
