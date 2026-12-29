@@ -62,6 +62,13 @@ Contents/Resources and the Psychonauts application-support directory. When
 reading multiple copies, the newest file wins. Changes take effect on the next
 game launch.
 
+Ambient Volume can match Effects or use a separate percentage. The launcher
+stores the choice in the multiplayer settings folder as `ambient-volume.txt`.
+The game hooks apply it locally to the ambient sound category, including in
+multiplayer. Choose Match effects to restore the game's normal behavior on the
+next launch. The graphics/game hook must be installed for single-player
+overrides to apply.
+
 ### DisplaySettings.ini
 
 This is the game's own display config.

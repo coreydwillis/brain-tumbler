@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sync/sync_types.h"
+#include "core/ambient_volume.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -259,7 +260,10 @@ public:
         // Re-seed the original after a level clears Lua's globals, before the tweak runs.
         std::string code;
         if (original >= 0) code = original ? "PsyCoopTweakOldCameraShake = 1 " : "PsyCoopTweakOldCameraShake = 0 ";
-        code += "if __psycoop_set_shared_tweaks then __psycoop_set_shared_tweaks('" + list + "') end";
+        std::string local_list = list;
+        const int ambient = psy_read_ambient_volume();
+        if (ambient >= 0) local_list += (local_list.empty() ? "," : "") + std::string("ambient_volume_") + std::to_string(ambient) + ",";
+        code += "if __psycoop_set_shared_tweaks then __psycoop_set_shared_tweaks('" + local_list + "') end";
         if (execute_game_lua(code)) camera_shake_original_ = suppress_shake ? original : -1;
     }
     // Assign the 3 Psychonauts PSI power quick-slots (kQUICKPICK_TRIGR=2, kQUICKPICK_WHITE=1, kQUICKPICK_BLACK=0)

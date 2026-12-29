@@ -471,6 +471,32 @@ namespace BrainTumbler
         static readonly Regex NextSection = new Regex(@"^[ \t]*\[", RegexOptions.Multiline);
         public static readonly string[] AudioVolumeKeys = { "MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume" };
 
+        static string AmbientVolumePath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BrainTumblerMultiplayer", "ambient-volume.txt"); }
+        }
+        public static int LoadAmbientVolume()
+        {
+            try
+            {
+                int value;
+                return File.Exists(AmbientVolumePath) && int.TryParse(File.ReadAllText(AmbientVolumePath).Trim(), out value) &&
+                    value >= 0 && value <= 100 ? value : -1;
+            }
+            catch (IOException) { return -1; }
+            catch (UnauthorizedAccessException) { return -1; }
+        }
+        public static void SaveAmbientVolume(int value)
+        {
+            if (value < -1 || value > 100) throw new ArgumentOutOfRangeException("value");
+            if (value == -1) { if (File.Exists(AmbientVolumePath)) File.Delete(AmbientVolumePath); }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(AmbientVolumePath));
+                File.WriteAllText(AmbientVolumePath, value.ToString(CultureInfo.InvariantCulture) + "\n");
+            }
+        }
+
         static Regex AudioKey(string key)
         {
             return new Regex(@"^[ \t]*" + Regex.Escape(key) + @"[ \t]*=[^\r\n]*", RegexOptions.IgnoreCase | RegexOptions.Multiline);
@@ -923,7 +949,7 @@ namespace BrainTumbler
             var dstDll = Path.Combine(gameDir, "d3d9.dll");
             var dstIni = Path.Combine(gameDir, "psygraphics.ini");
 
-            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "" && !forceHook)
+            if (enh.IsDefault && !noAutoLevelCamera && tweaks == "" && !forceHook && LoadAmbientVolume() < 0)
             {
                 if (File.Exists(dstDll) && IsOurProxyDll(dstDll))
                 {
@@ -1723,8 +1749,9 @@ namespace BrainTumbler
                     throw new InvalidOperationException("This level needs " + ProductInfo.Name + "'s graphics library, and it couldn't be put in the game folder. Another mod's d3d9.dll may be there.");
             }
 
-            if (settings.FrameLimit != 0 && !SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, tweaks, true, settings.FrameLimit))
-                throw new InvalidOperationException("The graphics library could not be installed, so the frame limit cannot be applied.");
+            if ((settings.FrameLimit != 0 || LoadAmbientVolume() >= 0) &&
+                !SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, tweaks, true, settings.FrameLimit))
+                throw new InvalidOperationException("The graphics library could not be installed, so the requested options cannot be applied.");
 
             var exe = Path.Combine(gameDir, "Psychonauts.exe");
             var psi = new ProcessStartInfo

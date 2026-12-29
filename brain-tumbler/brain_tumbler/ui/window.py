@@ -61,6 +61,8 @@ from ..core.settings import (  # noqa: E402
     DisplaySettings,
     audio_settings_path,
     AUDIO_VOLUME_KEYS,
+    load_ambient_volume,
+    save_ambient_volume,
     load_audio_volumes,
     load_audio_streaming,
     save_audio_streaming,
@@ -1126,6 +1128,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             row.add_suffix(scale)
             audio.add(row)
             self.audio_volume_scales[key] = scale
+        self.ambient_values = [-1, *range(0, 101, 5)]
+        self.ambient_row = _make_combo_row("Ambient Volume", ["Match effects", *[f"{v}%" for v in self.ambient_values[1:]]],
+                                           subtitle="Separate from effects when selected")
+        audio.add(self.ambient_row)
         audio_apply = Adw.ActionRow(title="Save Audio Volumes")
         audio_button = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER)
         def apply_audio(*_):
@@ -1133,6 +1139,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             try:
                 for key, scale in self.audio_volume_scales.items():
                     save_audio_setting(path, key, f"{scale.get_value() / 100:.6f}")
+                save_ambient_volume(self.ambient_values[self.ambient_row.get_selected()])
                 self.toast_overlay.add_toast(Adw.Toast.new("Audio volumes saved."))
             except (OSError, UnicodeError) as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save audio volumes: {exc}"))
@@ -2106,6 +2113,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.packet_sizes[0].set_value(packet)
             self.packet_sizes[1].set_value(music)
             self.preload_voice.set_active(preload)
+            ambient = load_ambient_volume()
+            self.ambient_row.set_selected(min(range(len(self.ambient_values)), key=lambda i: abs(self.ambient_values[i] - ambient)))
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)
