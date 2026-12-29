@@ -4558,6 +4558,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     -- The game draws nothing for a DrawText made outside its own update, which is where this script
     -- runs. So a label is a DisplayText where the point is on screen, and it stays until it's removed.
+    -- Its fourth and fifth values are the seconds it fades in and out: a moved label that fades smears.
     function __psycoop_label_text(text)
         text = tostring(text)
         -- "/ABCD000XX/" names a line of the game's own, and draws as "Unknown Text String"
@@ -4604,7 +4605,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             RemoveText(l.handle)
         end
         labels[key] = {x = sx, y = sy, frame = frame, handle = DisplayText(__psycoop_label_text(text),
-            sx, sy, 0.4, 0.4, 1, 0.5, 0.5, 255, 240, 170, 0, 0, 0, 0, 1, 0, 560, 1)}
+            sx, sy, 0.001, 0.001, 1, 0.5, 0.5, 255, 240, 170, 0, 0, 0, 0, 1, 0, 560, 1)}
     end
 
     -- Once a frame, before anything is drawn: takes down what nothing drew in the last one
