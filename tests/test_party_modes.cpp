@@ -1626,7 +1626,10 @@ void test_capture_brain(Lobby& lobby) {
         for (int i = 0; i < 25 && carrier(2) != red; ++i) gm.tick(host, 0.1f);
         REQUIRE(carrier(2) == red);
         lobby.run(12);
-        REQUIRE(!mode_objectives(lobby.net[red], gm).empty());
+        const auto goals = mode_objectives(lobby.net[red], gm);
+        REQUIRE(!goals.empty());
+        REQUIRE(goals[0].label == "YOUR JAR");
+        REQUIRE(goals[0].r == 1.0f && goals[0].g == 0.35f && goals[0].b == 0.30f);
         const ModeHudPanel panel = build_mode_hud_panel(host, gm);
         REQUIRE(panel.title.find("CAPTURE THE BRAIN") != std::string::npos);
         put(lobby, red, spot(1, "Jar"));
