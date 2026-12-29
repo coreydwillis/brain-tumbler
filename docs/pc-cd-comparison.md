@@ -26,7 +26,7 @@ Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233)
 | Modern GOG | `4,150,272` | `cec69da17e9a5a385f88b8667f9370bf25198a12604a4c251459f68ca077a7e3` | `0x014c` (x86) | `2016-01-05 23:53:22 UTC` | `.text` (3,124,736), `.dfluatx` (15,872), `.rdata` (513,536), `.data` (16,384), `.dflua` (45,056), `.rsrc` (433,664) | `Majesco` |
 
 ### Disc Check Behavior
-Launching the unpatched CD executable without Disc 1 inserted displays a Windows dialog:
+Launching either the unpatched or **1.04** CD executable without Disc 1 inserted displays a Windows dialog:
 
 > `"Psychonauts" Disc 1 not inserted. Please insert "Psychonauts" Disc 1.` (Retry / Cancel)
 
