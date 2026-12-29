@@ -995,8 +995,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     }
 
     const auto previous = net.session().global_sync_table().get("gamemode");
-    const bool had_mode = previous && std::holds_alternative<std::string>(*previous);
-    const bool was_coop = had_mode && std::get<std::string>(*previous) == "coop";
+    const bool was_coop = !previous || !std::holds_alternative<std::string>(*previous) || std::get<std::string>(*previous) == "coop";
     net.set_gamemode(mode_name);
     net.session().global_sync_table().set("modeName", mode == GameMode::Custom ? active_custom_mode()->name : std::string());
     net.session().global_sync_table().set("modeText", std::string());
@@ -1087,10 +1086,11 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     // Carry explicit wildlife choices across modes. Move untouched defaults when
     // crossing the Co-op boundary. The launcher has already set the initial mode.
     const bool now_coop = mode == GameMode::Coop;
-    if (had_mode && was_coop != now_coop) {
-        if (net.attack_passive_animals() == was_coop) net.set_attack_passive_animals(now_coop, adapter);
-        if (net.peaceful_aggressive_animals() == !was_coop)
-            net.set_peaceful_aggressive_animals(!now_coop, adapter);
+    if (was_coop != now_coop) {
+        if (!net.passive_animals_chosen() && net.attack_passive_animals() != now_coop)
+            net.set_attack_passive_animals(now_coop, adapter, false);
+        if (!net.aggressive_animals_chosen() && net.peaceful_aggressive_animals() != !now_coop)
+            net.set_peaceful_aggressive_animals(!now_coop, adapter, false);
     }
 
     // Clear round flags when switching modes (especially back to Co-op)

@@ -950,6 +950,7 @@ void test_hangout_rules_at_start() {
         CoopConfig own = base_config(27967);
         own.gamemode = "coop";
         own.attack_passive_animals = false;
+        own.attack_passive_animals_set = true;
         own.enemies_attack_set = from_ini;
         Player p(own);
         p.open_advanced();

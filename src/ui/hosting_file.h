@@ -256,6 +256,7 @@ inline void reset_rules(CoopConfig& cfg, const std::string& mode_id) {
         else if (r.text) cfg.*r.text = normal.*r.text;
     }
     cfg.mode_settings.clear();
+    cfg.attack_passive_animals_set = cfg.peaceful_aggressive_animals_set = false;
     const GameMode mode = GameModeManager::mode_from_name(mode_id).value_or(GameMode::Custom);
     set_peaceful(cfg, mode == GameMode::FreeRoam);
     if (mode != GameMode::Coop) {
