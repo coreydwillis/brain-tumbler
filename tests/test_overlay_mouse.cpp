@@ -1265,7 +1265,87 @@ void test_loadout_restoration() {
     lua_close(L);
 }
 
+// Exercise the generated multiplayer copy of the shared Meat Circus tweaks.
+// Lua 4's captured-local and table-iteration syntax is adapted for the Lua 5 test VM.
+void test_meat_circus_tweaks() {
+    const std::string source = kSharedTweaksLua;
+    const auto first = source.find("function PsyCoopTweakOn(");
+    const auto first_end = source.find("PsyCoopTweakAnimals =");
+    const auto second = source.find("function PsyCoopTweakOlyHealth(");
+    const auto second_end = source.find("function PsyCoopTweakMeatCircusLevel(");
+    PSY_CHECK(first < first_end && second < second_end);
+    std::string script = source.substr(first, first_end - first) + source.substr(second, second_end - second);
+    const auto replace = [&](const std::string& from, const std::string& to) {
+        std::size_t pos = 0;
+        while ((pos = script.find(from, pos)) != std::string::npos) {
+            script.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    };
+    replace("for key, old in e.PsyCoopTweakOld do", "for key, old in next, e.PsyCoopTweakOld do");
+    for (const char* name : {"original", "moving", "drop"}) replace(std::string("%") + name, name);
+    lua_State* L = luaL_newstate();
+    PSY_CHECK(L != nullptr);
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+    lua_pop(L, 3);
+    const auto run = [&](const char* code) {
+        const bool ok = luaL_dostring(L, code) == LUA_OK;
+        if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+        PSY_CHECK(ok);
+    };
+    run("strfind, strupper, floor, max = string.find, string.upper, math.floor, math.max");
+    run(script.c_str());
+    run(R"lua(
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        local moving = function(self) self.moves = (self.moves or 0) + 1 end
+        local drop = function(self) self.dropped_at = self.iGrabbedY end
+        local water = {stateMoving = moving, listenerWaterCurseDropAtBeach = drop,
+                       increment = 20, y = 35048, iGrabbedY = 5}
+        function water:getPosition() return 1, self.y, 2 end
+        function water:setPosition(x, y, z) self.x, self.y, self.z = x, y, z end
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        local hooked = water.stateMoving
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving == hooked)
+        water:stateMoving()
+        assert(water.moves == 1 and water.y == 35068 and water.x == 1 and water.z == 2)
+        water:listenerWaterCurseDropAtBeach()
+        assert(water.dropped_at == 1000000000 and water.iGrabbedY == 5)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving == moving and water.listenerWaterCurseDropAtBeach == drop and not water.PsyCoopTweakWaterHooked)
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving ~= moving and water.PsyCoopTweakWaterHooked)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        local oly = {DEFAULT_MAX_HP = 60, MAX_HP = 60, hp = 30}
+        PsyCoopTweakMeatCircus(oly, "mc.characters.kidcoach")
+        assert(oly.DEFAULT_MAX_HP == 20 and oly.MAX_HP == 20 and oly.hp == 10)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(oly, "mc.characters.kidcoach")
+        assert(oly.DEFAULT_MAX_HP == 60 and oly.MAX_HP == 60 and oly.hp == 30)
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        local camera = function(self, on) self.on = on end
+        Global = {levelScript = {setUDRLCam = camera}}
+        function GetCurrentLevelName() return "MCBB" end
+        PsyCoopTweakMeatCamera()
+        Global.levelScript:setUDRLCam(1)
+        assert(Global.levelScript.on == 0)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCamera()
+        assert(Global.levelScript.setUDRLCam == camera)
+        Global.levelScript:setUDRLCam(1)
+        assert(Global.levelScript.on == 1)
+    )lua");
+    lua_close(L);
+}
+
 int main() {
+    test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
     test_lava_sheet();
