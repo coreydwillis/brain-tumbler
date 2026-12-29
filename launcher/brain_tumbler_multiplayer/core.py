@@ -703,7 +703,7 @@ def game_copy(folder: Path) -> GameCopy | None:
     if not edition:
         return None
     gog = "gog" in str(folder).lower() or (folder.parent / "gameinfo").is_file() or any(folder.glob("goggame-*"))
-    store = "Steam" if edition.startswith("Steam") else "PC CD" if edition.startswith("PC CD") else "GOG" if gog else ""
+    store = "Steam" if edition.startswith("Steam") else edition if edition.startswith("PC CD") else "GOG" if gog else ""
     return GameCopy(folder, store, (folder / "Psychonauts").is_file())
 
 

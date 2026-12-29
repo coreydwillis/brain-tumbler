@@ -25,7 +25,7 @@ class TestPcCdSupport(unittest.TestCase):
                 self.assertEqual(core.detect_install_edition(game_dir), "PC CD (unpatched)")
                 copy = core.game_copy(game_dir)
                 self.assertIsNotNone(copy)
-                self.assertEqual(copy.store, "PC CD")
+                self.assertEqual(copy.store, "PC CD (unpatched)")
                 self.assertFalse(copy.playable)
 
             with patch.object(core, "_sha256_file", return_value=core.PC_CD_104_EXE_SHA256):
@@ -33,7 +33,7 @@ class TestPcCdSupport(unittest.TestCase):
                 self.assertEqual(core.detect_install_edition(game_dir), "PC CD (1.04)")
                 copy = core.game_copy(game_dir)
                 self.assertIsNotNone(copy)
-                self.assertEqual(copy.store, "PC CD")
+                self.assertEqual(copy.store, "PC CD (1.04)")
                 self.assertFalse(copy.playable)
 
             with patch.object(core, "_sha256_file", return_value=core.MODERN_GOG_EXE_SHA256):
