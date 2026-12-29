@@ -31,4 +31,15 @@ final class SubtitleSettingsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8),
                        initial.replacingOccurrences(of: "ShowSubtitles=true", with: "ShowSubtitles=false"))
     }
+    func testVolumeRoundTripPreservesOtherSettings() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "[AudioSettings]\nShowSubtitles=true\n[Other]\nValue=9\n".write(to: file, atomically: true, encoding: .utf8)
+        let values = [0.2, 0.4, 0.6, 0.8]
+        try MacLauncherCore.saveAudioVolumes(values, urls: [file])
+        XCTAssertEqual(MacLauncherCore.loadAudioVolumes(from: file), values)
+        XCTAssertTrue(MacLauncherCore.loadShowSubtitles(from: file))
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("[Other]\nValue=9"))
+        XCTAssertThrowsError(try MacLauncherCore.saveAudioVolumes([2], urls: [file]))
+    }
 }

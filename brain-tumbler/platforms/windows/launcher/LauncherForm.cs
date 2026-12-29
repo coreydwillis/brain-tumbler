@@ -57,6 +57,8 @@ namespace BrainTumbler
         Surface customResCard;
         TextField tbWidth, tbHeight;
         ToggleSwitch tgSubtitles;
+        readonly FluentSlider[] audioSliders = new FluentSlider[4];
+        readonly InkLabel[] audioLabels = new InkLabel[4];
         ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
         InkLabel lblGamma;
@@ -500,6 +502,29 @@ namespace BrainTumbler
                     statusLabel.Text = "Could not save subtitles: " + ex.Message;
                 }
             };
+            for (int i = 0; i < audioSliders.Length; ++i)
+            {
+                var index = i;
+                FluentSlider slider;
+                InkLabel label;
+                y = AddSliderRow(page, y, new[] { "Master Volume", "Effects Volume", "Music Volume", "Voice Volume" }[i],
+                    "Apply audio volumes before starting the game", 0, 100, 100, out slider, out label);
+                audioSliders[i] = slider;
+                audioLabels[i] = label;
+                label.Text = "100%";
+                slider.ValueChanged += (o, e) => audioLabels[index].Text = audioSliders[index].Value + "%";
+            }
+            var applyAudio = Theme.Button("Apply", false).Fit(100);
+            applyAudio.Click += (o, e) =>
+            {
+                if (!AutomaticChecks) return;
+                var values = new double[audioSliders.Length];
+                for (int i = 0; i < values.Length; ++i) values[i] = audioSliders[i].Value / 100.0;
+                try { LauncherCore.SaveAudioVolumes(tbGameDir.Text.Trim(), values); statusLabel.Text = "Audio volumes saved."; }
+                catch (Exception ex) { statusLabel.Text = "Could not save audio volumes: " + ex.Message; }
+            };
+            AddRow(page, y, "Save Audio Volumes", "Changes take effect on the next game launch", applyAudio);
+            y += 64;
             FluentCombo horizontal, vertical, firstPerson;
             y = AddComboRow(page, y, "Horizontal Camera (X)", "Shared with Controls", new[] { "Modern", "Inverted" }, out horizontal);
             MirrorCombo(cbCamHoriz, horizontal);
@@ -863,6 +888,7 @@ namespace BrainTumbler
                 {
                     loading = true;
                     tgSubtitles.Checked = LauncherCore.LoadShowSubtitles(tbGameDir.Text.Trim());
+                    RefreshAudioVolumes(tbGameDir.Text.Trim());
                     loading = false;
                 }
                 ScheduleSave();
@@ -1171,6 +1197,17 @@ namespace BrainTumbler
             tbHeight.Text = size.Height.ToString();
         }
 
+        void RefreshAudioVolumes(string gameDir)
+        {
+            if (audioSliders[0] == null || !AutomaticChecks) return;
+            var values = LauncherCore.LoadAudioVolumes(gameDir);
+            for (int i = 0; i < values.Length; ++i)
+            {
+                audioSliders[i].Value = (int)Math.Round(values[i] * 100);
+                audioLabels[i].Text = audioSliders[i].Value + "%";
+            }
+        }
+
         void LoadState()
         {
             loading = true;
@@ -1243,6 +1280,7 @@ namespace BrainTumbler
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
             tbGameDir.Text = st.GameDir;
             tgSubtitles.Checked = AutomaticChecks && LauncherCore.LoadShowSubtitles(st.GameDir);
+            RefreshAudioVolumes(st.GameDir);
             tbExtraArgs.Text = st.ExtraArgs;
 
             loading = false;

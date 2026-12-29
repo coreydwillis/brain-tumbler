@@ -60,6 +60,9 @@ from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
     audio_settings_path,
+    AUDIO_VOLUME_KEYS,
+    load_audio_volumes,
+    save_audio_setting,
     load_show_subtitles,
     save_show_subtitles,
     display_settings_path,
@@ -1113,6 +1116,31 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save subtitles: {exc}"))
         self.subtitles_row.connect("notify::active", change_subtitles)
         group.add(self.subtitles_row)
+        audio = Adw.PreferencesGroup(title="Audio Volume", description="Apply changes before starting the game.")
+        accessibility.add(audio)
+        self.audio_volume_scales = {}
+        for key, title in zip(AUDIO_VOLUME_KEYS, ("Master", "Effects", "Music", "Voice")):
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+            scale.set_size_request(160, -1)
+            scale.set_valign(Gtk.Align.CENTER)
+            scale.set_draw_value(True)
+            row = Adw.ActionRow(title=title)
+            row.add_suffix(scale)
+            audio.add(row)
+            self.audio_volume_scales[key] = scale
+        audio_apply = Adw.ActionRow(title="Save Audio Volumes")
+        audio_button = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER)
+        def apply_audio(*_):
+            path = audio_settings_path(self.cfg.get("game_dir"))
+            try:
+                for key, scale in self.audio_volume_scales.items():
+                    save_audio_setting(path, key, f"{scale.get_value() / 100:.6f}")
+                self.toast_overlay.add_toast(Adw.Toast.new("Audio volumes saved."))
+            except (OSError, UnicodeError) as exc:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save audio volumes: {exc}"))
+        audio_button.connect("clicked", apply_audio)
+        audio_apply.add_suffix(audio_button)
+        audio.add(audio_apply)
 
         def mirror_combo(title, source, labels):
             row = _make_combo_row(title, labels)
@@ -2095,6 +2123,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
             gdir = self.cfg.get("game_dir", "")
             self.subtitles_row.set_active(load_show_subtitles(audio_settings_path(gdir)))
+            for key, value in load_audio_volumes(audio_settings_path(gdir)).items():
+                self.audio_volume_scales[key].set_value(value * 100)
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)

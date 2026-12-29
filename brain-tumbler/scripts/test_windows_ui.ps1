@@ -54,6 +54,15 @@ if ($loadAudio.Invoke($null, [object[]]@([string]$audioFixture)) -or
     [IO.File]::ReadAllText($audioFile) -ne $original.Replace("ShowSubtitles=true", "ShowSubtitles=false")) {
     throw "Audio settings were not preserved"
 }
+$loadVolumes = $core.GetMethod("LoadAudioVolumes", $flagsAudio)
+$saveVolumes = $core.GetMethod("SaveAudioVolumes", $flagsAudio)
+$saveVolumes.Invoke($null, [object[]]@([string]$audioFixture, [double[]]@(0.2, 0.4, 0.6, 0.8)))
+$volumes = $loadVolumes.Invoke($null, [object[]]@([string]$audioFixture))
+if (($volumes -join ",") -ne "0.2,0.4,0.6,0.8" -or
+    !([IO.File]::ReadAllText($audioFile).Contains("ShowSubtitles=false")) -or
+    !([IO.File]::ReadAllText($audioFile).Contains("[Other]"))) {
+    throw "Audio volumes were not preserved"
+}
 # A problem report made on this computer has this computer's Windows and none of its user's name
 $made = $assembly.GetType("BrainTumbler.ProblemReport").GetMethod("Make").Invoke($null, [object[]]@($OutputDirectory))
 if ($made -notmatch "(?m)^System: Windows .*build \d+" -or $made -match "Couldn't be read" -or $made.Contains($env:USERPROFILE)) { throw "Wrong problem report:`n$made" }

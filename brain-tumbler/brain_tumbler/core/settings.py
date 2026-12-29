@@ -239,8 +239,39 @@ def load_show_subtitles(path: Path) -> bool:
     return False
 
 
+AUDIO_VOLUME_KEYS = ("MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume")
+
+
+def load_audio_volumes(path: Path) -> dict[str, float]:
+    values = dict.fromkeys(AUDIO_VOLUME_KEYS, 1.0)
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        return values
+    section = ""
+    for line in lines:
+        text = line.strip()
+        if text.startswith("[") and text.endswith("]"):
+            section = text[1:-1].strip().lower()
+        elif section == "audiosettings":
+            key, sep, value = text.partition("=")
+            key = next((k for k in values if k.lower() == key.strip().lower()), "")
+            if sep and key:
+                try:
+                    number = float(value)
+                    if 0.0 <= number <= 1.0:
+                        values[key] = number
+                except ValueError:
+                    pass
+    return values
+
+
 def save_show_subtitles(path: Path, enabled: bool) -> None:
-    """Update only ShowSubtitles, retaining the game's other audio settings."""
+    save_audio_setting(path, "ShowSubtitles", "true" if enabled else "false")
+
+
+def save_audio_setting(path: Path, setting: str, value: str) -> None:
+    """Update one audio setting, retaining the game's other settings."""
     raw = path.read_bytes() if path.exists() else b""
     text = raw.decode("utf-8")
     newline = "\r\n" if "\r\n" in text else "\n"
@@ -256,11 +287,11 @@ def save_show_subtitles(path: Path, enabled: bool) -> None:
             section = stripped[1:-1].strip().lower()
         elif section == "audiosettings":
             key, sep, _ = stripped.partition("=")
-            if sep and key.strip().lower() == "showsubtitles":
-                lines[i] = "ShowSubtitles=" + ("true" if enabled else "false") + newline
+            if sep and key.strip().lower() == setting.lower():
+                lines[i] = setting + "=" + value + newline
                 found = True
     if not found:
-        entry = "ShowSubtitles=" + ("true" if enabled else "false") + newline
+        entry = setting + "=" + value + newline
         if section == "audiosettings" or section_end is not None:
             index = section_end if section_end is not None else len(lines)
             if index and not lines[index - 1].endswith(("\n", "\r")):
