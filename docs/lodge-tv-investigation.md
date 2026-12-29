@@ -18,12 +18,19 @@ frame count, current and loop frames, timing, frame rate and play mode.
 Individual PNG files are therefore preparation inputs and cannot be loaded
 as a single animated texture by `SetAnimatedTextureFrame`.
 
+The local GOG CALI and CALI_NIGHT packs contain three validated TV records.
+Each uses 256×256 DXT1 textures with nine mip levels. The cowboy channel has
+three frames at 12 fps, and the other two have two frames at 4 fps.
+Inspect a locally owned pack with
+`python scripts/inspect_tv_textures.py --pack /path/to/CALI.ppf`.
+The inspector reports metadata only and does not extract game pixels.
+
 The [Lua binding](https://github.com/coreydwillis/psychonauts-decomp/blob/main/src/game/render_lua.cpp)
 for `SetBaseTexture` takes a mesh and an already loaded texture. A prototype
 must first establish a valid packed texture and confirm the screen's UVs.
 Then test `SetBaseTexture`, `SetAnimatedTextureFrame` and
-`RestoreBaseTexture` on a disposable game copy. The pack writer, actual TV
-frame count and live behavior remain unverified.
+`RestoreBaseTexture` on a disposable game copy. The pack writer and live
+behavior remain unverified.
 
 Start with an original, licensed short animation packaged as a game texture and a separate screen mesh or a reversible base-texture override. Test loading the texture and assigning it to the screen with `SetBaseTexture`. Confirm the texture's frame layout, rate, dimensions, UVs, and asset-loading requirements using the game's pack tools. Use `SetAnimatedTextureFrame` or the texture's play mode for looping where supported. Keep the original channels available and restore their material and audio when leaving the lodge.
 

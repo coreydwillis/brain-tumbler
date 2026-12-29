@@ -91,6 +91,25 @@ class MuseumClipTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incomplete"):
                 clip.pack_dds_frames(raw, root, 2, 2)
 
+    def test_experimental_texture_record(self):
+        spec = importlib.util.spec_from_file_location(
+            "inspect_tv", clip.ROOT / "scripts/inspect_tv_textures.py")
+        inspector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inspector)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for i in range(2):
+                (root / f"frame_{i:06d}.dds").write_bytes(clip.dds_header(2, 2) + bytes([i]) * 16)
+            clip.pack_texture_record(root, 2, 2, 12, "textures/museum/ca_tv_test.dds", 2)
+            record = (root / "animation.texture-record").read_bytes()
+            metadata = inspector.inspect(record)[0]
+            self.assertEqual((metadata["frames"], metadata["fps"], metadata["format"],
+                              metadata["width"], metadata["mips"]), (2, 12, 0, 2, 1))
+            self.assertEqual(record[-16:], bytes([1]) * 16)
+        for name in ("../bad.dds", "textures/../bad.dds", "textures/a;bad.dds"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                clip.texture_name(name)
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg tools unavailable")
     def test_real_conversion(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -93,8 +93,39 @@ def pack_dds_frames(raw, stage, width, height):
     return count
 
 
+def texture_name(value):
+    name = value.replace("/", "\\").lower()
+    parts = name.split("\\")
+    if (len(name.encode("ascii", errors="replace")) > 254 or not name.isascii()
+            or len(parts) < 2 or parts[0] != "textures"
+            or any(not re.fullmatch(r"[a-z0-9_ .-]+", p) or p in (".", "..") for p in parts[1:])
+            or not name.endswith(".dds")):
+        raise ValueError("texture record name must be a safe textures/.../*.dds path")
+    return name.encode("ascii") + b"\0"
+
+
+def pack_texture_record(stage, width, height, fps, name, count):
+    """Write an experimental EGameTexture record for a future pack integration."""
+    if not 2 <= count <= 256:
+        raise ValueError("texture records require 2–256 frames")
+    encoded = texture_name(name)
+    # Pointer fields are presence markers in the pack reader. The engine replaces them on load.
+    game_texture = struct.pack("<5IfiiiI", 1, 1, 0, 1, 1, -1.0, -1, -1, 0, 0x30000)
+    animation = struct.pack("<IffffiB3x", count, 0.0, 0.0, 0.0, float(fps), 0, 1)
+    # ETexture: A8R8G8B8, flat, one mip level.
+    texture = struct.pack("<11I", 1, 0, 0, 0x30020, width, height, 1, 1, 0, 0, 0)
+    with (stage / "animation.texture-record").open("wb") as out:
+        out.write(game_texture + struct.pack("<H", len(encoded)) + encoded + animation)
+        for i in range(count):
+            frame = (stage / f"frame_{i:06d}.dds").read_bytes()
+            if frame[:128] != dds_header(width, height) or len(frame) != 128 + width * height * 4:
+                raise ValueError("invalid DDS frame for texture record")
+            out.write(texture)
+            out.write(frame[128:])
+
+
 def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
-            audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png"):
+            audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png", texture_record=None):
     source, output = Path(source).resolve(), Path(output).resolve()
     video = youtube_id(url)
     start, stop = time_seconds(start), time_seconds(stop)
@@ -110,6 +141,10 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
         raise ValueError("dimensions must be 1–4096 and frame rate 1–120")
     if frame_format not in ("png", "dds"):
         raise ValueError("frame format must be png or dds")
+    if texture_record is not None:
+        texture_name(texture_record)
+        if frame_format != "dds":
+            raise ValueError("texture records require --frame-format dds")
     try:
         info = json.loads(run_checked([ffprobe, "-v", "error", "-show_format",
                                        "-show_streams", "-of", "json", str(source)]))
@@ -141,12 +176,16 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
             frames = len(list(stage.glob("frame_*.png")))
         if not frames:
             raise ValueError("no frames were generated")
+        if texture_record is not None:
+            pack_texture_record(stage, width, height, fps, texture_record, frames)
         if audio:
             run_checked(common + ["-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", str(stage / "audio.wav")])
         manifest = {"source_url": url, "youtube_id": video, "start_seconds": str(start),
                     "stop_seconds": str(stop), "width": width, "height": height,
                     "fps": fps, "frame_count": frames, "audio": audio,
                     "format": f"{frame_format}-frames"}
+        if texture_record is not None:
+            manifest["texture_record"] = texture_record
         (stage / "clip.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         stage.rename(output)
     return output
@@ -164,6 +203,7 @@ def main():
     parser.add_argument("--fps", type=int, default=15)
     parser.add_argument("--frame-format", choices=("png", "dds"), default="png",
                         help="Individual frame format; DDS frames are not a packed animation")
+    parser.add_argument("--texture-record", help="Experimental packed record name, such as textures/museum/clip.dds; requires DDS frames")
     parser.add_argument("--audio", action="store_true", help="Also extract a local PCM WAV")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--ffprobe", default="ffprobe")

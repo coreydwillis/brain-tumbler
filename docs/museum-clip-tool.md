@@ -16,11 +16,15 @@ python scripts/museum_clip.py --url "https://youtu.be/abcdefghijk" \
 Use `--audio` to include a PCM WAV. The output directory must be new and
 outside the repository. The tool writes numbered PNG frames and `clip.json`.
 Use `--frame-format dds` for individual uncompressed A8R8G8B8 DDS frames.
+With DDS frames, `--texture-record textures/museum/clip.dds` also writes an
+experimental serialized animation record. It supports 2–256 frames and uses
+one mip level. This record is intended for pack-format development and does
+not install itself into the game.
 It removes incomplete output if conversion fails. Use `--ffmpeg` and
 `--ffprobe` to specify executable paths when they are not on PATH.
 
-The default dimensions and frame rate are preparation settings. Neither
-output is a packed animated texture. The frames still need to be packaged or
-loaded and switched by a verified game integration. See
+The default dimensions and frame rate are preparation settings. The record
+writer has passed structural checks, but the game has not loaded the record.
+Pack integration, screen assignment and playback remain to be verified. See
 [the TV investigation](lodge-tv-investigation.md).
 Generated frames, audio and manifests should remain local.
