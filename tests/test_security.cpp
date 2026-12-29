@@ -2203,6 +2203,21 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 3) == "BBAP008RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 5).cue == "BVWS002RA");
+        const auto oleander = CharacterRegistry::find_by_short_name("oleander");
+        PSY_CHECK(oleander && CharacterRegistry::select_emote_voice(*oleander, 5).cue == "LOAJ016CO");
+        const auto dogen = CharacterRegistry::find_by_short_name("dogen");
+        PSY_CHECK(dogen.has_value());
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 0) == "anims/dogen/psycoop_wave.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 2) == "anims/dogen/psycoop_dance.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 6) == "anims/dogen/psycoop_follow.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 0).cue == "CAAW003DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 1).cue == "BBBI603DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 2).cue == "GLGO003DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 5).cue == "BBBI602DO");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 6).cue == "CAAW008DO");
+        PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
+        PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
         PSY_CHECK(squirrel && CharacterRegistry::select_emote_voice(*squirrel, 3).cue == "SquirrelPissed");
