@@ -134,13 +134,40 @@ namespace BrainTumbler
             catch (UnauthorizedAccessException) { return null; }
         }
 
+        const string PcCdUnpatchedExeSha256 = "4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a";
+        const string PcCd104ExeSha256 = "8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5";
+
+        static string Sha256File(string path)
+        {
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                {
+                    var hash = sha.ComputeHash(stream);
+                    var sb = new StringBuilder(hash.Length * 2);
+                    foreach (var b in hash) sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                    return sb.ToString();
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
         static string Store(string gameDir)
         {
             if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir)) return "Not found";
             if (gameDir.IndexOf("steamapps", StringComparison.OrdinalIgnoreCase) >= 0) return "Steam";
             if (gameDir.IndexOf("gog", StringComparison.OrdinalIgnoreCase) >= 0) return "GOG";
-            try { return Directory.GetFiles(gameDir, "goggame-*").Length > 0 ? "GOG" : "Unknown store"; }
-            catch (Exception) { return "Unknown store"; }
+            try { if (Directory.GetFiles(gameDir, "goggame-*").Length > 0) return "GOG"; }
+            catch (Exception) { }
+            var exe = Path.Combine(gameDir, "Psychonauts.exe");
+            if (File.Exists(exe))
+            {
+                var digest = Sha256File(exe);
+                if (digest == PcCdUnpatchedExeSha256) return "PC CD (unpatched)";
+                if (digest == PcCd104ExeSha256) return "PC CD (1.04)";
+            }
+            return "Unknown store";
         }
 
         static string WindowsVersion()

@@ -1,3 +1,4 @@
+import CommonCrypto
 import Foundation
 
 /// A problem report without private details, for the player to attach to an issue. Nothing is sent.
@@ -150,13 +151,33 @@ struct ProblemReport {
         return String(decoding: (try? file.readToEnd()) ?? Data(), as: UTF8.self)
     }
 
+    private static let pcCdUnpatchedExeSha256 = "4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a"
+    private static let pcCd104ExeSha256 = "8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5"
+
+    private static func sha256File(_ url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        data.withUnsafeBytes { bytes in
+            _ = CC_SHA256(bytes.baseAddress, CC_LONG(data.count), &digest)
+        }
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
     static func store(_ gameDir: String) -> String {
         guard !gameDir.isEmpty, FileManager.default.fileExists(atPath: gameDir) else { return "Not found" }
         let path = gameDir.lowercased()
         if path.contains("steamapps") { return "Steam" }
         // GOG's app has its number in a file name, wherever the app is
         let resources = (try? FileManager.default.contentsOfDirectory(atPath: gameDir + "/Contents/Resources")) ?? []
-        return path.contains("gog") || resources.contains { $0.lowercased().hasPrefix("goggame-") } ? "GOG" : "Unknown store"
+        if path.contains("gog") || resources.contains(where: { $0.lowercased().hasPrefix("goggame-") }) {
+            return "GOG"
+        }
+        let exe = URL(fileURLWithPath: gameDir).appendingPathComponent("Psychonauts.exe")
+        if FileManager.default.fileExists(atPath: exe.path), let digest = sha256File(exe) {
+            if digest == pcCdUnpatchedExeSha256 { return "PC CD (unpatched)" }
+            if digest == pcCd104ExeSha256 { return "PC CD (1.04)" }
+        }
+        return "Unknown store"
     }
 
     /// `saves` is Recomp's folder, which has its own log
