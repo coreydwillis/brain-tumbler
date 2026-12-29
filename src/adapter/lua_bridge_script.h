@@ -2039,6 +2039,7 @@ struct GameModeFxState {
     bool censor_morph_active = false;
     bool objective_beacon_active = false;
     bool br_zone_active = false;
+    double br_zone_radius = -1.0;
     int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
     RoundState last_round_state = RoundState::Waiting;
@@ -2248,6 +2249,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.censor_morph_active) {
             fx.censor_morph_active = false;
             adapter.set_local_character(net.local_character());
+        }
+        if (fx.br_zone_active) {
+            fx.br_zone_active = false;
+            adapter.execute_game_lua("if __psycoop_clear_br_zone then __psycoop_clear_br_zone() end");
         }
         if (fx.objective_beacon_active) {
             fx.objective_beacon_active = false;
@@ -2742,7 +2747,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.active_beacon_slot == 91) {
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
         }
-        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || !fx.br_zone_active) {
+        const double zone_radius = read_sync_double(gst, "brZoneRadius", 2800.0);
+        if (!fx.br_zone_active || std::abs(zone_radius - fx.br_zone_radius) >= 1.0 || timer != fx.last_timer) {
             char zone_buf[256];
             std::snprintf(zone_buf, sizeof(zone_buf),
                           "if __psycoop_set_br_zone then __psycoop_set_br_zone(%.2f, %.2f, %.2f, %.2f) end",
@@ -2750,6 +2756,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                           read_sync_double(gst, "brZoneZ"), read_sync_double(gst, "brZoneRadius", 2800.0));
             adapter.execute_game_lua(zone_buf);
             fx.br_zone_active = true;
+            fx.br_zone_radius = zone_radius;
+        }
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer) {
             const int rad_m = std::max(1, static_cast<int>(read_sync_double(gst, "brZoneRadius", 2800.0) / 100.0));
             char lua_buf[256];
             std::snprintf(lua_buf, sizeof(lua_buf),
