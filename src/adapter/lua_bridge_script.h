@@ -2682,7 +2682,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             "else __psycoop_radio_status = 'ended' end end",
             "__psycoop_radio_status");
         if (radio_observed_end(fx.radio_seen_playing, status)) {
-            net.session().global_sync_table().set("hostRadio", next_radio_state(radio, next_radio_track(track)));
+            net.session().global_sync_table().set("hostRadio", next_radio_state(radio, radio_auto_next_track(track, gst)));
         }
     }
     const auto cancel_loadout = [&adapter]() {

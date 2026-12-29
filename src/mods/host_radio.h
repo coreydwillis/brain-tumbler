@@ -3,6 +3,8 @@
 #include "sync/sync_table.h"
 
 #include <array>
+#include <chrono>
+#include <random>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -40,11 +42,14 @@ inline std::int64_t next_radio_state(std::int64_t old, int track) {
     const auto revision = old >= 0 && old < INT64_MAX - 256 ? old / 256 + 1 : 1;
     return revision * 256 + track;
 }
-inline bool radio_auto_enabled(const SyncTable& table) {
-    const auto value = table.get("hostRadioAuto");
+inline bool radio_setting_enabled(const SyncTable& table, const char* key) {
+    const auto value = table.get(key);
     const auto enabled = value ? std::get_if<bool>(&*value) : nullptr;
     return enabled && *enabled;
 }
+inline bool radio_auto_enabled(const SyncTable& table) { return radio_setting_enabled(table, "hostRadioAuto"); }
+inline bool radio_shuffle_enabled(const SyncTable& table) { return radio_setting_enabled(table, "hostRadioShuffle"); }
+inline bool radio_repeat_enabled(const SyncTable& table) { return radio_setting_enabled(table, "hostRadioRepeat"); }
 // A missing bank or failed query must never be treated as a completed track.
 inline bool radio_observed_end(bool& seen_playing, const std::string& status) {
     if (status == "playing") { seen_playing = true; return false; }
@@ -54,6 +59,28 @@ inline bool radio_observed_end(bool& seen_playing, const std::string& status) {
 }
 inline int next_radio_track(int current) {
     return current >= 0 && current < static_cast<int>(kRadioTracks.size()) ? current + 1 : 1;
+}
+
+// Map a random index to a track, skipping the current track when possible.
+inline int shuffled_radio_track(int current, std::size_t index) {
+    const auto count = kRadioTracks.size();
+    const bool has_current = current > 0 && current <= static_cast<int>(count);
+    const auto choices = count - (has_current ? 1 : 0);
+    if (!choices) return current;
+    int track = static_cast<int>(index % choices) + 1;
+    if (has_current && track >= current) ++track;
+    return track;
+}
+inline int select_next_radio_track(int current, const SyncTable& table) {
+    if (!radio_shuffle_enabled(table)) return next_radio_track(current);
+    static thread_local std::mt19937 rng(static_cast<std::uint32_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    const bool has_current = current > 0 && current <= static_cast<int>(kRadioTracks.size());
+    std::uniform_int_distribution<std::size_t> pick(0, kRadioTracks.size() - (has_current ? 2 : 1));
+    return shuffled_radio_track(current, pick(rng));
+}
+inline int radio_auto_next_track(int current, const SyncTable& table) {
+    return radio_repeat_enabled(table) && current > 0 ? current : select_next_radio_track(current, table);
 }
 
 } // namespace psycoop

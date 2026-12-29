@@ -40,6 +40,26 @@ int main() {
     assert(!radio_observed_end(seen_playing, "unavailable") && !seen_playing);
     assert(!radio_observed_end(seen_playing, "playing"));
     assert(radio_observed_end(seen_playing, "ended") && !seen_playing);
+    assert(!radio_shuffle_enabled(host_table) && !radio_repeat_enabled(host_table));
+    for (int current = 0; current <= static_cast<int>(kRadioTracks.size()); ++current) {
+        bool seen[kRadioTracks.size() + 1]{};
+        const auto choices = kRadioTracks.size() - (current ? 1 : 0);
+        for (std::size_t i = 0; i < choices; ++i) {
+            const int track = shuffled_radio_track(current, i);
+            assert(track > 0 && track <= static_cast<int>(kRadioTracks.size()));
+            assert(track != current && !seen[track]);
+            seen[track] = true;
+        }
+    }
+    host_table.set("hostRadioShuffle", true);
+    host_table.set("hostRadioRepeat", true);
+    assert(radio_shuffle_enabled(host_table) && radio_repeat_enabled(host_table));
+    assert(radio_auto_next_track(3, host_table) == 3);
+    assert(select_next_radio_track(3, host_table) != 3);
+    host_table.set("hostRadioRepeat", false);
+    assert(radio_auto_next_track(3, host_table) != 3);
+    host_table.set("hostRadioShuffle", false);
+    assert(radio_auto_next_track(3, host_table) == 4);
     assert(next_radio_track(0) == 1);
     assert(next_radio_track(static_cast<int>(kRadioTracks.size())) == 1);
     const auto playing = next_radio_state(0, 3);
