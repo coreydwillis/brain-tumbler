@@ -424,6 +424,8 @@ static const char TEXT[] =
 /* The start menu, with the game's four doors. Each visit has a new level script. */
 #define DOOR_GAME MUSEUM_GAME \
     "function openfile() end PHYSICS_COLLIDEE = 1 function SetPhysicsFlag() end\n" \
+    "spheres = 0 language = 1 function SetEntityCollideSphere() spheres = spheres + 1 end function GetLanguage() return language end\n" \
+    "Global.StringTable = {Global = {}}\n" \
     "function menu() Global.levelScript = {bDiableTriggers = 1, DoorClosedIdleAnim = {1, 2, 3, 4}, DoorOpenAnim = {1, 2, 3, 4},\n" \
     "  DoorCrackedAnim = {1, 2, 3, 4}, DoorCrackedIdleAnim = {1, 2, 3, 4}, DoorLight = {1, 2, 3, 4}, Doors = {},\n" \
     "  onItemSelected = function(self) picked = self.currentDoor end, setState = function(self, name) self.state = name end} end\n" \
@@ -658,13 +660,18 @@ int main(void) {
     scenario("shared brain", "shared_brain", DOOR_BEFORE,
              "local m = Global.levelScript expect(m.Doors[6] and getn(m.PsyEntries) == 4, 'join and three objects')\n"
              "for i=1,4 do m.currentDoor=i m:onItemSelected() expect(picked==i, 'original door') end\n"
-             "Global.StringTable={Global={GLZZ001TO='new',GLZZ002TO='continue',GLZZ003TO='load',GLZZ004TO='options'}}\n"
+             "expect(spheres == 1, 'the join door has the small collision')\n"
+             "Global.StringTable.Global.GLZZ004TO='options'\n"
              "function PlaySound() end function DrawMainMenuText() end function HideMainMenuText() end\n"
+             "local words=Global.StringTable.Global\n"
+             "expect(words.GLZZ001TO=='Press /AButton/ to Start Single Player', 'the original doors say single player')\n"
+             "language=2 PsyBrainText(m) expect(strfind(words.GLZZ002TO, 'continuer') and strfind(m.PsyEntries[1].prompt, 'rejoindre'), 'French')\n"
+             "language=3 PsyBrainText(m) expect(strfind(words.GLZZ003TO, 'laden') and strfind(m.PsyEntries[4].prompt, 'Museum'), 'German')\n"
+             "language=9 PsyBrainText(m) expect(strfind(words.GLZZ001TO, 'Single Player'), 'English for the rest')\n"
              "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
              "m.bStartPressed=1 m.bDiableTriggers=0\n"
              "for i,spot in m.PsyEntries do px,py,pz=spot.x,spot.y,spot.z PsyBrainTick(m) m:onItemSelected()\n"
-             " expect(Global.StringTable.Global.GLZZ001TO=='new' and Global.StringTable.Global.GLZZ002TO=='continue' and Global.StringTable.Global.GLZZ003TO=='load', 'original door labels untouched')\n"
-             " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
+                          " if i==4 then expect(PsyMuseumEntering==1 and not BrainTumblerMultiplayer, 'museum stays offline')\n"
              " else expect(BrainTumblerMultiplayer==spot.key, 'requested panel') BrainTumblerMultiplayer=nil end\n"
              " px=0 PsyBrainTick(m) expect(Global.StringTable.Global.GLZZ004TO=='options', 'options label restored') end\n"
              "PsyBrainTick(m) m.currentDoor=2\n"
