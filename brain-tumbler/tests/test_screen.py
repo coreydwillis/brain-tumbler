@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from brain_tumbler.core.screen import is_old_wrong_size, read_screen_modes, real_size
+from brain_tumbler.core.screen import is_old_wrong_size, read_screen_modes, real_size, resolution_sort_key
+from brain_tumbler.core.settings import PRESET_RESOLUTIONS
 
 
 def scaled(width: int, height: int, scale: float) -> tuple[int, int, float]:
@@ -15,6 +16,13 @@ def scaled(width: int, height: int, scale: float) -> tuple[int, int, float]:
 
 
 class TestScreen(unittest.TestCase):
+    def test_resolutions_are_sorted_by_pixel_count(self) -> None:
+        sizes = [(1920, 1080), (2160, 3840), (3440, 1440), (3840, 2160), (1080, 1920)]
+        self.assertEqual(sorted(sizes, key=resolution_sort_key, reverse=True),
+                         [(3840, 2160), (2160, 3840), (3440, 1440), (1920, 1080), (1080, 1920)])
+        presets = [(w, h) for w, h, _ in PRESET_RESOLUTIONS]
+        self.assertEqual(presets, sorted(presets, key=resolution_sort_key, reverse=True))
+
     def test_scaled_screens_give_their_real_size(self) -> None:
         for size in ((3840, 2160), (2560, 1440), (1920, 1080), (1920, 1200), (3440, 1440), (2160, 3840), (2256, 1504)):
             for percent in range(100, 305, 5):
