@@ -1,5 +1,6 @@
 #include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/first_person_script.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/recomp_input.h"
 #include "adapter/sdl2_pads.h"
@@ -1396,12 +1397,62 @@ void test_meat_circus_tweaks() {
     lua_close(L);
 }
 
+void test_small_web_room() {
+    const std::string script = R"(
+        function getn(t) return #t end
+        function tinsert(t, v) t[#t + 1] = v end
+        function sort(t, cmp) end
+        function setglobal(k, v) _G[k] = v end
+        function strlower(s) return s end
+        function strfind(s, sub) return nil end
+        sqrt = math.sqrt
+        sin = function(d) return math.sin(math.rad(d)) end
+        cos = function(d) return math.cos(math.rad(d)) end
+        local player = {x = 0, y = 10, z = 0}
+        local web = {Type = "global.collectibles.cobweb", Name = "web", x = 250, y = 80, z = 0}
+        Global = {player = player}
+        __psycoop_level_age = 100
+        function GetPosition(e) return e.x, e.y, e.z end
+        function GetOrientation(e) return 0, 0, 0 end
+        function foreach_entity(cb) cb(web) end
+        function CheckForCollision(x, y, z, x2, y2, z2)
+            if x == x2 and z == z2 and y > 0 and y2 < 0 then
+                if math.abs(x) > 550 or math.abs(z) > 550 then return 0 end
+                return 1, x, 0, z
+            end
+            if x < -300 or x > 400 then return 1, x, y, z end
+            return 0
+        end
+    )" + std::string(kWebBustersLua) + R"(
+        __psycoop_web_scan()
+        assert(__psycoop_web_count > 2 and __psycoop_web_count <= 12)
+        assert(__psycoop_web_v0_0 == 250)
+        for i = 1, __psycoop_web_count - 1 do
+            local x = _G["__psycoop_web_v" .. i .. "_0"]
+            local z = _G["__psycoop_web_v" .. i .. "_2"]
+            assert(x >= -300 and x <= 400 and math.abs(z) <= 550)
+        end
+        function CheckForCollision() return 0 end
+        __psycoop_web_scan()
+        assert(__psycoop_web_count == 1)
+    )";
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_settop(L, 0);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
 int main() {
     test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
     test_lava_sheet();
     test_king_ring();
+    test_small_web_room();
     test_lava_push();
     test_ghost();
     test_locked_map();
