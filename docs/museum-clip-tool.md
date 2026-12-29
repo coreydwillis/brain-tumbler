@@ -51,4 +51,21 @@ disposable game copy for any runtime experiments. The uncompressed texture
 format, UV mapping, screen assignment, looping and playback still need an
 in-game check. See
 [the TV investigation](lodge-tv-investigation.md).
+
+For a day and night lodge prototype, use the same record in both packs.
+The texture name must exist in each source pack. The tool creates a new
+directory containing `CALI.ppf` and `CALI_NIGHT.ppf`.
+
+~~~text
+python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
+  --night-pack "/local/game/CALI_NIGHT.ppf" \
+  --record "/local/clip/animation.texture-record" --lodge-output "/local/test-packs"
+~~~
+
+If either pack cannot be updated, the new copies are removed. To test, copy
+the game to a disposable location, keep backups of both original packs, and
+replace the two packs in the disposable copy. Enter the lodge by day and at
+night, cycle through all channels, leave and return, and check the loop and
+original channel sounds. Restore the backups to undo the experiment. The tool
+does not change the installed game.
 Generated frames, audio and manifests should remain local.

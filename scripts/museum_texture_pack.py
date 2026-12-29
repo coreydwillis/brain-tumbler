@@ -106,14 +106,24 @@ def texture_location(stream, size, name):
 
 def copy_pack(source, record, output):
     """Write a new local pack, replacing an existing texture by its exact name."""
-    source, record, output = map(Path, (source, record, output))
-    output = output.resolve()
+    output = local_output(output)
+    with Path(record).open("rb") as stream:
+        data = stream.read(MAX_RECORD + 1)
+    return copy_pack_data(source, data, output)
+
+
+def local_output(output):
+    output = Path(output).resolve()
     if output == ROOT or ROOT in output.parents or any((parent / ".git").exists() for parent in output.parents):
         raise ValueError("output must be outside the repository")
     if output.exists():
         raise ValueError("output already exists")
-    with record.open("rb") as stream:
-        data = stream.read(MAX_RECORD + 1)
+    return output
+
+
+def copy_pack_data(source, data, output):
+    source, output = map(Path, (source, output))
+    output = local_output(output)
     name = validate_record(data)
     created = False
     try:
@@ -139,14 +149,49 @@ def copy_pack(source, record, output):
     return name
 
 
+def copy_lodge_packs(day, night, record, output):
+    """Prepare matching day and night packs for a disposable game copy."""
+    day, night, output = Path(day), Path(night), local_output(output)
+    if day.samefile(night):
+        raise ValueError("day and night packs must be different files")
+    with Path(record).open("rb") as stream:
+        data = stream.read(MAX_RECORD + 1)
+    name = validate_record(data)
+    output.mkdir()
+    created = []
+    try:
+        for source, filename in ((day, "CALI.ppf"), (night, "CALI_NIGHT.ppf")):
+            target = output / filename
+            copy_pack_data(source, data, target)
+            created.append(target)
+    except BaseException:
+        for target in created:
+            target.unlink(missing_ok=True)
+        try:
+            output.rmdir()
+        except OSError:
+            pass
+        raise
+    return name
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack", required=True, type=Path, help="Local PC .ppf source")
     parser.add_argument("--record", required=True, type=Path, help="Prepared animation.texture-record")
-    parser.add_argument("--output", required=True, type=Path, help="New .ppf copy outside the repository")
+    outputs = parser.add_mutually_exclusive_group(required=True)
+    outputs.add_argument("--output", type=Path, help="New .ppf copy outside the repository")
+    outputs.add_argument("--lodge-output", type=Path, help="New directory for day and night pack copies")
+    parser.add_argument("--night-pack", type=Path, help="Local night pack for --lodge-output")
     args = parser.parse_args()
+    if bool(args.lodge_output) != bool(args.night_pack):
+        parser.error("--lodge-output and --night-pack must be used together")
     try:
-        print("Replaced:", copy_pack(args.pack, args.record, args.output))
+        if args.lodge_output:
+            name = copy_lodge_packs(args.pack, args.night_pack, args.record, args.lodge_output)
+        else:
+            name = copy_pack(args.pack, args.record, args.output)
+        print("Replaced:", name)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"error: {exc}\n")
 

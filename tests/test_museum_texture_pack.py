@@ -63,6 +63,36 @@ class MuseumTexturePackTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside"):
                 pack.copy_pack(root / "source", root / "record", clip.ROOT / "test.ppf")
 
+    def test_lodge_day_and_night_use_the_same_record(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            old = self.record(root)
+            new = self.record(root, color=10)
+            day, night, record, output = (root / n for n in ("day.ppf", "night.ppf", "record", "copies"))
+            day.write_bytes(level_pack([old]))
+            night.write_bytes(level_pack([old], languages=False))
+            record.write_bytes(new)
+            pack.copy_lodge_packs(day, night, record, output)
+            self.assertEqual((output / "CALI.ppf").read_bytes(), level_pack([new]))
+            self.assertEqual((output / "CALI_NIGHT.ppf").read_bytes(), level_pack([new], languages=False))
+            self.assertEqual(day.read_bytes(), level_pack([old]))
+            self.assertEqual(night.read_bytes(), level_pack([old], languages=False))
+
+    def test_lodge_failure_removes_only_new_copies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            old = self.record(root)
+            day, night, record, output = (root / n for n in ("day.ppf", "night.ppf", "record", "copies"))
+            day.write_bytes(level_pack([old]))
+            night.write_bytes(level_pack([]))
+            record.write_bytes(old)
+            with self.assertRaisesRegex(ValueError, "different files"):
+                pack.copy_lodge_packs(day, day, record, output)
+            with self.assertRaisesRegex(ValueError, "does not exist"):
+                pack.copy_lodge_packs(day, night, record, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(day.read_bytes(), level_pack([old]))
+
     def test_failed_copy_leaves_no_output(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

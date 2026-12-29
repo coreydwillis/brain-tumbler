@@ -31,6 +31,10 @@ must first establish a valid packed texture and confirm the screen's UVs.
 Then test `SetBaseTexture`, `SetAnimatedTextureFrame` and
 `RestoreBaseTexture` on a disposable game copy. The [clip tool](museum-clip-tool.md)
 can replace a named texture in a local pack copy. Live behavior remains unverified.
+The clip tool can prepare both day and night pack copies with the same record.
+Both inspected GOG packs contain the three TV texture names. Replacing an existing
+record is intended to let the original channel switch select the new animation.
+The engine's handling of the uncompressed record still needs a live check.
 
 Start with an original, licensed short animation packaged as a game texture and a separate screen mesh or a reversible base-texture override. Test loading the texture and assigning it to the screen with `SetBaseTexture`. Confirm the texture's frame layout, rate, dimensions, UVs, and asset-loading requirements using the game's pack tools. Use `SetAnimatedTextureFrame` or the texture's play mode for looping where supported. Keep the original channels available and restore their material and audio when leaving the lodge.
 
