@@ -22,6 +22,9 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dogen["Wave"], ("anims/dogen/psycoop_wave.jan", "CAAW003DO@cavoice"))
         self.assertEqual(dogen["Follow"], ("anims/dogen/psycoop_follow.jan", "CAAW008DO@cavoice"))
         self.assertEqual(dogen["Dance"][1], "GLGO003DO@commonvoice")
+        dalmatian = {emote: cue for name, emote, _, cue, _ in rows if name == "dalmatian"}
+        self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
+        self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:

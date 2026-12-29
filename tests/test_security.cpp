@@ -2216,6 +2216,10 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 2).cue == "GLGO003DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 5).cue == "BBBI602DO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dogen, 6).cue == "CAAW008DO");
+        const auto dalmatian = CharacterRegistry::find_by_short_name("dalmatian");
+        PSY_CHECK(dalmatian && CharacterRegistry::select_emote_voice(*dalmatian, 0).cue == "BVDA052DA");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 0).bank == "bvvoice");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 6).cue == "BVDA006DA");
         PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else

@@ -147,7 +147,7 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"CP", {"MIAB002CP@mivoice", "GLGO013CP@commonvoice", "MIAB002CP@mivoice", "BBBM017CP@bbvoice", "GLGO013CP@commonvoice", "", "", "CAPQ004CP@cavoice"}},
     {"CL", {"BVCO004CL@bvvoice", "BVCO060CL@bvvoice", "BVCO076CL@bvvoice", "BVCO018CL@bvvoice", "", "BVCO022CL@bvvoice", "BVCO076CL@bvvoice", "BVCO067CL@bvvoice"}},
     {"SB", {"BVST061SB@bvvoice", "BVST007SB@bvvoice", "BVST043SB@bvvoice", "BVST016SB@bvvoice", "", "BVST064SB@bvvoice", "BVST003SB@bvvoice", "BVST018SB@bvvoice"}},
-    {"DA", {"BVDA006DA@bvvoice", "BVDA048DA@bvvoice", "", "BVDA060DA@bvvoice", "BVDA015DA@bvvoice", "BVDA066DA@bvvoice", "BVDA006DA@bvvoice", "BVDA048DA@bvvoice"}},
+    {"DA", {"BVDA052DA@bvvoice", "BVDA048DA@bvvoice", "", "BVDA060DA@bvvoice", "BVDA015DA@bvvoice", "BVDA066DA@bvvoice", "BVDA006DA@bvvoice", "BVDA048DA@bvvoice"}},
     {"LA", {"", "BVCH003LA@bvvoice", "BVCH020LA@bvvoice", "BVCH024LA@bvvoice", "BVCH005LA@bvvoice", "BVVI012LA@bvvoice", "BVCH006LA@bvvoice", "BVCH009LA@bvvoice"}},
     {"PL", {"ASAA001PL@asvoice", "ASAA013PL@asvoice", "ASBH002PL@asvoice", "ASAA014PL@asvoice", "ASAH009PL@asvoice", "ASAA000PL@asvoice", "ASSH013PL@asvoice", "ASAA013PL@asvoice"}},
     {"DN", {"MIDD004DN@mivoice", "MIDD001DN@mivoice", "MIDD005DN@mivoice", "MIDD010DN@mivoice", "MIDD002DN@mivoice", "MIDD027DN@mivoice", "MIDD005DN@mivoice", "MIDD003DN@mivoice"}},
