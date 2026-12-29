@@ -34,7 +34,7 @@ void apply_session_config(Runtime& s, const CoopConfig& cfg) {
     s.net.configure_one_hit_ko(cfg.one_hit_ko);
     s.net.configure_enemies_attack(cfg.enemies_attack);
     s.net.configure_shared_options(shared_option_values(cfg));
-    const bool coop_rules = parse_gamemode_name(cfg.gamemode) == GameMode::Coop;
+    const bool coop_rules = cfg.gamemode.empty() || cfg.gamemode == "coop" || cfg.gamemode == "coop_campaign";
     s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals,
                                   cfg.attack_passive_animals_set || cfg.attack_passive_animals != coop_rules,
                                   cfg.peaceful_aggressive_animals_set || cfg.peaceful_aggressive_animals != !coop_rules);

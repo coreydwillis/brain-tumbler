@@ -68,11 +68,18 @@ def picks_world(setup: dict[str, Any]) -> bool:
     return setup["game_mode"] != "boss_rush"
 
 
+def set_rule_value(setup: dict[str, Any], key: str, value: Any) -> None:
+    """Remember explicit wildlife choices while changing modes."""
+    setup["rules"][key] = value
+    if key in ("attack_passive_animals", "peaceful_aggressive_animals"):
+        setup.setdefault("_wildlife_chosen", set()).add(key)
+
+
 def set_mode(setup: dict[str, Any], mode: str) -> None:
     """Changes the mode. Rules nobody touched move to what's normal in the new one."""
     old = setup["game_mode"]
     for key, rule in RULES.items():
-        if setup["rules"][key] == normal(rule, old):
+        if key not in setup.get("_wildlife_chosen", ()) and setup["rules"][key] == normal(rule, old):
             setup["rules"][key] = normal(rule, mode)
     setup["game_mode"] = mode
 

@@ -995,7 +995,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     }
 
     const auto previous = net.session().global_sync_table().get("gamemode");
-    const bool was_coop = !previous || !std::holds_alternative<std::string>(*previous) || std::get<std::string>(*previous) == "coop";
+    const bool was_coop = !previous || !std::holds_alternative<std::string>(*previous) || std::get<std::string>(*previous).empty() || std::get<std::string>(*previous) == "coop";
     net.set_gamemode(mode_name);
     net.session().global_sync_table().set("modeName", mode == GameMode::Custom ? active_custom_mode()->name : std::string());
     net.session().global_sync_table().set("modeText", std::string());

@@ -106,13 +106,19 @@ struct HostingSetup: Equatable {
     var invitesIncludePassword = false
     var port = 27777
     var rules = Hosting.normalRules(in: "freeroam")
+    var wildlifeChosen = Set<String>()
+
+    mutating func setRule(_ id: String, _ value: HostingValue) {
+        rules[id] = value
+        if id == "attack_passive_animals" || id == "peaceful_aggressive_animals" { wildlifeChosen.insert(id) }
+    }
 
     /// The story starts at camp unless all areas are unlocked, and Boss Rush picks its own
     var picksWorld: Bool { mode == "coop" ? rules["free_roam_override"] == .on(true) : mode != "boss_rush" }
 
     /// Rules nobody touched move to what's normal in the new mode
     mutating func setMode(_ new: String) {
-        for rule in Hosting.rules where rules[rule.id] == rule.normal(in: mode) {
+        for rule in Hosting.rules where !wildlifeChosen.contains(rule.id) && rules[rule.id] == rule.normal(in: mode) {
             rules[rule.id] = rule.normal(in: new)
         }
         mode = new

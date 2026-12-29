@@ -16,11 +16,18 @@ namespace BrainTumbler
         public bool StoryCutscenes = true, InvitesIncludePassword;
         public int Port = 27777;
         public Dictionary<string, object> Rules = Hosting.NormalRules("freeroam");
+        HashSet<string> wildlifeChosen = new HashSet<string>();
+        public void SetRule(string key, object value)
+        {
+            Rules[key] = value;
+            if (key == "attack_passive_animals" || key == "peaceful_aggressive_animals") wildlifeChosen.Add(key);
+        }
 
         public HostingSetup Copy()
         {
             var copy = (HostingSetup)MemberwiseClone();
             copy.Rules = new Dictionary<string, object>(Rules);
+            copy.wildlifeChosen = new HashSet<string>(wildlifeChosen);
             return copy;
         }
 
@@ -31,7 +38,7 @@ namespace BrainTumbler
         public void SetMode(string mode)
         {
             foreach (var rule in Hosting.Rules)
-                if (Equals(Rules[rule.Key], rule.NormalIn(Mode))) Rules[rule.Key] = rule.NormalIn(mode);
+                if (!wildlifeChosen.Contains(rule.Key) && Equals(Rules[rule.Key], rule.NormalIn(Mode))) Rules[rule.Key] = rule.NormalIn(mode);
             Mode = mode;
         }
     }

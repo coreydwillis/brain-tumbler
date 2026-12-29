@@ -935,7 +935,8 @@ void test_hangout_rules_at_start() {
         PSY_CHECK(s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
         s.gamemode.set_mode(s.net, GameMode::Coop);
         s.gamemode.set_mode(s.net, GameMode::FreeRoam);
-        PSY_CHECK(!s.net.enemies_attack() && !s.net.attack_passive_animals() && s.net.peaceful_aggressive_animals());
+        // The host explicitly configured wildlife rules before starting.
+        PSY_CHECK(!s.net.enemies_attack() && s.net.attack_passive_animals() && !s.net.peaceful_aggressive_animals());
     }
     {
         cfg.enemies_attack = cfg.attack_passive_animals = false;
