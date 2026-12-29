@@ -23,7 +23,7 @@ final class HostingModel: ObservableObject {
     }
 
     func rule(_ rule: HostingRule) -> Binding<HostingValue> {
-        Binding(get: { self.setup.rules[rule.id] ?? rule.normal }, set: { value in self.change { $0.rules[rule.id] = value } })
+        Binding(get: { self.setup.rules[rule.id] ?? rule.normal }, set: { value in self.change { $0.setRule(rule.id, value) } })
     }
 }
 

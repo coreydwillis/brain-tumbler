@@ -994,6 +994,8 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         mode_brief = custom.name + ": " + custom.blurb;
     }
 
+    const auto previous = net.session().global_sync_table().get("gamemode");
+    const bool was_coop = !previous || !std::holds_alternative<std::string>(*previous) || std::get<std::string>(*previous).empty() || std::get<std::string>(*previous) == "coop";
     net.set_gamemode(mode_name);
     net.session().global_sync_table().set("modeName", mode == GameMode::Custom ? active_custom_mode()->name : std::string());
     net.session().global_sync_table().set("modeText", std::string());
@@ -1072,42 +1074,23 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
             net.set_hub_warp_portal(true, adapter);
         }
         if (mode == GameMode::FreeRoam && prev_mode != GameMode::FreeRoam) {
-            if (net.enemies_attack()) {
-                net.set_enemies_attack(false, adapter);
-            }
-            if (net.attack_passive_animals()) {
-                net.set_attack_passive_animals(false, adapter);
-            }
-            if (!net.peaceful_aggressive_animals()) {
-                net.set_peaceful_aggressive_animals(true, adapter);
-            }
+            if (net.enemies_attack()) net.set_enemies_attack(false, adapter);
         } else if (prev_mode == GameMode::FreeRoam && mode != GameMode::FreeRoam) {
-            if (!net.enemies_attack()) {
-                net.set_enemies_attack(true, adapter);
-            }
-            if (!net.attack_passive_animals()) {
-                net.set_attack_passive_animals(true, adapter);
-            }
-            if (net.peaceful_aggressive_animals()) {
-                net.set_peaceful_aggressive_animals(false, adapter);
-            }
+            if (!net.enemies_attack()) net.set_enemies_attack(true, adapter);
         }
     } else {
         const bool want_portal = net.free_roam_override();
-        if (net.hub_warp_portal() != want_portal) {
-            net.set_hub_warp_portal(want_portal, adapter);
-        }
-        if (prev_mode == GameMode::FreeRoam) {
-            if (!net.enemies_attack()) {
-                net.set_enemies_attack(true, adapter);
-            }
-            if (!net.attack_passive_animals()) {
-                net.set_attack_passive_animals(true, adapter);
-            }
-            if (net.peaceful_aggressive_animals()) {
-                net.set_peaceful_aggressive_animals(false, adapter);
-            }
-        }
+        if (net.hub_warp_portal() != want_portal) net.set_hub_warp_portal(want_portal, adapter);
+        if (prev_mode == GameMode::FreeRoam && !net.enemies_attack()) net.set_enemies_attack(true, adapter);
+    }
+    // Carry explicit wildlife choices across modes. Move untouched defaults when
+    // crossing the Co-op boundary. The launcher has already set the initial mode.
+    const bool now_coop = mode == GameMode::Coop;
+    if (was_coop != now_coop) {
+        if (!net.passive_animals_chosen() && net.attack_passive_animals() != now_coop)
+            net.set_attack_passive_animals(now_coop, adapter, false);
+        if (!net.aggressive_animals_chosen() && net.peaceful_aggressive_animals() != !now_coop)
+            net.set_peaceful_aggressive_animals(!now_coop, adapter, false);
     }
 
     // Clear round flags when switching modes (especially back to Co-op)
@@ -7975,7 +7958,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     mode_ = GameMode::BattleRoyale;
     pending_arena_reanchor_level_.clear();
     br_round_duration_sec_ = std::clamp(round_seconds, 60.0f, 360.0f);
-    br_drop_duration_sec_ = 12.0f;
+    br_drop_duration_sec_ = 30.0f;
     br_zone_initial_radius_ = settings_[ZoneStart];
     br_zone_min_radius_ = settings_[ZoneEnd];
     net.session().global_sync_table().set("brZoneStart", static_cast<double>(br_zone_initial_radius_));
@@ -8049,7 +8032,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     gather_in_arena(net, adapter, arena_level, true);
     net.send_chat("PSYCHIC BATTLE ROYALE Round #" + std::to_string(round_number_) +
                   "! SKY DROP (" + std::to_string(static_cast<int>(br_drop_duration_sec_)) +
-                  "s): Glide slowly into the map & steer with WASD! PvP activates on touchdown - stay inside the shrinking Safe Zone!");
+                  "s): Glide slowly into the map & steer with WASD or the controller stick! PvP activates after the drop - watch for the shrinking Safe Zone!");
 }
 
 void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {

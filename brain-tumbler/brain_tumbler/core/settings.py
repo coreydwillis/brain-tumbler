@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 
+from .screen import resolution_sort_key
+
 from .controller_prompts import (
     apply_controller_prompt_pack,
     build_sdl_gamecontroller_config,
@@ -45,13 +47,13 @@ def current_os() -> str:
         return "macos"
     return "linux"
 
-PRESET_RESOLUTIONS: tuple[tuple[int, int, str], ...] = (
-    (1280, 720, "1280 × 720 (720p)"),
-    (1280, 800, "1280 × 800 (16:10)"),
-    (1920, 1080, "1920 × 1080 (1080p)"),
-    (2560, 1440, "2560 × 1440 (1440p)"),
+PRESET_RESOLUTIONS: tuple[tuple[int, int, str], ...] = tuple(sorted((
     (3840, 2160, "3840 × 2160 (4K)"),
-)
+    (2560, 1440, "2560 × 1440 (1440p)"),
+    (1920, 1080, "1920 × 1080 (1080p)"),
+    (1280, 800, "1280 × 800 (16:10)"),
+    (1280, 720, "1280 × 720 (720p)"),
+), key=lambda entry: resolution_sort_key((entry[0], entry[1])), reverse=True))
 
 
 @dataclass

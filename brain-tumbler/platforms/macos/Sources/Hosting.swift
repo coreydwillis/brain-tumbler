@@ -55,6 +55,7 @@ struct HostingRule: Identifiable {
     let type: String
     let normal: HostingValue
     let normalInFreeRoam: HostingValue
+    let normalInNonCoop: HostingValue
     let min: Double
     let max: Double
     let whole: Bool
@@ -70,7 +71,8 @@ struct HostingRule: Identifiable {
         self.type = type
         self.normal = normal
         help = json["help"] as? String ?? ""
-        normalInFreeRoam = HostingValue(json["normal_in_freeroam"]) ?? normal
+        normalInNonCoop = HostingValue(json["normal_in_non_coop"]) ?? normal
+        normalInFreeRoam = HostingValue(json["normal_in_freeroam"]) ?? HostingValue(json["normal_in_non_coop"]) ?? normal
         min = (json["min"] as? NSNumber)?.doubleValue ?? 0
         max = (json["max"] as? NSNumber)?.doubleValue ?? 0
         whole = (json["whole"] as? NSNumber)?.boolValue ?? false
@@ -81,7 +83,7 @@ struct HostingRule: Identifiable {
         modes = json["modes"] as? [String]
     }
 
-    func normal(in mode: String) -> HostingValue { mode == "freeroam" ? normalInFreeRoam : normal }
+    func normal(in mode: String) -> HostingValue { mode == "coop" ? normal : mode == "freeroam" ? normalInFreeRoam : normalInNonCoop }
     func applies(to mode: String) -> Bool { modes?.contains(mode) ?? true }
 
     func allows(_ value: HostingValue) -> Bool {
@@ -104,13 +106,19 @@ struct HostingSetup: Equatable {
     var invitesIncludePassword = false
     var port = 27777
     var rules = Hosting.normalRules(in: "freeroam")
+    var wildlifeChosen = Set<String>()
+
+    mutating func setRule(_ id: String, _ value: HostingValue) {
+        rules[id] = value
+        if id == "attack_passive_animals" || id == "peaceful_aggressive_animals" { wildlifeChosen.insert(id) }
+    }
 
     /// The story starts at camp unless all areas are unlocked, and Boss Rush picks its own
     var picksWorld: Bool { mode == "coop" ? rules["free_roam_override"] == .on(true) : mode != "boss_rush" }
 
     /// Rules nobody touched move to what's normal in the new mode
     mutating func setMode(_ new: String) {
-        for rule in Hosting.rules where rules[rule.id] == rule.normal(in: mode) {
+        for rule in Hosting.rules where !wildlifeChosen.contains(rule.id) && rules[rule.id] == rule.normal(in: mode) {
             rules[rule.id] = rule.normal(in: new)
         }
         mode = new
