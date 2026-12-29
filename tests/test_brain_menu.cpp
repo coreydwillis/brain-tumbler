@@ -420,6 +420,18 @@ bool framed(MenuGame& game) {
 }
 
 void test_held_key_and_player() {
+    {
+        Player input(base_config(27951));
+        input.open_door(kHostDoor);
+        OverlayKeySnapshot escape;
+        escape.escape = true;
+        input.frame(escape);
+        PSY_CHECK(!input.menu.is_open() && input.menu.hides_game_keys());
+        input.frame(escape);
+        PSY_CHECK(input.menu.hides_game_keys());
+        input.frame();
+        PSY_CHECK(!input.menu.hides_game_keys());
+    }
     Player p(base_config(27951));
     // The key that picked the door is still down when the panel opens. It mustn't start hosting.
     p.game.run("Global.levelScript.currentDoor = " + std::to_string(kHostDoor) + "; Global.levelScript:onItemSelected(1)");
@@ -435,15 +447,9 @@ void test_held_key_and_player() {
     p.frame(away);
     PSY_CHECK(p.menu.is_open() && !p.menu.hides_game_keys());
     p.frame();
-    OverlayKeySnapshot escape;
-    escape.escape = true;
-    p.frame(escape);
-    PSY_CHECK(!p.menu.is_open() && p.menu.hides_game_keys());
-    p.frame(escape); // The game must not see a held Escape after the panel closes.
-    PSY_CHECK(p.menu.hides_game_keys());
-    p.frame(); // Releasing Escape returns input to the game.
-    PSY_CHECK(!p.menu.hides_game_keys());
+    p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
+    PSY_CHECK(!p.menu.is_open() && !p.menu.hides_game_keys());
 
     // The game's own menu buttons work too: D-pad or stick, A to pick and B to go back. So do the
     // mouse wheel, and a right click to go back. A direction held from walking there doesn't count.
