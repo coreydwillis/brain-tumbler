@@ -1081,6 +1081,55 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self._add_tab(self.cut_content_page, "cut-content", "Cut Content", "media-optical-symbolic")
 
+        accessibility = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(title="Accessibility", description="These settings are shared with Display, Graphics, Controls and Gameplay.")
+        accessibility.add(group)
+
+        def mirror_combo(title, source, labels):
+            row = _make_combo_row(title, labels)
+            row.set_selected(source.get_selected())
+            source.connect("notify::selected", lambda *_: row.set_selected(source.get_selected()))
+            row.connect("notify::selected", lambda *_: source.set_selected(row.get_selected()))
+            group.add(row)
+
+        mirror_combo("Horizontal Camera (X)", self.cam_horiz_row, ["Modern", "Inverted"])
+        mirror_combo("Vertical Camera (Y)", self.cam_vert_row, ["Modern", "Inverted"])
+        mirror_combo("First-Person Vertical Aim", self.fp_vert_row, ["Standard", "Inverted"])
+
+        def mirror_scale(title, source, low, high, step):
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
+            scale.set_size_request(160, -1)
+            scale.set_valign(Gtk.Align.CENTER)
+            scale.set_draw_value(True)
+            scale.set_value(source.get_value())
+            source.connect("value-changed", lambda *_: scale.set_value(source.get_value()))
+            scale.connect("value-changed", lambda *_: source.set_value(scale.get_value()))
+            row = Adw.ActionRow(title=title)
+            row.add_suffix(scale)
+            group.add(row)
+
+        mirror_scale("Mouse Sensitivity", self.sens_scale, 0.10, 2.00, 0.05)
+        mirror_scale("Brightness", self.gamma_scale, 0.5, 2.0, 0.05)
+        blur = Adw.SwitchRow(title="Disable Motion Blur", sensitive=self.has_graphics_mod)
+        blur.set_active(self.no_mblur_row.get_active())
+        self.no_mblur_row.connect("notify::active", lambda *_: blur.set_active(self.no_mblur_row.get_active()))
+        blur.connect("notify::active", lambda *_: self.no_mblur_row.set_active(blur.get_active()))
+        group.add(blur)
+        damage = self.percent_rows["damage_taken"]
+        invincible = Adw.SwitchRow(title="Invincibility", subtitle="Uses Damage Taken: None in Gameplay", sensitive=self.has_graphics_mod)
+        invincible.set_active(damage.get_selected() == 0)
+        damage.connect("notify::selected", lambda *_: invincible.set_active(damage.get_selected() == 0))
+
+        def set_invincible(*_):
+            if invincible.get_active() and damage.get_selected() != 0:
+                damage.set_selected(0)
+            elif not invincible.get_active() and damage.get_selected() == 0:
+                damage.set_selected([value for value, _ in PERCENT_CHOICES["damage_taken"]].index(100))
+
+        invincible.connect("notify::active", set_invincible)
+        group.add(invincible)
+        self._add_tab(accessibility, "accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic")
+
         self._populate_ui()
         self.connect("realize", self._on_realize)
         self._check_updates_async(manual=False)
@@ -1198,6 +1247,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             (5, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
             (6, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
             (7, ("cut content", "ps2", "disc", "iso", "level", "unused")),
+            (8, ("accessibility", "invincibility", "accessible")),
         )
         for tab_idx, words in keywords:
             if any(w in q or q in w for w in words):

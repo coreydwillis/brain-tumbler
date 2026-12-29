@@ -15,6 +15,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
     case launch = "Launch"
     case hosting = "Hosting"
     case cutContent = "Cut Content"
+    case accessibility = "Accessibility"
 
     var id: String { rawValue }
 
@@ -28,6 +29,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .launch: return "play.circle"
         case .hosting: return "person.3"
         case .cutContent: return "opticaldisc"
+        case .accessibility: return "accessibility"
         }
     }
 
@@ -41,6 +43,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .launch: return "6"
         case .hosting: return "7"
         case .cutContent: return "8"
+        case .accessibility: return "9"
         }
     }
 }
@@ -2506,6 +2509,7 @@ struct ContentView: View {
                     start: { launchFromHome(multiplayerMode: true, host: true) },
                     notify: { showToast($0) }
                 )
+            case .accessibility: accessibilitySections
             case .cutContent:
                 CutContentSections(gameDir: playingFolder, changingFiles: $changingCutLevels,
                                    gameRunning: { gameState != nil || GameProcess.isRunning() },
@@ -2568,6 +2572,40 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var accessibilitySections: some View {
+        Section("Camera") {
+            Picker("Horizontal Camera (X)", selection: $controls.modern_cam_horiz) {
+                Text("Modern").tag(true)
+                Text("Inverted").tag(false)
+            }
+            Picker("Vertical Camera (Y)", selection: $controls.modern_cam_vert) {
+                Text("Modern").tag(true)
+                Text("Inverted").tag(false)
+            }
+            Picker("First-Person Vertical Aim", selection: $controls.invert_fp_vert) {
+                Text("Standard").tag(false)
+                Text("Inverted").tag(true)
+            }
+            Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
+                Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
+            }
+        }
+        Section("Display and Graphics") {
+            Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
+                Text(String(format: "Brightness (%.2f)", s.gamma_correction))
+            }
+            Toggle("Disable Motion Blur", isOn: $enhancedGraphics.disable_motion_blur)
+        }
+        Section("Gameplay") {
+            Toggle("Invincibility", isOn: Binding(
+                get: { gameplay.damage_taken == 0 },
+                set: { if $0 { gameplay.damage_taken = 0 } else if gameplay.damage_taken == 0 { gameplay.damage_taken = 100 } }
+            ))
+            Text("Uses Damage Taken in Gameplay. Multiplayer rules are set by the host.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     private var displayTabSections: some View {
         Section("Display") {
             Picker("Resolution", selection: $selectedResID) {

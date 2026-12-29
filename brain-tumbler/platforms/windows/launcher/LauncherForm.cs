@@ -96,6 +96,7 @@ namespace BrainTumbler
         // Bottom buttons
         FluentButton btnPlay;
 
+        Action verifyAccessibility;
         bool loading = true;
         int currentPage;
         ReleaseUpdateInfo pendingUpdate;
@@ -267,6 +268,10 @@ namespace BrainTumbler
 
         public void VerifyNavigation()
         {
+            bool wasLoading = loading;
+            loading = true;
+            try { verifyAccessibility(); }
+            finally { loading = wasLoading; }
             int original = currentPage;
             var originalSize = Size;
             navigatingBack = true;
@@ -343,6 +348,7 @@ namespace BrainTumbler
             AddPage("Launch", Theme.GlyphPlay, "launch", BuildLaunchPage());
             AddPage("Hosting", Theme.GlyphPeople, "hosting", BuildHostingPage());
             AddPage("Cut Content", Theme.GlyphFolder, "cut-content", BuildCutContentPage());
+            AddPage("Accessibility", Theme.GlyphSettings, "accessibility", BuildAccessibilityPage());
         }
 
         void BuildBottomBar()
@@ -457,6 +463,104 @@ namespace BrainTumbler
             valLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             card.Controls.Add(valLabel);
             return y + 64;
+        }
+
+        // Both pages edit the original controls, which remain the only values saved.
+        static void MirrorCombo(FluentCombo source, FluentCombo target)
+        {
+            target.SelectedIndex = source.SelectedIndex;
+            source.SelectedIndexChanged += (o, e) => { if (target.SelectedIndex != source.SelectedIndex) target.SelectedIndex = source.SelectedIndex; };
+            target.SelectedIndexChanged += (o, e) => { if (source.SelectedIndex != target.SelectedIndex) source.SelectedIndex = target.SelectedIndex; };
+        }
+
+        static void MirrorSlider(FluentSlider source, FluentSlider target)
+        {
+            target.Value = source.Value;
+            source.ValueChanged += (o, e) => { if (target.Value != source.Value) target.Value = source.Value; };
+            target.ValueChanged += (o, e) => { if (source.Value != target.Value) source.Value = target.Value; };
+        }
+
+        Surface BuildAccessibilityPage()
+        {
+            var page = NewPage();
+            int y = AddHeading(page, "Accessibility", 4);
+            FluentCombo horizontal, vertical, firstPerson;
+            y = AddComboRow(page, y, "Horizontal Camera (X)", "Shared with Controls", new[] { "Modern", "Inverted" }, out horizontal);
+            MirrorCombo(cbCamHoriz, horizontal);
+            y = AddComboRow(page, y, "Vertical Camera (Y)", "Shared with Controls", new[] { "Modern", "Inverted" }, out vertical);
+            MirrorCombo(cbCamVert, vertical);
+            y = AddComboRow(page, y, "First-Person Vertical Aim", "Shared with Controls", new[] { "Standard", "Inverted" }, out firstPerson);
+            MirrorCombo(cbFpVert, firstPerson);
+            FluentSlider sensitivity, brightness;
+            InkLabel sensitivityLabel, brightnessLabel;
+            y = AddSliderRow(page, y, "Mouse Sensitivity", "Shared with Controls", 10, 200, 50, out sensitivity, out sensitivityLabel);
+            MirrorSlider(slMouseSens, sensitivity);
+            sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            sensitivity.ValueChanged += (o, e) => sensitivityLabel.Text = (sensitivity.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            y = AddSliderRow(page, y, "Brightness", "Shared with Display gamma", 50, 200, 100, out brightness, out brightnessLabel);
+            MirrorSlider(slGamma, brightness);
+            brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            brightness.ValueChanged += (o, e) => brightnessLabel.Text = (brightness.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            ToggleSwitch blur, invincible;
+            y = AddToggleRow(page, y, "Disable Motion Blur", "Shared with Graphics", out blur);
+            blur.Checked = tgNoMotionBlur.Checked;
+            tgNoMotionBlur.CheckedChanged += (o, e) => { if (blur.Checked != tgNoMotionBlur.Checked) blur.Checked = tgNoMotionBlur.Checked; };
+            blur.CheckedChanged += (o, e) => { if (tgNoMotionBlur.Checked != blur.Checked) tgNoMotionBlur.Checked = blur.Checked; };
+            y = AddToggleRow(page, y, "Invincibility", "Uses Damage Taken: None in Gameplay", out invincible);
+            invincible.Checked = cbDamageTaken.SelectedIndex == 0;
+            cbDamageTaken.SelectedIndexChanged += (o, e) => { invincible.Checked = cbDamageTaken.SelectedIndex == 0; };
+            invincible.CheckedChanged += (o, e) =>
+            {
+                if (invincible.Checked && cbDamageTaken.SelectedIndex != 0) cbDamageTaken.SelectedIndex = 0;
+                else if (!invincible.Checked && cbDamageTaken.SelectedIndex == 0) cbDamageTaken.SelectedIndex = 2;
+            };
+            verifyAccessibility = () =>
+            {
+                Action<FluentCombo, FluentCombo> checkCombo = (source, target) =>
+                {
+                    int original = source.SelectedIndex;
+                    try
+                    {
+                        source.SelectedIndex = original == 0 ? 1 : 0;
+                        if (target.SelectedIndex != source.SelectedIndex) throw new InvalidOperationException("Camera setting didn't update Accessibility");
+                        target.SelectedIndex = original;
+                        if (source.SelectedIndex != original) throw new InvalidOperationException("Accessibility camera setting didn't update Controls");
+                    }
+                    finally { source.SelectedIndex = original; }
+                };
+                checkCombo(cbCamHoriz, horizontal);
+                checkCombo(cbCamVert, vertical);
+                checkCombo(cbFpVert, firstPerson);
+                Action<FluentSlider, FluentSlider> checkSlider = (source, target) =>
+                {
+                    int original = source.Value;
+                    try
+                    {
+                        source.Value = original == source.Minimum ? source.Maximum : source.Minimum;
+                        if (target.Value != source.Value) throw new InvalidOperationException("Slider didn't update Accessibility");
+                        target.Value = original;
+                        if (source.Value != original) throw new InvalidOperationException("Accessibility slider didn't update its setting");
+                    }
+                    finally { source.Value = original; }
+                };
+                checkSlider(slGamma, brightness);
+                checkSlider(slMouseSens, sensitivity);
+                bool originalBlur = tgNoMotionBlur.Checked;
+                tgNoMotionBlur.Checked = !originalBlur;
+                if (blur.Checked != tgNoMotionBlur.Checked) throw new InvalidOperationException("Blur didn't update Accessibility");
+                blur.Checked = originalBlur;
+                if (tgNoMotionBlur.Checked != originalBlur) throw new InvalidOperationException("Accessibility blur didn't update Graphics");
+                int originalDamage = cbDamageTaken.SelectedIndex;
+                try
+                {
+                    cbDamageTaken.SelectedIndex = 0;
+                    if (!invincible.Checked) throw new InvalidOperationException("Damage didn't update Accessibility");
+                    invincible.Checked = false;
+                    if (cbDamageTaken.SelectedIndex != 2) throw new InvalidOperationException("Invincibility didn't update Gameplay");
+                }
+                finally { cbDamageTaken.SelectedIndex = originalDamage; }
+            };
+            return page;
         }
 
         Surface BuildDisplayPage()
