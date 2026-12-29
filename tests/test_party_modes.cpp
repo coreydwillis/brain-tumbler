@@ -1631,9 +1631,9 @@ void test_capture_brain(Lobby& lobby) {
         REQUIRE(goals[0].label == "YOUR JAR");
         const int local_team = GameModeManager::team_of(lobby.net[red], lobby.net[red].local_global_index());
         REQUIRE(local_team == 1 || local_team == 2);
-        REQUIRE(goals[0].r == (local_team == 1 ? 1.0f : 0.30f));
-        REQUIRE(goals[0].g == (local_team == 1 ? 0.35f : 0.60f));
-        REQUIRE(goals[0].b == (local_team == 1 ? 0.30f : 1.0f));
+        REQUIRE(std::fabs(goals[0].r - (local_team == 1 ? 1.0f : 0.30f)) < 0.0001f);
+        REQUIRE(std::fabs(goals[0].g - (local_team == 1 ? 0.35f : 0.60f)) < 0.0001f);
+        REQUIRE(std::fabs(goals[0].b - (local_team == 1 ? 0.30f : 1.0f)) < 0.0001f);
         const ModeHudPanel panel = build_mode_hud_panel(host, gm);
         REQUIRE(panel.title.find("CAPTURE THE BRAIN") != std::string::npos);
         put(lobby, red, spot(1, "Jar"));
