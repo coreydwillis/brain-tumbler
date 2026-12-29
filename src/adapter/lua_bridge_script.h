@@ -9785,7 +9785,7 @@ constexpr const char* kSharedLuaHelperChunkRing = R"lua(
 
     -- state: 0 free, 1 held, 2 shared by rivals, 3 held by red, 4 held by blue
     function __psycoop_show_ring(x, y, z, r, state)
-        if not (r > 40 and r < 5000) then return end
+        if not (r > 40 and (r < 5000 or (state == 5 and r <= 6000))) then return end
         local ring = __psycoop_ring
         if not ring or ring.x ~= x or ring.y ~= y or ring.z ~= z or ring.r ~= r then
             ring = {x = x, y = y, z = z, r = r, paint = -1}

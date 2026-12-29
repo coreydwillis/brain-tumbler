@@ -441,7 +441,10 @@ void test_king_ring() {
     )" + std::string(kSharedLuaHelperChunkRing) + R"(
         local pieces = __psycoop_ring_ents
         ticks(5) assert(spawned == 0)
-        __psycoop_show_ring(0, 0, 0, 0, 0) ticks(5) assert(spawned == 0)      -- the size hasn't arrived yet
+        __psycoop_show_ring(0, 0, 0, 0, 0) ticks(5) assert(spawned == 0)
+        __psycoop_show_ring(0, 0, 0, 6000, 0) assert(not __psycoop_ring)
+        __psycoop_show_ring(0, 0, 0, 6000, 5) assert(__psycoop_ring and __psycoop_ring.r == 6000)
+        __psycoop_hide_ring()      -- the size hasn't arrived yet
         __psycoop_show_ring(1000, 400, 50, 280, 0) ticks(20)
         assert(spawned == 32 and #pieces == 32)
         for i, e in ipairs(pieces) do
@@ -508,6 +511,9 @@ void test_lava_sheet() {
         function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
     )" + std::string(kSharedLuaHelperChunkLava) + R"(
         __psycoop_tick_br_zone() assert(spawned == 0)
+        __psycoop_set_br_zone(10, 20, 30, 6000)
+        __psycoop_tick_br_zone()
+        assert(__psycoop_ring and __psycoop_ring.r == 6000 and __psycoop_ring.state == 5)
         __psycoop_set_br_zone(10, 20, 30, 2800)
         __psycoop_tick_br_zone()
         local orb = __psycoop_br_zone_ent
