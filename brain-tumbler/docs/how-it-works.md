@@ -300,7 +300,7 @@ If the game runs slowly, lower object detail and draw distance first.
 
 ### Accessibility
 
-The launcher’s **Accessibility** page brings together camera inversion, mouse sensitivity, brightness, motion blur and invincibility. These controls share the settings on the Controls, Display, Graphics and Gameplay pages. Changing either copy updates the other immediately.
+The launcher's **Accessibility** page brings together camera inversion, mouse sensitivity, brightness, motion blur and invincibility. These controls share the settings on the Controls, Display, Graphics and Gameplay pages. Changing either copy updates the other immediately.
 
 Invincibility uses **Damage Taken: None**. Multiplayer gameplay rules are controlled by the host. Motion blur and damage changes require the graphics library where indicated.
 

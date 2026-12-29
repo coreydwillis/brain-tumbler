@@ -1938,6 +1938,7 @@ private struct SettingSearchItem: Identifiable {
     var id: String { "\(tab.rawValue):\(title)" }
 
     static let catalog: [SettingSearchItem] = [
+        .init(title: "Accessibility", tab: .accessibility, keywords: "accessibility accessible invincibility camera invert sensitivity brightness motion blur"),
         .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
         .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
         .init(title: "Show Framerate", tab: .display, keywords: "framerate frame rate fps performance"),
