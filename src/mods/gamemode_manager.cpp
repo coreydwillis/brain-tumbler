@@ -3407,9 +3407,32 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             return true;
         }
+        if (action == "queue") {
+            std::string option, extra;
+            if (!(iss >> option) || (iss >> extra)) {
+                if (adapter) adapter->show_hud_message("[radio] /radio queue <number|list|clear>");
+            } else if (option == "list") {
+                const auto queue = radio_queue(table);
+                if (adapter) {
+                    if (queue.empty()) adapter->show_hud_message("[radio] Queue is empty.");
+                    else for (const int item : queue)
+                        adapter->show_hud_message(std::string("[radio queue] ") + kRadioTracks[item - 1].name);
+                }
+            } else if (option == "clear") {
+                set_radio_queue(table, {});
+                if (adapter) adapter->show_hud_message("[radio] Queue cleared.");
+            } else {
+                int item = -1;
+                if (option.size() <= 2 && option.find_first_not_of("0123456789") == std::string::npos)
+                    item = std::stoi(option);
+                const bool added = enqueue_radio_track(table, item);
+                if (adapter) adapter->show_hud_message(added ? "[radio] Track queued." : "[radio] Invalid track or queue full.");
+            }
+            return true;
+        }
         int track = -1;
-        if (action == "stop") track = 0;
-        else if (action == "next") track = select_next_radio_track(current, table);
+        if (action == "stop") { track = 0; set_radio_queue(table, {}); }
+        else if (action == "next") track = take_next_radio_track(current, table, false);
         else if (action == "play") {
             std::string number, extra;
             if (iss >> number && !(iss >> extra) && number.size() <= 2 &&
@@ -3419,7 +3442,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
-            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off>");
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off> | queue <number|list|clear>");
             return true;
         }
         table.set("hostRadio", next_radio_state(state, track));
