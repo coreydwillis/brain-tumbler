@@ -499,9 +499,25 @@ void test_lava_sheet() {
         function SetPosition(e, x, y, z) e.x, e.y, e.z = x, y, z end
         function SetEntityColor(e, r, g, b) e.r, e.g = r, g end
         function SetEntityAlpha(e, a) e.a = a end
+        function __psycoop_countdown(t) return t - 1 end
         function near(a, b) return a - b < 0.6 and b - a < 0.6 end
         function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
     )" + std::string(kSharedLuaHelperChunkLava) + R"(
+        __psycoop_tick_br_zone() assert(spawned == 0)
+        __psycoop_set_br_zone(10, 20, 30, 2800)
+        __psycoop_tick_br_zone()
+        local orb = __psycoop_br_zone_ent
+        assert(orb and orb.x == 10 and orb.y == 20 and orb.z == 30)
+        assert(near(orb.sx * 50, 2800) and near(orb.sy * 40, 2800) and orb.a == 0.08)
+        __psycoop_set_br_zone(10, 20, 30, 260)
+        __psycoop_tick_br_zone()
+        assert(__psycoop_br_zone_ent == orb and near(orb.sx * 50, 260))
+        __psycoop_set_br_zone(0, 0, 0, 0)
+        assert(not __psycoop_br_zone_ent and killed == 1)
+        __psycoop_set_br_zone(1, 2, 3, 10)
+        for i = 1, 241 do __psycoop_tick_br_zone() end
+        assert(not __psycoop_br_zone and killed == 2)
+        spawned, killed = 0, 0
         function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
         __psycoop_set_lava(200, 0) ticks(1)

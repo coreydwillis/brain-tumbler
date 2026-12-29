@@ -2038,6 +2038,7 @@ struct GameModeFxState {
     bool controls_paused = false;
     bool censor_morph_active = false;
     bool objective_beacon_active = false;
+    bool br_zone_active = false;
     int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
     RoundState last_round_state = RoundState::Waiting;
@@ -2698,6 +2699,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
+    if (!want_br_beacon && fx.br_zone_active) {
+        fx.br_zone_active = false;
+        adapter.execute_game_lua("if __psycoop_clear_br_zone then __psycoop_clear_br_zone() end");
+    }
     if (!want_koth_beacon && fx.last_koth_ring >= 0) {
         fx.last_koth_ring = -1;
         adapter.execute_game_lua("if __psycoop_hide_ring then __psycoop_hide_ring() end");
@@ -2737,7 +2742,14 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.active_beacon_slot == 91) {
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
         }
-        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer) {
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || !fx.br_zone_active) {
+            char zone_buf[256];
+            std::snprintf(zone_buf, sizeof(zone_buf),
+                          "if __psycoop_set_br_zone then __psycoop_set_br_zone(%.2f, %.2f, %.2f, %.2f) end",
+                          read_sync_double(gst, "brZoneX"), read_sync_double(gst, "brZoneY"),
+                          read_sync_double(gst, "brZoneZ"), read_sync_double(gst, "brZoneRadius", 2800.0));
+            adapter.execute_game_lua(zone_buf);
+            fx.br_zone_active = true;
             const int rad_m = std::max(1, static_cast<int>(read_sync_double(gst, "brZoneRadius", 2800.0) / 100.0));
             char lua_buf[256];
             std::snprintf(lua_buf, sizeof(lua_buf),
@@ -4348,6 +4360,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
+        if __psycoop_tick_br_zone then __psycoop_tick_br_zone() end
         if __psycoop_tick_ring then __psycoop_tick_ring() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
@@ -6038,6 +6051,8 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_ping_ticks = {}
             __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
+            __psycoop_br_zone = nil
+            __psycoop_br_zone_ent = nil
             __psycoop_ring_ents = {}
             __psycoop_ring = nil
             __psycoop_ring_tries = 0
@@ -9321,6 +9336,52 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
 // bubble is see-through from above, so two more sheets under it thicken the red while it can hurt.
 constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     __psycoop_lava_ents = {}
+
+    -- A translucent thought bubble follows the host's shrinking safe zone.
+    function __psycoop_set_br_zone(x, y, z, radius)
+        if not x or not y or not z or not radius or radius <= 0 then
+            __psycoop_clear_br_zone()
+            return
+        end
+        __psycoop_br_zone = {x = x, y = y, z = z, r = radius, ttl = 240}
+    end
+
+    function __psycoop_clear_br_zone()
+        if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
+        __psycoop_br_zone_ent = nil
+        __psycoop_br_zone = nil
+    end
+
+    function __psycoop_tick_br_zone()
+        local zone = __psycoop_br_zone
+        if not zone then return end
+        zone.ttl = __psycoop_countdown(zone.ttl)
+        if zone.ttl <= 0 then __psycoop_clear_br_zone() return end
+        if not SetScale or not SetPosition or (__psycoop_level_age or 0) < 30 then return end
+        local ent = __psycoop_br_zone_ent
+        if not ent or (IsDead and IsDead(ent) == 1) then
+            ent = __psycoop_spawn_fx_prop('PsyCoopSafeZone', 'characters/thoughtbubble.plb')
+            __psycoop_br_zone_ent = ent
+            if not ent then return end
+            if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+            local cx, cy, cz, ex, ey, ez
+            if GetBoundingBox then cx, cy, cz, ex, ey, ez = GetBoundingBox(ent) end
+            if not ex or ex < 5 or ex > 500 then ex = 60 end
+            if not ey or ey < 5 or ey > 500 then ey = 60 end
+            if not ez or ez < 5 or ez > 500 then ez = 60 end
+            __psycoop_br_zone_size = {ex, ey, ez}
+            if SetEntityColor then SetEntityColor(ent, 1.0, 0.75, 0.15) end
+            if SetEntityAlpha then SetEntityAlpha(ent, 0.08, 0) end
+            __psycoop_br_zone_radius = nil
+        end
+        if __psycoop_br_zone_radius ~= zone.r then
+            local size = __psycoop_br_zone_size
+            SetScale(ent, zone.r / size[1], zone.r / size[2], zone.r / size[3])
+            __psycoop_br_zone_radius = zone.r
+        end
+        SetPosition(ent, zone.x, zone.y, zone.z)
+        __psycoop_set_ent_visible(ent, 1)
+    end
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
     -- out lists the players who are already out, as ",1,3,".
