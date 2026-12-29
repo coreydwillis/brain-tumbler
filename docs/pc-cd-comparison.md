@@ -31,6 +31,11 @@ Launching the unpatched CD executable without Disc 1 inserted displays a Windows
 
 The duplicate `.text`/`.init`/`.data` sections and `.securom` section confirm this build is wrapped with SecuROM. Status after installing Double Fine's official patch 1.04 still needs to be measured and recorded here. Brain Tumbler does not bypass copy protection or distribute modified executables.
 
+### Official Patch 1.04 Installer
+| File | Size (bytes) | SHA-256 | Machine | Stub PE Timestamp | PE Sections |
+| :--- | ---: | :--- | :--- | :--- | :--- |
+| `Psychonauts-v104-comprehensive.exe` | `10,754,246` | `d8c19c661e44f242cace81c8790851091e4cfd0c6407b13c03499066f629ddfd` | `0x014c` (x86) | `2004-10-22 07:20:02 UTC` | `.text`, `.rdata`, `.data`, `.rsrc` |
+
 ### Audio DLLs Changed
 | File | CD Size | CD SHA-256 | Modern Size | Modern SHA-256 |
 | :--- | ---: | :--- | ---: | :--- |
