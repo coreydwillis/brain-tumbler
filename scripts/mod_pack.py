@@ -1,7 +1,8 @@
-"""Validate and export Brain Tumbler Lua mod packs without installing them."""
+"""Validate, export and install Brain Tumbler Lua mod packs locally."""
 import argparse
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
@@ -13,6 +14,7 @@ MAX_FILE = 4 * 1024 * 1024
 MAX_TOTAL = 16 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 MAX_ARCHIVE = 32 * 1024 * 1024
+MAX_RUNTIME_MOD = 256 * 1024  # LuaModHost::kMaxModFileBytes
 RESERVED = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)
 }
@@ -176,6 +178,132 @@ def pack(folder, destination):
     return manifest
 
 
+def install(source, mods_dir):
+    """Install a validated pack into the runtime's mods directory without replacing anything."""
+    with Path(source).open("rb") as stream:
+        data = stream.read(MAX_ARCHIVE + 1)
+    if len(data) > MAX_ARCHIVE:
+        raise PackError("Archive exceeds size limit")
+    manifest = validate(io.BytesIO(data))
+    if manifest.get("requires") or manifest.get("incompatible") or manifest.get("clientRequired"):
+        raise PackError("Packs with requirements, conflicts or client content need compatibility checks before installation")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if archive.getinfo("main.lua").file_size > MAX_RUNTIME_MOD:
+            raise PackError("main.lua exceeds the runtime's 256 KiB limit")
+        for entry in archive.infolist():
+            if not entry.is_dir() and entry.filename != "main.lua" and PurePosixPath(entry.filename).suffix.lower() == ".lua":
+                raise PackError("Additional Lua files cannot be loaded by the current runtime")
+        # Match the runtime's first 24 lines of leading comment headers.
+        for line in archive.read("main.lua").decode("utf-8").split("\n")[:24]:
+            line = line.lstrip(" \t\r")
+            if not line:
+                continue
+            if not line.startswith("--"):
+                break
+            key, colon, value = line[2:].lstrip(" \t").partition(":")
+            if colon and key.lower() in ("requires", "incompatible") and value.strip():
+                raise PackError("Lua compatibility headers need checks before installation")
+
+    root = Path(mods_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    if is_link_or_reparse(root) or not root.is_dir():
+        raise PackError("Mods directory must be a directory, not a link")
+    mod_id = manifest["id"]
+    if any(p.name.casefold() in (mod_id.casefold(), (mod_id + ".lua").casefold()) for p in root.iterdir()):
+        raise PackError(f"A mod named {mod_id} already exists")
+
+    target = root / mod_id
+    target.mkdir()  # Exclusive creation also protects against simultaneous installs.
+    files, directories = [], []
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir() or entry.filename == "main.lua":
+                    continue
+                parts = safe_parts(entry.filename)
+                parent = target
+                for part in parts[:-1]:
+                    parent = parent / part
+                    if not parent.exists():
+                        parent.mkdir()
+                        directories.append(parent)
+                    elif is_link_or_reparse(parent) or not parent.is_dir():
+                        raise PackError("Unexpected directory in installation")
+                path = parent / parts[-1]
+                with path.open("xb") as stream:
+                    files.append(path)
+                    stream.write(archive.read(entry))
+            # The runtime discovers main.lua, so publish it only after all other files are ready.
+            pending = target / ".main.lua.installing"
+            with pending.open("xb") as stream:
+                files.append(pending)
+                stream.write(archive.read("main.lua"))
+            os.replace(pending, target / "main.lua")
+    except BaseException:
+        for path in reversed(files):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        for path in reversed(directories):
+            try:
+                path.rmdir()
+            except OSError:
+                pass
+        try:
+            target.rmdir()
+        except OSError:
+            pass
+        raise
+    return manifest
+
+
+def installed_packs(mods_dir):
+    """List recognized packs without following links or loading Lua."""
+    root = Path(mods_dir)
+    if not root.exists() and not root.is_symlink():
+        return []
+    if is_link_or_reparse(root) or not root.is_dir():
+        raise PackError("Mods directory must be a directory, not a link")
+    result = []
+    for folder in sorted(root.iterdir()):
+        if is_link_or_reparse(folder) or not folder.is_dir():
+            continue
+        metadata = folder / "manifest.json"
+        if not metadata.exists() or is_link_or_reparse(metadata) or not metadata.is_file():
+            continue
+        try:
+            with metadata.open("rb") as stream:
+                manifest = parse_manifest(stream.read(MAX_MANIFEST + 1))
+        except (OSError, PackError):
+            continue
+        if manifest["id"] != folder.name:
+            continue
+        active, disabled = folder / "main.lua", folder / "main.lua.disabled"
+        def regular(path):
+            return path.exists() and not is_link_or_reparse(path) and path.is_file()
+        if regular(active) != regular(disabled):
+            result.append((manifest, regular(active)))
+    return result
+
+
+def set_enabled(mods_dir, mod_id, enabled):
+    """Toggle a recognized pack by renaming its entry point."""
+    if not isinstance(mod_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", mod_id):
+        raise PackError("Invalid pack ID")
+    packs = {manifest["id"]: active for manifest, active in installed_packs(mods_dir)}
+    if mod_id not in packs:
+        raise PackError(f"Pack not found or invalid: {mod_id}")
+    if packs[mod_id] == enabled:
+        return
+    folder = Path(mods_dir) / mod_id
+    source = folder / ("main.lua.disabled" if enabled else "main.lua")
+    target = folder / ("main.lua" if enabled else "main.lua.disabled")
+    if target.exists() or target.is_symlink():
+        raise PackError("Pack entry point already exists")
+    source.rename(target)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -184,13 +312,36 @@ def main():
     export = commands.add_parser("pack")
     export.add_argument("folder", type=Path)
     export.add_argument("output", type=Path)
+    local = commands.add_parser("install")
+    local.add_argument("archive", type=Path)
+    local.add_argument("mods_dir", type=Path)
+    listing = commands.add_parser("list")
+    listing.add_argument("mods_dir", type=Path)
+    for command in ("enable", "disable"):
+        toggle = commands.add_parser(command)
+        toggle.add_argument("mods_dir", type=Path)
+        toggle.add_argument("id")
     args = parser.parse_args()
     try:
-        manifest = validate(args.archive) if args.command == "validate" else pack(args.folder, args.output)
+        if args.command == "list":
+            for manifest, active in installed_packs(args.mods_dir):
+                print(f"{manifest['id']}  {manifest['name']} {manifest['version']}  {'enabled' if active else 'disabled'}")
+            return 0
+        if args.command in ("enable", "disable"):
+            set_enabled(args.mods_dir, args.id, args.command == "enable")
+            print(f"{args.command.capitalize()}: {args.id}")
+            return 0
+        if args.command == "validate":
+            manifest = validate(args.archive)
+        elif args.command == "pack":
+            manifest = pack(args.folder, args.output)
+        else:
+            manifest = install(args.archive, args.mods_dir)
     except (PackError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    print(f"Valid pack: {manifest['name']} {manifest['version']} ({manifest['id']})")
+    action = "Installed" if args.command == "install" else "Valid pack"
+    print(f"{action}: {manifest['name']} {manifest['version']} ({manifest['id']})")
     return 0
 
 
