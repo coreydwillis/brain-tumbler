@@ -36,6 +36,7 @@ public:
     std::vector<std::string> hud_messages;
     std::vector<std::string> executed_lua;
     bool controls_paused = false;
+    std::unordered_map<std::uint8_t, RemotePuppetRole> puppet_roles;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
     std::unordered_map<std::uint8_t, std::string> puppet_names;
 
@@ -54,6 +55,7 @@ public:
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
     void set_cutscenes_enabled(bool enabled) override { cutscenes_enabled = enabled; }
     void set_local_controls_paused(bool paused) override { controls_paused = paused; }
+    void set_remote_puppet_role(std::uint8_t id, RemotePuppetRole role) override { puppet_roles[id] = role; }
     std::vector<std::string> drain_local_collected_entities() override {
         auto out = queued_collectibles;
         queued_collectibles.clear();
@@ -212,6 +214,42 @@ int main() {
     tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
     host_ad.played_sounds.clear();
     c1_ad.played_sounds.clear();
+
+    // The holder has a distinct nameplate role, which clears when the round ends.
+    {
+        auto& globals = host.session().global_sync_table();
+        const auto guest = c1.local_global_index();
+        globals.set("gamemode", std::string("hot_potato"));
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+        host.session().player_sync_table(guest).set("isSeeker", true);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::Bomb);
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::None);
+        globals.set("gamemode", std::string("hide_and_seek"));
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+        globals.set("seekerCensors", false);
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Hiding));
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::HuntSeeker);
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::HuntSeeker);
+        globals.set("seekerCensors", true);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::Seeker);
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::None);
+        globals.set("seekerCensors", false);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        assert(host_ad.puppet_roles[guest] == RemotePuppetRole::None);
+        host.session().player_sync_table(guest).set("isSeeker", false);
+        globals.set("gamemode", std::string("coop"));
+        globals.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+        host_ad.played_sounds.clear();
+    }
 
     // Verify Co-op ModeHudPanel before switching modes
     {

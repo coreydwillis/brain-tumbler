@@ -180,12 +180,14 @@ struct BrainTumblerHomeView: View {
     let onCancelBuild: () -> Void
     let statusAction: HomeAction?
     let canPlayMulti: Bool
+    let canJoinGame: Bool
     let game: HomeGameState?
     let update: ReleaseUpdate?
     let isUpdating: Bool
     let updateError: String?
     let onUpdate: () -> Void
     let onMultiplayer: () -> Void
+    let onJoinGame: () -> Void
     let onHostGame: () -> Void
     let onOpenSettings: () -> Void
     let onChooseGame: () -> Void
@@ -267,6 +269,11 @@ struct BrainTumblerHomeView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button("Join a Game", action: onJoinGame)
+                        .accessibilityIdentifier("Join a Game")
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(!canJoinGame || game != nil)
                     Button("Host a Game", action: onHostGame)
                         .accessibilityIdentifier("Host a Game")
                         .buttonStyle(.bordered)

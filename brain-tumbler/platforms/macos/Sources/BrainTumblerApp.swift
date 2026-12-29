@@ -72,9 +72,10 @@ struct ModernizationFixesData: Codable, Equatable {
     var fix_boyd_items: Bool = true
     var fix_fred_props: Bool = true
     var fix_cleaver_fire: Bool = true
+    var fix_start_camera: Bool = true
 
     static let bugFixes: [WritableKeyPath<ModernizationFixesData, Bool>] =
-        [\.fix_raz_lines, \.fix_boyd_items, \.fix_fred_props, \.fix_cleaver_fire]
+        [\.fix_raz_lines, \.fix_boyd_items, \.fix_fred_props, \.fix_cleaver_fire, \.fix_start_camera]
 
     var bugFixesOn: Int { Self.bugFixes.filter { self[keyPath: $0] }.count }
 
@@ -140,6 +141,7 @@ struct GameplayData: Equatable {
             ("fix_boyd_items", fixes.fix_boyd_items),
             ("fix_fred_props", fixes.fix_fred_props),
             ("fix_cleaver_fire", fixes.fix_cleaver_fire),
+            ("fix_start_camera", fixes.fix_start_camera),
         ]
         return options.filter { $0.1 }.map { $0.0 }.joined(separator: ",")
     }
@@ -668,6 +670,149 @@ enum MacLauncherCore {
         return unique
     }
 
+    static func audioSettingsURL(gameDir: String) -> URL {
+        let fm = FileManager.default
+        let candidates = displaySettingsReadCandidates(gameDir: gameDir).map {
+            $0.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
+        }
+        let existing = candidates.filter { fm.fileExists(atPath: $0.path) }
+        return existing.max {
+            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return a < b
+        } ?? candidates.first ?? displaySettingsURL.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
+    }
+
+    static func subtitleLine(_ line: String) -> (String, String)? {
+        let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        return (parts[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func loadShowSubtitles(gameDir: String) -> Bool {
+        loadShowSubtitles(from: audioSettingsURL(gameDir: gameDir))
+    }
+
+    static func loadShowSubtitles(from url: URL) -> Bool {
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        var inAudio = false
+        for line in raw.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, value) = subtitleLine(trimmed), key == "showsubtitles" {
+                return parseBool(value, fallback: false)
+            }
+        }
+        return false
+    }
+
+    static let audioVolumeKeys = ["MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume"]
+
+    static func loadAudioVolumes(gameDir: String) -> [Double] {
+        loadAudioVolumes(from: audioSettingsURL(gameDir: gameDir))
+    }
+
+    static func loadAudioVolumes(from url: URL) -> [Double] {
+        let raw = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        var values = Array(repeating: 1.0, count: audioVolumeKeys.count)
+        var inAudio = false
+        for line in raw.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, rawValue) = subtitleLine(trimmed),
+                      let index = audioVolumeKeys.firstIndex(where: { $0.lowercased() == key }),
+                      let value = Double(rawValue), value >= 0, value <= 1 {
+                values[index] = value
+            }
+        }
+        return values
+    }
+
+    static func audioSettingsWriteURLs(gameDir: String) -> [URL] {
+        let fm = FileManager.default
+        var urls: [URL] = []
+        if let bundle = resolveAppBundle(from: gameDir) {
+            urls.append(bundle.appendingPathComponent("AudioSettings.ini"))
+            for sub in ["Contents/AudioSettings.ini", "Contents/Resources/AudioSettings.ini"] {
+                let url = bundle.appendingPathComponent(sub)
+                if fm.fileExists(atPath: url.path) { urls.append(url) }
+            }
+        }
+        let support = displaySettingsURL.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
+        if urls.isEmpty || fm.fileExists(atPath: support.deletingLastPathComponent().path) { urls.append(support) }
+        return urls
+    }
+
+    enum AudioVolumeError: Error { case invalidValues }
+
+    static func saveAudioVolumes(_ values: [Double], gameDir: String) throws {
+        try saveAudioVolumes(values, urls: audioSettingsWriteURLs(gameDir: gameDir))
+    }
+
+    static func saveAudioVolumes(_ values: [Double], urls: [URL]) throws {
+        guard values.count == audioVolumeKeys.count, values.allSatisfy({ $0 >= 0 && $0 <= 1 }) else {
+            throw AudioVolumeError.invalidValues
+        }
+        var firstError: Error? = nil
+        for url in urls {
+            do {
+                for (index, key) in audioVolumeKeys.enumerated() {
+                    let value = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), values[index])
+                    try saveAudioSetting(key, value: value, to: url)
+                }
+            } catch { if firstError == nil { firstError = error } }
+        }
+        if let error = firstError { throw error }
+    }
+
+    static func saveShowSubtitles(_ enabled: Bool, gameDir: String) throws {
+        try saveShowSubtitles(enabled, urls: audioSettingsWriteURLs(gameDir: gameDir))
+    }
+
+    static func saveShowSubtitles(_ enabled: Bool, urls: [URL]) throws {
+        var firstError: Error? = nil
+        for url in urls {
+            do { try saveAudioSetting("ShowSubtitles", value: enabled ? "true" : "false", to: url) }
+            catch { if firstError == nil { firstError = error } }
+        }
+        if let error = firstError { throw error }
+    }
+
+    private static func saveAudioSetting(_ setting: String, value: String, to url: URL) throws {
+        let fm = FileManager.default
+        let raw = fm.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
+        let newline = raw.contains("\r\n") ? "\r\n" : "\n"
+        var lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        var inAudio = false
+        var insertAt: Int? = nil
+        var found = false
+        let entry = setting + "=" + value
+        for i in lines.indices {
+            let trimmed = lines[i].trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                if inAudio && insertAt == nil { insertAt = i }
+                inAudio = trimmed.lowercased() == "[audiosettings]"
+            } else if inAudio, let (key, _) = subtitleLine(trimmed), key == setting.lowercased() {
+                lines[i] = entry
+                found = true
+            }
+        }
+        if !found {
+            if inAudio || insertAt != nil {
+                lines.insert(entry, at: insertAt ?? lines.count)
+            } else {
+                lines.append("[AudioSettings]")
+                lines.append(entry)
+            }
+        }
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try (lines.joined(separator: newline) + newline).write(to: url, atomically: true, encoding: .utf8)
+    }
+
     static func loadDisplaySettings(gameDir: String = "") -> DisplaySettingsData {
         var s = DisplaySettingsData()
         let fm = FileManager.default
@@ -1030,6 +1175,7 @@ enum MacLauncherCore {
                 if let v = f["fix_boyd_items"] as? Bool { fixes.fix_boyd_items = v }
                 if let v = f["fix_fred_props"] as? Bool { fixes.fix_fred_props = v }
                 if let v = f["fix_cleaver_fire"] as? Bool { fixes.fix_cleaver_fire = v }
+                if let v = f["fix_start_camera"] as? Bool { fixes.fix_start_camera = v }
             }
             if let g = json["gameplay"] as? [String: Any] {
                 if let v = g["hostile_camp_animals"] as? Bool { gameplay.hostile_camp_animals = v }
@@ -1165,6 +1311,7 @@ enum MacLauncherCore {
                 "fix_boyd_items": syncedFixes.fix_boyd_items,
                 "fix_fred_props": syncedFixes.fix_fred_props,
                 "fix_cleaver_fire": syncedFixes.fix_cleaver_fire,
+                "fix_start_camera": syncedFixes.fix_start_camera,
             ],
             "gameplay": [
                 "hostile_camp_animals": gameplay.hostile_camp_animals,
@@ -1984,6 +2131,8 @@ struct ContentView: View {
     @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1280"
     @State private var customHeightText = "800"
+    @State private var showSubtitles = false
+    @State private var audioVolumes = [Double](repeating: 1, count: 4)
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var engineKind = RecompEngineKind.recommended(appleSilicon: RecompBuilder.isAppleSiliconHost)
@@ -2131,7 +2280,11 @@ struct ContentView: View {
         .onChange(of: controls) { _, _ in scheduleAutoSave() }
         .onChange(of: enhancedGraphics) { _, _ in scheduleAutoSave() }
         .onChange(of: gameplay) { _, _ in scheduleAutoSave() }
-        .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
+        .onChange(of: gameDir) { _, _ in
+            showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
+            audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
+            scheduleAutoSave()
+        }
         .onChange(of: windowsGameDir) { _, newValue in
             guard !isLoading else { return }
             UserDefaults.standard.set(newValue, forKey: RecompBuilder.windowsDirDefaultsKey)
@@ -2200,10 +2353,10 @@ struct ContentView: View {
         }
     }
 
-    private func launchFromHome(multiplayerMode: Bool, host: Bool = false, asked: Bool = false) {
+    private func launchFromHome(multiplayerMode: Bool, host: Bool = false, join: Bool = false, asked: Bool = false) {
         guard gameState == nil else { return }
         if askToRebuild(for: multiplayerMode ? .multiplayer : .story, play: {
-            launchFromHome(multiplayerMode: multiplayerMode, host: host, asked: true)
+            launchFromHome(multiplayerMode: multiplayerMode, host: host, join: join, asked: true)
         }, asked: asked) { return }
         if multiplayerMode {
             guard canPlayMultiplayer else {
@@ -2215,7 +2368,7 @@ struct ContentView: View {
             startFromHome(multiplayerMode: true) {
                 multiplayer = true
                 saveImmediate()
-                return playMultiplayer(host: host)
+                return playMultiplayer(host: host, join: join)
             }
             return
         }
@@ -2247,12 +2400,14 @@ struct ContentView: View {
                     onCancelBuild: { cancelRecompBuild() },
                     statusAction: engineKind == .recomp ? homeRecompAction : nil,
                     canPlayMulti: standardBrain ? canLaunchSelectedEngine : canPlayMultiplayer || wantsRecompUpdate,
+                    canJoinGame: canPlayMultiplayer || wantsRecompUpdate,
                     game: gameState,
                     update: availableUpdate,
                     isUpdating: isUpdating,
                     updateError: updateError,
                     onUpdate: { if let upd = availableUpdate { installUpdate(upd) } },
                     onMultiplayer: { launchFromHome(multiplayerMode: !standardBrain) },
+                    onJoinGame: { launchFromHome(multiplayerMode: true, join: true) },
                     onHostGame: {
                         activeTab = .hosting
                         screen = .settings
@@ -2589,6 +2744,32 @@ struct ContentView: View {
 
     @ViewBuilder
     private var accessibilitySections: some View {
+        Section("Audio") {
+            ForEach(Array(MacLauncherCore.audioVolumeKeys.indices), id: \.self) { index in
+                Slider(value: $audioVolumes[index], in: 0...1, step: 0.05) {
+                    Text(["Master", "Effects", "Music", "Voice"][index] + " Volume (\(Int(audioVolumes[index] * 100))%)")
+                }
+            }
+            Button("Apply Audio Volumes") {
+                do {
+                    try MacLauncherCore.saveAudioVolumes(audioVolumes, gameDir: gameDir)
+                    showToast("Audio volumes saved.")
+                } catch { showToast("Could not save audio volumes: \(error.localizedDescription)") }
+            }
+            Text("Audio volume changes take effect on the next game launch.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Subtitles", isOn: Binding(
+                get: { showSubtitles },
+                set: { value in
+                    do {
+                        try MacLauncherCore.saveShowSubtitles(value, gameDir: gameDir)
+                        showSubtitles = value
+                    } catch {
+                        showToast("Could not save subtitles: \(error.localizedDescription)")
+                    }
+                }
+            ))
+        }
         Section("Camera") {
             Picker("Horizontal Camera (X)", selection: $controls.modern_cam_horiz) {
                 Text("Modern").tag(true)
@@ -2767,6 +2948,8 @@ struct ContentView: View {
                 Text("4x (512 / 256)").tag(4)
                 Text("8x (1024 / 512)").tag(8)
             }
+            Text("Recomp on macOS uses Default (1x) to avoid purple ground. Your selection is kept for other engines.")
+                .font(.caption)
             Toggle("Alpha-to-Coverage (Foliage Anti-Aliasing)", isOn: $enhancedGraphics.alpha_to_coverage)
             Toggle("Force Trilinear Texture Filtering", isOn: $enhancedGraphics.trilinear_filtering)
             Toggle("Disable Bloom / Glare", isOn: $enhancedGraphics.disable_bloom)
@@ -2907,7 +3090,7 @@ struct ContentView: View {
             percentPicker("Enemy Speed", "How fast enemies move and attack.", "enemy_speed", $gameplay.enemy_speed)
             toggle("One-Hit KO", "Any hit knocks Raz out.", isOn: $gameplay.one_hit_ko)
             toggle("Original Meat Circus",
-                   "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, and knives and fire knock Raz back.",
+                   "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, water rises higher, and the camera stays with Raz.",
                    isOn: $gameplay.original_meat_circus)
         }
 
@@ -2962,6 +3145,8 @@ struct ContentView: View {
                 toggle("Butcher's Leftover Flames",
                        "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
                        isOn: $fixes.fix_cleaver_fire)
+                toggle("Start Menu Camera", "Return the camera to the brain after the opening walk.",
+                       isOn: $fixes.fix_start_camera)
             }
         } header: {
             Text("Original Game Bugs")
@@ -3215,6 +3400,8 @@ struct ContentView: View {
         enhancedGraphics = loaded.enhancedGraphics
         gameplay = loaded.gameplay
         gameDir = loaded.gameDir
+        showSubtitles = MacLauncherCore.loadShowSubtitles(gameDir: gameDir)
+        audioVolumes = MacLauncherCore.loadAudioVolumes(gameDir: gameDir)
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         multiplayer = loaded.multiplayer
@@ -3312,7 +3499,8 @@ struct ContentView: View {
             fix_raz_lines: false,
             fix_boyd_items: false,
             fix_fred_props: false,
-            fix_cleaver_fire: false
+            fix_cleaver_fire: false,
+            fix_start_camera: false
         )
         enhancedGraphics = EnhancedGraphicsData()
         gameplay = GameplayData()
@@ -3715,7 +3903,7 @@ struct ContentView: View {
     }
 
     /// Multiplayer applies the settings the launcher saved, so save them before starting it
-    private func playMultiplayer(host: Bool = false) -> Bool {
+    private func playMultiplayer(host: Bool = false, join: Bool = false) -> Bool {
         saveImmediate()
         guard let app = Multiplayer.findApp() else {
             showToast("The multiplayer files are missing. Install Brain Tumbler again to put them back.")
@@ -3730,7 +3918,7 @@ struct ContentView: View {
             }
         }
         Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir), recompDir: recompMultiplayerDir,
-                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password, shared: host ? nil : "shared_brain," + gameplay.tweakList(fixes: fixes)) { error in
+                           hostFile: host ? Hosting.fileURL : nil, password: hosting.password, shared: host ? nil : "shared_brain," + (join ? "start_join," : "") + gameplay.tweakList(fixes: fixes)) { error in
             if let error {
                 gameWatchTimer?.invalidate()
                 gameState = nil

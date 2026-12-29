@@ -39,6 +39,7 @@ namespace BrainTumbler
         public bool FixBoydItems = true;
         public bool FixFredProps = true;
         public bool FixCleaverFire = true;
+        public bool FixStartCamera = true;
     }
 
     // Single-player options. The defaults are the original game.
@@ -98,6 +99,7 @@ namespace BrainTumbler
             if (fixes.FixBoydItems) on.Add("fix_boyd_items");
             if (fixes.FixFredProps) on.Add("fix_fred_props");
             if (fixes.FixCleaverFire) on.Add("fix_cleaver_fire");
+            if (fixes.FixStartCamera) on.Add("fix_start_camera");
             return string.Join(",", on);
         }
 
@@ -458,6 +460,122 @@ namespace BrainTumbler
             if (IsValidGameDir(gameDir))
                 return Path.Combine(gameDir, "DisplaySettings.ini");
             return Path.Combine(AppDataPsychonautsDir, "DisplaySettings.ini");
+        }
+
+        static string AudioSettingsPath(string gameDir)
+        {
+            return Path.Combine(Path.GetDirectoryName(DisplaySettingsPath(gameDir)), "AudioSettings.ini");
+        }
+
+        static readonly Regex AudioSection = new Regex(@"^[ \t\uFEFF]*\[AudioSettings\][ \t]*(?:\r?\n|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        static readonly Regex NextSection = new Regex(@"^[ \t]*\[", RegexOptions.Multiline);
+        public static readonly string[] AudioVolumeKeys = { "MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume" };
+
+        static Regex AudioKey(string key)
+        {
+            return new Regex(@"^[ \t]*" + Regex.Escape(key) + @"[ \t]*=[^\r\n]*", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        }
+
+        static Match AudioSettingsSection(string text)
+        {
+            return AudioSection.Match(text);
+        }
+
+        public static bool LoadShowSubtitles(string gameDir)
+        {
+            try
+            {
+                var path = AudioSettingsPath(gameDir);
+                if (!File.Exists(path)) return false;
+                var text = File.ReadAllText(path);
+                var section = AudioSettingsSection(text);
+                if (!section.Success) return false;
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var body = text.Substring(start, (next.Success ? next.Index : text.Length) - start);
+                var key = AudioKey("ShowSubtitles").Match(body);
+                if (!key.Success) return false;
+                return key.Value.Substring(key.Value.IndexOf('=') + 1).Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        public static double[] LoadAudioVolumes(string gameDir)
+        {
+            var values = new[] { 1.0, 1.0, 1.0, 1.0 };
+            try
+            {
+                var path = AudioSettingsPath(gameDir);
+                if (!File.Exists(path)) return values;
+                var text = File.ReadAllText(path);
+                var section = AudioSettingsSection(text);
+                if (!section.Success) return values;
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var body = text.Substring(start, (next.Success ? next.Index : text.Length) - start);
+                for (int i = 0; i < values.Length; ++i)
+                {
+                    var key = AudioKey(AudioVolumeKeys[i]).Match(body);
+                    double value;
+                    if (key.Success && double.TryParse(key.Value.Substring(key.Value.IndexOf('=') + 1).Trim(),
+                        NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= 0 && value <= 1)
+                        values[i] = value;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return values;
+        }
+
+        public static void SaveAudioVolumes(string gameDir, double[] values)
+        {
+            if (values == null || values.Length != AudioVolumeKeys.Length) throw new ArgumentException("Invalid volume values");
+            for (int i = 0; i < values.Length; ++i)
+            {
+                if (double.IsNaN(values[i]) || values[i] < 0 || values[i] > 1) throw new ArgumentOutOfRangeException("values");
+            }
+            for (int i = 0; i < values.Length; ++i)
+                SaveAudioSetting(gameDir, AudioVolumeKeys[i], values[i].ToString("0.000000", CultureInfo.InvariantCulture));
+        }
+
+        public static void SaveShowSubtitles(string gameDir, bool enabled)
+        {
+            SaveAudioSetting(gameDir, "ShowSubtitles", enabled ? "true" : "false");
+        }
+
+        static void SaveAudioSetting(string gameDir, string key, string value)
+        {
+            var path = AudioSettingsPath(gameDir);
+            var text = File.Exists(path) ? File.ReadAllText(path) : "";
+            var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+            var entry = key + "=" + value;
+            var settingKey = AudioKey(key);
+            var section = AudioSettingsSection(text);
+            if (!section.Success)
+            {
+                if (text.Length > 0 && !text.EndsWith("\n")) text += newline;
+                text += "[AudioSettings]" + newline + entry + newline;
+            }
+            else
+            {
+                var start = section.Index + section.Length;
+                var next = NextSection.Match(text, start);
+                var end = next.Success ? next.Index : text.Length;
+                var body = text.Substring(start, end - start);
+                if (settingKey.IsMatch(body))
+                    body = settingKey.Replace(body, entry);
+                else
+                {
+                    if (body.Length > 0 && !body.EndsWith("\n")) body += newline;
+                    body += entry + newline;
+                }
+                var prefix = text.Substring(0, start);
+                if (!prefix.EndsWith("\n")) prefix += newline;
+                text = prefix + body + text.Substring(end);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            WriteReplacing(path, text);
         }
 
         static int ClampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -1259,9 +1377,10 @@ namespace BrainTumbler
                             fixes.FixBoydItems = MiniJson.Bool(f, "fix_boyd_items", fixes.FixBoydItems);
                             fixes.FixFredProps = MiniJson.Bool(f, "fix_fred_props", fixes.FixFredProps);
                             fixes.FixCleaverFire = MiniJson.Bool(f, "fix_cleaver_fire", fixes.FixCleaverFire);
+                            fixes.FixStartCamera = MiniJson.Bool(f, "fix_start_camera", fixes.FixStartCamera);
                         }
 
-                        if (oldDefaults) fixes.FixRazLines = fixes.FixBoydItems = fixes.FixFredProps = fixes.FixCleaverFire = true;
+                        if (oldDefaults) fixes.FixRazLines = fixes.FixBoydItems = fixes.FixFredProps = fixes.FixCleaverFire = fixes.FixStartCamera = true;
 
                         var g = MiniJson.Dict(root, "gameplay");
                         if (g != null)
@@ -1432,6 +1551,7 @@ namespace BrainTumbler
                         { "fix_boyd_items", fixes.FixBoydItems },
                         { "fix_fred_props", fixes.FixFredProps },
                         { "fix_cleaver_fire", fixes.FixCleaverFire },
+                        { "fix_start_camera", fixes.FixStartCamera },
                     }
                 },
                 { "gameplay", new Dictionary<string, object>

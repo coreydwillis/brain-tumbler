@@ -499,9 +499,25 @@ void test_lava_sheet() {
         function SetPosition(e, x, y, z) e.x, e.y, e.z = x, y, z end
         function SetEntityColor(e, r, g, b) e.r, e.g = r, g end
         function SetEntityAlpha(e, a) e.a = a end
+        function __psycoop_countdown(t) return t - 1 end
         function near(a, b) return a - b < 0.6 and b - a < 0.6 end
         function ticks(n) for i = 1, n do __psycoop_tick_lava() end end
     )" + std::string(kSharedLuaHelperChunkLava) + R"(
+        __psycoop_tick_br_zone() assert(spawned == 0)
+        __psycoop_set_br_zone(10, 20, 30, 2800)
+        __psycoop_tick_br_zone()
+        local orb = __psycoop_br_zone_ent
+        assert(orb and orb.x == 10 and orb.y == 20 and orb.z == 30)
+        assert(near(orb.sx * 50, 2800) and near(orb.sy * 40, 2800) and orb.a == 0.08)
+        __psycoop_set_br_zone(10, 20, 30, 260)
+        __psycoop_tick_br_zone()
+        assert(__psycoop_br_zone_ent == orb and near(orb.sx * 50, 260))
+        __psycoop_set_br_zone(0, 0, 0, 0)
+        assert(not __psycoop_br_zone_ent and killed == 1)
+        __psycoop_set_br_zone(1, 2, 3, 10)
+        for i = 1, 241 do __psycoop_tick_br_zone() end
+        assert(not __psycoop_br_zone and killed == 2)
+        spawned, killed = 0, 0
         function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
         __psycoop_set_lava(200, 0) ticks(1)
@@ -1118,7 +1134,7 @@ void test_frame_poll_and_puppet_cache() {
         DrawText = function(x, y, z, s) __draw_calls[#__draw_calls + 1] = s end
     )lua";
     PSY_CHECK(luaL_dostring(L, compat) == 0);
-    for (const char* chunk : {kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {
+    for (const char* chunk : {kSharedLuaHelperChunk1, kSharedLuaHelperChunk1a, kSharedLuaHelperChunk3}) {
         const bool ok = luaL_dostring(L, chunk) == LUA_OK;
         if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
         PSY_CHECK(ok);
@@ -1144,6 +1160,11 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_puppet_last_x = {}
         __psycoop_puppet_last_y = {}
         __psycoop_puppet_last_z = {}
+        __psycoop_role_prefix = function(role)
+            if role == 2 then return "[BOMB] " end
+            if role == 1 then return "[!] " end
+            return ""
+        end
         __psycoop_sync_actor_fx = function() end
         __psycoop_load_raz_anim_smart = function() end
         __psycoop_anim_seq_tag = function() return "" end
@@ -1173,6 +1194,32 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __checks_after_change = __jump_checks
         __label_changed = __draw_calls[#__draw_calls]
+        __aura_calls = {}
+        SetEntityAuraColor = function(p, r, g, b, a) __aura_calls[#__aura_calls + 1] = {r, g, b, a} end
+        __psycoop_puppet_seeker[1] = 0
+        __psycoop_set_frozen({[1] = 1})
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        __label_frozen = __draw_calls[#__draw_calls]
+        __psycoop_remote_emote_fx(1, "", 10)
+        assert(#__aura_calls == 1) -- emotes must preserve the frozen aura
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        assert(#__aura_calls == 1 and __aura_calls[1][2] == 0.75 and __aura_calls[1][4] == 1)
+        __psycoop_set_frozen({}) -- thaw or round end
+        assert(#__aura_calls == 2 and __aura_calls[2][4] == 0)
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        __label_thawed = __draw_calls[#__draw_calls]
+        __psycoop_set_frozen({[1] = 1})
+        __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        local before_replace = #__aura_calls
+        __psycoop_puppets[1] = {}
+        __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        assert(#__aura_calls == before_replace + 1)
+        IsDead = function() return 1 end
+        local n = #__aura_calls
+        __psycoop_set_frozen({}) -- disconnect after the puppet was destroyed
+        __psycoop_apply_frozen_aura(1, __psycoop_puppets[1])
+        assert(#__aura_calls == n)
+        IsDead = nil
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
@@ -1185,6 +1232,10 @@ void test_frame_poll_and_puppet_cache() {
     PSY_CHECK(std::string(lua_tostring(L, -1)) == "Raz (10m)");
     lua_getglobal(L, "__label_changed");
     PSY_CHECK(std::string(lua_tostring(L, -1)) == "[!] Raz (20m)");
+    lua_getglobal(L, "__label_frozen");
+    PSY_CHECK(std::string(lua_tostring(L, -1)).find("[FROZEN]") != std::string::npos);
+    lua_getglobal(L, "__label_thawed");
+    PSY_CHECK(std::string(lua_tostring(L, -1)).find("[FROZEN]") == std::string::npos);
     lua_close(L);
 }
 
@@ -1244,7 +1295,87 @@ void test_loadout_restoration() {
     lua_close(L);
 }
 
+// Exercise the generated multiplayer copy of the shared Meat Circus tweaks.
+// Lua 4's captured-local and table-iteration syntax is adapted for the Lua 5 test VM.
+void test_meat_circus_tweaks() {
+    const std::string source = kSharedTweaksLua;
+    const auto first = source.find("function PsyCoopTweakOn(");
+    const auto first_end = source.find("PsyCoopTweakAnimals =");
+    const auto second = source.find("function PsyCoopTweakOlyHealth(");
+    const auto second_end = source.find("function PsyCoopTweakMeatCircusLevel(");
+    PSY_CHECK(first < first_end && second < second_end);
+    std::string script = source.substr(first, first_end - first) + source.substr(second, second_end - second);
+    const auto replace = [&](const std::string& from, const std::string& to) {
+        std::size_t pos = 0;
+        while ((pos = script.find(from, pos)) != std::string::npos) {
+            script.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    };
+    replace("for key, old in e.PsyCoopTweakOld do", "for key, old in next, e.PsyCoopTweakOld do");
+    for (const char* name : {"original", "moving", "drop"}) replace(std::string("%") + name, name);
+    lua_State* L = luaL_newstate();
+    PSY_CHECK(L != nullptr);
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+    lua_pop(L, 3);
+    const auto run = [&](const char* code) {
+        const bool ok = luaL_dostring(L, code) == LUA_OK;
+        if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+        PSY_CHECK(ok);
+    };
+    run("strfind, strupper, floor, max = string.find, string.upper, math.floor, math.max");
+    run(script.c_str());
+    run(R"lua(
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        local moving = function(self) self.moves = (self.moves or 0) + 1 end
+        local drop = function(self) self.dropped_at = self.iGrabbedY end
+        local water = {stateMoving = moving, listenerWaterCurseDropAtBeach = drop,
+                       increment = 20, y = 35048, iGrabbedY = 5}
+        function water:getPosition() return 1, self.y, 2 end
+        function water:setPosition(x, y, z) self.x, self.y, self.z = x, y, z end
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        local hooked = water.stateMoving
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving == hooked)
+        water:stateMoving()
+        assert(water.moves == 1 and water.y == 35068 and water.x == 1 and water.z == 2)
+        water:listenerWaterCurseDropAtBeach()
+        assert(water.dropped_at == 1000000000 and water.iGrabbedY == 5)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving == moving and water.listenerWaterCurseDropAtBeach == drop and not water.PsyCoopTweakWaterHooked)
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        assert(water.stateMoving ~= moving and water.PsyCoopTweakWaterHooked)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(water, "mc.props.risingwater")
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        local oly = {DEFAULT_MAX_HP = 60, MAX_HP = 60, hp = 30}
+        PsyCoopTweakMeatCircus(oly, "mc.characters.kidcoach")
+        assert(oly.DEFAULT_MAX_HP == 20 and oly.MAX_HP == 20 and oly.hp == 10)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCircus(oly, "mc.characters.kidcoach")
+        assert(oly.DEFAULT_MAX_HP == 60 and oly.MAX_HP == 60 and oly.hp == 30)
+        PsyCoopTweakTweaks = ",original_meat_circus,"
+        local camera = function(self, on) self.on = on end
+        Global = {levelScript = {setUDRLCam = camera}}
+        function GetCurrentLevelName() return "MCBB" end
+        PsyCoopTweakMeatCamera()
+        Global.levelScript:setUDRLCam(1)
+        assert(Global.levelScript.on == 0)
+        PsyCoopTweakTweaks = ""
+        PsyCoopTweakMeatCamera()
+        assert(Global.levelScript.setUDRLCam == camera)
+        Global.levelScript:setUDRLCam(1)
+        assert(Global.levelScript.on == 1)
+    )lua");
+    lua_close(L);
+}
+
 int main() {
+    test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
     test_lava_sheet();

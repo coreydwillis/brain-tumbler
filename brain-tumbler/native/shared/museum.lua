@@ -700,6 +700,12 @@ end
 function PsyBrainTick(menu)
   PsyBrainStep(menu)
   if menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or not Global.player then return end
+  if PsyStartJoin then
+    PsyStartJoin = nil
+    PsyStartJoinUsed = 1
+    Global.player:setPosition(-456, 125, 27)
+    BrainTumblerMultiplayer = "join"
+  end
   if menu.PsyClosingJoin and not menu.PsyNear then
     menu.PsyClosingJoin = nil
     if menu.currentDoor == 6 and menu.PsyPrevious and menu.PsyPrevious ~= 6 then

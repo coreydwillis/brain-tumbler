@@ -72,7 +72,7 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 - The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
 - The game's code can't be patched, because it's compiled. Where the other files do that, Recomp asks: `choose` keeps the world running behind the pause menu, and `can_save` and `keeps_file` protect the player's saves.
 - `src/adapter/recomp_options.cpp` has single player's graphics options, gameplay options and fixes, and the leftover levels. It uses `psytweaks.h`, `psyscene.h` and `psyhud.h`, which the graphics enhancer uses too. In multiplayer only the graphics options run, and the host's rules decide the rest.
-- Recomp's own drawing reads the anti-aliasing, filtering, shadow and blur options. `scripts/check_recomp_options.py` fails when a launcher sends an option that neither uses.
+- Recomp's own drawing reads the anti-aliasing, filtering, shadow and blur options. On macOS, Recomp forces shadow resolution to 1x to avoid purple ground from enlarging unrelated render targets. `scripts/check_recomp_options.py` fails when a launcher sends an option that neither uses.
 - Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
 - The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 
@@ -162,7 +162,7 @@ Use the class the game uses for the same move, and play it as often as the game 
 | Knocked out, back again | `RazPreDeathFX`, `RazRespawnFX` | When `death` or `respawn` starts, and when a player who was out returns |
 | Up a ledge | The level's own dirt | When `climbledge` starts |
 
-Not shown on other players: the rings and trail of a rolling ball, the sparks where a chop hits, sparks on rails, water splashes, the ring inside the shield, and the eyes of an invisible player.
+Rolling-ball and shield rings follow the remote player while those moves are active. Still missing are the rolling trail, chop and rail sparks, water splashes, and the eyes of an invisible player.
 
 - **Some effects never end by themselves**, and one that nobody stops stays under the player. `PsiBallRingsFX` is one. A class with a part that has no `"end"` in its script needs a time in `__psycoop_fx_endless`.
 - **Measure time with `__psycoop_fx_now()`.** Bridge code runs several times a frame, so a count of runs is shorter than it looks, and shorter still on a fast computer.
@@ -396,3 +396,13 @@ To keep builds fast:
 
 - The [Caches workflow](../.github/workflows/caches.yml) compiles main's C++ code with ccache, and pull request builds reuse it, including Windows and the Flatpak manifest. It keeps the two newest copies of each. ccache compares the contents of a file, everything it includes, the options and the compiler, so it can't return an old result. Pull requests can't save to it, and releases don't use it.
 - CI Build skips a merge to main when its files are identical to a pull request that passed with its builds (`scripts/already_tested.sh`). Direct pushes get the full build. A merged change's downloadable builds are on its pull request's run.
+
+## Host soundtrack radio
+
+The host can use the quick menu to advance or stop the radio. In chat, use `/radio list`, `/radio play <number>`, `/radio next`, `/radio stop`, or `/radio status`. Guests can inspect the list and status. The host broadcasts the selected track and a restart revision. Each client plays the cue from its installed game when it receives the change. Late joiners and level transitions start the track from the beginning.
+
+The host can enable sequential advancement with /radio auto on or the quick menu, and disable it with /radio auto off. The host advances only after observing the sound play and then stop. The game reports sound-level playback, so another instance of the same sound can delay advancement. Unavailable tracks do not advance automatically. /radio shuffle on chooses a different random track for Next and automatic advancement. /radio repeat on replays the current track on automatic advancement; manual Next still skips it. Both settings can be turned off and are synchronized by the host.
+
+The quick menu also opens a track browser. Use Enter to play the selected track or Right to queue it. The host can add tracks with /radio queue <number>, inspect them with /radio queue list, or clear them with /radio queue clear. The quick menu can queue the next numbered track or clear the queue. Next and automatic advancement consume queued tracks before repeat or shuffle. Stop clears the queue. The queue holds up to 12 tracks.
+
+The game exposes no verified seek or per-instance pause API. Playback is therefore approximate across clients and pause and resume are not implemented. Cues are available only when their game audio bank is loaded; the radio never loads or purges banks and does not stop the game's own music. Some tracks may be unavailable or overlap normal music. Live listening and transition checks remain necessary.

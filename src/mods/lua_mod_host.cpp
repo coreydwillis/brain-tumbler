@@ -1171,6 +1171,8 @@ void LuaModHost::parse_mod_metadata(const std::string& source, LuaModInfo& info)
         if (key == "name") info.name = val;
         else if (key == "description") info.description = val;
         else if (key == "incompatible") info.incompatible = val;
+        else if (key == "version") info.version = val;
+        else if (key == "requires") info.requirements = val;
     }
 }
 

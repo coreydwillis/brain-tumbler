@@ -50,7 +50,10 @@ inline std::vector<MenuRule> mode_setting_rules() {
         for (int n = 0; n <= steps; ++n) {
             const std::string value = mode_setting_text(def.min + def.step * static_cast<float>(n));
             const bool on_off = def.min == 0.0f && def.max == 1.0f;
-            rule.choices.emplace_back(value, on_off ? (n ? "ON" : "OFF") : value + def.unit);
+            const char* marker_labels[] = {"ALWAYS", "AFTER A MINUTE", "NEVER"};
+            const std::string label = std::string(def.key) == "scav_markers" ? marker_labels[n] :
+                                      on_off ? (n ? "ON" : "OFF") : value + def.unit;
+            rule.choices.emplace_back(value, label);
         }
         rule.modes = {GameModeManager::builtin_modes()[static_cast<std::size_t>(def.mode)].id};
         rule.setting = def.key;

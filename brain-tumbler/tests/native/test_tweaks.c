@@ -219,6 +219,27 @@ static const char MEAT[] =
     "expect(held.velocity == 2500 and held.damageModifiers == 'soft' and throw().velocity == 2500 and fast.velocity == 8000, 'knives are put back')\n"
     "expect(flames:damage(raz) == 'soft' and getn(dad.tPhase2Attacks[2]) == 0, 'fire and attacks are put back')\n";
 
+static const char WATER_BEFORE[] =
+    "function GetCurrentLevelName() return 'MCBB' end\n"
+    "water = add('mc.props.RisingWater', {y = 100, increment = 5, iGrabbedY = 100})\n"
+    "water.getPosition = function(self) return 1, self.y, 2 end\n"
+    "water.setPosition = function(self, x, y, z) self.y = y end\n"
+    "water.stateMoving = function(self) if self.y + self.increment < 35048.605 then self.y = self.y + self.increment end end\n"
+    "water.listenerWaterCurseDropAtBeach = function(self) self.y = min(500, self.iGrabbedY) end\n"
+    "Global.levelScript.setUDRLCam = function(self, on) cameraMode = on end\n";
+
+static const char WATER_CHECK[] =
+    "water:stateMoving() expect(water.y == 105, 'water rises below the new cap')\n"
+    "water.y = 35050 water:stateMoving() expect(water.y == 35055, 'water continues above the new cap')\n"
+    "water.y = 35045 water:stateMoving() expect(water.y == 35050, 'water crosses the new cap once')\n"
+    "water:listenerWaterCurseDropAtBeach() expect(water.y == 500 and water.iGrabbedY == 100, 'beach drop does not cap water')\n"
+    "Global.levelScript:setUDRLCam(1) expect(cameraMode == 0, 'burning climb stays on the player')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun()\n"
+    "water.y = 100 water:stateMoving() expect(water.y == 105, 'normal water is restored')\n"
+    "water.y = 35050 water:stateMoving() expect(water.y == 35050, 'normal cap is restored')\n"
+    "water:listenerWaterCurseDropAtBeach() expect(water.y == 100, 'normal beach cap is restored')\n"
+    "Global.levelScript:setUDRLCam(1) expect(cameraMode == 1, 'normal camera is restored')\n";
+
 static const char MULTIPLAYER_CHECK[] =
     "expect(raz.stats.dartLives == 2 and getn(log) == 0 and not scans, 'multiplayer is left alone')\n";
 
@@ -232,6 +253,20 @@ static const char SHAKE_CHECK[] =
     "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 1, 'original setting restored')\n"
     "shake = 0 PsyLauncherTweaks = ',disable_camera_shake,' PsyLauncherRun()\n"
     "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 0, 'originally disabled stays disabled')\n";
+
+static const char START_CAMERA_API[] =
+    "kCAMERA_CHASE = 7 cameraCalls = 0 function SetCamera(mode) "
+    "expect(mode == kCAMERA_CHASE, 'chase camera') cameraCalls = cameraCalls + 1 end\n"
+    "Global.levelScript = {DoorClosedIdleAnim = {}, bStartPressed = 0, bDiableTriggers = 1}\n";
+
+static const char START_CAMERA_CHECK[] =
+    "expect(cameraCalls == 0, 'opening walk is not interrupted')\n"
+    "Global.levelScript.bStartPressed = 1 PsyLauncherRun() expect(cameraCalls == 0, 'triggers still disabled')\n"
+    "Global.levelScript.bDiableTriggers = 0 PsyLauncherRun() expect(cameraCalls == 1, 'camera reset after walk')\n"
+    "PsyLauncherRun() expect(cameraCalls == 1, 'camera reset only once')\n"
+    "Global.levelScript = {} PsyLauncherRun() expect(cameraCalls == 1, 'other levels untouched')\n"
+    "Global.levelScript = {DoorClosedIdleAnim = {}, bStartPressed = 1} PsyLauncherRun() "
+    "expect(cameraCalls == 2, 'new menu reset')\n";
 
 static int g_failures = 0;
 
@@ -523,6 +558,11 @@ int main(void) {
 
     scenario("all options", all, NULL, ALL_ON);
     scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
+    scenario("start menu camera", "fix_start_camera", START_CAMERA_API, START_CAMERA_CHECK);
+    scenario("start menu camera disabled", "", START_CAMERA_API,
+             "Global.levelScript.bStartPressed = 1 Global.levelScript.bDiableTriggers = 0 PsyLauncherRun() "
+             "expect(cameraCalls == 0, 'disabled fix leaves camera alone')\n");
+    scenario("start menu camera with all fixes", "fix_all", START_CAMERA_API, START_CAMERA_CHECK);
     /* The engine keeps shake off while a new level replaces the Lua globals. */
     scenario("camera shake before level load", "disable_camera_shake", SHAKE_API,
              "expect(shake == 0, 'shake is suppressed before loading')\n");
@@ -540,6 +580,7 @@ int main(void) {
     scenario("changes during a level", "peaceful_predators,protect_animals", NULL, CHANGE);
     scenario("body and enemies put back", "enemy_speed_150,gravity_50,player_speed_200,player_size_55", ENEMIES_BEFORE, PUT_BACK);
     scenario("original Meat Circus", "original_meat_circus", MEAT_BEFORE, MEAT);
+    scenario("original Meat Circus water and camera", "original_meat_circus", WATER_BEFORE, WATER_CHECK);
     scenario("original Meat Circus elsewhere", "original_meat_circus", "function GetCurrentLevelName() return 'CAMA' end",
              "expect(not scans, 'other levels are not looked at')\n");
     scenario("unlocks", "unlock_powers,unlock_items", UNLOCK_BEFORE, UNLOCK);
@@ -723,6 +764,16 @@ int main(void) {
              "px=0 PsyBrainTick(m) expect(m.currentDoor==2, 'join to profile restores real door')\n"
              "px,py,pz=m.PsyEntries[1].x,m.PsyEntries[1].y,m.PsyEntries[1].z PsyBrainTick(m)\n"
              "px=0 PsyBrainTick(m) PsyBrainTick(m) expect(m.currentDoor==2, 'leaving join restores real door')\n");
+    scenario("launcher opens Join once", "standard_brain,shared_brain,start_join", DOOR_BEFORE,
+             "local m=Global.levelScript expect(PsyStartJoin and not PsyStartJoinUsed, 'waits for the menu')\n"
+             "function PlaySound() end function DrawMainMenuText() end function HideMainMenuText() end\n"
+             "Global.player.setPosition=function(self,x,y,z) px,py,pz=x,y,z end\n"
+             "function GetDistance(x,y,z,a,b,c) if x==a and y==b and z==c then return 0 end return 999 end\n"
+             "m.bStartPressed=1 m.bDiableTriggers=0 PsyBrainTick(m)\n"
+             "expect(not PsyStartJoin and PsyStartJoinUsed and px==-456 and py==125 and pz==27, 'stands at Join')\n"
+             "expect(BrainTumblerMultiplayer=='join' and m.PsyNear.key=='join', 'opens the Join door')\n"
+             "BrainTumblerMultiplayer=nil PsyBrainTick(m) expect(not BrainTumblerMultiplayer, 'does not reopen')\n");
+    if (g_psy_start_join) { g_failures++; printf("FAILED: Join request was not consumed\n"); }
     unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
     g_psy_saves_blocked = 0;

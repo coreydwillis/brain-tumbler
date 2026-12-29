@@ -27,6 +27,8 @@ typedef struct PsyLua {
 
 /* ",name,name," or empty when every tweak is off. */
 static char g_psy_tweaks[512] = "";
+/* A launcher request is consumed once, even if the start menu is loaded again. */
+static int g_psy_start_join = 0;
 
 /* Set by a library once the game can't write saves. A leftover level doesn't start without it. */
 static int g_psy_saves_blocked = 0;
@@ -50,6 +52,7 @@ static void psytweaks_configure(const char *list) {
     size_t n = 0;
     g_psy_camera_shake_original = -1;
     g_psy_tweaks[0] = '\0';
+    g_psy_start_join = 0;
     if (!list || !*list) return;
     g_psy_tweaks[n++] = ',';
     for (; *list && n + 2 < sizeof(g_psy_tweaks); list++) {
@@ -64,6 +67,12 @@ static void psytweaks_configure(const char *list) {
     }
     g_psy_tweaks[n++] = ',';
     g_psy_tweaks[n] = '\0';
+    g_psy_start_join = strstr(g_psy_tweaks, ",start_join,") != NULL;
+    /* Join explicitly opens the shared brain for this launch, even if Standard Brain is saved. */
+    if (g_psy_start_join && strstr(g_psy_tweaks, ",shared_brain,")) {
+        char *standard = strstr(g_psy_tweaks, ",standard_brain,");
+        if (standard) memmove(standard, standard + strlen(",standard_brain"), strlen(standard + strlen(",standard_brain")) + 1);
+    }
 }
 
 /* True while multiplayer is on. It has its own copy of the script, with the host's rules. Multiplayer can start and stop
@@ -186,7 +195,9 @@ static int psytweaks_load_museum(const PsyLua *lua, void *L) {
         /* A new level clears Lua. Saving that's off stays off until the script knows where the player is. */
         rc = lua->dostring(L, g_psy_saves_blocked ? "PsyMuseumHasDoor = 1 PsyMuseumBlockSaves = 1" : "PsyMuseumHasDoor = 1");
     }
-    if (rc == 0 && psytweaks_multiplayer_asleep() && strstr(g_psy_tweaks, ",shared_brain,")) rc = lua->dostring(L, "PsySharedBrain = 1");
+    if (rc == 0 && psytweaks_multiplayer_asleep() && strstr(g_psy_tweaks, ",shared_brain,")) {
+        rc = lua->dostring(L, g_psy_start_join ? "PsySharedBrain = 1 PsyStartJoin = 1" : "PsySharedBrain = 1");
+    }
     return rc == 0 ? lua->dostring(L, PSY_MUSEUM_LUA) : rc;
 }
 
@@ -230,6 +241,7 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (rc == 0) {
         rc = lua->dostring(L, g_psy_leave ? "PsyLauncherKey = 1 PsyLauncherTick() PsyLauncherKey = nil" : "PsyLauncherTick()");
         g_psy_leave = 0;
+        if (g_psy_start_join && psytweaks_has(lua, L, "PsyStartJoinUsed")) g_psy_start_join = 0;
         lua->settop(L, top);
         if (rc == 0) {
             if (g_psy_camera_shake_original < 0 && psytweaks_has(lua, L, "PsyLauncherOldCameraShake")) {

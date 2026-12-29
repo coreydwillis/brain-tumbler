@@ -56,6 +56,9 @@ namespace BrainTumbler
         static readonly int[] FrameLimits = { 0, 60, 120, 144, 240 };
         Surface customResCard;
         TextField tbWidth, tbHeight;
+        ToggleSwitch tgSubtitles;
+        readonly FluentSlider[] audioSliders = new FluentSlider[4];
+        readonly InkLabel[] audioLabels = new InkLabel[4];
         ToggleSwitch tgFullscreen, tgVSync, tgFramerate, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
         InkLabel lblGamma;
@@ -83,7 +86,7 @@ namespace BrainTumbler
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
-        ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
+        ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire, tgStartCamera;
         InkLabel lblFixBugs;
         readonly List<Control> bugFixCards = new List<Control>();
         bool settingBugFixes;
@@ -131,6 +134,7 @@ namespace BrainTumbler
             homePanel.Dock = DockStyle.Fill;
             homePanel.MultiplayerClicked += () => LaunchFromHome(!tgStandardBrain.Checked);
             homePanel.SettingsClicked += () => SetHomeVisible(false);
+            homePanel.JoinClicked += () => LaunchFromHome(true, join: true);
             homePanel.HostClicked += () => { SetHomeVisible(false); ShowPage(HostingPageIndex); };
             homePanel.UpdateClicked += InstallUpdate;
             homePanel.WhatsNewClicked += OpenReleasePage;
@@ -485,6 +489,42 @@ namespace BrainTumbler
         {
             var page = NewPage();
             int y = AddHeading(page, "Accessibility", 4);
+            y = AddToggleRow(page, y, "Subtitles", "Show dialogue subtitles", out tgSubtitles);
+            tgSubtitles.CheckedChanged += (o, e) =>
+            {
+                if (loading || !AutomaticChecks) return;
+                try { LauncherCore.SaveShowSubtitles(tbGameDir.Text.Trim(), tgSubtitles.Checked); }
+                catch (Exception ex)
+                {
+                    loading = true;
+                    tgSubtitles.Checked = LauncherCore.LoadShowSubtitles(tbGameDir.Text.Trim());
+                    loading = false;
+                    statusLabel.Text = "Could not save subtitles: " + ex.Message;
+                }
+            };
+            for (int i = 0; i < audioSliders.Length; ++i)
+            {
+                var index = i;
+                FluentSlider slider;
+                InkLabel label;
+                y = AddSliderRow(page, y, new[] { "Master Volume", "Effects Volume", "Music Volume", "Voice Volume" }[i],
+                    "Apply audio volumes before starting the game", 0, 100, 100, out slider, out label);
+                audioSliders[i] = slider;
+                audioLabels[i] = label;
+                label.Text = "100%";
+                slider.ValueChanged += (o, e) => audioLabels[index].Text = audioSliders[index].Value + "%";
+            }
+            var applyAudio = Theme.Button("Apply", false).Fit(100);
+            applyAudio.Click += (o, e) =>
+            {
+                if (!AutomaticChecks) return;
+                var values = new double[audioSliders.Length];
+                for (int i = 0; i < values.Length; ++i) values[i] = audioSliders[i].Value / 100.0;
+                try { LauncherCore.SaveAudioVolumes(tbGameDir.Text.Trim(), values); statusLabel.Text = "Audio volumes saved."; }
+                catch (Exception ex) { statusLabel.Text = "Could not save audio volumes: " + ex.Message; }
+            };
+            AddRow(page, y, "Save Audio Volumes", "Changes take effect on the next game launch", applyAudio);
+            y += 64;
             FluentCombo horizontal, vertical, firstPerson;
             y = AddComboRow(page, y, "Horizontal Camera (X)", "Shared with Controls", new[] { "Modern", "Inverted" }, out horizontal);
             MirrorCombo(cbCamHoriz, horizontal);
@@ -842,7 +882,17 @@ namespace BrainTumbler
             btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 16, 16);
             btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             tbGameDir = new TextField { Bounds = new Rectangle(16, 16, btnBrowse.Left - 24, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
+            tbGameDir.Box.TextChanged += (o, e) =>
+            {
+                if (!loading && tgSubtitles != null && AutomaticChecks)
+                {
+                    loading = true;
+                    tgSubtitles.Checked = LauncherCore.LoadShowSubtitles(tbGameDir.Text.Trim());
+                    RefreshAudioVolumes(tbGameDir.Text.Trim());
+                    loading = false;
+                }
+                ScheduleSave();
+            };
             dirCard.Controls.Add(tbGameDir);
             btnBrowse.Click += (o, e) =>
             {
@@ -999,7 +1049,7 @@ namespace BrainTumbler
             y = AddComboRow(page, y, "Enemy Speed", "How fast enemies move and attack",
                 new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out cbEnemySpeed);
             y = AddToggleRow(page, y, "One-Hit KO", "Any hit knocks Raz out", out tgOneHitKo);
-            y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, more knockback", out tgMeatCircus);
+            y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, higher water and the original camera", out tgMeatCircus);
 
             y += 8;
             y = AddHeading(page, "Speed and Size", y);
@@ -1036,6 +1086,7 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Boyd's Missing Replies", "Boyd answers when Raz shows him the hedge trimmers or Lili's bracelet", out tgBoydItems);
             y = AddToggleRow(page, y, "Fred's Missing Comments", "Fred talks about his gnome, teddy bear, and gurney wheel", out tgFredProps);
             y = AddToggleRow(page, y, "Butcher's Leftover Flames", "The cleaver flames go out when the Butcher leaves", out tgCleaverFire);
+            y = AddToggleRow(page, y, "Start Menu Camera", "Return the camera to the brain after the opening walk", out tgStartCamera);
             bugFixCards.AddRange(page.Controls.Cast<Control>().Skip(firstFix));
             foreach (var fix in BugFixes) fix.CheckedChanged += (o, e) => RefreshBugFixes();
 
@@ -1050,7 +1101,7 @@ namespace BrainTumbler
 
         ToggleSwitch[] BugFixes
         {
-            get { return new[] { tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire }; }
+            get { return new[] { tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire, tgStartCamera }; }
         }
 
         // Matches the Fix Known Bugs switch to the fixes below it, and shows or hides those.
@@ -1146,6 +1197,17 @@ namespace BrainTumbler
             tbHeight.Text = size.Height.ToString();
         }
 
+        void RefreshAudioVolumes(string gameDir)
+        {
+            if (audioSliders[0] == null || !AutomaticChecks) return;
+            var values = LauncherCore.LoadAudioVolumes(gameDir);
+            for (int i = 0; i < values.Length; ++i)
+            {
+                audioSliders[i].Value = (int)Math.Round(values[i] * 100);
+                audioLabels[i].Text = audioSliders[i].Value + "%";
+            }
+        }
+
         void LoadState()
         {
             loading = true;
@@ -1211,11 +1273,14 @@ namespace BrainTumbler
             tgBoydItems.Checked = st.Fixes.FixBoydItems;
             tgFredProps.Checked = st.Fixes.FixFredProps;
             tgCleaverFire.Checked = st.Fixes.FixCleaverFire;
+            tgStartCamera.Checked = st.Fixes.FixStartCamera;
             RefreshBugFixes();
             tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
             tbGameDir.Text = st.GameDir;
+            tgSubtitles.Checked = AutomaticChecks && LauncherCore.LoadShowSubtitles(st.GameDir);
+            RefreshAudioVolumes(st.GameDir);
             tbExtraArgs.Text = st.ExtraArgs;
 
             loading = false;
@@ -1251,6 +1316,7 @@ namespace BrainTumbler
                 FixBoydItems = tgBoydItems.Checked,
                 FixFredProps = tgFredProps.Checked,
                 FixCleaverFire = tgCleaverFire.Checked,
+                FixStartCamera = tgStartCamera.Checked,
             };
             g = new GameplayData
             {
@@ -1539,6 +1605,7 @@ namespace BrainTumbler
             tgBoydItems.Checked = false;
             tgFredProps.Checked = false;
             tgCleaverFire.Checked = false;
+            tgStartCamera.Checked = false;
         }
 
         void ResetGraphics(EnhancedGraphicsData eg)
@@ -1615,7 +1682,7 @@ namespace BrainTumbler
             }
         }
 
-        void LaunchFromHome(bool multiplayerMode, bool host = false)
+        void LaunchFromHome(bool multiplayerMode, bool host = false, bool join = false)
         {
             if (!LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()))
             {
@@ -1623,7 +1690,7 @@ namespace BrainTumbler
                 ShowPage(5); // Launch, where the game folder is
                 return;
             }
-            StartGame(multiplayerMode, () => multiplayerMode ? PlayMultiplayer(host) : LaunchGame());
+            StartGame(multiplayerMode, () => multiplayerMode ? PlayMultiplayer(host, join) : LaunchGame());
         }
 
         // Shows on the front page that the game is starting. `start` returns false if it already said why it can't.
@@ -1718,7 +1785,7 @@ namespace BrainTumbler
         }
 
         // Multiplayer applies the settings the launcher saved, so save them before starting it
-        bool PlayMultiplayer(bool host = false)
+        bool PlayMultiplayer(bool host = false, bool join = false)
         {
             saveDebounce.Stop();
             SaveImmediate();
@@ -1729,7 +1796,7 @@ namespace BrainTumbler
                     throw new InvalidOperationException("The multiplayer files are missing. Install " + ProductInfo.Name + " again to put them back.");
                 DisplaySettingsData d; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
                 Collect(out d, out f, out c, out eg, out g);
-                string shared = host ? null : ("shared_brain," + g.TweakList(f)).TrimEnd(',');
+                string shared = host ? null : ("shared_brain," + (join ? "start_join," : "") + g.TweakList(f)).TrimEnd(',');
                 if ((!host || d.FrameLimit != 0) &&
                     !LauncherCore.SyncD3D9Proxy(tbGameDir.Text.Trim(), eg, !c.AutoLevelCameraPitch, shared ?? g.TweakList(f),
                         !host || d.FrameLimit != 0, d.FrameLimit))

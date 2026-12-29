@@ -22,6 +22,32 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dogen["Wave"], ("anims/dogen/psycoop_wave.jan", "CAAW003DO@cavoice"))
         self.assertEqual(dogen["Follow"], ("anims/dogen/psycoop_follow.jan", "CAAW008DO@cavoice"))
         self.assertEqual(dogen["Dance"][1], "GLGO003DO@commonvoice")
+        dalmatian = {emote: cue for name, emote, _, cue, _ in rows if name == "dalmatian"}
+        self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
+        self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
+
+    def test_character_greeting_and_dance_cues(self):
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("fred", "Wave"): "ASWV001FR@asvoice",
+            ("fredtshirt", "Wave"): "ASWV001FR@asvoice",
+            ("maloof", "Wave"): "CAFE001MF@cavoice",
+            ("vernon", "Wave"): "CACO001VE@cavoice",
+            ("chloe", "Dance"): "MIAB006CH@mivoice",
+        }.items():
+            self.assertEqual(cues[key], expected)
+
+    def test_follow_uses_sound_when_character_has_no_fitting_line(self):
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
+        self.assertEqual(cues["collie", "Follow"], "LungfishWhistle")
 
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:

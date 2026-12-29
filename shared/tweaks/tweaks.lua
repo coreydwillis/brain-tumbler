@@ -377,7 +377,7 @@ function PsyLauncherCleaverFire(self, on)
 end
 
 -- Meat Circus as it was in 2005, before the 2011 Steam update made it easier. The values are from the
--- PS2 disc and an Xbox build of February 2005. Rising water still stops at the newer height.
+-- PS2 disc and an Xbox build of February 2005. Restore the original water height and camera behavior too.
 function PsyLauncherOlyHealth(oly, from, to)
   if oly.DEFAULT_MAX_HP == from then
     oly.DEFAULT_MAX_HP = to
@@ -403,9 +403,59 @@ function PsyLauncherFireDamage(fire)
   end)
 end
 
+-- The newer level caps the water in stateMoving and again when dropping Raz
+-- at the beach. Keep the game's movement, sound and distortion handling.
+function PsyLauncherWater(water)
+  if not water.stateMoving or not water.listenerWaterCurseDropAtBeach then return end
+  if water.PsyLauncherWaterHooked then return end
+  local moving = water.stateMoving
+  local drop = water.listenerWaterCurseDropAtBeach
+  PsyLauncherSwap(water, "stateMoving", function(self)
+    local x, y, z = self:getPosition()
+    %moving(self)
+    local nextY = y + (self.increment or 0)
+    if nextY >= 35048.60546875 then self:setPosition(x, nextY, z) end
+  end)
+  PsyLauncherSwap(water, "listenerWaterCurseDropAtBeach", function(self)
+    local grabbedY = self.iGrabbedY
+    self.iGrabbedY = 1000000000
+    %drop(self)
+    self.iGrabbedY = grabbedY
+  end)
+  water.PsyLauncherWaterHooked = 1
+end
+
+function PsyLauncherMeatCamera()
+  local level = Global.levelScript
+  if not level then return end
+  if PsyLauncherOn("original_meat_circus") and GetCurrentLevelName and
+     strupper(GetCurrentLevelName() or "") == "MCBB" and
+     type(level.setUDRLCam) == "function" and not level.PsyLauncherOldUDRLCam then
+    local original = level.setUDRLCam
+    level.PsyLauncherOldUDRLCam = original
+    level.setUDRLCam = function(self, on)
+      -- The original version leaves the camera on the player.
+      if on == 1 and PsyLauncherOn("original_meat_circus") then
+        return %original(self, 0)
+      end
+      return %original(self, on)
+    end
+  elseif not PsyLauncherOn("original_meat_circus") and level.PsyLauncherOldUDRLCam then
+    level.setUDRLCam = level.PsyLauncherOldUDRLCam
+    level.PsyLauncherOldUDRLCam = nil
+  end
+end
+
 function PsyLauncherMeatCircus(e, kind)
   local on = PsyLauncherOn("original_meat_circus")
-  if kind == "mc.characters.kidcoach" then
+  if kind == "mc.props.risingwater" then
+    if on then
+      PsyLauncherWater(e)
+    elseif e.PsyLauncherWaterHooked then
+      PsyLauncherRestore(e)
+      e.PsyLauncherWaterHooked = nil
+    end
+  elseif kind == "mc.characters.kidcoach" then
     if on then
       PsyLauncherOlyHealth(e, 60, 20)
     else
@@ -789,12 +839,26 @@ function PsyLauncherCameraShake()
   end
 end
 
+-- The title can retain its camera after the opening walk. Reset it once when
+-- the brain's door controls become available, including after returning from a level.
+function PsyLauncherStartCamera()
+  local menu = Global and Global.levelScript
+  if not PsyLauncherFix("fix_start_camera") or not menu or not menu.DoorClosedIdleAnim or
+     menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or menu.PsyLauncherCameraReady or
+     not SetCamera or not kCAMERA_CHASE then
+    return
+  end
+  SetCamera(kCAMERA_CHASE)
+  menu.PsyLauncherCameraReady = 1
+end
+
 function PsyLauncherRun()
   if not Global or not Global.player or not Global.levelScript then
     return
   end
   PsyLauncherReadOptions()
   PsyLauncherCameraShake()
+  PsyLauncherStartCamera()
   PsyLauncherPlayer(Global.player)
   PsyLauncherBody(Global.player, Global.levelScript)
   if PsyLauncherOn("unlock_powers") then
@@ -804,6 +868,7 @@ function PsyLauncherRun()
     PsyLauncherUnlockItems(Global.levelScript)
   end
   PsyLauncherMeatCircusLevel()
+  PsyLauncherMeatCamera()
   if PsyLauncherScan == 1 and foreach_entity then
     foreach_entity(PsyLauncherEntity, 1)
   end

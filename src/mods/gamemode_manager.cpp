@@ -1,4 +1,5 @@
 #include "mods/gamemode_manager.h"
+#include "mods/host_radio.h"
 #include "mods/gamemode_helpers.h"
 #include "ui/first_person_view.h"
 #include "mods/character_registry.h"
@@ -148,6 +149,8 @@ const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::
         {"race_air", GameMode::MentalRace, "Checkpoints Float This High", " units", 0, 600, 50, 0},
         {"web_count", GameMode::WebBusters, "Webs Out at Once", " webs", 2, 20, 1, 10},
         {"web_maps", GameMode::WebBusters, "New Map Each Round", "", 0, 1, 1, 1},
+        {"scav_markers", GameMode::ScavengerHunt, "Show Where Items Are (0 Always, 1 Later, 2 Never)", "", 0, 2, 1, 0},
+        {"scav_same", GameMode::ScavengerHunt, "Same Places as Last Time", "", 0, 1, 1, 0},
     }};
     return kSettings;
 }
@@ -722,6 +725,8 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
 }
 
 void GameModeManager::reset_session() {
+    local_history_.reset_observation();
+    local_history_sample_sec_ = 0;
     mode_ = GameMode::Coop;
     settings_ = default_settings();
     rules_.match_wins = 0;
@@ -1936,6 +1941,28 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     std::string cmd;
     iss >> cmd;
     for (char& c : cmd) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    if (cmd == "/profile") {
+        std::string action, confirm;
+        iss >> action >> confirm;
+        std::string message;
+        if (action == "on" || action == "off") {
+            message = local_history_.set_enabled(action == "on")
+                ? (action == "on" ? "Local play history enabled." : "Local play history paused.")
+                : "Local play history could not be saved.";
+        } else if (action == "clear") {
+            message = confirm != "confirm" ? "Use /profile clear confirm to erase local history."
+                : (local_history_.clear() ? "Local play history erased." : "Local play history could not be erased.");
+        } else {
+            const auto t = local_history_.totals(action);
+            message = (action.empty() ? "My local profile" : "My local profile " + action) +
+                ": " + std::to_string(t.seconds / 60) + " min, " + std::to_string(t.rounds) +
+                " rounds, " + std::to_string(t.wins) + " wins. ";
+            message += local_history_.enabled() ? "Tracking on." : "Tracking off. Use /profile on to enable.";
+        }
+        if (adapter) adapter->show_hud_message("[profile] " + message);
+        return true;
+    }
 
     auto resolve_optional_arena = [&](std::string& out_arena) -> bool {
         std::string raw_arg;
@@ -3336,6 +3363,92 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/radio") {
+        auto& table = net.session().global_sync_table();
+        const auto state = radio_state(table);
+        const int current = radio_track(state);
+        std::string action;
+        if (!(iss >> action) || action == "status") {
+            if (adapter) adapter->show_hud_message(current ? std::string("[radio] ") + kRadioTracks[current - 1].name : "[radio] Stopped. Use /radio list.");
+            return true;
+        }
+        if (action == "list") {
+            if (adapter) {
+                std::string list = "[radio] ";
+                for (std::size_t i = 0; i < kRadioTracks.size(); ++i) {
+                    if (i && i % 4 == 0) { adapter->show_hud_message(list); list = "[radio] "; }
+                    list += std::to_string(i + 1) + " " + kRadioTracks[i].name + " | ";
+                }
+                if (list != "[radio] ") adapter->show_hud_message(list);
+            }
+            return true;
+        }
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[radio] Only the host can change playback.");
+            return true;
+        }
+        if (action == "auto") {
+            std::string option, extra;
+            if (!(iss >> option) || (option != "on" && option != "off") || (iss >> extra)) {
+                if (adapter) adapter->show_hud_message("[radio] /radio auto <on|off>");
+            } else {
+                table.set("hostRadioAuto", option == "on");
+                if (adapter) adapter->show_hud_message(option == "on" ? "[radio] Auto advance on." : "[radio] Auto advance off.");
+            }
+            return true;
+        }
+        if (action == "shuffle" || action == "repeat") {
+            std::string option, extra;
+            if (!(iss >> option) || (option != "on" && option != "off") || (iss >> extra)) {
+                if (adapter) adapter->show_hud_message("[radio] /radio " + action + " <on|off>");
+            } else {
+                table.set(action == "shuffle" ? "hostRadioShuffle" : "hostRadioRepeat", option == "on");
+                if (adapter) adapter->show_hud_message("[radio] " + action + (option == "on" ? " on." : " off."));
+            }
+            return true;
+        }
+        if (action == "queue") {
+            std::string option, extra;
+            if (!(iss >> option) || (iss >> extra)) {
+                if (adapter) adapter->show_hud_message("[radio] /radio queue <number|list|clear>");
+            } else if (option == "list") {
+                const auto queue = radio_queue(table);
+                if (adapter) {
+                    if (queue.empty()) adapter->show_hud_message("[radio] Queue is empty.");
+                    else for (const int item : queue)
+                        adapter->show_hud_message(std::string("[radio queue] ") + kRadioTracks[item - 1].name);
+                }
+            } else if (option == "clear") {
+                set_radio_queue(table, {});
+                if (adapter) adapter->show_hud_message("[radio] Queue cleared.");
+            } else {
+                int item = -1;
+                if (option.size() <= 2 && option.find_first_not_of("0123456789") == std::string::npos)
+                    item = std::stoi(option);
+                const bool added = enqueue_radio_track(table, item);
+                if (adapter) adapter->show_hud_message(added ? "[radio] Track queued." : "[radio] Invalid track or queue full.");
+            }
+            return true;
+        }
+        int track = -1;
+        if (action == "stop") { track = 0; set_radio_queue(table, {}); }
+        else if (action == "next") track = take_next_radio_track(current, table, false);
+        else if (action == "play") {
+            std::string number, extra;
+            if (iss >> number && !(iss >> extra) && number.size() <= 2 &&
+                number.find_first_not_of("0123456789") == std::string::npos) {
+                track = std::stoi(number);
+                if (track == 0) track = -1;
+            }
+        }
+        if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off> | queue <number|list|clear>");
+            return true;
+        }
+        table.set("hostRadio", next_radio_state(state, track));
+        return true;
+    }
+
     if (cmd == "/mode") {
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[multiplayer] Only the Host can change the gamemode.");
@@ -3928,7 +4041,38 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
     return mode_;
 }
 
+void GameModeManager::track_local_history(const CoopNetworkManager& net, float dt, EngineAdapter* adapter) {
+    if (!local_history_.enabled()) return;
+    if (!net.is_connected() || (net.role() == NetworkRole::Host && net.server_is_dedicated())) {
+        local_history_.observe({}, -1, LocalPlayHistory::Phase::Other, false, nullptr, 0, 0, 0, 0);
+        local_history_sample_sec_ = 0;
+        return;
+    }
+    local_history_sample_sec_ += std::clamp(dt, 0.0f, 1.0f);
+    if (local_history_sample_sec_ < 1.0f) return;
+    local_history_sample_sec_ = 0;
+    const auto& globals = net.session().global_sync_table();
+    const auto mode = globals.get("gamemode"), round = globals.get("roundNumber");
+    if (!mode || !round || !std::holds_alternative<std::string>(*mode) ||
+        !std::holds_alternative<std::int64_t>(*round)) return;
+    const auto state = round_state(net);
+    const auto phase = (state == RoundState::Active || state == RoundState::Hiding) ? LocalPlayHistory::Phase::Active :
+        (state == RoundState::Ended ? LocalPlayHistory::Phase::Ended : LocalPlayHistory::Phase::Other);
+    const unsigned slot = net.local_global_index();
+    if (slot >= kMaxPlayers) return;
+    const auto winners = globals.get("winnerSlots");
+    const std::string* list = winners && std::holds_alternative<std::string>(*winners) &&
+        !std::get<std::string>(*winners).empty() ? &std::get<std::string>(*winners) : nullptr;
+    const auto& player = net.session().network_players()[slot];
+    PlayerState local{};
+    const bool in_world = adapter && player.connected && net.local_gameplay_ready() && !net.is_spectating();
+    if (in_world && phase == LocalPlayHistory::Phase::Active) local = adapter->read_local_player_state();
+    local_history_.observe(std::get<std::string>(*mode), std::get<std::int64_t>(*round), phase,
+        in_world && !local.in_cutscene, list, slot, local.position.x, local.position.y, local.position.z);
+}
+
 void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    track_local_history(net, dt_seconds, adapter);
     if (net.role() != NetworkRole::Host) return;
     if (takeovers_seen_ != net.takeovers()) {
         takeovers_seen_ = net.takeovers();
@@ -4508,8 +4652,11 @@ void GameModeManager::share_rules(CoopNetworkManager& net, float dt_seconds) {
         << rules_.initial_seekers << ' ' << rules_.seeker_start_map << ' '
         << rules_.score_goal << ' ' << rules_.match_wins << ' ' << base.gravity_pct << ' ' << base.speed_pct << ' '
         << base.scale_pct << ' ' << base.collision << ' ' << base.friendly_fire << ' ' << base.one_hit_ko;
-    for (const float value : settings_) out << ' ' << value;
+    // Keep the original wire order. New mode settings follow the existing
+    // round controls so older clients can still read their fields.
+    for (std::size_t i = 0; i < ScavMarkers; ++i) out << ' ' << settings_[i];
     out << ' ' << rules_.auto_start_players << ' ' << rules_.round_break_sec;
+    for (std::size_t i = ScavMarkers; i < settings_.size(); ++i) out << ' ' << settings_[i];
     net.session().global_sync_table().set("hostRules", out.str());
 }
 
@@ -4522,7 +4669,7 @@ bool GameModeManager::read_host_rules(const CoopNetworkManager& net, HostRules& 
           r.score_goal >> r.match_wins >> base.gravity_pct >> base.speed_pct >> base.scale_pct >>
           base.collision >> base.friendly_fire >> base.one_hit_ko)) return false;
     if (!WorldRegistry::resolve_level_code(r.seeker_start_map)) r.seeker_start_map = "CAMA";
-    for (std::size_t i = 0; i < out.settings.size(); ++i) {
+    for (std::size_t i = 0; i < ScavMarkers; ++i) {
         float value = 0.0f;
         if (!(in >> value)) break;
         out.settings[i] = std::clamp(value, mode_settings()[i].min, mode_settings()[i].max);
@@ -4531,6 +4678,12 @@ bool GameModeManager::read_host_rules(const CoopNetworkManager& net, HostRules& 
     if (in >> auto_start >> round_break) {
         r.auto_start_players = auto_start;
         r.round_break_sec = round_break;
+        // Older hosts end the string here. Leave new settings at their defaults.
+        for (std::size_t i = ScavMarkers; i < out.settings.size(); ++i) {
+            float value = 0.0f;
+            if (!(in >> value)) break;
+            out.settings[i] = std::clamp(value, mode_settings()[i].min, mode_settings()[i].max);
+        }
     }
     return true;
 }

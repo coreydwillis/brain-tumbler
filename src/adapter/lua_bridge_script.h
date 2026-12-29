@@ -11,6 +11,7 @@
 #include "core/version.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/host_radio.h"
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
@@ -309,6 +310,9 @@ inline std::vector<ModeObjective> mode_objectives(const CoopNetworkManager& net,
     const GameMode mode = gm.current_mode(net);
     if (mode == GameMode::ScavengerHunt) {
         const int map = GameModeManager::hunt_map_of(level);
+        if (map < 0) return out;
+        const std::int64_t markers = read_sync_int(gst, "huntMarkers");
+        if (markers == 2 || (markers == 1 && !read_sync_bool(gst, "huntShown" + std::to_string(map)))) return out;
         const auto spots = GameModeManager::hunt_spots(net, map);
         const std::int64_t mask = read_sync_int(net.session().player_sync_table(me), "huntMask");
         for (std::size_t i = 0; i < spots.size(); ++i) {
@@ -402,7 +406,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             panel.hotkey_strip = "[HOLD LMB / RIGHT TRIGGER] DUST  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::MentalRace || mode == GameMode::KingOfTheMind || mode == GameMode::FigmentHunt ||
                    mode == GameMode::CaptureBrain || mode == GameMode::ScavengerHunt) {
-            panel.hotkey_strip = "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  " + panel.hotkey_strip;
+            const bool hidden = mode == GameMode::ScavengerHunt && mode_objectives(net, gm).empty();
+            panel.hotkey_strip = (hidden ? "[RMB] LEVITATE/SHIELD  [E] BLAST  |  " : "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  ") + panel.hotkey_strip;
         }
     } else if (mode == GameMode::FreeRoam) {
         panel.hotkey_strip = "[RMB/E/Q] LEV/BLAST/TK  [B] EMOTE  /townportal  |  " + panel.hotkey_strip;
@@ -1501,6 +1506,12 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 }
             } else if (mode == GameMode::ScavengerHunt) {
                 const std::int64_t have = read_sync_int(mine, "score");
+                const int hunt_map = GameModeManager::hunt_map_of(players[me_idx].level_code);
+                const auto markers = read_sync_int(gst, "huntMarkers");
+                if (hunt_map >= 0 && (markers == 2 || (markers == 1 && !read_sync_bool(gst, "huntShown" + std::to_string(hunt_map))))) {
+                    const auto hint = read_sync_str(mine, "huntHint");
+                    if (!hint.empty()) panel.subtitle += "  |  " + hint;
+                }
                 panel.progress_fraction = goal > 0 ? std::clamp(static_cast<float>(have) / static_cast<float>(goal), 0.0f, 1.0f) : 0.0f;
                 panel.progress_label = "ITEMS " + std::to_string(have) + "/" + std::to_string(goal);
                 panel.subtitle += "  |  " + panel.progress_label;
@@ -2038,6 +2049,13 @@ struct GameModeFxState {
     bool controls_paused = false;
     bool censor_morph_active = false;
     bool objective_beacon_active = false;
+    bool br_zone_active = false;
+    std::int64_t last_radio_state = 0;
+    std::string last_radio_level;
+    std::uint32_t frozen_mask = 0;
+    bool radio_seen_playing = false;
+    std::chrono::steady_clock::time_point radio_next_poll{};
+    double br_zone_radius = -1.0;
     int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
     RoundState last_round_state = RoundState::Waiting;
@@ -2225,7 +2243,7 @@ inline void tick_round_ghosts(CoopNetworkManager& net, EngineAdapter& adapter, G
     }
 }
 
-// Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
+// Applies Hide & Seek seeker freeze (PausePlayerControls), role auras and bomb nameplates,
 // 3D Thought Bubble objective beacons for King of the Mind & Mental Race, Censor look,
 // and triggers native Psychonauts CommonFX.icb sound effects on BOTH Host and Clients.
 inline void tick_gamemode_effects(CoopNetworkManager& net,
@@ -2247,6 +2265,21 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.censor_morph_active) {
             fx.censor_morph_active = false;
             adapter.set_local_character(net.local_character());
+        }
+        if (fx.last_radio_state != 0) {
+            fx.last_radio_state = 0;
+            fx.last_radio_level.clear();
+            fx.radio_seen_playing = false;
+            fx.radio_next_poll = {};
+            adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
+        }
+        if (fx.frozen_mask) {
+            fx.frozen_mask = 0;
+            adapter.execute_game_lua("if __psycoop_set_frozen then __psycoop_set_frozen({}) end");
+        }
+        if (fx.br_zone_active) {
+            fx.br_zone_active = false;
+            adapter.execute_game_lua("if __psycoop_clear_br_zone then __psycoop_clear_br_zone() end");
         }
         if (fx.objective_beacon_active) {
             fx.objective_beacon_active = false;
@@ -2369,7 +2402,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::string cur_lvl_for_sync = net.session().network_players()[me_idx].level_code;
     ++fx.resync_tick_counter;
     const bool level_changed = (cur_lvl_for_sync != fx.last_synced_level);
-    if (level_changed || fx.resync_tick_counter >= 180) {
+    const bool force_br_zone_sync = level_changed || fx.resync_tick_counter >= 180;
+    if (force_br_zone_sync) {
         fx.resync_tick_counter = 0;
         fx.hub_portal_synced = false;
         fx.unlock_all_items_synced = false;
@@ -2601,6 +2635,56 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
     const bool in_menu_lvl = (local_lvl.empty() || local_lvl == "STMU" || local_lvl == "MENU" ||
                               local_lvl == "INIT" || local_lvl == "ST00");
+    // A track is restarted on a new level because the game can unload its bank.
+    // No seek or per-instance pause API is available. Never load or purge banks.
+    const auto radio = radio_state(gst);
+    const int track = radio_track(radio);
+    if (in_menu_lvl || adapter.is_in_cutscene()) {
+        fx.radio_seen_playing = false;
+        fx.radio_next_poll = {};
+        if (fx.last_radio_state != 0) {
+            adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
+            fx.last_radio_state = 0;
+            fx.last_radio_level.clear();
+        }
+    } else if (radio != fx.last_radio_state || local_lvl != fx.last_radio_level) {
+        fx.last_radio_state = radio;
+        fx.last_radio_level = local_lvl;
+        fx.radio_seen_playing = false;
+        fx.radio_next_poll = {};
+        std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil ";
+        if (track) {
+            script += "if LoadSound and PlaySound then local s = LoadSound('";
+            script += kRadioTracks[track - 1].cue;
+            script += "'); if s and s ~= 0 and s ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = PlaySound(nil, s, 0) "
+                      "elseif PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end";
+            adapter.show_hud_message(std::string("[radio] ") + kRadioTracks[track - 1].name);
+        } else if (radio) {
+            adapter.show_hud_message("[radio] Stopped.");
+        }
+        adapter.execute_game_lua(script);
+    }
+    // IsSoundPlaying checks the sound, not an individual instance. Only advance
+    // after this host has observed the selected sound playing at least once.
+    if (!radio_auto_enabled(gst)) {
+        fx.radio_seen_playing = false;
+        fx.radio_next_poll = {};
+    }
+    const auto radio_now = std::chrono::steady_clock::now();
+    if (track && !in_menu_lvl && net.role() == NetworkRole::Host &&
+        radio_auto_enabled(gst) && fx.last_radio_state == radio && !adapter.is_in_cutscene() &&
+        radio_now >= fx.radio_next_poll) {
+        fx.radio_next_poll = radio_now + std::chrono::milliseconds(250);
+        const auto status = adapter.ask_game(
+            "__psycoop_radio_status = 'unavailable'; "
+            "if __psycoop_radio_snd and IsSoundPlaying then "
+            "if IsSoundPlaying(__psycoop_radio_snd) == 1 then __psycoop_radio_status = 'playing' "
+            "else __psycoop_radio_status = 'ended' end end",
+            "__psycoop_radio_status");
+        if (radio_observed_end(fx.radio_seen_playing, status)) {
+            net.session().global_sync_table().set("hostRadio", next_radio_state(radio, take_next_radio_track(track, net.session().global_sync_table(), true)));
+        }
+    }
     const auto cancel_loadout = [&adapter]() {
         adapter.execute_game_lua("if __psycoop_cancel_power_loadout then __psycoop_cancel_power_loadout() end");
     };
@@ -2698,6 +2782,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
+    if (!want_br_beacon && fx.br_zone_active) {
+        fx.br_zone_active = false;
+        adapter.execute_game_lua("if __psycoop_clear_br_zone then __psycoop_clear_br_zone() end");
+    }
     if (!want_koth_beacon && fx.last_koth_ring >= 0) {
         fx.last_koth_ring = -1;
         adapter.execute_game_lua("if __psycoop_hide_ring then __psycoop_hide_ring() end");
@@ -2736,6 +2824,19 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     } else if (want_br_beacon) {
         if (fx.active_beacon_slot == 91) {
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
+        }
+        const double zone_radius = read_sync_double(gst, "brZoneRadius", 2800.0);
+        // A new Lua VM can lose the orb even when the level code stays the same.
+        // Keep the active flag until cleanup so a round ending on a resync tick clears it.
+        if (force_br_zone_sync || !fx.br_zone_active || std::abs(zone_radius - fx.br_zone_radius) >= 1.0 || timer != fx.last_timer) {
+            char zone_buf[256];
+            std::snprintf(zone_buf, sizeof(zone_buf),
+                          "if __psycoop_set_br_zone then __psycoop_set_br_zone(%.2f, %.2f, %.2f, %.2f) end",
+                          read_sync_double(gst, "brZoneX"), read_sync_double(gst, "brZoneY"),
+                          read_sync_double(gst, "brZoneZ"), read_sync_double(gst, "brZoneRadius", 2800.0));
+            adapter.execute_game_lua(zone_buf);
+            fx.br_zone_active = true;
+            fx.br_zone_radius = zone_radius;
         }
         if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer) {
             const int rad_m = std::max(1, static_cast<int>(read_sync_double(gst, "brZoneRadius", 2800.0) / 100.0));
@@ -2782,11 +2883,12 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     if (goal_names != fx.last_goals) {
         adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
     }
-    if (!goals.empty() && (goal_names != fx.last_goals || timer != fx.last_timer)) {
+    if (!goals.empty() && (goal_names != fx.last_goals || timer != fx.last_timer || fx.resync_tick_counter == 0)) {
         for (std::size_t i = 0; i < goals.size() && i < 2; ++i) {
             char lua_buf[256];
-            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_show_ping then __psycoop_show_ping(%d, %.2f, %.2f, %.2f, '%s') end",
-                          90 + static_cast<int>(i), goals[i].pos.x, goals[i].pos.y, goals[i].pos.z, goals[i].label.c_str());
+            std::snprintf(lua_buf, sizeof(lua_buf), "if __psycoop_show_ping then __psycoop_show_ping(%d, %.2f, %.2f, %.2f, '%s', %.2f, %.2f, %.2f) end",
+                          90 + static_cast<int>(i), goals[i].pos.x, goals[i].pos.y, goals[i].pos.z, goals[i].label.c_str(),
+                          goals[i].r, goals[i].g, goals[i].b);
             adapter.execute_game_lua(lua_buf);
         }
     }
@@ -2852,13 +2954,42 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
         const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) &&
+                                (mode != GameMode::HotPotato || rs == RoundState::Active) &&
+                                (mode != GameMode::HideAndSeek || rs == RoundState::Hiding || rs == RoundState::Active) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i)) ||
                                (mode == GameMode::CaptureBrain && rs == RoundState::Active &&
                                 (read_sync_int(gst, "brain1Carrier", -1) == static_cast<std::int64_t>(i) ||
                                  read_sync_int(gst, "brain2Carrier", -1) == static_cast<std::int64_t>(i)));
-        adapter.set_remote_puppet_seeker(i, show_aura);
+        const bool bomb = show_aura && mode == GameMode::HotPotato && rs == RoundState::Active;
+        const bool hunt_seeker = show_aura && mode == GameMode::HideAndSeek &&
+                                 (rs == RoundState::Hiding || rs == RoundState::Active) &&
+                                 !read_sync_bool(gst, "seekerCensors");
+        adapter.set_remote_puppet_role(i, bomb ? RemotePuppetRole::Bomb :
+                                       (hunt_seeker ? RemotePuppetRole::HuntSeeker :
+                                        (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None)));
+    }
+
+    // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
+    // tagger aura so teammates can identify who needs a thaw.
+    std::uint32_t frozen = 0;
+    if (mode == GameMode::FreezeTag && rs == RoundState::Active) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i != me_idx && players[i].connected &&
+                read_sync_bool(net.session().player_sync_table(i), "isCaught") &&
+                !read_sync_bool(net.session().player_sync_table(i), "isSeeker")) {
+                frozen |= std::uint32_t{1} << i;
+            }
+        }
+    }
+    if (frozen != fx.frozen_mask || (frozen && fx.resync_tick_counter == 0)) {
+        std::string script = "if __psycoop_set_frozen then __psycoop_set_frozen({";
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (frozen & (std::uint32_t{1} << i)) script += "[" + std::to_string(i) + "]=1,";
+        }
+        adapter.execute_game_lua(script + "}) end");
+        fx.frozen_mask = frozen;
     }
 
     // 3. Native Psychonauts sound effects driven by SyncTable transitions (works on Host + Clients!)
@@ -4236,12 +4367,49 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+)lua"
+R"lua(    function __psycoop_set_frozen(frozen)
+        local old = __psycoop_frozen or {}
+        __psycoop_frozen = frozen
+        __psycoop_frozen_aura = __psycoop_frozen_aura or {}
+        local id, value = next(old, nil)
+        while id ~= nil do
+            if value == 1 and not frozen[id] then
+                local puppet = __psycoop_frozen_aura[id]
+                if puppet and SetEntityAuraColor and (not IsDead or IsDead(puppet) ~= 1)
+                   and (__psycoop_puppet_seeker[id] or 0) == 0 then
+                    SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0)
+                end
+                __psycoop_frozen_aura[id] = nil
+            end
+            id, value = next(old, id)
+        end
+    end
+
+    function __psycoop_apply_frozen_aura(id, puppet)
+        if not (__psycoop_frozen and __psycoop_frozen[id] == 1) or not puppet or not SetEntityAuraColor
+           or (IsDead and IsDead(puppet) == 1) then return end
+        __psycoop_frozen_aura = __psycoop_frozen_aura or {}
+        if __psycoop_frozen_aura[id] == puppet then return end
+        if EnableAuras then EnableAuras(1) end
+        if __psycoop_fx_aura_ticks then __psycoop_fx_aura_ticks["p" .. id] = nil end
+        SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
+        __psycoop_frozen_aura[id] = puppet
+    end
+
+    function __psycoop_role_prefix(role)
+        if role == 2 then return "[BOMB] " end
+        if role == 3 then return "[SEEKER] " end
+        if role == 1 then return "[!] " end
+        return ""
+    end
+
     function __psycoop_set_puppet_seeker(id, isSeeker)
         local puppet = __psycoop_puppets[id]
         if not puppet then return end
         if __psycoop_puppet_seeker[id] == isSeeker then return end
         __psycoop_puppet_seeker[id] = isSeeker
-        if isSeeker == 1 then
+        if isSeeker == 1 or isSeeker == 2 or isSeeker == 3 then
             if EnableAuras then EnableAuras(1) end
             if SetEntityAuraColor then SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, 1.0) end
         else
@@ -4263,7 +4431,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_show_ping(id, x, y, z, label)
+    function __psycoop_show_ping(id, x, y, z, label, r, g, b)
         local ent = __psycoop_ping_ents[id]
         if (not ent) or (IsDead and IsDead(ent) == 1) then
             ent = __psycoop_spawn_fx_prop('PsyCoopPing_' .. id, 'characters/thoughtbubble.plb')
@@ -4273,7 +4441,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             if SetPosition then SetPosition(ent, x, y + 145, z) end
             if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1) end
             if EnableAuras then EnableAuras(1) end
-            if SetEntityAuraColor then SetEntityAuraColor(ent, 1.0, 0.85, 0.15, 1.0) end
+            if SetEntityAuraColor then SetEntityAuraColor(ent, r or 1.0, g or 0.85, b or 0.15, 1.0) end
             __psycoop_set_ent_visible(ent, 1)
         end
         __psycoop_ping_pos[id] = {x = x, y = y + 215, z = z}
@@ -4320,7 +4488,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
             LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 0)
             __psycoop_puppet_anims[id] = __psycoop_puppet_emote_override[id]
         end
-        if (__psycoop_puppet_seeker[id] or 0) ~= 1 and SetEntityAuraColor then
+        if (__psycoop_puppet_seeker[id] or 0) == 0 and not (__psycoop_frozen and __psycoop_frozen[id] == 1) and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
             SetEntityAuraColor(puppet, 1.0, 0.85, 0.25, 1.0)
             __psycoop_fx_aura_ticks["p" .. id] = 66
@@ -4348,6 +4516,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
 
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
+        if __psycoop_tick_br_zone then __psycoop_tick_br_zone() end
         if __psycoop_tick_ring then __psycoop_tick_ring() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
@@ -5030,7 +5199,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if __psycoop_clear_fx then __psycoop_clear_fx(key) end
     end
 
-    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags)
+    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags, frozen)
         if not actor or not strlower or not strfind then return end
         local a = strlower(animName or "")
         local seq = __psycoop_anim_seq_tag(animName)
@@ -5182,7 +5351,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
             end
         end
-        if isSeeker ~= 1 and SetEntityAuraColor then
+        if isSeeker == 0 and not frozen and SetEntityAuraColor then
             if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or (hb and hb(f, 2) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.42, 0.08, 1.0)
@@ -6041,6 +6210,8 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_ping_ticks = {}
             __psycoop_lava_ents = {}
             __psycoop_lava_y = nil
+            __psycoop_br_zone = nil
+            __psycoop_br_zone_ent = nil
             __psycoop_ring_ents = {}
             __psycoop_ring = nil
             __psycoop_ring_tries = 0
@@ -6209,6 +6380,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_puppet_ready = 1
             return
         end
+        if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
         __psycoop_puppets[id] = nil
         if not Global or not Global.player then return end
         if SpawnScript then
@@ -6273,6 +6445,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     if GamePrint then GamePrint('[multiplayer] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
+                if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
                 __psycoop_puppets[id] = puppet
                 if __psycoop_lift_now then __psycoop_lift_now[id] = nil end
                 __psycoop_puppet_visual_scale[id] = (loaded_path == meshPath and visualScale) or 1.0
@@ -6295,9 +6468,11 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppet_callout_ticks[id] = ticks or 150
     end
 
-    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
+)lua"
+R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
         local puppet = __psycoop_puppets[id]
         if (not puppet) or (IsDead and IsDead(puppet) == 1) then
+            if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
             __psycoop_puppets[id] = nil
             __psycoop_puppet_missing = 1
             return
@@ -6439,7 +6614,8 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             pkey = "p" .. id
             __psycoop_puppet_key[id] = pkey
         end
-        __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
+        __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf, __psycoop_frozen and __psycoop_frozen[id] == 1)
+        if __psycoop_apply_frozen_aura then __psycoop_apply_frozen_aura(id, puppet) end
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6514,21 +6690,23 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if DrawText and pname and pname ~= "" and gh ~= 2 then
             local sk = __psycoop_puppet_seeker[id] or 0
             local lh = __psycoop_puppet_low_hp[id] or 0
+            local fz = (__psycoop_frozen and __psycoop_frozen[id]) or 0
             local dm = 0
             if dist2 and dist2 >= 640000 and sqrt then
                 dm = floor and floor(sqrt(dist2) / 100) or 0
             end
             local dc = __psycoop_puppet_disp_cache[id]
             local disp = nil
-            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.dm == dm then
+            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.fz == fz and dc.dm == dm then
                 disp = dc.text
             else
                 disp = pname
                 if gh == 1 then disp = disp .. " [OUT]" end
-                if sk == 1 then disp = "[!] " .. disp end
+                disp = __psycoop_role_prefix(sk) .. disp
+                if fz == 1 then disp = disp .. " [FROZEN]" end
                 if lh == 1 then disp = disp .. " [LOW HP]" end
                 if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
-                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, dm = dm, text = disp}
+                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, fz = fz, dm = dm, text = disp}
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
                 __psycoop_draw_text(ax, ay + 185, az, disp)
@@ -6562,6 +6740,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if __psycoop_aside_at then __psycoop_aside_at[id] = nil end
         local puppet = __psycoop_puppets[id]
         __psycoop_safe_kill(puppet)
+        if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
         __psycoop_puppets[id] = nil
         __psycoop_puppet_anims[id] = nil
         __psycoop_puppet_names[id] = nil
@@ -7098,15 +7277,15 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         __psycoop_koth_cand = {}
         __psycoop_koth_cand_n = 0
         ForEachEntityInRadius(px, py, pz, 24000, __psycoop_koth_collect_cb)
-        -- Pick up to 10 well-spaced spots (>= 650 cm apart) prioritizing grounded collectibles/NPCs
+        -- Collect up to 24 well-spaced spots. Other modes still read only the first 10.
         local chosen = {}
         local chosen_n = 0
         local min_sep2 = 650.0 * 650.0
         local pass = 2
-        while pass >= 1 and chosen_n < 10 do
+        while pass >= 1 and chosen_n < 24 do
             local idx = 1
 )lua"
-R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
+R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
                 local c = __psycoop_koth_cand[idx]
                 if c and c.p == pass then
                     local ok = 1
@@ -7338,6 +7517,14 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         local fxv = (sin and sin(ry or 0)) or 0
         local fzv = (cos and cos(ry or 0)) or 1
         local bubble_slam = strfind(a, "bubblebomb", 1, 1)
+        -- Keep these emitters attached to the moving bubble. A stale flag alone
+        -- must never leave rings running after the player stops or changes level.
+        if hb(f, 65536) == 1 and hb(f, 512) ~= 1 and not bubble_slam and not strfind(a, "palmbomb", 1, 1) then
+            __psycoop_hold_fx(key, "ballrings", 'Global.Effects.PsiBallRingsFX', x, y + 15, z, ry)
+        end
+        if hb(f, 64) == 1 or strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) then
+            __psycoop_hold_fx(key, "shieldrings", 'Global.Effects.PsiShieldFX', x, y + 55, z, ry)
+        end
         -- PSI Blast: from the head, once a shot. Two shots can look like one long one, so it repeats at the game's fastest rate.
         if __psycoop_fx_starts(key, "blast", hb(f, 1) == 1 or strfind(a, "psiblast", 1, 1), seq, 0.57) == 1 then
             __psycoop_burst_fx('Global.Effects.PsiBlastFX', x, y + 105, z, ry, key, -90)
@@ -8285,6 +8472,8 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     -- These keep going until they're told to stop. Every other class stops by itself. Seconds.
     __psycoop_fx_endless = {}
     __psycoop_fx_endless['Global.Effects.PsiBallRingsBounceFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.PsiBallRingsFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.PsiShieldFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.FireStartFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.DusterEndFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.ConfusionBombFX'] = 1.0
@@ -8294,6 +8483,7 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     __psycoop_fx_velvet['Global.Effects.PalmBombFX'] = 'Global.Effects.BVRaz.BVPalmBombFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombSuperFX'] = 'Global.Effects.BVRaz.BVPalmBombSuperFX'
     __psycoop_fx_velvet['Global.Effects.MeleeCraneFX'] = 'Global.Effects.BVRaz.BVMeleeCraneFX'
+    __psycoop_fx_velvet['Global.Effects.PsiShieldFX'] = 'Global.Effects.BVRaz.BVPsiShieldFX'
     __psycoop_fx_velvet['Global.Effects.PsiBlastFX'] = 'Global.Effects.BVRaz.BVPsiBlastFX'
     __psycoop_fx_velvet['Global.Effects.PsiRailFX'] = 'Global.Effects.BVRaz.BVPsiRailFX'
     __psycoop_fx_velvet['Global.Effects.BallPopFX'] = 'Global.Effects.BVRaz.BVBallPopFX'
@@ -8570,7 +8760,8 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     -- A revived teammate glows as they do on their own screen
     function __psycoop_show_revived(id)
         local pup = __psycoop_puppets and __psycoop_puppets[id]
-        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor then return end
+        if not pup or (IsDead and IsDead(pup) == 1) or not SetEntityAuraColor
+           or (__psycoop_frozen and __psycoop_frozen[id] == 1) then return end
         if EnableAuras then EnableAuras(1) end
         SetEntityAuraColor(pup, 0.25, 1.0, 0.70, 1.0)
         __psycoop_fx_aura_ticks["p" .. id] = 70
@@ -9388,6 +9579,52 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
 // bubble is see-through from above, so two more sheets under it thicken the red while it can hurt.
 constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     __psycoop_lava_ents = {}
+
+    -- A translucent thought bubble follows the host's shrinking safe zone.
+    function __psycoop_set_br_zone(x, y, z, radius)
+        if not x or not y or not z or not radius or radius <= 0 then
+            __psycoop_clear_br_zone()
+            return
+        end
+        __psycoop_br_zone = {x = x, y = y, z = z, r = radius, ttl = 240}
+    end
+
+    function __psycoop_clear_br_zone()
+        if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
+        __psycoop_br_zone_ent = nil
+        __psycoop_br_zone = nil
+    end
+
+    function __psycoop_tick_br_zone()
+        local zone = __psycoop_br_zone
+        if not zone then return end
+        zone.ttl = __psycoop_countdown(zone.ttl)
+        if zone.ttl <= 0 then __psycoop_clear_br_zone() return end
+        if not SetScale or not SetPosition or (__psycoop_level_age or 0) < 30 then return end
+        local ent = __psycoop_br_zone_ent
+        if not ent or (IsDead and IsDead(ent) == 1) then
+            ent = __psycoop_spawn_fx_prop('PsyCoopSafeZone', 'characters/thoughtbubble.plb')
+            __psycoop_br_zone_ent = ent
+            if not ent then return end
+            if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+            local cx, cy, cz, ex, ey, ez
+            if GetBoundingBox then cx, cy, cz, ex, ey, ez = GetBoundingBox(ent) end
+            if not ex or ex < 5 or ex > 500 then ex = 60 end
+            if not ey or ey < 5 or ey > 500 then ey = 60 end
+            if not ez or ez < 5 or ez > 500 then ez = 60 end
+            __psycoop_br_zone_size = {ex, ey, ez}
+            if SetEntityColor then SetEntityColor(ent, 1.0, 0.75, 0.15) end
+            if SetEntityAlpha then SetEntityAlpha(ent, 0.08, 0) end
+            __psycoop_br_zone_radius = nil
+        end
+        if __psycoop_br_zone_radius ~= zone.r then
+            local size = __psycoop_br_zone_size
+            SetScale(ent, zone.r / size[1], zone.r / size[2], zone.r / size[3])
+            __psycoop_br_zone_radius = zone.r
+        end
+        SetPosition(ent, zone.x, zone.y, zone.z)
+        __psycoop_set_ent_visible(ent, 1)
+    end
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
     -- out lists the players who are already out, as ",1,3,".

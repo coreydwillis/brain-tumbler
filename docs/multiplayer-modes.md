@@ -61,6 +61,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
 - The **Psychic Radar** at the left edge automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**. Everyone hears it when only one Hider is left.
+- **Seekers:** when Censor models are off, seekers have a red aura and a [SEEKER] nameplate during the round.
 - **Censors:** turn on **Seekers Look Like Censors** (`hide_censors`) and everyone who seeks turns into a Censor until the round ends. With caught Hiders joining the Seekers and a 5-second countdown, it's a growing swarm with hardly any hiding.
 
 ### 3. Figment Hunt (`figment_hunt`)
@@ -105,6 +106,8 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - **Knock players in:** punches, slams and PSI powers push other players back without hurting them. Knocking someone into the lava gives **+40 pts**. The host's own PvP setting comes back after the round.
 
 ### 9. Psychic Freeze Tag (`freeze_tag` / `freeze`)
+
+Frozen runners have a cyan aura and a [FROZEN] nameplate in the world.
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
 - **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**). A freeze lasts at least 1.5 seconds, so two Runners standing together can't undo it at once.
 - **Head start:** Taggers can't move for the first 8 seconds, and the round clock starts after that.
@@ -113,7 +116,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - Someone who joins during a round plays as a Runner. They share the Runners' win only if they were in the arena for at least half of the round.
 
 ### 10. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
-- One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
+- One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker. The holder also has a red aura and a `[BOMB]` nameplate in the world.
 - Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**.
 - When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder. Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win.
 
@@ -137,6 +140,14 @@ The game can restore a previous mode's bindings while loading. Brain Tumbler che
 - Friendly fire is on during the round, but teammates can't hurt each other. The radar and the markers in the world show where to go: the brain to take, your jar when you have it, and your own brain when it's gone.
 
 ### 14. Scavenger Hunt (`scavenger_hunt` / `scavenger`)
+
+The host can set **Show Where Items Are** to Always, After a Minute, or Never
+(`/modeset scav_markers 0|1|2`). Hidden items show a cold, warm, or hot hint
+with a warmer or colder direction. After a Minute reveals that map's markers
+after 60 seconds of players being there without a find. **Same Places as Last
+Time** (`/modeset scav_same 1`) reuses the previous hunt's locations on each
+map while the room remains open. Both rules default to the existing behavior. Hunts can draw from up to 24 scanned locations per map; other modes still use at most 10.
+
 - 16 items are spread over the Kids' Cabins, Campgrounds, Lodge, GPC & Wilderness, Reception, Boathouse, Sasha's Lab and Asylum Grounds, two on each. The first player to find them all wins. `scav_items` sets a shorter list.
 - Everyone starts together at the Campgrounds, after 3, 2, 1, GO.
 - Everyone finds their own. Taking an item leaves it there for the others.
@@ -391,7 +402,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Emote Wheel (`B`):** Point the mouse at Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG and click. You can also use the arrow keys or `WASD`, then `Enter` or `Space`. Right-click, `Esc`, or `B` closes it. Your character and camera stay still while it's open. **Emotes** in the `F2` menu opens it too. Each character uses its own animations and voice lines, listed in `src/mods/emote_tables.h`. Without a line that fits, a character makes a sound instead.
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus the game's own effects: `PalmBombFX` and the spreading wave when a slam lands, from a jump or from the levitation ball, `PalmBombSuperFX` for a charged one, `MeleeCraneFX` on the third hit, and `RazDamageFX` sparks when hit. They play once at full length and then end. You see them within 60 meters.
-- **Thought Bubble & Levitation:** One burst per double jump (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball, Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
+- **Thought Bubble & Levitation:** One burst per double jump (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball with following rings while riding, Balloon float/glide, and PSI Shield sphere with following rings (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionBombFX` for the Confusion cloud where the grenade goes off, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and auras for Telekinesis & Clairvoyance.
 - **Knocked Out, Revived & Climbing:** `RazPreDeathFX` when a player is knocked out, a glow while a teammate is downed and when they're revived, `RazRespawnFX` when they come back, and the level's own dust when they pull themselves up a ledge.
 - **Cobweb Duster & Held Items:** Shown on all 100 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
@@ -504,3 +515,16 @@ To show routine status on screen, turn on **Options > Show All Messages** in the
 - `/mods` / `/reloadmods` - List or live hot-reload sandboxed Lua 5.4 community mods
 - `/leave` - Leave the multiplayer session and return to Main Menu
 - `/help` - Display available slash commands in the HUD
+
+# Local play history
+
+The in-game View menu offers **My Local Profile** and **Local Play History**.
+Tracking is off by default. Turning it on saves active play time, completed
+rounds and wins by built-in game mode on this computer. Lobby, spectator and
+cutscene time is excluded. Tracking pauses after about a minute without movement.
+The totals are local and are never submitted to a server or public leaderboard.
+
+Use `/profile` for the combined totals and `/profile <mode>` for one mode,
+such as `/profile mental_race`. Use `/profile on` or `/profile off` to change
+tracking, and `/profile clear confirm` to erase the local totals. The history
+is stored alongside the local multiplayer saves.

@@ -347,9 +347,54 @@ self.Name = name
 return result
 end)
 end
+function PsyCoopTweakWater(water)
+if not water.stateMoving or not water.listenerWaterCurseDropAtBeach then return end
+if water.PsyCoopTweakWaterHooked then return end
+local moving = water.stateMoving
+local drop = water.listenerWaterCurseDropAtBeach
+PsyCoopTweakSwap(water, "stateMoving", function(self)
+local x, y, z = self:getPosition()
+%moving(self)
+local nextY = y + (self.increment or 0)
+if nextY >= 35048.60546875 then self:setPosition(x, nextY, z) end
+end)
+PsyCoopTweakSwap(water, "listenerWaterCurseDropAtBeach", function(self)
+local grabbedY = self.iGrabbedY
+self.iGrabbedY = 1000000000
+%drop(self)
+self.iGrabbedY = grabbedY
+end)
+water.PsyCoopTweakWaterHooked = 1
+end
+function PsyCoopTweakMeatCamera()
+local level = Global.levelScript
+if not level then return end
+if PsyCoopTweakOn("original_meat_circus") and GetCurrentLevelName and
+strupper(GetCurrentLevelName() or "") == "MCBB" and
+type(level.setUDRLCam) == "function" and not level.PsyCoopTweakOldUDRLCam then
+local original = level.setUDRLCam
+level.PsyCoopTweakOldUDRLCam = original
+level.setUDRLCam = function(self, on)
+if on == 1 and PsyCoopTweakOn("original_meat_circus") then
+return %original(self, 0)
+end
+return %original(self, on)
+end
+elseif not PsyCoopTweakOn("original_meat_circus") and level.PsyCoopTweakOldUDRLCam then
+level.setUDRLCam = level.PsyCoopTweakOldUDRLCam
+level.PsyCoopTweakOldUDRLCam = nil
+end
+end
 function PsyCoopTweakMeatCircus(e, kind)
 local on = PsyCoopTweakOn("original_meat_circus")
-if kind == "mc.characters.kidcoach" then
+if kind == "mc.props.risingwater" then
+if on then
+PsyCoopTweakWater(e)
+elseif e.PsyCoopTweakWaterHooked then
+PsyCoopTweakRestore(e)
+e.PsyCoopTweakWaterHooked = nil
+end
+elseif kind == "mc.characters.kidcoach" then
 if on then
 PsyCoopTweakOlyHealth(e, 60, 20)
 else
@@ -434,7 +479,8 @@ PsyCoopTweakAnimalState(e, safe or PsyCoopTweakOn("peaceful_enemies") or PsyCoop
 end
 return
 end
-if PsyCoopTweakAnimals[kind] then
+)lua"
+R"lua(if PsyCoopTweakAnimals[kind] then
 PsyCoopTweakAnimalState(e, nil, PsyCoopTweakOn("protect_animals"))
 return
 end
@@ -484,8 +530,7 @@ end
 return self.PsyCoopTweakOldAdjustHealth(self, amount, quiet)
 end
 function PsyCoopTweakScaleConstants(raz, ids, scale, fallback)
-)lua"
-R"lua(if not PsyCoopTweakConstants then
+if not PsyCoopTweakConstants then
 PsyCoopTweakConstants = {}
 end
 for i = 1, getn(ids) do
@@ -691,12 +736,23 @@ PsyCoopTweakOldCameraShake = nil
 PsyCoopTweakOldCameraShakeOn = nil
 end
 end
+function PsyCoopTweakStartCamera()
+local menu = Global and Global.levelScript
+if not PsyCoopTweakFix("fix_start_camera") or not menu or not menu.DoorClosedIdleAnim or
+menu.bStartPressed ~= 1 or menu.bDiableTriggers == 1 or menu.PsyCoopTweakCameraReady or
+not SetCamera or not kCAMERA_CHASE then
+return
+end
+SetCamera(kCAMERA_CHASE)
+menu.PsyCoopTweakCameraReady = 1
+end
 function PsyCoopTweakRun()
 if not Global or not Global.player or not Global.levelScript then
 return
 end
 PsyCoopTweakReadOptions()
 PsyCoopTweakCameraShake()
+PsyCoopTweakStartCamera()
 PsyCoopTweakPlayer(Global.player)
 PsyCoopTweakBody(Global.player, Global.levelScript)
 if PsyCoopTweakOn("unlock_powers") then
@@ -706,6 +762,7 @@ if PsyCoopTweakOn("unlock_items") then
 PsyCoopTweakUnlockItems(Global.levelScript)
 end
 PsyCoopTweakMeatCircusLevel()
+PsyCoopTweakMeatCamera()
 if PsyCoopTweakScan == 1 and foreach_entity then
 foreach_entity(PsyCoopTweakEntity, 1)
 end

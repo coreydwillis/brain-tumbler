@@ -8,6 +8,7 @@
 #include "adapter/engine_adapter.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/host_radio.h"
 #include "mods/lua_mod_host.h"
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
@@ -127,7 +128,7 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || radio_picker_open_ || help_open_ || rules_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
     // Where Invite on Discord goes. Without it, the row says Discord is off.
     void set_discord(DiscordPresence* discord) { discord_ = discord; }
@@ -146,7 +147,7 @@ public:
     int menu_page() const { return menu_page_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || radio_picker_open_ || help_open_ || rules_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
@@ -174,7 +175,7 @@ public:
         hints_.update(keys);
         // The game's own menu came up, such as from Start on a controller. Only one menu at a time.
         if (keys.game_menu) close_panels();
-        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || help_open_ || rules_open_;
+        const bool list_open = menu_open_ || portal_picker_open_ || char_picker_open_ || mode_picker_open_ || radio_picker_open_ || help_open_ || rules_open_;
         // Enter and A send or confirm typed text. In lists, Space and a left click pick too.
         const bool pad_a = (keys.pad & ~prev_.pad & kPadA) != 0;
         // A controller types with the keyboard on screen, where A picks a letter instead of sending
@@ -210,6 +211,7 @@ public:
             emote_wheel_open_ = false;
             char_picker_open_ = false;
             mode_picker_open_ = false;
+            radio_picker_open_ = false;
             help_open_ = false;
             rules_open_ = false;
             popup_ = RulesPopup{};
@@ -430,6 +432,24 @@ public:
                 emote_wheel_selected_ = aimed;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
+        } else if (radio_picker_open_) {
+            const int total = static_cast<int>(kRadioTracks.size());
+            if (f2_pressed) {
+                radio_picker_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (esc_pressed || left_pressed) {
+                radio_picker_open_ = false;
+                open_menu(net, adapter);
+            } else if (up_pressed || down_pressed) {
+                radio_picker_selected_ = (radio_picker_selected_ + (down_pressed ? 1 : total - 1)) % total;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (right_pressed) {
+                gm.handle_chat_command(net, &adapter, "/radio queue " + std::to_string(radio_picker_selected_ + 1));
+            } else if (enter_pressed) {
+                gm.handle_chat_command(net, &adapter, "/radio play " + std::to_string(radio_picker_selected_ + 1));
+                radio_picker_open_ = false;
+                open_menu(net, adapter);
+            }
         } else if (mode_picker_open_) {
             const auto modes = gm.list_modes(net);
             const int total = static_cast<int>(modes.size());
@@ -635,7 +655,7 @@ private:
     }
 
     void close_panels() {
-        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = help_open_ = rules_open_ = false;
+        chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = radio_picker_open_ = help_open_ = rules_open_ = false;
         leave_confirm_armed_ = false;
         input_.clear();
         reset_tab_cycle();
@@ -685,6 +705,8 @@ private:
         ToggleRadar,
         ToggleCompactHud,
         ShowLeaderboard,
+        ShowProfile,
+        ToggleProfile,
         ShowMerits,
         CycleMeritTitle,
         StartReadyCheck,
@@ -695,6 +717,14 @@ private:
         Unstuck,
         ToggleReady,
         ShowInvite,
+        RadioNext,
+        RadioStop,
+        RadioAuto,
+        RadioShuffle,
+        RadioRepeat,
+        RadioBrowse,
+        RadioQueueNext,
+        RadioQueueClear,
         ChooseMode,
         CycleMode,
         CycleMatchWins,
@@ -793,7 +823,7 @@ private:
                 return kTravelPage * 10 + 2;
             case A::VisitCollectiveUnconscious: case A::ReturnToHub:
                 return kTravelPage * 10;
-            case A::ShowLastRound: case A::ShowLeaderboard: case A::BossTimes:
+            case A::ShowLastRound: case A::ShowLeaderboard: case A::ShowProfile: case A::ToggleProfile: case A::BossTimes:
                 return kViewPage * 10;
             case A::ToggleRadar: case A::ToggleCompactHud: case A::TogglePhotoMode:
                 return kViewPage * 10 + 1;
@@ -802,6 +832,9 @@ private:
                 return kHostPage * 10;
             case A::PlaylistShare:
                 return kHostPage * 10 + 3;
+            case A::RadioBrowse: case A::RadioNext: case A::RadioStop: case A::RadioAuto:
+            case A::RadioShuffle: case A::RadioRepeat: case A::RadioQueueNext: case A::RadioQueueClear:
+                return kHostPage * 10 + 4;
             case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
                 return kHostPage * 10 + 1;
             case A::ToggleHostMigration: case A::ShowRules: case A::ToggleRulesPopup:
@@ -846,6 +879,7 @@ private:
             case kHostPage * 10 + 1: return "THIS MODE";
             case kHostPage * 10 + 2: return "EVERYONE";
             case kHostPage * 10 + 3: return "IN THE PLAYLIST";
+            case kHostPage * 10 + 4: return "RADIO";
             case kRulesPage * 10: return "WORLD";
             case kRulesPage * 10 + 1: return "PLAYERS";
             case kRulesPage * 10 + 2: return "ENEMIES";
@@ -872,6 +906,14 @@ private:
             case A::ShowRules: return "Shows everyone the rules pop-up now.";
             case A::ToggleRulesPopup: return "Shows players the rules when they join, or when the mode or rules change.";
             case A::ToggleReady: return "Tells the group you're ready to start.";
+            case A::RadioBrowse: return "Browse tracks to play or queue for everyone.";
+            case A::RadioNext: return "Play the next queued or selected track.";
+            case A::RadioStop: return "Stop playback and clear the queue.";
+            case A::RadioAuto: return "Advance when the current track ends.";
+            case A::RadioShuffle: return "Pick a random track when the queue is empty.";
+            case A::RadioRepeat: return "Repeat the current track when the queue is empty.";
+            case A::RadioQueueNext: return "Add the next numbered track to the queue.";
+            case A::RadioQueueClear: return "Remove all queued tracks.";
             case A::OpenChat: return "Talk to everyone, or type / for commands.";
             case A::QuickEmote: return "Pick an animation and a voice line for the others to see.";
             case A::DropPing: return "Marks this spot for everyone.";
@@ -926,6 +968,8 @@ private:
                 ? "Takes the whole group back to camp." : "Leaves this world and goes to camp.";
             case A::ShowLastRound: return "Who won the last round, and the scores.";
             case A::ShowLeaderboard: return "Scores for everyone since the session started.";
+            case A::ShowProfile: return "Your play totals stored on this computer.";
+            case A::ToggleProfile: return "Choose whether to save your play totals on this computer.";
             case A::TogglePhotoMode: return "Hides everything on screen for a clean screenshot.";
             case A::ToggleRadar: return "The compass that points to other players.";
             case A::ToggleCompactHud: return "A smaller HUD that covers less of the screen.";
@@ -1106,6 +1150,21 @@ private:
         if (lead_travel && !me.level_code.empty() && me.level_code != "CAMA") {
             items.push_back({MenuActionId::ReturnToHub, "Camp", ""});
         }
+        if (is_host) {
+            items.push_back({MenuActionId::RadioBrowse, "Radio: Browse Tracks", ""});
+            const int radio = radio_track(radio_state(net.session().global_sync_table()));
+            items.push_back({MenuActionId::RadioNext, "Radio: Next Track", radio ? kRadioTracks[radio - 1].name : "OFF"});
+            if (radio) items.push_back({MenuActionId::RadioStop, "Radio: Stop", ""});
+            items.push_back({MenuActionId::RadioAuto, "Radio: Auto Advance",
+                             radio_auto_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
+            items.push_back({MenuActionId::RadioShuffle, "Radio: Shuffle",
+                             radio_shuffle_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
+            items.push_back({MenuActionId::RadioRepeat, "Radio: Repeat Track",
+                             radio_repeat_enabled(net.session().global_sync_table()) ? "ON" : "OFF"});
+            const auto queue = radio_queue(net.session().global_sync_table());
+            items.push_back({MenuActionId::RadioQueueNext, "Radio: Queue Next Track", std::to_string(queue.size())});
+            if (!queue.empty()) items.push_back({MenuActionId::RadioQueueClear, "Radio: Clear Queue", ""});
+        }
         if (is_host && mode == GameMode::Coop) {
             items.push_back({MenuActionId::SaveCoopProgress, "Save the Story",
                              net.story_has_slot() ? CoopSaveStore::slot_name(net.coop_save_slot()) : std::string("NOT SAVED")});
@@ -1136,6 +1195,8 @@ private:
         items.push_back({MenuActionId::ToggleRadar, std::string("Compass Radar: ") + (net.show_radar() ? "ON" : "OFF"), ""});
         items.push_back({MenuActionId::ToggleCompactHud, std::string("Compact HUD: ") + (net.compact_hud() ? "ON" : "OFF"), ""});
         items.push_back({MenuActionId::ShowLeaderboard, "Leaderboard", ""});
+        items.push_back({MenuActionId::ShowProfile, "My Local Profile", ""});
+        items.push_back({MenuActionId::ToggleProfile, std::string("Local Play History: ") + (gm.local_history_enabled() ? "ON" : "OFF"), ""});
         {
             const std::int64_t mcnt = GameModeManager::count_player_merits(net, net.local_global_index());
             items.push_back({MenuActionId::ShowMerits, "My Merits", std::to_string(mcnt) + "/" + std::to_string(GameModeManager::kMeritCount)});
@@ -1362,6 +1423,48 @@ private:
                              GameModeManager& gm,
                              EngineAdapter& adapter) {
         switch (action.id) {
+            case MenuActionId::RadioNext:
+            case MenuActionId::RadioStop: {
+                gm.handle_chat_command(net, &adapter, action.id == MenuActionId::RadioNext ? "/radio next" : "/radio stop");
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioAuto: {
+                const bool enabled = radio_auto_enabled(net.session().global_sync_table());
+                gm.handle_chat_command(net, &adapter, enabled ? "/radio auto off" : "/radio auto on");
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioBrowse: {
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                radio_picker_open_ = true;
+                const int current = radio_track(radio_state(net.session().global_sync_table()));
+                radio_picker_selected_ = current ? current - 1 : 0;
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioQueueNext:
+            case MenuActionId::RadioQueueClear: {
+                const auto& table = net.session().global_sync_table();
+                const auto queue = radio_queue(table);
+                const int last = queue.empty() ? radio_track(radio_state(table)) : queue.back();
+                const std::string command = action.id == MenuActionId::RadioQueueClear
+                    ? "/radio queue clear" : "/radio queue " + std::to_string(next_radio_track(last));
+                gm.handle_chat_command(net, &adapter, command);
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::RadioShuffle:
+            case MenuActionId::RadioRepeat: {
+                const auto& table = net.session().global_sync_table();
+                const bool shuffle = action.id == MenuActionId::RadioShuffle;
+                const bool enabled = shuffle ? radio_shuffle_enabled(table) : radio_repeat_enabled(table);
+                const std::string command = std::string("/radio ") + (shuffle ? "shuffle " : "repeat ") + (enabled ? "off" : "on");
+                gm.handle_chat_command(net, &adapter, command);
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
             case MenuActionId::ChooseMode: {
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -1528,6 +1631,13 @@ private:
             case MenuActionId::ShowLeaderboard:
                 gm.handle_chat_command(net, &adapter, "/mvp");
                 menu_open_ = false;
+                break;
+            case MenuActionId::ShowProfile:
+                gm.handle_chat_command(net, &adapter, "/profile");
+                menu_open_ = false;
+                break;
+            case MenuActionId::ToggleProfile:
+                gm.handle_chat_command(net, &adapter, gm.local_history_enabled() ? "/profile off" : "/profile on");
                 break;
             case MenuActionId::ShowMerits:
                 gm.handle_chat_command(net, &adapter, "/merits");
@@ -1865,25 +1975,77 @@ private:
             const std::string low_cmd = to_lower_copy(text);
             if (low_cmd == "/rules") {
                 open_rules(false, adapter);
-            } else if (low_cmd == "/mods") {
-                if (!mods || mods->loaded_mods().empty()) {
-                    const std::string dir_note = (mods && !mods->mods_directory().empty())
-                                                     ? (" (folder: " + mods->mods_directory().string() + ")")
-                                                     : "";
-                    adapter.show_hud_message("[multiplayer] No Lua 5.4 mods loaded" + dir_note);
-                } else {
-                    std::string list = "[multiplayer] Lua Mods:";
-                    for (const auto& m : mods->loaded_mods()) {
-                        list += " " + m.name + (m.loaded ? "" : "[ERR]");
+            } else if (low_cmd == "/mods" || low_cmd.rfind("/mods ", 0) == 0) {
+                std::string id = text.size() > 5 ? text.substr(6) : "";
+                const auto trim = [](std::string value) {
+                    const auto first = value.find_first_not_of(" \t");
+                    if (first == std::string::npos) return std::string();
+                    return value.substr(first, value.find_last_not_of(" \t") - first + 1);
+                };
+                id = trim(id);
+                const auto lookup = [&](const std::string& key) -> const LuaModInfo* {
+                    if (!mods) return nullptr;
+                    for (const auto& mod : mods->loaded_mods()) if (mod.id == key) return &mod;
+                    const LuaModInfo* match = nullptr;
+                    for (const auto& mod : mods->loaded_mods()) {
+                        if (to_lower_copy(mod.id) != to_lower_copy(key)) continue;
+                        if (match) return nullptr;
+                        match = &mod;
                     }
-                    adapter.show_hud_message(list);
-                    if (!mods->registered_commands().empty()) {
-                        std::string clist = "[multiplayer] Mod Commands:";
-                        for (const auto& c : mods->registered_commands()) {
-                            clist += " /" + c.command;
+                    return match;
+                };
+                const LuaModInfo* found = lookup(id);
+                std::size_t page = 1;
+                if (!found) {
+                    const auto marker = id.rfind("--page ");
+                    if (marker != std::string::npos && (marker == 0 || id[marker - 1] == ' ')) {
+                        const auto number = trim(id.substr(marker + 7));
+                        if (!number.empty() && number.size() <= 3 &&
+                            std::all_of(number.begin(), number.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+                            page = static_cast<std::size_t>(std::stoul(number));
+                            id = trim(id.substr(0, marker));
+                            found = lookup(id);
                         }
-                        adapter.show_hud_message(clist);
                     }
+                }
+                std::vector<std::string> fields;
+                if (id.empty()) {
+                    if (mods) {
+                        for (const auto& mod : mods->loaded_mods())
+                            fields.push_back(mod.name + " (" + mod.id + (mod.version.empty() ? "" : "@" + mod.version) + ")" +
+                                             (mod.loaded ? "" : " [ERR]"));
+                        for (const auto& c : mods->registered_commands()) fields.push_back("/" + c.command);
+                    }
+                    if (fields.empty()) fields.push_back("No Lua 5.4 mods loaded.");
+                } else if (!found) {
+                    fields.push_back("Mod not found. Type /mods.");
+                } else {
+                    fields.push_back(found->name + (found->version.empty() ? "" : " v" + found->version));
+                    if (!found->description.empty()) fields.push_back("Description: " + found->description);
+                    if (!found->requirements.empty()) fields.push_back("Requires: " + found->requirements);
+                    if (!found->incompatible.empty()) fields.push_back("Incompatible: " + found->incompatible);
+                    if (!found->loaded) fields.push_back("Error: " + found->error);
+                }
+                // Keep each toast short enough for the narrow game HUD. Split UTF-8 only at character boundaries.
+                std::vector<std::string> pages;
+                for (auto field : fields) {
+                    while (field.size() > 20) {
+                        auto cut = field.find_last_of(" ", 20);
+                        if (cut == std::string::npos || cut == 0) {
+                            cut = 20;
+                            while (cut > 0 && (static_cast<unsigned char>(field[cut]) & 0xc0) == 0x80) --cut;
+                            if (cut == 0) cut = 1; // Malformed UTF-8 must still make progress.
+                        }
+                        pages.push_back(field.substr(0, cut));
+                        field = trim(field.substr(cut));
+                    }
+                    if (!field.empty()) pages.push_back(field);
+                }
+                if (page == 0 || page > pages.size()) {
+                    adapter.show_hud_message("[multiplayer] No such mod page.");
+                } else {
+                    adapter.show_hud_message("[" + std::to_string(page) + "/" +
+                        std::to_string(pages.size()) + "] " + pages[page - 1]);
                 }
                 adapter.play_sound_cue("MenuPopup");
             } else if (low_cmd == "/reloadmods") {
@@ -2201,7 +2363,7 @@ private:
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/look ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/team ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/modeset ", "/firstto ", "/autostart ", "/roundbreak ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart",
+            "/radio ", "/mode ", "/modeset ", "/firstto ", "/autostart ", "/roundbreak ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/pick ", "/bossbest", "/stopround", "/hidestart",
             "/huntstart", "/kothstart", "/racestart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/brainstart", "/scavengerstart", "/webstart", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ", "/markspot",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
@@ -2499,6 +2661,18 @@ private:
             }
             return st;
         }
+        if (radio_picker_open_) {
+            const int current = radio_track(radio_state(net.session().global_sync_table()));
+            st.open = true;
+            st.show_row_numbers = false;
+            st.title = "RADIO TRACKS";
+            st.subtitle = "Choose a track to play or queue.";
+            st.footer_hint = "UP/DOWN PICK | ENTER PLAY | RIGHT QUEUE | ESC BACK";
+            st.selected_index = radio_picker_selected_;
+            for (std::size_t i = 0; i < kRadioTracks.size(); ++i)
+                st.items.push_back(std::string(kRadioTracks[i].name) + (current == static_cast<int>(i + 1) ? "  (PLAYING)" : ""));
+            return st;
+        }
         if (mode_picker_open_) {
             const auto modes = gm.list_modes(net);
             const int pick = std::clamp(mode_picker_selected_, 0, static_cast<int>(modes.size()) - 1);
@@ -2624,6 +2798,8 @@ private:
     int menu_page_ = 0;
     int near_portal_ = -1;   // whose portal the player stood at when the menu opened
     std::optional<MenuAction> menu_selected_action_;
+    bool radio_picker_open_ = false;
+    int radio_picker_selected_ = 0;
     bool mode_picker_open_ = false;
     int mode_picker_selected_ = 0;
     float up_held_sec_ = 0.0f;

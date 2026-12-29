@@ -217,6 +217,96 @@ def _parse_bool(val: str, default: bool) -> bool:
     return default
 
 
+def audio_settings_path(game_dir: Path | str | None = None) -> Path:
+    return display_settings_path(game_dir).with_name("AudioSettings.ini")
+
+
+def load_show_subtitles(path: Path) -> bool:
+    """Read the game's audio setting without changing the file."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        return False
+    section = ""
+    for line in lines:
+        text = line.strip()
+        if text.startswith("[") and text.endswith("]"):
+            section = text[1:-1].strip().lower()
+        elif section == "audiosettings":
+            key, sep, value = text.partition("=")
+            if sep and key.strip().lower() == "showsubtitles":
+                return _parse_bool(value, False)
+    return False
+
+
+AUDIO_VOLUME_KEYS = ("MasterVolume", "FXVolume", "MusicVolume", "VoiceVolume")
+
+
+def load_audio_volumes(path: Path) -> dict[str, float]:
+    values = dict.fromkeys(AUDIO_VOLUME_KEYS, 1.0)
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        return values
+    section = ""
+    for line in lines:
+        text = line.strip()
+        if text.startswith("[") and text.endswith("]"):
+            section = text[1:-1].strip().lower()
+        elif section == "audiosettings":
+            key, sep, value = text.partition("=")
+            key = next((k for k in values if k.lower() == key.strip().lower()), "")
+            if sep and key:
+                try:
+                    number = float(value)
+                    if 0.0 <= number <= 1.0:
+                        values[key] = number
+                except ValueError:
+                    pass
+    return values
+
+
+def save_show_subtitles(path: Path, enabled: bool) -> None:
+    save_audio_setting(path, "ShowSubtitles", "true" if enabled else "false")
+
+
+def save_audio_setting(path: Path, setting: str, value: str) -> None:
+    """Update one audio setting, retaining the game's other settings."""
+    raw = path.read_bytes() if path.exists() else b""
+    text = raw.decode("utf-8")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    section = ""
+    section_end = None
+    found = False
+    for i, line in enumerate(lines):
+        stripped = line.strip().lstrip("\ufeff")
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if section == "audiosettings" and section_end is None:
+                section_end = i
+            section = stripped[1:-1].strip().lower()
+        elif section == "audiosettings":
+            key, sep, _ = stripped.partition("=")
+            if sep and key.strip().lower() == setting.lower():
+                lines[i] = setting + "=" + value + newline
+                found = True
+    if not found:
+        entry = setting + "=" + value + newline
+        if section == "audiosettings" or section_end is not None:
+            index = section_end if section_end is not None else len(lines)
+            if index and not lines[index - 1].endswith(("\n", "\r")):
+                lines[index - 1] += newline
+            lines.insert(index, entry)
+        else:
+            if lines and not lines[-1].endswith(("\n", "\r")):
+                lines[-1] += newline
+            lines.extend(["[AudioSettings]" + newline, entry])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes("".join(lines).encode("utf-8"))
+    os.replace(tmp, path)
+
+
 def load_display_settings(path: Path | None = None) -> DisplaySettings:
     settings = DisplaySettings()
     ini_path = path or display_settings_path()

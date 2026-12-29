@@ -285,6 +285,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_purse PRIVATE brain_tumbler_core)
     add_test(NAME test_purse COMMAND test_purse)
 
+    add_executable(test_local_play_history tests/test_local_play_history.cpp)
+    target_include_directories(test_local_play_history PRIVATE src)
+    add_test(NAME test_local_play_history COMMAND test_local_play_history)
+
     add_executable(test_host_migration tests/test_host_migration.cpp)
     target_link_libraries(test_host_migration PRIVATE brain_tumbler_core psynet::relay)
     add_test(NAME test_host_migration COMMAND test_host_migration)
@@ -331,6 +335,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     add_executable(test_character_fit tests/test_character_fit.cpp)
     target_link_libraries(test_character_fit PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_character_fit COMMAND test_character_fit)
+
+    add_executable(test_cobweb_assets tests/test_cobweb_assets.cpp)
+    target_link_libraries(test_cobweb_assets PRIVATE brain_tumbler_core)
+    add_test(NAME test_cobweb_assets COMMAND test_cobweb_assets)
 
     add_executable(test_remote_effects tests/test_remote_effects.cpp)
     target_link_libraries(test_remote_effects PRIVATE brain_tumbler_core brain_tumbler_lua54)
@@ -385,6 +393,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_overlay_mouse
         test_character_fit
         test_remote_effects
+        test_local_play_history
         test_framerate
         test_coop_scenes
     )

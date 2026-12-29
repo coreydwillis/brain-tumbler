@@ -59,6 +59,12 @@ from ..core.screen import is_old_wrong_size, read_screen_modes, real_size  # noq
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
+    audio_settings_path,
+    AUDIO_VOLUME_KEYS,
+    load_audio_volumes,
+    save_audio_setting,
+    load_show_subtitles,
+    save_show_subtitles,
     display_settings_path,
     find_game_dir,
     gamescope_available,
@@ -933,7 +939,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.meat_circus_row = self._add_tweak_row(
             difficulty_group,
             "Original Meat Circus",
-            "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, and knives and fire knock Raz back.",
+            "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, water rises higher, and the camera stays with Raz.",
         )
         gameplay_page.add(difficulty_group)
 
@@ -1010,11 +1016,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             "Butcher's Leftover Flames",
             "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
         )
+        self.start_camera_row = self._add_tweak_row(
+            bugs_group, "Start Menu Camera",
+            "Return the camera to the brain after the title opening walk.",
+        )
         self.bug_fix_rows = {
             "fix_raz_lines": self.raz_lines_row,
             "fix_boyd_items": self.boyd_items_row,
             "fix_fred_props": self.fred_props_row,
             "fix_cleaver_fire": self.cleaver_fire_row,
+            "fix_start_camera": self.start_camera_row,
         }
         fixes_page.add(bugs_group)
 
@@ -1091,6 +1102,45 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         accessibility = Adw.PreferencesPage()
         group = Adw.PreferencesGroup(title="Accessibility", description="These settings are shared with Display, Graphics, Controls and Gameplay.")
         accessibility.add(group)
+        self.subtitles_row = Adw.SwitchRow(title="Subtitles", subtitle="Show dialogue subtitles")
+        def change_subtitles(row, *_):
+            if self._loading:
+                return
+            path = audio_settings_path(self.cfg.get("game_dir"))
+            try:
+                save_show_subtitles(path, row.get_active())
+            except (OSError, UnicodeError) as exc:
+                self._loading = True
+                row.set_active(load_show_subtitles(path))
+                self._loading = False
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save subtitles: {exc}"))
+        self.subtitles_row.connect("notify::active", change_subtitles)
+        group.add(self.subtitles_row)
+        audio = Adw.PreferencesGroup(title="Audio Volume", description="Apply changes before starting the game.")
+        accessibility.add(audio)
+        self.audio_volume_scales = {}
+        for key, title in zip(AUDIO_VOLUME_KEYS, ("Master", "Effects", "Music", "Voice")):
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+            scale.set_size_request(160, -1)
+            scale.set_valign(Gtk.Align.CENTER)
+            scale.set_draw_value(True)
+            row = Adw.ActionRow(title=title)
+            row.add_suffix(scale)
+            audio.add(row)
+            self.audio_volume_scales[key] = scale
+        audio_apply = Adw.ActionRow(title="Save Audio Volumes")
+        audio_button = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER)
+        def apply_audio(*_):
+            path = audio_settings_path(self.cfg.get("game_dir"))
+            try:
+                for key, scale in self.audio_volume_scales.items():
+                    save_audio_setting(path, key, f"{scale.get_value() / 100:.6f}")
+                self.toast_overlay.add_toast(Adw.Toast.new("Audio volumes saved."))
+            except (OSError, UnicodeError) as exc:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save audio volumes: {exc}"))
+        audio_button.connect("clicked", apply_audio)
+        audio_apply.add_suffix(audio_button)
+        audio.add(audio_apply)
 
         def mirror_combo(title, source, labels):
             row = _make_combo_row(title, labels)
@@ -1399,6 +1449,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         title_box.append(lbl_sub)
         header.append(title_box)
 
+        self.home_join = join_btn = Gtk.Button(label="Join a Game", valign=Gtk.Align.CENTER)
+        join_btn.add_css_class("bt-quiet-btn")
+        join_btn.connect("clicked", lambda *_: self._play_from_home(True, join=True))
+        header.append(join_btn)
         host_btn = Gtk.Button(label="Host a Game", valign=Gtk.Align.CENTER)
         host_btn.add_css_class("bt-quiet-btn")
         host_btn.connect("clicked", lambda *_: self._show_settings(6))
@@ -1621,11 +1675,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         dlg.connect("response", answered)
         dlg.present(self)
 
-    def _play_from_home(self, multiplayer_mode: bool, host: bool = False, asked: bool = False) -> None:
+    def _play_from_home(self, multiplayer_mode: bool, host: bool = False, asked: bool = False, join: bool = False) -> None:
         if self._game_status:  # it's already starting or running, and the Hosting tab has its own button
             return
         if not asked and self._ask_to_rebuild(
-            lambda: self._play_from_home(multiplayer_mode, host, asked=True), multiplayer=multiplayer_mode
+            lambda: self._play_from_home(multiplayer_mode, host, asked=True, join=join), multiplayer=multiplayer_mode
         ):
             return
         mode = recomp.EngineMode.parse(self.cfg.get("engine_mode"))
@@ -1648,7 +1702,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self._save_controls_and_fixes()
             self._save_enhanced_graphics()
             self._save_gameplay()
-            self._start_from_home(True, lambda: self._play_multiplayer(gdir, host))
+            self._start_from_home(True, lambda: self._play_multiplayer(gdir, host, join))
             return
         if mode == recomp.EngineMode.RECOMP:
             if not self._recomp_readiness.can_launch:
@@ -1697,6 +1751,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _set_game_state(self, multiplayer_mode: bool, badge: str, status: str, *, spin: bool) -> None:
         self.home_cards.set_sensitive(False)
+        self.home_join.set_sensitive(False)
         card = self.home_multi
         card.busy_box.set_visible(True)
         card.busy_label.set_label(badge)
@@ -1713,6 +1768,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         card.busy_spinner.set_spinning(False)
         card.remove_css_class("bt-busy")
         self.home_cards.set_sensitive(True)
+        self.home_join.set_sensitive(True)
         self._refresh_home_status()
 
     def _on_engine_changed(self) -> None:
@@ -2066,6 +2122,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.framerate_row.set_active(eg.show_framerate)
 
             gdir = self.cfg.get("game_dir", "")
+            self.subtitles_row.set_active(load_show_subtitles(audio_settings_path(gdir)))
+            for key, value in load_audio_volumes(audio_settings_path(gdir)).items():
+                self.audio_volume_scales[key].set_value(value * 100)
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)
@@ -2610,6 +2669,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             fix_boyd_items=False,
             fix_fred_props=False,
             fix_cleaver_fire=False,
+            fix_start_camera=False,
         )
         self.controls = ControlSettings(
             modern_cam_horiz=False,
@@ -2775,7 +2835,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if "hosting" not in self._debounced_saves:
             self.hosting_page.show(hosting.load())
 
-    def _play_multiplayer(self, game_dir: str | None, host: bool = False):
+    def _play_multiplayer(self, game_dir: str | None, host: bool = False, join: bool = False):
         program = multiplayer.find_multiplayer()
         if program is None:
             self.toast_overlay.add_toast(
@@ -2788,7 +2848,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                     return
                 proc = multiplayer.launch(program, game_dir, hosting.hosting_path(), self.hosting_page.password)
             else:
-                proc = multiplayer.launch(program, game_dir, shared=("shared_brain," + build_tweak_list(self.gameplay, self.fixes)).rstrip(","))
+                proc = multiplayer.launch(program, game_dir, shared=("shared_brain," + ("start_join," if join else "") + build_tweak_list(self.gameplay, self.fixes)).rstrip(","))
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Opening your room…" if host else "Opening the multiplayer menu…"))
             return proc

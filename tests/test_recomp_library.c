@@ -156,7 +156,17 @@ int main(int argc, char **argv) {
     CHECK(start, "recomp_plugin is there");
     CHECK(!start(&host), "a game with another version is refused");
     host.version = RECOMP_PLUGIN_VERSION;
+#ifdef __APPLE__
+    const char *old_shadow = getenv("PSY_GFX_SHADOW_RES");
+    char *saved_shadow = old_shadow ? strdup(old_shadow) : NULL;
+    CHECK(setenv("PSY_GFX_SHADOW_RES", "8", 1) == 0, "set the requested shadow size");
+#endif
     const RecompPlugin *plugin = start(&host);
+#ifdef __APPLE__
+    CHECK(getenv("PSY_GFX_SHADOW_RES") && !strcmp(getenv("PSY_GFX_SHADOW_RES"), "1"), "Mac shadows use the original size");
+    if (saved_shadow) { setenv("PSY_GFX_SHADOW_RES", saved_shadow, 1); free(saved_shadow); }
+    else unsetenv("PSY_GFX_SHADOW_RES");
+#endif
     CHECK(plugin && plugin->version == RECOMP_PLUGIN_VERSION, "the library starts");
     if (!mode) return single_player(plugin);
 

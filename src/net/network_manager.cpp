@@ -144,6 +144,12 @@ void announce_progression_milestones(const SavedProgression& before,
 
 } // namespace
 
+bool CoopNetworkManager::local_gameplay_ready() const {
+    return connected_ && local_state_valid_for_level_ && !world_entry_held_ &&
+           !waiting_for_host_level_ && !playing_movie_ && loading_level_.empty() &&
+           !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_);
+}
+
 namespace {
 bool global_flag(const CoopSession& session, const std::string& key, bool fallback) {
     const auto v = session.global_sync_table().get(key);

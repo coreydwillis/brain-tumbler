@@ -51,7 +51,7 @@ const char* const kGame = R"(
 
     -- How long each effect sends out particles (none: until it's told to stop), and how long the last ones fade
     local kinds = {PalmBombFX = {0.25, 1.4}, PalmBombSuperFX = {0.25, 1.4}, BVPalmBombFX = {0.25, 1.4},
-        PsiBallRingsFX = {nil, 0.4}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
+        PsiBallRingsFX = {nil, 0.4}, PsiShieldFX = {nil, 0.5}, BVPsiShieldFX = {nil, 0.5}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
         MeleeCraneFX = {0.2, 1.4}, PsiBlastFX = {0.5, 0.1}, PsiRailFX = {0.4, 0.2}, FireStartFX = {nil, 2.9},
         FireStartExplodeFX = {0.2, 0.5}, ConfusionBombFX = {nil, 2.0}, ConfusionEmitterObject = {nil, 0},
         RazDamageFX = {0.1, 0.4}, RazPreDeathFX = {1.5, 0.5}, RazRespawnFX = {1.2, 0.5}, DusterEndFX = {nil, 0.5},
@@ -64,12 +64,12 @@ const char* const kGame = R"(
     function SetOrientation(e, a, b, c) assert(not dead[e]) e.pitch, e.yaw, e.roll = a, b, c end
     function GetPosition(e) return e.x, e.y, e.z end
     function SetEntityAlpha() end
-    function SetEntityAuraColor(e, r, g, b, a) e.glow = a > 0 end
+    function SetEntityAuraColor(e, r, g, b, a) e.glow, e.r, e.g, e.b = a > 0, r, g, b end
     function __psycoop_set_ent_visible(e, on) e.on = on end
     function __psycoop_make_visual_only() end
     function __psycoop_safe_kill(e) if e and not dead[e] then KillScript(e) end end
     function __psycoop_spawn_fx_prop(name) return {name = name, on = 0} end
-    function __psycoop_is_levitate_ball_anim() return 0 end
+    function __psycoop_is_levitate_ball_anim(a) return (a and a:find("ballroll", 1, true)) and 1 or 0 end
     function __psycoop_anim_seq_tag(a) return (a or ""):match("#.*") or "" end
 
     local function make(class)
@@ -131,7 +131,7 @@ const char* const kGame = R"(
         end
         for key, move in pairs(players) do
             actors[key] = actors[key] or {}
-            local ok, why = pcall(__psycoop_sync_actor_fx, key, actors[key], 0, 0, 0, 0, 0, 0, move[1], 0, move[2] or 0)
+            local ok, why = pcall(__psycoop_sync_actor_fx, key, actors[key], move[3] or 0, move[4] or 0, move[5] or 0, 0, 0, 0, move[1], 0, move[2] or 0)
             if not ok then errors = errors + 1 print(why) end
         end
         clock = clock + frame_time
@@ -167,7 +167,7 @@ void run(const std::string& script) {
     for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
-                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx"})
+                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -246,7 +246,7 @@ void test_moves_in_a_row() {
 // Issue 268: rings stayed under other players. A flag that stays on after the last packet does nothing on its own.
 void test_no_rings_stay() {
     run(R"(
-        for _, flag in ipairs({4, 16, 32, 64, 256, 512, 1024, 2048, 8192, 32768, 65536, 131072, 262143 - 4096 - 128 - 8 - 2 - 1}) do
+        for _, flag in ipairs({4, 16, 32, 256, 512, 1024, 2048, 8192, 32768, 131072, 262143 - 65536 - 64 - 4096 - 128 - 8 - 2 - 1}) do
             play({p1 = {"anims/dartnew/standstill.jan"}}, 5)
             assert(#playing() == 0)
             fresh()
@@ -352,6 +352,32 @@ void test_an_effect_that_fails() {
     )");
 }
 
+// Rolling and shielding follow the player, then stop and fade when the move ends.
+void test_following_rings() {
+    run(R"(
+        play({p1 = {"anims/dartnew/walk.jan", 65536}}, 1)
+        assert(count("PsiBallRingsFX") == 1)
+        assert(seen.PsiBallRingsFX.last.y == 15)
+        play({p1 = {"anims/dartnew/walk.jan", 65536, 120, 50, -80}}, 0.2)
+        local ball = seen.PsiBallRingsFX.last
+        assert(ball.x == 120 and ball.y == 65 and ball.z == -80 and count("PsiBallRingsFX") == 1)
+        play({p1 = {"anims/dartnew/standstill.jan", 0}}, 5)
+        assert(#playing() == 0 and count("PsiBallRingsFX") == 1)
+        fresh()
+        play({p1 = {"anims/dartnew/walk.jan", 64}}, 1)
+        assert(count("PsiShieldFX") == 1 and seen.PsiShieldFX.last.y == 55)
+        play({p1 = {"anims/dartnew/walk.jan", 64, -60, 20, 110}}, 0.2)
+        local shield = seen.PsiShieldFX.last
+        assert(shield.x == -60 and shield.y == 75 and shield.z == 110 and count("PsiShieldFX") == 1)
+        play({p1 = {"anims/dartnew/standstill.jan", 0}}, 5)
+        assert(#playing() == 0 and count("PsiShieldFX") == 1)
+        fresh()
+        __psycoop_level = "BVRB"
+        play({p1 = {"anims/dartnew/walk.jan", 64}}, 0.1)
+        assert(count("BVPsiShieldFX") == 1 and errors == 0)
+    )");
+}
+
 // The cloud of a Confusion grenade shows where it went off, not where the player stands
 void test_confusion() {
     run(R"(
@@ -413,6 +439,21 @@ void test_confusion() {
     )");
 }
 
+void test_objective_beacon_colors() {
+    run(R"(
+        __psycoop_ping_ents, __psycoop_ping_pos, __psycoop_ping_labels, __psycoop_ping_ticks = {}, {}, {}, {}
+        __psycoop_show_ping(90, 10, 20, 30, "RED", 1.0, 0.35, 0.30)
+        local red = __psycoop_ping_ents[90]
+        assert(red.on == 1 and red.x == 10 and red.y == 165 and red.z == 30)
+        assert(red.r == 1.0 and red.g == 0.35 and red.b == 0.30)
+        __psycoop_show_ping(90, 1, 2, 3, "BLUE", 0.30, 0.60, 1.0)
+        assert(__psycoop_ping_ents[90] == red and red.r == 0.30 and red.g == 0.60 and red.b == 1.0)
+        __psycoop_show_ping(91, 0, 0, 0, "PING")
+        local gold = __psycoop_ping_ents[91]
+        assert(gold.r == 1.0 and gold.g == 0.85 and gold.b == 0.15)
+    )");
+}
+
 void test_places_and_other_looks() {
     run(R"(
         play({p1 = {"anims/dartnew/palmbomb_end.jan#1", 2048}}, 0.05)
@@ -453,6 +494,22 @@ void test_places_and_other_looks() {
 
 } // namespace
 
+void test_puppet_role_transitions() {
+    run(R"(
+        local puppet = {}
+        __psycoop_puppets, __psycoop_puppet_seeker = {[1] = puppet}, {}
+        __psycoop_set_puppet_seeker(1, 2)
+        assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[BOMB] ")
+        __psycoop_set_puppet_seeker(1, 1)
+        assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[!] ")
+        __psycoop_set_puppet_seeker(1, 3)
+        assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[SEEKER] ")
+        __psycoop_set_puppet_seeker(1, 0)
+        assert(not puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "")
+    )");
+}
+
+
 int main() {
     test_each_move();
     test_moves_in_a_row();
@@ -460,7 +517,10 @@ int main() {
     test_leaving();
     test_full_room();
     test_an_effect_that_fails();
+    test_following_rings();
     test_confusion();
     test_places_and_other_looks();
+    test_objective_beacon_colors();
+    test_puppet_role_transitions();
     std::cout << "test_remote_effects: ok\n";
 }

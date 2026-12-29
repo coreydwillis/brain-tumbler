@@ -144,6 +144,52 @@ void test_server_file() {
     std::filesystem::remove_all(dir);
 }
 
+// Exercise the history integration through a connected client without changing the
+// other mode fixtures. Network setup is confined to the existing CI test suite.
+void test_local_history_client(const std::filesystem::path& path) {
+    MockEngineAdapter host_ad, client_ad;
+    CoopNetworkManager host, client;
+    host.set_dedicated_server(true);
+    assert(host.start_host(0, "HistoryServer"));
+    assert(client.start_client("127.0.0.1", host.local_port(), "HistoryClient"));
+    for (int i = 0; i < 200 && !client.local_gameplay_ready(); ++i) step(host, host_ad, client, client_ad, 1);
+    assert(client.is_connected() && client.local_gameplay_ready());
+    const auto slot = client.local_global_index();
+    assert(slot != 0 && client.session().network_players()[slot].connected);
+
+    { std::ofstream out(path); out << "E 1\n"; }
+    GameModeManager modes;
+    modes.set_local_history_file(path);
+    assert(modes.local_history_enabled());
+    auto& globals = client.session().global_sync_table();
+    globals.set("gamemode", std::string("mental_race"));
+    globals.set("roundNumber", std::int64_t(1));
+    globals.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    client_ad.local_state.in_cutscene = true;
+    modes.tick(client, 1.0f, &client_ad);
+    client_ad.local_state.in_cutscene = false;
+    modes.tick(client, 1.0f, &client_ad);
+    client_ad.local_state.position.x += 10;
+    modes.tick(client, 1.0f, &client_ad);
+    for (int i = 0; i < 65; ++i) modes.tick(client, 1.0f, &client_ad);
+    globals.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+    globals.set("winnerSlots", std::string());
+    modes.tick(client, 1.0f, &client_ad);
+    globals.set("winnerSlots", "," + std::to_string(slot) + ",");
+    modes.tick(client, 1.0f, &client_ad);
+    modes.tick(client, 1.0f, &client_ad);
+    client.stop();
+    modes.tick(client, 1.0f, &client_ad);
+    host.stop();
+
+    LocalPlayHistory saved;
+    saved.configure(path);
+    const auto totals = saved.totals("mental_race");
+    assert(totals.seconds == 61 && totals.rounds == 1 && totals.wins == 1);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 } // namespace
 
 int main() {
@@ -153,6 +199,7 @@ int main() {
     const auto tmp = std::filesystem::temp_directory_path() /
         ("psycoop_console_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     test_console_spool(tmp);
+    test_local_history_client(tmp / "history.txt");
 
     MockEngineAdapter host_ad;
     MockEngineAdapter c1_ad;

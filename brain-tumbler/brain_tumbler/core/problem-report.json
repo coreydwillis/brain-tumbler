@@ -151,6 +151,7 @@
       "fix_boyd_items": true,
       "fix_fred_props": true,
       "fix_cleaver_fire": true,
+      "fix_start_camera": true,
       "linux_use_system_openal": false,
       "linux_audio_driver": "auto",
       "windows_high_dpi_fix": true,

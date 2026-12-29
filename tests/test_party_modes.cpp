@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "core/coop_save_store.h"
 #include "mods/gamemode_manager.h"
+#include "mods/gamemode_helpers.h"
 #include "net/network_manager.h"
 
 #include <algorithm>
@@ -34,12 +35,17 @@ struct Game final : EngineAdapter {
     bool scenes_at_warp = true;
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
+    std::vector<std::string> zone;
     std::string locked;            // the last map lock sent
+    std::vector<std::string> frozen_calls;
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
     std::string push_only;
     int emotes = 0;
     bool ready = true;
+    bool cutscene = false;
+    std::string radio_status = "unavailable";
+    int radio_queries = 0;
     PlayerState state{};
     std::function<float(const Vec3&)> ground;   // how high the floor is there
 
@@ -62,16 +68,27 @@ struct Game final : EngineAdapter {
     std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
+        if (code.find("__psycoop_set_frozen(") != std::string::npos) frozen_calls.push_back(code);
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
         if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
         if (code.find("__psycoop_push_only = ") == 0) push_only = code;
         if (code.find("__psycoop_local_emote_fx(") != std::string::npos) ++emotes;
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
+        if (code.find("__psycoop_set_br_zone") != std::string::npos ||
+            code.find("__psycoop_clear_br_zone") != std::string::npos) zone.push_back(code);
         return true;
     }
     std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
     std::string read_last_hit_by() const override { return hit_by; }
     bool is_lua_ready() const override { return ready; }
+    bool is_in_cutscene() const override { return cutscene; }
+    std::string ask_game(const char* script, const char*) override {
+        if (std::string(script).find("__psycoop_radio_status") != std::string::npos) {
+            ++radio_queries;
+            return radio_status;
+        }
+        return {};
+    }
 };
 
 // Player 0 hosts, 1 to 3 join.
@@ -259,8 +276,11 @@ void test_race_course(Lobby& lobby) {
     // Standing on a slope above the checkpoint still counts.
     lobby.game[1].state.position = Vec3{lobby.coordinate("raceCp0X"), lobby.coordinate("raceCp0Y") + 350.0f,
                                         lobby.coordinate("raceCp0Z")};
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
+    // The host may receive the guest's position after the first tick.
+    for (int i = 0; i < 20 && lobby.number(1, "checkpoint") == 0; ++i) {
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+    }
     REQUIRE(lobby.number(1, "checkpoint") == 1);
     gm.stop_round(host, nullptr);
     lobby.game[0].spots.clear();
@@ -872,8 +892,13 @@ void test_chasing_modes(Lobby& lobby) {
         };
         REQUIRE(!lobby.flag(1, "isCaught") && held(0) && !held(1) && lobby.global("timer") == 300);
         REQUIRE(build_mode_hud_panel(lobby.net[1], gm).center_alert.find("RUN!") == 0);
+        auto& calls = lobby.game[0].frozen_calls;
+        calls.clear();
         gm.tick(host, 8.0f, &lobby.game[0]);
         REQUIRE(!held(0));
+        REQUIRE(calls.size() == 1 && calls.back().find("[1]=1,") != std::string::npos);
+        held(0);
+        REQUIRE(calls.size() == 1);
         REQUIRE(lobby.flag(1, "isCaught") && !lobby.flag(2, "isCaught"));
         lobby.place(0, 3000.0f);
         lobby.run();
@@ -881,14 +906,66 @@ void test_chasing_modes(Lobby& lobby) {
         REQUIRE(lobby.flag(1, "isCaught"));
         gm.tick(host, 0.6f, &lobby.game[0]);
         REQUIRE(!lobby.flag(1, "isCaught") && lobby.number(2, "score") == 25);
+        held(0);
+        REQUIRE(calls.size() == 2 && calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
+        // Clearing the round and disconnecting both remove previously sent indicators.
+        host.session().player_sync_table(1).set("isCaught", true);
+        held(0);
+        REQUIRE(fx[0].frozen_mask == (std::uint32_t{1} << 1));
+        GameModeFxState disconnected_fx = fx[0];
+        CoopNetworkManager disconnected;
+        Game disconnected_game;
+        tick_gamemode_effects(disconnected, gm, disconnected_game, disconnected_fx);
+        REQUIRE(disconnected_fx.frozen_mask == 0 && disconnected_game.frozen_calls.size() == 1);
+        REQUIRE(disconnected_game.frozen_calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
         // Runners who all leave don't win
         for (int i = 1; i < 4; ++i) lobby.game[i].level = "MMI1";
         lobby.run();
         gm.tick(host, 300.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner") == "TAGGERS");
+        held(0);
+        REQUIRE(fx[0].frozen_mask == 0 && calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
         gm.stop_round(host, nullptr);
         lobby.spread_out();
     }
+}
+
+// The safe zone is sent to each player in the arena and removed on leaving or stopping.
+void test_royale_zone_surface() {
+    Lobby lobby;
+    GameModeManager gm;
+    auto& host = lobby.net[0];
+    std::array<GameModeFxState, 4> fx{};
+    const auto draw = [&](std::size_t i) {
+        lobby.game[i].zone.clear();
+        tick_gamemode_effects(lobby.net[i], gm, lobby.game[i], fx[i]);
+        return lobby.game[i].zone;
+    };
+    REQUIRE(draw(0).empty() && draw(1).empty());
+    gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) {
+        auto calls = draw(i);
+        REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
+        REQUIRE(fx[i].br_zone_active && draw(i).empty());
+    }
+    gm.tick(host, 20.0f, &lobby.game[0]);
+    gm.tick(host, 5.0f, &lobby.game[0]);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) {
+        auto calls = draw(i);
+        REQUIRE(!calls.empty() && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
+    }
+    lobby.game[1].level = "MMI1";
+    lobby.run();
+    fx[1].resync_tick_counter = 179;
+    auto calls = draw(1);
+    REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_clear_br_zone") != std::string::npos);
+    gm.stop_round(host, nullptr);
+    lobby.run();
+    fx[0].resync_tick_counter = 179;
+    calls = draw(0);
+    REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_clear_br_zone") != std::string::npos);
 }
 
 // Everyone in the arena is told where to draw the lava, whether it can hurt yet, and when to remove it
@@ -1584,7 +1661,14 @@ void test_capture_brain(Lobby& lobby) {
         for (int i = 0; i < 25 && carrier(2) != red; ++i) gm.tick(host, 0.1f);
         REQUIRE(carrier(2) == red);
         lobby.run(12);
-        REQUIRE(!mode_objectives(lobby.net[red], gm).empty());
+        const auto goals = mode_objectives(lobby.net[red], gm);
+        REQUIRE(!goals.empty());
+        REQUIRE(goals[0].label == "YOUR JAR");
+        const int local_team = GameModeManager::team_of(lobby.net[red], lobby.net[red].local_global_index());
+        REQUIRE(local_team == 1 || local_team == 2);
+        REQUIRE(std::fabs(goals[0].r - (local_team == 1 ? 1.0f : 0.30f)) < 0.0001f);
+        REQUIRE(std::fabs(goals[0].g - (local_team == 1 ? 0.35f : 0.60f)) < 0.0001f);
+        REQUIRE(std::fabs(goals[0].b - (local_team == 1 ? 0.30f : 1.0f)) < 0.0001f);
         const ModeHudPanel panel = build_mode_hud_panel(host, gm);
         REQUIRE(panel.title.find("CAPTURE THE BRAIN") != std::string::npos);
         put(lobby, red, spot(1, "Jar"));
@@ -1903,6 +1987,26 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.tick(host, 0.1f);
     const auto spots = GameModeManager::hunt_spots(host, 1);
     REQUIRE(spots.size() == 2 && spots[0].x != spots[1].x && (spots[0].x == 9000.0f || spots[1].x == 9000.0f));
+    // Marker visibility is shared with guests and never affects collection.
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{2});
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).empty());
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{1});
+    host.session().global_sync_table().set("huntShown1", false);
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).empty());
+    // Time on the map reveals markers; movement toward an item changes the hint.
+    put(lobby, 1, Vec3{spots[0].x + 900.0f, spots[0].y, spots[0].z});
+    lobby.run(20);
+    gm.tick(host, 1.1f);
+    put(lobby, 1, Vec3{spots[0].x + 500.0f, spots[0].y, spots[0].z});
+    lobby.run(20);
+    gm.tick(host, 1.1f);
+    REQUIRE(read_sync_str(host.session().player_sync_table(1), "huntHint").find("WARMER") != std::string::npos);
+    gm.tick(host, 61.0f);
+    lobby.run(20);
+    REQUIRE(mode_objectives(lobby.net[1], gm).size() == 2);
+    host.session().global_sync_table().set("huntMarkers", std::int64_t{0});
 
     // Both players can have the same item, once each
     put(lobby, 1, spots[0]);
@@ -1970,6 +2074,10 @@ void test_scavenger_hunt(Lobby& lobby) {
     const auto same = [](const Vec3& a, const Vec3& b) { return a.x == b.x && a.z == b.z; };
     const std::string ten = "1000,0,0;9000,0,0;1200,0,3000;1000,0,8000;9000,0,9000;5000,0,16000;0,0,12000;12000,0,4000;4000,0,1000;8000,0,14000";
     for (auto& g : lobby.game) g.spots = ten;
+    lobby.game[1].spots = ten + ";15000,0,0;19000,0,0";
+    REQUIRE(read_map_spots(&lobby.game[1]).size() == 10);
+    REQUIRE(read_map_spots(&lobby.game[1], 24).size() == 12);
+    lobby.game[1].spots = ten;
     std::vector<Vec3> before = spots;
     std::set<std::string> seen;
     for (int hunt = 0; hunt < 8; ++hunt) {
@@ -1989,6 +2097,13 @@ void test_scavenger_hunt(Lobby& lobby) {
     gm.set_arena_spots_file(marks.string());
     REQUIRE(same(next_hunt()[0], Vec3{100.0f, 0.0f, 100.0f}));
     std::filesystem::remove(marks);
+    gm.set_setting(host, GameModeManager::ScavSamePlaces, 1.0f);
+    gm.set_setting(host, GameModeManager::ScavMarkers, 1.0f);
+    gm.start_scavenger_hunt(host, &lobby.game[0]);
+    const auto fixed = next_hunt();
+    const auto repeated = next_hunt();
+    REQUIRE(same(fixed[0], repeated[0]) && same(fixed[1], repeated[1]));
+    REQUIRE(lobby.global("huntMarkers") == 1);
     gm.set_mode(host, GameMode::FreeRoam, &lobby.game[0]);
     lobby.run(20);
     REQUIRE(lobby.net[1].locked_map().empty() && lobby.net[1].round_maps().empty());
@@ -2502,12 +2617,108 @@ void test_ghosts_and_winner(Lobby& lobby) {
     effects();
 }
 
+// Auto-advance must follow a real playing-to-ended transition on the host only.
+void test_radio_auto_tick(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    auto& guest = lobby.net[1];
+    auto& game = lobby.game[0];
+    auto& table = host.session().global_sync_table();
+    GameModeManager gm;
+    GameModeFxState host_fx, guest_fx;
+    table.set("hostRadio", next_radio_state(0, 1));
+    table.set("hostRadioAuto", true);
+    lobby.run(20);
+    const auto original = radio_state(table);
+    const auto tick = [&] { tick_gamemode_effects(host, gm, game, host_fx); };
+    game.radio_status = "ended";
+    host_fx.resync_tick_counter = 12; // polling is independent of the resync counter
+    tick();
+    REQUIRE(radio_state(table) == original && game.radio_queries == 1);
+    game.radio_status = "playing";
+    tick(); // dedicated timer prevents excessive queries
+    REQUIRE(game.radio_queries == 1);
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(host_fx.radio_seen_playing && game.radio_queries == 2);
+    game.radio_status = "unavailable";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(!host_fx.radio_seen_playing && radio_state(table) == original);
+    game.radio_status = "ended";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(radio_state(table) == original);
+    game.radio_status = "playing";
+    host_fx.radio_next_poll = {};
+    tick();
+    game.cutscene = true;
+    tick();
+    REQUIRE(!host_fx.radio_seen_playing);
+    game.cutscene = false;
+    game.level = "ST00";
+    lobby.run(20);
+    tick();
+    REQUIRE(!host_fx.radio_seen_playing);
+    game.level = "CAMA";
+    lobby.run(20);
+    game.radio_status = "ended";
+    tick();
+    REQUIRE(radio_state(table) == original);
+    game.radio_status = "playing";
+    host_fx.radio_next_poll = {};
+    tick();
+    game.radio_status = "ended";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(radio_track(radio_state(table)) == 2);
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio repeat on"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio shuffle on"));
+    REQUIRE(radio_repeat_enabled(table) && radio_shuffle_enabled(table));
+    const auto before_repeat = radio_state(table);
+    game.radio_status = "playing";
+    host_fx.radio_next_poll = {};
+    tick();
+    game.radio_status = "ended";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(radio_track(radio_state(table)) == 2 && radio_state(table) != before_repeat);
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio next"));
+    REQUIRE(radio_track(radio_state(table)) != 2);
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio repeat off"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio shuffle off"));
+    REQUIRE(!radio_repeat_enabled(table) && !radio_shuffle_enabled(table));
+    table.set("hostRadioAuto", true);
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio queue 5"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio queue 6"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio next"));
+    REQUIRE(radio_track(radio_state(table)) == 5 && radio_queue(table).size() == 1);
+    game.radio_status = "playing";
+    host_fx.radio_next_poll = {};
+    tick();
+    game.radio_status = "ended";
+    host_fx.radio_next_poll = {};
+    tick();
+    REQUIRE(radio_track(radio_state(table)) == 6 && radio_queue(table).empty());
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio queue 8"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio stop"));
+    REQUIRE(radio_queue(table).empty());
+    lobby.run(20);
+    lobby.game[1].radio_status = "playing";
+    tick_gamemode_effects(guest, gm, lobby.game[1], guest_fx);
+    REQUIRE(lobby.game[1].radio_queries == 0);
+    table.set("hostRadio", next_radio_state(radio_state(table), 0));
+    table.set("hostRadioAuto", false);
+    tick();
+}
+
 int main() {
     test_hangout_to_story();
     test_lava_surface();
+    test_royale_zone_surface();
     test_lava_climb();
     test_locked_map();
     Lobby lobby;
+    test_radio_auto_tick(lobby);
     test_roles_and_ties(lobby);
     test_race_course(lobby);
     test_battle_royale(lobby);

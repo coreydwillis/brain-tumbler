@@ -51,6 +51,17 @@ The launcher's own choices are saved in `config.json`:
 
 It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `gameplay`, `controls`, and `enhanced_graphics` sections. The file is written beside the old one and swapped in, so a crash can't leave half of it. [Multiplayer](../../README.md) reads this file to inherit your fixes.
 
+### AudioSettings.ini
+
+The subtitle toggle edits ShowSubtitles in the [AudioSettings] section while
+preserving unrelated settings. Linux writes AudioSettings.ini in the shared
+Psychonauts settings directory. Windows uses the game folder when a valid
+game is selected and otherwise the Psychonauts application-data directory.
+macOS updates the app bundle copy and any existing copies in Contents,
+Contents/Resources and the Psychonauts application-support directory. When
+reading multiple copies, the newest file wins. Changes take effect on the next
+game launch.
+
 ### DisplaySettings.ini
 
 This is the game's own display config.
@@ -166,7 +177,7 @@ Percentages are added to the name, such as `gravity_50`.
 | **Enemy Health** | 0.5x to 5x. Enemies that count hits instead of health take more or fewer hits. | `enemy_health_200` |
 | **Enemy Speed** | 0.75x to 2x, for movement and attacks. | `enemy_speed_150` |
 | **One-Hit KO** | Any hit knocks Raz out. | `one_hit_ko` |
-| **Original Meat Circus** | Undoes most of what the 2011 Steam update made easier in Meat Circus. Little Oly starts with 20 health instead of 60. Thrown knives fly at 4000 instead of 2500. Knives and fire knock Raz back and interrupt his powers. Raz's father has his second attack again. The rising water still stops at the newer height, and camera changes aren't undone. | `original_meat_circus` |
+| **Original Meat Circus** | Undoes most of what the 2011 Steam update made easier in Meat Circus. Little Oly starts with 20 health instead of 60. Thrown knives fly at 4000 instead of 2500. Knives and fire knock Raz back and interrupt his powers. Raz's father has his second attack again. The water rises past the newer limit, and the camera stays with Raz during the final fight. | `original_meat_circus` |
 | **Gravity** | Moon (50%) to Heavy (150%). Jumps change too, but by less. | `gravity_50` |
 | **Player Speed** | 75% to 200%, for running, jumping forward, levitating, swimming, and grinding. | `player_speed_150` |
 | **Player Size** | 55% to 165%. | `player_size_55` |
@@ -195,6 +206,7 @@ These are bugs in the game's own scripts. **Fix Known Bugs** on the **Fixes** ta
 | **Boyd's Missing Replies** | In his mind, Boyd's reply to the hedge trimmers is stored under a name no item has. At the asylum, he talks over his reply to Lili's bracelet. [2] | `fix_boyd_items` |
 | **Fred's Missing Comments** | Fred has comments about his gnome, teddy bear, and gurney wheel, but the game looks them up under the wrong names. [1] | `fix_fred_props` |
 | **Butcher's Leftover Flames** | Turning off the Butcher's cleaver fire checks a variable that doesn't exist, so it lights the fire again. | `fix_cleaver_fire` |
+| **Start Menu Camera** | Returns the camera to the brain once the opening walk ends, when the title view can otherwise remain active. | `fix_start_camera` |
 
 The Cutting Room Floor also describes these: [1] [Bugs](https://tcrf.net/Bugs:Psychonauts), [2] [Unused Dialogue](https://tcrf.net/Psychonauts/Unused_Dialogue).
 
@@ -304,6 +316,8 @@ If the game runs slowly, lower object detail and draw distance first.
 - **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
 
 ### Accessibility
+
+Accessibility includes a subtitle toggle and master, effects, music and voice volume sliders. Use Apply to save volume changes to AudioSettings.ini. They take effect on the next game launch.
 
 The launcher's **Accessibility** page brings together camera inversion, mouse sensitivity, controller deadzone, vibration and button prompts, brightness, motion blur and invincibility. These controls share the settings on the Controls, Display, Graphics and Gameplay pages. Changing either copy updates the other immediately.
 
