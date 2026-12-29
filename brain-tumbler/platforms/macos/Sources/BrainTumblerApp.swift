@@ -10,12 +10,12 @@ enum LauncherTab: String, CaseIterable, Identifiable {
     case display = "Display"
     case graphics = "Graphics"
     case controls = "Controls"
+    case accessibility = "Accessibility"
     case gameplay = "Gameplay"
     case fixes = "Fixes"
     case launch = "Launch"
     case hosting = "Hosting"
     case cutContent = "Cut Content"
-    case accessibility = "Accessibility"
 
     var id: String { rawValue }
 
@@ -38,12 +38,12 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .display: return "1"
         case .graphics: return "2"
         case .controls: return "3"
-        case .gameplay: return "4"
-        case .fixes: return "5"
-        case .launch: return "6"
-        case .hosting: return "7"
-        case .cutContent: return "8"
-        case .accessibility: return "9"
+        case .accessibility: return "4"
+        case .gameplay: return "5"
+        case .fixes: return "6"
+        case .launch: return "7"
+        case .hosting: return "8"
+        case .cutContent: return "9"
         }
     }
 }
@@ -2718,7 +2718,10 @@ struct ContentView: View {
 
     @ViewBuilder
     private var accessibilitySections: some View {
-        Section("Audio") {
+        Section {
+            Button("Open Controls to rebind keys and buttons") { activeTab = .controls }
+        }
+        Section("Audio & Subtitles") {
             ForEach(Array(MacLauncherCore.audioVolumeKeys.indices), id: \.self) { index in
                 Slider(value: $audioVolumes[index], in: 0...1, step: 0.05) {
                     Text(["Master", "Effects", "Music", "Voice"][index] + " Volume (\(Int(audioVolumes[index] * 100))%)")
@@ -2744,6 +2747,12 @@ struct ContentView: View {
                 }
             ))
         }
+        Section("Display & Graphics") {
+            Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
+                Text(String(format: "Brightness (%.2f)", s.gamma_correction))
+            }
+            Toggle("Disable Motion Blur", isOn: $enhancedGraphics.disable_motion_blur)
+        }
         Section("Camera") {
             Picker("Horizontal Camera (X)", selection: $controls.modern_cam_horiz) {
                 Text("Modern").tag(true)
@@ -2757,8 +2766,11 @@ struct ContentView: View {
                 Text("Standard").tag(false)
                 Text("Inverted").tag(true)
             }
+            Toggle("Disable Camera Shake", isOn: $gameplay.disable_camera_shake)
             Toggle("Auto-Center Camera Behind Raz", isOn: $controls.auto_center_camera)
             Toggle("Auto-Level Camera Pitch While Moving", isOn: $controls.auto_level_camera_pitch)
+        }
+        Section("Input") {
             Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
                 Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
             }
@@ -2774,18 +2786,10 @@ struct ContentView: View {
                 Text("Nintendo Switch (B / A / Y / X)").tag("switch")
             }
         }
-        Section("Display and Graphics") {
-            Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
-                Text(String(format: "Brightness (%.2f)", s.gamma_correction))
-            }
-            Toggle("Disable Motion Blur", isOn: $enhancedGraphics.disable_motion_blur)
-        }
-        inputBindingSections
         Section("Gameplay") {
             percentPicker("Enemy Health", "Shared with Gameplay.", "enemy_health", $gameplay.enemy_health)
             percentPicker("Enemy Speed", "Shared with Gameplay.", "enemy_speed", $gameplay.enemy_speed)
             percentPicker("Damage Taken", "Shared with Gameplay.", "damage_taken", $gameplay.damage_taken)
-            Toggle("Disable Camera Shake", isOn: $gameplay.disable_camera_shake)
             Toggle("Regenerate Health", isOn: $gameplay.regenerate_health)
             Toggle("Unlimited Lives", isOn: $gameplay.unlimited_lives)
             Button("Apply Narrative Combat") {
