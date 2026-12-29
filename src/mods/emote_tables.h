@@ -158,8 +158,8 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"HF", {"THAZ002HF@thvoice", "THSD034HF@thvoice", "THSD104HF@thvoice", "", "THSD039HF@thvoice", "THAX001HF@thvoice", "", "THSD067HF@thvoice"}},
     {"SN", {"", "WWBC003SN@wwvoice", "", "WWAO001SN@wwvoice", "", "WWAP000SN@wwvoice", "WWAQ000SN@wwvoice", "WWBC003SN@wwvoice"}},
     {"CN", {"", "WWAX002CN@wwvoice", "WWAX002CN@wwvoice", "WWAF001CN@wwvoice", "WWAR010CN@wwvoice", "WWAR004CN@wwvoice", "WWAK002CN@wwvoice", "WWAX002CN@wwvoice"}},
-    {"MM", {"", "WWAS004MM@wwvoice", "", "", "", "", "WWAS001MM@wwvoice", ""}},
-    {"SD", {"", "WWAW002SD@wwvoice", "", "WWBS005SD@wwvoice", "WWAV002SD@wwvoice", "WWBA004SD@wwvoice", "WWAW002SD@wwvoice", ""}},
+    {"MM", {"", "WWAS004MM@wwvoice", "", "", "", "", "", ""}},
+    {"SD", {"", "WWAW002SD@wwvoice", "", "WWBS005SD@wwvoice", "WWAV002SD@wwvoice", "WWBA004SD@wwvoice", "", ""}},
 };
 
 // Sounds of their own, for characters who never speak. They come before the lines above, so the
