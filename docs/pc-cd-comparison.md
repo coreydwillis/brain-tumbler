@@ -116,7 +116,7 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
 | Rising water height cap (`RisingWater`) | Uncapped | Capped at `35048.6055` | **Done** (`Original Meat Circus`) |
 | Burning-climb secondary camera (`mc.MCBB`) | Disabled | Enabled | **Done** (`Original Meat Circus`) |
 | Falling in `MCTC` (`global.props.DeathPlane`) | Original path restored | Additional `MCTC` constants | **Done** (`Original Meat Circus` in `shared/tweaks/tweaks.lua`); needs live gameplay verification |
-| CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Partial** legacy multiplayer launcher helpers only; current launcher integration remains open |
+| CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Done** in multiplayer launchers, `problem_report.store()`, and `LauncherCore.FindGameDir()` |
 | Opening Majesco logo (`MajescoLogo.bik`) | Present | Removed | **Recognized** in `video_skip_filter.h`; optional user-supplied copy CLI in `pc_cd.py` |
 | Prerendered video aspect ratio | 4:3 (`640x480`) | Full-viewport blit suggested by decompilation | **Math helper done** (`brain-tumbler/native/shared/psyvideo.h` + `test_psyvideo.c`); renderer hook and live check planned |
 | Official patch 1.04 workflow | Unpatched → 1.04 | N/A | **Helpers + CLI done** (`pc_cd.py`); launcher UI flow planned |
@@ -125,7 +125,7 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
 
 - **Future CD decompilation:** The unpatched CD executable is a separate binary (2005-04-04 build, wrapped in SecuROM). It is not compatible with the exact Steam/GOG static recompilation target hash. Any future decomp/analysis work would target the unpacked/1.04 executable separately and keep CD hashes out of Steam/GOG checks.
 - **Launcher CD install support (#233):**
-  - Legacy multiplayer launcher helpers detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1c...` unpatched and `8909288f...` for 1.04) and label the edition. The current `brain-tumbler/` launcher does not yet expose these labels.
+  - Launchers and `problem_report.store()` detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1c...` unpatched and `8909288f...` for 1.04) and Windows `FindGameDir()` checks the default `Double Fine Productions\Psychonauts` folders.
   - Support user-supplied official **1.04 patch** with hash verification and automatic backup of original files (no hosted patch files or DRM bypasses).
   - Add optional **Majesco Logo** extra sourced from the user's own CD install (`WorkResource/cutscenes/prerendered/MajescoLogo.bik`) or InstallShield cabinet extraction.
   - Add optional **4:3 Videos** pillarbox toggle so full-frame cutscenes play at original proportions on widescreen displays.

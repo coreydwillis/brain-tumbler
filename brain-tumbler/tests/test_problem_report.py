@@ -100,6 +100,21 @@ class Rules(unittest.TestCase):
             "fixes": ModernizationFixes().to_dict(),
         })
 
+    def test_store_detects_pc_cd_variants(self) -> None:
+        from unittest.mock import patch
+
+        self.assertEqual(problem_report.store(""), "Not found")
+        with tempfile.TemporaryDirectory() as tmp:
+            game_dir = Path(tmp)
+            self.assertEqual(problem_report.store(str(game_dir)), "Unknown store")
+            (game_dir / "Psychonauts.exe").write_bytes(b"placeholder")
+            with patch.object(problem_report, "_sha256_file", return_value=problem_report._PC_CD_UNPATCHED_EXE_SHA256):
+                self.assertEqual(problem_report.store(str(game_dir)), "PC CD (unpatched)")
+            with patch.object(problem_report, "_sha256_file", return_value=problem_report._PC_CD_104_EXE_SHA256):
+                self.assertEqual(problem_report.store(str(game_dir)), "PC CD (1.04)")
+            with patch.object(problem_report, "_sha256_file", return_value="0" * 64):
+                self.assertEqual(problem_report.store(str(game_dir)), "Unknown store")
+
     def test_the_game_marks_its_log_the_same_way(self) -> None:
         source = ROOT.parent / "src"
         mark = re.search(r'kMark = "([^"]+)"', (source / "core/log_names.h").read_text(encoding="utf-8")).group(1)
