@@ -2038,6 +2038,14 @@ void test_room_before_joining() {
     answer = room("Private Camp", 2, false);
     {
         Player p(cfg);
+        // Hold the connection pending while checking the JOINING screen. A fast local
+        // relay can otherwise complete the handshake before the next rendered frame.
+        CoopConfig menu_cfg = cfg;
+        menu_cfg.mode = "menu";
+        p.menu.configure(menu_cfg, [&p](const CoopConfig& started) {
+            p.started.push_back(started);
+            return true;
+        });
         type_code(p);
         PSY_CHECK(asked == here + "/CAMP-482" && times == 1 && p.started.empty());
         PSY_CHECK(p.list.title == "JOIN A GAME / CAMP-482");
