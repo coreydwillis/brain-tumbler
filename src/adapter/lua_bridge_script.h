@@ -2266,7 +2266,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.last_radio_state != 0) {
             fx.last_radio_state = 0;
             fx.last_radio_level.clear();
-            adapter.execute_game_lua("if __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_inst) end __psycoop_radio_inst = nil");
+            adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -2632,18 +2632,18 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     const int track = radio_track(radio);
     if (in_menu_lvl || adapter.is_in_cutscene()) {
         if (fx.last_radio_state != 0) {
-            adapter.execute_game_lua("if __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_inst) end __psycoop_radio_inst = nil");
+            adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
             fx.last_radio_state = 0;
             fx.last_radio_level.clear();
         }
     } else if (radio != fx.last_radio_state || local_lvl != fx.last_radio_level) {
         fx.last_radio_state = radio;
         fx.last_radio_level = local_lvl;
-        std::string script = "if __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_inst) end __psycoop_radio_inst = nil ";
+        std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil ";
         if (track) {
             script += "if LoadSound and PlaySound then local s = LoadSound('";
             script += kRadioTracks[track - 1].cue;
-            script += "'); if s and s ~= 0 then __psycoop_radio_inst = PlaySound(nil, s, 0) "
+            script += "'); if s and s ~= 0 and s ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = PlaySound(nil, s, 0) "
                       "elseif PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end";
             adapter.show_hud_message(std::string("[radio] ") + kRadioTracks[track - 1].name);
         } else if (radio) {
