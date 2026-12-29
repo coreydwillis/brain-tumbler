@@ -73,7 +73,7 @@ struct CoopConfig {
     bool unlimited_ammo = false;
     bool original_meat_circus = false;
     bool fix_known_bugs = true;
-    // The ini file or environment sets these three, so Free-Roam's peaceful defaults leave them alone
+    // Explicit ini and environment choices override mode defaults
     bool enemies_attack_set = false;
     bool attack_passive_animals_set = false;
     bool peaceful_aggressive_animals_set = false;
@@ -465,6 +465,11 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.
 #endif
     if (hosting_file && *hosting_file) cfg.hosting_file = std::filesystem::path(hosting_file);
     if (server_file && *server_file) apply_server_file(cfg, std::filesystem::path(server_file));
+    const bool coop = cfg.gamemode == "coop" || cfg.gamemode == "coop_campaign";
+    if (!coop) {
+        if (!cfg.attack_passive_animals_set) cfg.attack_passive_animals = false;
+        if (!cfg.peaceful_aggressive_animals_set) cfg.peaceful_aggressive_animals = true;
+    }
     if (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout" || cfg.gamemode == "chill") {
         if (!cfg.enemies_attack_set) cfg.enemies_attack = false;
         if (!cfg.attack_passive_animals_set) cfg.attack_passive_animals = false;

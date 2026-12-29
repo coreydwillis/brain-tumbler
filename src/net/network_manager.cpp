@@ -582,9 +582,10 @@ bool CoopNetworkManager::attack_passive_animals() const {
     return attack_passive_animals_;
 }
 
-void CoopNetworkManager::set_attack_passive_animals(bool enabled, EngineAdapter* adapter) {
+void CoopNetworkManager::set_attack_passive_animals(bool enabled, EngineAdapter* adapter, bool chosen) {
     if (role_ != NetworkRole::Host) return;
     attack_passive_animals_ = enabled;
+    passive_animals_chosen_ |= chosen;
     session_.global_sync_table().set("attack_passive_animals", attack_passive_animals_);
     const std::string summary = attack_passive_animals_
         ? "Attack Passive Animals: ON (Squirrels, birds & bunnies can be attacked normally)"
@@ -605,9 +606,10 @@ bool CoopNetworkManager::peaceful_aggressive_animals() const {
     return peaceful_aggressive_animals_;
 }
 
-void CoopNetworkManager::set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter) {
+void CoopNetworkManager::set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter, bool chosen) {
     if (role_ != NetworkRole::Host) return;
     peaceful_aggressive_animals_ = enabled;
+    aggressive_animals_chosen_ |= chosen;
     session_.global_sync_table().set("peaceful_aggressive_animals", peaceful_aggressive_animals_);
     const std::string summary = peaceful_aggressive_animals_
         ? "Peaceful Aggressive Animals: ON (Bears, cougars & rats won't attack and cannot be attacked!)"
@@ -2029,6 +2031,7 @@ void CoopNetworkManager::stop() {
         enemies_attack_ = true;
         attack_passive_animals_ = true;
         peaceful_aggressive_animals_ = false;
+        passive_animals_chosen_ = aggressive_animals_chosen_ = false;
         shared_options_ = {};
         pending_spawn_voice_cues_.clear();
         pending_spawn_voice_delay_sec_ = 0.0f;
