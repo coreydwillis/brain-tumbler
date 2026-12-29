@@ -141,9 +141,13 @@ def validate(source):
         raise PackError(f"Invalid ZIP: {exc}") from exc
 
 
+def is_link_or_reparse(path):
+    return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
 def pack(folder, destination):
     root = Path(folder)
-    if not root.is_dir() or root.is_symlink():
+    if not root.is_dir() or is_link_or_reparse(root):
         raise PackError("Source must be a directory, not a link")
     buffer = io.BytesIO()
     count, total = 0, 0
@@ -152,8 +156,7 @@ def pack(folder, destination):
         while pending:
             current = pending.pop()
             for path in sorted(current.iterdir()):
-                attributes = getattr(path.lstat(), "st_file_attributes", 0)
-                if path.is_symlink() or attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+                if is_link_or_reparse(path):
                     raise PackError(f"Links are not allowed: {path}")
                 if path.is_dir():
                     pending.append(path)

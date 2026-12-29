@@ -5,6 +5,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -41,6 +42,14 @@ class ModPackTests(unittest.TestCase):
             self.assertEqual(packs.validate(target)["name"], "Sample")
             with self.assertRaises(FileExistsError):
                 packs.pack(root, target)
+
+    def test_source_root_reparse_point_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(packs, "is_link_or_reparse", return_value=True):
+                with self.assertRaises(packs.PackError):
+                    packs.pack(root, root / "out.zip")
+            self.assertFalse((root / "out.zip").exists())
 
     def test_unsafe_and_conflicting_paths(self):
         for name in ("../outside.lua", "/absolute.lua", "C:/file.lua",
