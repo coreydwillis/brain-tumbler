@@ -377,7 +377,7 @@ function PsyLauncherCleaverFire(self, on)
 end
 
 -- Meat Circus as it was in 2005, before the 2011 Steam update made it easier. The values are from the
--- PS2 disc and an Xbox build of February 2005. Rising water still stops at the newer height.
+-- PS2 disc and an Xbox build of February 2005. Restore the original water height and camera behavior too.
 function PsyLauncherOlyHealth(oly, from, to)
   if oly.DEFAULT_MAX_HP == from then
     oly.DEFAULT_MAX_HP = to

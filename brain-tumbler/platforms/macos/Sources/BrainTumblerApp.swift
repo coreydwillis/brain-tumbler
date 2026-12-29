@@ -2913,7 +2913,7 @@ struct ContentView: View {
             percentPicker("Enemy Speed", "How fast enemies move and attack.", "enemy_speed", $gameplay.enemy_speed)
             toggle("One-Hit KO", "Any hit knocks Raz out.", isOn: $gameplay.one_hit_ko)
             toggle("Original Meat Circus",
-                   "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, and knives and fire knock Raz back.",
+                   "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, water rises higher, and the camera stays with Raz.",
                    isOn: $gameplay.original_meat_circus)
         }
 

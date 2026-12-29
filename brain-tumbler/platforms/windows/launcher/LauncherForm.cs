@@ -999,7 +999,7 @@ namespace BrainTumbler
             y = AddComboRow(page, y, "Enemy Speed", "How fast enemies move and attack",
                 new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out cbEnemySpeed);
             y = AddToggleRow(page, y, "One-Hit KO", "Any hit knocks Raz out", out tgOneHitKo);
-            y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, more knockback", out tgMeatCircus);
+            y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, higher water and the original camera", out tgMeatCircus);
 
             y += 8;
             y = AddHeading(page, "Speed and Size", y);
