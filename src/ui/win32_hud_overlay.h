@@ -19,8 +19,10 @@
 #include "ui/hud_layout.h"
 #include "ui/mode_hud_types.h"
 #include "ui/ui_scale.h"
+#include "ui/win32_frame_blit.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -115,6 +117,40 @@ public:
         dirty_ = true;
     }
 
+    // Call for each frame the game shows in exclusive fullscreen, before it's shown: the HUD is then drawn
+    // into the frame itself. draw_in_window() goes back to the window over the game.
+    void draw_in_frame(IDirect3DDevice9* device, int screen_w, int screen_h) {
+        in_frame_ = true;
+        const SIZE size = Win32FrameBlit::canvas_size(screen_w, screen_h);
+        HDC canvas = frame_.canvas(size.cx, size.cy);
+        if (!canvas) return;
+        const auto now = std::chrono::steady_clock::now();
+        bool redraw = size.cx != frame_size_.cx || size.cy != frame_size_.cy || device != frame_device_;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            expire_messages(now);
+            // At most 30 times a second: the picture is copied to the video card each time
+            if (redraw || (dirty_ && now - frame_drawn_ >= std::chrono::milliseconds(33))) {
+                redraw = true;
+                dirty_ = false;
+            }
+        }
+        if (redraw) {
+            frame_size_ = size;
+            frame_device_ = device;
+            frame_drawn_ = now;
+            paint(canvas, size.cx, size.cy);
+            frame_.upload(device, kTransparentKey, 234);
+        }
+        frame_.draw(device);
+    }
+
+    void draw_in_window() {
+        if (!in_frame_.exchange(false)) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        dirty_ = true;
+    }
+
     void tick() {
         ensure_window();
         if (!overlay_hwnd_) {
@@ -125,6 +161,11 @@ public:
         while (PeekMessageA(&msg, overlay_hwnd_, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
+        }
+
+        if (in_frame_) {
+            if (IsWindowVisible(overlay_hwnd_)) ShowWindow(overlay_hwnd_, SW_HIDE);
+            return;
         }
 
         HWND game_hwnd = find_game_window();
@@ -151,16 +192,7 @@ public:
         bool has_content = false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            const auto now = std::chrono::steady_clock::now();
-            while (!messages_.empty()) {
-                const float age = std::chrono::duration<float>(now - messages_.back().created).count();
-                if (age > messages_.back().duration_sec) {
-                    messages_.pop_back();
-                    dirty_ = true;
-                } else {
-                    break;
-                }
-            }
+            expire_messages(std::chrono::steady_clock::now());
 
             const bool photo_hide = mode_panel_.photo_mode;
             const bool keep_leave_alert = photo_hide && (mode_panel_.center_alert.rfind("PRESS ", 0) == 0);
@@ -562,6 +594,40 @@ private:
         HDC screen_dc = BeginPaint(hwnd, &ps);
         if (!screen_dc) return;
 
+        RECT bg{};
+        GetClientRect(hwnd, &bg);
+        const int pw = std::max(1, static_cast<int>(bg.right - bg.left));
+        const int ph = std::max(1, static_cast<int>(bg.bottom - bg.top));
+
+        // Double-buffer offscreen to eliminate any GDI flicker during live score/radar updates
+        HDC hdc = CreateCompatibleDC(screen_dc);
+        HBITMAP back_bmp = hdc ? CreateCompatibleBitmap(screen_dc, pw, ph) : nullptr;
+        HGDIOBJ old_bmp = (hdc && back_bmp) ? SelectObject(hdc, back_bmp) : nullptr;
+        HDC target_dc = (hdc && back_bmp) ? hdc : screen_dc;
+        paint(target_dc, pw, ph);
+
+        if (hdc && back_bmp) {
+            BitBlt(screen_dc, 0, 0, pw, ph, hdc, 0, 0, SRCCOPY);
+            SelectObject(hdc, old_bmp);
+            DeleteObject(back_bmp);
+            DeleteDC(hdc);
+        } else if (hdc) {
+            DeleteDC(hdc);
+        }
+        EndPaint(hwnd, &ps);
+    }
+
+    void expire_messages(std::chrono::steady_clock::time_point now) {
+        while (!messages_.empty() &&
+               std::chrono::duration<float>(now - messages_.back().created).count() > messages_.back().duration_sec) {
+            messages_.pop_back();
+            dirty_ = true;
+        }
+    }
+
+    // Draws the whole HUD for a picture of pw by ph into target_dc, on the transparent key color
+    void paint(HDC target_dc, int pw, int ph) {
+        SetBkMode(target_dc, TRANSPARENT);
         std::string status;
         std::vector<std::string> lines;
         std::vector<std::string> roster;
@@ -606,16 +672,7 @@ private:
             mp.hotkey_strip.clear();
         }
 
-        RECT bg{};
-        GetClientRect(hwnd, &bg);
-        const int pw = std::max(1, static_cast<int>(bg.right - bg.left));
-        const int ph = std::max(1, static_cast<int>(bg.bottom - bg.top));
-
-        // Double-buffer offscreen to eliminate any GDI flicker during live score/radar updates
-        HDC hdc = CreateCompatibleDC(screen_dc);
-        HBITMAP back_bmp = hdc ? CreateCompatibleBitmap(screen_dc, pw, ph) : nullptr;
-        HGDIOBJ old_bmp = (hdc && back_bmp) ? SelectObject(hdc, back_bmp) : nullptr;
-        HDC target_dc = (hdc && back_bmp) ? hdc : screen_dc;
+        const RECT bg{0, 0, pw, ph};
 
         COLORREF accent_rgb = RGB(166, 255, 77);
         COLORREF header_tint = RGB(24, 38, 26);
@@ -1515,15 +1572,6 @@ private:
         if (scaled) ModifyWorldTransform(target_dc, nullptr, MWT_IDENTITY);
         if (prev_graphics_mode != 0) SetGraphicsMode(target_dc, prev_graphics_mode);
 
-        if (hdc && back_bmp) {
-            BitBlt(screen_dc, 0, 0, pw, ph, hdc, 0, 0, SRCCOPY);
-            SelectObject(hdc, old_bmp);
-            DeleteObject(back_bmp);
-            DeleteDC(hdc);
-        } else if (hdc) {
-            DeleteDC(hdc);
-        }
-        EndPaint(hwnd, &ps);
     }
 
     Framerate framerate_;
@@ -1539,6 +1587,11 @@ private:
     QuickMenuOverlayState quick_menu_;
     int ui_scale_percent_ = kUiScaleDefault;
     bool dirty_ = true;
+    std::atomic<bool> in_frame_{false};
+    Win32FrameBlit frame_; // only for draw_in_frame(), on the game's thread
+    SIZE frame_size_{0, 0};
+    IDirect3DDevice9* frame_device_ = nullptr;
+    std::chrono::steady_clock::time_point frame_drawn_{};
     HWND overlay_hwnd_ = nullptr;
     HWND game_hwnd_ = nullptr;
     HWND explicit_game_hwnd_ = nullptr;

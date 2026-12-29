@@ -61,7 +61,7 @@ A script in the game starts multiplayer with `BrainTumblerMultiplayer = 1` and s
 
 The library keeps the variable up to date. `psytweaks.h` reads it, so single player's gameplay options, fixes and museum door wait while multiplayer is on. If multiplayer starts during a visit to a leftover level or the museum, it ends the visit and turns saving back on. After stopping, the hooks stay in place and pass everything on.
 
-On Windows, a game that starts asleep already draws in a borderless window instead of exclusive fullscreen, because the overlay needs it and the game makes its picture once.
+On Windows, the game keeps the display mode it was set to. A window can't show over exclusive fullscreen, so there the HUD is drawn into the game's own frame (`src/ui/win32_frame_blit.h`), and in a window it uses the overlay window. Switching fullscreen to a borderless window made the picture stutter (#494).
 
 **The four files do the same things. A change to one usually belongs in all of them.** Shared logic goes in a header that all of them include.
 

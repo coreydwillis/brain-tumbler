@@ -8,6 +8,7 @@
 #endif
 #include <windows.h>
 #include <objbase.h>
+#include <d3d9.h>
 
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
@@ -259,6 +260,7 @@ bool multiplayer_requested = false; // on, or asleep
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
+std::atomic<bool> g_win_started{false}; // multiplayer was on at least once, so the overlay has its window
 std::atomic<bool> g_mp_active{false};
 AutosaveGuard g_autosave_guard;
 std::atomic<bool> g_skip_intro{false};
@@ -269,7 +271,6 @@ using BinkOpenFn = void* (WINAPI*)(const char*, std::uint32_t);
 using GetFileAttributesAFn = DWORD (WINAPI*)(LPCSTR);
 using Direct3DCreate9Fn = void* (WINAPI*)(UINT);
 using D3D9CreateDeviceFn = HRESULT (WINAPI*)(void*, UINT, UINT, HWND, DWORD, void*, void**);
-using D3D9ResetFn = HRESULT (WINAPI*)(void*, void*);
 using D3D9PresentFn = HRESULT (WINAPI*)(void*, const RECT*, const RECT*, HWND, const RGNDATA*);
 
 struct PsyD3D9PresentParams {
@@ -294,7 +295,6 @@ BinkOpenFn g_real_bink_open = nullptr;
 GetFileAttributesAFn g_real_get_file_attributes_a = nullptr;
 Direct3DCreate9Fn g_real_d3d9_create = nullptr;
 D3D9CreateDeviceFn g_real_d3d9_create_device = nullptr;
-D3D9ResetFn g_real_d3d9_reset = nullptr;
 D3D9PresentFn g_real_d3d9_present = nullptr;
 HWND g_d3d9_device_hwnd = nullptr;
 
@@ -327,6 +327,23 @@ bool patch_com_vtable_slot(void* com_obj, std::size_t slot_index, void* hook_fn,
     return true;
 }
 
+// In exclusive fullscreen the overlay's window can't show over the game, so the HUD goes into the frame
+void draw_win_hud_in_frame(void* device) {
+    if (!g_win_started.load(std::memory_order_acquire)) return;
+    auto* d3d = static_cast<IDirect3DDevice9*>(device);
+    IDirect3DSwapChain9* chain = nullptr;
+    if (FAILED(d3d->GetSwapChain(0, &chain)) || !chain) return;
+    D3DPRESENT_PARAMETERS pp{};
+    const bool known = SUCCEEDED(chain->GetPresentParameters(&pp));
+    chain->Release();
+    if (!known) return;
+    if (pp.Windowed) {
+        g_win_hud.draw_in_window();
+    } else {
+        g_win_hud.draw_in_frame(d3d, static_cast<int>(pp.BackBufferWidth), static_cast<int>(pp.BackBufferHeight));
+    }
+}
+
 HRESULT WINAPI hooked_d3d9_present(
     void* device,
     const RECT* src_rect,
@@ -348,6 +365,7 @@ HRESULT WINAPI hooked_d3d9_present(
                       std::to_string(cur_tid) + " (main-thread Lua ticking enabled)");
     }
     g_win_hud.count_frame();
+    draw_win_hud_in_frame(device);
     const HRESULT hr = g_real_d3d9_present
         ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
         : S_OK;
@@ -366,44 +384,6 @@ HRESULT WINAPI hooked_d3d9_present(
     return hr;
 }
 
-void apply_borderless_window_style(HWND hwnd) {
-    if (!hwnd || !IsWindow(hwnd)) return;
-    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFO mi{};
-    mi.cbSize = sizeof(mi);
-    if (!GetMonitorInfoA(mon, &mi)) return;
-    LONG_PTR style = GetWindowLongPtrA(hwnd, GWL_STYLE);
-    style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);
-    style |= WS_POPUP | WS_VISIBLE;
-    SetWindowLongPtrA(hwnd, GWL_STYLE, style);
-    LONG_PTR exstyle = GetWindowLongPtrA(hwnd, GWL_EXSTYLE);
-    exstyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
-    SetWindowLongPtrA(hwnd, GWL_EXSTYLE, exstyle);
-    const int mw = mi.rcMonitor.right - mi.rcMonitor.left;
-    const int mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
-    SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mw, mh,
-                 SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-}
-
-HRESULT WINAPI hooked_d3d9_reset(void* device, void* presentation_params) {
-    if (!g_real_d3d9_reset) return E_FAIL;
-    auto* pp = reinterpret_cast<PsyD3D9PresentParams*>(presentation_params);
-    if (pp && !pp->Windowed) {
-        HWND target_hwnd = pp->hDeviceWindow ? pp->hDeviceWindow : g_d3d9_device_hwnd;
-        PsyD3D9PresentParams borderless = *pp;
-        borderless.Windowed = TRUE;
-        borderless.FullScreen_RefreshRateInHz = 0;
-        borderless.BackBufferFormat = 0; // D3DFMT_UNKNOWN
-        apply_borderless_window_style(target_hwnd);
-        const HRESULT hr = g_real_d3d9_reset(device, &borderless);
-        if (SUCCEEDED(hr)) {
-            if (target_hwnd) g_win_hud.set_game_hwnd(target_hwnd);
-            return hr;
-        }
-    }
-    return g_real_d3d9_reset(device, presentation_params);
-}
-
 HRESULT WINAPI hooked_d3d9_create_device(
     void* d3d9,
     UINT adapter,
@@ -419,37 +399,11 @@ HRESULT WINAPI hooked_d3d9_create_device(
         g_win_hud.set_game_hwnd(target_hwnd);
     }
 
-    HRESULT hr = E_FAIL;
-    if (g_real_d3d9_create_device) {
-        bool used_borderless = false;
-        if (pp && !pp->Windowed) {
-            PsyD3D9PresentParams borderless = *pp;
-            borderless.Windowed = TRUE;
-            borderless.FullScreen_RefreshRateInHz = 0;
-            borderless.BackBufferFormat = 0; // D3DFMT_UNKNOWN
-            LONG_PTR prev_style = target_hwnd ? GetWindowLongPtrA(target_hwnd, GWL_STYLE) : 0;
-            LONG_PTR prev_exstyle = target_hwnd ? GetWindowLongPtrA(target_hwnd, GWL_EXSTYLE) : 0;
-            apply_borderless_window_style(target_hwnd);
-            hr = g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
-                                           behavior_flags, &borderless, returned_device);
-            if (SUCCEEDED(hr)) {
-                used_borderless = true;
-                write_win_log("[multiplayer] Converted exclusive fullscreen D3D9 device to borderless fullscreen for reliable HUD overlay");
-            } else if (target_hwnd && IsWindow(target_hwnd)) {
-                SetWindowLongPtrA(target_hwnd, GWL_STYLE, prev_style);
-                SetWindowLongPtrA(target_hwnd, GWL_EXSTYLE, prev_exstyle);
-            }
-        }
-        if (!used_borderless) {
-            hr = g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
-                                           behavior_flags, presentation_params, returned_device);
-        }
-    }
+    const HRESULT hr = g_real_d3d9_create_device
+        ? g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
+                                    behavior_flags, presentation_params, returned_device)
+        : E_FAIL;
     if (SUCCEEDED(hr) && returned_device && *returned_device) {
-        // IDirect3DDevice9::Reset is vtable slot 16 (Microsoft D3D9 COM ABI)
-        patch_com_vtable_slot(*returned_device, 16,
-                              reinterpret_cast<void*>(&hooked_d3d9_reset),
-                              reinterpret_cast<void**>(&g_real_d3d9_reset));
         // IDirect3DDevice9::Present is vtable slot 17 (Microsoft D3D9 COM ABI)
         // Store original function pointer BEFORE overwriting the vtable slot!
         if (patch_com_vtable_slot(*returned_device, 17,
@@ -1173,7 +1127,6 @@ WinRuntimeState& win_rt() {
 
 std::once_flag g_win_runtime_init_once;
 std::atomic<bool> g_win_runtime_ready{false};
-std::atomic<bool> g_win_started{false}; // multiplayer was on at least once, so the overlay has its window
 
 void set_win_mp_no_pause_menu(bool enable);
 void set_win_mp_no_save(bool enable);
