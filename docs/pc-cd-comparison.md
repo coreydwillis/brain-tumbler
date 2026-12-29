@@ -1,6 +1,6 @@
 # Original 2005 PC CD vs. Modern GOG Comparison
 
-Verified comparison between an unpatched 2005 5-disc retail PC CD installation of *Psychonauts* and the modern GOG Windows release. Only metadata, hashes, structural layouts, and script identifier/constant diffs are recorded here-no game files, scripts, or copyrighted assets belong in this repository.
+Verified comparison between an unpatched 2005 5-disc retail PC CD installation of *Psychonauts* and the modern GOG Windows release. Only metadata, hashes, structural layouts, and script identifier/constant diffs are recorded here. No game files, scripts, or copyrighted assets belong in this repository.
 
 Related issues: [#233](https://github.com/coreydwillis/brain-tumbler/issues/233) (original 2005 PC disc support), [#231](https://github.com/coreydwillis/brain-tumbler/issues/231) (Original Meat Circus difficulty).
 
@@ -125,7 +125,7 @@ Comparing compiled Lua 4.0 chunk constants (both strings and 32-bit float number
 
 - **Future CD decompilation:** The unpatched CD executable is a separate binary (2005-04-04 build, wrapped in SecuROM). It is not compatible with the exact Steam/GOG static recompilation target hash. Any future decomp/analysis work would target the unpacked/1.04 executable separately and keep CD hashes out of Steam/GOG checks.
 - **Launcher CD install support (#233):**
-  - Detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a` for unpatched; 1.04 hash TBD) and display the edition/patch state.
+  - Detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a` for unpatched; `8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5` for 1.04) and display the edition/patch state.
   - Support user-supplied official **1.04 patch** with hash verification and automatic backup of original files (no hosted patch files or DRM bypasses).
   - Add optional **Majesco Logo** extra sourced from the user's own CD install (`WorkResource/cutscenes/prerendered/MajescoLogo.bik`) or InstallShield cabinet extraction.
   - Add optional **4:3 Videos** pillarbox toggle so full-frame cutscenes play at original proportions on widescreen displays.

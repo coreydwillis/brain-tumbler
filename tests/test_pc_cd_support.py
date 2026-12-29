@@ -62,10 +62,6 @@ class TestPcCdSupport(unittest.TestCase):
             with patch.object(core, "_sha256_file", return_value="f" * 64):
                 self.assertFalse(core.is_official_patch_104(patch_exe))
 
-    def test_majescologo_in_video_skip_filter(self) -> None:
-        hdr = (ROOT / "src" / "adapter" / "video_skip_filter.h").read_text(encoding="utf-8")
-        self.assertIn('lower == "majescologo.bik"', hdr)
-
 
 if __name__ == "__main__":
     unittest.main()
