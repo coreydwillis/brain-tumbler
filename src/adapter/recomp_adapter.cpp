@@ -74,14 +74,6 @@ float seconds_between(Clock::time_point from, Clock::time_point to) { return std
 class RecompAdapter final : public LuaAdapter {
 public:
     bool initialize() override {
-#ifdef __APPLE__
-        // Recomp currently enlarges every small square render target. On macOS
-        // that can corrupt ground textures, so keep the game's original size.
-        const char* shadow_res = std::getenv("PSY_GFX_SHADOW_RES");
-        if (shadow_res && std::strcmp(shadow_res, "1") != 0) {
-            ::setenv("PSY_GFX_SHADOW_RES", "1", 1);
-        }
-#endif
         constexpr std::uint32_t kBase = 0x400000;
         const std::uint8_t* image = g_host->memory + kBase;
         const std::size_t size = read(kBase + read(kBase + 0x3C) + 0x50);   // SizeOfImage
@@ -581,6 +573,14 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
                                         recomp_options::before};
     if (host->version != RECOMP_PLUGIN_VERSION) return nullptr;
     g_host = host;
+#ifdef __APPLE__
+    // Recomp currently enlarges every small square render target. On macOS
+    // that can corrupt ground textures, so keep the game's original size.
+    const char* shadow_res = std::getenv("PSY_GFX_SHADOW_RES");
+    if (shadow_res && std::strcmp(shadow_res, "1") != 0) {
+        ::setenv("PSY_GFX_SHADOW_RES", "1", 1);
+    }
+#endif
     const bool in_multiplayer = multiplayer_variable() == "1", asleep = starts_asleep();
     recomp_options::load(host);
     if (!in_multiplayer && !asleep) return start_single_player();
