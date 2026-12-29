@@ -18,11 +18,11 @@ namespace BrainTumbler
 
         static readonly Tuple<int, int>[] Presets =
         {
-            Tuple.Create(1280, 720),
-            Tuple.Create(1280, 800),
-            Tuple.Create(1920, 1080),
-            Tuple.Create(2560, 1440),
             Tuple.Create(3840, 2160),
+            Tuple.Create(2560, 1440),
+            Tuple.Create(1920, 1080),
+            Tuple.Create(1280, 800),
+            Tuple.Create(1280, 720),
         };
         static readonly string[] LodModes = { "default", "extended", "ultra", "max" };
         static readonly string[] FogModes = { "default", "far", "minimal", "off" };
@@ -689,12 +689,12 @@ namespace BrainTumbler
             var page = NewPage();
             int y = AddHeading(page, "Display", 4);
             y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
-                new[] { "1280 x 720 (720p)", "1280 x 800 (16:10 / Handheld)", "1920 x 1080 (1080p)", "2560 x 1440 (1440p)", "3840 x 2160 (4K)", "Custom" },
+                new[] { "3840 x 2160 (4K)", "2560 x 1440 (1440p)", "1920 x 1080 (1080p)", "1280 x 800 (16:10 / Handheld)", "1280 x 720 (720p)", "Custom" },
                 out cbResolution);
             cbResolution.SelectedIndexChanged += (o, e) =>
             {
                 if (loading) return;
-                bool custom = cbResolution.SelectedIndex == 5;
+                bool custom = cbResolution.SelectedIndex == Presets.Length;
                 ShowRow(customResCard, custom);
                 if (!custom && cbResolution.SelectedIndex >= 0 && cbResolution.SelectedIndex < Presets.Length)
                 {
@@ -1132,7 +1132,7 @@ namespace BrainTumbler
         void ShowResolution(Size size)
         {
             int preset = Array.FindIndex(Presets, p => p.Item1 == size.Width && p.Item2 == size.Height);
-            cbResolution.SelectedIndex = preset >= 0 ? preset : 5;
+            cbResolution.SelectedIndex = preset >= 0 ? preset : Presets.Length;
             ShowRow(customResCard, preset < 0);
             tbWidth.Text = size.Width.ToString();
             tbHeight.Text = size.Height.ToString();

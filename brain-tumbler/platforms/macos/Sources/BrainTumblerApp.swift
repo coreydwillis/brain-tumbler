@@ -439,6 +439,13 @@ struct ResolutionOption: Identifiable, Hashable {
 }
 
 enum MacDisplayModes {
+    static func largerResolution(_ a: (Int, Int), _ b: (Int, Int)) -> Bool {
+        let areaA = a.0 * a.1, areaB = b.0 * b.1
+        if areaA != areaB { return areaA > areaB }
+        if a.0 != b.0 { return a.0 > b.0 }
+        return a.1 > b.1
+    }
+
     static func detect() -> (recommended: (Int, Int)?, supported: [(Int, Int)]) {
         var screenSize: (Int, Int)? = nil
         if let screen = NSScreen.main {
@@ -465,10 +472,7 @@ enum MacDisplayModes {
             }
         }
 
-        modes.sort { a, b in
-            if a.0 != b.0 { return a.0 > b.0 }
-            return a.1 > b.1
-        }
+        modes.sort(by: largerResolution)
 
         var recommended: (Int, Int)? = nil
         if let s = screenSize, seen.contains("\(s.0)x\(s.1)") {
@@ -522,6 +526,9 @@ enum MacDisplayModes {
             }
         }
 
+        options.sort { a, b in
+            largerResolution((a.width ?? 0, a.height ?? 0), (b.width ?? 0, b.height ?? 0))
+        }
         options.append(.custom)
         return (info.recommended, supportedSet, options)
     }
