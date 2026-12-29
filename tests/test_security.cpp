@@ -3,6 +3,7 @@
 #include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "core/autosave_path.h"
+#include "core/ambient_volume.h"
 #include "core/coop_save_store.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
@@ -194,6 +195,15 @@ static void check_save_block() {
 }
 
 int main() {
+    {
+        const char trailing[] = "50\nanything";
+        const char nul[] = {'5', '0', '\0', '1'};
+        PSY_CHECK(psy_parse_ambient_volume("50\n", 3) == 50);
+        PSY_CHECK(psy_parse_ambient_volume("100", 3) == 100);
+        PSY_CHECK(psy_parse_ambient_volume("101", 3) == -1);
+        PSY_CHECK(psy_parse_ambient_volume(trailing, sizeof(trailing) - 1) == -1);
+        PSY_CHECK(psy_parse_ambient_volume(nul, sizeof(nul)) == -1);
+    }
     {
         SecAdapter adapter;
         adapter.shake_read = "1";
