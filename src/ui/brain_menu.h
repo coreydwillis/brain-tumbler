@@ -371,7 +371,8 @@ public:
     // Whether keys pressed now should be kept from the game. Our panels use Esc, Enter and the arrows,
     // and the game would act on the same keys behind them (Esc opens its own menu). Only while the
     // game window has focus, so the game's own menus keep working when they are in front.
-    bool hides_game_keys() const { return focused_ && (is_open() || state_ == State::Connecting); }
+    // Keep the closing key away from the game until it is released, too.
+    bool hides_game_keys() const { return focused_ && (is_open() || state_ == State::Connecting || release_keys_); }
     const std::string& character() const { return cfg_.character; }
     const CoopConfig& choices() const { return cfg_; }
 

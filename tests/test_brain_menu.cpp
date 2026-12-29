@@ -420,6 +420,18 @@ bool framed(MenuGame& game) {
 }
 
 void test_held_key_and_player() {
+    {
+        Player input(base_config(27951));
+        input.open_door(kHostDoor);
+        OverlayKeySnapshot escape;
+        escape.escape = true;
+        input.frame(escape);
+        PSY_CHECK(!input.menu.is_open() && input.menu.hides_game_keys());
+        input.frame(escape);
+        PSY_CHECK(input.menu.hides_game_keys());
+        input.frame();
+        PSY_CHECK(!input.menu.hides_game_keys());
+    }
     Player p(base_config(27951));
     // The key that picked the door is still down when the panel opens. It mustn't start hosting.
     p.game.run("Global.levelScript.currentDoor = " + std::to_string(kHostDoor) + "; Global.levelScript:onItemSelected(1)");
