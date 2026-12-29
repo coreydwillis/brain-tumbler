@@ -18,7 +18,7 @@ VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 
 def time_seconds(value):
     """Accept seconds, MM:SS or HH:MM:SS with optional fractional seconds."""
-    parts = value.strip().split(":")
+    parts = str(value).strip().split(":")
     if not 1 <= len(parts) <= 3 or any(not re.fullmatch(r"\d+(?:\.\d+)?", p) for p in parts):
         raise ValueError("use seconds, MM:SS or HH:MM:SS")
     if any("." in p for p in parts[:-1]):
@@ -36,7 +36,7 @@ def time_seconds(value):
 
 
 def youtube_id(url):
-    """Validate a YouTube URL used solely as a source reference."""
+    """Validate a YouTube video URL."""
     parsed = urlsplit(url)
     if parsed.scheme not in ("https", "http") or parsed.username or parsed.password or parsed.port:
         raise ValueError("expected a YouTube URL")
@@ -65,6 +65,30 @@ def run_checked(command):
         raise ValueError(f"required executable not found: {command[0]}") from exc
     except subprocess.CalledProcessError as exc:
         raise ValueError((exc.stderr or "media processing failed").strip()[-1200:]) from exc
+
+
+def download_section(url, start, stop, directory, downloader="yt-dlp", ffmpeg="ffmpeg"):
+    """Download only a video stream for the requested section into a temporary directory."""
+    video = youtube_id(url)
+    start, stop = time_seconds(start), time_seconds(stop)
+    if stop <= start:
+        raise ValueError("stop must be later than start")
+    directory = Path(directory).resolve()
+    # Canonicalize the URL and disable user configuration, playlists and audio downloads.
+    command = [downloader, "--ignore-config", "--no-playlist", "--no-progress", "--no-warnings",
+               "--format", "bestvideo", "--download-sections", f"*{start}-{stop + 2}",
+               "--force-keyframes-at-cuts"]
+    if ffmpeg != "ffmpeg":
+        command += ["--ffmpeg-location", str(ffmpeg)]
+    command += ["--output", str(directory / "source.%(ext)s"), "--print", "after_move:filepath",
+               "--", f"https://www.youtube.com/watch?v={video}"]
+    result = run_checked(command).strip().splitlines()
+    if not result:
+        raise ValueError("downloader did not report a video file")
+    source = Path(result[-1]).resolve()
+    if directory not in source.parents or not source.is_file():
+        raise ValueError("downloader did not produce a video in the temporary directory")
+    return source
 
 
 def dds_header(width, height):
@@ -125,7 +149,8 @@ def pack_texture_record(stage, width, height, fps, name, count):
 
 
 def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
-            audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png", texture_record=None):
+            audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png", texture_record=None,
+            source_range=None):
     source, output = Path(source).resolve(), Path(output).resolve()
     video = youtube_id(url)
     start, stop = time_seconds(start), time_seconds(stop)
@@ -180,8 +205,9 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
             pack_texture_record(stage, width, height, fps, texture_record, frames)
         if audio:
             run_checked(common + ["-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", str(stage / "audio.wav")])
-        manifest = {"source_url": url, "youtube_id": video, "start_seconds": str(start),
-                    "stop_seconds": str(stop), "width": width, "height": height,
+        original_start, original_stop = source_range or (start, stop)
+        manifest = {"source_url": url, "youtube_id": video, "start_seconds": str(original_start),
+                    "stop_seconds": str(original_stop), "width": width, "height": height,
                     "fps": fps, "frame_count": frames, "audio": audio,
                     "format": f"{frame_format}-frames"}
         if texture_record is not None:
@@ -191,10 +217,27 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
     return output
 
 
+def prepare_url(url, start, stop, output, downloader="yt-dlp", **options):
+    """Prepare a URL segment using a temporary video-only download."""
+    start, stop = time_seconds(start), time_seconds(stop)
+    if stop <= start:
+        raise ValueError("stop must be later than start")
+    if options.get("audio"):
+        raise ValueError("audio extraction requires an authorized local source")
+    # Validate the destination before starting a network operation.
+    output = Path(output).resolve()
+    if output == ROOT or ROOT in output.parents or output.exists():
+        raise ValueError("output must be a new directory outside the repository")
+    with tempfile.TemporaryDirectory(prefix="museum-source-") as temporary:
+        source = download_section(url, start, stop, temporary, downloader, options.get("ffmpeg", "ffmpeg"))
+        return prepare(source, url, "0", str(stop - start), output,
+                       source_range=(start, stop), **options)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", required=True, help="YouTube source reference; never downloaded")
-    parser.add_argument("--source", required=True, type=Path, help="Authorized local video file")
+    parser.add_argument("--url", required=True, help="YouTube video URL")
+    parser.add_argument("--source", type=Path, help="Authorized local video file; otherwise use yt-dlp")
     parser.add_argument("--start", required=True)
     parser.add_argument("--stop", required=True)
     parser.add_argument("--output", required=True, type=Path, help="New directory outside the repository")
@@ -204,12 +247,19 @@ def main():
     parser.add_argument("--frame-format", choices=("png", "dds"), default="png",
                         help="Individual frame format; DDS frames are not a packed animation")
     parser.add_argument("--texture-record", help="Experimental packed record name, such as textures/museum/clip.dds; requires DDS frames")
-    parser.add_argument("--audio", action="store_true", help="Also extract a local PCM WAV")
+    parser.add_argument("--audio", action="store_true", help="Also extract a PCM WAV from a local source")
+    parser.add_argument("--downloader", default="yt-dlp", help="yt-dlp executable for URL input")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--ffprobe", default="ffprobe")
     args = parser.parse_args()
     try:
-        print(prepare(**vars(args)))
+        options = vars(args)
+        downloader = options.pop("downloader")
+        if options["source"] is None:
+            options.pop("source")
+            print(prepare_url(downloader=downloader, **options))
+        else:
+            print(prepare(**options))
     except (ValueError, OSError) as exc:
         parser.exit(1, f"error: {exc}\n")
     return 0

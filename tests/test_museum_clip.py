@@ -76,6 +76,38 @@ class MuseumClipTests(unittest.TestCase):
             self.assertFalse((root / "output").exists())
             self.assertEqual(list(root.iterdir()), [source])
 
+    def test_url_download_is_video_only_and_preserves_original_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            commands = []
+
+            def run(command):
+                commands.append(command)
+                if command[0] == "yt-dlp":
+                    source = Path(command[command.index("--output") + 1].replace("%(ext)s", "webm"))
+                    source.touch()
+                    return str(source)
+                if command[0] == "ffprobe":
+                    return json.dumps({"format": {"duration": "5"}, "streams": [{"codec_type": "video"}]})
+                Path(command[-1].replace("%06d", "000000")).touch()
+                return ""
+
+            with patch.object(clip, "run_checked", side_effect=run):
+                output = clip.prepare_url("https://youtu.be/abcdefghijk", "1:02", "1:05", root / "out")
+            self.assertEqual(commands[0][commands[0].index("--format") + 1], "bestvideo")
+            self.assertEqual(commands[0][commands[0].index("--download-sections") + 1], "*62-67")
+            manifest = json.loads((output / "clip.json").read_text(encoding="utf-8"))
+            self.assertEqual((manifest["start_seconds"], manifest["stop_seconds"]), ("62", "65"))
+            with self.assertRaisesRegex(ValueError, "audio"):
+                clip.prepare_url("https://youtu.be/abcdefghijk", "0", "1", root / "other", audio=True)
+
+    def test_downloader_cannot_return_an_external_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(clip, "run_checked", return_value=str(root / "outside.webm")):
+                with self.assertRaisesRegex(ValueError, "temporary directory"):
+                    clip.download_section("https://youtu.be/abcdefghijk", "0", "1", root / "inside")
+
     def test_dds_frames(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
