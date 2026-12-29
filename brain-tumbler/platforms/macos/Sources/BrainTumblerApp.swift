@@ -691,7 +691,11 @@ enum MacLauncherCore {
     }
 
     static func loadShowSubtitles(gameDir: String) -> Bool {
-        guard let raw = try? String(contentsOf: audioSettingsURL(gameDir: gameDir), encoding: .utf8) else { return false }
+        loadShowSubtitles(from: audioSettingsURL(gameDir: gameDir))
+    }
+
+    static func loadShowSubtitles(from url: URL) -> Bool {
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return false }
         var inAudio = false
         for line in raw.components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))

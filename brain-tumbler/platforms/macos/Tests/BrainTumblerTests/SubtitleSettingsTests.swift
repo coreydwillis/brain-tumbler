@@ -25,9 +25,9 @@ final class SubtitleSettingsTests: XCTestCase {
         let file = bundle.appendingPathComponent("AudioSettings.ini")
         let initial = "[AudioSettings]\r\nMusicVolume=0.5\r\nShowSubtitles=true\r\n[Other]\r\nValue=9\r\n"
         try initial.write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertTrue(MacLauncherCore.loadShowSubtitles(gameDir: root.path))
-        try MacLauncherCore.saveShowSubtitles(false, gameDir: root.path)
-        XCTAssertFalse(MacLauncherCore.loadShowSubtitles(gameDir: root.path))
+        XCTAssertTrue(MacLauncherCore.loadShowSubtitles(from: file))
+        try MacLauncherCore.saveShowSubtitles(false, urls: [file])
+        XCTAssertFalse(MacLauncherCore.loadShowSubtitles(from: file))
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8),
                        initial.replacingOccurrences(of: "ShowSubtitles=true", with: "ShowSubtitles=false"))
     }
