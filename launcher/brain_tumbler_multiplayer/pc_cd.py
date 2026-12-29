@@ -190,6 +190,20 @@ def remove_majesco_logo(target_dir: Path) -> bool:
     return True
 
 
+def status_summary(game_dir: Path) -> dict[str, object]:
+    """Return a structured read-only summary for a Psychonauts install folder."""
+    edition = core.detect_install_edition(game_dir)
+    variant = core.detect_windows_exe_variant(game_dir)
+    backup_manifest = game_dir / DEFAULT_BACKUP_DIR_NAME / "manifest.json"
+    return {
+        "edition": edition,
+        "variant": variant,
+        "needs_patch_104": variant == "cd_unpatched",
+        "has_majesco_logo": _find_case_insensitive(game_dir, MAJESCO_LOGO_RELPATH) is not None,
+        "has_backup": backup_manifest.is_file(),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI helper for checking a 2005 PC CD install, backups, and optional extras."""
     import argparse
@@ -222,16 +236,17 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "check":
-            edition = core.detect_install_edition(args.game_dir)
-            variant = core.detect_windows_exe_variant(args.game_dir)
-            if not edition:
+            info = status_summary(args.game_dir)
+            if not info["edition"]:
                 print("No Psychonauts installation found.")
                 return 1
-            print(f"Edition: {edition}")
-            if variant == "cd_unpatched":
+            print(f"Edition: {info['edition']}")
+            if info["needs_patch_104"]:
                 print("Patch 1.04 is not installed. Back up before applying official Psychonauts-v104-comprehensive.exe.")
-            elif variant == "cd_104":
+            elif info["variant"] == "cd_104":
                 print("Official patch 1.04 is installed.")
+            print(f"MajescoLogo.bik: {'present' if info['has_majesco_logo'] else 'absent'}")
+            print(f"Unpatched backup: {'present' if info['has_backup'] else 'absent'}")
             return 0
         if args.cmd == "backup":
             dest = backup_for_patch_104(args.game_dir, args.patch_installer, args.out)

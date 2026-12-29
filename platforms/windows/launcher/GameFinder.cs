@@ -108,6 +108,8 @@ namespace BrainTumblerMultiplayer
                 steam.Add(drive + "SteamLibrary");
                 dirs.Add(drive + @"GOG Games\Psychonauts");
                 dirs.Add(drive + @"Program Files (x86)\GOG Galaxy\Games\Psychonauts");
+                dirs.Add(drive + @"Program Files (x86)\Double Fine Productions\Psychonauts");
+                dirs.Add(drive + @"Program Files\Double Fine Productions\Psychonauts");
                 dirs.Add(drive + @"Games\Psychonauts");
             }
             foreach (var root in steam.ToArray())
