@@ -2,6 +2,21 @@ import XCTest
 @testable import BrainTumbler
 
 final class SubtitleSettingsTests: XCTestCase {
+    func testUpdatesEachCopyWithoutReplacingOtherSettings() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = ["bundle.ini", "support.ini"].map { root.appendingPathComponent($0) }
+        for (index, file) in files.enumerated() {
+            try "[AudioSettings]\nMusicVolume=\(index)\nShowSubtitles=false\n".write(to: file, atomically: true, encoding: .utf8)
+        }
+        try MacLauncherCore.saveShowSubtitles(true, urls: files)
+        for (index, file) in files.enumerated() {
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8),
+                           "[AudioSettings]\nMusicVolume=\(index)\nShowSubtitles=true\n")
+        }
+    }
+
     func testPreservesOtherAudioSettings() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let bundle = root.appendingPathComponent("Psychonauts.app")

@@ -705,7 +705,30 @@ enum MacLauncherCore {
     }
 
     static func saveShowSubtitles(_ enabled: Bool, gameDir: String) throws {
-        let url = audioSettingsURL(gameDir: gameDir)
+        let fm = FileManager.default
+        var urls: [URL] = []
+        if let bundle = resolveAppBundle(from: gameDir) {
+            urls.append(bundle.appendingPathComponent("AudioSettings.ini"))
+            for sub in ["Contents/AudioSettings.ini", "Contents/Resources/AudioSettings.ini"] {
+                let url = bundle.appendingPathComponent(sub)
+                if fm.fileExists(atPath: url.path) { urls.append(url) }
+            }
+        }
+        let support = displaySettingsURL.deletingLastPathComponent().appendingPathComponent("AudioSettings.ini")
+        if urls.isEmpty || fm.fileExists(atPath: support.deletingLastPathComponent().path) { urls.append(support) }
+        try saveShowSubtitles(enabled, urls: urls)
+    }
+
+    static func saveShowSubtitles(_ enabled: Bool, urls: [URL]) throws {
+        var firstError: Error? = nil
+        for url in urls {
+            do { try saveShowSubtitles(enabled, to: url) }
+            catch { if firstError == nil { firstError = error } }
+        }
+        if let error = firstError { throw error }
+    }
+
+    private static func saveShowSubtitles(_ enabled: Bool, to url: URL) throws {
         let fm = FileManager.default
         let raw = fm.fileExists(atPath: url.path) ? try String(contentsOf: url, encoding: .utf8) : ""
         let newline = raw.contains("\r\n") ? "\r\n" : "\n"
