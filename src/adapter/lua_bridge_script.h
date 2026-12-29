@@ -2052,6 +2052,7 @@ struct GameModeFxState {
     bool br_zone_active = false;
     std::int64_t last_radio_state = 0;
     std::string last_radio_level;
+    std::uint32_t frozen_mask = 0;
     double br_zone_radius = -1.0;
     int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
@@ -2267,6 +2268,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.last_radio_state = 0;
             fx.last_radio_level.clear();
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
+        }
+        if (fx.frozen_mask) {
+            fx.frozen_mask = 0;
+            adapter.execute_game_lua("if __psycoop_set_frozen then __psycoop_set_frozen({}) end");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -2927,6 +2932,27 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                 (read_sync_int(gst, "brain1Carrier", -1) == static_cast<std::int64_t>(i) ||
                                  read_sync_int(gst, "brain2Carrier", -1) == static_cast<std::int64_t>(i)));
         adapter.set_remote_puppet_seeker(i, show_aura);
+    }
+
+    // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
+    // tagger aura so teammates can identify who needs a thaw.
+    std::uint32_t frozen = 0;
+    if (mode == GameMode::FreezeTag && rs == RoundState::Active) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i != me_idx && players[i].connected &&
+                read_sync_bool(net.session().player_sync_table(i), "isCaught") &&
+                !read_sync_bool(net.session().player_sync_table(i), "isSeeker")) {
+                frozen |= std::uint32_t{1} << i;
+            }
+        }
+    }
+    if (frozen != fx.frozen_mask || (frozen && fx.resync_tick_counter == 0)) {
+        std::string script = "if __psycoop_set_frozen then __psycoop_set_frozen({";
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (frozen & (std::uint32_t{1} << i)) script += "[" + std::to_string(i) + "]=1,";
+        }
+        adapter.execute_game_lua(script + "}) end");
+        fx.frozen_mask = frozen;
     }
 
     // 3. Native Psychonauts sound effects driven by SyncTable transitions (works on Host + Clients!)
@@ -4301,6 +4327,20 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
         if cue ~= "" then
             __psycoop_play_random_sfx(cue, 0, 0, puppetId)
+        end
+    end
+
+    function __psycoop_set_frozen(frozen)
+        local old = __psycoop_frozen or {}
+        __psycoop_frozen = frozen
+        local id, value = next(old, nil)
+        while id ~= nil do
+            local puppet = __psycoop_puppets and __psycoop_puppets[id]
+            if value == 1 and not frozen[id] and puppet and SetEntityAuraColor
+               and (__psycoop_puppet_seeker[id] or 0) ~= 1 then
+                SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0)
+            end
+            id, value = next(old, id)
         end
     end
 
@@ -6511,6 +6551,10 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_puppet_key[id] = pkey
         end
         __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf)
+        if __psycoop_frozen and __psycoop_frozen[id] == 1 and SetEntityAuraColor then
+            if EnableAuras then EnableAuras(1) end
+            SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, 1.0)
+        end
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6585,21 +6629,23 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if DrawText and pname and pname ~= "" and gh ~= 2 then
             local sk = __psycoop_puppet_seeker[id] or 0
             local lh = __psycoop_puppet_low_hp[id] or 0
+            local fz = (__psycoop_frozen and __psycoop_frozen[id]) or 0
             local dm = 0
             if dist2 and dist2 >= 640000 and sqrt then
                 dm = floor and floor(sqrt(dist2) / 100) or 0
             end
             local dc = __psycoop_puppet_disp_cache[id]
             local disp = nil
-            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.dm == dm then
+            if dc and dc.name == pname and dc.gh == gh and dc.sk == sk and dc.lh == lh and dc.fz == fz and dc.dm == dm then
                 disp = dc.text
             else
                 disp = pname
                 if gh == 1 then disp = disp .. " [OUT]" end
+                if fz == 1 then disp = disp .. " [FROZEN]" end
                 if sk == 1 then disp = "[!] " .. disp end
                 if lh == 1 then disp = disp .. " [LOW HP]" end
                 if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
-                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, dm = dm, text = disp}
+                __psycoop_puppet_disp_cache[id] = {name = pname, gh = gh, sk = sk, lh = lh, fz = fz, dm = dm, text = disp}
             end
             if (__psycoop_photo_mode or 0) ~= 1 then
                 __psycoop_draw_text(ax, ay + 185, az, disp)

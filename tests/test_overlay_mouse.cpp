@@ -1189,6 +1189,12 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __checks_after_change = __jump_checks
         __label_changed = __draw_calls[#__draw_calls]
+        __psycoop_frozen = {[1] = 1}
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        __label_frozen = __draw_calls[#__draw_calls]
+        __psycoop_frozen = {}
+        __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
+        __label_thawed = __draw_calls[#__draw_calls]
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
@@ -1201,6 +1207,10 @@ void test_frame_poll_and_puppet_cache() {
     PSY_CHECK(std::string(lua_tostring(L, -1)) == "Raz (10m)");
     lua_getglobal(L, "__label_changed");
     PSY_CHECK(std::string(lua_tostring(L, -1)) == "[!] Raz (20m)");
+    lua_getglobal(L, "__label_frozen");
+    PSY_CHECK(std::string(lua_tostring(L, -1)).find("[FROZEN]") != std::string::npos);
+    lua_getglobal(L, "__label_thawed");
+    PSY_CHECK(std::string(lua_tostring(L, -1)).find("[FROZEN]") == std::string::npos);
     lua_close(L);
 }
 
