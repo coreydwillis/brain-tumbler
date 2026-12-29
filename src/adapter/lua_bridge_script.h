@@ -2955,6 +2955,7 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (i == me_idx || !players[i].connected) continue;
         const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::FreezeTag || mode == GameMode::HotPotato) &&
                                 (mode != GameMode::HotPotato || rs == RoundState::Active) &&
+                                (mode != GameMode::HideAndSeek || rs == RoundState::Hiding || rs == RoundState::Active) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i)) ||
