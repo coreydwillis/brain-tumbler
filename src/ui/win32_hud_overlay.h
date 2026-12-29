@@ -136,11 +136,15 @@ public:
             }
         }
         if (redraw) {
-            frame_size_ = size;
-            frame_device_ = device;
-            frame_drawn_ = now;
             paint(canvas, size.cx, size.cy);
-            frame_.upload(device, kTransparentKey, 234);
+            if (frame_.upload(device, kTransparentKey, 234)) {
+                frame_size_ = size;
+                frame_device_ = device;
+                frame_drawn_ = now;
+            } else {
+                std::lock_guard<std::mutex> lock(mutex_);
+                dirty_ = true;
+            }
         }
         frame_.draw(device);
     }

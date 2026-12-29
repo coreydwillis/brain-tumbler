@@ -892,7 +892,7 @@ struct MacRuntimeState {
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
-    std::chrono::steady_clock::time_point last_drawn{};  // the game's last flushBuffer
+    std::atomic<std::int64_t> last_drawn_ms{0};  // flushBuffer can run off the main thread
     std::mutex tick_mutex;
     IMP orig_flush_buffer = nullptr;
 };
@@ -1187,6 +1187,8 @@ static std::uint32_t read_macos_pads() {
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     auto& s = rt();
+    s.last_drawn_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
     // A script's own movie draws from that script's small stack, where a whole tick may not fit (#323)
     if (pthread_main_np()) {
         const char here = 0;
@@ -1217,7 +1219,6 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                       s_flush_count, pthread_main_np() ? 1 : 0, s.adapter.is_lua_ready() ? 1 : 0);
         write_log_line(buf);
     }
-    s.last_drawn = std::chrono::steady_clock::now();
     tick_from_macos_loop();
     if (pthread_main_np() && !s.power.on()) {
         if (s.orig_flush_buffer) reinterpret_cast<void (*)(id, SEL)>(s.orig_flush_buffer)(self, _cmd);
@@ -1447,7 +1448,9 @@ static void install_mouse_hook() {
 
 // The timers keep the game ticking only while it draws nothing
 static void tick_from_macos_timer() {
-    if (std::chrono::steady_clock::now() - rt().last_drawn >= std::chrono::milliseconds(100)) {
+    const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now_ms - rt().last_drawn_ms.load(std::memory_order_relaxed) >= 100) {
         tick_from_macos_loop();
     }
 }

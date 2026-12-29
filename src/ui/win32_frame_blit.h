@@ -46,14 +46,14 @@ public:
     }
 
     // Copies the canvas to the texture. Pixels of the key color are left clear, the rest get this alpha.
-    void upload(IDirect3DDevice9* device, COLORREF key, std::uint8_t alpha) {
+    bool upload(IDirect3DDevice9* device, COLORREF key, std::uint8_t alpha) {
         used_ = RECT{0, 0, 0, 0};
-        if (!bits_ || !ensure_texture(device)) return;
+        if (!bits_ || !ensure_texture(device)) return false;
         GdiFlush();
         const std::uint32_t clear = (static_cast<std::uint32_t>(GetRValue(key)) << 16) |
                                     (static_cast<std::uint32_t>(GetGValue(key)) << 8) | GetBValue(key);
         D3DLOCKED_RECT locked{};
-        if (FAILED(texture_->LockRect(0, &locked, nullptr, 0))) return;
+        if (FAILED(texture_->LockRect(0, &locked, nullptr, 0))) return false;
         int left = w_, top = h_, right = 0, bottom = 0;
         for (int y = 0; y < h_; ++y) {
             const std::uint32_t* from = bits_ + static_cast<std::size_t>(y) * w_;
@@ -71,8 +71,9 @@ public:
                 bottom = y + 1;
             }
         }
-        texture_->UnlockRect(0);
+        if (FAILED(texture_->UnlockRect(0))) return false;
         if (right > left) used_ = RECT{left, top, right, bottom};
+        return true;
     }
 
     // Draws the last upload over the whole back buffer. Leaves the device as it was.
@@ -111,7 +112,7 @@ public:
 private:
     bool ensure_texture(IDirect3DDevice9* device) {
         if (texture_ && device == device_ && texture_w_ == w_ && texture_h_ == h_) return true;
-        if (texture_ && device == device_) texture_->Release();
+        if (texture_) texture_->Release();
         texture_ = nullptr;
         device_ = device;
         // Managed, so it lives through a device reset
