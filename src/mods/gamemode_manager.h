@@ -691,7 +691,7 @@ private:
     float sight_busy_sec_ = 0.0f;
     std::int64_t sight_id_ = 0;
     float br_round_duration_sec_ = 180.0f;
-    float br_drop_duration_sec_ = 12.0f;
+    float br_drop_duration_sec_ = 30.0f;
     float br_zone_initial_radius_ = 2800.0f;
     float br_zone_min_radius_ = 260.0f;
     float br_zone_radius_ = 2800.0f;

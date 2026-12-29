@@ -297,7 +297,7 @@ void test_battle_royale(Lobby& lobby) {
     for (std::size_t i = 0; i < 4; ++i) lobby.place(i, x, z);
     lobby.place(1, x + 6000.0f, z);   // far outside, but never at 0 health
     lobby.run();
-    gm.tick(host, 12.5f, &lobby.game[0]);
+    gm.tick(host, 30.5f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Active);
     const auto hits = lobby.global("brStormTick");
     gm.tick(host, 6.0f, &lobby.game[0]); // delayed update includes all three ticks
@@ -576,7 +576,7 @@ void test_knockout_credit(Lobby& lobby) {
         lobby.place(2, x + 40.0f, z);    // right next to the victim
         lobby.place(3, x + 200.0f, z);
         lobby.run();
-        gm.tick(host, 12.5f, &lobby.game[0]);
+        gm.tick(host, 30.5f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Active);
         gm.tick(host, 0.1f, &lobby.game[0]);
     };
@@ -943,6 +943,11 @@ void test_royale_zone_surface() {
     };
     REQUIRE(draw(0).empty() && draw(1).empty());
     gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) {
+        REQUIRE(draw(i).empty() && !fx[i].br_zone_active);
+    }
+    gm.tick(host, 30.5f, &lobby.game[0]);
     lobby.run();
     for (std::size_t i = 0; i < 2; ++i) {
         auto calls = draw(i);
@@ -1778,7 +1783,7 @@ void test_royale_hits_and_teams(Lobby& lobby) {
         gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
         for (std::size_t i = 0; i < 4; ++i) lobby.place(i, lobby.coordinate("brZoneX") + 50.0f * static_cast<float>(i), lobby.coordinate("brZoneZ"));
         lobby.run(20);
-        gm.tick(host, 12.5f, &lobby.game[0]);
+        gm.tick(host, 30.5f, &lobby.game[0]);
         gm.tick(host, 0.1f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Active);
     };
