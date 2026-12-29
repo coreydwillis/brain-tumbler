@@ -684,6 +684,7 @@ private:
     Webs webs_;
     bool web_waiting_ = false;                             // for places to put webs
     float web_wait_sec_ = 0.0f;
+    float web_offer_seen_sec_ = -1.0f;
     float web_elapsed_sec_ = 0.0f;
     float web_round_duration_sec_ = 180.0f;
     std::vector<std::string> web_deck_;                    // maps not played yet

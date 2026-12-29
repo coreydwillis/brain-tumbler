@@ -144,6 +144,8 @@ void GameModeManager::start_web_busters(CoopNetworkManager& net, EngineAdapter* 
     begin_round(net, GameMode::WebBusters, level, web_round_duration_sec_, 0);
     clear_webs(net);
     web_waiting_ = true;
+    web_wait_sec_ = 0.0f;
+    web_offer_seen_sec_ = -1.0f;
     begin_start_hold(net);
     gather_in_arena(net, adapter, level, true);
     net.send_chat("Web Busters Round #" + std::to_string(round_number_) + " in " + WorldRegistry::friendly_name(level) +
@@ -212,9 +214,11 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         if (spots.size() <= best.size() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
         best = spots;
     }
-    // A player in a small room may report only one spot while another
-    // player's game is still scanning. Give richer scans time to arrive.
-    if (!best.empty() && (best.size() >= 4 || web_wait_sec_ >= kNoSpotsSec)) {
+    // Let other clients finish scanning and publish improvements before
+    // choosing. This also covers a sparse first scan in a small room.
+    if (!best.empty() && web_offer_seen_sec_ < 0.0f) web_offer_seen_sec_ = web_wait_sec_;
+    if (!best.empty() && (best.size() == kMaxWebSpots || web_wait_sec_ - web_offer_seen_sec_ >= 3.5f ||
+                          web_wait_sec_ >= kNoSpotsSec)) {
         use_web_spots(net, best);
         return;
     }

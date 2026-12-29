@@ -88,7 +88,7 @@ inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPer
                        std::int64_t round, FirstPersonState::Clock::time_point now) {
     if (!GameModeManager::is_web_map(level)) return;
     const bool same_offer = fp.offered_round == round && fp.offer_level == level;
-    if (same_offer && fp.offered_count >= 4) return;
+    if (same_offer && fp.offered_count >= GameModeManager::kMaxWebSpots) return;
     // A sparse scan can improve as the player moves or the level finishes
     // loading. Keep looking until the host selects a set.
     if (now - fp.offered_at < (same_offer ? std::chrono::milliseconds(2000) : std::chrono::milliseconds(700))) return;
