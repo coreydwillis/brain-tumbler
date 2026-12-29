@@ -1976,6 +1976,22 @@ void test_web_busters(Lobby& lobby) {
     for (int i = 0; i < 20; ++i) tick();
     REQUIRE(GameModeManager::webs_up(host) == 1u);
     gm.stop_round(host, nullptr);
+
+    // A sparse scan must not lock the round to one spot before another
+    // player's game has had time to report its larger set.
+    gm.start_web_busters(host, &lobby.game[0], level, 60.0f);
+    lobby.run(20);
+    GameModeManager::offer_web_spots(lobby.net[1], {{sole, Vec3{}, false}});
+    lobby.run(20);
+    for (int i = 0; i < 5; ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).empty());
+    std::vector<WebSpot> richer;
+    for (int i = 0; i < 4; ++i)
+        richer.push_back({Vec3{sole.x + 250.0f * i, sole.y, sole.z}, Vec3{}, false});
+    GameModeManager::offer_web_spots(lobby.net[2], richer);
+    for (int i = 0; i < 50 && GameModeManager::web_spots(host).empty(); ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).size() == 4);
+    gm.stop_round(host, nullptr);
 }
 
 void test_scavenger_hunt(Lobby& lobby) {

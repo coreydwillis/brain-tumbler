@@ -200,6 +200,7 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         use_web_spots(net, spots);
         return;
     }
+    std::vector<WebSpot> best;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i) || players[i].level_code != arena) continue;
         std::istringstream offer(text_of(net.session().player_sync_table(i), "webOffer"));
@@ -208,8 +209,13 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         if (!(offer >> round >> level >> list) || round != round_number_ || level != arena) continue;
         const std::vector<WebSpot> spots = read_web_spots(list);
         const Vec3 there = net.latest_player_state(i).position;
-        if (spots.empty() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
-        use_web_spots(net, spots);
+        if (spots.size() <= best.size() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
+        best = spots;
+    }
+    // A player in a small room may report only one spot while another
+    // player's game is still scanning. Give richer scans time to arrive.
+    if (!best.empty() && (best.size() >= 4 || web_wait_sec_ >= kNoSpotsSec)) {
+        use_web_spots(net, best);
         return;
     }
     if (web_wait_sec_ < kNoSpotsSec) return;
