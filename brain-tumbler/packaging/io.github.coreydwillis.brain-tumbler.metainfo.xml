@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.11" date="2026-12-30">
+      <description>
+        <p>Improves multiplayer effects, character emotes, Museum tools, Steam Deck defaults and original PC disc patch recovery. Experimental content still needs in-game verification.</p>
+      </description>
+    </release>
     <release version="2.1.10" date="2026-12-30">
       <description>
         <p>Improves the launcher and multiplayer, including shared brain returns, Web Busters controls, Steam Deck defaults, and host radio handling. Adds experimental local Xbox prototype and Museum tools.</p>
