@@ -151,6 +151,9 @@ void test_mode_map_reload() {
     REQUIRE(guest.joins(host, "Lili"));
     run({&host, &guest}, 120);
     REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bSeen", "1", true}));
+    SavedProgression campaign;
+    campaign.unlocked_powers = kPsiMarksmanship;
+    host.net.publish_saved_progression(campaign);
     run({&host, &guest}, 100);
     host.game.log.clear();
     guest.game.log.clear();
@@ -158,6 +161,7 @@ void test_mode_map_reload() {
     guest.game.applied_saved_vars.clear();
     host.game.simulate_same_level_load = guest.game.simulate_same_level_load = true;
     host.net.set_gamemode("freeroam");
+    host.net.set_unlock_all_powers(true);
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
         REQUIRE((player->game.log == Log{"fresh", "load CAMA"}));
@@ -175,6 +179,7 @@ void test_mode_map_reload() {
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
         REQUIRE((player->game.log == Log{"save bSeen", "fresh", "load CAMA"}));
+        REQUIRE(player->net.saved_progression().unlocked_powers == kPsiMarksmanship);
         REQUIRE(!player->net.entity_store().find("CAMA", hash_entity_name("PartyCollectible")));
         REQUIRE(!player->net.publish_world_event({WorldEventKind::SavedVar, "CA", "bSeen", "1", true}));
     }

@@ -771,6 +771,9 @@ private:
     std::unordered_map<std::string, WorldEvent> mode_world_snapshot_;
     std::vector<std::string> mode_order_snapshot_;
     std::deque<WorldEvent> mode_unsent_snapshot_;
+    SavedProgression mode_coop_progress_;
+    bool mode_coop_all_powers_ = false;
+    bool mode_coop_all_items_ = false;
     bool mode_story_saved_ = false;
     std::string mode_reload_level_;
     float mode_reload_sec_ = 0.0f;

@@ -1981,6 +1981,9 @@ void CoopNetworkManager::stop() {
     mode_order_snapshot_.clear();
     mode_unsent_snapshot_.clear();
     mode_story_saved_ = false;
+    mode_coop_progress_ = {};
+    mode_coop_all_powers_ = false;
+    mode_coop_all_items_ = false;
     mode_reload_level_.clear();
     mode_reload_sec_ = 0.0f;
     mode_reload_saw_loading_ = false;
@@ -2257,6 +2260,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             else adapter.show_hud_status("[multiplayer] Connecting to " + host_address_.ip + ":" + std::to_string(host_address_.port) + "...");
         }
     }
+    // Keep the last stable campaign progression before party-mode unlocks arrive.
+    const auto current_mode = session_.global_sync_table().get("gamemode");
+    const bool in_coop = current_mode && std::holds_alternative<std::string>(*current_mode) &&
+                         (std::get<std::string>(*current_mode).empty() || std::get<std::string>(*current_mode) == "coop");
+    if (in_coop && !mode_story_saved_ && !mode_level_transition_.needs_change(true)) {
+        mode_coop_progress_ = saved_;
+        mode_coop_all_powers_ = unlock_all_powers_;
+        mode_coop_all_items_ = unlock_all_items_;
+    }
     // Keep Client's server rules (cutscenes & unlock_all_powers) synchronized with Host's GlobalSyncTable
     if (role_ == NetworkRole::Client && connected_) {
         if (auto kc = session_.global_sync_table().get("keep_cutscenes");
@@ -2375,12 +2387,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 unsent_world_events_.clear();
                 sent_world_events_.clear();
                 reload_mode_map(current_level, false);
-            } else if (change == ModeLevelTransition::Change::ReturnToStory) {
-                entity_store_ = mode_story_saved_ ? mode_entity_snapshot_ : EntitySyncStore{};
-                world_events_ = mode_story_saved_ ? mode_world_snapshot_ : decltype(world_events_){};
-                world_event_order_ = mode_story_saved_ ? mode_order_snapshot_ : decltype(world_event_order_){};
-                unsent_world_events_ = mode_story_saved_ ? mode_unsent_snapshot_ : decltype(unsent_world_events_){};
+            } else if (change == ModeLevelTransition::Change::ReturnToStory && mode_story_saved_) {
+                entity_store_ = mode_entity_snapshot_;
+                world_events_ = mode_world_snapshot_;
+                world_event_order_ = mode_order_snapshot_;
+                unsent_world_events_ = mode_unsent_snapshot_;
                 sent_world_events_.clear();
+                saved_ = mode_coop_progress_;
+                unlock_all_powers_ = mode_coop_all_powers_;
+                unlock_all_items_ = mode_coop_all_items_;
+                if (role_ == NetworkRole::Host) {
+                    session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+                    session_.global_sync_table().set("unlock_all_items", unlock_all_items_);
+                }
                 reload_mode_map(current_level, true);
             }
         }
@@ -5704,6 +5723,16 @@ void CoopNetworkManager::rejoin_host(EngineAdapter& adapter, double unsure_since
         p.is_area_host = false;
     }
     requeue_lost_world_events(unsure_since);
+    // A rejoin receives the current host's story, invalidating any earlier mode snapshot.
+    mode_level_transition_.reset();
+    mode_story_saved_ = false;
+    mode_story_snapshot_.clear();
+    mode_entity_snapshot_.clear();
+    mode_world_snapshot_.clear();
+    mode_order_snapshot_.clear();
+    mode_unsent_snapshot_.clear();
+    mode_reload_level_.clear();
+    mode_reload_returning_ = false;
     connected_ = false;
     host_reconnecting_ = true;
     host_reconnect_elapsed_sec_ = 0.0f;
@@ -7050,6 +7079,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::SavedDelta: {
+            if (!mode_reload_level_.empty() && mode_reload_returning_) return;
             SavedProgression incoming = r.read_saved();
             if (!r.ok()) return;
             if (!within_flood_limit(hdr.sender_global_index, kFloodSaved)) return;
