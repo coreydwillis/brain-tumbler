@@ -143,6 +143,7 @@ std::string upper(std::string s) {
 }
 
 bool valid_alias(const std::string &alias) {
+    if (alias == "MUSGALLERY") return true;
     return (alias.find("X04_") == 0 || alias.find("X05_") == 0) && alias.size() > 4 && alias.size() <= 36 &&
            alias.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", 4) == std::string::npos;
 }
@@ -190,6 +191,8 @@ bool removable(const fs::path &folder, const std::string &alias) {
 
 void scan(const fs::path &image) {
     Disc disc(image);
+    if (pc_version(parse(disc.read("cali")).version))
+        say({"prototype", "MUSGALLERY", "Museum Gallery", "Requires ActionLand from your PS2 disc"});
     for (const auto &item : disc.levels()) {
         // A disc can contain scenes from different revisions. Classify each
         // level using its own scene, including when generating its alias.
@@ -197,6 +200,72 @@ void scan(const fs::path &image) {
         say({"prototype", prefix(parts.version) + upper(item.first), upper(item.first),
              pc_version(parts.version) ? "Experimental PC conversion" : "Scene conversion required"});
     }
+}
+
+std::string texture_key(std::string name) {
+    name = after_last(slashes(lower(name)), "workresource/");
+    size_t dot = name.rfind('.');
+    if (dot != std::string::npos) name.resize(dot);
+    return name + ".dds";
+}
+
+void require_actionland(const fs::path &folder) {
+    const auto installed = added_files(folder);
+    if (std::find(installed.begin(), installed.end(), "ACTIONLAND.ppf") == installed.end() ||
+        std::find(installed.begin(), installed.end(), "ACTIONLAND.apf") == installed.end())
+        throw Error("add ActionLand from your PS2 disc in Cut Content first");
+}
+
+/* A separate copy of the converted ActionLand gym serves as the gallery.
+ * Only import models whose texture dependencies can be satisfied by the PC game. */
+Bytes gallery(Disc &disc, const fs::path &folder) {
+    Pack result(read_file(folder / "ACTIONLAND.ppf"));
+    fs::path common_path = find_file(folder, "common.ppf");
+    if (common_path.empty()) throw Error("the PC common pack is missing");
+    Pack common(read_file(common_path));
+    std::map<std::string, Bytes> textures;
+    for (const auto &t : common.textures) textures.emplace(texture_key(Pack::texture_name(t)), t);
+    std::set<std::string> present;
+    for (const auto &t : result.textures) present.insert(texture_key(Pack::texture_name(t)));
+    for (const auto &t : common.textures) present.insert(texture_key(Pack::texture_name(t)));
+    struct Exhibit { const char *level, *model; };
+    const Exhibit exhibits[] = {
+        {"wwma", "globalmodels/objects/heldobjects/bv_vault_reel.plb"},
+        {"mcbb", "levels/mc_meatcircus/props/phase2flaps.plb"},
+    };
+    for (const auto &exhibit : exhibits) {
+        PackParts source = parse(disc.read(exhibit.level));
+        auto model = std::find_if(source.models.begin(), source.models.end(), [&](const Pack::Entry &e) {
+            return slashes(plain(e.name)) == exhibit.model && e.kind == 3 && pc_version(get<uint32_t>(&e.data[4]));
+        });
+        if (model == source.models.end()) throw Error(std::string(exhibit.model) + " is missing or needs conversion");
+        fs::path pc_path = find_file(folder, std::string(exhibit.level) + ".ppf");
+        if (pc_path.empty()) throw Error("the corresponding PC level pack is missing");
+        Pack pc(read_file(pc_path));
+        for (const auto &t : pc.textures) textures.emplace(texture_key(Pack::texture_name(t)), t);
+        Copier reader(model->data);
+        reader.expect("CYSP");
+        reader.skip(4);
+        reader.skip(4);
+        for (uint32_t count = reader.u32(); count; count--) {
+            std::string key = texture_key(reader.text());
+            reader.skip(2);
+            if (present.count(key)) continue;
+            auto found = textures.find(key);
+            if (found == textures.end()) throw Error(key + " needs a texture conversion");
+            result.textures.push_back(found->second);
+            present.insert(key);
+        }
+        auto existing = std::find_if(result.models.begin(), result.models.end(), [&](const Pack::Entry &e) {
+            return slashes(plain(e.name)) == exhibit.model;
+        });
+        if (existing == result.models.end()) result.models.push_back(std::move(*model));
+        else *existing = std::move(*model);
+    }
+    std::string script = LEVEL_SCRIPT;
+    script.replace(script.find("@LEVEL@"), 7, "MUSGALLERY");
+    result.scripts.push_back({"mu.MUSGALLERY" + Bytes(1, '\0'), 0, script});
+    return result.write();
 }
 
 /* Use the PC pack's texture records and audio. Xbox models and scripts are
@@ -230,8 +299,9 @@ Bytes build(Disc &disc, const std::string &code, const std::string &alias, const
 void add(const fs::path &image, const fs::path &game, const std::string &alias) {
     if (!valid_alias(alias)) throw Error("invalid prototype level name");
     Disc disc(image);
-    std::string code = lower(alias.substr(4));
-    if (prefix(parse(disc.read(code)).version) != alias.substr(0, 4))
+    bool is_gallery = alias == "MUSGALLERY";
+    std::string code = is_gallery ? "ACTIONLAND" : lower(alias.substr(4));
+    if (prefix(parse(disc.read(is_gallery ? "cali" : code)).version) != (is_gallery ? "X05_" : alias.substr(0, 4)))
         throw Error("the selected level belongs to a different prototype");
     fs::path folder = pack_folder(game);
     Stage stage(folder); /* same lock as PS2 conversion */
@@ -239,9 +309,10 @@ void add(const fs::path &image, const fs::path &game, const std::string &alias) 
     if (!find_file(folder, alias + ".ppf").empty() || !find_file(folder, alias + ".apf").empty() ||
         fs::symlink_status(m).type() != fs::file_type::not_found)
         throw Error("prototype files already exist. Remove the installed level first");
+    if (is_gallery) require_actionland(folder);
     fs::path audio = find_file(folder, code + ".apf");
     if (audio.empty()) throw Error("the corresponding PC audio pack is missing");
-    Bytes ppf = build(disc, code, alias, folder), apf = read_file(audio);
+    Bytes ppf = is_gallery ? gallery(disc, folder) : build(disc, code, alias, folder), apf = read_file(audio);
     write_file(stage / "prototype.ppf", ppf);
     write_file(stage / "prototype.apf", apf);
     write_file(stage / "prototype.txt", manifest(alias, ppf, apf));
@@ -271,7 +342,7 @@ void list(const fs::path &game) {
         const std::string start = "brain-tumbler-";
         if (name.find(start) != 0 || !ends_with(name, ".txt")) continue;
         std::string alias = name.substr(start.size(), name.size() - start.size() - 4);
-        if (owned(folder, alias)) say({"level", lower(alias),
+        if (owned(folder, alias) && alias != "MUSGALLERY") say({"level", lower(alias),
             std::string(alias[1] == '4' ? "December 2004 - " : "February 2005 - ") + alias.substr(4),
             "Experimental Xbox scene with PC textures and audio."});
     }

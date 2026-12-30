@@ -168,7 +168,11 @@ function PsyMuseumCheckDoor()
   if PsyMuseumGoing then
     PsyMuseumGoingWait = PsyMuseumGoingWait - 1
     if PsyMuseumGoingWait <= 0 then
-      PsyMuseumGoing.PsyMuseumPages = {"This level didn't open. Choose your PS2 disc image again in Brain Tumbler, in Settings > Cut Content."}
+      if PsyMuseumGoing.PsyMuseumLevel == "MUSGALLERY" then
+        PsyMuseumGoing.PsyMuseumPages = {"The gallery didn't open. Check the prototype gallery in Brain Tumbler, in Settings > Cut Content."}
+      else
+        PsyMuseumGoing.PsyMuseumPages = {"This level didn't open. Choose your PS2 disc image again in Brain Tumbler, in Settings > Cut Content."}
+      end
       PsyMuseumRead(PsyMuseumGoing)
       PsyMuseumGoing = nil
     end
@@ -385,6 +389,54 @@ function PsyMuseumLodge(doors)
     end
   end
   PsyMuseumDoor("Door", 1, "Franke", 7620, 1, -8474, -60, "ACTIONLAND", "ActionLand", doors)
+  if PsyMuseumHasGallery() then
+    PsyMuseumDoor("GalleryDoor", 1, "Duster", 7920, 1, -8200, 0, "MUSGALLERY", "Prototype Gallery", 1)
+  end
+end
+
+-- The gallery is a separate copy of ActionLand. Its models are supplied by the player.
+PsyMuseumExhibits = {
+  {name = "VaultReel", label = "Vault reel", model = "GlobalModels/Objects/HeldObjects/bv_vault_reel.plb", scale = 1,
+    pages = {"This reel is in the February 2005 Xbox build's Waterloo World pack.",
+      "The gallery uses the model from that build and available PC textures."}},
+  {name = "CircusFlaps", label = "Meat Circus flaps", model = "Levels/MC_MeatCircus/Props/phase2flaps.plb", scale = 0.3,
+    pages = {"This model is in the February 2005 Xbox build's Meat Circus pack.",
+      "It was listed for the second phase. The gallery uses available PC textures."}}
+}
+
+function PsyMuseumGalleryObject(s, x, y, z)
+  local e = SpawnScript("Global.Props.Geometry", "PsyMuseum" .. s.name, "self.meshName='" .. s.model .. "' self.bInteresting=1", 1)
+  if not e then return end
+  SetPhysicsFlag(e, PHYSICS_COLLIDEE, 0)
+  e:setPosition(x, y + 30, z)
+  if SetScale then SetScale(e, s.scale, s.scale, s.scale) end
+  e.proximityLine = "Read about " .. s.label
+  e.onItem = PsyMuseumRead
+  e.stateTalk = PsyMuseumTalk
+  e.PsyMuseumPages = s.pages
+  DisplayText3(s.label, x, y + 180, z, 0, 0)
+end
+
+-- Place exhibits on nearby level ground, clear of walls and the arrival point.
+function PsyMuseumGallery()
+  if PsyMuseumGalleryBuilt or not PsyMuseumBuilt then return end
+  PsyMuseumGalleryBuilt = 1
+  local x, y, z = Global.player:getPosition()
+  local offsets = {{350, 0}, {-350, 0}, {0, 350}, {0, -350}, {500, 350}, {-500, 350}, {500, -350}, {-500, -350}}
+  local used = {}
+  for i = 1, getn(PsyMuseumExhibits) do
+    for j = 1, getn(offsets) do
+      if not used[j] then
+        local tx, tz = x + offsets[j][1], z + offsets[j][2]
+        local hit, ground, slope = PsyMuseumTouch(tx, y + 120, tz, tx, y - 160, tz)
+        if hit and slope > 0.8 and not PsyMuseumTouch(x, y + 80, z, tx, ground + 80, tz) then
+          used[j] = 1
+          PsyMuseumGalleryObject(PsyMuseumExhibits[i], tx, ground + 1, tz)
+          break
+        end
+      end
+    end
+  end
 end
 
 -- Adds the way back to the museum, once Raz stands still in a level that he came to from it.
@@ -427,6 +479,7 @@ function PsyMuseumIn(level, doors)
   if level == "CALI" then
     return not PsyLauncherReached or PsyLauncherVisitMark()
   end
+  if level == "MUSG" and PsyMuseumHasGallery() then return 1 end
   if doors and level == "ACTI" then
     return 1
   end
@@ -448,6 +501,7 @@ function PsyMuseumLevel(level, doors)
     PsyMuseumCheckDoor()
   else
     PsyMuseumAddReturn(level)
+    if level == "MUSG" then PsyMuseumGallery() end
     PsyLauncherWayOut("the museum", PsyMuseumReturn)
   end
 end
@@ -798,6 +852,23 @@ function PsyMuseumHasActionLand()
   end
 end
 
+function PsyMuseumHasGallery()
+  for i, place in {"WorkResource/", "Resources/WorkResource/"} do
+    for j, folder in {"PCLevelPackFiles", "MacLevelPackFiles", "LevelPackFiles"} do
+      local base = place .. folder .. "/"
+      local manifest = openfile and openfile(base .. "brain-tumbler-MUSGALLERY.txt", "rb")
+      if manifest then
+        closefile(manifest)
+        local level = openfile(base .. "MUSGALLERY.ppf", "rb")
+        local audio = openfile(base .. "MUSGALLERY.apf", "rb")
+        if level then closefile(level) end
+        if audio then closefile(audio) end
+        if level and audio then return 1 end
+      end
+    end
+  end
+end
+
 -- Loads the lodge as a new game, with the visit's mark. The start menu ignores this for a moment after
 -- it appears, so it's tried again. If the lodge won't load, the start menu starts over with saving on.
 function PsyMuseumDoorLoad(level)
@@ -835,6 +906,7 @@ function PsyMuseumDoorTick()
     end
     PsyMuseumLast = level
     PsyMuseumBuilt, PsyMuseumTicks, PsyMuseumHidden, PsyMuseumBeams = nil, nil, nil, nil
+    PsyMuseumGalleryBuilt = nil
     PsyMuseumArrived, PsyMuseumLastY, PsyLauncherWayTicks = nil, nil, nil
   end
   if PsyMuseumEntering then
