@@ -174,7 +174,8 @@ These are on the **Gameplay** tab. They're all off by default, so the game plays
 | Option | What it does | Name |
 | :--- | :--- | :--- |
 | **Hostile Animals at Camp** (on by default) | Turned off, bears and cougars stay at camp but don't attack Raz, and nothing he does hurts them. | `peaceful_predators` |
-| **Protect Harmless Animals** | Raz can't attack animals, as in *Psychonauts 2*. Squirrels, small birds, and seagulls ignore punches, PSI Blast, Telekinesis, and Pyrokinesis. The squirrel that holds an acorn isn't included, because Raz has to take it. The Holiday Dinner achievement needs this off. | `protect_animals` |
+| **Protect Harmless Animals** | Raz can't attack animals, as in *Psychonauts 2*. Squirrels, small birds, and seagulls ignore punches, PSI Blast, Telekinesis, and Pyrokinesis. The squirrel that holds an acorn isn't included, because Raz has to take it. Use **Grant Holiday Dinner Achievement** below to unlock the achievement without hurting animals. | `protect_animals` |
+| **Grant Holiday Dinner Achievement** | Calls `UnlockAchievement("ACH_HOLIDAY_DINNER")` when Steamworks is active (no-op on GOG/CD/Recomp without Steam), unlocking the Holiday Dinner achievement without hurting animals. | `grant_holiday_dinner` |
 
 Percentages are added to the name, such as `gravity_50`.
 

@@ -981,6 +981,7 @@ function PsyLauncherStartCamera()
   menu.PsyLauncherCameraReady = 1
 end
 
+-- Runs once per level load (Lua globals clear on level change); Steamworks UnlockAchievement is idempotent.
 function PsyLauncherGrantHolidayDinner()
   if not PsyLauncherOn("grant_holiday_dinner") or PsyLauncherHolidayDinnerGranted then
     return
