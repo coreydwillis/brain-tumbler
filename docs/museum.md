@@ -50,7 +50,7 @@ Names alone cannot establish whether two files have identical content.
 | Indexed names | December Xbox | February Xbox | PC |
 | :--- | ---: | ---: | ---: |
 | Animation paths | 2,862 | 3,910 | 3,931 |
-| Animation paths absent from the PC index | 13 | 11 | — |
+| Animation paths absent from the PC index | 13 | 11 | n/a |
 | XACT sound banks | 44 | 44 | 42 |
 | Wave banks | 55 | 101 | 102 |
 
