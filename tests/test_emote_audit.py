@@ -41,7 +41,9 @@ class EmoteAuditTests(unittest.TestCase):
             animation = animations[name]
             self.assertTrue(animation.endswith("/psycoop_follow.jan"), name)
             self.assertIn(animation, outputs, name)
-        self.assertGreaterEqual(len(outputs), 18)
+        selected = {animation for animation in animations.values() if animation.endswith("/psycoop_follow.jan")}
+        self.assertEqual(len(outputs), 29)
+        self.assertEqual(outputs, selected)
 
     def test_follow_uses_distinct_character_skeletons(self):
         mods = ROOT / "src/mods"
