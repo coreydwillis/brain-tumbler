@@ -121,7 +121,9 @@ Players can only play together when their games have the same `kProtocolVersion`
 | 2.1.6 | 6 |
 | 2.1.7 | 7 |
 | 2.1.8 | 10 |
-| Current development | 10 |
+| 2.1.9 | 11 |
+| 2.1.10 | 12 |
+| Current development | 13 |
 
 [Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
 
