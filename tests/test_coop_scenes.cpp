@@ -5,6 +5,7 @@
 #include "core/coop_save_store.h"
 #include "core/crash_note.h"
 #include "core/frame_stack.h"
+#include "core/mode_level_transition.h"
 #include "core/log_tag.h"
 #include "net/network_manager.h"
 #include "mods/world_registry.h"
@@ -119,6 +120,31 @@ void run(std::vector<Player*> players, int ticks, float dt = 0.04f) {
     for (int i = 0; i < ticks; ++i) {
         for (auto* p : players) p->net.tick(p->game, dt);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
+void test_mode_map_reload() {
+    Player host, guest;
+    host.game.level = "CAMA";
+    guest.game.level = "CAMA";
+    REQUIRE(host.net.start_host(0, "Raz"));
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 120);
+    host.game.log.clear();
+    guest.game.log.clear();
+    host.net.set_gamemode("freeroam");
+    run({&host, &guest}, 100);
+    for (auto* player : {&host, &guest}) {
+        REQUIRE((player->game.log == Log{"fresh", "load CAMA"}));
+        player->game.log.clear();
+    }
+    host.net.set_gamemode("tag");
+    run({&host, &guest}, 100);
+    REQUIRE(host.game.log.empty() && guest.game.log.empty());
+    host.net.set_gamemode("coop");
+    run({&host, &guest}, 100);
+    for (auto* player : {&host, &guest}) {
+        REQUIRE((player->game.log == Log{"fresh", "load CAMA"}));
     }
 }
 
@@ -1541,8 +1567,22 @@ void test_aside() {
 }
 
 int main() {
+    {
+        ModeLevelTransition transition;
+        using Change = ModeLevelTransition::Change;
+        REQUIRE(transition.observe(true, false) == Change::None);
+        REQUIRE(transition.observe(true, true) == Change::None);
+        REQUIRE(transition.observe(false, false) == Change::None);
+        REQUIRE(transition.observe(false, true) == Change::LeaveStory);
+        REQUIRE(transition.observe(false, true) == Change::None);
+        REQUIRE(transition.observe(true, true) == Change::ReturnToStory);
+        transition.reset();
+        REQUIRE(transition.observe(false, true) == Change::None);
+        REQUIRE(transition.observe(false, true) == Change::None);
+    }
     test_aside();
     test_open_doors_keep_the_story();
+    test_mode_map_reload();
     test_new_story();
     test_saved_story();
     test_join_during_movie();

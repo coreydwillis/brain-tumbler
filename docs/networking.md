@@ -4,6 +4,12 @@ How the games in a room talk to each other. For the online server and how player
 
 The code is in `src/net/`: `network_manager.cpp` (what each message does), `peer_channel.h` (delivery), `packet.h` and `serializer.h` (message formats), and `psynet.cpp` and `udp_transport.cpp` (sending the bytes).
 
+## Switching out of Co-op
+
+When the host selects another mode, each player reloads their current map with a fresh game state. This removes story gates left by Co-op. Switching between non-story modes does not reload the map. Returning to Co-op reloads with the saved story values recorded before the switch. Players use the map's normal spawn point on reload.
+
+The transition is handled in network_manager.cpp with ModeLevelTransition. Check the host and a guest in a gated area in the game before signing off on the change.
+
 ## Delivery
 
 UDP loses packets, and the PsyNet relay drops anything over 400 packets a second from one address. Each pair of games has a channel that handles both:

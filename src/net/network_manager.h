@@ -6,6 +6,7 @@
 #include "adapter/engine_adapter.h"
 #include "core/ban_list.h"
 #include "core/coop_save_store.h"
+#include "core/mode_level_transition.h"
 #include "core/session.h"
 #include "core/shared_options.h"
 #include "net/lan_discovery.h"
@@ -764,6 +765,9 @@ private:
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;
     std::string last_local_level_;
+    ModeLevelTransition mode_level_transition_;
+    std::vector<WorldEvent> mode_story_snapshot_;
+    bool mode_story_saved_ = false;
 
     Endpoint host_endpoint_{};   // the encrypted link to the host (PsyNet), and the same for each peer below
     Endpoint host_address_{};    // direct games: where the host was when this link was started

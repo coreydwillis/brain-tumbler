@@ -1974,6 +1974,9 @@ void CoopNetworkManager::stop() {
     transport_.close();
     lan_discovery_.close();
     entity_store_.clear();
+    mode_level_transition_.reset();
+    mode_story_snapshot_.clear();
+    mode_story_saved_ = false;
     world_events_.clear();
     world_event_order_.clear();
     unsent_world_events_.clear();
@@ -2300,6 +2303,35 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
+    // A Co-op level can contain story gates. Reload it with a new game state when
+    // leaving the story, and restore the recorded story values when returning.
+    if (connected_ && lua_ready && !dedicated_server()) {
+        const auto mode = session_.global_sync_table().get("gamemode");
+        if (mode && std::holds_alternative<std::string>(*mode)) {
+            const std::string& name = std::get<std::string>(*mode);
+            const bool playable = !current_level.empty() && !is_intro_or_menu_level(current_level) &&
+                                  adapter.get_next_level_code().empty() && !adapter.is_in_cutscene();
+            const auto change = mode_level_transition_.observe(name.empty() || name == "coop", playable);
+            if (change == ModeLevelTransition::Change::LeaveStory) {
+                mode_story_snapshot_.clear();
+                for (const auto& key : world_event_order_) {
+                    const auto it = world_events_.find(key);
+                    if (it != world_events_.end() && it->second.kind == WorldEventKind::SavedVar)
+                        mode_story_snapshot_.push_back(it->second);
+                }
+                mode_story_saved_ = true;
+                adapter.stage_story({});
+                adapter.execute_game_lua("__psycoop_fresh_story = 1");
+                warp_and_track_level(adapter, current_level);
+            } else if (change == ModeLevelTransition::Change::ReturnToStory && mode_story_saved_) {
+                adapter.stage_story(mode_story_snapshot_);
+                adapter.execute_game_lua("__psycoop_fresh_story = 1");
+                warp_and_track_level(adapter, current_level);
+                mode_story_saved_ = false;
+                mode_story_snapshot_.clear();
+            }
+        }
+    }
     if (lua_ready) tick_story_wait(adapter, current_level, dt);
 
     // 1c. Skip main menu and drop straight into the shared world.
