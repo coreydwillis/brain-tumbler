@@ -1455,6 +1455,34 @@ static void install_mouse_hook() {
     method_setImplementation(method, reinterpret_cast<IMP>(psycoop_next_event));
 }
 
+// Keep held gameplay keys from opening the macOS press-and-hold accent menu (#545).
+// registerDefaults: lives only in memory for this process and never writes global prefs.
+static void disable_macos_press_and_hold_for_process() {
+    Class ud_cls = objc_getClass("NSUserDefaults");
+    Class num_cls = objc_getClass("NSNumber");
+    Class str_cls = objc_getClass("NSString");
+    Class dict_cls = objc_getClass("NSDictionary");
+    if (!ud_cls || !num_cls || !str_cls || !dict_cls) {
+        return;
+    }
+    id ud = reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(
+        reinterpret_cast<id>(ud_cls), sel_registerName("standardUserDefaults"));
+    id key = reinterpret_cast<id (*)(id, SEL, const char*)>(objc_msgSend)(
+        reinterpret_cast<id>(str_cls), sel_registerName("stringWithUTF8String:"), "ApplePressAndHoldEnabled");
+    id val = reinterpret_cast<id (*)(id, SEL, signed char)>(objc_msgSend)(
+        reinterpret_cast<id>(num_cls), sel_registerName("numberWithBool:"), 0);
+    if (!ud || !key || !val) {
+        return;
+    }
+    id defaults = reinterpret_cast<id (*)(id, SEL, id, id)>(objc_msgSend)(
+        reinterpret_cast<id>(dict_cls), sel_registerName("dictionaryWithObject:forKey:"), val, key);
+    if (!defaults) {
+        return;
+    }
+    reinterpret_cast<void (*)(id, SEL, id)>(objc_msgSend)(
+        ud, sel_registerName("registerDefaults:"), defaults);
+}
+
 // The timers keep the game ticking only while it draws nothing
 static void tick_from_macos_timer() {
     const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1530,6 +1558,7 @@ static void psycoop_macos_on_load() {
     // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.
     install_nsopengl_flush_hook();
     install_mouse_hook();
+    disable_macos_press_and_hold_for_process();
 
     // 2. Attach a 30 Hz CFRunLoopTimer to CFRunLoopGetMain() in kCFRunLoopCommonModes
     //    so ticks also fire whenever SDL2 Cocoa_PumpEvents polls NSApp events.
