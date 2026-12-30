@@ -987,6 +987,23 @@ void test_royale_zone_surface() {
     REQUIRE(pings.size() == 2);
     REQUIRE(pings[0].find("__psycoop_hide_ping(90)") != std::string::npos);
     REQUIRE(pings[1].find("__psycoop_show_ping(90") != std::string::npos);
+    // The guest's warning must follow the actual zone boundary in both directions.
+    const float zx = lobby.coordinate("brZoneX");
+    const float zz = lobby.coordinate("brZoneZ");
+    const float radius = lobby.coordinate("brZoneRadius");
+    lobby.place(1, zx, zz);
+    lobby.run(12);
+    auto panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.role_banner.find("IN SAFE ZONE") == 0 && panel.center_alert.empty());
+    lobby.place(1, zx + radius + 100.0f, zz);
+    lobby.run(12);
+    panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.role_banner.find("OUTSIDE STORM") == 0);
+    REQUIRE(panel.center_alert.find("PSYCHIC STORM") != std::string::npos);
+    lobby.place(1, zx, zz);
+    lobby.run(12);
+    panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.role_banner.find("IN SAFE ZONE") == 0 && panel.center_alert.empty());
     gm.tick(host, 20.0f, &lobby.game[0]);
     gm.tick(host, 5.0f, &lobby.game[0]);
     lobby.run();
