@@ -150,7 +150,7 @@ struct CutContentSections: View {
         }
         .disabled(busy || changingFiles)
         Section {
-            row("Prototype Folder", "Choose the folder containing the Xbox disc image.") {
+            row("Prototype Folder", "Pick a folder with one Xbox prototype image (.iso or .bin). Any folder name works; pick one prototype at a time.") {
                 Button("Choose…", action: choosePrototype)
             }
             if !prototypes.isEmpty {
@@ -202,7 +202,7 @@ struct CutContentSections: View {
 
     private func choosePrototype() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Xbox Prototype Folder"
+        panel.title = "Choose a Folder With One Xbox Prototype Image (.iso or .bin)"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url?.path else { return }

@@ -64,7 +64,7 @@ class CutContentPage(Adw.PreferencesPage):
             description="Experimental level visits without saving or story progression. December scenes still need conversion.",
         )
         self.prototype_choose, self.prototype_choose_button = self._button_row(
-            "Prototype Folder", "Choose the folder containing the disc image.", "Choose…", self._choose_prototype)
+            "Prototype Folder", "Pick a folder with one Xbox prototype image (.iso or .bin). Any folder name works; pick one prototype at a time.", "Choose…", self._choose_prototype)
         self.prototype_row = make_combo_row("Prototype Level", [], "")
         self.prototype_row.connect("notify::selected", lambda *_: self._prototype_about())
         self.prototype_add, self.prototype_add_button = self._button_row(
@@ -151,7 +151,7 @@ class CutContentPage(Adw.PreferencesPage):
 
             self._work(lambda: GLib.idle_add(show, cut_content.scan_prototype(folder)))
 
-        Gtk.FileDialog(title="Choose Xbox Prototype Folder").select_folder(self.get_root(), None, opened)
+        Gtk.FileDialog(title="Choose a Folder With One Xbox Prototype Image (.iso or .bin)").select_folder(self.get_root(), None, opened)
 
     def _prototype_about(self) -> None:
         index = self.prototype_row.get_selected()

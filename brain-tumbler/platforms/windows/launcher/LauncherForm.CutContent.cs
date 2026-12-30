@@ -48,7 +48,7 @@ namespace BrainTumbler
             cutLevelCards.Add(AddRow(page, y + 128, "Play Level", "Starts single player in this level, with your gameplay options", btnPlayCut));
             cutLevelCards.Add(AddRow(page, y + 192, "Remove Levels", "Removes installed PS2 and Xbox levels that Brain Tumbler still owns", btnRemoveCut));
             y = AddHeading(page, "Xbox Prototypes", y + 260);
-            AddRow(page, y, "Prototype Folder", "Experimental level visits. Saving and story progression are unavailable.", btnPrototype);
+            AddRow(page, y, "Prototype Folder", "Pick a folder with one Xbox prototype image (.iso or .bin). Any folder name works; pick one prototype at a time.", btnPrototype);
             ShowCutLevels(cutLevels);
             return page;
         }
@@ -105,28 +105,25 @@ namespace BrainTumbler
 
         void ChoosePrototype()
         {
-            using (var dialog = new FolderBrowserDialog { Description = "Choose the folder containing the Xbox prototype image" })
+            string folder = FolderPicker.Select(this, "Choose a Folder With One Xbox Prototype Image (.iso or .bin)");
+            if (string.IsNullOrEmpty(folder)) return;
+            SetCutContentBusy(true);
+            Task.Factory.StartNew(() =>
             {
-                if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                string folder = dialog.SelectedPath;
-                SetCutContentBusy(true);
-                Task.Factory.StartNew(() =>
+                List<CutLevel> found = null;
+                string error = null;
+                try { found = CutContent.ScanPrototype(folder); }
+                catch (Exception ex) { error = ex.Message; }
+                OnUi(() =>
                 {
-                    List<CutLevel> found = null;
-                    string error = null;
-                    try { found = CutContent.ScanPrototype(folder); }
-                    catch (Exception ex) { error = ex.Message; }
-                    OnUi(() =>
-                    {
-                        SetCutContentBusy(false);
-                        if (error != null) { MessageDialog.Show(this, "Xbox Prototypes", error, Severity.Error); return; }
-                        string selected = PickPrototype(found);
-                        if (selected != null)
-                            WorkOnCutLevels(game => CutContent.AddPrototype(folder, game, selected),
-                                "The experimental level was added to the level list.");
-                    });
+                    SetCutContentBusy(false);
+                    if (error != null) { MessageDialog.Show(this, "Xbox Prototypes", error, Severity.Error); return; }
+                    string selected = PickPrototype(found);
+                    if (selected != null)
+                        WorkOnCutLevels(game => CutContent.AddPrototype(folder, game, selected),
+                            "The experimental level was added to the level list.");
                 });
-            }
+            });
         }
 
         string PickPrototype(List<CutLevel> levels)
