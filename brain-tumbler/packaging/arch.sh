@@ -41,7 +41,7 @@ elif command -v docker >/dev/null 2>&1; then
             su - builder -c "cd /build && PSY_LOCAL_SRC=/repo/brain-tumbler makepkg -d -f --noconfirm"
             pkg=(/build/brain-tumbler-*.pkg.tar.zst)
             pacman -Qip "${pkg[0]}"
-            pacman -Qlp "${pkg[0]}" | head -n 40
+            pacman -Qlp "${pkg[0]}" | sed -n "1,40p"
             cp "${pkg[0]}" /out/
         '
 else
