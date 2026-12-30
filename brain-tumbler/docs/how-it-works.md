@@ -231,6 +231,8 @@ These are on the **Fixes** tab too.
 
 ### Linux and Steam Deck
 
+On Steam Deck, automatic button prompts check for a recognized PlayStation or Nintendo controller even when the built-in controls appear first. Without a recognized external controller, they use Xbox prompts. You can select a prompt style manually in Controls.
+
 | Fix | What it does |
 | :--- | :--- |
 | **Gamescope** | If `gamescope` is available, runs the game inside it at your chosen resolution with `--force-grab-cursor` (and `-f` for fullscreen). When already inside a Gamescope session, such as Steam Deck Game Mode, the launcher uses the existing session. This avoids starting a second compositor. |

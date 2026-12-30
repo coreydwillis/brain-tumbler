@@ -113,6 +113,22 @@ class TestControllerPrompts(unittest.TestCase):
         with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
             self.assertEqual(detect_controller_style("/nonexistent"), "xbox")
 
+    def test_deck_checks_external_controllers_after_builtin_controls(self) -> None:
+        device = "I: Bus=0003 Vendor={} Product=0001 Version=0001\nH: Handlers={}\n\n"
+        with tempfile.TemporaryDirectory() as folder:
+            devices = Path(folder) / "devices"
+            builtin = device.format("28de", "event1 js0")
+            for vendor, style in (("054c", "playstation"), ("057e", "switch")):
+                with self.subTest(vendor=vendor):
+                    devices.write_text(builtin + device.format(vendor, "event2 js1"), encoding="utf-8")
+                    with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
+                        self.assertEqual(detect_controller_style(devices), style)
+                    with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=False):
+                        self.assertEqual(detect_controller_style(devices), "xbox")
+            devices.write_text(builtin + device.format("054c", "event2 mouse0"), encoding="utf-8")
+            with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
+                self.assertEqual(detect_controller_style(devices), "xbox")
+
     def test_control_settings_controller_fields_roundtrip(self) -> None:
         ctrl = ControlSettings(
             controller_prompts="playstation",
