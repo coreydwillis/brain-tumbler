@@ -76,6 +76,18 @@ int main() {
     assert(radio_auto_next_track(3, host_table) != 3);
     host_table.set("hostRadioShuffle", false);
     assert(radio_auto_next_track(3, host_table) == 4);
+    std::uint64_t failed_tracks = 0;
+    set_radio_queue(host_table, {3, 7, 7, 8});
+    assert(radio_after_load_failure(3, host_table, failed_tracks) == 7);
+    assert(radio_after_load_failure(7, host_table, failed_tracks) == 8);
+    assert(radio_queue(host_table).empty());
+    int candidate = 8;
+    for (std::size_t i = 2; i < kRadioTracks.size(); ++i) {
+        candidate = radio_after_load_failure(candidate, host_table, failed_tracks);
+        if (i + 1 < kRadioTracks.size()) assert(candidate != 0);
+    }
+    assert(candidate == 0);
+    assert(radio_after_load_failure(-1, host_table, failed_tracks) == 0);
     assert(next_radio_track(0) == 1);
     assert(next_radio_track(static_cast<int>(kRadioTracks.size())) == 1);
     const auto playing = next_radio_state(0, 3);
