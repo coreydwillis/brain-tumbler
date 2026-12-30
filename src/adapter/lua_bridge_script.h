@@ -2663,7 +2663,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (track) {
             script += "if LoadSound and PlaySound then local s = LoadSound('";
             script += kRadioTracks[track - 1].cue;
-            script += "'); if s and s ~= 0 and s ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = PlaySound(nil, s, 0) "
+            script += "'); if s and s ~= 0 and s ~= -1 then local inst = PlaySound(nil, s, 0); "
+                      "if inst and inst ~= 0 and inst ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = inst "
+                      "else __psycoop_radio_failed = 1 end "
                       "else __psycoop_radio_failed = 1; if PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end end";
             adapter.show_hud_message(std::string("[radio] ") + kRadioTracks[track - 1].name);
         } else if (radio) {
@@ -2697,12 +2699,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             table.set("hostRadio", fx.radio_retry_state);
             if (!next) adapter.show_hud_message("[radio] Stopped. No available tracks in this level.");
         } else if (radio_observed_end(fx.radio_seen_playing, status)) {
-            fx.radio_failed_tracks = 0;
-            fx.radio_retry_state = 0;
-            net.session().global_sync_table().set("hostRadio", next_radio_state(radio, take_next_radio_track(track, net.session().global_sync_table(), true)));
-        } else if (status == "playing") {
-            fx.radio_failed_tracks = 0;
-            fx.radio_retry_state = 0;
+            auto& table = net.session().global_sync_table();
+            const int next = radio_next_available(track, table, fx.radio_failed_tracks);
+            fx.radio_retry_state = next_radio_state(radio, next);
+            table.set("hostRadio", fx.radio_retry_state);
         }
     }
     const auto cancel_loadout = [&adapter]() {

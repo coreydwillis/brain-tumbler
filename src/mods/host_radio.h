@@ -139,10 +139,9 @@ inline int take_next_radio_track(int current, SyncTable& table, bool automatic) 
 
 // Skip only tracks whose load actually failed during this automatic run.
 // A full pass with no playable tracks stops the radio.
-inline int radio_after_load_failure(int current, SyncTable& table, std::uint64_t& failed) {
+inline int radio_next_available(int current, SyncTable& table, std::uint64_t failed) {
     static_assert(kRadioTracks.size() <= 64, "radio failure mask is too small");
     if (current < 1 || current > static_cast<int>(kRadioTracks.size())) return 0;
-    failed |= std::uint64_t{1} << (current - 1);
     const auto available = [&](int track) {
         return track > 0 && track <= static_cast<int>(kRadioTracks.size()) &&
                !(failed & (std::uint64_t{1} << (track - 1)));
@@ -162,6 +161,12 @@ inline int radio_after_load_failure(int current, SyncTable& table, std::uint64_t
         if (available(track)) return track;
     }
     return 0;
+}
+
+inline int radio_after_load_failure(int current, SyncTable& table, std::uint64_t& failed) {
+    if (current < 1 || current > static_cast<int>(kRadioTracks.size())) return 0;
+    failed |= std::uint64_t{1} << (current - 1);
+    return radio_next_available(current, table, failed);
 }
 
 } // namespace psycoop
