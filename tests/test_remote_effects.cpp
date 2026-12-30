@@ -543,6 +543,10 @@ void test_mode_aura_pulse() {
         dead[puppet] = 1
         __psycoop_tick_mode_aura(1, puppet)
         assert(calls == 5 and not __psycoop_mode_aura[1])
+        dead[puppet] = nil
+        floor = nil
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 5) -- Keep the steady role aura if floor is unavailable.
     )");
 }
 

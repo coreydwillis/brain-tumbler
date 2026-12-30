@@ -4504,6 +4504,8 @@ R"lua(    function __psycoop_set_frozen(frozen)
             __psycoop_mode_aura[id] = nil
             return
         end
+        -- Some game builds do not expose floor. Keep the steady role aura there.
+        if not floor or not __psycoop_fx_now then return end
         local t = __psycoop_fx_now() * 2
         local phase = t - floor(t)
         local wave = phase < 0.5 and phase * 2 or (1 - phase) * 2
