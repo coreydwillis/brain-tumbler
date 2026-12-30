@@ -976,6 +976,7 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
     if (relay_enabled_) {
         ice_active_ = false;
         relay_registered_ = false;
+        relay_register_blocked_ = false;
         host_link_ready_ = false;
         relay_proving_ = false;
         relay_proof_asked_.reset();
@@ -1637,6 +1638,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     log_names().add_room(room_code);
     relay_host_name_ = relay_host;
     relay_registered_ = false;
+    relay_register_blocked_ = false;
     relay_proving_ = false;
     relay_proof_asked_.reset();
     signature_required_ = false;
@@ -2056,6 +2058,7 @@ void CoopNetworkManager::stop() {
     intro_retry_accum_ = 0.0f;
     client_join_wait_sec_ = 0.0f;
     relay_registered_ = false;
+    relay_register_blocked_ = false;
     host_link_ready_ = false;
     relay_heartbeat_accum_ = 0.0f;
     last_local_level_.clear();
@@ -6032,7 +6035,7 @@ bool CoopNetworkManager::may_list_publicly() const {
 // A new room also asks for a proof of this computer's address, and registers again with it. A full server gives
 // proven hosts a place before others, and the room stays proven, so later messages don't need it.
 void CoopNetworkManager::send_relay_register() {
-    if (!relay_enabled_ || relay_room_code_.empty()) return;
+    if (!relay_enabled_ || relay_room_code_.empty() || relay_register_blocked_) return;
     register_room();
     if (relay_registered_) return;
     relay_proving_ = true;
@@ -6160,6 +6163,24 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     } else if (cmd == "UNSUPPORTED_GAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[multiplayer] This PsyNet server doesn't host Psychonauts rooms.");
+    } else if (cmd == "ROOM_CLOSED") {
+        const bool first = !relay_register_blocked_;
+        if (role_ == NetworkRole::Host) {
+            relay_registered_ = false;
+            relay_register_blocked_ = true;
+            relay_proving_ = false;
+            relay_proof_asked_.reset();
+        }
+        if (first) adapter.show_hud_message("[multiplayer] This PsyNet room code was closed by the server administrator.");
+    } else if (cmd == "UPDATE_REQUIRED") {
+        const bool first = !relay_register_blocked_;
+        if (role_ == NetworkRole::Host) {
+            relay_registered_ = false;
+            relay_register_blocked_ = true;
+            relay_proving_ = false;
+            relay_proof_asked_.reset();
+        }
+        if (first) adapter.show_hud_message("[multiplayer] Please update Brain Tumbler to use this PsyNet server.");
     } else if (cmd == "INVALID_NAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[multiplayer] Invalid lobby or player name. Check length and unsupported characters.");

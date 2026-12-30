@@ -97,6 +97,23 @@ def _end_of(path: Path) -> str | None:
         return None
 
 
+_PC_CD_UNPATCHED_EXE_SHA256 = "4226fa1cb2011dcecea77cf6f37238743d64b67e47aa577fe4f1caf0833de39a"
+_PC_CD_104_EXE_SHA256 = "8909288f52714bc5aac19ac5a190c64dcbd2b159cff4db8d83a5e20680cfd3a5"
+
+
+def _sha256_file(path: Path) -> str | None:
+    import hashlib
+
+    try:
+        h = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
 def store(game_dir: str) -> str:
     folder = Path(game_dir)
     if not game_dir or not folder.is_dir():
@@ -105,6 +122,13 @@ def store(game_dir: str) -> str:
         return "Steam"
     if "gog" in game_dir.lower() or any(folder.glob("goggame-*")):
         return "GOG"
+    exe = folder / "Psychonauts.exe"
+    if exe.is_file():
+        digest = _sha256_file(exe)
+        if digest == _PC_CD_UNPATCHED_EXE_SHA256:
+            return "PC CD (unpatched)"
+        if digest == _PC_CD_104_EXE_SHA256:
+            return "PC CD (1.04)"
     return "Unknown store"
 
 

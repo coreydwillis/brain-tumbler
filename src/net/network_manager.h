@@ -713,6 +713,7 @@ private:
     bool relay_proving_ = false;        // asked for a proof of this address, and has no answer yet
     std::optional<std::chrono::steady_clock::time_point> relay_proof_asked_; // the first time for this room
     bool relay_registered_ = false;
+    bool relay_register_blocked_ = false;
     bool signature_required_ = false;   // the server lists only rooms that official releases signed
     bool told_not_listed_ = false;
     bool relay_answered_ = false;       // the PsyNet server has said anything about this room

@@ -409,6 +409,8 @@ namespace BrainTumbler
                 @"C:\Program Files\GOG Galaxy\Games\Psychonauts",
                 @"C:\Program Files (x86)\Steam\steamapps\common\Psychonauts",
                 @"C:\Program Files\Steam\steamapps\common\Psychonauts",
+                @"C:\Program Files (x86)\Double Fine Productions\Psychonauts",
+                @"C:\Program Files\Double Fine Productions\Psychonauts",
                 @"C:\Program Files\Epic Games\Psychonauts",
                 @"C:\XboxGames\Psychonauts\Content",
                 GogInstaller.InstallDir,
