@@ -189,13 +189,12 @@ void test_mode_map_reload() {
 void test_mode_map_reload_retry() {
     Player host;
     host.game.level = "CAMA";
-    host.net.set_gamemode("freeroam");
     REQUIRE(host.net.start_host(0, "Raz"));
     run({&host}, 100);
     host.game.log.clear();
     host.game.simulate_same_level_load = true;
     host.game.menu_open = true;
-    host.net.set_gamemode("coop");
+    host.net.set_gamemode("freeroam");
     run({&host}, 100);
     REQUIRE(host.game.log.empty());
     host.game.menu_open = false;
