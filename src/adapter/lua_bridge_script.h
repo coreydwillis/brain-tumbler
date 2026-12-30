@@ -2299,9 +2299,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.br_zone_active = false;
             adapter.execute_game_lua("if __psycoop_clear_br_zone then __psycoop_clear_br_zone() end");
         }
-        if (fx.objective_beacon_active) {
+        if (fx.objective_beacon_active || !fx.last_goals.empty()) {
             fx.objective_beacon_active = false;
             fx.active_beacon_slot = 0;
+            fx.last_goals.clear();
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
         }
         if (fx.hub_portal_synced && fx.last_hub_portal_enabled) {
@@ -2805,6 +2806,14 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.br_last_storm_hit = std::chrono::steady_clock::now();
     }
 
+    // Clear previous objective markers before drawing a beacon that reuses their slots.
+    const auto goals = mode_objectives(net, gm);
+    std::string goal_names;
+    for (const auto& goal : goals) goal_names += goal.label + "|";
+    if (goal_names != fx.last_goals) {
+        adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
+    }
+
     // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind, Crown, Race & Battle Royale Safe Zone
     const bool want_koth_beacon = in_arena_lvl && (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
     const bool want_crown_beacon = in_arena_lvl && (mode == GameMode::PsychicCrown && rs == RoundState::Active && crown_holder < 0);
@@ -2908,12 +2917,6 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
     }
 
     // 1c2. The same for Capture the Brain and Scavenger Hunt, which can have two at once
-    const auto goals = mode_objectives(net, gm);
-    std::string goal_names;
-    for (const auto& goal : goals) goal_names += goal.label + "|";
-    if (goal_names != fx.last_goals) {
-        adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
-    }
     if (!goals.empty() && (goal_names != fx.last_goals || timer != fx.last_timer || fx.resync_tick_counter == 0)) {
         for (std::size_t i = 0; i < goals.size() && i < 2; ++i) {
             char lua_buf[256];

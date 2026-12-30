@@ -46,6 +46,7 @@ struct Game final : EngineAdapter {
     std::string hit_by;
     std::vector<std::string> lava; // what was sent to draw the lava
     std::vector<std::string> zone;
+    std::vector<std::string> objective_pings;
     std::string locked;            // the last map lock sent
     std::vector<std::string> frozen_calls;
     std::vector<std::string> ghosts; // who was sent as out
@@ -94,6 +95,8 @@ struct Game final : EngineAdapter {
         if (code.find("_lava") != std::string::npos) lava.push_back(code);
         if (code.find("__psycoop_set_br_zone") != std::string::npos ||
             code.find("__psycoop_clear_br_zone") != std::string::npos) zone.push_back(code);
+        if (code.find("__psycoop_show_ping(") != std::string::npos ||
+            code.find("__psycoop_hide_ping(") != std::string::npos) objective_pings.push_back(code);
         return true;
     }
     std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
@@ -972,11 +975,18 @@ void test_royale_zone_surface() {
     }
     gm.tick(host, 30.5f, &lobby.game[0]);
     lobby.run();
+    // A previous hunt or capture used the same ping slots as the new beacon.
+    fx[0].last_goals = "ITEM|";
+    lobby.game[0].objective_pings.clear();
     for (std::size_t i = 0; i < 2; ++i) {
         auto calls = draw(i);
         REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_set_br_zone") != std::string::npos);
         REQUIRE(fx[i].br_zone_active && draw(i).empty() && has_zone_blip(i));
     }
+    const auto& pings = lobby.game[0].objective_pings;
+    REQUIRE(pings.size() == 2);
+    REQUIRE(pings[0].find("__psycoop_hide_ping(90)") != std::string::npos);
+    REQUIRE(pings[1].find("__psycoop_show_ping(90") != std::string::npos);
     gm.tick(host, 20.0f, &lobby.game[0]);
     gm.tick(host, 5.0f, &lobby.game[0]);
     lobby.run();
@@ -994,6 +1004,16 @@ void test_royale_zone_surface() {
     fx[0].resync_tick_counter = 179;
     calls = draw(0);
     REQUIRE(calls.size() == 1 && calls[0].find("__psycoop_clear_br_zone") != std::string::npos);
+    // Objective markers also need cleanup when leaving the session.
+    fx[1].last_goals = "ITEM|";
+    lobby.net[1].leave_at_main_menu(lobby.game[1]);
+    lobby.game[1].objective_pings.clear();
+    draw(1);
+    REQUIRE(fx[1].last_goals.empty() && lobby.game[1].objective_pings.size() == 1);
+    REQUIRE(lobby.game[1].objective_pings[0].find("__psycoop_hide_ping(90)") != std::string::npos);
+    lobby.game[1].objective_pings.clear();
+    draw(1);
+    REQUIRE(lobby.game[1].objective_pings.empty());
 }
 
 // Everyone in the arena is told where to draw the lava, whether it can hurt yet, and when to remove it
