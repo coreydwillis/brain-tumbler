@@ -37,6 +37,7 @@ public:
     std::vector<std::string> hud_messages;
     std::vector<std::string> executed_lua;
     bool controls_paused = false;
+    std::string radio_status;
     std::unordered_map<std::uint8_t, RemotePuppetRole> puppet_roles;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
     std::unordered_map<std::uint8_t, std::string> puppet_names;
@@ -75,6 +76,9 @@ public:
         executed_lua.push_back(code);
         return true;
     }
+    std::string ask_game(const char*, const char* global) override {
+        return std::string(global) == "__psycoop_radio_status" ? radio_status : "";
+    }
 };
 
 } // namespace
@@ -103,6 +107,26 @@ int main() {
     // Set global sync table BEFORE Client 1 joins to verify late-join snapshot!
     host.session().global_sync_table().set("welcome_banner", std::string("Whispering Rock Lobby"));
     host.tick(host_ad, 0.05f); // Drains dirty keys + auto-skips ST00 -> CASA!
+    host.tick(host_ad, 0.05f); // Publish the new level before testing in-game effects.
+    {
+        auto& table = host.session().global_sync_table();
+        GameModeFxState radio_fx;
+        table.set("hostRadioAuto", true);
+        table.set("hostRadio", next_radio_state(0, 3));
+        host_ad.radio_status = "load_failed";
+        tick_gamemode_effects(host, gm, host_ad, radio_fx);
+        assert(radio_track(radio_state(table)) == 4 && radio_fx.radio_failed_tracks == 4);
+        radio_fx.radio_next_poll = {};
+        host_ad.radio_status = "playing";
+        tick_gamemode_effects(host, gm, host_ad, radio_fx);
+        assert(radio_fx.radio_failed_tracks == 4);
+        radio_fx.radio_next_poll = {};
+        host_ad.radio_status = "ended";
+        tick_gamemode_effects(host, gm, host_ad, radio_fx);
+        assert(radio_track(radio_state(table)) == 5 && radio_fx.radio_failed_tracks == 4);
+        table.set("hostRadio", std::int64_t{0});
+        table.set("hostRadioAuto", false);
+    }
     assert(host_ad.level_code == "CASA");
     assert(!host_ad.cutscenes_enabled);
     assert(!host_ad.hud_messages.empty());

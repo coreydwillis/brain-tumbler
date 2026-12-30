@@ -28,6 +28,20 @@
 
 namespace psycoop {
 
+inline std::string radio_start_script(int track) {
+    std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil __psycoop_radio_failed = nil ";
+    if (track > 0 && track <= static_cast<int>(kRadioTracks.size())) {
+        script += "if LoadSound and PlaySound then local s = LoadSound('";
+        script += kRadioTracks[track - 1].cue;
+        script += "'); if s and s ~= 0 and s ~= -1 then local inst = PlaySound(nil, s, 0); "
+                  "if inst and inst ~= 0 and inst ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = inst "
+                  "else __psycoop_radio_failed = 1 end "
+                  "else __psycoop_radio_failed = 1; if PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end "
+                  "else __psycoop_radio_failed = 1 end";
+    }
+    return script;
+}
+
 inline std::string escape_lua_single_quoted_str(const std::string& s, std::size_t max_len = 200) {
     std::string out;
     out.reserve(std::min(s.size(), max_len) + 8);
@@ -2053,6 +2067,8 @@ struct GameModeFxState {
     std::string last_radio_level;
     std::uint32_t frozen_mask = 0;
     bool radio_seen_playing = false;
+    std::uint64_t radio_failed_tracks = 0;
+    std::int64_t radio_retry_state = 0;
     std::chrono::steady_clock::time_point radio_next_poll{};
     double br_zone_radius = -1.0;
     int active_beacon_slot = 0;
@@ -2270,6 +2286,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.last_radio_level.clear();
             fx.radio_seen_playing = false;
             fx.radio_next_poll = {};
+            fx.radio_failed_tracks = 0;
+            fx.radio_retry_state = 0;
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
         }
         if (fx.frozen_mask) {
@@ -2647,16 +2665,17 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.last_radio_level.clear();
         }
     } else if (radio != fx.last_radio_state || local_lvl != fx.last_radio_level) {
+        // Manual selections and level changes start a fresh availability check.
+        if (radio != fx.radio_retry_state || local_lvl != fx.last_radio_level) {
+            fx.radio_failed_tracks = 0;
+            fx.radio_retry_state = 0;
+        }
         fx.last_radio_state = radio;
         fx.last_radio_level = local_lvl;
         fx.radio_seen_playing = false;
         fx.radio_next_poll = {};
-        std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil ";
+        const std::string script = radio_start_script(track);
         if (track) {
-            script += "if LoadSound and PlaySound then local s = LoadSound('";
-            script += kRadioTracks[track - 1].cue;
-            script += "'); if s and s ~= 0 and s ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = PlaySound(nil, s, 0) "
-                      "elseif PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end";
             adapter.show_hud_message(std::string("[radio] ") + kRadioTracks[track - 1].name);
         } else if (radio) {
             adapter.show_hud_message("[radio] Stopped.");
@@ -2676,12 +2695,23 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.radio_next_poll = radio_now + std::chrono::milliseconds(250);
         const auto status = adapter.ask_game(
             "__psycoop_radio_status = 'unavailable'; "
-            "if __psycoop_radio_snd and IsSoundPlaying then "
+            "if __psycoop_radio_failed == 1 then __psycoop_radio_status = 'load_failed' "
+            "elseif __psycoop_radio_snd and IsSoundPlaying then "
             "if IsSoundPlaying(__psycoop_radio_snd) == 1 then __psycoop_radio_status = 'playing' "
             "else __psycoop_radio_status = 'ended' end end",
             "__psycoop_radio_status");
-        if (radio_observed_end(fx.radio_seen_playing, status)) {
-            net.session().global_sync_table().set("hostRadio", next_radio_state(radio, take_next_radio_track(track, net.session().global_sync_table(), true)));
+        if (status == "load_failed") {
+            fx.radio_seen_playing = false;
+            auto& table = net.session().global_sync_table();
+            const int next = radio_after_load_failure(track, table, fx.radio_failed_tracks);
+            fx.radio_retry_state = next_radio_state(radio, next);
+            table.set("hostRadio", fx.radio_retry_state);
+            if (!next) adapter.show_hud_message("[radio] Stopped. No available tracks in this level.");
+        } else if (radio_observed_end(fx.radio_seen_playing, status)) {
+            auto& table = net.session().global_sync_table();
+            const int next = radio_next_available(track, table, fx.radio_failed_tracks);
+            fx.radio_retry_state = next_radio_state(radio, next);
+            table.set("hostRadio", fx.radio_retry_state);
         }
     }
     const auto cancel_loadout = [&adapter]() {
