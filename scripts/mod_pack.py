@@ -208,7 +208,9 @@ def init_project(kind, mod_id, destination):
     metadata = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     parse_manifest(metadata)
     template = LUA_TEMPLATE if kind == "lua" else MODE_TEMPLATE
-    source = template.format(name=name, description=description, lua_id=mod_id.replace("-", "_"))
+    # Escape underscores before hyphens so distinct IDs remain distinct in Lua.
+    lua_id = mod_id.replace("_", "__").replace("-", "_h")
+    source = template.format(name=name, description=description, lua_id=lua_id)
     root = Path(destination)
     root.mkdir()  # Never overwrite an existing project.
     written = []

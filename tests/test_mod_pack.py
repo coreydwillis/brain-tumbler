@@ -30,6 +30,19 @@ def archive(extra=(), metadata=None, main=b"print('hello')"):
 
 
 class ModPackTests(unittest.TestCase):
+    def test_template_ids_generate_distinct_lua_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for kind in ("lua", "mode"):
+                sources = []
+                for mod_id in ("touch-rush", "touch_rush", "touch_hrush"):
+                    project = root / (kind + mod_id)
+                    packs.init_project(kind, mod_id, project)
+                    sources.append((project / "main.lua").read_text(encoding="utf-8"))
+                self.assertEqual(len(set(sources)), 3)
+                self.assertIn("touch_h", sources[0])
+                self.assertIn("touch__rush", sources[1])
+
     def test_update_preserves_disabled_state_and_backs_up_local_files(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -119,7 +132,7 @@ class ModPackTests(unittest.TestCase):
                 self.assertEqual(packs.install(archive_path, root / "mods")["id"], "test-" + kind)
                 with self.assertRaises(FileExistsError):
                     packs.init_project(kind, "test-" + kind, project)
-            self.assertIn('id = "test_mode"', (root / "mode/main.lua").read_text(encoding="utf-8"))
+            self.assertIn('id = "test_hmode"', (root / "mode/main.lua").read_text(encoding="utf-8"))
 
     def test_init_rejects_invalid_ids_and_kinds(self):
         with tempfile.TemporaryDirectory() as temp:
