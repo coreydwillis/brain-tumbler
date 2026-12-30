@@ -39,6 +39,34 @@ The original ActionLand and PC packs remain unchanged. The gallery does not yet 
 prototype voices or sounds, or convert Xbox-only textures. The December models need
 additional format conversion. No game files are included in Brain Tumbler.
 
+### Prototype animation and sound names
+
+The local December and February Xbox images were compared with the GOG PC
+installation by case-insensitive relative name. The December animation index
+comes from `scratchdrive.bin`; the February index comes from the level APFs and
+the compressed package. The PC index combines its level APFs and main package.
+Names alone cannot establish whether two files have identical content.
+
+| Indexed names | December Xbox | February Xbox | PC |
+| :--- | ---: | ---: | ---: |
+| Animation paths | 2,862 | 3,910 | 3,931 |
+| Animation paths absent from the PC index | 13 | 11 | n/a |
+| XACT sound banks | 44 | 44 | 42 |
+| Wave banks | 55 | 101 | 102 |
+
+The two Xbox builds share the same sound-bank names. Both include
+`00_null reverb` and `commontemp`, which have no matching PC sound-bank stem.
+The PC uses `.icb` and `.isb` files; Xbox uses `.xsb` and `.xwb`.
+February has every PC wave-bank stem except `stfx`. December also has
+`commontemp`, and 48 PC wave-bank stems are absent from its disc inventory.
+These are filename comparisons, not a comparison of individual voices or audio.
+
+December includes `anims/dartnew/dance02a.jan`,
+`anims/dartnew/dance02b.jan` and `anims/dartnew/dance02c.jan`, all absent
+from the PC index. Other differences include scene and object animations.
+The gallery can use these names to plan exhibits. Playback and Xbox-to-PC
+conversion still need verification with the player's own files.
+
 Exhibit definitions live in `PsyMuseumExhibits` in
 [`museum.lua`](../brain-tumbler/native/shared/museum.lua). The converter checks model
 versions and texture dependencies before adding a model to the gallery. It places the
