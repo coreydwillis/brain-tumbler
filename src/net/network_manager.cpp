@@ -2682,7 +2682,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 adapter.execute_game_lua("__psycoop_snapshot_level_saved('" + current_level.substr(0, 2) + "')");
             }
             for (const auto& ent : entity_store_.list_for_level(current_level)) {
-                if ((ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
+                if (!mode_story_saved_ && (ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
                     adapter.mark_remote_entity_collected(ent.entity_name);
                 }
             }
@@ -2690,7 +2690,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 auto it = world_events_.find(dkey);
                 if (it == world_events_.end()) continue;
                 const WorldEvent& ev = it->second;
-                if (mode_story_saved_ && ev.kind == WorldEventKind::SavedVar) continue;
+                // Story goals and entity messages can also hold doors open in a fresh map.
+                if (mode_story_saved_ && !is_passing_event(ev.kind)) continue;
                 const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
                                            ev.kind == WorldEventKind::EntityDestroy);
                 if (!level_scoped || ev.scope == current_level) {
