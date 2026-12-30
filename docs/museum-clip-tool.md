@@ -23,12 +23,17 @@ python scripts/museum_clip.py --url "https://youtu.be/abcdefghijk" \
   --output "/path/outside/repository/museum-clip" --audio
 ```
 
+Pass `--channel-id lodge-news` to record a stable channel ID in `clip.json`.
+Reuse the ID when replacing the channel's clip. IDs use 1–48 lowercase letters,
+digits, underscores or hyphens and start with a letter or digit.
+
 Use `--audio` with `--source` to include a PCM WAV. The output directory must be new and
 outside the repository. The tool writes numbered PNG frames and `clip.json`.
 Use `--frame-format dds` for individual uncompressed A8R8G8B8 DDS frames.
 With DDS frames, `--texture-record textures/museum/clip.dds` also writes an
 experimental serialized animation record. It supports 2–256 frames and uses
-one mip level. This record is intended for pack-format development and does
+one mip level. The tool checks the frame count and 256 MiB pack limit before
+conversion. This record is intended for pack-format development and does
 not install itself into the game.
 It removes incomplete output if conversion fails. Use `--ffmpeg`, `--ffprobe`
 and `--downloader` to specify executable paths when they are not on PATH.

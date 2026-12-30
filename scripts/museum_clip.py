@@ -3,6 +3,7 @@
 import argparse
 from decimal import Decimal, InvalidOperation
 import json
+import math
 from pathlib import Path
 import re
 import struct
@@ -14,6 +15,8 @@ from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
+CHANNEL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
+MAX_RECORD = 256 * 1024 * 1024
 
 
 def time_seconds(value):
@@ -130,11 +133,18 @@ def texture_name(value):
     return name.encode("ascii") + b"\0"
 
 
-def pack_texture_record(stage, width, height, fps, name, count):
-    """Write an experimental EGameTexture record for a future pack integration."""
+def check_record_size(width, height, name, count):
+    encoded = texture_name(name)
     if not 2 <= count <= 256:
         raise ValueError("texture records require 2–256 frames")
-    encoded = texture_name(name)
+    if 40 + 2 + len(encoded) + 28 + count * (44 + width * height * 4) > MAX_RECORD:
+        raise ValueError("texture record exceeds the 256 MiB pack limit")
+    return encoded
+
+
+def pack_texture_record(stage, width, height, fps, name, count):
+    """Write an experimental EGameTexture record for a future pack integration."""
+    encoded = check_record_size(width, height, name, count)
     # Pointer fields are presence markers in the pack reader. The engine replaces them on load.
     game_texture = struct.pack("<5IfiiiI", 1, 1, 0, 1, 1, -1.0, -1, -1, 0, 0x30000)
     animation = struct.pack("<IffffiB3x", count, 0.0, 0.0, 0.0, float(fps), 0, 1)
@@ -150,9 +160,22 @@ def pack_texture_record(stage, width, height, fps, name, count):
             out.write(frame[128:])
 
 
+def validate_options(start, stop, width, height, fps, frame_format, texture_record, channel_id):
+    if not (1 <= width <= 4096 and 1 <= height <= 4096 and 1 <= fps <= 120):
+        raise ValueError("dimensions must be 1–4096 and frame rate 1–120")
+    if frame_format not in ("png", "dds"):
+        raise ValueError("frame format must be png or dds")
+    if channel_id is not None and not CHANNEL_ID.fullmatch(channel_id):
+        raise ValueError("channel ID must be 1–48 lowercase letters, digits, underscores or hyphens")
+    if texture_record is not None:
+        if frame_format != "dds":
+            raise ValueError("texture records require --frame-format dds")
+        check_record_size(width, height, texture_record, math.ceil((stop - start) * fps))
+
+
 def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
             audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png", texture_record=None,
-            source_range=None):
+            source_range=None, channel_id=None):
     source, output = Path(source).resolve(), Path(output).resolve()
     video = youtube_id(url)
     start, stop = time_seconds(start), time_seconds(stop)
@@ -164,14 +187,7 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
         raise ValueError("output already exists; choose a new directory")
     if stop <= start:
         raise ValueError("stop must be later than start")
-    if not (1 <= width <= 4096 and 1 <= height <= 4096 and 1 <= fps <= 120):
-        raise ValueError("dimensions must be 1–4096 and frame rate 1–120")
-    if frame_format not in ("png", "dds"):
-        raise ValueError("frame format must be png or dds")
-    if texture_record is not None:
-        texture_name(texture_record)
-        if frame_format != "dds":
-            raise ValueError("texture records require --frame-format dds")
+    validate_options(start, stop, width, height, fps, frame_format, texture_record, channel_id)
     try:
         info = json.loads(run_checked([ffprobe, "-v", "error", "-show_format",
                                        "-show_streams", "-of", "json", str(source)]))
@@ -212,6 +228,8 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
                     "stop_seconds": str(original_stop), "width": width, "height": height,
                     "fps": fps, "frame_count": frames, "audio": audio,
                     "format": f"{frame_format}-frames"}
+        if channel_id is not None:
+            manifest["channel_id"] = channel_id
         if texture_record is not None:
             manifest["texture_record"] = texture_record
         (stage / "clip.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -226,6 +244,8 @@ def prepare_url(url, start, stop, output, downloader="yt-dlp", *, authorized=Fal
     start, stop = time_seconds(start), time_seconds(stop)
     if stop <= start:
         raise ValueError("stop must be later than start")
+    validate_options(start, stop, options.get("width", 256), options.get("height", 256), options.get("fps", 15),
+                     options.get("frame_format", "png"), options.get("texture_record"), options.get("channel_id"))
     if options.get("audio"):
         raise ValueError("audio extraction requires an authorized local source")
     # Validate the destination before starting a network operation.
@@ -252,6 +272,7 @@ def main():
     parser.add_argument("--fps", type=int, default=15)
     parser.add_argument("--frame-format", choices=("png", "dds"), default="png",
                         help="Individual frame format; DDS frames are not a packed animation")
+    parser.add_argument("--channel-id", help="Stable local Museum TV channel ID, reused across clips")
     parser.add_argument("--texture-record", help="Experimental packed record name, such as textures/museum/clip.dds; requires DDS frames")
     parser.add_argument("--audio", action="store_true", help="Also extract a PCM WAV from a local source")
     parser.add_argument("--downloader", default="yt-dlp", help="yt-dlp executable for URL input")

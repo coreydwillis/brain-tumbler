@@ -8,11 +8,10 @@ import shutil
 import struct
 
 if __package__:
-    from .museum_clip import ROOT, texture_name
+    from .museum_clip import MAX_RECORD, ROOT, texture_name
 else:
-    from museum_clip import ROOT, texture_name
+    from museum_clip import MAX_RECORD, ROOT, texture_name
 
-MAX_RECORD = 256 * 1024 * 1024
 GAME_TEXTURE = struct.pack("<5IfiiiI", 1, 1, 0, 1, 1, -1.0, -1, -1, 0, 0x30000)
 
 
