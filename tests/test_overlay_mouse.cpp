@@ -523,7 +523,7 @@ void test_lava_sheet() {
         function GetCameraPosition() return 7, 900, 9 end
         function SetScale(e, x, y, z) e.sx, e.sy, e.sz = x, y, z end
         function SetPosition(e, x, y, z) e.x, e.y, e.z = x, y, z end
-        function SetEntityColor(e, r, g, b) e.r, e.g = r, g end
+        function SetEntityColor(e, r, g, b) e.r, e.g, e.b = r, g, b end
         function SetEntityAlpha(e, a) e.a = a end
         function __psycoop_countdown(t) return t - 1 end
         function __psycoop_show_ring(x, y, z, r, state)
@@ -558,6 +558,19 @@ void test_lava_sheet() {
         __psycoop_clear_br_zone()
         assert(not __psycoop_ring)
         broken = 0
+        spawned, killed = 0, 0
+        __psycoop_set_br_zone(10, 20, 30, 2800, 260) __psycoop_tick_br_zone()
+        local preview = __psycoop_br_final_ent
+        assert(preview and preview ~= __psycoop_br_zone_ent and spawned == 2)
+        assert(near(preview.sx * 50, 260) and preview.a == 0.24 and preview.b == 1.0)
+        assert(preview.x == 10 and preview.y == 20 and preview.z == 30 and preview.visible == 1)
+        __psycoop_set_br_zone(11, 21, 31, 1000, 300) __psycoop_tick_br_zone()
+        assert(__psycoop_br_final_ent == preview and near(preview.sx * 50, 300) and preview.x == 11)
+        __psycoop_set_br_zone(11, 21, 31, 300, 300) __psycoop_tick_br_zone()
+        assert(not __psycoop_br_final_ent and killed == 1)
+        __psycoop_set_br_zone(11, 21, 31, 1000, 300) __psycoop_tick_br_zone()
+        __psycoop_clear_br_zone()
+        assert(not __psycoop_br_final_ent and not __psycoop_br_zone_ent and killed == 3)
         spawned, killed = 0, 0
         function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
